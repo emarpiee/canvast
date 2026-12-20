@@ -5,8 +5,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { boolWith, chooseInMenu, maskWith, setPenColour } from "../../../tests/e2e/harness";
 import { test, expect, ART, artFiles, type Scene, type Box } from "../../../tests/shots/scene";
-import { coverArt } from "../../../tests/shots/cover-art";
-import { garden, story, part, at } from "../../../tests/shots/garden-comic";
+import { demoPage, part, at, poster } from "../../../tests/shots/comic-demo";
 import { FLOWERS_SHEET, PETS_SHEET, flowersAndPets, petsAway } from "../../../tests/shots/patterns";
 
 const OUT = resolve(process.env["MOTION_OUT"] ?? "docs/media/footage");
@@ -339,8 +338,8 @@ test("guides", async ({ scene: s }) => {
   r.save({ box: b });
 });
 
-// ---------- 5. "In the garden", the comic made only with canvast's tools (garden-comic.ts): three balloons already lettered, the fourth drawn, written and pointed live ----------
-type Kind = "" | "speech" | "thought" | "shout" | "caption";
+// ---------- 5. a page of panels made with the Panel tool (comic-demo.ts): four balloons already lettered, a shout drawn, written and pointed live ----------
+type Kind = "" | "speech" | "thought" | "shout" | "caption" | "soft";
 interface Balloon { box: [number, number, number, number]; words: string; kind?: Kind; tip?: Pt; noTail?: boolean; fill?: string; size?: number; font?: string }
 async function balloon(s: Scene, b: Balloon, r?: Rec): Promise<string> {
   const p = s.p;
@@ -406,19 +405,21 @@ async function balloon(s: Scene, b: Balloon, r?: Rec): Promise<string> {
 
 
 test("comic", async ({ scene: s }) => {
-  test.setTimeout(420_000); // (Flowers and pets imported, then each piece copied, sized and placed)
+  test.setTimeout(420_000); // (a page of panels and five balloons, each set up as a person would)
   await look(s, { theme: "dark", hue: 210 });
   await s.fonts();
-  const { page: pg, panels, box } = await story(s);
-  await balloon(s, { box: part(box[0]!, 0.03, 0.04, 0.7, 0.18), words: "SUNDAY IN THE GARDEN.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 16 });
-  await balloon(s, { box: part(box[1]!, 0.56, 0.06, 0.97, 0.32), words: "TWEET! TWEET!", kind: "speech", tip: at(box[1]!, 0.5, 0.44), size: 18 });
-  await balloon(s, { box: part(box[2]!, 0.56, 0.06, 0.96, 0.36), words: "LUNCH...?", kind: "thought", tip: at(box[2]!, 0.3, 0.4), size: 18 });
+  await s.canvas("Page 1");
+  const { page: pg, panels, box } = await demoPage(s, "bigTop", [380, 112], [1060, 792]);
+  await balloon(s, { box: part(box[0]!, 0.04, 0.1, 0.62, 0.36), words: "A CAPTION BOX, ACROSS THE TOP.", kind: "caption", noTail: true, fill: "#f3e3a6", size: 18 });
+  await balloon(s, { box: part(box[1]!, 0.1, 0.1, 0.9, 0.5), words: "SPEECH", kind: "speech", tip: at(box[1]!, 0.3, 0.82), size: 22 });
+  await balloon(s, { box: part(box[2]!, 0.1, 0.1, 0.9, 0.5), words: "THOUGHT...", kind: "thought", tip: at(box[2]!, 0.7, 0.85), size: 22 });
+  await balloon(s, { box: part(box[4]!, 0.1, 0.1, 0.9, 0.5), words: "a soft voice", kind: "soft", tip: at(box[4]!, 0.25, 0.85), size: 20 });
   const b = box[3]!;
   const r = new Rec(s, "comic");
   await r.quiet();
   await r.move(1200, 800);
   await r.hold(2);
-  await balloon(s, { box: part(b, 0.46, 0.03, 0.98, 0.42), words: "NOT TODAY!", kind: "shout", tip: at(b, 0.4, 0.56), font: "bangers", size: 26 }, r);
+  await balloon(s, { box: part(b, 0.08, 0.06, 0.92, 0.62), words: "SHOUT!", kind: "shout", tip: at(b, 0.5, 0.92), font: "bangers", size: 30 }, r);
   r.ptr = null;
   await r.hold(3);
   r.save({ page: await s.box([pg]), panel: await s.box([panels[3]!]) });
@@ -586,7 +587,7 @@ test("endless", async ({ scene: s }) => {
   const dancers = await s.art("random_sketch-20240226", "random_sketch-20220819", "uncharted_ocean-20230424");
   const [bird] = await s.art("holloween_art-20221101");
   const [plants1, plants2] = await s.art("sketch-20250220", "sketch-20250525");
-  const g = await garden(s); // (the comic corner's characters come from Flowers and pets: its canvas is the project's)
+  await s.canvas("The project");
   const cam0 = await p.evaluate(() => window.__canvastDebug.camera());
   const from = async (dx: number, dy: number): Promise<void> => { await p.evaluate((c) => window.__canvastDebug.setCamera(c), cam0); await s.pan(dx, dy); };
   // four corners round an empty middle: texture and value studies, sketches with gesture lines, a comic page, two sketches
@@ -609,8 +610,7 @@ test("endless", async ({ scene: s }) => {
   }
   await s.tool("select");
   await from(-1500, 900);
-  await story(s, g);
-  await g.done();
+  await demoPage(s, "bigTop", [380, 112], [1060, 792], { numbers: true });
   await from(1500, 900);
   const pIds = await s.placeRow([plants1!, plants2!]);
   await s.fit(pIds, 0.6);
@@ -864,22 +864,24 @@ test("picker", async ({ scene: s }) => {
   r.save();
 });
 
-// ---------- a title in Bangers, typed over a cover ----------
+// ---------- a title in Bangers, typed on a plain card over a subtitle ----------
 test("title", async ({ scene: s }) => {
   test.setTimeout(420_000); // (drawn in canvast, item by item)
   await look(s, { theme: "dark", hue: 220 });
   await s.fonts();
-  await s.canvas("Cover");
-  const pic = await coverArt(s, 520, 150, 400);
-  await s.fit(pic, 0.6, [0.5, 0.58]);
+  await s.canvas("Type");
+  // (a plain card to set type on)
+  await s.p.evaluate(() => window.__canvastDebug.runCommand("item.create", { kind: "rect", x: 420, y: 250, w: 600, h: 360, fill: "#f4efe6", stroke: null }, "test"));
+  const pic = [(await s.ids()).at(-1)!];
+  await s.fit(pic, 0.6, [0.5, 0.5]);
   const b = (await s.box(pic))!;
-  await s.text(b.minX, b.minY - 46, "a short story in pictures", { size: 26, font: "cormorant garamond semibold italic", colour: "#e9dfc8" });
-  await startText(s, b.minX, b.minY - 140, { size: 72, font: "bangers", colour: "#f4efe6" });
+  await s.text(b.minX + 50, b.minY + (b.maxY - b.minY) * 0.62, "a subtitle in a second font", { size: 30, font: "cormorant garamond semibold italic", colour: "#3b3428" });
+  await startText(s, b.minX + 50, b.minY + (b.maxY - b.minY) * 0.22, { size: 84, font: "bangers", colour: "#c8392b" });
   const r = new Rec(s, "title");
   await r.quiet();
-  r.ptr = [b.minX, b.minY - 120];
+  r.ptr = [b.minX + 50, b.minY + (b.maxY - b.minY) * 0.3];
   await r.hold(1);
-  await r.type("MIDNIGHT WALK", 1);
+  await r.type("A TITLE", 1);
   await endText(s);
   r.ptr = null;
   await r.hold(3);
@@ -1007,8 +1009,9 @@ test("model", async ({ scene: s }) => {
 test("export", async ({ scene: s }) => {
   test.setTimeout(420_000); // (drawn in canvast, item by item)
   await look(s, { theme: "dark", hue: 220 });
-  const { page: pg, g } = await story(s);
-  await g.done();
+  await s.fonts();
+  await s.canvas("Page 1");
+  const { page: pg } = await demoPage(s, "four", [380, 112], [1060, 792], { numbers: true });
   await s.fit([pg], 0.6);
   await s.select([pg]);
   const r = new Rec(s, "export");
@@ -1243,7 +1246,8 @@ test("persp", async ({ scene: s }) => {
   await look(s, { theme: "dark", hue: 200 });
   await s.canvas("Street");
   await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520"><path d="M60 20 L 700 150 L 700 400 L 60 510 Z" fill="#7a6a5a" stroke="#3b3028" stroke-width="3"/><path d="M60 510 L 700 400 L 900 420 L 900 520 L 0 520 Z" fill="#4a4038"/></svg>`, [720, 450], true);
-  const pic = await coverArt(s, 570, 200, 300); // (the comic's cover, drawn in canvast, as a poster)
+  await s.fonts();
+  const pic = await poster(s, 600, 300); // (a yellow card with a title in Bangers, as a poster)
   await s.fit(pic, 0.4, [0.4, 0.47]);
   await s.select(pic);
   const r = new Rec(s, "persp");

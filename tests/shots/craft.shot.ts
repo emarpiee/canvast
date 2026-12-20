@@ -9,8 +9,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { command, setPenColour } from "../e2e/harness";
 import { test, expect, artFiles, type Scene } from "./scene";
-import { coverFilm } from "./cover-art";
-import { story } from "./garden-comic";
+import { demoFilm, letteredPage } from "./comic-demo";
 import { FLOWERS_SHEET, PETS_SHEET, flowersAndPets, petsAway } from "./patterns";
 
 /** A command as the palette or an agent runs it; what it made. */
@@ -382,9 +381,10 @@ test("view-turn", async ({ scene: s }) => {
 
 /** A finished sheet: a study and its title on it. */
 async function finished(s: Scene): Promise<string> {
-  // (the comic's page, made in canvast: a Panel tool page of four panels; garden-comic.ts)
-  const { page, g } = await story(s);
-  await g.done();
+  // (a page made in canvast: a Panel tool page lettered with every kind of balloon; comic-demo.ts)
+  await s.fonts();
+  await s.canvas("Page 1");
+  const { page } = await letteredPage(s);
   await s.fit([page], 0.6);
   return page;
 }
@@ -463,7 +463,7 @@ test("media-copy-frame", async ({ scene: s }) => {
   test.setTimeout(360_000); // (drawn in canvast, item by item)
   await s.look({ theme: "dark", hue: 50 });
   await s.canvas("Animatic");
-  const [id] = await s.place([await coverFilm(s)]);
+  const [id] = await s.place([await demoFilm(s)]);
   await s.fit([id!], 0.5);
   const b = (await s.box([id!]))!;
   await s.tool("select");

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { alignWith, arrangeWith, chooseInMenu, setPenColour } from "../e2e/harness";
 import { test, expect, artFiles, type Scene } from "./scene";
-import { coverFilm } from "./cover-art";
+import { demoFilm } from "./comic-demo";
 
 /** A freehand line through these screen points (the Pen must be on). */
 async function line(s: Scene, pts: Array<[number, number]>): Promise<void> {
@@ -374,9 +374,9 @@ test("canvas-tags", async ({ scene: s }) => {
 test("media", async ({ scene: s }) => {
   test.setTimeout(360_000); // (drawn in canvast, item by item)
   await s.look({ theme: "dark", hue: 50 });
-  // (a clip for an animatic: the cover drawn in canvast, filmed with its own Film a drawing)
+  // (a clip for an animatic: a lettered page being built, filmed with the app's own Film a drawing)
   await s.canvas("Animatic");
-  const [id] = await s.place([await coverFilm(s)]);
+  const [id] = await s.place([await demoFilm(s)]);
   await s.fit([id!], 0.5);
   const b = (await s.box([id!]))!;
   await s.tool("select");
@@ -392,7 +392,7 @@ test("extract-frame", async ({ scene: s }) => {
   test.setTimeout(360_000); // (drawn in canvast, item by item)
   await s.look({ theme: "light", hue: 50 });
   await s.canvas("Animatic");
-  const [id] = await s.place([await coverFilm(s)]);
+  const [id] = await s.place([await demoFilm(s)]);
   await s.fit([id!], 0.42, [0.36, 0.5]);
   const b = (await s.box([id!]))!;
   await s.tool("select");

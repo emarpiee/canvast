@@ -18,7 +18,7 @@
   <a href="#installation"><img src="https://img.shields.io/badge/runs_on-Linux_%C2%B7_any_browser-71685E" alt="Runs on Linux and in any modern browser"></a>
 </p>
 
-![Seventy-four seconds of canvast in use: three studies landing on a board, a grey value study, crop, auto layout (grid, masonry, justified rows), an adjustment shape pixelating a study, gesture lines over three sketches, shapes, boolean cuts, patterns, guides, a mask, a gradient and the colour picker, five pens, a wallpaper made of drawn flowers and a comic's cover laid onto a wall in perspective, a comic page made in canvast and lettered, the Library, its viewer, a PDF and a 3D model turned into line art, a note written live (a new task typed) then read, with its callout and link, a task typed in plain words, a kanban card moved to Done and the calendar, export, a dive 24 levels into the canvas, hidden items, the lock screen, theme colours, Activity folding three copies made by a key into one row and running it again, a study opened in PhotoCraft and drawn over, and the logo](docs/screenshots/canvast-60s.gif)
+![Seventy-four seconds of canvast in use: three studies landing on a board, a grey value study, crop, auto layout (grid, masonry, justified rows), an adjustment shape pixelating a study, gesture lines over three sketches, shapes, boolean cuts, patterns, guides, a mask, a gradient and the colour picker, five pens, a wallpaper made of drawn flowers and a poster laid onto a wall in perspective, a page of panels lettered with each kind of balloon, the Library, its viewer, a PDF and a 3D model turned into line art, a note written live (a new task typed) then read, with its callout and link, a task typed in plain words, a kanban card moved to Done and the calendar, export, a dive 24 levels into the canvas, hidden items, the lock screen, theme colours, Activity folding three copies made by a key into one row and running it again, a study opened in PhotoCraft and drawn over, and the logo](docs/screenshots/canvast-60s.gif)
 
 **Your references, drawings and notes, in one place.** canvast is a creative workspace for the whole of a project: collect references and lay them out on boards, draw and edit vectors, make comic pages and storyboards, write notes that link to your files, and keep every file in a library you can search, tag and browse. All of it on one endless canvas you can zoom into without limit, and all of it on your own machine.
 
@@ -380,17 +380,17 @@ Give a flat colour a surface: wood, brick or paper.
 
 Videos, audio and animated GIFs play on the canvas, with a player right under the object.
 
-Play a clip for an animatic on the board: here the app's own film of a cover being drawn.
+Play a clip for an animatic on the board: here the app's own film of a page being built.
 
-![A clip of the cover Midnight walk being drawn, item by item, playing on the canvas, its player bar below it](docs/screenshots/media.webp)
+![A clip of a lettered page of panels being built, item by item, playing on the canvas, its player bar below it](docs/screenshots/media.webp)
 
 Keep a key frame of a clip as a still picture, to draw from or to place in a storyboard.
 
-![A clip of the cover Midnight walk being drawn on the canvas, and beside it a frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
+![A clip of a lettered page of panels being built, on the canvas, and beside it a frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
 
 Copy the frame you see to paste it into another app.
 
-![A clip of the cover Midnight walk being drawn on the canvas, the pointer on the Copy this frame button of its player](docs/screenshots/media-copy-frame.webp)
+![A clip of a lettered page of panels being built, on the canvas, the pointer on the Copy this frame button of its player](docs/screenshots/media-copy-frame.webp)
 
 | Player control | What it does |
 | --- | --- |
@@ -1050,9 +1050,9 @@ Pages and panels are [sheets](#sheets) with real ratios, laid out by [auto layou
 
 ### A page of panels
 
-Lay out a comic page of four panels and letter it, all made in canvast.
+Lay out a comic page in panels and letter it with every kind of balloon.
 
-![A comic page of four panels, In the garden, made in canvast: a red cat among flowers with the caption Sunday in the garden.; a blue bird on a branch saying Tweet! Tweet!; the cat close up thinking Lunch...?; and a yellow dog running in with a burst, Not today, cat!](docs/screenshots/comic.webp)
+![A comic page made with the Panel tool, a wide panel over four, in plain tints, lettered with a caption box across the top, a speech balloon, a thought cloud, a burst shouting Shout! and a soft balloon, each tail pointing into its panel](docs/screenshots/comic.webp)
 
 | Step | How |
 | --- | --- |
@@ -1064,9 +1064,9 @@ Lay out a comic page of four panels and letter it, all made in canvast.
 
 ### Comic pages
 
-Lay a page out in panels with the Panel tool, then adjust each gutter by hand, or cut a panel at any angle as you would with a knife.
+Lay a page out in panels with the Panel tool, cut a panel at any angle as you would with a knife, and adjust each gutter by hand.
 
-![The comic page In the garden, made with the Panel tool, selected with it: the handles of its gutters between its four panels](docs/screenshots/comic-panels.webp)
+![A comic page in the Manga layout made with the Panel tool, its middle row cut again by a slanted gutter, each panel numbered in a plain tint, the page selected with the handles of its gutters](docs/screenshots/comic-panels.webp)
 
 | | |
 | --- | --- |
@@ -1082,13 +1082,13 @@ Lay a page out in panels with the Panel tool, then adjust each gutter by hand, o
 
 Press `Q`, drag to draw a balloon, and double-click it to type its words. A balloon starts as a white oval with a black outline; the colours and body you set are the tool's for the next one, apart from the Shape tool's.
 
-Pick the balloon that fits the line: speech, thought, a shout or a caption box.
+Pick the balloon that fits the line: speech, thought, a shout, a caption box, a soft voice, or one with a tail for each speaker.
 
-![Four lettered balloons beside the cat, the bird and the dog of Flowers and pets: a yellow caption box, Meanwhile, in the garden., a speech balloon from the bird, a thought cloud from the cat and a burst from the dog shouting Woof!, the Preset in the selected balloon's Balloon chip](docs/screenshots/balloon-kinds.webp)
+![Six lettered balloons side by side, each tail pointing another way: a speech balloon, a thought cloud with bubbles, a burst shouting Shout!, a yellow caption box, a soft balloon with a curved tail and a speech balloon with two tails, the Preset in the selected burst's Balloon chip](docs/screenshots/balloon-kinds.webp)
 
-Point a balloon's tail at the speaker.
+Point a balloon's tail where you want it: drag its tip, and set its kind and widths.
 
-![A speech balloon in a one-panel page, saying Tweet! Tweet!, its tail pointing at a blue bird on a branch among flowers, selected with its handles, its Tail chip's options open](docs/screenshots/balloons.webp)
+![A speech balloon saying The tail points where you drag it, selected with the handles of its tail, its Tail chip's options open: tail kind, base and middle width, round tip and base](docs/screenshots/balloons.webp)
 
 | Part | What you can do |
 | --- | --- |
@@ -1111,9 +1111,9 @@ Point a balloon's tail at the speaker.
 
 Press `T`, click and type. Text is stored as Markdown, and you can zoom into a letter as far as you like: the font's real outlines are drawn.
 
-Set a cover's type: a title and a subtitle in fonts of your own.
+Set type in fonts of your own: a title and a subtitle.
 
-![A cover drawn in canvast, a child in a yellow raincoat holding a red umbrella in the rain by a street lamp, a black cat on the kerb, with the title MIDNIGHT WALK being set in Bangers above it and a subtitle in Cormorant Garamond italic under it, the title's format bar between them](docs/screenshots/text.webp)
+![A plain card with a subtitle in Cormorant Garamond italic and the title A TITLE being set in Bangers above it, its format bar over it](docs/screenshots/text.webp)
 
 | Making text | |
 | --- | --- |
@@ -2153,11 +2153,11 @@ Send a poster to a print shop, or show how a drawing came together. Select one s
 
 Send a comic page to a print shop: one sheet exported as a PDF with bleed and crop marks.
 
-![The comic page In the garden, made with the Panel tool, selected with the Export menu open on Export for print and Film a drawing](docs/screenshots/print-export.webp)
+![A comic page made with the Panel tool and lettered with every kind of balloon, selected with the Export menu open on Export for print and Film a drawing](docs/screenshots/print-export.webp)
 
 Show how a page came together: the sheet filmed as it is built up, panel by panel.
 
-![The sheet of the comic page In the garden and, beside it, the film made of it: the video placed on the canvas, its player half way through, part of the page built so far](docs/screenshots/film.webp)
+![A comic page's sheet and, beside it, the film made of it: the video placed on the canvas, its player half way through, part of the page built so far](docs/screenshots/film.webp)
 
 | | |
 | --- | --- |
