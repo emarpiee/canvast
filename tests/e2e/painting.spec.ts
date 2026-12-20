@@ -466,8 +466,9 @@ test("load: how hard the computer works with the painting open, idle, hovering a
       }
     }
     const share = (await busy()) - b0, wall = (Date.now() - t0) / 1000;
-    if (phase === "idle" || phase === "hover") {
-      // what took the time: the functions with the most time of their own, from a short profile
+    {
+      // what took the time, from a short profile: the app's own code (its page), the browser's own work (drawing, layout, styles), and
+      // the test tool's (its script, which watches the page): only the first two are what the person's computer does
       await cdp.send("Profiler.enable");
       await cdp.send("Profiler.start");
       const t1 = Date.now();
@@ -476,18 +477,22 @@ test("load: how hard the computer works with the painting open, idle, hovering a
         if (phase === "idle") await p.waitForTimeout(50);
         else {
           j++;
-          await p.mouse.move(box.x + box.width * (0.2 + 0.6 * ((j % 90) / 90)), box.y + box.height * 0.5);
+          await p.mouse.move(box.x + box.width * (0.2 + 0.6 * ((j % 90) / 90)), box.y + box.height * (0.5 + 0.2 * Math.sin(j / 15)));
           await p.waitForTimeout(16);
         }
       }
+      const wall2 = Date.now() - t1;
       const { profile } = (await cdp.send("Profiler.stop")) as { profile: { nodes: Array<{ id: number; callFrame: { functionName: string; url: string; lineNumber: number } }>; samples: number[]; timeDeltas: number[] } };
-      const byId = new Map(profile.nodes.map((n) => [n.id, n] as const)), self = new Map<string, number>();
+      const byId = new Map(profile.nodes.map((n) => [n.id, n] as const)), self = new Map<string, number>(), parts = { app: 0, browser: 0, tool: 0 };
       profile.samples.forEach((id, i) => {
-        const c = byId.get(id)!.callFrame, name = `${c.functionName || "(anonymous)"}:${c.lineNumber}`;
-        self.set(name, (self.get(name) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000);
+        const c = byId.get(id)!.callFrame, ms = (profile.timeDeltas[i] ?? 0) / 1000;
+        if (c.functionName === "(idle)") return;
+        const kind = c.functionName === "(program)" || c.functionName === "(garbage collector)" ? "browser" : /\.html|localhost|127\.0\.0\.1/.test(c.url) ? "app" : "tool";
+        parts[kind] += ms;
+        if (kind === "app") self.set(`${c.functionName || "(anonymous)"}:${c.lineNumber}`, (self.get(`${c.functionName || "(anonymous)"}:${c.lineNumber}`) ?? 0) + ms);
       });
-      const top = [...self].filter(([n]) => !n.startsWith("(idle)") && !n.startsWith("(program)")).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([n, ms]) => `${n} ${Math.round(ms)}ms`);
-      console.log(`PAINTING-PROFILE ${phase} ${JSON.stringify(top)}`);
+      for (const [k, v] of Object.entries(parts)) out[`${phase}: % of a core, ${k}`] = Math.round((v / wall2) * 1000) / 10;
+      console.log(`PAINTING-PROFILE ${phase} app ${JSON.stringify([...self].sort((x, y) => y[1] - x[1]).slice(0, 10).map(([n, ms]) => `${n} ${Math.round(ms)}ms`))}`);
     }
     if (phase === "paint") await p.mouse.up();
     out[`${phase}: % of one processor core busy`] = Math.round((share / wall) * 1000) / 10;
