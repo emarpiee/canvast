@@ -206,7 +206,8 @@ function pictureHtml(at, name, caption) {
 const studies = (captions?.studies ?? []).map((s) => {
   const file = posix.normalize(posix.join("docs/screenshots", s.file));
   const year = (s.date ?? "").slice(0, 4);
-  return { ...s, file, credit: `By ${s.artist}${year ? `, ${year}` : ""}, a personal study.${s.note ? ` ${s.note}.` : ""}` };
+  // (the list's own credit line when it has one, word for word; nothing is added to it)
+  return { ...s, file, credit: s.credit ?? `By ${s.artist}${year ? `, ${year}` : ""}, a personal study.${s.note ? ` ${s.note}.` : ""}` };
 });
 function galleryHtml(at, limit) {
   const up = posix.relative(posix.dirname(at), ".") || ".";
