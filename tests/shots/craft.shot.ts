@@ -120,7 +120,8 @@ test("reshape-smudge", async ({ scene: s }) => {
     await line(s, wave(b.minX + (b.maxX - b.minX) * 0.12, b.minX + (b.maxX - b.minX) * 0.48, y, 6, 20));
   }
   await s.settle(600);
-  await s.shot("reshape-smudge", await s.around({ objects: await s.ids(), els: ['[data-reshape="smudge"]'], pad: 30 }));
+  const tools = (await s.p.locator('[data-reshape="smudge"]').filter({ visible: true }).count()) ? ['[data-reshape="smudge"]'] : [];
+  await s.shot("reshape-smudge", await s.around({ objects: await s.ids(), els: tools, pad: 30 }));
 });
 
 test("perspective", async ({ scene: s }) => {
@@ -222,6 +223,7 @@ test("fill-objects", async ({ scene: s }) => {
 
 test("fill-along-edge", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 120 });
+  await s.fonts();
   await s.canvas("Garland");
   const [leaf] = await s.svg(LEAF, [160, 220], true);
   const [flower] = await s.svg(FLOWER, [160, 360], true);
@@ -298,11 +300,13 @@ test("eyedropper", async ({ scene: s }) => {
   const sw = (await s.ids()).at(-1)!;
   await s.select([sw]);
   await (await s.control('[data-paint="fill"]')).click();
-  await s.p.locator(".colour-pop [data-eyedropper], .colour-pop [aria-label*='yedropper']").first().click();
+  await s.p.locator(".colour-pop [data-eye]").click();
+  await expect(s.p.locator(".cp-eye-layer")).toBeVisible();
   // the crosshair over the teal of the background, Ctrl held: the magnifier of the pixels under it
   await s.p.mouse.move(b.minX + (b.maxX - b.minX) * 0.12, b.minY + (b.maxY - b.minY) * 0.3);
   await s.p.keyboard.down("Control");
   await s.p.mouse.move(b.minX + (b.maxX - b.minX) * 0.13, b.minY + (b.maxY - b.minY) * 0.31);
+  await expect(s.p.locator(".cp-eye-layer .cp-eye-loupe")).toBeVisible();
   await s.settle(500);
   const clip = await s.around({ objects: [pic!, sw], els: [".colour-pop"], pad: 24 });
   await s.p.screenshot({ path: resolve(process.env["CANVAST_SHOTS_DIR"] ?? "shots", "eyedropper.png"), clip });

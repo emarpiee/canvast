@@ -132,7 +132,8 @@ test("notes-tabs", async ({ scene: s }) => {
   // the script opened in a tab of its own (a middle click), then dragged beside the plan: two splits, side by side
   await view(s).locator(".pl-note").filter({ hasText: "Script" }).click({ button: "middle" });
   await expect(view(s).locator(".pl-ntab")).toHaveCount(2);
-  await view(s).locator(".pl-ntab").filter({ hasText: /Script/ }).dragTo(view(s).locator(".pl-group").first(), { targetPosition: { x: 600, y: 300 } });
+  const group = view(s).locator(".pl-group").first(), gb = (await group.boundingBox())!;
+  await view(s).locator(".pl-ntab").filter({ hasText: /Script/ }).dragTo(group, { targetPosition: { x: gb.width * 0.85, y: gb.height * 0.5 } });
   await expect(view(s).locator(".pl-split[data-dir='row'] > .pl-group")).toHaveCount(2);
   await s.settle(800);
   await s.shot("notes-tabs");
