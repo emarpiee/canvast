@@ -307,6 +307,7 @@ test("a pan with a pen never zooms: a mouse pressed while it is held and the whe
     const el = document.elementFromPoint(700, 450)!;
     for (const t of ts) el.dispatchEvent(new WheelEvent("wheel", { deltaY: t.dy, shiftKey: t.shift, clientX: 700, clientY: 450, bubbles: true, cancelable: true }));
   }, turns);
+  await p.waitForTimeout(400); // (the wheel turned while the pen panned began a run of its own: it ends after a pause)
   await wheel([{ dy: 100, shift: true }, { dy: 100, shift: true }, { dy: -200, shift: false }, { dy: -200, shift: false }]);
   await app.frame();
   expect(await z(), "a run begun as a pan stays a pan").toBeCloseTo(zoom0, 6);
