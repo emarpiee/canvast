@@ -283,6 +283,43 @@ export function libraryJsonText(folders: readonly AssetFolder[], items: readonly
 }
 
 /**
+ * An item changed on two devices before they synced (B94): `base` as both last had it, `mine` this device's, `theirs` the other's. Each
+ * part follows whoever changed it: tags and fields are combined (one added on either side is there, one taken out on either side is
+ * gone), a name, folder, note, favourite or thumbnail changed on one side only is that side's; changed on both to different values,
+ * this device's stays. What only says where the file is (its file, size and kind) is the other side's when only it changed.
+ */
+export function mergeItems(base: LibraryItem, mine: LibraryItem, theirs: LibraryItem): LibraryItem {
+  const pick = <T>(b: T, m: T, t: T): T => (JSON.stringify(m) === JSON.stringify(b) ? t : m);
+  const low = (xs: readonly string[]): Set<string> => new Set(xs.map((x) => x.toLowerCase()));
+  const [bt, mt, tt] = [low(base.tags), low(mine.tags), low(theirs.tags)];
+  const tags = [...mine.tags.filter((x) => bt.has(x.toLowerCase()) ? tt.has(x.toLowerCase()) : true), ...theirs.tags.filter((x) => !bt.has(x.toLowerCase()) && !mt.has(x.toLowerCase()))];
+  const byKey = (fs: readonly AssetField[]): Map<string, AssetField> => new Map(fs.map((f) => [f.key, f]));
+  const [bf, mf, tf] = [byKey(base.fields), byKey(mine.fields), byKey(theirs.fields)];
+  const fields: AssetField[] = [];
+  for (const key of new Set([...mf.keys(), ...tf.keys(), ...bf.keys()])) {
+    const f = pick(bf.get(key), mf.get(key), tf.get(key));
+    if (f) fields.push(f);
+  }
+  const out: LibraryItem = {
+    ...mine,
+    name: pick(base.name, mine.name, theirs.name),
+    folderId: pick(base.folderId, mine.folderId, theirs.folderId),
+    note: pick(base.note, mine.note, theirs.note),
+    favorite: pick(base.favorite, mine.favorite, theirs.favorite),
+    tags,
+    fields,
+  };
+  const thumb = pick(base.thumb, mine.thumb, theirs.thumb);
+  if (thumb === undefined) delete out.thumb;
+  else out.thumb = thumb;
+  const viewer = pick(base.viewer, mine.viewer, theirs.viewer);
+  if (viewer === undefined) delete out.viewer;
+  else out.viewer = viewer;
+  if (JSON.stringify([mine.file, mine.size, mine.type]) === JSON.stringify([base.file, base.size, base.type])) Object.assign(out, { file: theirs.file, size: theirs.size, type: theirs.type, pixelW: theirs.pixelW, pixelH: theirs.pixelH });
+  return out;
+}
+
+/**
  * What this device last knew of an item of `library.json`: a short fingerprint of its line (FNV-1a), not the line itself, so the record
  * kept of a big library stays small (it is written with each change).
  */
@@ -399,8 +436,10 @@ export class LibraryMirror {
       for (const f of readFolders(raw.folders)) if (!knownFolders.has(f.id)) folders.set(f.id, f);
       read.push(path);
     }
-    // (only the items this device has never known: it last saw none of them)
-    for (const h of (await this.lib.rows([...items.keys()])).seen.keys()) items.delete(h);
+    // (the items this device has never known: it last saw none of them; the others are combined with this device's where both changed them)
+    const known: LibraryItem[] = [];
+    for (const h of (await this.lib.rows([...items.keys()])).seen.keys()) (known.push(items.get(h)!), items.delete(h));
+    if (known.length && (await this.lib.serial(() => this.lib.calls.sync([], [], false, false, known))).took) this.copiesMerged = true;
     let took = false;
     if (folders.size) {
       took = await this.lib.serial(async () => {
@@ -413,8 +452,10 @@ export class LibraryMirror {
     }
     if (items.size && (await this.lib.serial(() => this.lib.calls.sync([], [...items.values()], false))).took) took = true;
     for (const path of read) await this.bridge.remove(path, this.deleteTo());
+    if (this.copiesMerged) (this.copiesMerged = false, (took = true));
     return took;
   }
+  private copiesMerged = false;
 
   private async rereadMain(): Promise<boolean> {
     const vault = await this.vault.state();
@@ -823,10 +864,45 @@ export class LibraryMirror {
       } });
     }
     this.onLooking?.(lib.length, lib.length);
-    if (found.length && this.importFiles) await this.importFiles(found);
+    // An item's file gone and one new file of its kind in its folder, in the same moment: a program that saves under a new name (renamed
+    // and changed in one step). The item follows the new file and takes its content as its new version, its tags and places kept (B91).
+    const renamed = await this.savedUnderNewName(gone, found);
+    const fresh = found.filter((f) => !renamed.includes(f.path));
+    if (fresh.length && this.importFiles) await this.importFiles(fresh);
     const followed = await this.followChanged(follow);
     changed.push(...(await this.takeOverCopies(gone)));
-    return { changed, imported: found.length > 0 || followed };
+    return { changed, imported: fresh.length > 0 || followed || renamed.length > 0 };
+  }
+
+  /**
+   * Of the items whose file went (`gone`) and the new files no item has (`found`), seen in one look of the watcher: where a folder lost
+   * exactly one item's file and gained exactly one new file of the same kind (extension), that file is the item's, saved under a new
+   * name: the item follows it, as a renamed file, then takes its content as its new version (as a file saved again outside the app). Any
+   * other mix (two gone, two new, another kind) decides nothing: the new files come in as items, the gone ones show as missing. The paths
+   * of the files taken.
+   */
+  private async savedUnderNewName(gone: readonly string[], found: readonly FolderFile[]): Promise<string[]> {
+    if (!gone.length || !found.length) return [];
+    const extOf = (p: string): string => (/\.([^./]+)$/.exec(p)?.[1] ?? "").toLowerCase();
+    const key = (p: string): string => `${parentOf(p)}\n${extOf(p)}`;
+    const lost = new Map<string, Array<{ hash: string; file: string }>>();
+    for (const hash of new Set(gone)) {
+      const rec = await this.lib.rec(hash);
+      if (!rec?.ext || !rec.file || isHiddenFile(rec.file) || (await this.bridge.exists(rec.file))) continue;
+      (lost.get(key(rec.file)) ?? lost.set(key(rec.file), []).get(key(rec.file))!).push({ hash, file: rec.file });
+    }
+    const came = new Map<string, FolderFile[]>();
+    for (const f of found) (came.get(key(f.path)) ?? came.set(key(f.path), []).get(key(f.path))!).push(f);
+    const taken: string[] = [];
+    for (const [k, items] of lost) {
+      const files = came.get(k);
+      if (items.length !== 1 || files?.length !== 1 || !extOf(files[0]!.path)) continue;
+      const { hash, file } = items[0]!;
+      await this.relink(hash, await this.lib.entry(hash), file, files[0]!.path);
+      taken.push(files[0]!.path);
+    }
+    if (taken.length) await this.verifyRelinked(taken);
+    return taken;
   }
 
   /**

@@ -7,6 +7,7 @@ import type { Notices } from "../ui/notices";
 import { ICONS } from "../ui/icons";
 import { openMoreMenu } from "../ui/more-menu";
 import { type Alarm, alarmsBetween } from "./alarm-times";
+import { isDone } from "./tasks";
 import { dayWords, dayOf, timeOf } from "./dates";
 import type { PlannerStore } from "./store";
 
@@ -91,6 +92,7 @@ export class AlarmClock {
   look(): void {
     if (!this.store.ready || !this.store.deps.settings.get("planner.alarms")) return;
     const now = Date.now();
+    const settled = this.settleDone();
     const from = Math.max(this.state.last, now - MISSED_AT_MOST);
     const src = { tasks: this.store.rows.filter((r) => r.kind !== "calendar").map((r) => ({ hash: r.hash, name: r.name, tasks: this.store.tasksOf(r.hash) })), calendars: this.store.calendars().map((c) => ({ hash: c.row.hash, calendar: c.calendar })) };
     const due = alarmsBetween(src, from, now).filter((a) => !this.state.rung[a.id]);
@@ -99,7 +101,7 @@ export class AlarmClock {
         delete this.state.snoozed[id];
         due.push({ ...s.alarm, at: s.until });
       }
-    const changed = due.length > 0 || now - this.state.last > LOOK_EVERY * 4;
+    const changed = settled || due.length > 0 || now - this.state.last > LOOK_EVERY * 4;
     this.state.last = now;
     for (const a of due) {
       this.state.rung[a.id] = now;
@@ -108,6 +110,22 @@ export class AlarmClock {
     if (changed) this.save();
     this.aim();
   }
+  /** Whether a task alarm's task is done now (ticked or dropped, in its note); false when it is not, or is no longer there to tell. */
+  private taskDone(a: Alarm): boolean {
+    if (a.kind !== "task" || !a.task) return false;
+    const [, text, when] = /^task\|(.*)\|([^|]*)$/.exec(a.id) ?? [];
+    return this.store.tasksOf(a.hash).some((t) => isDone(t) && t.text === (text ?? a.title) && (!t.remind || `${t.remind.day} ${t.remind.time}` === when));
+  }
+  /** Snoozed alarms of tasks done since: they no longer ring, and a notice says so (each once). Whether any was taken out. */
+  private settleDone(): boolean {
+    const done = Object.entries(this.state.snoozed).filter(([, s]) => this.taskDone(s.alarm));
+    for (const [id, s] of done) {
+      delete this.state.snoozed[id];
+      this.notices.push({ kind: "info", text: `Snoozed alarm cancelled: ${s.alarm.title}`, detail: "The task is done, so it will not ring again" });
+    }
+    return done.length > 0;
+  }
+
   /** A timer at the next alarm, so it rings on its minute (the look every half minute stays, for a computer that slept). */
   private exact: ReturnType<typeof setTimeout> | undefined;
   private aim(): void {
@@ -120,7 +138,7 @@ export class AlarmClock {
   upcoming(hours = 48): Alarm[] {
     const now = Date.now();
     const src = { tasks: this.store.rows.filter((r) => r.kind !== "calendar").map((r) => ({ hash: r.hash, name: r.name, tasks: this.store.tasksOf(r.hash) })), calendars: this.store.calendars().map((c) => ({ hash: c.row.hash, calendar: c.calendar })) };
-    return [...alarmsBetween(src, now, now + hours * 3600_000), ...Object.values(this.state.snoozed).map((s) => ({ ...s.alarm, at: s.until }))].sort((a, b) => a.at - b.at);
+    return [...alarmsBetween(src, now, now + hours * 3600_000), ...Object.values(this.state.snoozed).filter((s) => !this.taskDone(s.alarm)).map((s) => ({ ...s.alarm, at: s.until }))].sort((a, b) => a.at - b.at);
   }
 
   ring(a: Alarm, missed = false): void {

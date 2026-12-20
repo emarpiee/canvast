@@ -78,10 +78,33 @@ interface MirrorState {
   canvases: Record<string, { file: { revision: number; savedBy: string }; local: number }>;
   /** Canvases and boards deleted (here or on another device), with when: written in `workspace.json`'s `deleted`. */
   deleted?: Record<string, number>;
+  /** The workspace's settings as the folder last had them (read or written here), as JSON: what both devices started from (B96). */
+  settingsBase?: string;
 }
 /** How long a deletion is remembered, and how many at most. */
 const DELETED_KEEP = { ms: 180 * 86_400_000, max: 2000 };
 const STATE_KEY = "workspaceMirror";
+
+/** When a workspace's settings were last changed (their `@at`), or 0. */
+const settingsAt = (v: unknown): number => (v && typeof v === "object" && typeof (v as Record<string, unknown>)["@at"] === "number" ? ((v as Record<string, unknown>)["@at"] as number) : 0);
+
+/**
+ * The workspace's settings changed on two devices before they synced (B96): `base` as both last had them, `mine` this device's, `theirs`
+ * the other's. Each setting is the one of the side that changed it; changed on both to different values, the newer side's (`@at`). The
+ * result's `@at` is the newer of the two.
+ */
+export function mergeSettings(base: Record<string, unknown>, mine: Record<string, unknown>, theirs: Record<string, unknown>): Record<string, unknown> {
+  const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+  const mineNewer = settingsAt(mine) >= settingsAt(theirs);
+  const out: Record<string, unknown> = {};
+  for (const k of new Set([...Object.keys(base), ...Object.keys(mine), ...Object.keys(theirs)])) {
+    if (k === "@at") continue;
+    const v = same(mine[k], base[k]) ? theirs[k] : same(theirs[k], base[k]) ? mine[k] : mineNewer ? mine[k] : theirs[k];
+    if (v !== undefined) out[k] = v;
+  }
+  out["@at"] = Math.max(settingsAt(mine), settingsAt(theirs));
+  return out;
+}
 
 /** The header fields of a canvas file, from its first kilobyte (they come before the objects). */
 export function canvasHead(text: string | null): { id: string; revision: number; savedBy: string } | null {
@@ -201,6 +224,7 @@ export class WorkspaceMirror {
     this.state.tree = tree;
     await this.reconcile(fileWs.boards);
     await this.takeSyncCopies();
+    await this.takeForeignCanvases();
     await idbPut(this.db, "meta", STATE_KEY, this.state);
     this.treeDirty = true;
     this.deviceDirty = true;
@@ -291,6 +315,7 @@ export class WorkspaceMirror {
       if (await this.adoptShared(fileWs)) tree = true;
       if (await this.followMoved()) tree = true;
       if (await this.takeSyncCopies()) tree = true;
+      if (await this.takeForeignCanvases()) tree = true;
       const canvases = await this.reconcile(this.placed);
       await idbPut(this.db, "meta", STATE_KEY, this.state);
       if (this.treeDirty || this.dirty.size) this.later();
@@ -399,6 +424,65 @@ export class WorkspaceMirror {
   private copyTimer = 0;
 
   /**
+   * Canvas files no canvas of this workspace has ever been (an id it does not know, nor deleted here): a canvas copied in from another
+   * workspace (B92). Each becomes a canvas of its own, named after its file, on the board whose folder holds it (a new folder in
+   * `.canvast/boards/` becomes a board of its name), its objects with new ids, as a duplicate's; the file then goes where deleted files go
+   * (the canvas is written to a file of its own). One saved by this device is taken at once (this device knows every canvas it saved
+   * here); one saved by another device waits `SYNC_COPY_WAIT.ms` first, as `workspace.json` naming a canvas made there may still be on
+   * its way. One that does not read whole yet (still arriving) waits. Whether any was taken.
+   */
+  private async takeForeignCanvases(): Promise<boolean> {
+    const cur = await this.repo.current();
+    if (!cur) return false;
+    // (the canvases this workspace has, in the folder's boards and in the app: one made here a moment ago is not in the folder yet)
+    const known = new Set([...this.placed.flatMap((b) => b.canvases.map((c) => c.id)), ...(await this.repo.tree(cur.workspaceId)).boards.flatMap((b) => b.canvases.map((c) => c.id))]);
+    const placedPaths = new Set(this.placed.flatMap((b) => b.canvases.map((c) => c.file.toLowerCase())));
+    const now = Date.now();
+    let waiting = false;
+    let changed = false;
+    for (const path of await this.bridge.canvasFiles()) {
+      if (placedPaths.has(path.toLowerCase())) continue;
+      const head = canvasHead(await this.bridge.head(path));
+      if (!head || known.has(head.id) || this.state.deleted?.[head.id]) continue;
+      const since = this.copySeen.get(path) ?? now;
+      this.copySeen.set(path, since);
+      if (head.savedBy !== this.deviceId && now - since < SYNC_COPY_WAIT.ms) {
+        waiting = true;
+        continue;
+      }
+      const bytes = await this.bridge.read(path);
+      try {
+        readCanvasFile(new TextDecoder().decode(bytes ?? new Uint8Array()), "");
+      } catch {
+        continue; // not whole yet
+      }
+      const folder = path.slice(0, path.lastIndexOf("/"));
+      const stem = path.slice(folder.length + 1, -".cvst".length) || "Canvas";
+      const board = this.placed.find((b) => b.folder.toLowerCase() === folder.toLowerCase());
+      let canvas: CanvasRecord;
+      if (board) canvas = await this.repo.createCanvas(board.id, stem);
+      else {
+        const made = await this.repo.createBoard(cur.workspaceId, folder.slice(folder.lastIndexOf("/") + 1));
+        canvas = made.canvas;
+        await this.repo.renameCanvas(canvas.id, stem);
+        canvas = { ...canvas, name: stem };
+      }
+      await this.adoptCanvas(canvas, path, true);
+      await this.bridge.remove(path, this.deleteTo());
+      this.copySeen.delete(path);
+      this.onError?.(`“${stem}” was copied into the workspace folder: it is a canvas of this workspace now.`);
+      changed = true;
+    }
+    if (changed) this.treeDirty = true;
+    if (waiting && !this.copyTimer)
+      this.copyTimer = setTimeout(() => {
+        this.copyTimer = 0;
+        this.onContested?.();
+      }, SYNC_COPY_WAIT.ms + 1000) as unknown as number;
+    return changed;
+  }
+
+  /**
    * Copies a sync tool made of `workspace.json` (`workspace (1).json`: two devices changed the boards at once and the tool kept both):
    * canvases in them this device has never known, whose files are there, are added to `fileWs` (made on the other device, and lost
    * from the file the tool kept), on their board (added too when the kept file has none), and written into it. What this device knew
@@ -424,8 +508,16 @@ export class WorkspaceMirror {
           added = true;
         }
       }
+      // The settings changed on the other device (the copy's) are combined with the kept file's, each from the side that changed it (B96).
+      let settingsMoved = false;
+      const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+      if (isObj(copy.settings) && isObj(fileWs.settings) && this.state.settingsBase !== undefined) {
+        const merged = mergeSettings(JSON.parse(this.state.settingsBase) as Record<string, unknown>, fileWs.settings, copy.settings);
+        if (JSON.stringify(merged) !== JSON.stringify(fileWs.settings)) (fileWs.settings = merged), (settingsMoved = true);
+      }
       // The kept file gets them first: a look at the folder before the next save must not find them gone from it (taken as deleted).
-      if (added) await this.bridge.write(WORKSPACE_FILE, encode(JSON.stringify(fileWs, null, 1)));
+      if (added || settingsMoved) await this.bridge.write(WORKSPACE_FILE, encode(JSON.stringify(fileWs, null, 1)));
+      if (settingsMoved) added = true;
       await this.bridge.remove(`.canvast/${name}`, this.deleteTo());
     }
     return added;
@@ -462,20 +554,32 @@ export class WorkspaceMirror {
    * changed with them. What the file lacks stays as it is here. Whether any changed.
    */
   private async adoptShared(fileWs: WorkspaceFile, atStart = false): Promise<boolean> {
+    const settings = await this.repo.settings().catch(() => undefined);
+    const s = fileWs.settings;
+    const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+    // The settings: when this device knows what the folder last had (`settingsBase`), each setting follows whoever changed it, so one
+    // changed here and another there are both kept, whether or not this device still has its own to write (B96).
+    let newSettings: Record<string, unknown> | null = null;
+    if (isObj(s) && isObj(settings) && this.state.settingsBase !== undefined) {
+      const merged = mergeSettings(JSON.parse(this.state.settingsBase) as Record<string, unknown>, settings, s);
+      if (JSON.stringify(merged) !== JSON.stringify(settings)) newSettings = merged;
+      if (JSON.stringify(merged) !== JSON.stringify(s)) this.treeDirty = true; // (the folder gets the combined ones)
+      this.state.settingsBase = JSON.stringify(s);
+    }
     // (while running: this device's are newer when it still has them to write, and the file an older version, perhaps its own. At
     // start-up the folder comes first: a new device has made a workspace of its own by then, which is no change of anyone's)
-    if (this.treeDirty && !atStart) return false;
+    const guarded = this.treeDirty && !atStart;
     const styles = await this.repo.styles().catch(() => undefined);
-    const settings = await this.repo.settings().catch(() => undefined);
-    const newStyles = Array.isArray(fileWs.styles) && JSON.stringify(fileWs.styles) !== JSON.stringify(styles ?? []);
-    const s = fileWs.settings;
-    const at = (v: unknown): number => (v && typeof v === "object" && typeof (v as Record<string, unknown>)["@at"] === "number" ? ((v as Record<string, unknown>)["@at"] as number) : 0);
-    // (only newer ones: an older version read back, this device's own write a moment ago, never covers what was changed since)
-    const newSettings = !!s && typeof s === "object" && !Array.isArray(s) && (settings === undefined || at(s) > at(settings));
+    const newStyles = !guarded && Array.isArray(fileWs.styles) && JSON.stringify(fileWs.styles) !== JSON.stringify(styles ?? []);
+    if (!newSettings && !guarded && isObj(s) && this.state.settingsBase === undefined && (settings === undefined || settingsAt(s) > settingsAt(settings))) {
+      // (only newer ones: an older version read back, this device's own write a moment ago, never covers what was changed since)
+      newSettings = s;
+      this.state.settingsBase = JSON.stringify(s);
+    }
     if (!newStyles && !newSettings) return false;
     const tx = this.db.transaction("meta", "readwrite");
     if (newStyles) tx.objectStore("meta").put(fileWs.styles, "styles");
-    if (newSettings) tx.objectStore("meta").put(s, "settings");
+    if (newSettings) tx.objectStore("meta").put(newSettings, "settings");
     await done(tx);
     return true;
   }
@@ -964,6 +1068,7 @@ export class WorkspaceMirror {
     await this.bridge.write(WORKSPACE_FILE, encode(JSON.stringify(ws, null, 1)));
     this.placed = next;
     this.state.tree = JSON.stringify(next);
+    if (ws.settings) this.state.settingsBase = JSON.stringify(ws.settings);
   }
 
   /**

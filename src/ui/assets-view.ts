@@ -5650,6 +5650,17 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   session.subscribeAssets(refreshSoon);
   session.subscribe(() => refreshSoon()); // tree renamed, role changed
+  // A picture changed outside the app (a new version of it): the notes that show it draw their thumbnails again, the stored ones too,
+  // which are marked out of date (their face no longer the look's), so a restart does not bring back the old picture (B95).
+  session.onVersion((_from, to) => void (async () => {
+    const notes = (await session.backlinks(to, true).catch(() => [])).filter((e) => noteKindOf(e.name));
+    if (!notes.length) return;
+    for (const e of notes) {
+      const kept = await session.catalog?.thumb(e.hash).catch(() => undefined);
+      if (kept) await session.catalog?.putThumb({ ...kept, face: "out of date" }).catch(() => undefined);
+    }
+    redrawCards(notes.map((e) => e.hash));
+  })());
   session.storage?.hidden?.subscribe(() => {
     if (hiddenMode && !session.storage?.hidden?.isOpen()) exitHidden(); // (locked: hidden mode ends at once)
     refreshSoon(true); // hidden items opened or locked: pictures that could not be read are tried again

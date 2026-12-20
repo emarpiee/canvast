@@ -96,7 +96,7 @@ Collect drawings by different masters on one board to compare how each handles t
 
 ## Installation
 
-canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, pick **[canvast Lite](#canvast-lite-the-lightest)**, the lightest: everything but the built-in apps of other projects, in a file a third of the size.
+canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, pick **[canvast Lite](#canvast-lite-the-lightest)**, the lightest: everything but the built-in apps of other projects, in a file a fifth of the size.
 
 | | Browser version | Desktop app (Linux) |
 | --- | --- | --- |
@@ -111,11 +111,11 @@ To look around first, [try it in your browser](https://emarpiee.github.io/canvas
 
 ### canvast Lite: the lightest
 
-> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one small file, without the apps of other projects built into the full edition. It is about a third of the size, opens faster, and is the one to choose unless you want PhotoCraft inside canvast.
+> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one small file, without the apps of other projects built into the full edition. It is about a fifth of the size, opens faster, and is the one to choose unless you want PhotoCraft inside canvast.
 
 | | **canvast Lite** (`canvast-lite.html`) | Full edition (`canvast.html`) |
 | --- | --- | --- |
-| Size | **About 9 MB** | About 30 MB |
+| Size | **About 10 MB** | About 55 MB |
 | Boards, drawing, comics, the Library, notes, exporting, sharing, the endless canvas, backups, hidden items | **All of it** | All of it |
 | [Integration](#integration) (PhotoCraft, the photo editor) | Not in it | In it |
 | Your work | **The same workspace and backups**: open one in the other | The same |
@@ -1949,6 +1949,7 @@ A task's reminder (`⏰`) and an event's reminder ring while the app is open. A 
 | --- | --- |
 | The alarm | A notice that stays until answered: **Snooze** (5 minutes to tomorrow), **Done** (ticks the task), **Open** (a task's note, or an event's day in the calendar), or dismiss. A short chime plays (**Alarm sound**) |
 | On time | An alarm rings on its minute |
+| Snoozed, then done | A task ticked done (or dropped) while its alarm is snoozed: the alarm will not ring again, and a notice says so |
 | Missed | Alarms of the last day that rang while the app was closed ring when it opens, marked *Missed* |
 | **Run in background** (desktop app, Settings > Notes) | Closing the window only minimizes it, so alarms still ring; **Quit** in the File menu (Alt shows it) ends the app. Off at first |
 | Outside the window | **Desktop alarms** (Settings > Notes, on at first): the system's notification in the desktop app; the browser's notification in the browser (it asks once, when an event with a reminder is saved) |
@@ -2566,6 +2567,7 @@ By a sync tool, another device or a file manager: canvast watches the folder whi
 | A file or folder moved as a copy, then the first one deleted (a sync or backup tool, or another drive) | A move: the item takes the copy's file, keeping its tags, note and places on canvases, and no copy item is left. Only a copy nobody worked on in the app (no tags, note or place on a canvas); else both stay |
 | The empty one of two folders of one name in two letter cases deleted (a backup tool may refuse such pairs) | The library folder stays, with the name of the one left, and no file moves |
 | A file in `library/` saved again by the program it is worked on in (a painting, a scene, a document: any kind of file) | Follows it: the item becomes the new version where it lies, keeping its name, folder, tags, note, fields and favourite, and every picture or card of it on any canvas shows the new version. A file still being saved (its size not yet still) is taken a moment later. The file is never written over or removed by this |
+| A file in `library/` saved under a new name by its program (the old file gone and one new file of the same kind in its folder, in the same moment) | The same item: it takes the new file's name and content as its new version, keeping its tags, note and places on canvases. While the app runs only; with two files gone or two new at once, nothing is guessed |
 | A new file in `library/` | Imports it where it lies, into the library folder of its folder (made if needed); a batch shows a progress notice |
 | A copy of a library file put in another folder (the same content, any name) | Makes it an item of its own, never removed for being a copy; its details list the others, and `is:copy` finds them |
 | A library folder deleted from `library/` | Stays deleted: it leaves the library, and its items stay, shown as missing when their files went with it. Only a place this device has seen on disk counts, so a folder from another device is made, and with `library/` itself gone nothing is concluded |
@@ -3263,7 +3265,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | Needs | WebGPU or WebGL2: a browser without either cannot start it |
 | Browsers | Tested in Chromium only: the test machines' Firefox has neither WebGPU nor WebGL2, so its tests are skipped there |
 | Memory | It keeps running in other views, its open documents in memory and on the graphics card: close it with **×** to free them |
-| Size | It adds about 20 MB to `canvast.html` |
+| Size | It adds about 45 MB to `canvast.html` |
 
 ### The browser version
 
@@ -3425,7 +3427,7 @@ tests/           unit (Vitest) and end-to-end (Playwright)
 docs/            reference notes, test logs, status
 ```
 
-**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 21 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
+**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 45 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
 
 The colour picker can be built alone with `npm run build:picker`, and the pattern generators with `npm run build:patterns` (a script with the global `CanvastPatterns`, an ES module, TypeScript declarations and a demo page in `dist-patterns/`; see [src/gen/README.md](src/gen/README.md) for the API). Both are made to be published as packages of their own.
 

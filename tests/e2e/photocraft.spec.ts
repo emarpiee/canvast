@@ -185,7 +185,7 @@ test("two pictures as layers of one document: the size asked as Export asks, wha
   await expect(p.getByTestId("choose-dialog")).toBeHidden();
 });
 
-test("PhotoCraft's own settings survive a restart: its theme (which its web build sets to Pro at each start) is applied again by its own command, its shortcuts and toolbar kept", async ({ app }) => {
+test("PhotoCraft's own settings survive a restart: its theme (which its web build sets to Pro at each start) is applied again by its own Appearance command, its shortcuts and toolbar kept", async ({ app }) => {
   const p = app.page;
   await p.getByTestId("view-photocraft").click();
   await running(p);
@@ -206,10 +206,10 @@ test("PhotoCraft's own settings survive a restart: its theme (which its web buil
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await p.getByTestId("view-photocraft").click();
   await running(p);
-  // PhotoCraft's preferences as it holds them now (it saves them when they change): the theme chosen, applied by its own Window › Theme command
+  // PhotoCraft's preferences as it holds them now (it saves them when they change): the theme chosen (as its id now), applied by its own Appearance command
   const held = (): Promise<{ interface?: Record<string, unknown>; shortcuts?: Record<string, string>; toolbar?: { hidden?: string[] } }> =>
     p.evaluate(() => JSON.parse(document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow!.localStorage.getItem("photocraft.preferences") ?? "{}"));
-  await expect.poll(async () => (await held()).interface?.["darkTheme"], { timeout: 20_000 }).toBe("solarizedDark");
+  await expect.poll(async () => (await held()).interface?.["darkTheme"], { timeout: 20_000 }).toBe("craft.solarized-dark");
   const now = await held();
   expect(now.interface?.["appearanceMode"]).toBe("dark");
   expect(now.shortcuts?.["file.new"]).toBe("Cmd+Alt+Shift+N");

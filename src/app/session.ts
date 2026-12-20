@@ -551,17 +551,24 @@ export class Session {
    * A note file's properties become its item's tags, note and fields (the file wins). Run when a note comes in (an import, a new
    * version saved here or elsewhere). A note without properties leaves its item as it is (its tags go into the file at their next change).
    */
-  async adoptNoteProps(hash: string): Promise<void> {
+  async adoptNoteProps(hash: string, was?: string): Promise<void> {
     const e = await this.catalog?.entry(hash).catch(() => undefined);
     const kind = e ? noteKindOf(e.name) : null;
     if (!e || !kind || kind === "txt" || !this.catalog) return;
     const text = await (await this.assets?.record(hash).catch(() => undefined))?.blob.text();
     const found = text === undefined ? null : fileMeta(kind, text);
+    // What the version before said (a new version saved elsewhere): a tag or field it had that the new one has not was taken out of the
+    // file, so it leaves the library too, though the library's own (never in the file) stay (B93).
+    const before = was && found ? (this.noteFileMeta.get(was) ?? (await (await this.assets?.record(was).catch(() => undefined))?.blob.text().then((t) => fileMeta(kind, t), () => null)) ?? null) : null;
+    if (found) this.keepNoteFileMeta(hash, found);
+    const lower = (xs: readonly string[]): Set<string> => new Set(xs.map((x) => x.toLowerCase()));
+    const outTags = before && found ? lower(before.tags.filter((t) => !lower(found.tags).has(t.toLowerCase()))) : new Set<string>();
+    const outKeys = before && found ? new Set(before.fields.filter((f) => !found.fields.some((x) => x.key === f.key)).map((f) => f.key)) : new Set<string>();
     // No YAML: only its #tags are added (the tags it has in the library stay; they go into the file at their next change).
     const inline = text === undefined ? [] : fileInlineTags(kind, text);
     const missing = inline.filter((t) => !(e.tags ?? []).some((x) => x.toLowerCase() === t.toLowerCase()));
     // (not writing them into files: what the library has that the file does not say stays, or a save would take it away)
-    const kept = found && !this.writeNoteFiles() ? { tags: [...new Set([...(e.tags ?? []), ...found.tags])], note: found.note || (e.note ?? ""), fields: [...(e.fields ?? []).filter((f) => !found.fields.some((x) => x.key === f.key)), ...found.fields] } : found;
+    const kept = found && !this.writeNoteFiles() ? { tags: [...new Set([...(e.tags ?? []).filter((t) => !outTags.has(t.toLowerCase())), ...found.tags])], note: found.note || (e.note ?? ""), fields: [...(e.fields ?? []).filter((f) => !found.fields.some((x) => x.key === f.key) && !outKeys.has(f.key)), ...found.fields] } : found;
     const meta = kept ?? (missing.length ? { tags: [...(e.tags ?? []), ...missing], note: e.note ?? "", fields: e.fields ?? [] } : null);
     // (a note's YAML has real lists: an item stored before lists were kept whole takes them)
     const listsNew = kind === "md" && JSON.stringify(meta?.fields) !== JSON.stringify(e.fields ?? []);
@@ -591,6 +598,17 @@ export class Session {
     return [...(folder ? folderPath(folders, folder) : []), e.name || e.hash];
   }
 
+  /**
+   * The tags and fields each note version's file says (by its hash), as last read: a new version saved outside the app is compared with
+   * it, to know what was taken out of the file (the old version's file is gone by then). At most a few thousand, the oldest let go.
+   */
+  private readonly noteFileMeta = new Map<string, { tags: string[]; fields: Array<{ key: string; value: string }>; note: string }>();
+  private keepNoteFileMeta(hash: string, meta: { tags: string[]; fields: Array<{ key: string; value: string }>; note: string }): void {
+    this.noteFileMeta.delete(hash);
+    this.noteFileMeta.set(hash, { tags: [...meta.tags], fields: meta.fields.map((f) => ({ key: f.key, value: f.value })), note: meta.note });
+    if (this.noteFileMeta.size > 20_000) this.noteFileMeta.delete(this.noteFileMeta.keys().next().value!);
+  }
+
   /** What each note (by its hash: a version's words never change) links to, as written. */
   private readonly noteLinkCache = new Map<string, { wiki: string[]; paths: string[] }>();
   private async linksOf(e: CatalogEntry, kind: NoteKind): Promise<{ wiki: string[]; paths: string[] }> {
@@ -608,7 +626,12 @@ export class Session {
    */
   noteWordsRead(hash: string, name: string, text: string): void {
     const kind = noteKindOf(name);
-    if (!kind || kind === "txt" || this.noteLinkCache.has(hash)) return;
+    if (!kind || kind === "txt") return;
+    if (!this.noteFileMeta.has(hash)) {
+      const meta = fileMeta(kind, text);
+      if (meta) this.keepNoteFileMeta(hash, meta);
+    }
+    if (this.noteLinkCache.has(hash)) return;
     this.noteLinkCache.set(hash, noteLinks(kind, text));
   }
   /** The name a `[[link]]` names an item by: a markdown note without `.md`, any other file by its whole name (lower case). */
@@ -1219,7 +1242,7 @@ export class Session {
   async followAsset(from: string, to: string, size: { w: number; h: number }): Promise<void> {
     if (from === to) return;
     for (const fn of this.versionFns) fn(from, to, this.ownWrites > 0);
-    await this.adoptNoteProps(to);
+    await this.adoptNoteProps(to, from);
     if (!this.repo) return;
     await this.persistence.flush();
     // (in the undo history too: an undo never brings back the old version, and no step finds its object changed under it)

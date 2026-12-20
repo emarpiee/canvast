@@ -13,7 +13,7 @@ import type { AssetRecord } from "../src/assets/asset-library";
 import type { LibraryItem } from "../src/storage/library-mirror";
 import type { LibraryOp } from "../src/storage/desktop-bridge";
 export type { LibraryOp };
-import { LIBRARY_INDEX, LIBRARY_JSON, LIBRARY_JSON_FORMAT, PART_SPLIT, entryOf, recStubOf, itemOf, libraryJsonText, libraryPartText, partKey, partPath, readItem, seen } from "../src/storage/library-mirror";
+import { LIBRARY_INDEX, LIBRARY_JSON, LIBRARY_JSON_FORMAT, PART_SPLIT, entryOf, recStubOf, itemOf, libraryJsonText, libraryPartText, mergeItems, partKey, partPath, readItem, seen } from "../src/storage/library-mirror";
 import { isHiddenFile } from "../src/storage/hidden-vault";
 
 export type LibraryDb = InstanceType<typeof Database>;
@@ -31,6 +31,7 @@ CREATE TABLE IF NOT EXISTS seen (hash TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT
 CREATE TABLE IF NOT EXISTS parts (key TEXT PRIMARY KEY, fp TEXT NOT NULL) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS changed (hash TEXT PRIMARY KEY) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS base (hash TEXT PRIMARY KEY, at INTEGER NOT NULL, json TEXT NOT NULL) WITHOUT ROWID;
 `;
 
 export function openLibraryDb(file: string): LibraryDb {
@@ -79,6 +80,8 @@ export class Library {
       byFile: db.prepare<[string], { hash: string }>("SELECT hash FROM recs WHERE file = ?"),
       mark: db.prepare("INSERT OR IGNORE INTO changed VALUES (?)"),
       unmark: db.prepare("DELETE FROM changed WHERE hash = ?"),
+      base: db.prepare<[string], { json: string }>("SELECT json FROM base WHERE hash = ?"),
+      putBase: db.prepare("INSERT OR REPLACE INTO base VALUES (?, ?, ?)"),
     };
   }
 
@@ -92,6 +95,11 @@ export class Library {
   }
   seenOf(hash: string): string | undefined {
     return this.s.seen.get(hash)?.v;
+  }
+  /** The item as the folder had it before this device last changed it (kept a week), or undefined. */
+  baseOf(hash: string): LibraryItem | undefined {
+    const r = this.s.base.get(hash);
+    return r ? readItem(JSON.parse(r.json)) ?? undefined : undefined;
   }
   /** How many characters of an item's hash name its part: 1 (16 parts), 2 (256, the default) or 3 (4,096): the workspace's, from its index. */
   split(): 1 | 2 | 3 {
@@ -213,7 +221,7 @@ export class Library {
 
   /** Everything erased: a new run of changes, so no page's copy is taken for what is here now. */
   reset(): void {
-    this.db.exec("DELETE FROM entries; DELETE FROM recs; DELETE FROM seen; DELETE FROM parts; DELETE FROM meta; DELETE FROM changed;");
+    this.db.exec("DELETE FROM entries; DELETE FROM recs; DELETE FROM seen; DELETE FROM parts; DELETE FROM meta; DELETE FROM changed; DELETE FROM base;");
     this.epoch = randomUUID();
     this.rev = this.logFrom = 0;
     this.log = [];
@@ -226,6 +234,13 @@ export class Library {
   private one(op: LibraryOp, mark = true): void {
     for (const fn of this.listeners) fn(op);
     const s = this.s;
+    // (a change made here to an item as the folder has it: what it was is kept a while, so a change of it on another device before
+    // they sync is combined with this one, not lost: `mergeItems`, B94)
+    if (mark && op.t === "entry" && op.v) {
+      const cur = this.entry(op.hash);
+      const was = cur && JSON.stringify(itemOf(cur, this.rec(op.hash)));
+      if (was && this.seenOf(op.hash) === seen(was)) s.putBase.run(op.hash, Date.now(), was);
+    }
     if (mark && (op.t === "entry" || op.t === "rec")) s.mark.run(op.hash);
     if (op.t === "entry") {
       this.rev++;
@@ -294,6 +309,7 @@ export class Library {
       for (const h of written) this.s.unmark.run(h);
       if (only) for (const h of only) if (!this.entry(h)) (this.one({ t: "seen", hash: h, v: null }), this.s.unmark.run(h));
       if (!only) this.db.exec("DELETE FROM seen WHERE hash NOT IN (SELECT hash FROM entries); DELETE FROM changed WHERE hash NOT IN (SELECT hash FROM entries)");
+      this.db.prepare("DELETE FROM base WHERE at < ?").run(Date.now() - 7 * 86_400_000);
     })();
     const folders = (this.meta(FOLDERS_KEY) as AssetFolder[] | undefined) ?? [];
     const shown = visibleFolders(folders);
@@ -319,7 +335,7 @@ export class Library {
    * this device's version. With `deletions` (the library read whole, the hidden items not locked) an item no longer in its part was
    * erased on another device and is marked deleted here; `extra` are the hidden items of the sealed index, which no part holds.
    */
-  sync(keys: readonly string[], readPart: (key: string) => Buffer | null, extra: readonly LibraryItem[], deletions: boolean, onPart?: (done: number, total: number) => void, all = false, fileThere: (file: string) => boolean = () => false): SyncResult {
+  sync(keys: readonly string[], readPart: (key: string) => Buffer | null, extra: readonly LibraryItem[], deletions: boolean, onPart?: (done: number, total: number) => void, all = false, fileThere: (file: string) => boolean = () => false, copies: readonly LibraryItem[] = []): SyncResult {
     const fpOf = this.db.prepare<[string], { fp: string }>("SELECT fp FROM parts WHERE key = ?");
     const setFp = this.db.prepare("INSERT OR REPLACE INTO parts VALUES (?, ?)");
     const dropFp = this.db.prepare("DELETE FROM parts WHERE key = ?");
@@ -352,8 +368,19 @@ export class Library {
       const was = this.seenOf(it.hash);
       if (was === v) return; // (nothing new from the folder)
       if (changedHere(it.hash, was)) {
-        // changed here too: this device's stays, but for when it came, which only goes earlier (an item recovered here from its hidden
-        // file a moment ago, dated now, takes the date the index says)
+        // changed here too, since both last had it the same: the two changes are combined (written to the folder with the next save)
+        const base = this.baseOf(it.hash);
+        const cur = this.entry(it.hash);
+        if (base && cur) {
+          const merged = mergeItems(base, itemOf(cur, this.rec(it.hash)), it);
+          this.one({ t: "entry", hash: it.hash, v: entryOf(merged, cur) }, true);
+          this.one({ t: "seen", hash: it.hash, v }, false);
+          this.s.putBase.run(it.hash, Date.now(), JSON.stringify(it));
+          took = true;
+          return;
+        }
+        // (no record of what both had: this device's stays, but for when it came, which only goes earlier (an item recovered here from
+        // its hidden file a moment ago, dated now, takes the date the index says))
         const mine = this.entry(it.hash);
         if (mine && it.importedAt > 0 && it.importedAt < mine.importedAt) this.one({ t: "entry", hash: it.hash, v: { ...mine, importedAt: it.importedAt } }, mark);
         return;
@@ -400,6 +427,19 @@ export class Library {
     }
     this.db.transaction(() => {
       for (const it of extra) take(it, true);
+      // A sync tool's copy of a part (two devices wrote it at once): an item this device knows, in a version it never saw, was changed on
+      // the other device; combined with this one's when what both had is known (else the kept file's version stays, as before).
+      for (const it of copies) {
+        const v = seen(JSON.stringify(it));
+        const base = this.baseOf(it.hash);
+        const cur = this.entry(it.hash);
+        if (!base || !cur || this.seenOf(it.hash) === v || seen(JSON.stringify(base)) === v) continue;
+        const now = itemOf(cur, this.rec(it.hash));
+        const merged = mergeItems(base, now, it);
+        if (JSON.stringify(merged) === JSON.stringify(now)) continue;
+        this.one({ t: "entry", hash: it.hash, v: entryOf(merged, cur) }, true);
+        took = true;
+      }
       for (const k of gone) dropFp.run(k);
       if (!deletions || !whole) return;
       const candidates = all ? (this.db.prepare("SELECT hash, v FROM seen").all() as Array<{ hash: string; v: string }>) : [...[...looked, ...gone].flatMap((k) => inRange.all(k, `${k}z`)), ...sealed.all()];
