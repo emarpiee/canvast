@@ -2,6 +2,7 @@ import { commands } from "../commands/registry";
 import type { Command, OptionSpec, Result, RunContext } from "../commands/types";
 import { setSetting } from "../commands/settings-commands";
 import type { SettingsStore } from "../settings/settings";
+import { packageOn } from "../app/packages";
 import type { Session } from "../app/session";
 import type { AssetLibrary } from "../assets/asset-library";
 import { meta } from "../assets/asset-catalog";
@@ -64,7 +65,7 @@ const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read:
 
 export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   const { settings, session, assets } = d;
-  const on = (): boolean => settings.get("painting.enabled");
+  const on = (): boolean => packageOn("painting"); // (the developer's switch: src/app/packages.ts)
   let app: PaintingApp | null = null;
   let loading: Promise<PaintingApp> | null = null;
   let dock: PanelDock | null = null;
@@ -360,15 +361,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       },
     },
   ]));
-
-  // ---- switched off: what was shown goes
-  settings.subscribe((k) => {
-    if (k !== "painting.enabled") return;
-    if (!on() && d.inView()) {
-      void saveIfChanged();
-      d.toCanvas();
-    }
-  });
 
   /** Save what is open when it has changes (the command painting.save, as the person's Save). */
   async function saveIfChanged(): Promise<void> {

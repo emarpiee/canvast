@@ -182,7 +182,6 @@ export const SETTINGS = {
   "panel.keep": { scope: "device", default: 2, validate: range(1, DOCK_PANEL_IDS.length), effect: "immediate" } as Def<number>,
   "ui.dock": { scope: "device", default: "", validate: (v: unknown) => (typeof v === "string" && v.length <= 8000 ? v : undefined), effect: "immediate" } as Def<string>,
   // The painting tool (src/painting/, its link src/ui/painting-host.ts): switched on or off as a whole; off, nothing of it shows or runs.
-  "painting.enabled": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   /** The Painting view's brushes, colours, pressure curve and stabilizer (the package's own JSON). */
   "painting.prefs": { scope: "device", default: "", validate: text(20_000), effect: "immediate" } as Def<string>,
   /** Where its panels are (the dock's layout of the Painting view). */

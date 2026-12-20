@@ -11,6 +11,7 @@ import { openColourPopover } from "./colour-popover";
 import { swatchBackground } from "../render/ink";
 import { NAME_STYLES } from "../app/screenshot";
 import { SETTINGS, refusedToAgents } from "../settings/settings";
+import { packageOn, type PackageId } from "../app/packages";
 import { FIXED_SHORTCUTS } from "../settings/shortcuts";
 import { KEY_COMMANDS, type Keymap, type KeyCommand, comboOfEvent, displayCombo, judge } from "../settings/keymap";
 import { esc } from "./format";
@@ -71,6 +72,8 @@ interface Tab {
   readonly rows?: readonly Row[];
   /** An integration's tab: shown only in a build that carries it (src/integrations). */
   readonly integration?: IntegrationId;
+  /** A package's tab: shown only while the package is on (src/app/packages.ts). */
+  readonly package?: PackageId;
 }
 
 /** The Note styles card's sample: every style it sets, drawn as a note's preview is. Its look comes from the same --me-* values the settings
@@ -226,13 +229,13 @@ const ALL_TABS: readonly Tab[] = [
   {
     id: "painting",
     label: "Painting",
+    package: "painting",
     rows: [
-      { key: "painting.enabled", label: "Painting tool", help: "Its view beside Library and Notes. Off: none of it shows or runs; paintings stay in the library.", more: "The painting tool paints with pixels, in a view of its own, with brushes that follow pen pressure, layers, selections, checkpoints and a timelapse. Off, its tab, view, panels and commands are gone and its code is never loaded. Paintings stay in the library and on canvases as pictures, and PhotoCraft still opens them.", control: { kind: "toggle" } },
-      { key: "painting.folder", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "Paintings folder", help: "Where new paintings and timelapses are filed. Empty: in no folder.", control: { kind: "text", max: 60, placeholder: "Paintings", folders: true } },
-      { key: "painting.width", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "New painting width", help: "In px. 0: as wide as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
-      { key: "painting.height", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "New painting height", help: "In px. 0: as tall as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
-      { key: "painting.paper", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "Paper colour", help: "The bottom layer of a new painting.", control: { kind: "colour" } },
-      { key: "painting.autosave", offWhen: { key: "painting.enabled", is: false, why: "The painting tool is off" }, label: "Save every", help: "Minutes between saves while a painting has changes. 0: when you save, leave or close.", control: { kind: "range", min: 0, max: 60, step: 1, unit: "min" } },
+      { key: "painting.folder", label: "Paintings folder", help: "Where new paintings and timelapses are filed. Empty: in no folder.", control: { kind: "text", max: 60, placeholder: "Paintings", folders: true } },
+      { key: "painting.width", label: "New painting width", help: "In px. 0: as wide as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
+      { key: "painting.height", label: "New painting height", help: "In px. 0: as tall as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
+      { key: "painting.paper", label: "Paper colour", help: "The bottom layer of a new painting.", control: { kind: "colour" } },
+      { key: "painting.autosave", label: "Save every", help: "Minutes between saves while a painting has changes. 0: when you save, leave or close.", control: { kind: "range", min: 0, max: 60, step: 1, unit: "min" } },
     ],
   },
   {
@@ -479,7 +482,7 @@ const ALL_TABS: readonly Tab[] = [
 ];
 
 /** The tabs of this build: an integration's only where it is carried (the lite edition has none). */
-export const SETTINGS_TABS: readonly Tab[] = ALL_TABS.filter((t) => !t.integration || integrated(t.integration));
+export const SETTINGS_TABS: readonly Tab[] = ALL_TABS.filter((t) => (!t.integration || integrated(t.integration)) && (!t.package || packageOn(t.package)));
 
 /** The desktop app's one setting of the Storage tab, shown as a row of the Workspace folder card. */
 const DELETE_TO_ROW: Row = {

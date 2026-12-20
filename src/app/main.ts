@@ -2550,7 +2550,7 @@ async function start(): Promise<void> {
     if (v === "canvas" || v === "assets" || v === "notes" || v === "painting") setSetting("ui.view", v);
   };
   const markTab = mountViewSwitch(document.getElementById("view-switch")!, setView, PHOTOCRAFT_FEATURES.entry.view && photoCraft.available);
-  // The painting tool (src/painting/, Settings > Painting): a view of its own beside Library and Notes; switched off, none of it shows.
+  // The painting tool (src/painting/): a view of its own beside Library and Notes; switched off in src/app/packages.ts, none of it shows.
   const painting = mountPaintingHost({
     settings,
     session,
@@ -2569,7 +2569,6 @@ async function start(): Promise<void> {
     if (tab) tab.hidden = !painting.enabled();
   };
   paintingTab();
-  settings.subscribe((k) => k === "painting.enabled" && paintingTab());
   // (a painting with changes is saved when the page goes: the browser waits for nothing, so the save is started at once)
   window.addEventListener("pagehide", () => void painting.saveIfChanged());
   void followFrameSetting(settings);

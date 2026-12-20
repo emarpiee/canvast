@@ -59,15 +59,28 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 400, 200))!.slice(0, 3)).toEqual([255, 255, 255]);
   });
 
-  test("Settings > Painting switches the tool off: no tab and no commands; on again, it is back", async ({ app }) => {
+  test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {
     const p = app.page;
     await expect(p.getByTestId("view-painting")).toBeVisible();
-    await p.evaluate(() => window.__canvastDebug.setSetting("painting.enabled", false));
+    // (#debug-no-painting: the tests' way to run the app once as if its line in packages.ts were false)
+    await p.goto(p.url().replace(/#.*$/, "") + "#debug-no-painting");
+    await p.reload();
+    await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
     await expect(p.getByTestId("view-painting")).toBeHidden();
-    const r = await p.evaluate(() => window.__canvastDebug.runCommand("painting.new", {}, "test"));
-    expect(r.ok).toBe(false);
-    await p.evaluate(() => window.__canvastDebug.setSetting("painting.enabled", true));
-    await expect(p.getByTestId("view-painting")).toBeVisible();
+    const ids = (await p.evaluate(() => window.__canvastDebug.commandList())).map((c) => c.id);
+    expect(ids.filter((id) => id.startsWith("painting.") || id === "go.painting")).toEqual([]);
+    expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.new", {}, "test"))).ok).toBe(false);
+    // the rest works: the library, the notes, Settings (without its Painting page) and the canvas
+    await p.evaluate(() => window.__canvastDebug.setView("assets"));
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("assets");
+    await p.evaluate(() => window.__canvastDebug.setView("notes"));
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("notes");
+    await p.getByTestId("view-settings").click();
+    await expect(p.locator("#settings-view")).toBeVisible();
+    await expect(p.locator("#settings-view").getByRole("tab", { name: "Painting" })).toHaveCount(0);
+    await p.evaluate(() => window.__canvastDebug.setView("canvas"));
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("canvas");
+    expect(app.consoleErrors).toEqual([]);
   });
 
   test("layers: new, opacity and blend, group, merge down and delete, each undone", async ({ app }) => {

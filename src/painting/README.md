@@ -18,7 +18,7 @@ canvast's painting tool: painting with pixels, in a view of its own, with brushe
 
 ## The host
 
-The app gives it what it needs through `PaintingHost` (`app.ts`): icons by name, the colour picker, a way to show a panel under the pointer, where its settings are kept, a line for the person, and `runCommand`. canvast's host is `src/ui/painting-host.ts`; it docks the panels the package makes (`PaintingApp.panels`), saves and opens files, and turns the tool off with the setting `painting.enabled`.
+The app gives it what it needs through `PaintingHost` (`app.ts`): icons by name, the colour picker, a way to show a panel under the pointer, where its settings are kept, a line for the person, and `runCommand`. canvast's host is `src/ui/painting-host.ts`; it docks the panels the package makes (`PaintingApp.panels`), saves and opens files, and leaves all of it out when its line in `src/app/packages.ts` is `painting: false` (for maintenance: there is no switch for the person using the app).
 
 The view is styled by the host's stylesheet (canvast's `src/styles.css`, the `.pt-` classes), with its theme's colours.
 

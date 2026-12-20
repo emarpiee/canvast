@@ -84,7 +84,7 @@ Collect drawings by different masters on one board to compare how each handles t
 | --- | --- |
 | [**Reference boards**](#reference-boards) | Collect pictures, video and files on a canvas; crop, flip and adjust them without touching the files; lay them out on sheets by rules (auto layout); find what lies under what; keep a canvas or a folder in sight above every view (Pins) |
 | [**Drawing and vector editing**](#drawing-and-vector-editing) | Pressure pens, shapes, Bézier paths and node editing, boolean shapes, masks, gradients and pattern fills, 38 patterns and 55 composition guides, a colour picker for everything and saved styles, layers |
-| [**Painting**](#painting) | Paint with pixels in a view of its own: brushes that follow pen pressure, paint that smears and blends, layers with blend modes, selections (Select opaque too), checkpoints, a timelapse, quick controls at the pen; saved as OpenRaster, and switched off in one place if you wish |
+| [**Painting**](#painting) | Paint with pixels in a view of its own: brushes that follow pen pressure, paint that smears and blends, layers with blend modes, selections (Select opaque too), checkpoints, a timelapse, quick controls at the pen; saved as OpenRaster |
 | [**Comics and storyboards**](#comics-and-storyboards) | Pages and panels as sheets with real ratios, speech balloons with tails and connectors, rich text with your own fonts, pages exported to PDF |
 | [**The Library**](#the-library) | Every file once, in folders and tags, with a search that knows sizes, ratios, colours and dates, a viewer, previews of art files, PDFs, 3D models (lit, or drawn as line art), ZIPs and comic books, similar images and safe deletion |
 | [**Notes**](#notes) | Markdown and text notes in canvast's own editor (Live, Source and Preview), with `[[links]]`, backlinks, properties, callouts, task states, code, math and diagrams, templates, and cards on a canvas |
@@ -969,7 +969,7 @@ Paint with pixels in a view of its own, with brushes that follow the pen and pai
 | [Checkpoints](#checkpoints) | A layer kept as it is, to go back to |
 | [Timelapse](#timelapse) | A small picture every few strokes, played back, as a GIF or a video |
 | [Saving paintings](#saving-paintings) | OpenRaster files in the Library, on a canvas, in PhotoCraft |
-| [Switching the painting tool off](#switching-the-painting-tool-off) | One switch in Settings |
+| [Painting settings](#painting-settings) | Its folder, a new painting's size and paper, how often it saves |
 
 ### The Painting view
 
@@ -1085,15 +1085,15 @@ Share how a painting grew: a small picture every few strokes, not a video of the
 | Open in PhotoCraft | `painting.photocraft` in the command palette saves it and opens it in PhotoCraft, for photo tools or a PSD |
 | AI agents | They can make, open, save, place and arrange paintings, set brushes and read what is there; painting strokes, filling and clearing are refused to them, except in a test setup |
 
-### Switching the painting tool off
+### Painting settings
 
-![Settings, Painting page: the Painting tool switch on, the paintings folder, a new painting's size and paper colour, and how often it saves](docs/screenshots/painting-settings.webp)
+![Settings, Painting page: the paintings folder, a new painting's size and paper colour, and how often it saves](docs/screenshots/painting-settings.webp)
 
 | | |
 | --- | --- |
-| Off | Settings › Painting › **Painting tool**: its tab, view, panels and commands are gone and its code is never loaded |
-| Your paintings | Stay in the Library and on canvases as pictures; PhotoCraft still opens them |
-| On again | Everything is back as it was |
+| Paintings folder | Where new paintings and timelapses are filed in the Library |
+| New painting | Its width and height (0: the screen's), and the paper colour of its bottom layer |
+| Save every | Minutes between saves while a painting has changes; 0 saves only when you save, leave or close |
 
 ## Comics and storyboards
 
@@ -3577,7 +3577,7 @@ docs/            reference notes, test logs, status
 
 **Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 21 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
 
-**The painting tool, on and off.** `src/painting/` holds the whole tool: its engine, brushes, view and panels ([src/painting/README.md](src/painting/README.md)). It imports nothing of the app (`npm run check:painting`), and only `src/ui/painting-host.ts` imports it, the first time its view opens; the host gives it icons, the colour picker and a dock, runs each of its actions as a command `painting.<action>`, and keeps paintings in the Library. The setting `painting.enabled` turns all of it off.
+**The painting tool, on and off.** `src/painting/` holds the whole tool: its engine, brushes, view and panels ([src/painting/README.md](src/painting/README.md)). It imports nothing of the app (`npm run check:painting`), and only `src/ui/painting-host.ts` imports it, the first time its view opens; the host gives it icons, the colour picker and a dock, runs each of its actions as a command `painting.<action>`, and keeps paintings in the Library. It is switched off in one place, its line in `src/app/packages.ts` (`painting: false`), for maintenance or while it has a problem: the app then builds and runs without it, with no tab, view, panel, command or Settings page of it, and its code never loads; paintings stay in the Library. There is no switch for the person using the app. The tests run the app once that way with `#debug-no-painting` (`tests/e2e/painting.spec.ts`).
 
 The colour picker can be built alone with `npm run build:picker`, and the pattern generators with `npm run build:patterns` (a script with the global `CanvastPatterns`, an ES module, TypeScript declarations and a demo page in `dist-patterns/`; see [src/gen/README.md](src/gen/README.md) for the API). Both are made to be published as packages of their own.
 
