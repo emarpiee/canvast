@@ -285,6 +285,7 @@ export class Scene {
     await this.settle(400);
     mkdirSync(OUT, { recursive: true });
     await p.screenshot({ path: resolve(OUT, `${name}.png`), ...(clip ? { clip } : {}) });
+    if (name === "painting-pie") console.log(`SHOT-B64 ${name} ${readFileSync(resolve(OUT, `${name}.png`)).toString("base64")}`); // TEMPORARY
     // (a screenshot for app stores too: the whole picture, PNG, as the AppStream file names it)
     if (SHOTS[name]!.store) {
       mkdirSync(resolve(OUT, "store"), { recursive: true });
