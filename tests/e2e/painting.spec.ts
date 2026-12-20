@@ -438,7 +438,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.selectAll");
     await undoable("copy the selection to a new layer", () => command(p, "painting.layerFromSelection", { cut: false }));
     await command(p, "painting.selectNone");
-    await undoable("a layer in a blending mode", () => command(p, "painting.layerBlendNew", { mode: "screen" }));
+    await undoable("a layer in a blending mode", () => command(p, "painting.layerBlendNew", { blend: "screen" }));
     await undoable("delete", () => command(p, "painting.layerDelete"));
     await command(p, "painting.checkpoint", { name: "a" });
     await stroke(p, [[100, 400, 1], [400, 100, 1]], { colour: "#00ffff" });

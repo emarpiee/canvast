@@ -1216,7 +1216,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (kind === "brush") host.runCommand("brush", { id: v });
       else if (kind === "tool") host.runCommand("tool", { tool: v });
       else if (kind === "blend") host.runCommand("blend", { mode: v });
-      else if (kind === "layerBlend") host.runCommand("layerBlendNew", { mode: v });
+      else if (kind === "layerBlend") host.runCommand("layerBlendNew", { blend: v });
       else if (kind === "colour") host.runCommand("colour", { hex: v });
       else if (kind === "opacity") host.runCommand("opacity", { value: Number(v) / 100 });
       else if (kind === "size") host.runCommand("size", { px: Number(v) });
@@ -1652,8 +1652,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else if (a === "flatten") r = ops.flatten(p!);
         else if (a === "layerFromSelection") r = ops.selectionToLayer(p!, o["cut"] === true);
         else if (a === "layerBlendNew") {
-          const m = str(o["mode"]) as BlendMode | undefined;
-          if (!m || !BLEND_MODES.includes(m)) return fail(`"mode" is one of ${BLEND_MODES.join(", ")}.`);
+          const m = str(o["blend"]) as BlendMode | undefined;
+          if (!m || !BLEND_MODES.includes(m)) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
           r = ops.addLayer(p!, BLEND_NAMES[m]);
           if (r.ok && m !== "normal") r = ops.setLayer(p!, p!.active, { blend: m });
         } else if (a === "layerUngroup") r = ops.ungroup(p!, p!.find(id)?.node.kind === "group" ? id : (p!.find(id)?.parent?.id ?? id));

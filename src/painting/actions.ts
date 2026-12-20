@@ -88,7 +88,7 @@ export const PAINTING_ACTIONS = {
   layerStep: { title: "Next layer", hint: "The layer above, below or before", kind: "view", icon: "layers", keys: "PgUp, PgDown, ;", options: [{ name: "by", type: "number", doc: "1: above, -1: below, 0: the one active before", required: true }] },
   layerFromSelection: { title: "Selection to layer", hint: "Copied or cut to a new layer", kind: "edit", icon: "copyPlus", keys: "Ctrl+Alt+J, Ctrl+Shift+J", options: [{ name: "cut", type: "boolean", doc: "cut (default: copy)" }] },
   flatten: { title: "Flatten image", hint: "All layers into one", kind: "edit", icon: "layers", keys: "Ctrl+Shift+E" },
-  layerBlendNew: { title: "Layer with blending", hint: "A new layer in a mode", kind: "edit", icon: "squarePlus", options: [{ name: "mode", type: "text", doc: "normal, multiply, erase…", required: true }] },
+  layerBlendNew: { title: "Layer with blending", hint: "A new layer in a mode", kind: "edit", icon: "squarePlus", options: [{ name: "blend", type: "text", doc: "normal, multiply, erase…", required: true }] },
   layerPick: { title: "Pick layer", hint: "The layer to paint on", kind: "view", icon: "layers", options: [{ ...LAYER, required: true }] },
   layerSet: {
     title: "Layer settings", hint: "Name, shown, locks, opacity, blend", kind: "edit", icon: "slidersHorizontal",
