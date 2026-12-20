@@ -4193,7 +4193,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-surface.is-sizing { cursor: none; }
 .pt-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* pies: a ring under the pointer, its values as round tiles on its outer edge; the part the pointer is toward lights up */
-.pt-pie { position: absolute; z-index: var(--z-pop); opacity: 0; transition: opacity var(--pie-fade, 0.2s) linear; --pie-bg: var(--paper); --pie-active: var(--hud-accent); --pie-line: color-mix(in oklch, var(--pie-bg), var(--white) 8%); pointer-events: none; }
+.pt-pie { position: absolute; z-index: var(--z-pop); opacity: 0; transition: opacity var(--pie-fade, 0.2s) linear; --pie-bg: oklch(0.34 0.006 var(--hue)); --pie-fg: oklch(0.94 0.004 var(--hue)); --pie-active: var(--hud-accent); --pie-line: color-mix(in oklch, var(--pie-bg), var(--white) 8%); pointer-events: none; } /* (dark by default, as such pies are, so they stand out on paper) */
 .pt-pie.is-shown { opacity: 1; }
 .pt-pie-wheel { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .pt-pie-base { fill: none; stroke: color-mix(in oklch, var(--pie-bg) calc(var(--pie-opacity, 0.75) * 100%), transparent); }
@@ -4204,13 +4204,13 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-pie-dead-a, .pt-pie-dead-b { fill: none; stroke-width: 1; opacity: 0.47; }
 .pt-pie-dead-a { stroke: var(--hud-success); }
 .pt-pie-dead-b { stroke: var(--hud-danger); }
-.pt-pie-tile { position: absolute; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-pill); background: var(--pie-bg); border: var(--pie-border, 2px) solid var(--pie-line); color: var(--hud-fg); }
+.pt-pie-tile { position: absolute; box-sizing: border-box; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-pill); background: var(--pie-bg); border: var(--pie-border, 2px) solid var(--pie-line); color: var(--pie-fg); }
 .pt-pie-tile.is-current { box-shadow: inset 0 0 0 calc(var(--pie-border, 2px) * 2) var(--pie-active); }
 .pt-pie-tile > svg { width: 55%; height: 55%; }
-.pt-pie-pic { width: 100%; height: 100%; border-radius: var(--r-pill); background: var(--white); }
+.pt-pie-pic { width: 100%; height: 100%; border-radius: var(--r-pill); }
 .pt-pie-swatch { width: 72%; height: 72%; border-radius: var(--r-pill); background: var(--pt-swatch); }
 .pt-pie-text { font-size: var(--text-xs); font-weight: var(--weight-semibold); }
-.pt-pie-gear, .pt-pie-accept { position: absolute; display: grid; place-items: center; padding: 0; border-radius: var(--r-pill); border: var(--pie-border, 2px) solid var(--pie-line); background: color-mix(in oklch, var(--pie-bg) calc(var(--pie-opacity, 0.75) * 100%), transparent); color: var(--hud-fg); cursor: pointer; pointer-events: auto; }
+.pt-pie-gear, .pt-pie-accept { position: absolute; display: grid; place-items: center; padding: 0; border-radius: var(--r-pill); border: var(--pie-border, 2px) solid var(--pie-line); background: color-mix(in oklch, var(--pie-bg) calc(var(--pie-opacity, 0.75) * 100%), transparent); color: var(--pie-fg); cursor: pointer; pointer-events: auto; }
 .pt-pie-gear:hover, .pt-pie-accept:hover { background: var(--pie-active); color: var(--hud-accent-fg); }
 .pt-pie-gear > svg, .pt-pie-accept > svg { width: 55%; height: 55%; }
 .pt-pie.is-edit .pt-pie-tile { pointer-events: auto; cursor: grab; }

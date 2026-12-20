@@ -350,7 +350,7 @@ export function createQuick(h: QuickHost, brushes: readonly string[]): Quick {
       open.el.append(set);
     }
     const all = h.catalogue(pie.kind).filter((i) => !find || i.label.toLowerCase().includes(find.toLowerCase()));
-    set.innerHTML = `<div class="pt-tabs" role="tablist"><button type="button" role="tab" data-pie-tab="values" aria-selected="${tab === "values"}">Values</button><button type="button" role="tab" data-pie-tab="prefs" aria-selected="${tab === "prefs"}">Preferences</button></div>
+    set.innerHTML = `<div class="seg" role="tablist"><button type="button" role="tab" data-pie-tab="values" aria-selected="${tab === "values"}">Values</button><button type="button" role="tab" data-pie-tab="prefs" aria-selected="${tab === "prefs"}">Preferences</button></div>
       ${tab === "values"
         ? `<input type="search" class="pt-pie-find" data-pie-find placeholder="Search" aria-label="Search the values" value="${esc(find)}">
            <div class="pt-pie-list">${all.map((it) => `<div class="pt-pie-tile is-small${pie.values.includes(it.value) ? " is-used" : ""}" data-pie-add="${esc(it.value)}" title="${esc(it.label)}" aria-label="${esc(it.label)}">${it.icon ? h.icon(it.icon) : it.swatch ? `<span class="pt-pie-swatch" style="--pt-swatch:${it.swatch}"></span>` : it.pic ? "" : `<span class="pt-pie-text">${esc((it.text ?? it.label).slice(0, 8))}</span>`}</div>`).join("")}</div>

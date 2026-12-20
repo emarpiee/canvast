@@ -387,6 +387,72 @@ test.describe("the Painting view", () => {
     expect(await p.evaluate(() => window.__canvastDebug.getSetting("keys.custom"))).not.toContain("painting.");
   });
 
+  test("undo and redo after every kind of change: strokes, smudge, blur, erase, fill, clear, selections, layer changes, locks, blending, checkpoints, flatten; fast Ctrl+Z; inside a selection; across layers", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    // what the painting looks like: its layers and their settings, the selection, and the colours at a grid of points
+    const look = async (): Promise<string> => {
+      const s = await state(p);
+      const px: Array<number[] | null> = [];
+      for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!));
+      return JSON.stringify({ layers: s.layers, active: s.active, sel: s.selection ? Math.round((await selected(p)) * 1000) : -1, px });
+    };
+    const undoable = async (name: string, change: () => Promise<void>): Promise<void> => {
+      const before = await look();
+      await change();
+      const after = await look();
+      expect(after, `${name} changed nothing`).not.toBe(before);
+      await p.locator(".pt-surface").focus();
+      await p.keyboard.press("Control+z");
+      expect(await look(), `${name}: undo`).toBe(before);
+      await p.keyboard.press("Control+Shift+z");
+      expect(await look(), `${name}: redo`).toBe(after);
+    };
+    await undoable("a stroke", () => stroke(p, [[100, 100, 1], [700, 500, 1]]));
+    await undoable("a new layer", () => command(p, "painting.layerNew"));
+    await undoable("a stroke on it", () => stroke(p, [[100, 500, 1], [700, 100, 1]], { colour: "#0000ff" }));
+    await undoable("smudge", () => stroke(p, [[300, 300, 1], [420, 300, 1]], { brush: "smear" }));
+    await undoable("blur", () => stroke(p, [[380, 280, 1], [420, 320, 1]], { brush: "blur", size: 80 }));
+    await undoable("erase", () => stroke(p, [[380, 300, 1], [420, 300, 1]], { erase: true, size: 60 }));
+    await undoable("fill", () => command(p, "painting.fill", { colour: "#00ff00" }));
+    await undoable("clear", () => command(p, "painting.clear"));
+    await undoable("a rectangle selection", () => command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 300, h: 200 } }));
+    await undoable("a stroke inside the selection", () => stroke(p, [[50, 150, 1], [750, 150, 1]], { colour: "#ff00ff", size: 40 }));
+    await undoable("invert the selection", () => command(p, "painting.selectInvert"));
+    await undoable("deselect", () => command(p, "painting.selectNone"));
+    await undoable("reselect", () => command(p, "painting.reselect"));
+    await undoable("select opaque", () => command(p, "painting.selectOpaque", { mode: "replace" }));
+    await command(p, "painting.selectNone");
+    await undoable("opacity", () => command(p, "painting.layerSet", { opacity: 0.4 }));
+    await undoable("blending", () => command(p, "painting.layerSet", { blend: "multiply" }));
+    await undoable("hidden", () => command(p, "painting.layerSet", { visible: false }));
+    await undoable("alpha lock", () => command(p, "painting.layerSet", { alphaLock: true }));
+    await undoable("lock", () => command(p, "painting.layerSet", { locked: true }));
+    await command(p, "painting.layerSet", { locked: false, visible: true, alphaLock: false, opacity: 1, blend: "normal" });
+    await undoable("duplicate", () => command(p, "painting.layerDuplicate"));
+    await undoable("group", () => command(p, "painting.layerGroup"));
+    await command(p, "painting.layerGroup");
+    await undoable("ungroup", () => command(p, "painting.layerUngroup"));
+    await undoable("move down", () => command(p, "painting.layerDown"));
+    await undoable("merge down", () => command(p, "painting.layerMerge"));
+    await command(p, "painting.selectAll");
+    await undoable("copy the selection to a new layer", () => command(p, "painting.layerFromSelection", { cut: false }));
+    await command(p, "painting.selectNone");
+    await undoable("a layer in a blending mode", () => command(p, "painting.layerBlendNew", { mode: "screen" }));
+    await undoable("delete", () => command(p, "painting.layerDelete"));
+    await command(p, "painting.checkpoint", { name: "a" });
+    await stroke(p, [[100, 400, 1], [400, 100, 1]], { colour: "#00ffff" });
+    const cp = (await state(p)).checkpoints[0]!.id;
+    await undoable("back to a checkpoint", () => command(p, "painting.checkpointBack", { id: cp }));
+    await undoable("flatten", () => command(p, "painting.flatten"));
+    // ten strokes, then Ctrl+Z pressed fast ten times: back to before them, one step each
+    const start = await look();
+    for (let i = 0; i < 10; i++) await stroke(p, [[60 + i * 60, 80, 1], [60 + i * 60, 560, 1]], { colour: "#202020", size: 12 });
+    await p.locator(".pt-surface").focus();
+    for (let i = 0; i < 10; i++) await p.keyboard.press("Control+z", { delay: 0 });
+    expect(await look()).toBe(start);
+  });
+
   test("an AI agent may paint in a test setup (in everyday use strokes are refused to it)", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
