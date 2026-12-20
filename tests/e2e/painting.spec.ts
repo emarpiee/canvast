@@ -502,3 +502,37 @@ test("load: how hard the computer works with the painting open, idle, hovering a
   if (d.drawn) out["ms per painting frame"] = Math.round((d.drawn.ms / Math.max(1, d.drawn.frames)) * 100) / 100;
   console.log(`PAINTING-LOAD ${info.project.name} ${JSON.stringify(out)}`);
 });
+
+test("LOOK (temporary): pictures of the pie, its edit mode and the rotation dial, printed", async ({ app }, info) => {
+  test.skip(info.project.name !== "chromium", "once");
+  const p = app.page;
+  await openPainting(app);
+  await stroke(p, [[100, 100, 1], [700, 500, 1]]);
+  const mid = await screenOf(p, 400, 300);
+  await p.mouse.move(mid.x, mid.y);
+  const shot = async (name: string): Promise<void> => {
+    const b = (await p.screenshot({ clip: { x: Math.max(0, mid.x - 330), y: Math.max(0, mid.y - 230), width: 660, height: 460 } })).toString("base64");
+    console.log(`LOOK-B64 ${name} ${b}`);
+  };
+  await p.keyboard.down("q");
+  await p.waitForTimeout(300);
+  await p.mouse.move(mid.x + 30, mid.y - 90, { steps: 4 });
+  await p.waitForTimeout(250);
+  await shot("pie");
+  await p.getByTestId("painting-pie").getByRole("button", { name: "Edit the pie" }).click();
+  await p.keyboard.up("q");
+  await p.waitForTimeout(200);
+  await p.screenshot().then((b) => console.log(`LOOK-B64 edit ${b.toString("base64")}`));
+  await p.getByTestId("painting-pie").getByRole("button", { name: "Keep the changes" }).click();
+  await command(p, "painting.quick", { id: "pie.blends", down: true });
+  await p.mouse.move(mid.x - 80, mid.y + 40, { steps: 4 });
+  await p.waitForTimeout(250);
+  await shot("blends");
+  await command(p, "painting.quick", { id: "pie.blends", down: false });
+  await p.mouse.move(mid.x, mid.y);
+  await command(p, "painting.quick", { id: "rot.canvas", down: true });
+  await p.mouse.move(mid.x + 50, mid.y + 30, { steps: 4 });
+  await p.waitForTimeout(150);
+  await shot("dial");
+  await command(p, "painting.quick", { id: "rot.canvas", down: false });
+});
