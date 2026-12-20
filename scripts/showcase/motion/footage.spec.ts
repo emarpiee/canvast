@@ -5,8 +5,8 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { boolWith, chooseInMenu, maskWith, setPenColour } from "../../../tests/e2e/harness";
 import { test, expect, ART, artFiles, type Scene, type Box } from "../../../tests/shots/scene";
-import { COVER, comicPage, drawing } from "../../../tests/shots/comic-art";
-import { story, part, at } from "../../../tests/shots/garden-comic";
+import { coverArt } from "../../../tests/shots/cover-art";
+import { garden, story, part, at } from "../../../tests/shots/garden-comic";
 import { FLOWERS_SHEET, PETS_SHEET, flowersAndPets, petsAway } from "../../../tests/shots/patterns";
 
 const OUT = resolve(process.env["MOTION_OUT"] ?? "docs/media/footage");
@@ -586,7 +586,7 @@ test("endless", async ({ scene: s }) => {
   const dancers = await s.art("random_sketch-20240226", "random_sketch-20220819", "uncharted_ocean-20230424");
   const [bird] = await s.art("holloween_art-20221101");
   const [plants1, plants2] = await s.art("sketch-20250220", "sketch-20250525");
-  await s.canvas("The project");
+  const g = await garden(s); // (the comic corner's characters come from Flowers and pets: its canvas is the project's)
   const cam0 = await p.evaluate(() => window.__canvastDebug.camera());
   const from = async (dx: number, dy: number): Promise<void> => { await p.evaluate((c) => window.__canvastDebug.setCamera(c), cam0); await s.pan(dx, dy); };
   // four corners round an empty middle: texture and value studies, sketches with gesture lines, a comic page, two sketches
@@ -609,7 +609,8 @@ test("endless", async ({ scene: s }) => {
   }
   await s.tool("select");
   await from(-1500, 900);
-  await comicPage(s);
+  await story(s, g);
+  await g.done();
   await from(1500, 900);
   const pIds = await s.placeRow([plants1!, plants2!]);
   await s.fit(pIds, 0.6);
@@ -865,10 +866,11 @@ test("picker", async ({ scene: s }) => {
 
 // ---------- a title in Bangers, typed over a cover ----------
 test("title", async ({ scene: s }) => {
+  test.setTimeout(420_000); // (drawn in canvast, item by item)
   await look(s, { theme: "dark", hue: 220 });
   await s.fonts();
   await s.canvas("Cover");
-  const pic = await drawing(s, COVER, 400);
+  const pic = await coverArt(s, 520, 150, 400);
   await s.fit(pic, 0.6, [0.5, 0.58]);
   const b = (await s.box(pic))!;
   await s.text(b.minX, b.minY - 46, "a short story in pictures", { size: 26, font: "cormorant garamond semibold italic", colour: "#e9dfc8" });
@@ -1003,9 +1005,10 @@ test("model", async ({ scene: s }) => {
 
 // ---------- export: a page of four pictures, the Export dialog ----------
 test("export", async ({ scene: s }) => {
+  test.setTimeout(420_000); // (drawn in canvast, item by item)
   await look(s, { theme: "dark", hue: 220 });
-  await s.canvas("Page 1");
-  const { page: pg } = await comicPage(s);
+  const { page: pg, g } = await story(s);
+  await g.done();
   await s.fit([pg], 0.6);
   await s.select([pg]);
   const r = new Rec(s, "export");
@@ -1236,10 +1239,11 @@ test("objfill", async ({ scene: s }) => {
 
 // ---------- perspective by hand: the comic's cover laid onto a wall going away, as a poster ----------
 test("persp", async ({ scene: s }) => {
+  test.setTimeout(420_000); // (drawn in canvast, item by item)
   await look(s, { theme: "dark", hue: 200 });
   await s.canvas("Street");
   await s.svg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520"><path d="M60 20 L 700 150 L 700 400 L 60 510 Z" fill="#7a6a5a" stroke="#3b3028" stroke-width="3"/><path d="M60 510 L 700 400 L 900 420 L 900 520 L 0 520 Z" fill="#4a4038"/></svg>`, [720, 450], true);
-  const pic = await drawing(s, COVER, 300); // (the comic's cover, drawn by the scripts, as a poster)
+  const pic = await coverArt(s, 570, 200, 300); // (the comic's cover, drawn in canvast, as a poster)
   await s.fit(pic, 0.4, [0.4, 0.47]);
   await s.select(pic);
   const r = new Rec(s, "persp");

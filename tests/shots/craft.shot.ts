@@ -9,7 +9,8 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { command, setPenColour } from "../e2e/harness";
 import { test, expect, artFiles, type Scene } from "./scene";
-import { CLIP, comicPage, coverClip } from "./comic-art";
+import { coverFilm } from "./cover-art";
+import { story } from "./garden-comic";
 import { FLOWERS_SHEET, PETS_SHEET, flowersAndPets, petsAway } from "./patterns";
 
 /** A command as the palette or an agent runs it; what it made. */
@@ -381,15 +382,15 @@ test("view-turn", async ({ scene: s }) => {
 
 /** A finished sheet: a study and its title on it. */
 async function finished(s: Scene): Promise<string> {
-  // (the comic's page, drawn by the scripts: a page sheet with four panels; comic-art.ts)
-  await s.fonts();
-  await s.canvas("Page 1");
-  const { page } = await comicPage(s);
+  // (the comic's page, made in canvast: a Panel tool page of four panels; garden-comic.ts)
+  const { page, g } = await story(s);
+  await g.done();
   await s.fit([page], 0.6);
   return page;
 }
 
 test("print-export", async ({ scene: s }) => {
+  test.setTimeout(360_000); // (drawn in canvast, item by item)
   await s.look({ theme: "light", hue: 30 });
   const sheet = await finished(s);
   await s.select([sheet]);
@@ -399,6 +400,7 @@ test("print-export", async ({ scene: s }) => {
 });
 
 test("film", async ({ scene: s }) => {
+  test.setTimeout(360_000); // (drawn in canvast, item by item)
   await s.look({ theme: "dark", hue: 30 });
   const sheet = await finished(s);
   // the sheet filmed (its film kept in the library), then the film beside it, its player half way through
@@ -458,11 +460,10 @@ test("layers-follow", async ({ scene: s }) => {
 });
 
 test("media-copy-frame", async ({ scene: s }) => {
+  test.setTimeout(360_000); // (drawn in canvast, item by item)
   await s.look({ theme: "dark", hue: 50 });
-  const clip = await coverClip(s.p);
-  const h = await s.library([clip]);
   await s.canvas("Animatic");
-  const [id] = await s.place([h[CLIP]!]);
+  const [id] = await s.place([await coverFilm(s)]);
   await s.fit([id!], 0.5);
   const b = (await s.box([id!]))!;
   await s.tool("select");

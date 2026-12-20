@@ -18,7 +18,7 @@
   <a href="#installation"><img src="https://img.shields.io/badge/runs_on-Linux_%C2%B7_any_browser-71685E" alt="Runs on Linux and in any modern browser"></a>
 </p>
 
-![Seventy-four seconds of canvast in use: three studies landing on a board, a grey value study, crop, auto layout (grid, masonry, justified rows), an adjustment shape pixelating a study, gesture lines over three standing figures, shapes, boolean cuts, patterns, guides, a mask, a gradient and the colour picker, five pens, a wallpaper made of drawn flowers and a comic's cover laid onto a wall in perspective, a lettered comic page, the Library, its viewer, a PDF and a 3D model turned into line art, a note written live (a new task typed) then read, with its callout and link, a task typed in plain words, a kanban card moved to Done and the calendar, export, a dive 24 levels into the canvas, hidden items, the lock screen, theme colours, Activity folding three copies made by a key into one row and running it again, a study opened in PhotoCraft and drawn over, and the logo](docs/screenshots/canvast-60s.gif)
+![Seventy-four seconds of canvast in use: three studies landing on a board, a grey value study, crop, auto layout (grid, masonry, justified rows), an adjustment shape pixelating a study, gesture lines over three sketches, shapes, boolean cuts, patterns, guides, a mask, a gradient and the colour picker, five pens, a wallpaper made of drawn flowers and a comic's cover laid onto a wall in perspective, a comic page made in canvast and lettered, the Library, its viewer, a PDF and a 3D model turned into line art, a note written live (a new task typed) then read, with its callout and link, a task typed in plain words, a kanban card moved to Done and the calendar, export, a dive 24 levels into the canvas, hidden items, the lock screen, theme colours, Activity folding three copies made by a key into one row and running it again, a study opened in PhotoCraft and drawn over, and the logo](docs/screenshots/canvast-60s.gif)
 
 **Your references, drawings and notes, in one place.** canvast is a creative workspace for the whole of a project: collect references and lay them out on boards, draw and edit vectors, make comic pages and storyboards, write notes that link to your files, and keep every file in a library you can search, tag and browse. All of it on one endless canvas you can zoom into without limit, and all of it on your own machine.
 
@@ -380,17 +380,17 @@ Give a flat colour a surface: wood, brick or paper.
 
 Videos, audio and animated GIFs play on the canvas, with a player right under the object.
 
-Plan a camera move for an animatic: a slow push in on a drawn scene, the whole picture in view, played on the board.
+Play a clip for an animatic on the board: here the app's own film of a cover being drawn.
 
-![A clip of a slow camera push in on a drawn night scene of a child and a cat under a big moon playing on the canvas, its player bar below it](docs/screenshots/media.webp)
+![A clip of the cover Midnight walk being drawn, item by item, playing on the canvas, its player bar below it](docs/screenshots/media.webp)
 
 Keep a key frame of a clip as a still picture, to draw from or to place in a storyboard.
 
-![A camera push in on a drawn night scene of a child and a cat under a big moon as a clip on the canvas, and beside it the frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
+![A clip of the cover Midnight walk being drawn on the canvas, and beside it a frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
 
 Copy the frame you see to paste it into another app.
 
-![A clip of a camera push in on a drawn night scene of a child and a cat under a big moon on the canvas, the pointer on the Copy this frame button of its player](docs/screenshots/media-copy-frame.webp)
+![A clip of the cover Midnight walk being drawn on the canvas, the pointer on the Copy this frame button of its player](docs/screenshots/media-copy-frame.webp)
 
 | Player control | What it does |
 | --- | --- |
@@ -1113,7 +1113,7 @@ Press `T`, click and type. Text is stored as Markdown, and you can zoom into a l
 
 Set a cover's type: a title and a subtitle in fonts of your own.
 
-![A drawn cover of a child and a cat on a wall under a big moon, with the title MIDNIGHT WALK being set in Bangers above it and a subtitle in Cormorant Garamond italic under it, the title's format bar between them](docs/screenshots/text.webp)
+![A cover drawn in canvast, a child in a yellow raincoat holding a red umbrella in the rain by a street lamp, a black cat on the kerb, with the title MIDNIGHT WALK being set in Bangers above it and a subtitle in Cormorant Garamond italic under it, the title's format bar between them](docs/screenshots/text.webp)
 
 | Making text | |
 | --- | --- |
@@ -2153,11 +2153,11 @@ Send a poster to a print shop, or show how a drawing came together. Select one s
 
 Send a comic page to a print shop: one sheet exported as a PDF with bleed and crop marks.
 
-![A comic page of four drawn panels on its sheet, selected with the Export menu open on Export for print and Film a drawing](docs/screenshots/print-export.webp)
+![The comic page In the garden, made with the Panel tool, selected with the Export menu open on Export for print and Film a drawing](docs/screenshots/print-export.webp)
 
 Show how a page came together: the sheet filmed as it is built up, panel by panel.
 
-![A comic page's sheet and, beside it, the film made of it: the video placed on the canvas, its player half way through, part of the page built so far](docs/screenshots/film.webp)
+![The sheet of the comic page In the garden and, beside it, the film made of it: the video placed on the canvas, its player half way through, part of the page built so far](docs/screenshots/film.webp)
 
 | | |
 | --- | --- |

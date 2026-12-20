@@ -45,11 +45,11 @@ Every study is **by @emarpiee**, the developer of canvast: a selection of person
 | --- | --- |
 | Drawings, shapes, patterns, guides, lettered balloons, text and comic pages | Made by the tests through the app, as a person would |
 | *Flowers and pets*, two sheets of flat vector motifs (flowers; cats, dogs, birds and fish) in the brush, fill, garland, comic and balloon pictures and the animation | Made in canvast by @emarpiee (with Claude Code driving the app); kept in `scripts/showcase/canvases/flowers-and-pets.canvast` and imported by the shots (`tests/shots/patterns.ts`) |
-| *In the garden*, the comic in the comic, page and balloon pictures | Made in canvast by the shots: a page drawn with the Panel tool, shapes made with the Shape tool's kinds, and the cat, the bird, the dog and the flowers copied from *Flowers and pets* (`tests/shots/garden-comic.ts`); no drawing made outside the app |
-| *Midnight walk*, the comic in the cover, print and film pictures and the animation (its four panels and its cover) | Drawn as SVG by `tests/shots/comic-art.ts` and pasted into the app; no one's artwork. The studies are never used as comic panels |
+| *In the garden*, the comic in the comic, page, balloon, print and film pictures and the animation | Made in canvast by the shots: a page drawn with the Panel tool, shapes made with the Shape tool's kinds, and the cat, the bird, the dog and the flowers copied from *Flowers and pets* (`tests/shots/garden-comic.ts`); no drawing made outside the app |
+| *Midnight walk*'s cover, in the cover, clip and poster pictures and the animation | Drawn in canvast by the shots with the Shape tool's kinds and paths (`tests/shots/cover-art.ts`), no drawing made outside the app; the clip is the app's own *Film a drawing* of it. The studies are never used as comic panels or covers |
 | Notes, names, folders, tags and boards (notes on a color study, a made-up picture book) | Written by the tests; what they say about a study is only what its file name says (its title and date, in `art.json`): folders are the years, tags the words of the names |
 | The deep-zoom showcase | `showcase.canvast`, built by `scripts/showcase/build.mjs` |
-| The PDF handout and the 3D vase in the viewer shots, the camera clip | Generated in code by `tests/shots/views.shot.ts` and `tests/shots/comic-art.ts` (the clip with ffmpeg, from the drawn cover) |
+| The PDF handout and the 3D models in the viewer shots | Generated in code by `tests/shots/views.shot.ts` |
 | The art files (`.ora`, `.kra`) and the smaller copy for *Similar pictures* | Made from the studies above |
 
 ## Fonts

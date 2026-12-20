@@ -3,7 +3,7 @@
 // made in canvast), lettered as comics are (white balloons with a black outline, capitals in a comic hand, short tails to the speaker,
 // caption boxes with no tail); the balloon kinds; and the cover's type (manifest.ts).
 import { test, expect, type Scene, type Box } from "./scene";
-import { COVER, drawing } from "./comic-art";
+import { coverArt } from "./cover-art";
 import { garden, panelPage, part, at, story, SKY, GRASS, SUN } from "./garden-comic";
 
 type Kind = "" | "speech" | "thought" | "shout" | "caption" | "soft";
@@ -131,10 +131,11 @@ test("balloons", async ({ scene: s }) => {
 });
 
 test("text", async ({ scene: s }) => {
+  test.setTimeout(360_000); // (drawn in canvast, item by item)
   await s.look({ theme: "dark", hue: 220 });
   await s.fonts();
   await s.canvas("Cover");
-  const pic = await drawing(s, COVER, 400);
+  const pic = await coverArt(s, 520, 150, 400);
   await s.fit(pic, 0.52, [0.5, 0.52]); // (room above for the title, below for the subtitle, clear of the Actions bar)
   const b = (await s.box(pic))!;
   // (the subtitle under the picture: the title's format bar stands between them, over nothing)

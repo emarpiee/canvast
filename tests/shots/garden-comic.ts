@@ -17,6 +17,8 @@ export interface Garden {
   motif(name: string, box: Rect, flip?: boolean): Promise<string[]>;
   /** A shape made with the Shape tool's kinds (rect, ellipse, polygon, star) in `box`, filled, with no outline, on the panel under it. */
   shape(kind: "rect" | "ellipse" | "polygon" | "star", box: Rect, fill: string): Promise<string>;
+  /** Flowers and pets' own two sheets deleted, once nothing more is copied from them (so fitting the whole canvas fits only the work). */
+  done(): Promise<void>;
 }
 /** Left, top, right, bottom on the screen. */
 export type Rect = [number, number, number, number];
@@ -46,6 +48,11 @@ export async function garden(s: Scene): Promise<Garden> {
     await run(s, "item.move", { ids, x: (x0 + x1) / 2 - w / 2, y: y1 - h }); // (standing on the box's bottom)
   };
   return {
+    async done() {
+      await s.select(sheets);
+      await run(s, "edit.delete");
+      await s.select([]);
+    },
     async motif(name, box, flip = false) {
       const all = (await s.objects()) as unknown as Array<{ id: string; name?: string; groups?: string[]; groupNames?: Record<string, string> }>;
       let gid = "";
@@ -102,9 +109,9 @@ export const SKY = "#cfe8f3", GRASS = "#9ccc8a", SUN = "#f6d55c", WARM = "#f7e2b
 
 /** The story's page: four panels drawn with the Panel tool, the sky and the ground as shapes, the cat, the bird and the dog of Flowers
  * and pets among its flowers. The page, its panels, and each panel's box on the screen. */
-export async function story(s: Scene): Promise<{ page: string; panels: string[]; box: Box[]; g: Garden }> {
-  const g = await garden(s);
-  const { page, panels } = await panelPage(s, "four", [300, 112], [1140, 792]);
+export async function story(s: Scene, given?: Garden, from: [number, number] = [300, 112], to: [number, number] = [1140, 792]): Promise<{ page: string; panels: string[]; box: Box[]; g: Garden }> {
+  const g = given ?? await garden(s);
+  const { page, panels } = await panelPage(s, "four", from, to);
   const box = await Promise.all(panels.map(async (id) => (await s.box([id]))!));
   for (const [i, id] of panels.entries()) await s.paint(id, "fill", i === 2 ? WARM : SKY);
   const sun = (b: Box, x: number, y: number, r: number): [number, number, number, number] => { const [cx, cy] = at(b, x, y), k = r * (b.maxX - b.minX); return [cx - k, cy - k, cx + k, cy + k]; };
