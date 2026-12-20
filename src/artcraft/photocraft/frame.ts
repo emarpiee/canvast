@@ -282,8 +282,10 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
     iframe.focus();
     canvas()?.focus();
     send("keydown");
-    // (two of its frames, or a moment where it draws none, hidden)
-    for (let i = 0; i < 2; i++) await new Promise((ok) => { win.requestAnimationFrame(() => ok(undefined)); setTimeout(ok, 100); });
+    // (three of its frames: a slow frame takes as long as it takes, and a key let go before the next one would be in it too; hidden, where
+    // it draws none, a moment)
+    const shown = (): boolean => doc.visibilityState !== "hidden" && iframe.getClientRects().length > 0;
+    for (let i = 0; i < 3; i++) await new Promise((ok) => (shown() ? win.requestAnimationFrame(() => ok(undefined)) : setTimeout(ok, 100)));
     await new Promise((ok) => setTimeout(ok, 30));
     send("keyup");
   }
