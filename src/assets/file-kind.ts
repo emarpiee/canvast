@@ -19,7 +19,7 @@ export const isFontFile = (x: { type: string; name: string }): boolean => /^font
 export const isPdfFile = (x: { type?: string; name: string }): boolean => x.type === "application/pdf" || extOf(x.name) === "PDF";
 
 /** A 3D model this app reads. */
-export const isModelFile = (name: string): boolean => ["GLB", "GLTF", "STL", "OBJ", "PLY"].includes(extOf(name));
+export const isModelFile = (name: string): boolean => ["GLB", "GLTF", "STL", "OBJ", "PLY", "BLEND"].includes(extOf(name));
 
 /** A ZIP or a comic book (CBZ: a ZIP of its pages), opened in the archive view. */
 export const isArchiveFile = (name: string): boolean => ["ZIP", "CBZ"].includes(extOf(name));

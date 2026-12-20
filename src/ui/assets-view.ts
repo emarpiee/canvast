@@ -79,7 +79,7 @@ import type { MarksChange } from "./view-state";
 import { noteKindOf, newNoteFile } from "../notes/note-file";
 /** The Notes view's sidebar: a choice of the other kind's notes (hidden ones out of hidden mode, the others in it). */
 const OTHER = "other:";
-import { noteFaceKey } from "../notes/note-preview";
+import { forgetNotePages, noteFaceKey } from "../notes/note-preview";
 import { nameWarnings } from "../doc/file-names";
 import { AUTO_NOTE_SETTINGS, autoDates, formatNoteDate, isAutoDate, isAutoKey } from "../notes/note-dates";
 import { asWritten, hasPropType, pickerShows, PROP_TYPES, propType, typeWarning, withPropType, type PropType } from "../notes/prop-types";
@@ -5650,6 +5650,21 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   };
   session.subscribeAssets(refreshSoon);
   session.subscribe(() => refreshSoon()); // tree renamed, role changed
+  // A picture changed outside the app (a new version of it): the notes that show it draw their thumbnails again, the stored ones too,
+  // which are marked out of date (their face no longer the look's), so a restart does not bring back the old picture (B95).
+  session.onVersion((from, to) => void (async () => {
+    // (by the old version while the links still know it, and the new one once they know it)
+    const found = new Map<string, CatalogEntry>();
+    for (const h of [from, to]) for (const e of await session.backlinks(h, true).catch(() => [])) if (noteKindOf(e.name) && e.hash !== from && e.hash !== to) found.set(e.hash, e);
+    const notes = [...found.values()];
+    if (!notes.length) return;
+    forgetNotePages();
+    for (const e of notes) {
+      const kept = await session.catalog?.thumb(e.hash).catch(() => undefined);
+      if (kept) await session.catalog?.putThumb({ ...kept, face: "out of date" }).catch(() => undefined);
+    }
+    redrawCards(notes.map((e) => e.hash));
+  })());
   session.storage?.hidden?.subscribe(() => {
     if (hiddenMode && !session.storage?.hidden?.isOpen()) exitHidden(); // (locked: hidden mode ends at once)
     refreshSoon(true); // hidden items opened or locked: pictures that could not be read are tried again

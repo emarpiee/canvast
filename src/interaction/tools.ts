@@ -2615,11 +2615,11 @@ export function attachTools(
     // tool gesture is discarded and every finger joins the pan/pinch.
     if (touch && touchesDown >= 2 && g.kind !== "pan") {
       cancelGesture();
-      for (const [id, a] of active) if (a.touch && id !== e.pointerId) pan.add(id, a.p);
+      for (const [id, a] of active) if (a.touch && id !== e.pointerId) pan.add(id, a.p, true);
     }
     const navigate = e.button === 1 || effectiveTool() === "hand" || pan.size > 0;
     if (navigate) {
-      pan.add(e.pointerId, s);
+      pan.add(e.pointerId, s, touch);
       g = { kind: "pan" };
       el.classList.add("is-panning");
       return;

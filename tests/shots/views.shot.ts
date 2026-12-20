@@ -3,6 +3,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { writeZip } from "../../src/storage/zip";
+import { makeBlend } from "../e2e/blend";
 import { test, expect, type Scene } from "./scene";
 
 // (the 3D view needs WebGL: the software rasterizer on runners without a GPU)
@@ -71,6 +72,26 @@ function vase(n = 72): Buffer {
   return Buffer.from(`solid vase\n${f.join("\n")}\nendsolid vase\n`);
 }
 
+/** A still life set up in Blender for a lighting study, as a .blend: a turned bottle, a block and a ball on a low base, each an object of its own. */
+function stillLife(): Buffer {
+  const spun = (profile: ReadonlyArray<readonly [number, number]>, n: number): { verts: Array<[number, number, number]>; faces: number[][] } => {
+    const verts: Array<[number, number, number]> = [];
+    for (const [r, z] of profile) for (let j = 0; j < n; j++) verts.push([r * Math.cos((j / n) * Math.PI * 2), r * Math.sin((j / n) * Math.PI * 2), z]);
+    const faces: number[][] = [];
+    for (let k = 0; k < profile.length - 1; k++) for (let j = 0; j < n; j++) faces.push([k * n + j, k * n + ((j + 1) % n), (k + 1) * n + ((j + 1) % n), (k + 1) * n + j]);
+    faces.push([...Array(n).keys()].reverse(), [...Array(n).keys()].map((j) => (profile.length - 1) * n + j));
+    return { verts, faces };
+  };
+  const bottle = spun([[0.34, 0], [0.4, 0.05], [0.42, 0.7], [0.36, 0.95], [0.14, 1.2], [0.11, 1.55], [0.13, 1.6]], 48);
+  const ball = spun([...Array(17).keys()].map((i) => { const a = -Math.PI / 2 + (i / 16) * Math.PI; return [Math.max(0.001, Math.cos(a) * 0.38), 0.38 + Math.sin(a) * 0.38] as const; }), 32);
+  return makeBlend({ objects: [
+    { name: "Base", at: [0, 0, -0.06], scale: 1, verts: [[-1.8, -1.1, -0.06], [1.8, -1.1, -0.06], [1.8, 1.1, -0.06], [-1.8, 1.1, -0.06], [-1.8, -1.1, 0.06], [1.8, -1.1, 0.06], [1.8, 1.1, 0.06], [-1.8, 1.1, 0.06]] },
+    { name: "Bottle", at: [-0.6, 0.25, 0], ...bottle },
+    { name: "Block", at: [0.55, 0.35, 0.3], scale: 0.3, turnZ: 0.5 },
+    { name: "Ball", at: [0.75, -0.45, 0], ...ball },
+  ] });
+}
+
 async function files(s: Scene): Promise<void> {
   await s.library([{ name: "notes_on_light_and_value.pdf", mimeType: "application/pdf", buffer: HANDOUT }, { name: "vase_for_light_study.stl", mimeType: "application/octet-stream", buffer: vase() }]);
   await s.p.getByTestId("view-assets").click();
@@ -97,6 +118,21 @@ test("model-view", async ({ scene: s }) => {
   await s.p.mouse.up();
   await s.settle(800);
   await s.shot("model-view");
+});
+
+test("model-blend", async ({ scene: s }) => {
+  await s.look({ theme: "light", hue: 30 });
+  await s.library([{ name: "still_life.blend", mimeType: "application/octet-stream", buffer: stillLife() }]);
+  await s.p.getByTestId("view-assets").click();
+  await s.p.locator('[data-testid="asset-card"][data-name="still_life.blend"]').dblclick();
+  await s.p.locator('[data-testid="model-stage"][data-drawn]').waitFor({ timeout: 60_000 });
+  const box = (await s.p.getByTestId("model-stage").boundingBox())!;
+  await s.p.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await s.p.mouse.down();
+  await s.p.mouse.move(box.x + box.width / 2 - 60, box.y + box.height / 2 + 60, { steps: 8 }); // (seen from a little above, at an angle)
+  await s.p.mouse.up();
+  await s.settle(800);
+  await s.shot("model-blend");
 });
 
 test("pdf-extract", async ({ scene: s }) => {

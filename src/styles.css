@@ -3242,8 +3242,8 @@ dialog.export-dlg { width: min(var(--dlg-3xl), calc(100vw - 2 * var(--edge))); m
 .ex-head h2 { margin: 0; font-size: var(--text-3xl); font-weight: var(--weight-semibold); }
 .ex-what { color: var(--hud-muted); font-weight: var(--weight-regular); }
 .ex-body { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--s-10); padding: var(--s-4) var(--s-10) var(--s-6); align-items: start; }
-.ex-stage { display: flex; flex-direction: column; align-items: center; gap: var(--s-6); padding: var(--s-13) var(--s-13) var(--s-10) var(--s-13); min-width: calc(var(--sp-15) * 6); }
-.ex-frame { position: relative; width: calc(var(--sp-15) * 5 * min(1, var(--shape))); aspect-ratio: var(--shape); border-radius: var(--r-xs); box-shadow: var(--hud-lift); outline: var(--line-w) solid var(--hud-border); }
+.ex-stage { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-6); padding: var(--s-13) var(--s-13) var(--s-10) var(--s-13); min-width: calc(var(--sp-15) * 8); }
+.ex-frame { position: relative; width: calc(var(--sp-15) * 7 * min(1, var(--shape))); aspect-ratio: var(--shape); border-radius: var(--r-xs); box-shadow: var(--hud-lift); outline: var(--line-w) solid var(--hud-border); }
 .ex-frame canvas { display: block; width: 100%; height: 100%; border-radius: var(--r-xs); }
 .ex-frame:not(.is-checker) { background: transparent; }
 .ex-dim { position: absolute; display: flex; align-items: center; justify-content: center; color: var(--hud-muted); font: var(--font-meta); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -3319,7 +3319,10 @@ dialog.export-dlg.is-busy .ex-foot button { opacity: 0.6; pointer-events: none; 
 .ex-pick { display: flex; align-items: center; justify-content: center; gap: var(--s-4); color: var(--hud-muted); font: var(--font-meta); }
 .ex-tick { position: absolute; top: calc(-1 * var(--s-2)); right: calc(-1 * var(--s-2)); pointer-events: none; }
 .ex-mini { cursor: pointer; }
-.ex-mini.is-out .ex-frame { opacity: var(--mark-opacity); }
+/* Left out: faded, grey and dashed, and it says so on the picture. */
+.ex-mini.is-out .ex-frame { opacity: var(--mark-opacity); filter: grayscale(1); outline-style: dashed; box-shadow: none; }
+.ex-out-tag { position: absolute; left: 50%; bottom: var(--s-4); display: none; padding: var(--s-1) var(--s-4); color: var(--hud-fg); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); font: var(--font-meta); white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+.ex-mini.is-out .ex-out-tag { display: block; }
 .ex-caption { min-width: 0; overflow: hidden; padding: 0; color: inherit; font: inherit; text-overflow: ellipsis; white-space: nowrap; background: transparent; border: 0; cursor: text; }
 .ex-caption:hover { color: var(--hud-fg); }
 .ex-caption-edit { min-width: 0; width: 100%; font: var(--font-meta); }
@@ -3327,13 +3330,26 @@ dialog.export-dlg.is-busy .ex-foot button { opacity: 0.6; pointer-events: none; 
 .ex-namerow { align-items: center; }
 .ex-namerow .ex-name { flex: 1; min-width: 0; }
 .ex-names { margin: 0; color: var(--hud-muted); font: var(--font-meta); overflow-wrap: anywhere; }
+.ex-names b { color: var(--hud-fg); font-weight: var(--weight-semibold); }
+/* More options: one fold for the less used choices; its button names those that are set. */
+.ex-more { display: flex; align-items: center; gap: var(--s-4); align-self: flex-start; max-width: 100%; padding: var(--s-2) var(--s-4); color: var(--hud-fg); background: transparent; border: 0; border-radius: var(--r-sm); font: var(--font-value); cursor: pointer; }
+.ex-more:hover { background: var(--hud-hover); }
+.ex-more svg { flex: none; width: var(--icon-sm); height: var(--icon-sm); transform: rotate(-90deg); }
+.ex-more[aria-expanded="true"] svg { transform: none; }
+.ex-more-sum:not(:empty)::before { content: "· "; }
+.ex-more-sum { min-width: 0; overflow: hidden; color: var(--hud-muted); font: var(--font-meta); text-overflow: ellipsis; white-space: nowrap; }
+.ex-more-box { display: flex; flex-direction: column; gap: var(--s-6); padding: var(--s-8); background: color-mix(in oklch, var(--hud-hover) 45%, transparent); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); }
+.ex-more-box[hidden] { display: none; }
+/* Why a button of the footer is greyed, said beside it. */
+.ex-why { flex: 1; margin: 0; color: var(--hud-muted); font: var(--font-meta); text-align: right; }
+.ex-why[hidden] { display: none; }
 /* Several sheets: the dialog takes the height of the window and the pictures take the room of the left half, scrolling when there are more. */
 dialog.export-dlg.is-multi[open] { display: flex; flex-direction: column; height: calc(100dvh - 2 * var(--edge)); width: min(var(--dlg-3xl), calc(100vw - 2 * var(--edge))); }
 .is-multi .ex-body { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
 .is-multi .ex-stage { min-width: 0; min-height: 0; padding: 0; align-items: stretch; }
-.is-multi .ex-minis { flex: 1; min-height: 0; max-height: none; max-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sp-15) * 1.6), 1fr)); gap: var(--s-8) var(--s-6); justify-items: center; align-content: start; padding: var(--s-6); background: color-mix(in oklch, var(--hud-hover) 35%, transparent); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); }
-.is-multi .ex-mini .ex-frame { width: calc(var(--sp-15) * 1.4 * min(1, var(--shape))); }
-.is-multi .ex-mini figcaption { max-width: calc(var(--sp-15) * 1.6); }
+.is-multi .ex-minis { flex: 1; min-height: 0; max-height: none; max-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sp-15) * (var(--mini-k, 1.4) + 0.2)), 1fr)); gap: var(--s-8) var(--s-6); justify-items: center; align-content: start; padding: var(--s-6); background: color-mix(in oklch, var(--hud-hover) 35%, transparent); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); }
+.is-multi .ex-mini .ex-frame { width: calc(var(--sp-15) * var(--mini-k, 1.4) * min(1, var(--shape))); }
+.is-multi .ex-mini figcaption { max-width: calc(var(--sp-15) * (var(--mini-k, 1.4) + 0.2)); }
 .is-multi .ex-shape { text-align: center; }
 .is-multi .ex-panel { overflow-y: auto; min-height: 0; }
 @media (max-width: 720px) { .is-multi .ex-body { grid-template-columns: minmax(0, 1fr); overflow-y: auto; } }

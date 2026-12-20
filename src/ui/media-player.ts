@@ -103,10 +103,13 @@ export function avEngine(v: HTMLVideoElement): Engine {
   // end) after a seek near it, which would save the end as the position while the picture shown is earlier.
   let target = 0;
   let played = false;
+  /** A speed set while the file loads (null: none since its load began). */
+  let asked: number | null = null;
   const e: Engine = {
     el: v,
     visual: true,
     async load(o, src, dur) {
+      asked = null;
       // (an address is streamed by the element; a file is made an address of its own, kept for the frames the element cannot give)
       url = typeof src === "string" ? "" : URL.createObjectURL(src);
       file = typeof src === "string" ? null : src;
@@ -128,7 +131,10 @@ export function avEngine(v: HTMLVideoElement): Engine {
       await presented(v, 200); // the sought picture on screen before the layer shows
       target = at;
       v.loop = o.media!.repeat;
-      v.playbackRate = o.media!.speed ?? 1;
+      // (a speed set while it loaded is the one it plays at, not the one it had when the load began: B77; the default one too, which a
+      // new source starts from)
+      v.defaultPlaybackRate = v.playbackRate = asked ?? o.media!.speed ?? 1;
+      asked = null;
     },
     unload() {
       played = false;
@@ -160,7 +166,7 @@ export function avEngine(v: HTMLVideoElement): Engine {
       if (was) e.seek(v.currentTime);
     },
     setLoop: (on) => void (v.loop = on),
-    setSpeed: (rate) => void (v.playbackRate = rate),
+    setSpeed: (rate) => void (asked = v.defaultPlaybackRate = v.playbackRate = rate),
     step: (dir, amount, repeat) => e.seek(stepTime(e.pos(), dir * amount, duration, repeat)),
     label: () => `${formatTime(e.pos())} / ${formatTime(duration)}`,
     async frame() {
@@ -224,6 +230,8 @@ export function gifEngine(c: HTMLCanvasElement): Engine {
     clearTimeout(timer);
   };
   let speed = 1;
+  /** A speed set while the file loads (null: none since its load began). */
+  let asked: number | null = null;
   const schedule = (): void => {
     timer = window.setTimeout(() => {
       let next = idx + 1;
@@ -246,11 +254,13 @@ export function gifEngine(c: HTMLCanvasElement): Engine {
     visual: true,
     async load(o, src) {
       if (typeof src === "string") throw new Error("a GIF is read whole");
+      asked = null;
       g = new GifFrames(new Uint8Array(await src.arrayBuffer()));
       c.width = g.width;
       c.height = g.height;
       loop = o.media!.repeat;
-      speed = o.media!.speed ?? 1;
+      speed = asked ?? o.media!.speed ?? 1; // (a speed set while it loaded wins: B77)
+      asked = null;
       show(Math.min(o.media!.t, g.count - 1));
     },
     unload() {
@@ -273,7 +283,7 @@ export function gifEngine(c: HTMLCanvasElement): Engine {
       e.onTick();
     },
     setLoop: (v) => void (loop = v),
-    setSpeed: (rate) => void (speed = rate),
+    setSpeed: (rate) => void (asked = speed = rate),
     step: (dir, amount, repeat) => g && show(stepFrame(idx, dir * amount, g.count, repeat)),
     label: () => `Frame ${idx + 1} / ${g?.count ?? 0}`,
     frame: () => new Promise((res) => c.toBlob(res, "image/png")),

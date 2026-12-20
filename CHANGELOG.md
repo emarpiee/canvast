@@ -1,12 +1,13 @@
 # Changelog
 
-## 1.4.155 — New README pictures and animation (2026-12-20)
+## 1.4.156 — New README pictures and animation (2026-12-20)
 
 - **Docs:** the README's pictures and its animation show the developer's own studies (pencil, MS Paint and digital, some of them fan studies of real people and characters), credited by @emarpiee in [CREDITS.md](docs/screenshots/CREDITS.md), shown whole and with no file metadata; everything else in them (shapes, patterns, notes, balloons, clips) is made in canvast by the shots. The old masters' prints are gone (B81) ([the README](README.md))
 - **Docs:** the comic, page and balloon pictures show *In the garden*, a short comic made only with canvast's own tools (a Panel tool page, Shape tool shapes, and the cat, bird and dog of the owner's *Flowers and pets* canvas), with caption boxes that have no tail, short tails and bigger words; the cover, print and film pictures, the camera clip and the animation's comic page, title and poster show *Midnight walk*, a short comic drawn by the scripts, so no study is shown as something it was not made for
-- **Docs:** 33 new pictures for what came after 1.4.0: the Notes view and its tabs, tasks, kanban, calendar and alarms, the pens, own brushes and symmetry, bending, smudging and perspective, tracing, light and print looks, linked copies, fills made of drawings, styles with modes, the picker's layouts and eyedropper, a turned view, printing and filming a sheet, isolating, surfaces, saved searches, the first minutes and an AI agent drawing (160 pictures in all) (B106)
-- **Fixed:** letting go of a video's or sound's position slider while it was paused kept the new place by a change no command made, which the app's own check of its rules reported; it goes through the player's command now, as its buttons do (B108) ([Video, audio and GIFs](README.md#video-audio-and-gifs))
-- **Docs:** the animation at the top shows the pens, fills made of drawings, perspective, tasks, kanban and the calendar too, and is much lighter: 640 px wide at 10 frames a second with 96 colours (B107)
+- **Docs:** a new picture of a Blender file in the 3D view (B88), and the Export pictures taken again with the simpler Export dialog (B101)
+- **Docs:** 33 new pictures for what came after 1.4.0: the Notes view and its tabs, tasks, kanban, calendar and alarms, the pens, own brushes and symmetry, bending, smudging and perspective, tracing, light and print looks, linked copies, fills made of drawings, styles with modes, the picker's layouts and eyedropper, a turned view, printing and filming a sheet, isolating, surfaces, saved searches, the first minutes and an AI agent drawing (160 pictures in all) (B107)
+- **Fixed:** letting go of a video's or sound's position slider while it was paused kept the new place by a change no command made, which the app's own check of its rules reported; it goes through the player's command now, as its buttons do (B109) ([Video, audio and GIFs](README.md#video-audio-and-gifs))
+- **Docs:** the animation at the top shows the pens, fills made of drawings, perspective, tasks, kanban and the calendar too, and is much lighter: 640 px wide at 10 frames a second with 96 colours (B108)
 
 ### For developers
 
@@ -16,6 +17,30 @@
 - `tests/shots/planner.shot.ts` and `tests/shots/craft.shot.ts` (new); `scripts/showcase/motion/`: clips `pens`, `objfill`, `persp`, `tasks`, `kanban`, `calendar`, two rows more in `comp.html` (74 s), and `Rec.ctl` finds a Properties control as the harness's `barControl` does
 - `scripts/showcase/art/`: the 30 studies, at most 900 px, stripped of metadata; their file names are the owner's own; `art.json` keeps each one's title (the words of its file name, nothing invented), date and credit, and for a fan study whom or what it is of
 
+## 1.4.155 — A simpler Export dialog, Blender files and outside changes (2026-12-20)
+
+- **Changed:** the Export dialog shows first what most exports need: a large preview, the format, the size, the background and the name, with the file it makes under it. Everything else (saved settings, the size of each, print resolution, padding, name patterns, the ZIP's name, extra copies) is under **More options**, whose button names what is set there. The title counts what goes ("Export 1 of 2 objects", as the count under the pictures), a picture left out turns grey and says *Left out*, a few pictures are shown big, one file is never put in a ZIP, *SVG* is no longer offered twice, the words are plain ("Print resolution", "Saved settings", name parts as *Name*, *Number*, *Width* in place of `{name}`, `###`, `{w}`), and a greyed *Copy* says why beside it (B101) ([Export…](README.md#export))
+- **Added:** Copy in the Export dialog works for one picture ticked among several (B101) ([Export…](README.md#export))
+- **Changed:** turning *Keep file names* off (Settings > Saving to the library) renames the files and folders already in the workspace folder at once, so it asks first: how many files and folders, two of them by old and new name, and that links in notes follow. *Cancel* leaves it on; with nothing to rename it asks nothing (B102) ([Names on disk](README.md#names-on-disk))
+- **Added:** Blender files (`.blend`, compressed or not; tested with files of Blender 4.2 and 5.3) show and open in the 3D view as the other 3D models do, with a picture in the Library, the lit view and the line art: their mesh objects where the scene places them, read without Blender (B88) ([PDFs and 3D models](README.md#pdfs-and-3d-models))
+- **Fixed:** a snoozed alarm rang again after its task was ticked done; it is cancelled now, and a notice says so (B82) ([Alarms](README.md#alarms))
+- **Fixed:** panning with a tablet pen sometimes zoomed: while a pen or mouse pans, nothing zooms, and a turn of the wheel stays a pan or a zoom until it pauses. Two fingers on a touch screen still pan and zoom together (B72) ([Moving around](README.md#moving-around))
+- **Fixed:** a video set to play at another speed while it was still loading went on at normal speed (B77) ([Video, audio and GIFs](README.md#video-audio-and-gifs))
+- **Fixed:** a library file saved under a new name by its program (the old file gone and the new one there at once) became a new item, the old one shown as missing; it stays the same item now, its tags and places kept (B91) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** a canvas file (`.cvst`) copied into a board's folder from another workspace was left alone; it becomes a canvas of that board (B92) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** with *Write note properties* off, a tag taken out of a note's file outside the app stayed in the library (B93) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** the same library item changed on two devices before they synced kept only one device's change; tags and fields are combined now (B94) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** a note's picture in the Library kept the old look of a picture it shows after that picture changed outside the app (B95) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** workspace settings changed on two devices before they synced kept only the newer device's, a different setting changed on each included; each keeps its own change now (B96) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+
+### For developers
+
+- `src/assets/blend.ts` reads a `.blend` (its DNA, the older and newer mesh layouts, object matrices with parents) and `src/assets/zstd.ts` is a Zstandard decoder (RFC 8878) for compressed ones; the model worker turns the meshes into parts. `tests/e2e/blend.ts` writes small `.blend` files for tests
+- `LibraryMirror.tidyPreview()` (through `WorkspaceMirror` and the storage hook `tidyPreview`) says what turning Keep file names off would rename; `settingsCore` and `settingCommands` take an `ask` that confirms a change before `settings.set` or a toggle writes it
+- `mergeItems` (`library-mirror.ts`) and `mergeSettings` (`workspace-mirror.ts`) combine two devices' changes from the version both started from: the library keeps a `base` table (`desktop/library-db.ts`), the workspace `settingsBase`; `LibraryCalls.sync` takes the copies to merge
+- `WorkspaceMirror.takeForeignCanvases`, `LibraryMirror.savedUnderNewName`, `Session.adoptNoteProps(hash, was)`, the alarms' `settleDone`
+- PhotoCraft stays 0.23.1: 0.24.6 and its main branch set the Pro theme at each start and offer no command a key can run to set it again (B66); the update issue the workflow opened is closed
+- Tests: `desktop.spec.ts` (renamed saves, a copied-in canvas, note tags, the ask before tidy names), `file-views.spec.ts` (a compressed `.blend`), `navigation.spec.ts` (a pen's pan never zooms), `sheets.spec.ts` (the Export dialog's counts, Copy, More options); unit tests of the `.blend` reader, Zstandard, the merges and snoozed alarms
 ## 1.4.154 — Faster test runs on GitHub (2026-12-20)
 
 ### For developers

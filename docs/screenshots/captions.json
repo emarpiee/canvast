@@ -550,14 +550,14 @@
   {
    "file": "export.webp",
    "section": "#export",
-   "use": "Export a comic page at print size, as PNG, WebP, JPEG or PDF.",
-   "alt": "The Export dialog for a page of four drawings: its preview, the size presets in pixels and inches at 300 ppi, the formats and the background"
+   "use": "Export a page at print size, as PNG, WebP, JPEG or PDF.",
+   "alt": "The Export dialog for a page of four studies: a large preview, the format, the size, the background and the name, with the file it makes listed under it, and More options"
   },
   {
    "file": "export-each.webp",
    "section": "#export",
    "use": "Export several pictures at once: leave some out, name the files by a pattern, and add a 2× copy of each.",
-   "alt": "Export with four color studies selected: three ticked and one left out (faded), the file names made from the pattern ###-{name} (001-, 002-…) listed under it with their @2x copies, and the Output choice of separate files"
+   "alt": "Export with four color studies selected, in More options: three ticked and one left out, faded to grey, the title counting only what goes, the file names made from the pattern ###-{name} (001-, 002-…) listed under it with their @2x copies"
   },
   {
    "file": "zip-view.webp",
@@ -624,6 +624,12 @@
    "section": "#pdfs-and-3d-models",
    "use": "Turn a simple 3D object under a light, as the start of a still-life lighting study.",
    "alt": "A turned vase in the 3D view, lit from one side, its camera and surface settings beside it under the View tab"
+  },
+  {
+   "file": "model-blend.webp",
+   "section": "#pdfs-and-3d-models",
+   "use": "Look at a scene made in Blender without opening Blender, here a still life set up for a lighting study.",
+   "alt": "A Blender file of a still life, a bottle, a block and a ball on a low base, open in the 3D view in plain grey, lit from one side"
   },
   {
    "file": "model-lines.webp",

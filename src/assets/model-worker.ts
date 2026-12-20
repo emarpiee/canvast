@@ -1,7 +1,9 @@
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
-import type { BufferGeometry, Mesh } from "three";
+import { BufferAttribute, BufferGeometry } from "three";
+import type { Mesh } from "three";
+import { readBlend, unpackBlend } from "./blend";
 import { traceLines } from "./model-lines";
 import type { TraceInput } from "./model-lines";
 import { EdgeModel } from "./model-edges";
@@ -52,6 +54,23 @@ self.onmessage = (e: MessageEvent<{ data: ArrayBuffer; ext: string } | { lines: 
     return;
   }
   const { data, ext } = e.data;
+  if (ext === "BLEND") {
+    // (a Blender file: its mesh objects, as placed in its scene; a packed one is unpacked first)
+    void unpackBlend(new Uint8Array(data)).then((bytes) => {
+      const read = readBlend(bytes);
+      if (!read.meshes.length) throw new Error("it has no meshes to show (curves, text and what modifiers make are drawn only in Blender)");
+      const parts = read.meshes.map((m) => {
+        const g = new BufferGeometry();
+        g.setAttribute("position", new BufferAttribute(m.position, 3));
+        g.setIndex(new BufferAttribute(m.index, 1));
+        // (each triangle's own normal, so flat faces look flat: their corners are not shared between faces)
+        return partOf(g.toNonIndexed());
+      });
+      const transfer = parts.flatMap((p) => [p.position.buffer, p.normal.buffer]);
+      (self as unknown as Worker).postMessage({ parts }, transfer as Transferable[]);
+    }).catch((err: unknown) => (self as unknown as Worker).postMessage({ error: (err as Error).message || "it could not be read" }));
+    return;
+  }
   try {
     let parts: Part[];
     if (ext === "STL") parts = [partOf(new STLLoader().parse(data))];
