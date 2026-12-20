@@ -225,6 +225,7 @@ export async function openDesktopStorage(raw: DesktopBridge, opts: OpenHooks): P
           if (r.tree) await on.canvasesChanged(r.canvases);
         });
       mirror.onContested = check;
+      raw.onWatchLimit?.((n) => opts.onNotice?.(`Your computer's limit on watched folders is reached, so canvast can't watch ${n === 1 ? "1 folder" : `${n} folders`} of this workspace. It checks ${n === 1 ? "it" : "them"} every 30 seconds instead, so changes made there outside the app show up a little later.`));
       raw.onChanged((paths) => {
         externalFolder.forgetSizes(paths); // (their sizes are looked at again)
         const now = Date.now();

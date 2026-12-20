@@ -1227,7 +1227,7 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
       case "unnamed": {
         // (library/ walked here: the files no record names, with their sizes; a million known files never cross to the page)
         const walked = await walkFiles(join(root, "library"), "library");
-        return l.unnamed(walked).map(({ path, size }) => ({ path, size }));
+        return l.unnamed(walked).map(({ path, size, was }) => (was ? { path, size, was } : { path, size }));
       }
       case "holds":
         return typeof args[0] === "string" && l.holds(args[0]);
@@ -1317,8 +1317,18 @@ function watchFolder(win: BrowserWindow, root: string): void {
   let timer: ReturnType<typeof setTimeout> | null = null;
   const skipped = (rel: string): boolean => /^\.trash(\/|$)|^\.canvast\/moving(\/|$)|\.tmp-/.test(rel);
   let close: () => void;
+  let toldLimit = false;
+  let limitTimer: ReturnType<typeof setTimeout> | null = null;
   try {
-    close = watchTree(root, skipped, (rel) => {
+    close = watchTree(root, skipped, (count) => {
+      // (the system's limit on watched folders, Linux's inotify watches: said once, with the count once the walk is done)
+      if (toldLimit) return;
+      if (limitTimer) clearTimeout(limitTimer);
+      limitTimer = setTimeout(() => {
+        toldLimit = true;
+        if (!win.isDestroyed()) win.webContents.send("canvast:watchLimit", count);
+      }, 3000);
+    }, (rel) => {
       if (skipped(rel)) return;
       forgetWalked(rel);
       pending.add(rel);
@@ -1335,13 +1345,16 @@ function watchFolder(win: BrowserWindow, root: string): void {
   win.on("closed", () => close());
 }
 
+/** How often a folder the system would not let the app watch is looked at instead. */
+const WATCH_POLL_MS = Number(process.env.CANVAST_WATCH_POLL_MS) || 30_000;
+
 /**
  * Watch a folder and every folder in it; `onChange` gets each changed path, relative, with `/`. Linux has no recursive watch
  * of its own, and Node's stand-in watches every file and reads a folder again, synchronously, on each change in it: an
  * import writing thousands of files into one folder then held this process for minutes (the window stayed blank). Here each
  * folder is watched once (a folder's watch reports its files) and a new folder is added when it appears, never blocking.
  */
-function watchTree(root: string, skip: (rel: string) => boolean, onChange: (rel: string) => void): () => void {
+function watchTree(root: string, skip: (rel: string) => boolean, onLimit: (unwatched: number) => void, onChange: (rel: string) => void): () => void {
   if (process.platform !== "linux") {
     const w = watch(root, { recursive: true }, (_event, name) => name && onChange(name.toString().split(sep).join("/")));
     return () => w.close();
@@ -1355,10 +1368,13 @@ function watchTree(root: string, skip: (rel: string) => boolean, onChange: (rel:
       watchers.delete(d);
     }
   };
+  // Folders the system would not let us watch (its limit on watched folders reached: ENOSPC, or too many open files): looked at every
+  // POLL_MS instead, their names, sizes and dates compared, and each change said as a watch would. Watching is tried again each time.
+  const unwatched = new Map<string, Map<string, string> | null>();
   const add = async (rel: string): Promise<void> => {
     if (closed || watchers.has(rel) || (rel && skip(rel))) return;
     const full = rel ? join(root, ...rel.split("/")) : root;
-    let w: ReturnType<typeof watch>;
+    let w: ReturnType<typeof watch> | null = null;
     try {
       w = watch(full, (event, name) => {
         if (!name) return;
@@ -1368,18 +1384,64 @@ function watchTree(root: string, skip: (rel: string) => boolean, onChange: (rel:
         // A name that came or went: a folder made (or moved in) is watched too, one removed is let go.
         if (event === "rename") void stat(join(full, name.toString())).then((s) => (s.isDirectory() ? add(child) : undefined), () => drop(child));
       });
-    } catch {
-      return; // (gone already, or not readable)
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      if (code !== "ENOSPC" && code !== "EMFILE" && code !== "ENFILE") return; // (gone already, or not readable)
+      if (!unwatched.has(rel)) {
+        unwatched.set(rel, await looks(full));
+        onLimit(unwatched.size);
+      }
     }
-    w.on("error", () => drop(rel));
-    watchers.set(rel, w);
+    if (w) {
+      w.on("error", () => drop(rel));
+      watchers.set(rel, w);
+      unwatched.delete(rel);
+    }
     for (const d of await readdir(full, { withFileTypes: true }).catch(() => [])) if (d.isDirectory()) await add(rel ? `${rel}/${d.name}` : d.name);
   };
+  /** What a folder holds, for the look that stands for a watch: each name with its kind, size and date. Null: not there. */
+  const looks = async (full: string): Promise<Map<string, string> | null> => {
+    const ds = await readdir(full, { withFileTypes: true }).catch(() => null);
+    if (!ds) return null;
+    const out = new Map<string, string>();
+    for (const d of ds) {
+      const st = await stat(join(full, d.name)).catch(() => null);
+      out.set(d.name, st ? `${d.isDirectory() ? "d" : "f"}${st.size}:${st.mtimeMs}` : "?");
+    }
+    return out;
+  };
+  const poll = setInterval(() => {
+    void (async () => {
+      for (const [rel, was] of [...unwatched]) {
+        if (closed) return;
+        const full = rel ? join(root, ...rel.split("/")) : root;
+        const now = await looks(full);
+        if (!now) {
+          unwatched.delete(rel); // (gone: its parent's look or watch says so)
+          continue;
+        }
+        for (const name of new Set([...(was?.keys() ?? []), ...now.keys()])) {
+          if (was?.get(name) === now.get(name)) continue;
+          const child = rel ? `${rel}/${name}` : name;
+          if (!skip(child)) onChange(child);
+          if (now.get(name)?.startsWith("d")) await add(child);
+        }
+        unwatched.set(rel, now);
+        // (a watch freed meanwhile: this folder is watched again)
+        if (unwatched.has(rel)) {
+          unwatched.delete(rel);
+          await add(rel);
+        }
+      }
+    })();
+  }, WATCH_POLL_MS);
   void add("");
   return () => {
     closed = true;
+    clearInterval(poll);
     for (const w of watchers.values()) w.close();
     watchers.clear();
+    unwatched.clear();
   };
 }
 

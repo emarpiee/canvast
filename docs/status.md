@@ -38,6 +38,15 @@ Unverified / Committed / Next bounded task**.
 | 5 | Creative editing, including **arrange selected items in a grid (A–Z, Z–A, by date, size, type), align and distribute** | **done** ([ADR 0036](adr/0036-arrange-align-distribute.md)) |
 | WF | Workspace folder and the desktop app ([ADR 0177](adr/0177-workspace-folder-desktop-app.md)): Electron shell, the workspace as a folder of files, encrypted hidden items, outside changes; Linux packages (AppImage with updates, `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) | **done** (v0.49.0; packages v0.50.33 to 0.50.35) |
 
+## v1.4.150: moves made outside the app (B89, B90, branch fix/outside-changes into fix/duet, 2026-12-20)
+
+- **Implemented:** `Library.unnamed` compares with case and matches a renamed or moved file to its record (`was`: other letter cases, or the only one of that name and size); `LibraryMirror.scanFiles` relinks those first and `verifyRelinked` reads them after; `takeOverCopies` (a gone item takes its untouched copy's file); `dropFoldersDeletedOutside` keeps and renames a library folder found in a folder of its name in other cases; `watchTree` looks at folders refused for the watch limit every 30 s and says so once (`canvast:watchLimit`).
+- **Tested:** in the desktop build on Linux, driven by scripts (outside the repo): 9 kinds of move and rename (a folder renamed, moved into another, files moved one by one, renamed, copied then deleted as a folder and file by file, deleted then put back, renamed by case, a folder renamed by case), each while the app ran and while it was closed, 30 files, and the running ones at 3,000: none shows as missing once settled, no copy left, no file moved by the app. Before: copied-then-deleted folders and case-only renames (folder, or over 500 files) stayed missing; deleting the empty one of `refs`/`Refs` moved the other's files into `library/images`. Watch limit with an LD_PRELOAD shim refusing watches: changes in unwatched folders seen within the poll. Unit: `library-db.test.ts`. E2E: desktop.spec new test (GitHub).
+- **Known failures:** none known.
+- **Unverified:** the empty folder coming back once (the owner's report) was not made by canvast with Keep file names on (with it off, the app makes the tidy lowercase folder itself); a backup tool may have put it back. The watch-limit poll is not in the E2E suite (it needs the shim). Other outside-change limits found: B91 to B96.
+- **Committed:** v1.4.150.
+- **Next bounded task:** B91 to B96 at the owner's priority.
+
 ## v0.63.19: canvast's own Markdown editor (B37, branch feat/note-editor, 2026-11-28)
 
 - **Implemented:** [ADR 0209](adr/0209-markdown-editor.md): `src/markdown-editor/` (CodeMirror 6; live, source and preview; renderer, paste reading, code colours), `ui/note-editor.ts` on it; SunEditor and rich text notes removed.

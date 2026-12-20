@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.150 — Moves made outside the app (2026-12-20)
+
+- **Fixed:** a folder copied and then deleted outside the app (how some sync and backup tools move, and how a move to another drive works) left every item of it shown as missing, for good, and a second item of each file: the items now take the copies' files, keeping their tags, notes and places on canvases (B89) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** a folder renamed by letter case only (`Refs` to `refs`), many files renamed by letter case at once, or files moved into a folder of the same name in other letter cases, all showed as missing until the app was started again: they are found at once now (B89) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** deleting the empty one of two folders of one name in two letter cases (`refs` beside `Refs`) made the app take the library folder as deleted and then move the other folder's files into the folder of their kind; the library folder stays now, named as the one left, and no file moves (B89) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** a folder renamed or moved outside the app showed its items as missing while each of its files was read whole, minutes for big files: they follow at once by name and size, and are read to be sure after (B89) ([Changes made outside the app](README.md#changes-made-outside-the-app))
+- **Fixed:** past Linux's limit on watched folders, changes made outside the app in the folders left out were only seen at the next start, and nothing said so: canvast says so once and checks those folders every 30 seconds (B90) ([Limitations](README.md#limitations))
+
+### For developers
+
+- `Library.unnamed` (`desktop/library-db.ts`) compares paths with case, and gives `was` for a file that is most likely a record's file renamed or moved (the same path in other cases, or the only one of that name and size, while the record's file is not on disk); `LibraryMirror.scanFiles` relinks those first, then `verifyRelinked` reads each and follows one whose content differs
+- `LibraryMirror.takeOverCopies`: an item whose file is gone takes an untouched copy item's (`<hash>~n`) file, from the watcher's paths and from each full look; `dropFoldersDeletedOutside` keeps (and renames) a library folder whose items' files are in a folder of its name in other cases
+- `watchTree` (`desktop/main.ts`): folders refused for the watch limit (ENOSPC, EMFILE, ENFILE) are looked at every `CANVAST_WATCH_POLL_MS` (30 s) and watched again when they can be; `canvast:watchLimit` tells the page once
+- `desktop.spec.ts`: "moves outside the app made of a copy and a delete, or of letter case only, are moves"; unit test of `Library.unnamed`
 ## 1.4.149 — Deleting a used item at once (2026-12-20)
 
 - **Fixed:** deleting an item used on canvases (*Delete everywhere*) took about half a second to leave the Library in a large workspace, the app going through every placed picture again once it was gone: where the other items are placed is kept through the delete now, 0.15 to 0.2 s (B85) ([The Library](README.md#the-library))

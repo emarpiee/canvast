@@ -171,6 +171,32 @@ describe("library database (desktop)", () => {
   });
 });
 
+describe("files of library/ no record names (a look through the folder)", () => {
+  it("compares with case: a case-only rename is a rename; a folder renamed or moved is matched by name and size, never when two could fit", () => {
+    const lib = new Library(openLibraryDb(":memory:"));
+    const f = folder([item(1, { file: "library/Refs/a.png" }), item(2, { file: "library/Refs/b.png" }), item(3, { file: "library/Refs/c.png", size: 7 }), item(4, { file: "library/Refs/d.png" }), item(5, { file: "library/Keep/e.png" })]);
+    lib.sync(f.keys, f.read, [], true);
+    const on = (path: string, size = 10) => ({ path, size });
+    expect(lib.unnamed([on("library/Refs/a.png"), on("library/Keep/e.png")])).toEqual([]);
+    const got = lib.unnamed([
+      on("library/refs/a.png"), // the folder renamed by case only
+      on("library/Moved/b.png"), // moved, the same name and size
+      on("library/Moved/c.png", 10), // the same name, another size: read whole
+      on("library/X/d.png"), on("library/Y/d.png"), // two could be d.png: read whole
+      on("library/Keep/E.png"), // another file beside one the library names (both there): never taken for it
+      on("library/Keep/e.png"),
+    ]);
+    expect(got).toEqual([
+      { ...on("library/refs/a.png"), was: "library/Refs/a.png" },
+      { ...on("library/Moved/b.png"), was: "library/Refs/b.png" },
+      on("library/Moved/c.png", 10),
+      on("library/X/d.png"),
+      on("library/Y/d.png"),
+      on("library/Keep/E.png"),
+    ]);
+  });
+});
+
 describe("an item's line in a part", () => {
   it("leaves out what only says nothing, and reads back the same", () => {
     const plain = item(1);

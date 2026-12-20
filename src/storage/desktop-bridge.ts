@@ -46,8 +46,8 @@ export interface LibraryCalls {
    * items among them whose files are sealed (for the sealed index), and `library.json`'s text ("-": none, the library is too big).
    */
   write(only: readonly string[] | null, compatMax: number, blank?: boolean): Promise<{ sealed: unknown[]; compat: string }>;
-  /** The files of `library/` no record names (a file put there from outside), with their sizes. */
-  unnamed(): Promise<Array<{ path: string; size: number }>>;
+  /** The files of `library/` no record names (a file put there from outside), with their sizes; `was`: the record's file it most likely is, renamed or moved (`Library.unnamed` in desktop/library-db.ts). */
+  unnamed(): Promise<Array<{ path: string; size: number; was?: string }>>;
   /** Whether a record names a file under this folder of the workspace. */
   holds(dir: string): Promise<boolean>;
   /** The Library view's list: the items a scope, search and sort list, in order (hashes, 64 characters each), their picture shapes, and the library's size. */
@@ -239,6 +239,8 @@ export interface DesktopBridge {
   canvasFiles(): Promise<string[]>;
   /** Told, a moment after the folder changed (by anyone, the app too), which paths changed. */
   onChanged(fn: (paths: string[]) => void): void;
+  /** Told when the system would not let the app watch some folders of the workspace (its limit on watched folders): how many. They are looked at every 30 seconds instead. */
+  onWatchLimit?(fn: (unwatched: number) => void): void;
   /** The names of the files (not folders) in a folder; empty when there is none. */
   list(path: string): Promise<string[]>;
   /** The library's own storage (SQLite, in the main process). */

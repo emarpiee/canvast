@@ -78,6 +78,7 @@ const bridge: DesktopBridge = {
   tree: (path) => ipcRenderer.invoke("canvast:tree", path),
   canvasFiles: () => ipcRenderer.invoke("canvast:canvasFiles"),
   onChanged: (fn) => void ipcRenderer.on("canvast:changed", (_e, paths: string[]) => fn(paths)),
+  onWatchLimit: (fn) => void ipcRenderer.on("canvast:watchLimit", (_e, count: number) => fn(count)),
   guest: {
     find: () => ipcRenderer.invoke("canvast:guest", "find"),
     check: (address) => ipcRenderer.invoke("canvast:guest", "check", address),

@@ -2562,6 +2562,9 @@ By a sync tool, another device or a file manager: canvast watches the folder whi
 | A canvas file or board folder renamed in `.canvast/boards/` | Renames the canvas or board (its files then take their safe names) |
 | A canvas file moved into another board's folder | Moves the canvas to that board |
 | A file in `library/` renamed or moved | Finds it again by its content; the item takes its new folder and name, and the links to it in notes follow |
+| A folder in `library/` renamed or moved, or renamed by letter case only (`Refs` to `refs`) | Its items follow at once, matched by file name and size, so nothing shows as missing while a big folder is read; each file is then read to be sure, and one whose content differs becomes its item's new version. Moving files into a folder of the same name in other letter cases is a move too |
+| A file or folder moved as a copy, then the first one deleted (a sync or backup tool, or another drive) | A move: the item takes the copy's file, keeping its tags, note and places on canvases, and no copy item is left. Only a copy nobody worked on in the app (no tags, note or place on a canvas); else both stay |
+| The empty one of two folders of one name in two letter cases deleted (a backup tool may refuse such pairs) | The library folder stays, with the name of the one left, and no file moves |
 | A file in `library/` saved again by the program it is worked on in (a painting, a scene, a document: any kind of file) | Follows it: the item becomes the new version where it lies, keeping its name, folder, tags, note, fields and favourite, and every picture or card of it on any canvas shows the new version. A file still being saved (its size not yet still) is taken a moment later. The file is never written over or removed by this |
 | A new file in `library/` | Imports it where it lies, into the library folder of its folder (made if needed); a batch shows a progress notice |
 | A copy of a library file put in another folder (the same content, any name) | Makes it an item of its own, never removed for being a copy; its details list the others, and `is:copy` finds them |
@@ -3297,7 +3300,8 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | Sharing | Through the folder, only a device with its own login and the right for it can add, change, move or delete, and only in *Library*; *Hidden* is never written there. A file put there is at most 256 MiB. Apps that need WebDAV locks to write (some versions of macOS Finder, Windows) can only read |
 | Sharing | Finding shared computers uses one UDP broadcast (port 47321); a network that blocks it needs the address typed. A guest's browser keeps what it saw in its own storage, like any site |
 | Platform | Linux only; other systems are out of scope for now |
-| Outside changes | Watching the folder is verified on Linux only; a `.cvst` copied in is not taken in |
+| Outside changes | Watching the folder is verified on Linux only; a `.cvst` copied in is not taken in; a file renamed and changed in one step becomes a new item (the old one shows as missing); with *Write note properties* off, a tag taken out of a note's file outside the app stays in the library; the same item's tags changed on two devices before they sync keep one device's; a note's picture in the Library keeps an embedded picture's old look after that picture changes outside the app |
+| Watched folders | Linux limits how many folders one person's programs can watch (`fs.inotify.max_user_watches`). Past it, canvast says so once and checks the folders it cannot watch every 30 seconds instead, so changes made there outside the app show up a little later |
 | ⚠️ Canvas files | Written about 2 s after editing pauses; another device waits for that |
 | ⚠️ Hidden items: deleted file | Deleting the readable file does not overwrite its disk blocks |
 | ⚠️ Hidden items: while locked | An item hidden while locked stays readable until the password is given |
