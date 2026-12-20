@@ -231,18 +231,13 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
   // has the focus, which the page around it may still hold: the frame and its canvas are given it, the keys pressed, and pressed again
   // until what it saves says the theme is the one chosen (every half second, for 15 seconds at most).
   const wanted = themeWanted(savedPrefs);
-  const pressKeys = (): void => {
-    const canvas = doc.getElementById("photocraft_canvas");
-    iframe.focus();
-    canvas?.focus();
-    pressing = true;
-    for (const k of keys) for (const type of ["keydown", "keyup"]) (canvas ?? doc).dispatchEvent(new win.KeyboardEvent(type, { key: k.key, code: k.key, bubbles: true, cancelable: true }));
-    pressing = false;
+  const pressKeys = async (): Promise<void> => {
+    for (const k of keys) await press(k.key);
   };
   void ready.then(async () => {
     if (!keys.length) return;
     for (let i = 0; i < 30 && !destroyed; i++) {
-      pressKeys();
+      await pressKeys();
       await new Promise((ok) => setTimeout(ok, 500));
       if (themeIs(localStorage.getItem(PREFS_KEY), wanted)) return;
     }
@@ -273,17 +268,30 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
    * (prefs.ts `FILE_KEYS`) and its file picker answered with them. When its picker does not come within 10 s (a dialog of its up), they are
    * dropped on its page instead, away from the document, as before, and a picker that comes after is closed.
    */
+  /**
+   * A key pressed on its canvas (given the focus first: its runtime takes keys only then) and let go a few frames later, as a hand does:
+   * let go in the frame it went down, its runtime can take the key as still held, and the next key pressed as a chord with it.
+   */
+  async function press(key: string): Promise<void> {
+    const send = (type: string): void => {
+      const target = canvas();
+      pressing = true;
+      (target ?? doc).dispatchEvent(new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }));
+      pressing = false;
+    };
+    iframe.focus();
+    canvas()?.focus();
+    send("keydown");
+    // (two of its frames, or a moment where it draws none, hidden)
+    for (let i = 0; i < 2; i++) await new Promise((ok) => { win.requestAnimationFrame(() => ok(undefined)); setTimeout(ok, 100); });
+    await new Promise((ok) => setTimeout(ok, 30));
+    send("keyup");
+  }
   async function handOver(files: readonly File[]): Promise<void> {
     if (!files.length || destroyed) return;
     let took = false;
     handing = { files, took: () => void (took = true) };
-    const key = FILE_KEYS[0].key;
-    const target = canvas();
-    iframe.focus();
-    target?.focus();
-    pressing = true;
-    for (const type of ["keydown", "keyup"]) (target ?? doc).dispatchEvent(new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }));
-    pressing = false;
+    await press(FILE_KEYS[0].key);
     for (let i = 0; i < 100 && !took && !destroyed; i++) await new Promise((ok) => setTimeout(ok, 100));
     if (destroyed) return;
     if (took) {
