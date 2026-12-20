@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.161 — PhotoCraft 0.24.6, keeping your theme (2026-12-20)
+
+- **Changed:** PhotoCraft inside canvast is version 0.24.6 (was 0.23.1). The full edition grows to about 55 MB; Lite is unchanged (B66) ([PhotoCraft](MANUAL.md#photocraft))
+- **Fixed:** the theme chosen in PhotoCraft, Pro or any other, light or dark, comes back each time it opens, also after a restart: PhotoCraft switches to Pro as it starts and saves that over your choice, so canvast puts your choice back with a small action of its own (*Your theme (canvast)*, set *canvast*, never kept) (B66) ([PhotoCraft](MANUAL.md#photocraft))
+- **Fixed:** with PhotoCraft 0.24, its actions and the keys that play them would have been lost between starts (it keeps them in a new way), and canvast could not open its presets once it had moved them on: both are kept with the workspace now (B66) ([PhotoCraft](MANUAL.md#photocraft))
+
+### For developers
+
+- `prefs.ts`: `themeValues`, `themeAction` and `withThemeAction` (the action played by `actions.play:<name>` on F13, its step `prefs.set`); `state.ts` puts it in before a start and takes it and its key out of what is kept, and keeps a newer PhotoCraft's action keys (`withActionKeys`); `presets.ts` opens its database at whatever version it is and reads its paired actions record (`[revision, actions.json, keys]`)
+- `scripts/artcraft/photocraft/check.mjs` checks that a release still plays an action by a key (`actions.play:`), keeps `actions.json` and has `prefs.set`, and notes when its web build stops setting Pro at each start
+- `photocraft.spec.ts`: a light theme, a shortcut and the toolbar kept when closed and opened again and after a restart (the frame looks light), and Pro chosen stays Pro; unit tests of the theme action and the action keys
+
 ## 1.4.160 — Two pictures taken again (2026-12-20)
 
 - **Docs:** the picture of the ZIP view shows two studies of the sample pack picked, by their file names, where it showed made-up names from before the samples changed ([ZIPs and comic books](MANUAL.md#zips-and-comic-books))

@@ -185,38 +185,82 @@ test("two pictures as layers of one document: the size asked as Export asks, wha
   await expect(p.getByTestId("choose-dialog")).toBeHidden();
 });
 
-test("PhotoCraft's own settings survive a restart: its theme (which its web build sets to Pro at each start) is applied again by its own command, its shortcuts and toolbar kept", async ({ app }) => {
+test("PhotoCraft keeps the settings chosen in it, its theme too (its web build sets Pro at each start): closed and opened again, and after a restart; Pro chosen stays Pro", async ({ app }) => {
   const p = app.page;
-  await p.getByTestId("view-photocraft").click();
-  await running(p);
-  // what PhotoCraft saves when its theme, a shortcut and its toolbar are changed in it (its preferences, in the browser's storage)
-  const chosen = { version: 2, interface: { theme: "solarizedDark", appearanceMode: "dark", darkTheme: "solarizedDark" }, shortcuts: { "file.new": "Cmd+Alt+Shift+N" }, toolbar: { hidden: ["Sponge"], order: [] } };
-  // (chosen in it: a press in it first, as any change there begins with one)
-  await p.evaluate((t) => {
-    const w = document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow! as Window & typeof globalThis;
-    w.document.body.dispatchEvent(new w.Event("pointerdown", { bubbles: true }));
-    w.localStorage.setItem("photocraft.preferences", t);
-  }, JSON.stringify(chosen));
-  await expect.poll(() => p.evaluate(() => String(window.__canvastDebug.getSetting("photocraft.prefs")))).toContain("solarizedDark");
-  await p.getByTestId("photocraft-close").click();
-  await expect(p.getByTestId("photocraft-view")).toBeHidden();
-  await p.evaluate(() => window.__canvastDebug.flushSave());
-  // the app started again
+  const frame = () => p.locator(".photocraft-frame");
+  type Prefs = { interface?: Record<string, unknown>; shortcuts?: Record<string, string>; toolbar?: { hidden?: string[] } };
+  /** PhotoCraft's preferences as it holds them now (it saves them when they change). */
+  const held = (): Promise<Prefs> => p.evaluate(() => JSON.parse(document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow!.localStorage.getItem("photocraft.preferences") ?? "{}"));
+  /** A choice made in it: a press in it first, as any change there begins with one, then what it saves for it. */
+  const choose = async (change: (prefs: Prefs) => Prefs): Promise<void> => {
+    const next = change(await held());
+    await p.evaluate((t) => {
+      const w = document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow! as Window & typeof globalThis;
+      w.document.body.dispatchEvent(new w.Event("pointerdown", { bubbles: true }));
+      w.localStorage.setItem("photocraft.preferences", t);
+    }, JSON.stringify(next));
+  };
+  /** How bright it looks (0 to 255): its light themes are light, Pro is dark. */
+  const brightness = async (): Promise<number> => {
+    const png = (await frame().screenshot()).toString("base64");
+    return p.evaluate(async (b64) => {
+      const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: "image/png" }));
+      const c = new OffscreenCanvas(bmp.width, bmp.height);
+      const g = c.getContext("2d")!;
+      g.drawImage(bmp, 0, 0);
+      const d = g.getImageData(0, 0, bmp.width, bmp.height).data;
+      let sum = 0;
+      for (let i = 0; i < d.length; i += 4) sum += (d[i]! + d[i + 1]! + d[i + 2]!) / 3;
+      return sum / (d.length / 4);
+    }, png);
+  };
+  const close = async (): Promise<void> => {
+    await p.getByTestId("photocraft-close").click();
+    await expect(p.getByTestId("photocraft-view")).toBeHidden();
+    await p.evaluate(() => window.__canvastDebug.flushSave());
+  };
+  const open = async (): Promise<void> => {
+    await p.getByTestId("view-photocraft").click();
+    await running(p);
+  };
+  const kept = async (): Promise<Prefs> => JSON.parse(String(await p.evaluate(() => window.__canvastDebug.getSetting("photocraft.prefs")))) as Prefs;
+  await open();
+  await expect.poll(async () => (await held()).interface?.["darkTheme"], { timeout: 20_000 }).toBe("craft.pro");
+  const dark = await brightness();
+  // a light theme, a shortcut and the toolbar chosen in it
+  await choose((now) => ({ ...now, interface: { ...now.interface, appearanceMode: "light", lightTheme: "craft.pro-light-gray" }, shortcuts: { ...now.shortcuts, "file.new": "Cmd+Alt+Shift+N" }, toolbar: { ...now.toolbar, hidden: [...(now.toolbar?.hidden ?? []), "Sponge"] } }));
+  await expect.poll(async () => (await kept()).interface?.["lightTheme"]).toBe("craft.pro-light-gray");
+  await close();
+  // closed and opened again, then after a restart: the theme chosen, shown, and the rest as it was
+  for (const again of ["opened again", "after a restart"]) {
+    if (again === "after a restart") {
+      await p.reload();
+      await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+    }
+    await open();
+    await expect.poll(async () => (await held()).interface?.["appearanceMode"], { timeout: 20_000, message: again }).toBe("light");
+    const now = await held();
+    expect(now.interface?.["lightTheme"], again).toBe("craft.pro-light-gray");
+    expect(now.shortcuts?.["file.new"], again).toBe("Cmd+Alt+Shift+N");
+    expect(now.toolbar?.hidden, again).toContain("Sponge");
+    await expect.poll(brightness, { timeout: 10_000, message: `${again}: it looks light` }).toBeGreaterThan(dark + 40);
+    await close();
+  }
+  // what canvast gave it for the start (its theme action and the key that plays it) is not kept in the workspace
+  const after = await kept();
+  expect(Object.keys(after.shortcuts ?? {})).not.toContain("actions.play:Your theme (canvast)");
+  expect(Object.values(after.shortcuts ?? {})).not.toContain("F13");
+  // Pro chosen: it opens in Pro, with no action needed
+  await open();
+  await choose((now) => ({ ...now, interface: { ...now.interface, appearanceMode: "dark", darkTheme: "craft.pro" } }));
+  await expect.poll(async () => (await kept()).interface?.["appearanceMode"]).toBe("dark");
+  await close();
   await p.reload();
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
-  await p.getByTestId("view-photocraft").click();
-  await running(p);
-  // PhotoCraft's preferences as it holds them now (it saves them when they change): the theme chosen, applied by its own Window › Theme command
-  const held = (): Promise<{ interface?: Record<string, unknown>; shortcuts?: Record<string, string>; toolbar?: { hidden?: string[] } }> =>
-    p.evaluate(() => JSON.parse(document.querySelector<HTMLIFrameElement>(".photocraft-frame")!.contentWindow!.localStorage.getItem("photocraft.preferences") ?? "{}"));
-  await expect.poll(async () => (await held()).interface?.["darkTheme"], { timeout: 20_000 }).toBe("solarizedDark");
-  const now = await held();
-  expect(now.interface?.["appearanceMode"]).toBe("dark");
-  expect(now.shortcuts?.["file.new"]).toBe("Cmd+Alt+Shift+N");
-  expect(now.toolbar?.hidden).toContain("Sponge");
-  // the keys canvast gave its theme commands for the start are not kept in the workspace
-  const kept = JSON.parse(String(await p.evaluate(() => window.__canvastDebug.getSetting("photocraft.prefs")))) as { shortcuts?: Record<string, string> };
-  expect(Object.values(kept.shortcuts ?? {})).not.toContain("F13");
+  await open();
+  await expect.poll(async () => (await held()).interface?.["appearanceMode"], { timeout: 20_000 }).toBe("dark");
+  expect((await held()).interface?.["darkTheme"]).toBe("craft.pro");
+  await expect.poll(brightness, { timeout: 10_000 }).toBeLessThan(dark + 20);
 });
 
 test("a file of any kind saved in PhotoCraft goes back into that file, session after session: never a copy, never -edited", async ({ app }) => {

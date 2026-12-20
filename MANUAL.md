@@ -96,7 +96,7 @@ Collect studies on one board to compare how each handles the same thing.
 
 ## Installation
 
-canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, pick **[canvast Lite](#canvast-lite-the-lightest)**, the lightest: everything but the built-in apps of other projects, in a file a third of the size.
+canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, pick **[canvast Lite](#canvast-lite-the-lightest)**, the lightest: everything but the built-in apps of other projects, in a file a fifth of the size.
 
 | | Browser version | Desktop app (Linux) |
 | --- | --- | --- |
@@ -111,11 +111,11 @@ To look around first, [try it in your browser](https://emarpiee.github.io/canvas
 
 ### canvast Lite: the lightest
 
-> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one small file, without the apps of other projects built into the full edition. It is about a third of the size, opens faster, and is the one to choose unless you want PhotoCraft inside canvast.
+> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one small file, without the apps of other projects built into the full edition. It is about a fifth of the size, opens faster, and is the one to choose unless you want PhotoCraft inside canvast.
 
 | | **canvast Lite** (`canvast-lite.html`) | Full edition (`canvast.html`) |
 | --- | --- | --- |
-| Size | **About 9 MB** | About 30 MB |
+| Size | **About 10 MB** | About 55 MB |
 | Boards, drawing, comics, the Library, notes, exporting, sharing, the endless canvas, backups, hidden items | **All of it** | All of it |
 | [Integration](#integration) (PhotoCraft, the photo editor) | Not in it | In it |
 | Your work | **The same workspace and backups**: open one in the other | The same |
@@ -2278,8 +2278,8 @@ Choose how big the layered document is, as Export chooses a picture's size.
 | --- | --- |
 | Settings › ArtCraft › PhotoCraft | Save as type; its version and licence; *Reset preferences* (its own) |
 | Its own preferences | Its Edit › Preferences, keyboard shortcuts, menus, toolbar and panel layout are kept with the workspace: in its folder, its backups and on your other devices |
-| Its presets | Brushes, gradients, patterns and swatches you add to it are kept as one file in the Library's *PhotoCraft* folder (concealed: listed only when the folder is opened) |
-| Its theme | The theme you choose in it comes back at each start |
+| Its presets | Brushes, gradients, patterns and swatches you add to it, and its actions with the keys that play them, are kept as one file in the Library's *PhotoCraft* folder (concealed: listed only when the folder is opened) |
+| Its theme | The theme you choose in it (Pro or any other, its light or dark mode) comes back each time it opens, after a restart too. PhotoCraft itself switches to Pro as it starts, so canvast gives it a small action of its own, *Your theme (canvast)* in a set named *canvast*, which puts your theme back; it shows in its Actions panel while it runs and is never kept. With Pro chosen there is none |
 | What canvast hides in it | What needs a disk of its own (folders, batch, plug-ins, printing), links and its update check. The list is in `src/artcraft/photocraft/features.ts` |
 
 Set what a new document is saved as, and reset PhotoCraft's own preferences.
@@ -3409,7 +3409,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | Needs | WebGPU or WebGL2: a browser without either cannot start it |
 | Browsers | Tested in Chromium only: the test machines' Firefox has neither WebGPU nor WebGL2, so its tests are skipped there |
 | Memory | It keeps running in other views, its open documents in memory and on the graphics card: close it with **×** to free them |
-| Size | It adds about 20 MB to `canvast.html` |
+| Size | It adds about 45 MB to `canvast.html` |
 
 ### The browser version
 
@@ -3571,7 +3571,7 @@ tests/           unit (Vitest) and end-to-end (Playwright)
 docs/            reference notes, test logs, status
 ```
 
-**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 21 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
+**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 45 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
 
 The colour picker can be built alone with `npm run build:picker`, and the pattern generators with `npm run build:patterns` (a script with the global `CanvastPatterns`, an ES module, TypeScript declarations and a demo page in `dist-patterns/`; see [src/gen/README.md](src/gen/README.md) for the API). Both are made to be published as packages of their own.
 

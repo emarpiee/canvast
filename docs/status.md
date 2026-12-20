@@ -38,6 +38,15 @@ Unverified / Committed / Next bounded task**.
 | 5 | Creative editing, including **arrange selected items in a grid (A–Z, Z–A, by date, size, type), align and distribute** | **done** ([ADR 0036](adr/0036-arrange-align-distribute.md)) |
 | WF | Workspace folder and the desktop app ([ADR 0177](adr/0177-workspace-folder-desktop-app.md)): Electron shell, the workspace as a folder of files, encrypted hidden items, outside changes; Linux packages (AppImage with updates, `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) | **done** (v0.49.0; packages v0.50.33 to 0.50.35) |
 
+## v1.4.161: PhotoCraft 0.24.6 keeps the theme chosen (B66, branch fix/photocraft-0.24 into fix/duet, 2026-12-20)
+
+- **Implemented:** release.json on 0.24.6; the theme chosen given back at each start by an action of canvast's own (`prefs.set`, played by F13), taken out of what is kept; its paired actions record (actions and their keys) read and kept; its database opened at its own version.
+- **Tested:** unit tests here; `photocraft.spec.ts` on GitHub (a light theme, a shortcut and the toolbar after closing and after a restart, the frame's brightness; Pro stays Pro).
+- **Known failures:** none known.
+- **Unverified:** the action's playback with a document open and a dialog up (it is pressed right after the start, before any document); a theme from a library other than the suite's own.
+- **Committed:** v1.4.161.
+- **Next bounded task:** retake the PhotoCraft pictures (its version shows in Settings).
+
 ## v1.4.157: README pictures and animation remade (B81, B107, B108, B109, B118, branch docs/readme-shots into fix/duet, 2026-12-20)
 
 - **Implemented:** the owner's 30 studies in `scripts/showcase/art/` (credits in `docs/screenshots/CREDITS.md`, `art.json`); every shot of `tests/shots/` rewritten for them, 33 new shots (`planner.shot.ts`, `craft.shot.ts`, and in `library` and `workspace`); the motion piece on the studies with six new clips (74 s) and a lighter GIF; *push* inputs on the `Screenshots` and `Showcase GIF` workflows; `media.control` `seek` for the player's position slider (B109); the rotate handle's line starts at the bottom edge when the handle is below the box (`rotateStemFrom`, B118).
