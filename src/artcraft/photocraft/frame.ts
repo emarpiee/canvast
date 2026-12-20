@@ -285,7 +285,14 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
     for (const type of ["keydown", "keyup"]) (target ?? doc).dispatchEvent(new win.KeyboardEvent(type, { key, code: key, bubbles: true, cancelable: true }));
     pressing = false;
     for (let i = 0; i < 100 && !took && !destroyed; i++) await new Promise((ok) => setTimeout(ok, 100));
-    if (took || destroyed) return;
+    if (destroyed) return;
+    if (took) {
+      // (its keys go back to its canvas, as after a picker a person closed)
+      await new Promise((ok) => setTimeout(ok, 50));
+      iframe.focus();
+      canvas()?.focus();
+      return;
+    }
     handing = null;
     lateUntil = performance.now() + 15_000;
     await dropOn(files, 1, 1);

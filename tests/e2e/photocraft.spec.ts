@@ -32,7 +32,11 @@ test.afterEach(async ({ app }, info) => {
   const p = app.page;
   const shot = await p.screenshot({ type: "jpeg", quality: 40 }).catch(() => null);
   if (shot) console.log(`DEBUGSHOT ${info.title.slice(0, 30)} ${shot.toString("base64")}`);
-  console.log(`DEBUGTEXT ${JSON.stringify((await p.evaluate(() => document.body.innerText.slice(0, 600)).catch(() => "")))}`);
+  console.log(`DEBUGTEXT ${JSON.stringify((await p.evaluate(() => {
+    const d = document.querySelector<HTMLIFrameElement>(".photocraft-frame")?.contentDocument;
+    const a = d?.activeElement;
+    return `top active: ${document.activeElement?.tagName}.${document.activeElement?.className}; frame active: ${a?.tagName}#${a?.id}; rfd: ${!!d?.getElementById("rfd-overlay")}; frame body: ${[...(d?.body.children ?? [])].map((e) => `${e.tagName}#${e.id}`).join(",")}`;
+  }).catch((e) => String(e))))}`);
 });
 
 const canDraw = (p: Page): Promise<boolean> => p.evaluate(() => !!(navigator as Navigator & { gpu?: unknown }).gpu || !!document.createElement("canvas").getContext("webgl2"));
