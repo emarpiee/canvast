@@ -24,11 +24,15 @@ const ALL = "*";
  * may show; [] for what no picture shows. Specific rules before the folder they are in.
  */
 const AREAS = [
-  // nothing a picture shows: words about the app, its tests and its CI (the pictures and this record themselves included)
-  [/^(docs\/|website\/|metrics\/|README\.md$|MANUAL\.md$|SECURITY\.md$|CHANGELOG\.md$|BACKLOG\.md$|CLAUDE\.md$|THIRD_PARTY_NOTICES\.md$|LICENSE$|\.gitignore$|\.github\/|tests\/unit\/|tests\/e2e\/(?!harness\.ts$|build-dir\.ts$|png\.ts$)|vitest\.config\.ts$|playwright\.(config|full\.config|bench\.config)\.ts$|scripts\/(ci-|shots-plan|bench-|check-|test-|stress-|pages\/|brand\/|release|qualify|look-same|hidden-items|file-manager|mcp)|scripts\/lib\/(ci-test-times\.json|test-groups\.mjs|release-notes\.mjs|pan-zoom-budget\.mjs)$|package-lock\.json$)/, []],
-  // the app's version alone changes no picture (package.json is read without it, below)
-  // one area of the app, one file of pictures
-  [/^src\/(artcraft|integrations)\/|^scripts\/artcraft\//, ["artcraft"]],
+  // the scripts that make what the pictures show: the build, the sample art, fonts and showcase, the tools, the desktop app
+  [/^scripts\/(showcase\/|build(-picker|-patterns)?\.mjs$|lib\/(?!ci-test-times\.json$|test-groups\.mjs$|release-notes\.mjs$|pan-zoom-budget\.mjs$))/, [ALL]],
+  [/^scripts\/artcraft\//, ["artcraft"]],
+  [/^scripts\/tools\//, ["tools"]],
+  [/^scripts\/(build-desktop|package-desktop)\.mjs$/, ["desktop"]],
+  // nothing a picture shows: words about the app, its tests, its CI and its other scripts (the pictures and this record themselves included)
+  [/^(docs\/|website\/|metrics\/|scripts\/|[A-Z_]+\.md$|LICENSE$|\.gitignore$|\.github\/|tests\/unit\/|tests\/e2e\/(?!harness\.ts$|build-dir\.ts$|png\.ts$)|vitest\.config\.ts$|playwright\.(config|full\.config|bench\.config)\.ts$|package-lock\.json$)/, []],
+  // one area of the app, one file of pictures (the app's version alone changes no picture: package.json is read without it, below)
+  [/^src\/(artcraft|integrations)\//, ["artcraft"]],
   [/^src\/planner\//, ["planner"]],
   [/^src\/pins\//, ["pins"]],
   [/^src\/(notes|markdown-editor)\//, ["notes", "planner", "pins"]],
@@ -38,8 +42,7 @@ const AREAS = [
   [/^src\/ui\/(hidden-access|reset-dialog|archive-ui)\.ts$/, ["privacy", "workspace", "views"]],
   [/^src\/ui\/export-dialog\.ts$|^src\/app\/(export-[a-z-]+|svg-export|pdf-vector|download)\.ts$/, ["workspace"]],
   [/^src\/colour-picker\//, ["craft", "drawing"]],
-  [/^desktop\/|^scripts\/(build-desktop|package-desktop)\.mjs$|^tsconfig\.desktop\.json$/, ["desktop"]],
-  [/^scripts\/tools\//, ["tools"]],
+  [/^desktop\/|^tsconfig\.desktop\.json$/, ["desktop"]],
   // everything else in the app is seen in every picture (the canvas, the bars, the styles, the settings, the build)
 ];
 
@@ -153,7 +156,7 @@ const summary = [
   all
     ? `All ${tests.length} picture tests are taken (asked for all).`
     : `${take.length} of ${tests.length} picture tests are taken: those whose inputs changed since their pictures were last taken${take.length ? "" : " (none)"}.`,
-  ...(take.length && !all ? ["", ...take.map((t) => `- ${t.file.replace(/\.shot\.ts$/, "")}: ${t.title}${recorded[t.key] ? "" : " (not taken before)"}`)] : []),
+  ...(take.length && !all ? ["", ...take.map((t) => `- ${t.file.replace(/\.shot\.ts$/, "")}: ${t.title}${recorded[t.key] ? "" : " (not in the record)"}`)] : []),
 ];
 console.log(summary.join("\n"));
 if (args.includes("--github")) {

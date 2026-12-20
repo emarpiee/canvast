@@ -25,7 +25,7 @@ another branch's run is using the account's 20 machines at the same time: two ru
 
 ## Screenshots (`.github/workflows/screenshots.yml`)
 
-Since 1.4.158 a plain run takes again only the pictures whose inputs changed (`scripts/shots-plan.mjs`), and draws the showcase only
+Since 1.4.159 a plain run takes again only the pictures whose inputs changed (`scripts/shots-plan.mjs`), and draws the showcase only
 for the pictures that open it. Runs of 2026-12-20, from the press of *Run workflow* to the end:
 
 | Run | Before (a picture named by *grep*) | Now |

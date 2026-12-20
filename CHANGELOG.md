@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.159 — Picture runs take only what changed (2026-12-20)
+
+### For developers
+
+- The `Screenshots` workflow takes again only the pictures whose inputs changed since they were last taken: the picture's own test, what every picture shares (the scene helpers, the harness, the sample art, the build) and the parts of the app its file shows (`AREAS` in `scripts/shots-plan.mjs`; a file no rule names counts for every picture). The fingerprints are kept in `docs/screenshots/shots.json`, updated with the pictures when *push* is ticked. A run after a change only to words or tests takes no picture (34 s); one picture's test changed takes it in 1.6 min, where a run by name took about 4 (B119)
+- The showcase is drawn only for the pictures that open it (it took 1.5 min of every run); *all* takes every picture, as before a release, and *grep* still takes the pictures named. The end-to-end tests are not touched: every test still runs every time
+- Found by a run of every picture: `pen-kinds` and `zip-view` fail to be taken now; they are left out of the record, so the next run tries them again (B120)
+
 ## 1.4.158 — A short README, the full manual beside it (2026-12-20)
 
 - **Docs:** the README is short now: what canvast is, the animation and a few pictures, how to install it on Linux, and links to the website and to the full manual. The whole manual, every word of the old README, is in [MANUAL.md](MANUAL.md) and on the website; it says "manual" where it said "README", and its project scripts list `npm run check:site`
