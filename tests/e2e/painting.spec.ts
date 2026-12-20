@@ -264,3 +264,34 @@ test.describe("the Painting view", () => {
     await expect(p.locator(".pt-side.is-left")).toBeHidden();
   });
 });
+
+test("speed: how long the pen's moves and its lift take with a small and a large brush (printed, for the record)", async ({ app }, info) => {
+  test.skip(info.project.name !== "chromium" && info.project.name !== "chromium-cpu", "measured in Chromium, with and without a graphics card");
+  const p = app.page;
+  await openPainting(app);
+  await command(p, "painting.new", { width: 2400, height: 1600 });
+  const out: Record<string, number> = {};
+  for (const [brush, size] of [["round-hard", 50], ["round-soft", 500], ["smear", 120]] as const) {
+    await command(p, "painting.brush", { id: brush });
+    await command(p, "painting.size", { px: size });
+    // a pen's stroke across the painting: 300 moves of 6 px, each as the browser sends it, then the lift
+    const r = await p.evaluate(async () => {
+      const el = document.querySelector<HTMLCanvasElement>(".pt-surface")!, b = el.getBoundingClientRect();
+      const ev = (type: string, i: number): PointerEvent => new PointerEvent(type, { pointerId: 77, pointerType: "pen", pressure: 0.8, button: 0, buttons: 1, isPrimary: true, bubbles: true, clientX: b.left + b.width * 0.15 + i * 2, clientY: b.top + b.height * 0.5 + Math.sin(i / 25) * b.height * 0.15 });
+      const before = (window.__canvastDebug.painting() as { strokes: number }).strokes;
+      el.dispatchEvent(ev("pointerdown", 0));
+      const t0 = performance.now();
+      for (let i = 1; i <= 300; i++) el.dispatchEvent(ev("pointermove", i));
+      const t1 = performance.now();
+      el.dispatchEvent(ev("pointerup", 300));
+      while ((window.__canvastDebug.painting() as { strokes: number }).strokes === before && performance.now() - t1 < 10_000) await new Promise((ok) => setTimeout(ok, 5));
+      return { move: (t1 - t0) / 300, lift: performance.now() - t1 };
+    });
+    out[`${brush} ${size}px: ms per pen move`] = Math.round(r.move * 100) / 100;
+    out[`${brush} ${size}px: ms to lift`] = Math.round(r.lift);
+  }
+  const s = await p.evaluate(() => window.__canvastDebug.painting() as { strokes: number });
+  expect(s.strokes).toBe(3);
+  const mem = await p.evaluate(() => window.__canvastDebug.runCommand("painting.info", {}, "test"));
+  console.log(`PAINTING-SPEED ${info.project.name} ${JSON.stringify(out)} ${JSON.stringify((mem as { what?: string }).what)}`);
+});

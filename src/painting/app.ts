@@ -830,12 +830,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (e.button === 1 || space) {
       const r = space && e.shiftKey ? { a0: Math.atan2(e.clientY - stageMid().y, e.clientX - stageMid().x), start: pose.angle } : undefined;
       pan = { x: e.clientX, y: e.clientY, cx: pose.cx, cy: pose.cy, ...(r ? { rotate: r } : {}) };
-      surface.setPointerCapture(e.pointerId);
+      capture(e.pointerId);
       e.preventDefault();
       return;
     }
     if (e.button !== 0) return;
-    surface.setPointerCapture(e.pointerId);
+    capture(e.pointerId);
     if (tool === "brush" && e.altKey && !e.shiftKey) {
       const [x, y] = toPainting(e.clientX, e.clientY);
       host.runCommand("pickColour", { x, y });
@@ -850,6 +850,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     shape = { kind: tool, pts: [toPainting(e.clientX, e.clientY)] };
     syncValues();
   });
+  /** Keep the pointer's moves while it is down (a pointer the browser does not know, as a test's, is followed without). */
+  const capture = (id: number): void => {
+    try {
+      surface.setPointerCapture(id);
+    } catch {
+      // (nothing to capture)
+    }
+  };
   const stageMid = (): { x: number; y: number } => {
     const r = stage.getBoundingClientRect();
     return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
