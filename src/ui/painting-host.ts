@@ -15,7 +15,7 @@ import { PanelDock } from "./panel-dock";
 import { panelHtml } from "./panel";
 import { openMoreMenu } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
-import { pickerPrefs } from "./colour-popover";
+import { openColourPopover, pickerPrefs } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
 import { PAINTING_ACTIONS, ACTION_IDS, keyList, type PaintingAction, type PaintingApp, type PanelId } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
@@ -98,6 +98,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const made = pkg.createPainting({
         runCommand: (a, o) => void commands.press(`painting.${a}`, { ...o }),
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
+        chooseColour: (anchor, name, value, pick) => openColourPopover(anchor, { name, value, onInput: pick }),
         colourPicker: (el, value, pick) => {
           const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false });
           el.append(p.el);

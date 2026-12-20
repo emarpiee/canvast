@@ -76,6 +76,8 @@ export interface QuickHost {
   flag(f: "eraser" | "alphaLock"): boolean;
   setFlag(f: "eraser" | "alphaLock", on: boolean): void;
   preview(what: "active" | "above", on: boolean): void;
+  /** The app's colour popover at `anchor`, showing `value`; `pick` is told each colour chosen. */
+  chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   /** The values of the pies kept with the painting open (pie id → values), and new ones to keep with it. */
   localValues(): Record<string, string[]>;
   keepLocal(values: Record<string, string[]>): void;
@@ -471,8 +473,8 @@ export function createQuick(h: QuickHost): Quick {
            ${row("Icon scale", `<input type="range" data-pie-icons min="0.5" max="2" step="0.05" value="${pie.iconScale}">`)}
            ${row("Middle", `<select data-pie-dead aria-label="What letting go in the middle does"><option value="nothing"${pie.deadzone === "nothing" ? " selected" : ""}>Do nothing</option><option value="top"${pie.deadzone === "top" ? " selected" : ""}>Pick the top value</option><option value="previous"${pie.deadzone === "previous" ? " selected" : ""}>Pick the one before</option></select>`)}
            ${row("Own colours", `<input type="checkbox" data-pie-own${pie.override ? " checked" : ""}>`)}
-           ${row("Background", `<input type="color" data-pie-bg value="${toHex(pie.bg) ?? "#4a4a4c"}"${pie.override ? "" : " disabled"}>`)}
-           ${row("Highlight", `<input type="color" data-pie-active value="${toHex(pie.active) ?? "#6496e6"}"${pie.override ? "" : " disabled"}>`)}
+           ${row("Background", `<button type="button" class="pt-pie-colour" data-pie-colour="bg" aria-label="Background colour" style="--pt-swatch:${esc(toHex(pie.bg) ?? "#4a4a4c")}"${pie.override ? "" : " disabled"}></button>`)}
+           ${row("Highlight", `<button type="button" class="pt-pie-colour" data-pie-colour="active" aria-label="Highlight colour" style="--pt-swatch:${esc(toHex(pie.active) ?? "#6496e6")}"${pie.override ? "" : " disabled"}></button>`)}
            ${row("Pie opacity", `<input type="range" data-pie-opacity min="10" max="100" step="1" value="${pie.opacity ?? num("pieOpacity", 75)}">`)}
            ${row("Text lines", `<input type="number" data-pie-lines min="1" max="4" step="1" value="${pie.lines}">`)}
            ${row("Letters a line", `<input type="number" data-pie-signs min="1" max="20" step="1" value="${pie.signs}">`)}
@@ -609,12 +611,6 @@ export function createQuick(h: QuickHost): Quick {
     else if (pie && t.matches("[data-pie-own]")) {
       pie.override = (t as unknown as HTMLInputElement).checked;
       drawPie();
-    } else if (pie && t.matches("[data-pie-bg]")) {
-      pie.bg = t.value;
-      drawPie();
-    } else if (pie && t.matches("[data-pie-active]")) {
-      pie.active = t.value;
-      drawPie();
     } else if (pie && t.matches("[data-pie-dot]")) {
       pie.dot = (t as unknown as HTMLInputElement).checked;
       drawPie();
@@ -638,7 +634,15 @@ export function createQuick(h: QuickHost): Quick {
     if (!open?.edit) return;
     const t = e.target as HTMLElement;
     const pie = open.pie;
-    if (t.closest("[data-pie-mode]") && pie.kind === "brush") {
+    const colourBtn = t.closest<HTMLElement>("[data-pie-colour]");
+    if (colourBtn) {
+      const which = colourBtn.dataset["pieColour"] as "bg" | "active";
+      h.chooseColour(colourBtn, which === "bg" ? "Pie background" : "Pie highlight", toHex(pie[which]) ?? (which === "bg" ? "#4a4a4c" : "#6496e6"), (hex) => {
+        pie[which] = hex;
+        colourBtn.style.setProperty("--pt-swatch", hex);
+        drawPie();
+      });
+    } else if (t.closest("[data-pie-mode]") && pie.kind === "brush") {
       if (pie.tag) delete pie.tag;
       else {
         pie.tag = lastTag;

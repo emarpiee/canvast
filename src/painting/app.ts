@@ -25,6 +25,8 @@ export interface PaintingHost {
   icon(name: string): string;
   /** The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Gives back a way to show another colour in it. */
   colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void): (hex: string) => void;
+  /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
+  chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   /** A panel shown under the pointer (client px) until it is put back; gives back what holds it. */
   /** A panel floating in a box of its own (appended to the page, placed by the caller), or null. */
   panelHere(id: PanelId): HTMLElement | null;
@@ -1362,6 +1364,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     keep: (json) => host.keepQuick(json),
     piesChanged: () => host.keysChanged(),
     say: (t) => host.say(t),
+    chooseColour: (anchor, n, v, pick) => host.chooseColour(anchor, n, v, pick),
     localValues: () => localPies,
     keepLocal: (m) => {
       localPies = m;

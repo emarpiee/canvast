@@ -4238,6 +4238,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-pie-btns { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .pt-pie-name { margin: 0; font-weight: var(--weight-semibold); }
 /* the rotation dial: steps between the middle and the inner ring, exact angles past it */
+.pt-pie-colour { width: var(--sp-8); height: var(--sp-5); border-radius: var(--r-sm); border: var(--state-w) solid var(--edge-rest); background: var(--pt-swatch); cursor: pointer; }
+.pt-pie-colour:disabled { opacity: 0.4; cursor: default; }
 .pt-cycle-gear { position: absolute; left: 0; top: 0; z-index: var(--z-pop); width: 50px; height: 50px; border-radius: 50%; border: 0; display: grid; place-items: center; --cycle-bg: oklch(0.4 0.003 var(--hue)); background: var(--cycle-bg); color: var(--white); cursor: pointer; } /* (a cycling key held a moment: its settings) */
 .pt-cycle-gear:hover { background: var(--pie-active, var(--hud-accent)); }
 .pt-dial { position: absolute; z-index: var(--z-pop); pointer-events: none; }
