@@ -345,3 +345,31 @@ test("export-each", async ({ scene: s }) => {
   await s.settle(1000);
   await s.shot("export-each");
 });
+
+test("first-minutes", async ({ scene: s }) => {
+  await s.look({ theme: "dark", hue: 178 });
+  await s.settle(800);
+  await s.shot("first-minutes");
+});
+
+test("agents-drawing", async ({ scene: s }) => {
+  await s.look({ theme: "dark", hue: 40 });
+  await s.canvas("Still life");
+  await s.p.evaluate(() => window.__canvastDebug.setSetting("agents.on", true));
+  await s.p.evaluate(() => window.__canvastDebug.agentShown(true));
+  // an agent draws a still life, shape by shape: a table, a ball and a box, while the person's view and tool stay as they are
+  const parts: Array<Record<string, unknown>> = [
+    { kind: "rect", x: 380, y: 560, w: 680, h: 120, fill: "#7a5a3a", stroke: null, name: "Table" },
+    { kind: "ellipse", x: 520, y: 380, w: 180, h: 180, fill: "#d9a62e", stroke: null, name: "Ball" },
+    { kind: "rect", x: 760, y: 360, w: 200, h: 200, fill: "#8a9aa8", stroke: null, name: "Box" },
+  ];
+  const made: string[] = [];
+  for (const o of parts) {
+    const r = (await s.p.evaluate((x) => window.__canvastDebug.agentRun("item.create", x), o)) as { ok: boolean; made?: string[] };
+    expect(r.ok).toBe(true);
+    made.push(...(r.made ?? []));
+  }
+  await s.p.evaluate(() => window.__canvastDebug.runCommand("select.none"));
+  await s.settle(300);
+  await s.shot("agents-drawing", await s.around({ objects: made, pad: 80 }));
+});

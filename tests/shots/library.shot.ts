@@ -260,3 +260,20 @@ test("take-out", async ({ scene: s }) => {
   await expect(s.p.locator(".pop-menu")).toBeVisible();
   await s.shot("take-out", await s.around({ els: [".pop-menu"], pad: 120 }));
 });
+
+test("saved-searches", async ({ scene: s }) => {
+  await s.look({ theme: "light", hue: 200 });
+  await collection(s);
+  // two searches kept, then the first one run again from the sidebar
+  for (const q of ["#pencil #portrait", "#study/colour"]) {
+    await s.p.getByTestId("assets-search").fill(q);
+    await s.p.getByRole("button", { name: "Save this search" }).filter({ visible: true }).click();
+  }
+  await s.p.getByTestId("assets-search").fill("");
+  await s.p.getByTestId("assets-search").press("Escape");
+  await s.p.locator(".assets-side").getByText("#pencil #portrait", { exact: true }).first().click();
+  await expect(s.p.getByTestId("assets-search")).toHaveValue("#pencil #portrait");
+  await s.p.mouse.click(1000, 700);
+  await s.settle(600);
+  await s.shot("saved-searches");
+});

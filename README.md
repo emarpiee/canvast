@@ -242,6 +242,10 @@ See [Building from source](#building-from-source), in the developers' part.
 
 ### Your first minutes
 
+Open the app and start: an empty canvas, the tools at the left and the Library one click away.
+
+![canvast as it opens the first time: an empty canvas, the tools at the left, the view buttons at the top left and the panels' buttons at the right](docs/screenshots/first-minutes.webp)
+
 | To do this | Do this |
 | --- | --- |
 | Bring in references | Drag files onto the page, paste them, or use the Import button |
@@ -344,6 +348,10 @@ Give studies a soft drop shadow so they read as prints laid on a table.
 
 ![Three colour studies with a soft drop shadow, the shadow settings of the Adjust panel open](docs/screenshots/adjust-shadow.webp)
 
+Give a flat colour a surface: wood, brick or paper.
+
+![Three flat boxes of brown, red and cream, the first one selected with the Adjust panel open on its surface](docs/screenshots/adjust-surface.webp)
+
 | Group | Adjustments |
 | --- | --- |
 | Light | Exposure, contrast, highlights, shadows |
@@ -379,6 +387,10 @@ Plan a camera move for an animatic: a slow pan across an illustration, played on
 Keep a key frame of a clip as a still picture, to draw from or to place in a storyboard.
 
 ![A camera pan across an illustration of a room as a clip on the canvas, and beside it the frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
+
+Copy the frame you see to paste it into another app.
+
+![A clip of a camera pan across an illustration of a room on the canvas, the pointer on the Copy this frame button of its player](docs/screenshots/media-copy-frame.webp)
 
 | Player control | What it does |
 | --- | --- |
@@ -492,6 +504,10 @@ Line studies up along their bottom edges.
 
 ![Three drawings made in MS Paint aligned on their bottom edges, the Align menu open](docs/screenshots/align.webp)
 
+Look at one study alone: the rest of the canvas fades under it.
+
+![Four pencil portraits in a row, one of them isolated: it shows as it is, the other three faded](docs/screenshots/isolate.webp)
+
 | Feature | What it does |
 | --- | --- |
 | **Align and distribute** | The Align menu of the Actions bar lines the selection up by its edges or middles, or spaces it evenly. One object on a sheet aligns with its sheet |
@@ -532,6 +548,10 @@ The **Layers** panel lists everything on the canvas, front first, by name.
 Keep a figure study in groups: the reference locked, the construction and the line of action on their own.
 
 ![A study over a standing figure: construction ovals and a line of action drawn on it, the Layers panel listing the groups, the reference locked](docs/screenshots/layers.webp)
+
+Find what is selected in a long list: the Layers follow the selection.
+
+![Six colour studies in a row, two of them selected, the Layers panel scrolled to them with its N selected row](docs/screenshots/layers-follow.webp)
 
 | Feature | What it does |
 | --- | --- |
@@ -624,6 +644,10 @@ Find the gesture: draw a line of action over each figure, from the head through 
 Draw a long, calm contour: the stabilizer smooths the wobble of the hand.
 
 ![A pencil portrait beside a long ink line drawn with the Pen, the Stabilizer on in the Pen chip's options](docs/screenshots/pen-stabilizer.webp)
+
+Choose a pen for the mark you want: each pen draws its own line.
+
+![One wavy line drawn with each pen, labelled in a handwritten font: Fine pen, Pencil, Ink pen, Brush, Marker, Highlighter, Crayon, Watercolour and Dashed pen](docs/screenshots/pen-kinds.webp)
 
 | Setting | What it does |
 | --- | --- |
@@ -720,6 +744,14 @@ Paint a sky as a gradient from dusk to dawn colours.
 
 ![A rectangle filled with a linear gradient, the fill picker open on its gradient stops](docs/screenshots/fill-gradient.webp)
 
+Make wallpaper of your own drawings: a leaf and a flower repeated as a pattern, each copy varied.
+
+![A rectangle filled with a wallpaper of a green leaf and an orange flower drawn beside it, each copy turned and sized a little differently, the fill picker open](docs/screenshots/fill-objects.webp)
+
+Fill a word with your own motifs, and run a garland along a line.
+
+![The word SPRING in Bangers, its letters filled with small leaves and flowers drawn beside it, under a curved green garland line](docs/screenshots/fill-along-edge.webp)
+
 | Fill | What it is |
 | --- | --- |
 | Colour | Solid, from the colour picker |
@@ -762,6 +794,10 @@ Deleting all the objects a fill is made of hides them instead, so the pattern st
 ### Linked copies
 
 Draw a character or a logo once and place it many times: **Linked copy** (right click, or the command palette) makes a copy that follows every change to the original.
+
+Draw a character once and place it many times: the copies follow every change to the original.
+
+![A cartoon cat's head drawn once, labelled original, and two linked copies beside it, labelled linked copies: they follow it](docs/screenshots/linked-copies.webp)
 
 | | |
 | --- | --- |
@@ -817,6 +853,14 @@ Match a colour by eye: mix a swatch until it sits beside the teal of the backgro
 
 ![A colour study of an old man in a cowboy hat, a teal swatch beside it, and the colour picker open on the swatch's fill](docs/screenshots/colour-picker.webp)
 
+Pick colours the way you think of them: on a ring and box, a ring and triangle, a circle or sliders.
+
+![A teal square and the colour picker open on its fill, its list of layouts open](docs/screenshots/picker-layouts.webp)
+
+Take a colour from anywhere on the screen, with a magnifier of the pixels under it.
+
+![The colour picker's eyedropper over the teal background of a colour study, Ctrl held: the crosshair and the magnifier of the pixels under it, a grey swatch beside it](docs/screenshots/eyedropper.webp)
+
 | Feature | What it does |
 | --- | --- |
 | **Models** | OKHSL, OKHSV or OKLCH (CSS `oklch()`'s own lightness, chroma and hue) |
@@ -838,6 +882,14 @@ The **Styles** panel keeps saved looks that objects stay linked to: change the s
 Take the colours of a reference as a palette to paint with.
 
 ![An illustration of a room in November and, in the Styles panel, a palette of its main colours made from the picture](docs/screenshots/palette.webp)
+
+Keep one drawing in day and night: a saved colour with a value of its own in a mode, and a sheet set to that mode.
+
+![A still life on a sheet drawn with saved colours, and the Styles panel with the colours and their modes](docs/screenshots/styles-modes.webp)
+
+See what follows a style before you change it: each card says how many items use it, and where.
+
+![An illustration of a room, a palette made from it in the Styles panel, and three circles painted with its colours](docs/screenshots/styles-usage.webp)
 
 | Kind | What it keeps |
 | --- | --- |
@@ -868,6 +920,14 @@ Take the colours of a reference as a palette to paint with.
 
 Paint a hedge with one leaf, a wall with one brick, a hem with one stitch; or draw a mandala one line at a time.
 
+Paint a hedge with one leaf: a leaf drawn once, made into a brush and painted along a line.
+
+![A green leaf drawn once and, beside it, a hedge of turned and varied leaves painted along one line with the brush made from it, the Styles panel open](docs/screenshots/own-brush.webp)
+
+Draw a mandala one line at a time: one petal repeated eight times round its middle, mirrored too.
+
+![A mandala of sixteen golden petal outlines round one point, made from one petal repeated eight times and mirrored, on a dark canvas](docs/screenshots/symmetry.webp)
+
 | | |
 | --- | --- |
 | Make a brush | Select its items (up to 60 shapes, strokes, texts or pictures) and choose **Make a brush** in the Path tools of the Actions bar. It is kept in [Styles](#styles), under Brushes |
@@ -879,6 +939,14 @@ Paint a hedge with one leaf, a wall with one brick, a hem with one stitch; or dr
 ### Bend, warp and smudge
 
 Wrap a label round a cup, push a fold into a sleeve, soften the edge of a shadow. The **Reshape** tool (`R`) works by hand:
+
+Wrap a label round a jar: the flat label bent into an arc.
+
+![A jar drawn with shapes and, beside it, its yellow HONEY label bent into an arc, the Path tools menu open](docs/screenshots/reshape-warp.webp)
+
+Soften the edge of a shadow by hand with the Reshape tool.
+
+![A still life of a ball and a box on a table, the edge of the shadow under them softened and smudged with the Reshape tool, its modes in the bar](docs/screenshots/reshape-smudge.webp)
 
 | Reshape by | What a drag does |
 | --- | --- |
@@ -900,6 +968,10 @@ Shapes and strokes stay shapes. A text becomes the shapes of its letters. A pict
 
 Lay a sign, a window or a poster on a wall you have drawn. A grid over the selection shows the plane, and the items follow as you drag.
 
+Lay a poster on a wall you have drawn: the grid shows the plane, and the poster follows its corners.
+
+![A wall drawn going away to the right and a yellow poster, FIRST SNOW, selected for Perspective: the grid over it, its corners, sides and vanishing points to drag, and Apply](docs/screenshots/perspective.webp)
+
 | Drag | What it does |
 | --- | --- |
 | A corner | Puts it where you want it. `Shift`: the corner beside it goes the other way, so the plane stays even |
@@ -919,6 +991,10 @@ Lay a sign, a window or a poster on a wall you have drawn. A grid over the selec
 
 Start from a photo: block in its colours, take its contours as a sketch, or cut out its subject. Select a picture and choose **Trace** in the Actions bar.
 
+Start from a study: block in its colours as flat shapes, or take its contours as a sketch.
+
+![A colour study of two yellow pears beside two traces of it: its colours as flat shapes, and its contours as lines](docs/screenshots/trace.webp)
+
 | | |
 | --- | --- |
 | **Colour shapes** | Flat shapes, one for each main colour |
@@ -927,6 +1003,10 @@ Start from a photo: block in its colours, take its contours as a sketch, or cut 
 | **Mesh from below** | In the Path tools, for a shape over a picture: filled with a soft mesh of the colours under it |
 
 ### Light and print looks
+
+Light a drawing from one lamp, and give a picture the look of print.
+
+![On the left a ball and a box lit from the upper left, each with a matching shadow; on the right a colour study of an old man in a cowboy hat printed as halftone dots](docs/screenshots/light-print.webp)
 
 | In the Path tools | What it does |
 | --- | --- |
@@ -939,6 +1019,10 @@ Start from a photo: block in its colours, take its contours as a sketch, or cut 
 Set a title along a curve for a cover.
 
 ![The words Take me back to November set along a curved line, the Path tools menu open](docs/screenshots/path-tools.webp)
+
+Recolour a drawing from a palette, and offset a path for a sticker's edge.
+
+![A cartoon cat's head and a copy recoloured in blue, cream and navy beside it, the Path tools menu open](docs/screenshots/vector-tools.webp)
 
 | Tool | What it does |
 | --- | --- |
@@ -1824,6 +1908,10 @@ See and edit a study's facts at the top of the note while you write.
 
 Plan a comic, keep a study journal and track commissions in one place: the **Notes** tab beside Library shows every note of the workspace with its tasks, kanban and calendars, all made of ordinary files in the library.
 
+Plan a project in plain notes: every note of the workspace in one list, the one open beside it.
+
+![The Notes view in the light theme: the Library's sidebar of notes, the list of notes with their tags, and the Picture book plan open with its tasks and a table](docs/screenshots/notes-view.webp)
+
 | Page | What it shows |
 | --- | --- |
 | **Notes** | The Library's own sidebar for notes (All notes, Favourites, Unfiled, the folders that hold notes and, under a line that folds, the other folders, each under its parents as in the Library, tags, with the same menus; a note dragged from the list onto a folder or a tag is filed or tagged there, and a new note goes in the folder chosen; its counts are of notes, and what is chosen, folded or opened there is its own, apart from the Library's), the notes of its choice, and the open note. Several notes open at once in tabs and splits (see [Tabs and splits](#tabs-and-splits)). All, Tasks, Kanban and Days above the list narrow it to the notes with tasks, the kanban or the day notes; the button at their right sorts the list by name or by last change. The status bar under the view says what is listed (the notes, the open note's words and when it changed; on Tasks: open, today, late, done; on Kanban: its cards; on Calendar: the chosen day's events and tasks) |
@@ -1851,6 +1939,10 @@ Plan a comic, keep a study journal and track commissions in one place: the **Not
 
 Keep a script beside its thumbnails, or a reference list above a draft: notes open in tabs, and groups of tabs sit side by side or one above the other, split again as far as wanted. One tab is the focused one (marked under its title): the properties, the list's highlight and the status bar follow it; the list marks the other notes open by a line at their left.
 
+Keep a script beside the plan it belongs to: two notes side by side in splits, each with its tabs.
+
+![Two notes open side by side in the Notes view: the Picture book plan on the left and the script of page 4 on the right, each in its own split with its tab](docs/screenshots/notes-tabs.webp)
+
 | | |
 | --- | --- |
 | Click a note in the list | Opens it in the focused tab, or goes to it when it is open already |
@@ -1868,6 +1960,10 @@ Keep a script beside its thumbnails, or a reference list above a draft: notes op
 ### Tasks
 
 Write `- [ ] Ink page 4` in any note and it is a task: the Tasks page gathers them from every note and kanban, by when they are due.
+
+Add a task in plain words and see it read as you type: its day, time, priority and repeat.
+
+![The Tasks page on Today: the tasks gathered from the notes, and in the box at the top Ink page 5 fri 9am !high every week, read as a day, a time, a high priority and a weekly repeat](docs/screenshots/tasks.webp)
 
 | Do this | What you get |
 | --- | --- |
@@ -1887,6 +1983,14 @@ Tasks are written as the Obsidian Tasks plugin writes them (`📅` due, `⏳` sc
 ### Kanban
 
 Track a project's pages from sketch to ink: a kanban is a note of columns and cards, in the Obsidian Kanban format: each column a panel with its cards inside it and two add buttons under it.
+
+Track a book's pages from sketch to ink on a kanban made of a note.
+
+![A kanban of a picture book's pages in four columns, Sketch, Pencils, Ink and Done, its cards with tags, two of them coloured and with a line of text](docs/screenshots/kanban.webp)
+
+Open a card to write what it needs: its title, its text, its tags and a colour.
+
+![A kanban card open: its title Page 4, its text written in the notes editor, its tag and its colour](docs/screenshots/kanban-card.webp)
 
 | Do this | What you get |
 | --- | --- |
@@ -1922,6 +2026,10 @@ A card is a card, not a task: it is not listed on the Tasks page nor shown on th
 
 See the month's classes, deadlines and journal days together: events come from calendar files (`.ics`), and tasks with a day and day notes show with them.
 
+See the month's classes, deadlines and the tasks with a day in one calendar.
+
+![The calendar's month: a weekly life drawing class, a colour class, the day the pages go to the editor, and the tasks with a day beside them](docs/screenshots/calendar.webp)
+
 | Do this | What you get |
 | --- | --- |
 | **Month**, **Week**, **Agenda** | The month; the week of the chosen day, everything on each day; or the next 60 days that hold something, as lists. The arrows go by a month, a week or 30 days; **Today** comes back |
@@ -1944,6 +2052,10 @@ A calendar is a standard `.ics` file: one exported from another calendar app ope
 ### Alarms
 
 A task's reminder (`⏰`) and an event's reminder ring while the app is open. A new event rings at its start unless its **Reminder** is set to *None*.
+
+Let a task's reminder ring while the app is open, and snooze it or open the task.
+
+![An alarm ringing as a notice in the corner of the Notes view, with its task and the buttons to snooze it or close it](docs/screenshots/alarm.webp)
 
 | | |
 | --- | --- |
@@ -2031,6 +2143,14 @@ Export several pictures at once: leave some out, name the files by a pattern, an
 ### For the printer, and as a film
 
 Send a poster to a print shop, or show how a drawing came together. Select one sheet, then **Export** in the Actions bar; both files go into the library.
+
+Send a poster to a print shop: one sheet exported as a PDF with bleed and crop marks.
+
+![A poster on a sheet, an illustration of a room titled TAKE ME BACK TO NOVEMBER, selected with the Export menu open on Export for print and Film a drawing](docs/screenshots/print-export.webp)
+
+Show how a drawing came together: the sheet filmed as it is built up.
+
+![Film a drawing: the poster's sheet being filmed as it is built up, step by step](docs/screenshots/film.webp)
 
 | | |
 | --- | --- |
@@ -2181,6 +2301,10 @@ Go anywhere on one canvas: the showcase's Solar System at home.
 
 ### Moving around
 
+Check a drawing with fresh eyes: the view turned, mirrored and in greys, the drawing itself unchanged.
+
+![A digital sketch of a bearded figure seen with the view turned a step, mirrored and in greys](docs/screenshots/view-turn.webp)
+
 | To | Use |
 | --- | --- |
 | Zoom | The wheel, a trackpad pinch, `+` and `−` (`Shift` for a 4× step), or the on-screen buttons. The point under the pointer (or between your fingers) stays where it is |
@@ -2250,6 +2374,10 @@ Searches that found something are remembered, and a help card lists the syntax.
 #### Saved searches
 
 The save button in the search box keeps the search typed (pressed while it is saved; click it again to remove it).
+
+Keep a search you repeat and run it again in one click.
+
+![The Library's sidebar with two saved searches, #pencil #portrait chosen: the pencil portraits listed, the search box showing it pressed](docs/screenshots/saved-searches.webp)
 
 | | |
 | --- | --- |
@@ -3006,6 +3134,10 @@ Let an AI agent (a program that speaks MCP, such as Claude Desktop or Claude Cod
 > **Alpha.** AI agents are new and still changing. Every action is a command, and an agent uses canvast open, or the desktop app with no window through the [canvast tools](#canvast-with-no-window). Options and answers may change between versions; a command that is renamed keeps answering to its old name.
 
 ![Settings, AI agents: Allow AI agents turned on, a pairing code typed, Agents read-only off, Canvases agents use, and Activity keeps until canvast closes](docs/screenshots/ai-agents.webp)
+
+Let an AI agent draw beside you, on its own view of the canvas, while you go on working.
+
+![Shapes an AI agent has just drawn on a canvas, a still life of a ball and a box, its pointer labelled AI agent: Make an item on the last one](docs/screenshots/agents-drawing.webp)
 
 | | |
 | --- | --- |
