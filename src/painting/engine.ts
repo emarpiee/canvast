@@ -13,14 +13,14 @@ import { Coverage, rgbOf } from "./raster";
 export type Canvas = HTMLCanvasElement;
 export type Ctx = CanvasRenderingContext2D;
 
-export const BLEND_MODES = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity"] as const;
+export const BLEND_MODES = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add", "erase"] as const;
 export type BlendMode = (typeof BLEND_MODES)[number];
 export const BLEND_NAMES: Record<BlendMode, string> = {
   normal: "Normal", multiply: "Multiply", screen: "Screen", overlay: "Overlay", darken: "Darken", lighten: "Lighten", "color-dodge": "Colour dodge",
   "color-burn": "Colour burn", "hard-light": "Hard light", "soft-light": "Soft light", difference: "Difference", exclusion: "Exclusion", hue: "Hue",
-  saturation: "Saturation", color: "Colour", luminosity: "Luminosity",
+  saturation: "Saturation", color: "Colour", luminosity: "Luminosity", add: "Addition", erase: "Erase",
 };
-const gco = (b: BlendMode): GlobalCompositeOperation => (b === "normal" ? "source-over" : b);
+export const gco = (b: BlendMode): GlobalCompositeOperation => (b === "normal" ? "source-over" : b === "add" ? "lighter" : b === "erase" ? "destination-out" : b);
 
 /** The largest side of a painting, in px (one 8192 × 8192 layer is about 256 MB). */
 export const MAX_SIDE = 8192;
@@ -79,6 +79,10 @@ export interface StrokeStyle {
   colour: string;
   erase: boolean;
   curve: Curve;
+  /** How the stroke mixes with the layer (normal when left out). */
+  blend?: BlendMode;
+  /** A turn of the tip in degrees, counter-clockwise, added to the stroke's own direction. */
+  angle?: number;
 }
 
 const UNDO_KEPT = 80;
@@ -697,12 +701,13 @@ export class StrokeSession {
       const pr = curveAt(curve, d.p), size = dabSize(brush, this.style.size, pr);
       const flow = dabFlow(brush, pr);
       if (flow <= 0 || size <= 0) continue;
-      cov.dab(d.x, d.y, { size, hardness: brush.hardness, roundness: brush.roundness, angle: d.angle + Math.PI / 2 }, flow, brush.grain);
+      cov.dab(d.x, d.y, { size, hardness: brush.hardness, roundness: brush.roundness, angle: d.angle + Math.PI / 2 - ((this.style.angle ?? 0) * Math.PI) / 180 }, flow, brush.grain);
     }
     ctxOf(this.buf!).putImageData(cov.pixels(box, rgbOf(erase ? "#000000" : colour), this.p.selectionAlpha()), box.x0, box.y0);
     this.showOver(box);
   }
   private cover: Coverage | null = null;
+  private locked: Canvas | null = null;
 
   /** The layer with the stroke on it, in the box (what is shown, and what the layer becomes). */
   private showOver(b: Box): void {
@@ -713,10 +718,27 @@ export class StrokeSession {
   }
   private putStroke(x: Ctx, b: Box): void {
     const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const blend = this.style.blend ?? "normal";
     x.save();
     x.globalAlpha = this.style.opacity;
-    x.globalCompositeOperation = this.style.erase ? "destination-out" : this.layer.alphaLock ? "source-atop" : "source-over";
-    x.drawImage(this.buf!, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+    if (!this.style.erase && blend !== "normal") {
+      // a mode other than normal: the stroke (inside the layer's paint when its alpha is locked) mixed in by that mode
+      let src: Canvas = this.buf!;
+      if (this.layer.alphaLock) {
+        const t = (this.locked ??= makeCanvas(this.p.width, this.p.height)), tx = ctxOf(t);
+        tx.globalCompositeOperation = "copy";
+        tx.drawImage(this.buf!, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        tx.globalCompositeOperation = "destination-in";
+        tx.drawImage(this.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        tx.globalCompositeOperation = "source-over";
+        src = t;
+      }
+      x.globalCompositeOperation = gco(blend);
+      x.drawImage(src, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+    } else {
+      x.globalCompositeOperation = this.style.erase ? "destination-out" : this.layer.alphaLock ? "source-atop" : "source-over";
+      x.drawImage(this.buf!, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+    }
     x.restore();
   }
 

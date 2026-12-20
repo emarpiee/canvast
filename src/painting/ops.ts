@@ -1,4 +1,4 @@
-import { type BlendMode, BLEND_MODES, type Box, type LayerMeta, type Painting, type SelectMode, ctxOf, makeCanvas, newId } from "./engine";
+import { type BlendMode, BLEND_MODES, type Box, type LayerMeta, type Painting, type SelectMode, ctxOf, gco, makeCanvas, newId } from "./engine";
 
 /**
  * What can be done to a painting besides painting strokes: layers, the selection, fill and clear. Each is one undo step and answers
@@ -96,7 +96,7 @@ export function mergeDown(p: Painting, id = p.active): Done {
   p.change(`Merge “${f.node.name}” down`, () => {
     const x = ctxOf(low);
     x.globalAlpha = f.node.visible ? f.node.opacity : 0;
-    x.globalCompositeOperation = f.node.blend === "normal" ? (below.alphaLock ? "source-atop" : "source-over") : f.node.blend;
+    x.globalCompositeOperation = f.node.blend === "normal" ? (below.alphaLock ? "source-atop" : "source-over") : gco(f.node.blend);
     x.drawImage(top, 0, 0);
     x.globalAlpha = 1;
     x.globalCompositeOperation = "source-over";

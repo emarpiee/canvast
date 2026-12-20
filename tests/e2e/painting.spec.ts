@@ -311,3 +311,42 @@ test("speed: how long the pen's moves and its lift take with a small and a large
   const mem = await p.evaluate(() => window.__canvastDebug.runCommand("painting.info", {}, "test"));
   console.log(`PAINTING-SPEED ${info.project.name} ${JSON.stringify(out)} ${JSON.stringify((mem as { what?: string }).what)}`);
 });
+
+test("load: how hard the computer works with the painting open, idle, hovering and painting (printed, for the record)", async ({ app }, info) => {
+  test.skip(info.project.name !== "chromium" && info.project.name !== "chromium-cpu", "measured in Chromium");
+  const p = app.page;
+  await openPainting(app);
+  await command(p, "painting.new", { width: 2400, height: 1600 });
+  await command(p, "painting.brush", { id: "round-soft" });
+  await command(p, "painting.size", { px: 120 });
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send("Performance.enable");
+  const busy = async (): Promise<number> => {
+    const m = (await cdp.send("Performance.getMetrics")) as { metrics: Array<{ name: string; value: number }> };
+    return m.metrics.find((x) => x.name === "TaskDuration")!.value;
+  };
+  const box = (await p.locator(".pt-surface").boundingBox())!;
+  const out: Record<string, number> = {};
+  // three seconds each: nothing, the mouse moving over the painting, a stroke with the mouse held (real moves, one per frame)
+  for (const phase of ["idle", "hover", "paint"] as const) {
+    if (phase === "paint") await p.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.5);
+    if (phase === "paint") await p.mouse.down();
+    const b0 = await busy(), t0 = Date.now();
+    let i = 0;
+    while (Date.now() - t0 < 3000) {
+      if (phase === "idle") await p.waitForTimeout(50);
+      else {
+        i++;
+        await p.mouse.move(box.x + box.width * (0.2 + 0.6 * ((i % 180) / 180)), box.y + box.height * (0.5 + 0.2 * Math.sin(i / 15)));
+        await p.waitForTimeout(16);
+      }
+    }
+    const share = (await busy()) - b0, wall = (Date.now() - t0) / 1000;
+    if (phase === "paint") await p.mouse.up();
+    out[`${phase}: % of one processor core busy`] = Math.round((share / wall) * 1000) / 10;
+  }
+  const d = (await p.evaluate(() => window.__canvastDebug.painting())) as { drawn?: { frames: number; ms: number; overs: number; overMs: number } };
+  if (d.drawn) out["frames drawn, painting / over it"] = Number(`${d.drawn.frames}.${d.drawn.overs}`);
+  if (d.drawn) out["ms per painting frame"] = Math.round((d.drawn.ms / Math.max(1, d.drawn.frames)) * 100) / 100;
+  console.log(`PAINTING-LOAD ${info.project.name} ${JSON.stringify(out)}`);
+});

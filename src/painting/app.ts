@@ -179,7 +179,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <div class="pt-group" role="group" aria-label="View">${actBtn("rotateLeft")}${actBtn("mirror", 'aria-pressed="false"')}${actBtn("rotateRight")}${actBtn("fit")}</div>
     </div>
     <div class="pt-stage" data-stage>
-      <canvas class="pt-surface" data-surface tabindex="0" aria-label="Painting. Paint with the pen or the mouse; Space and drag to move, the wheel to zoom, right-click for the pop-up palette."></canvas>
+      <canvas class="pt-surface" data-surface tabindex="0" aria-label="Painting. Paint with the pen or the mouse; Space and drag to move, the wheel to zoom, right-click for a pie."></canvas>
+      <canvas class="pt-over" data-over aria-hidden="true"></canvas>
       <div class="pt-mode" data-mode hidden></div>
     </div>
     <div class="pt-touch" role="toolbar" aria-label="Touch controls">
@@ -193,6 +194,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const stage = root.querySelector<HTMLElement>("[data-stage]")!;
   const modeLine = root.querySelector<HTMLElement>("[data-mode]")!;
   const sx = surface.getContext("2d")!;
+  /** What moves without the painting changing (the brush outline, the selection's edge, a shape being drawn) is drawn on a sheet of its
+   *  own over it, so a move of the pointer never draws the painting again. */
+  const over = root.querySelector<HTMLCanvasElement>("[data-over]")!;
+  const ox = over.getContext("2d")!;
 
   // ---- the size slider: even steps to the eye (1 px to 1000 px on a curve)
   const toSlider = (px: number): number => Math.round((Math.log(px) / Math.log(1000)) * 1000);
@@ -621,12 +626,44 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let cursor: { x: number; y: number } | null = null;
   let shape: { kind: Tool; pts: Array<[number, number]> } | null = null;
   let ants: { of: Uint8Array; path: Path2D } | null = null;
-  const redraw = (): void => {
+  /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
+  let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
+  /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
+  const drawn = { frames: 0, ms: 0, overs: 0, overMs: 0 };
+  const schedule = (): void => {
     if (frame || !shown) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      paint();
+      const n = need;
+      need = { base: null, over: false };
+      if (n.base) {
+        const t0 = performance.now();
+        paint(n.base === "all" ? null : n.base);
+        drawn.frames++;
+        drawn.ms += performance.now() - t0;
+      }
+      if (n.over || n.base === "all") {
+        const t0 = performance.now();
+        paintOver();
+        drawn.overs++;
+        drawn.overMs += performance.now() - t0;
+      }
     });
+  };
+  /** Draw the whole view again (the pose or the painting changed). */
+  const redraw = (): void => {
+    need = { base: "all", over: true };
+    schedule();
+  };
+  /** Draw only what is over the painting again (the pointer moved, the ants march). */
+  const redrawOver = (): void => {
+    need.over = true;
+    schedule();
+  };
+  /** Draw again the part of the painting in a box (a stroke's dabs). */
+  const redrawBox = (b: Box): void => {
+    if (need.base !== "all") need.base = need.base ? { x0: Math.min(need.base.x0, b.x0), y0: Math.min(need.base.y0, b.y0), x1: Math.max(need.base.x1, b.x1), y1: Math.max(need.base.y1, b.y1) } : b;
+    schedule();
   };
   const fitSurface = (): void => {
     const dpr = window.devicePixelRatio || 1, r = stage.getBoundingClientRect();
@@ -634,6 +671,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (surface.width !== w || surface.height !== h) {
       surface.width = w;
       surface.height = h;
+      need.base = "all";
+    }
+    if (over.width !== w || over.height !== h) {
+      over.width = w;
+      over.height = h;
     }
   };
   /** Painting px → the stage's CSS px. */
@@ -646,65 +688,94 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const q = matrix().inverse().transformPoint(new DOMPoint(clientX - r.left, clientY - r.top));
     return [q.x, q.y];
   };
-  function paint(): void {
+  /** The pose the painting was last drawn at in full: a box is drawn again on its own only while it holds. */
+  let drawnAt = "";
+  function paint(box: Box | null): void {
     fitSurface();
     const dpr = window.devicePixelRatio || 1, p = painting;
+    const at = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${surface.width},${surface.height},${p?.width},${p?.height}`;
+    if (at !== drawnAt) box = null;
     sx.setTransform(1, 0, 0, 1, 0, 0);
-    sx.clearRect(0, 0, surface.width, surface.height);
-    if (!p) return;
+    if (!p) {
+      sx.clearRect(0, 0, surface.width, surface.height);
+      drawnAt = "";
+      return;
+    }
     const m = matrix();
+    sx.save();
+    if (box) {
+      // only the box's place on the screen (its corners through the view's turn and zoom), a pixel wider
+      const v = new DOMMatrix().scale(dpr, dpr).multiply(m);
+      const c = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]].map(([x, y]) => v.transformPoint(new DOMPoint(x, y)));
+      const l = Math.floor(Math.min(...c.map((q) => q.x))) - 2, t = Math.floor(Math.min(...c.map((q) => q.y))) - 2;
+      const r = Math.ceil(Math.max(...c.map((q) => q.x))) + 2, b = Math.ceil(Math.max(...c.map((q) => q.y))) + 2;
+      sx.beginPath();
+      sx.rect(l, t, r - l, b - t);
+      sx.clip();
+      sx.clearRect(l, t, r - l, b - t);
+    } else sx.clearRect(0, 0, surface.width, surface.height);
     sx.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(m));
     sx.imageSmoothingEnabled = pose.zoom < 6; // (smooth when zoomed in; past 600 % each pixel shows as a square, to work on single pixels)
-    sx.imageSmoothingQuality = "high";
-    sx.save();
-    sx.shadowColor = "rgba(0,0,0,.35)";
-    sx.shadowBlur = 18 / pose.zoom;
-    sx.fillStyle = "#808080";
-    sx.fillRect(0, 0, p.width, p.height);
-    sx.restore();
-    sx.clearRect(0, 0, p.width, p.height);
+    sx.imageSmoothingQuality = pose.zoom < 1 ? "medium" : "low";
+    if (!box) {
+      // the painting's edge: a thin line, not a blurred shadow (a shadow is blurred again at every frame, and that is what made the
+      // computer work hard while painting)
+      sx.lineWidth = 1 / pose.zoom;
+      sx.strokeStyle = "rgba(0,0,0,.35)";
+      sx.strokeRect(-0.5 / pose.zoom, -0.5 / pose.zoom, p.width + 1 / pose.zoom, p.height + 1 / pose.zoom);
+    }
     drawChecks(p);
     sx.drawImage(p.comp, 0, 0);
+    sx.restore();
+    drawnAt = at;
+  }
+  /** The sheet over the painting: the selection's edge, the shape being drawn, the brush outline. */
+  function paintOver(): void {
+    const dpr = window.devicePixelRatio || 1, p = painting;
+    ox.setTransform(1, 0, 0, 1, 0, 0);
+    ox.clearRect(0, 0, over.width, over.height);
+    if (!p) return;
+    ox.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(matrix()));
     if (p.selection) {
       // the edge as marching ants, a screen pixel wide at any zoom, made again when the selection changes
       const a = p.selectionAlpha()!;
       if (!ants || ants.of !== a) ants = { of: a, path: edgePath(outline(a, p.width, p.height)) };
       const z = pose.zoom, phase = (performance.now() / 120) % 8;
-      sx.save();
-      sx.lineWidth = 1 / z;
-      sx.setLineDash([4 / z, 4 / z]);
-      sx.strokeStyle = "#1b1b1f";
-      sx.lineDashOffset = -phase / z;
-      sx.stroke(ants.path);
-      sx.strokeStyle = "#ffffff";
-      sx.lineDashOffset = (4 - phase) / z;
-      sx.stroke(ants.path);
-      sx.restore();
+      ox.save();
+      ox.lineWidth = 1 / z;
+      ox.setLineDash([4 / z, 4 / z]);
+      ox.strokeStyle = "#1b1b1f";
+      ox.lineDashOffset = -phase / z;
+      ox.stroke(ants.path);
+      ox.strokeStyle = "#ffffff";
+      ox.lineDashOffset = (4 - phase) / z;
+      ox.stroke(ants.path);
+      ox.restore();
     }
     if (shape && shape.pts.length) {
-      sx.save();
-      sx.lineWidth = 1.5 / pose.zoom;
-      sx.setLineDash([6 / pose.zoom, 4 / pose.zoom]);
-      sx.strokeStyle = "#ffffff";
+      ox.save();
+      ox.lineWidth = 1.5 / pose.zoom;
+      ox.setLineDash([6 / pose.zoom, 4 / pose.zoom]);
+      ox.strokeStyle = "#ffffff";
       tracePath(shape);
-      sx.stroke();
-      sx.lineDashOffset = 6 / pose.zoom;
-      sx.strokeStyle = "#1b1b1f";
-      sx.stroke();
-      sx.restore();
+      ox.stroke();
+      ox.lineDashOffset = 6 / pose.zoom;
+      ox.strokeStyle = "#1b1b1f";
+      ox.stroke();
+      ox.restore();
     }
-    sx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ox.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (cursor && tool === "brush") {
       const d = Math.max(4, sizeOf(brush()) * pose.zoom);
-      sx.lineWidth = 1;
-      sx.strokeStyle = "rgba(255,255,255,.9)";
-      sx.beginPath();
-      sx.arc(cursor.x, cursor.y, d / 2, 0, Math.PI * 2);
-      sx.stroke();
-      sx.strokeStyle = "rgba(0,0,0,.7)";
-      sx.beginPath();
-      sx.arc(cursor.x, cursor.y, d / 2 + 1, 0, Math.PI * 2);
-      sx.stroke();
+      ox.lineWidth = 1;
+      ox.strokeStyle = "rgba(255,255,255,.9)";
+      ox.beginPath();
+      ox.arc(cursor.x, cursor.y, d / 2, 0, Math.PI * 2);
+      ox.stroke();
+      ox.strokeStyle = "rgba(0,0,0,.7)";
+      ox.beginPath();
+      ox.arc(cursor.x, cursor.y, d / 2 + 1, 0, Math.PI * 2);
+      ox.stroke();
     }
   }
   let checks: CanvasPattern | null = null;
@@ -724,6 +795,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
   }
   function tracePath(s: { kind: Tool; pts: Array<[number, number]> }): void {
+    const sx = ox;
     sx.beginPath();
     const [a, b] = [s.pts[0]!, s.pts[s.pts.length - 1]!];
     if (s.kind === "rect") sx.rect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
@@ -768,7 +840,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   new ResizeObserver(() => (fitted ? redraw() : fit())).observe(stage);
   // view-state: (the marching ants march while there is a selection, as long as nothing is being drawn)
-  window.setInterval(() => shown && painting?.selection && !live && redraw(), 125);
+  window.setInterval(() => shown && painting?.selection && !live && redrawOver(), 125);
 
   // ---- painting with the pen
   let live: { s: StrokeSession; stab: Stabilizer; token: string; pointer: number; last: StrokePoint } | null = null;
@@ -801,8 +873,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       pts.push(live.stab.push(x, y, pressureOf(ev)));
     }
     live.last = pts[pts.length - 1] ?? live.last;
-    live.s.add(pts);
-    redraw();
+    live.s.add(pts); // (its box is drawn again when the painting says it changed)
   }
   /** How long the last lift took, in ms: the command reaching the view, the stroke kept, the preferences, the panels (for the speed test). */
   let lift = { sent: 0, stroke: 0, prefs: 0, panels: 0 };
@@ -925,16 +996,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const px = clamp(Math.round((sizing.size + (e.clientX - sizing.x) / Math.max(0.05, pose.zoom)) * 10) / 10, 1, 1000);
       prefs.sizes[prefs.brush] = px; // (shown as it is dragged; kept by painting.size when let go)
       syncValues();
-      return redraw();
+      return redrawOver();
     }
     if (shape) {
       const q = toPainting(e.clientX, e.clientY);
       if (shape.kind === "lasso") shape.pts.push(q);
       else shape.pts[1] = q;
-      return redraw();
+      return redrawOver();
     }
-    if (live) return moveStroke(e);
-    redraw();
+    redrawOver();
+    if (live) moveStroke(e);
   });
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
@@ -987,7 +1058,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   surface.addEventListener("pointerleave", () => {
     cursor = null;
-    redraw();
+    redrawOver();
   });
   function touchNav(e: PointerEvent): void {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1226,8 +1297,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- drawing the parts when the painting changes
   let thumbTimer = 0;
   function onPainting(box: Box | null): void {
-    if (box === null) ants = null;
-    redraw();
+    if (box === null) {
+      ants = null;
+      redraw();
+    } else redrawBox(box);
     clearTimeout(thumbTimer);
     thumbTimer = window.setTimeout(drawThumbs, 250);
   }
@@ -1647,6 +1720,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         frames: recorder.count,
         checkpoints: p ? (p.checkpoints.get(p.active) ?? []).map((c) => ({ id: c.id, name: c.name })) : [],
         kept: p?.kept ?? 0,
+        drawn: { ...drawn },
         ring: ring.hidden ? "" : pieKind,
       };
     },
