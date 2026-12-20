@@ -3,7 +3,7 @@
 // The list of tests is Playwright's own (`playwright test --list`), so every test runs exactly once and a new test is in it by itself; a
 // time decides only which job a test is in, never whether it runs. A spec runs whole in one job unless it alone is longer than a job,
 // then its tests are cut in source order into pieces (desktop.spec.ts: its tests each make their own folders, ADR 0177).
-//   node scripts/ci-plan.mjs [--full] [--jobs 18] [--github]     (--github: writes `jobs` to $GITHUB_OUTPUT and a table to the run's summary)
+//   node scripts/ci-plan.mjs [--full] [--jobs 19] [--github]     (--github: writes `jobs` to $GITHUB_OUTPUT and a table to the run's summary)
 import { spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,8 +14,8 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
 const full = args.includes("--full");
 const github = args.includes("--github");
-// (a free account runs 20 jobs at once: 18 leaves a place for CI and the plan, so no job waits for a machine)
-const JOBS = Number(args[args.indexOf("--jobs") + 1]) || 18;
+// (a free account runs 20 jobs at once: 19 leaves a place for CI, so no job waits for a machine)
+const JOBS = Number(args[args.indexOf("--jobs") + 1]) || 19;
 // The specs that open both browsers themselves (release.spec's portability test).
 const BOTH_BROWSERS = new Set(["release"]);
 // A test with no time yet: this, or the middle time of its project's known tests. The full suite's loops are about twice as long.
@@ -72,11 +72,14 @@ for (const [project, specs] of byProject) {
 const load = (project) => [...byProject.get(project).values()].flat().reduce((a, t) => a + t.s, 0);
 const projects = [...byProject.keys()];
 
-/** Jobs per project for a job length `len`: enough for its load, and for its longest spec cut into pieces of `len`. */
-const jobsFor = (len) => new Map(projects.map((p) => [p, Math.max(1, Math.ceil(load(p) / len))]));
-let len = 60;
-while ([...jobsFor(len).values()].reduce((a, b) => a + b, 0) > JOBS) len += 10;
-const perProject = jobsFor(len);
+// Jobs per project: one each, then one more at a time to the project whose jobs are longest, until there are JOBS.
+const perProject = new Map(projects.map((p) => [p, 1]));
+for (let n = projects.length; n < JOBS; n++) {
+  const p = projects.reduce((a, b) => (load(b) / perProject.get(b) > load(a) / perProject.get(a) ? b : a));
+  perProject.set(p, perProject.get(p) + 1);
+}
+/** A job's length: the longest project's share. A spec longer than it is cut into pieces. */
+const len = Math.max(...projects.map((p) => load(p) / perProject.get(p)));
 
 const jobs = [];
 for (const project of projects) {
