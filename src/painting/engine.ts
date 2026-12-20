@@ -452,6 +452,7 @@ export class Painting {
   restoreCheckpoint(layer: string, cp: string): boolean {
     const f = this.find(layer), c = this.checkpoints.get(layer)?.find((x) => x.id === cp), canvas = this.canvases.get(layer);
     if (!f?.node.tiles || !c || !canvas) return false;
+    let box: Box | null = null;
     this.change(`Back to “${c.name}”`, () => {
       const diff = tileDiff(f.node.tiles!, c.tiles);
       this.drawTiles(canvas, diff);
@@ -460,8 +461,13 @@ export class Painting {
         this.bank.release(d.from);
         if (d.to === undefined) f.node.tiles!.delete(d.key);
         else f.node.tiles!.set(d.key, d.to);
+        const [tx, ty] = tileOf(d.key);
+        const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
+        box = box ? { x0: Math.min(box.x0, t.x0), y0: Math.min(box.y0, t.y0), x1: Math.max(box.x1, t.x1), y1: Math.max(box.y1, t.y1) } : t;
       }
     });
+    // (its squares were put back as versions, not painted: the picture is composed again where they are)
+    if (box) this.recompose(box);
     return true;
   }
   dropCheckpoint(layer: string, cp: string): boolean {
