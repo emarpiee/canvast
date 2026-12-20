@@ -53,9 +53,13 @@ test's time in `test-builds/times.json`, which `test:affected` estimates from.
 ## Where tests run
 
 On GitHub, `.github/workflows/tests.yml` runs the quick suite on every push to `main` and every pull request, and the full suite every
-Sunday and on request (*Run workflow*, suite `full`). One job per group and project (`chromium`, `chromium-cpu`, `chromium-dpr2`,
-`firefox`), plus one for `desktop` under a virtual display, all at once: the hour of the quick suite becomes the time of its longest
-group. Each job runs from its own snapshot, as here. GitHub's machines are shared and vary in speed, so a failure there in a test that
+Sunday and on request (*Run workflow*, suite `full`). A plan job (`scripts/ci-plan.mjs`) lists every test of every project (`chromium`,
+`chromium-cpu`, `chromium-dpr2`, `firefox`, `desktop` under a virtual display) with Playwright itself and packs them into 19 jobs of
+about the same length, all at once: 19, so that every job starts at once on a free account's 20 machines, beside `CI`. A spec runs whole
+in one job unless it alone is longer than a job (`desktop.spec.ts`), then it is cut into pieces by its tests. The times it packs by are
+in `scripts/lib/ci-test-times.json`, read from a run's logs by `node scripts/ci-test-times.mjs <run id>`; refresh them now and then from
+a green quick run. They only balance the jobs: a test with no time yet still runs (at its project's middle time), and nothing is left
+out. How long the suite takes is in [workflow-times.md](workflow-times.md). Each job runs from its own snapshot, as here. GitHub's machines are shared and vary in speed, so a failure there in a test that
 measures time (frame times, a time budget) is run again on the reference machine before it counts; such a failure is never fixed by
 loosening a limit. `npm run bench` stays on the reference machine.
 

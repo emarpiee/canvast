@@ -1,7 +1,27 @@
-# Workflow times: Screenshots and Showcase GIF
+# Workflow times: Tests, Screenshots and Showcase GIF
 
 How long the runs that make the README's pictures and its animation take on GitHub's runners (`ubuntu-latest`, 4 cores), to plan a
 retake. Times vary with the shared machines; plan with some margin.
+
+## Tests (`.github/workflows/tests.yml`)
+
+The quick suite, measured from the runs' job times (2026-12-20). "Run" is from the press of *Run workflow* to the last job's end.
+
+| Layout | Run | Jobs | Machine time | Longest job | Longest wait for a machine |
+| --- | --- | --- | --- | --- | --- |
+| One job per group and project (run 50603224360, 1.4.149) | 22.7 min alone; 30 to 40 min with a re-run of a failed job | 41 + plan | 195 min | desktop, 22.5 min (all 52 desktop tests in one job) | 6.8 min |
+| 19 packed jobs (run 50617615710, 1.4.150) | 12.8 min | 19 + plan | 177 min | chromium, 12.1 min | none, but for one job behind another run |
+| 19 packed jobs, beside another branch's run (run 50619686140) | 16.9 min | 19 + plan | 171 min | firefox, 12.7 min | 8 min (desktop · 1, the other run held the machines) |
+
+| Step of a job | Time |
+| --- | --- |
+| Set-up (checkout, Node, `npm ci`) | about 20 s |
+| Browsers and their system packages | 15 to 30 s |
+| The snapshot build (web, lite, picker, patterns, desktop) | about 15 s |
+| The plan job | about 30 s |
+
+What decides a run's length is now the slowest job (Firefox is about 1.4 times slower than Chromium on the same tests) and whether
+another branch's run is using the account's 20 machines at the same time: two runs at once wait for each other.
 
 ## Screenshots (`.github/workflows/screenshots.yml`)
 

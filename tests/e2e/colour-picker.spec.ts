@@ -44,6 +44,8 @@ test("colour picker: ring, box, hex, models, layouts, recent colours, Settings (
   await hex.fill("ff0000");
   await hex.press("Enter");
   await p.keyboard.press("Escape");
+  // (the pen's colour is kept when the editor tells of its change, a frame later: a reload at once could come before it)
+  await expect.poll(() => p.evaluate(() => String(JSON.parse(localStorage.getItem("canvast.settings") ?? "{}")["pen.color"]).toLowerCase())).toBe("#ff0000");
 
   // Model, layout and the recent colours survive a reload.
   await p.reload();
