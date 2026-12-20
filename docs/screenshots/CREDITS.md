@@ -4,7 +4,7 @@ The screenshots in this folder are made by code: the tests in `tests/shots/` (th
 
 ## Studies
 
-Every study is **by @emarpiee**, the developer of canvast: personal studies from past years, shown here with the artist's permission. They are not under canvast's licence: all rights are reserved by the artist. Some are fan studies of real people or of characters; each says so below, and none is endorsed by or connected to the people or the owners of the characters. The files in `scripts/showcase/art/` are smaller copies (at most 900 px on their longest side) with no metadata; `scripts/showcase/art/art.json` holds the same list.
+Every study is **by @emarpiee**, the developer of canvast: a selection of personal studies from past years, chosen for this showcase (not all of the artist's studies), shown here with the artist's permission. They are not under canvast's licence: all rights are reserved by the artist. Some are fan studies of real people or of characters; each says so below, and none is endorsed by or connected to the people or the owners of the characters. The files in `scripts/showcase/art/` are smaller copies (at most 900 px on their longest side) with no metadata; `scripts/showcase/art/art.json` holds the same list.
 
 | Title | Year | Medium | About it | File |
 | --- | --- | --- | --- | --- |
@@ -14,7 +14,7 @@ Every study is **by @emarpiee**, the developer of canvast: personal studies from
 | Figure sheet in yellow and magenta | 2025 | Digital sketch | A personal study | `colour-figure_sheet.jpg` |
 | Sheet of heads in teal and red | 2025 | Digital sketch | A personal study | `colour-heads_sheet.jpg` |
 | Portrait with a moustache | 2024 | Digital colour study | A fan study of Jurko Bohun; not endorsed by or connected to them | `colour-moustache_portrait.jpg` |
-| Take me back to November | 2021 | Digital illustration | An original illustration with two small poros (League of Legends: Wild Rift) on the bed; the characters belong to their owners, who don’t endorse this | `colour-november_room.jpg` |
+| Take me back to November | 2021 | Digital illustration (NFT art for Axie Infinity) | NFT art made for Axie Infinity, with two Axies on the bed; the characters belong to their owners, who don’t endorse this | `colour-november_room.jpg` |
 | Two yellow pears | 2024 | Digital colour study | A personal study | `colour-yellow_pears.jpg` |
 | Figure in a beanie, three views | 2026 | Digital sketch | A fan study of Austin Abrams (in Resident Evil); not endorsed by or connected to them | `grey-beanie_figures.jpg` |
 | Bearded figure, blocked in | 2025 | Digital sketch | A personal study | `grey-bearded_figure.jpg` |

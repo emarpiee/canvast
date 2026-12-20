@@ -29,7 +29,7 @@
 | **One file, or a desktop app** | Copy `canvast.html` anywhere (a folder, a USB stick) and open it, or install the desktop app on Linux. [Installation](#installation) |
 | **No edges** | Pan in any direction and zoom in or out without ever reaching a border or a limit. [The endless canvas](#the-endless-canvas) |
 
-The pictures in this README show the developer's own studies, some of them fan studies of real people and characters, and work made in the app by the tests that take them; [CREDITS.md](docs/screenshots/CREDITS.md) lists every one.
+The pictures in this README show a selection of the developer's own studies, chosen for this showcase, some of them fan studies of real people and characters, and work made in the app by the tests that take them; [CREDITS.md](docs/screenshots/CREDITS.md) lists every one.
 
 ## Notes from the developer
 
@@ -107,7 +107,7 @@ canvast comes in two forms. Both are the same app; they differ in where your wor
 | Hidden items | Hidden behind a password, not encrypted | Encrypted on disk |
 | Updates | Download the new file | The AppImage updates itself; see [Updating](#updating) |
 
-To look around first, [try it in your browser](https://emarpiee.github.io/canvast/) (see [Trying it online](#trying-it-online)). Everything to download is on the [latest release](https://github.com/emarpiee/canvast/releases/latest). Each release's notes list its **Features** and its **Fixes** separately, and every file has its SHA-256 beside it.
+To look around first, [try it in your browser](https://emarpiee.github.io/canvast/try/) (see [Trying it online](#trying-it-online)). Everything to download is on the [latest release](https://github.com/emarpiee/canvast/releases/latest). Each release's notes list its **Features** and its **Fixes** separately, and every file has its SHA-256 beside it.
 
 ### canvast Lite: the lightest
 
@@ -135,7 +135,7 @@ Download [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/late
 
 ### Trying it online
 
-[emarpiee.github.io/canvast](https://emarpiee.github.io/canvast/) first asks which edition to open, **canvast Lite** (recommended, the lightest) or the full edition, and then opens that file of the latest release, so you can try canvast without downloading anything. Your work there is the same in both. Once loaded it makes no network requests, like the downloaded file.
+[emarpiee.github.io/canvast](https://emarpiee.github.io/canvast/) is canvast's website. Its **Try it** page, [emarpiee.github.io/canvast/try](https://emarpiee.github.io/canvast/try/), asks which edition to open, **canvast Lite** (recommended, the lightest) or the full edition, and then opens that file of the latest release, so you can try canvast without downloading anything. Your work there is the same in both. Once loaded it makes no network requests, like the downloaded file.
 
 | | |
 | --- | --- |
@@ -1846,7 +1846,7 @@ Mend the links of notes whose pictures were renamed outside the app, in one pres
 
 | Write | What it does |
 | --- | --- |
-| `[[Plan]]`, `[[Plan|shown text]]`, `[[Projects/Plan]]`, `[[Plan#Part]]` | A link to a note or file (the path when two items share a name). Type `[[` and the library's notes and files are offered |
+| `[[Plan]]`, `[[Plan\|shown text]]`, `[[Projects/Plan]]`, `[[Plan#Part]]` | A link to a note or file (the path when two items share a name). Type `[[` and the library's notes and files are offered |
 | `[[canvas:Characters]]` | A link to a canvas; `[[` offers the workspace's canvases too |
 | `[words](address)`, `[words][name]` | A web link, or one to its `[name]: address` line |
 | `#tag` in the words | One of the item's tags; `#` offers the library's |
@@ -3823,7 +3823,7 @@ The budget is never loosened to let a change pass. A time over it once is run ag
 2. It creates (or updates) the GitHub release `vX.Y.Z` with both files and their SHA-256 (the notes offer the lite one first), and the [canvast tools](#canvast-tools-without-the-app) built from the same commit (`canvast-tools.mjs`), and marks it **Latest**.
 3. It reads the release back to confirm it is the latest and serves the same file, then closes the GitHub issues the release fixes (see below).
 4. Publishing starts the `Release packages` workflow (`.github/workflows/release-packages.yml`). On an x86_64 and an ARM machine it builds the app from the tag, checks that its single file is the one released (the build is reproducible), makes the packages with `npm run package:desktop` (which checks each), and adds them with their SHA-256 and the AppImage's `.zsync`. No package is uploaded from the developer's machine; the workflow can also be run by hand for a tag.
-5. When `Release packages` ends, the `Try it online` workflow (`.github/workflows/pages.yml`) checks the released `canvast-lite.html` and `canvast.html` against their SHA-256 and puts them on GitHub Pages as the [online copy](#trying-it-online), behind a first page that asks which to open (`scripts/pages/index.html`). It can be run by hand to publish the latest release again.
+5. When `Release packages` ends, the `Try it online` workflow (`.github/workflows/pages.yml`) checks the released `canvast-lite.html` and `canvast.html` against their SHA-256 and puts them on GitHub Pages as the [online copy](#trying-it-online), behind the website's Try it page (`try/`), which asks which to open; the website itself is the first page. It can be run by hand to publish the latest release again.
 
 `npm run release -- --dry-run` does everything but publish and prints the notes, and which issues it would close. The notes are made from the CHANGELOG sections since the last release, each line once:
 
@@ -3853,7 +3853,7 @@ Every picture in this README is made by code: each one is a Playwright test in `
 | Part | How it is made |
 | --- | --- |
 | The showcase | `scripts/showcase/build.mjs` draws it by driving the app like a person: it pastes SVG, combines shapes, draws with the Pen, writes the labels and adds the bookmarks. The labels are in **Space Grotesk** (SIL Open Font License 1.1, in `scripts/showcase/fonts/`), imported into the library and chosen in the Text tool, so the two font files travel inside `showcase.canvast`. On the bright scenes (the island, the tree, the cells, DNA, the proton) the text sits on a dark plate; the script measures every label's contrast against the pixels behind it (WCAG 2: 4.5 : 1 under 24 px, 3 : 1 from 24 px), and the last build had none below (the tightest is 4.69 : 1) |
-| The studies | `scripts/showcase/art/`: the developer's own studies (by @emarpiee), at most 900 px on their longest side and with no metadata, with `art.json` giving each one's title, date, medium and, for a fan study, whom or what it studies. [CREDITS.md](docs/screenshots/CREDITS.md) lists them. Everything else in the pictures (shapes, patterns, SVG, text, balloons, notes) is made in the app by the shot itself |
+| The studies | `scripts/showcase/art/`: a showcase selection of the developer's own studies (by @emarpiee), at most 900 px on their longest side and with no metadata, with `art.json` giving each one's title, date, medium and, for a fan study, whom or what it studies. [CREDITS.md](docs/screenshots/CREDITS.md) lists them. Everything else in the pictures (shapes, patterns, SVG, text, balloons, notes) is made in the app by the shot itself |
 | The fonts | `scripts/showcase/fonts/`: Comic Neue (lettering), Bangers (shouts and titles), Caveat (handwritten notes), Cormorant Garamond (labels and titles) and Space Grotesk, all under the SIL Open Font License, each with its licence |
 | A picture | A test in `tests/shots/<area>.shot.ts` on the end-to-end harness (a fresh page of the built app, input that must land where it says, waits on the app's own state) with the helpers of `tests/shots/scene.ts`: the art and fonts into the library, SVG pasted, text set in a font, the camera fitted, the theme and theme colour chosen, and the picture cropped round the feature |
 | Its words | `tests/shots/manifest.ts` gives each picture its section, the use it shows and its alt text; `npm run check:shots` fails when the README and the manifest disagree |
