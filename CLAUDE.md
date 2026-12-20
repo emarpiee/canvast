@@ -2,7 +2,7 @@
 
 ## What this is
 
-canvast: an offline-first endless canvas (unbounded pan and zoom, drawing, images) that ships as **one self-contained HTML file** opened from `file://`. No server, no network, no runtime dependencies. TypeScript + Canvas 2D, bundled by esbuild. `README.md` is the one place for all user and technical documentation (no wiki, no pages): a professional manual of the app as it is now, ordered user-friendly intro → usage → data → limitations → technical → build/test/security; an API section will be added. It holds no history, versions, milestones, ADR numbers or phase names (those live in `CHANGELOG.md`, `docs/status.md`, `docs/adr/`); update it whenever behaviour or limitations change, and keep its Limitations section true; `docs/status.md` is the single source of truth for roadmap/status (each milestone reported as Implemented / Tested / Known failures / Unverified / Committed / Next bounded task). Design decisions live in `docs/adr/`.
+canvast: an offline-first endless canvas (unbounded pan and zoom, drawing, images) that ships as **one self-contained HTML file** opened from `file://`. No server, no network, no runtime dependencies. TypeScript + Canvas 2D, bundled by esbuild. `README.md` is the one place where documentation is written (no wiki); the website shows it as its manual (see *Website*): a professional manual of the app as it is now, ordered user-friendly intro → usage → data → limitations → technical → build/test/security; an API section will be added. It holds no history, versions, milestones, ADR numbers or phase names (those live in `CHANGELOG.md`, `docs/status.md`, `docs/adr/`); update it whenever behaviour or limitations change, and keep its Limitations section true; `docs/status.md` is the single source of truth for roadmap/status (each milestone reported as Implemented / Tested / Known failures / Unverified / Committed / Next bounded task). Design decisions live in `docs/adr/`.
 
 This file is for coding agents working in the repo; it applies to this code only.
 
@@ -45,6 +45,18 @@ The README is the one place for documentation. It is built so that a new feature
 
 - **Limitations** keeps every limit, in tables grouped by area, one short sentence a row, long explanations under a heading after the table; data loss, passwords and encryption are marked ⚠️.
 - **Before committing a README change:** compare before and after so no fact or limit is lost, check that every `#anchor` and every image path resolves, and that nothing is orphaned (a shot no text uses, a section no table links).
+
+## Website
+
+The website (GitHub Pages, `.github/workflows/pages.yml`, after each release) is built by `scripts/pages/build-site.mjs` (`npm run site`, then open `dist-site/index.html`); nothing in it is written twice.
+
+| Part | Rule |
+| --- | --- |
+| Manual | `README.md` itself, one page per `##` area, drawn by the notes editor's renderer. Never copy README text into `website/`: `npm run check:site` (CI) fails when a word of the README is missing from the manual, a link inside the site goes nowhere or a picture is missing |
+| Hand-made pages | `website/pages/*.html` (front page, features, gallery, help) in `website/layout.html`. A picture is `<figure data-picture="name.webp">`, a README part `<div data-readme="heading-anchor">`, a manual link `href="manual:#anchor"` |
+| Pictures and credits | From `docs/screenshots/captions.json` (written by `scripts/write-captions.mjs`); one it doesn't list is a placeholder, so new pictures need no page edits. Credits say "by @emarpiee", never the owner's full name; studies are shown whole, only as studies |
+| Look | The app's dark theme colours, at its theme colour, in `website/assets/site.css` |
+| Online app | The released files stay at the top of the site; the page that asks which edition to open is at `try/` |
 
 ## Testing
 

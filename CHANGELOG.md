@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.152 — The website's gallery wording (2026-12-20)
+
+- **Fixed before release:** the website's gallery says it is a small selection of the developer's studies, shown as examples, not all of them; a study's picture is described by its title only, as the studies list gives it, with nothing added ([Trying it online](README.md#trying-it-online))
+
+## 1.4.151 — canvast's website (2026-12-20)
+
+- **Added:** a website for canvast at its GitHub Pages address, in the app's dark look: a front page with the moving picture and a Download for Linux button, a page of features, a gallery with a small selection of the developer's studies (each opening full size, with its credit), a help page, and the whole README as a manual of 23 pages, with a list of pages beside each and the whole manual on one page to search it. It works on phones. It goes online with the next release ([Trying it online](README.md#trying-it-online))
+- **Changed:** the page that asks which edition to open moves to `try/` on the website; the app's files keep their addresses, so links to them and the work kept in the browser stay as they are ([Trying it online](README.md#trying-it-online))
+
+### For developers
+
+- `scripts/pages/build-site.mjs` (`npm run site`, into `dist-site/`) builds the website from `website/` and `README.md`, with the notes editor's renderer; pictures and the studies' credits come from `docs/screenshots/captions.json`, and a picture it does not list is a placeholder
+- `npm run check:site` (in CI) fails when a word of the README is missing from the manual, a link inside the site goes nowhere or a picture is missing
+- `.github/workflows/pages.yml` builds the website (and checks it) before adding the release's files; the edition page is `try/index.html`
+- CLAUDE.md: a *Website* section
+
 ## 1.4.150 — Moves made outside the app (2026-12-20)
 
 - **Fixed:** a folder copied and then deleted outside the app (how some sync and backup tools move, and how a move to another drive works) left every item of it shown as missing, for good, and a second item of each file: the items now take the copies' files, keeping their tags, notes and places on canvases (B89) ([Changes made outside the app](README.md#changes-made-outside-the-app))
