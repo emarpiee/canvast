@@ -1,9 +1,19 @@
 /**
  * A small Blender file made in code (no binary fixtures): a header, an object placed in the scene with a mesh, and the description of the
- * structures it uses (SDNA), laid out as Blender lays them out. `cube` is a mesh of 6 squares; the object is moved by `at`, turned about Z
- * by `turnZ` (radians, Blender's XYZ Euler) and scaled by `scale`.
+ * structures it uses (SDNA), laid out as Blender lays them out. An object's mesh is a cube of 6 squares unless it gives its own; it is moved by
+ * `at`, turned about Z by `turnZ` (radians, Blender's XYZ Euler) and scaled by `scale`. `objects` makes a scene of several.
  */
-export function makeBlend(o: { at?: [number, number, number]; turnZ?: number; scale?: number; name?: string } = {}): Buffer {
+export interface BlendObject {
+  name?: string;
+  at?: [number, number, number];
+  turnZ?: number;
+  scale?: number;
+  /** Its mesh: corners and faces (each a list of corner numbers); a cube when left out. */
+  verts?: ReadonlyArray<readonly [number, number, number]>;
+  faces?: ReadonlyArray<readonly number[]>;
+}
+
+export function makeBlend(o: BlendObject & { objects?: readonly BlendObject[] } = {}): Buffer {
   const types = ["char", "short", "int", "float", "void", "ID", "Object", "Mesh", "CustomData", "CustomDataLayer"];
   const tlen = [1, 2, 4, 4, 0, 66, 0, 0, 16, 80];
   const names = ["name[66]", "id", "type", "*parent", "*data", "loc[3]", "size[3]", "rot[3]", "rotmode", "_pad[2]", "parentinv[4][4]", "totvert", "totpoly", "totloop", "_pad2[4]", "*poly_offset_indices", "vdata", "ldata", "*layers", "totlayer", "_pad3[4]", "name[68]"];
@@ -50,47 +60,59 @@ export function makeBlend(o: { at?: [number, number, number]; turnZ?: number; sc
     h.writeInt32LE(nr, 20);
     return Buffer.concat([h, data]);
   };
-  // the cube's corners and squares
-  const v = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
-  const faces = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
-  const pos = Buffer.alloc(v.length * 12);
-  v.flat().forEach((x, i) => pos.writeFloatLE(x, i * 4));
-  const offsets = Buffer.concat([...faces.map((_, i) => i32(i * 4)), i32(faces.length * 4)]);
-  const corners = Buffer.concat(faces.flat().map(i32));
   const layer = (name: string, data: bigint): Buffer => {
     const b = Buffer.alloc(80);
     b.write(name, 4, "latin1");
     b.writeBigUInt64LE(data, 72);
     return b;
   };
-  const OB = 0x1000n, ME = 0x2000n, POS = 0x3000n, OFF = 0x3100n, VL = 0x3200n, LL = 0x3300n, CV = 0x3400n;
-  const ob = Buffer.alloc(188);
-  ob.write(`OB${o.name ?? "Cube"}`, 0, "latin1");
-  ob.writeInt16LE(1, 66); // a mesh object
-  ob.writeBigUInt64LE(ME, 76);
-  const s = o.scale ?? 1;
-  [...(o.at ?? [0, 0, 0]), s, s, s, 0, 0, o.turnZ ?? 0].forEach((x, i) => ob.writeFloatLE(x, 84 + i * 4));
-  ob.writeInt16LE(1, 120); // Euler XYZ
-  [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1].forEach((x, i) => ob.writeFloatLE(x, 124 + i * 4));
-  const me = Buffer.alloc(tlen[T("Mesh")]!);
-  me.write("MECube", 0, "latin1");
-  me.writeInt32LE(v.length, 68);
-  me.writeInt32LE(faces.length, 72);
-  me.writeInt32LE(faces.length * 4, 76);
-  me.writeBigUInt64LE(OFF, 84);
-  me.writeBigUInt64LE(VL, 92);
-  me.writeInt32LE(1, 100);
-  me.writeBigUInt64LE(LL, 108);
-  me.writeInt32LE(1, 116);
+  // the cube's corners and squares, for an object with no mesh of its own
+  const cubeV: Array<[number, number, number]> = [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]];
+  const cubeF = [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]];
+  const blocks: Buffer[] = [];
+  (o.objects ?? [o]).forEach((x, k) => {
+    const v = x.verts ?? cubeV, faces = x.faces ?? cubeF;
+    const loops = faces.reduce((n, f) => n + f.length, 0);
+    const pos = Buffer.alloc(v.length * 12);
+    v.flat().forEach((c, i) => pos.writeFloatLE(c, i * 4));
+    const starts: number[] = [];
+    faces.reduce((n, f) => (starts.push(n), n + f.length), 0);
+    const offsets = Buffer.concat([...starts.map(i32), i32(loops)]);
+    const corners = Buffer.concat(faces.flat().map(i32));
+    const base = BigInt(k + 1) * 0x10000n;
+    const OB = base + 0x1000n, ME = base + 0x2000n, POS = base + 0x3000n, OFF = base + 0x3100n, VL = base + 0x3200n, LL = base + 0x3300n, CV = base + 0x3400n;
+    const ob = Buffer.alloc(188);
+    const name = x.name ?? "Cube";
+    ob.write(`OB${name}`, 0, "latin1");
+    ob.writeInt16LE(1, 66); // a mesh object
+    ob.writeBigUInt64LE(ME, 76);
+    const sc = x.scale ?? 1;
+    [...(x.at ?? [0, 0, 0]), sc, sc, sc, 0, 0, x.turnZ ?? 0].forEach((c, i) => ob.writeFloatLE(c, 84 + i * 4));
+    ob.writeInt16LE(1, 120); // Euler XYZ
+    [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1].forEach((c, i) => ob.writeFloatLE(c, 124 + i * 4));
+    const me = Buffer.alloc(tlen[T("Mesh")]!);
+    me.write(`ME${name}`.slice(0, 65), 0, "latin1");
+    me.writeInt32LE(v.length, 68);
+    me.writeInt32LE(faces.length, 72);
+    me.writeInt32LE(loops, 76);
+    me.writeBigUInt64LE(OFF, 84);
+    me.writeBigUInt64LE(VL, 92);
+    me.writeInt32LE(1, 100);
+    me.writeBigUInt64LE(LL, 108);
+    me.writeInt32LE(1, 116);
+    blocks.push(
+      block("OB", sdnaOf("Object"), OB, ob),
+      block("ME", sdnaOf("Mesh"), ME, me),
+      block("DATA", sdnaOf("CustomDataLayer"), VL, layer("position", POS)),
+      block("DATA", 0, POS, pos),
+      block("DATA", sdnaOf("CustomDataLayer"), LL, layer(".corner_vert", CV)),
+      block("DATA", 0, CV, corners),
+      block("DATA", 0, OFF, offsets),
+    );
+  });
   const file = Buffer.concat([
     Buffer.from("BLENDER-v402"),
-    block("OB", sdnaOf("Object"), OB, ob),
-    block("ME", sdnaOf("Mesh"), ME, me),
-    block("DATA", sdnaOf("CustomDataLayer"), VL, layer("position", POS)),
-    block("DATA", 0, POS, pos),
-    block("DATA", sdnaOf("CustomDataLayer"), LL, layer(".corner_vert", CV)),
-    block("DATA", 0, CV, corners),
-    block("DATA", 0, OFF, offsets),
+    ...blocks,
     block("DNA1", 0, 0n, dna),
     block("ENDB", 0, 0n, Buffer.alloc(0)),
   ]);
