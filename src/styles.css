@@ -4251,12 +4251,13 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-film canvas { width: 100%; height: auto; border-radius: var(--r-sm); background: var(--hud-hover); }
 .pt-film-line { margin: 0; color: var(--hud-muted); }
 /* the pop-up palette and the pies: a ring at the pen */
-.pt-ring { position: absolute; z-index: var(--z-pop); width: 0; height: 0; }
+.pt-ring { position: absolute; z-index: var(--z-pop); width: calc(var(--ctl) * 10); height: calc(var(--ctl) * 10); transform: translate(-50%, -50%); pointer-events: none; }
+.pt-ring > * { pointer-events: auto; }
 .pt-ring[hidden] { display: none; }
-.pt-ring-centre { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); width: calc(var(--ctl) * 3.2); min-height: calc(var(--ctl) * 3.2); display: grid; place-items: center; padding: var(--s-4); border-radius: var(--r-lg); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); color: var(--hud-muted); text-align: center; }
+.pt-ring-centre { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(var(--ctl) * 3.2); min-height: calc(var(--ctl) * 3.2); display: grid; place-items: center; padding: var(--s-4); border-radius: var(--r-lg); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); color: var(--hud-muted); text-align: center; }
 .pt-ring[data-kind="brushes"] .pt-ring-centre, .pt-ring[data-kind="panels"] .pt-ring-centre { width: calc(var(--ctl) * 1.2); min-height: calc(var(--ctl) * 1.2); border-radius: var(--r-pill); }
 .pt-ring-colours { justify-content: center; max-width: calc(var(--ctl) * 3); }
-.pt-slice { position: absolute; left: var(--pt-x); top: var(--pt-y); transform: translate(-50%, -50%); display: grid; justify-items: center; gap: var(--s-1); min-width: calc(var(--ctl) * 2); padding: var(--s-2); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); background: var(--hud-bg); color: var(--hud-fg); box-shadow: var(--hud-lift); cursor: pointer; font-size: var(--text-xs); }
+.pt-slice { position: absolute; left: calc(50% + var(--pt-x)); top: calc(50% + var(--pt-y)); transform: translate(-50%, -50%); display: grid; justify-items: center; gap: var(--s-1); min-width: calc(var(--ctl) * 2); padding: var(--s-2); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); background: var(--hud-bg); color: var(--hud-fg); box-shadow: var(--hud-lift); cursor: pointer; font-size: var(--text-xs); }
 .pt-slice canvas { display: block; border-radius: var(--r-xs); background: var(--paper, var(--white)); }
 .pt-slice svg { width: var(--icon-md); height: var(--icon-md); }
 .pt-slice:hover, .pt-slice.is-chosen { background: var(--hud-accent); color: var(--hud-accent-fg); }

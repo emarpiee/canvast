@@ -613,6 +613,7 @@ export class StrokeSession {
   private readonly src = makeCanvas(4, 4);
   private readonly four = makeCanvas(4, 4);
   private readonly one = makeCanvas(1, 1);
+  private readonly tipMask = makeCanvas(4, 4);
   private readonly onLayer: boolean;
   readonly points: StrokePoint[] = [];
 
@@ -766,12 +767,31 @@ export class StrokeSession {
         hx.drawImage(this.canvas, x0, y0, s, s, 0, 0, s, s);
         hx.globalAlpha = 1;
       }
+      // where the dab reaches: its tip, inside the selection
+      if (this.tipMask.width !== s) this.tipMask.width = this.tipMask.height = s;
+      const mx = ctxOf(this.tipMask);
+      mx.globalCompositeOperation = "copy";
+      mx.drawImage(shape, 0, 0, s, s);
+      if (this.p.selection) {
+        mx.globalCompositeOperation = "destination-in";
+        mx.drawImage(this.p.selection, x0, y0, s, s, 0, 0, s, s);
+      }
       tx.globalCompositeOperation = "destination-in";
-      tx.drawImage(shape, 0, 0, s, s);
-      if (this.p.selection) tx.drawImage(this.p.selection, x0, y0, s, s, 0, 0, s, s);
-      lx.globalAlpha = Math.max(0, Math.min(1, strength));
-      lx.globalCompositeOperation = this.layer.alphaLock ? "source-atop" : "source-over";
-      lx.drawImage(this.tmp, x0, y0, s, s);
+      tx.drawImage(this.tipMask, 0, 0);
+      const k = Math.max(0, Math.min(1, strength));
+      if (this.layer.alphaLock) {
+        lx.globalAlpha = k;
+        lx.globalCompositeOperation = "source-atop";
+        lx.drawImage(this.tmp, x0, y0, s, s);
+      } else {
+        // the paint under the dab becomes the new paint, by k (in place, so it can thin paint out too):
+        // what is there loses k of itself where the tip is, and k of the new paint is added
+        lx.globalAlpha = k;
+        lx.globalCompositeOperation = "destination-out";
+        lx.drawImage(this.tipMask, x0, y0, s, s);
+        lx.globalCompositeOperation = "lighter";
+        lx.drawImage(this.tmp, x0, y0, s, s);
+      }
       lx.globalAlpha = 1;
       lx.globalCompositeOperation = "source-over";
     }
