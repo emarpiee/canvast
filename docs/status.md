@@ -40,8 +40,8 @@ Unverified / Committed / Next bounded task**.
 
 ## v1.4.161: PhotoCraft 0.24.6 keeps the theme chosen (B66, branch fix/photocraft-0.24 into fix/duet, 2026-12-20)
 
-- **Implemented:** release.json on 0.24.6; the theme chosen given back at each start by an action of canvast's own (`prefs.set`, played by F13), taken out of what is kept; its paired actions record (actions and their keys) read and kept; its database opened at its own version; files handed to its File › Open / Place Embedded by spare keys F14/F15 (0.24.6 opens a dropped file twice), with the drop kept as fallback.
-- **Tested:** unit tests here; `photocraft.spec.ts` on GitHub (a light theme, a shortcut and the toolbar after closing and after a restart, the frame's brightness; Pro stays Pro; a pasted picture goes through Place Embedded).
+- **Implemented:** release.json on 0.24.6; the theme chosen given back at each start by an action of canvast's own (`prefs.set`, played by F13), taken out of what is kept; its paired actions record (actions and their keys) read and kept; its database opened at its own version; files handed to its File › Open by spare key F14 (0.24.6 opens or places a dropped file twice), the drop kept as fallback; a paste opens a document (B121 to place again once PhotoCraft's fix is released).
+- **Tested:** unit tests here; `photocraft.spec.ts` on GitHub (a light theme, a shortcut and the toolbar after closing and after a restart, the frame's brightness; Pro stays Pro; its spare key opens its File › Open, a pasted picture goes through it).
 - **Known failures:** none known.
 - **Unverified:** the action's playback with a document open and a dialog up (it is pressed right after the start, before any document); a theme from a library other than the suite's own.
 - **Committed:** v1.4.161.

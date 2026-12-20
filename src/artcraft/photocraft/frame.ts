@@ -182,14 +182,15 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
     if (browserKey(e)) e.preventDefault();
   });
   // ---- a picture pasted: its page takes only words from a paste (its web build reads no picture from the clipboard), so a picture
-  // pasted is dropped on it, as a file dragged in: on the document open, a layer; with none open, a document of its own. Words go on.
+  // pasted opens in it through its File › Open, a document of its own (a drop would place it on the document open, but 0.24.6 places a
+  // dropped file twice, and its web build has no Place Embedded). Words go on.
   // view-state: (PhotoCraft's own: the picture goes to its page as a file dropped on it, an action of PhotoCraft's)
   win.addEventListener("paste", (e) => {
     const pictures = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith("image/"));
     if (!pictures.length) return;
     e.preventDefault();
     e.stopImmediatePropagation();
-    void handOver(pictures, "place");
+    void handOver(pictures);
   }, true);
 
   // ---- strokes as smooth as on a desktop: it draws from every pointer move it is given, and a browser gives one a frame. The moves
@@ -261,15 +262,15 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
 
   const canvas = (): HTMLCanvasElement | null => doc.getElementById("photocraft_canvas") as HTMLCanvasElement | null;
   /**
-   * Files given to it as a person would choose them in its own File › Open (`open`: each a document) or File › Place Embedded (`place`: a
-   * layer of the document open): its command is pressed by its key (prefs.ts `FILE_KEYS`) and its file picker answered with them. When its
-   * picker does not come (Place with no document open, a dialog of its up), they are dropped on its page instead, as before.
+   * Files given to it as a person would choose them in its own File › Open, each a document of its own: its command is pressed by its key
+   * (prefs.ts `FILE_KEYS`) and its file picker answered with them. When its picker does not come (a dialog of its up), they are dropped on
+   * its page instead, away from the document, as before.
    */
-  async function handOver(files: readonly File[], as: "open" | "place"): Promise<void> {
+  async function handOver(files: readonly File[]): Promise<void> {
     if (!files.length || destroyed) return;
     let took = false;
     handing = { files, took: () => void (took = true) };
-    const key = FILE_KEYS.find((k) => k.command === (as === "open" ? "file.open" : "file.placeEmbedded"))!.key;
+    const key = FILE_KEYS[0].key;
     const target = canvas();
     iframe.focus();
     target?.focus();
@@ -279,7 +280,7 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
     for (let i = 0; i < 30 && !took && !destroyed; i++) await new Promise((ok) => setTimeout(ok, 100));
     if (took || destroyed) return;
     handing = null;
-    await (as === "open" ? dropOn(files, 1, 1) : dropOn(files, win.innerWidth / 2, win.innerHeight / 2));
+    await dropOn(files, 1, 1);
   }
   /** Files dropped on it at (x, y) of its page, as if dragged there: on a document's canvas placed as layers, elsewhere opened. */
   async function dropOn(files: readonly File[], x: number, y: number): Promise<void> {
@@ -296,7 +297,7 @@ export function startPhotoCraft(container: HTMLElement, host: PhotoCraftHost, fe
     async open(files) {
       await ready;
       // (each in a tab of its own, through its File › Open)
-      await handOver(files, "open");
+      await handOver(files);
     },
     touched: () => lastInput > 0,
     paste(data) {

@@ -16,11 +16,12 @@ export function applySwitches(hidden: readonly string[], switches: Readonly<Reco
 }
 
 /**
- * Keys no keyboard of a person sends, given to its File › Open and File › Place Embedded as extra keys (its own keys stay) for a start:
- * canvast presses them to hand it files (frame.ts), as a person choosing them in its file picker would. A file dropped on its page opens
- * twice in 0.24 (its issue #24251), so files go this way. Taken out of what is kept (state.ts).
+ * A key no keyboard of a person sends, given to its File › Open as an extra key (its own keys stay) for a start: canvast presses it to hand
+ * it files (frame.ts), as a person choosing them in its file picker would. A file dropped on its page is opened or placed twice in 0.24.6
+ * (its issue #24251, fixed after it), so files go this way; its web build has no Place Embedded (it reads no disk). Taken out of what is
+ * kept (state.ts).
  */
-export const FILE_KEYS = [{ command: "file.open", key: "F14" }, { command: "file.placeEmbedded", key: "F15" }] as const;
+export const FILE_KEYS = [{ command: "file.open", key: "F14" }] as const;
 
 /** The preferences text PhotoCraft finds when it starts, from what it saved last (null or unreadable: none yet). */
 export function preparePrefs(saved: string | null, menus: Readonly<Record<string, boolean>>, tools: Readonly<Record<string, boolean>>, keys: ReadonlyArray<{ command: string; key: string }> = []): string {
