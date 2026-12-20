@@ -301,17 +301,18 @@ test("a pan with a pen never zooms: a mouse pressed while it is held and the whe
   await p.mouse.up();
   await pen("mouseReleased", 540, 400);
   expect(Math.round((await app.screenOf(before)).x), "it panned with the pen").toBe(540);
-  // A run of the wheel that began as a pan (Shift) does not zoom when Shift is let go in it.
-  await p.mouse.move(700, 450);
-  await p.keyboard.down("Shift");
-  await p.mouse.wheel(0, 100);
-  await p.keyboard.up("Shift");
-  await p.mouse.wheel(0, -200);
+  // A run of the wheel that began as a pan (Shift) does not zoom when Shift is let go in it. (The turns are sent in one go, as a wheel sends
+  // them: the browser's own wheel can wait for a scroll to end, longer than a pause that ends a run.)
+  const wheel = (turns: Array<{ dy: number; shift: boolean }>): Promise<void> => p.evaluate((ts) => {
+    const el = document.elementFromPoint(700, 450)!;
+    for (const t of ts) el.dispatchEvent(new WheelEvent("wheel", { deltaY: t.dy, shiftKey: t.shift, clientX: 700, clientY: 450, bubbles: true, cancelable: true }));
+  }, turns);
+  await wheel([{ dy: 100, shift: true }, { dy: 100, shift: true }, { dy: -200, shift: false }, { dy: -200, shift: false }]);
   await app.frame();
-  expect(await z()).toBeCloseTo(zoom0, 6);
+  expect(await z(), "a run begun as a pan stays a pan").toBeCloseTo(zoom0, 6);
   // After a pause, the wheel zooms again.
   await p.waitForTimeout(400);
-  await p.mouse.wheel(0, -200);
+  await wheel([{ dy: -200, shift: false }]);
   await expect.poll(z).toBeGreaterThan(zoom0 + 0.1);
 });
 
