@@ -107,7 +107,7 @@
    "file": "extract-frame.webp",
    "section": "#video-audio-and-gifs",
    "use": "Keep a key frame of a clip as a still picture, to draw from or to place in a storyboard.",
-   "alt": "A clip of a lettered page of panels being built, on the canvas, and beside it a frame extracted from it as a picture"
+   "alt": "A clip of a lettered page of panels being built, on the canvas near its end, and beside it its last frame extracted as a picture"
   },
   {
    "file": "pins.webp",
@@ -215,7 +215,7 @@
    "file": "comic-panels.webp",
    "section": "#comic-pages",
    "use": "Lay a page out in panels with the Panel tool, cut a panel at any angle as you would with a knife, and adjust each gutter by hand.",
-   "alt": "A comic page in the Manga layout made with the Panel tool, its middle row cut again by a slanted gutter, each panel numbered in a plain tint, the page selected with the handles of its gutters"
+   "alt": "A comic page in the Manga layout made with the Panel tool, its middle row cut again by a slanted gutter, each panel in a plain tint, the page selected with the handles of its gutters"
   },
   {
    "file": "balloon-kinds.webp",

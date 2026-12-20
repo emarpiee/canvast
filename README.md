@@ -386,7 +386,7 @@ Play a clip for an animatic on the board: here the app's own film of a page bein
 
 Keep a key frame of a clip as a still picture, to draw from or to place in a storyboard.
 
-![A clip of a lettered page of panels being built, on the canvas, and beside it a frame extracted from it as a picture](docs/screenshots/extract-frame.webp)
+![A clip of a lettered page of panels being built, on the canvas near its end, and beside it its last frame extracted as a picture](docs/screenshots/extract-frame.webp)
 
 Copy the frame you see to paste it into another app.
 
@@ -1066,7 +1066,7 @@ Lay out a comic page in panels and letter it with every kind of balloon.
 
 Lay a page out in panels with the Panel tool, cut a panel at any angle as you would with a knife, and adjust each gutter by hand.
 
-![A comic page in the Manga layout made with the Panel tool, its middle row cut again by a slanted gutter, each panel numbered in a plain tint, the page selected with the handles of its gutters](docs/screenshots/comic-panels.webp)
+![A comic page in the Manga layout made with the Panel tool, its middle row cut again by a slanted gutter, each panel in a plain tint, the page selected with the handles of its gutters](docs/screenshots/comic-panels.webp)
 
 | | |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.4.156 — New README pictures and animation (2026-12-20)
+## 1.4.157 — New README pictures and animation (2026-12-20)
 
 - **Docs:** the README's pictures and its animation show the developer's own studies (pencil, MS Paint and digital, some of them fan studies of real people and characters), credited by @emarpiee in [CREDITS.md](docs/screenshots/CREDITS.md), shown whole and with no file metadata; everything else in them (shapes, patterns, notes, balloons, clips) is made in canvast by the shots. The old masters' prints are gone (B81) ([the README](README.md))
 - **Docs:** the comic, panel, balloon, type, print, film and clip pictures show what the tools do, made in canvast with its own tools and with no story or scene: a page lettered with each kind of balloon, the panel layouts and a cut at an angle, six balloon kinds side by side, a tail and its options, type on a plain card, and the app's own film of a page; caption boxes have no tail, so no picture is made outside the app or looks half finished, and no study is shown as something it was not made for
@@ -16,6 +16,10 @@
 - The `Screenshots` and `Showcase GIF` workflows take a *push* input: ticked, they commit what they made into `docs/screenshots` on their branch (never `main`)
 - `tests/shots/planner.shot.ts` and `tests/shots/craft.shot.ts` (new); `scripts/showcase/motion/`: clips `pens`, `objfill`, `persp`, `tasks`, `kanban`, `calendar`, two rows more in `comp.html` (74 s), and `Rec.ctl` finds a Properties control as the harness's `barControl` does
 - `scripts/showcase/art/`: the 30 studies, at most 900 px, stripped of metadata; their file names are the owner's own; `art.json` keeps each one's title (the words of its file name, nothing invented), date and credit, and for a fan study whom or what it is of
+
+## 1.4.156 — Shorter links on the website (2026-12-20)
+
+- **Fixed before release:** on the website's features, front and help pages, each section's heading is its link, with a short "Manual →" (or "More →") under it, in place of a long underlined line such as "Drawing and vector editing in the manual" ([Trying it online](README.md#trying-it-online))
 
 ## 1.4.155 — A simpler Export dialog, Blender files and outside changes (2026-12-20)
 

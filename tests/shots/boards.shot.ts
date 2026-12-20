@@ -381,6 +381,10 @@ test("media", async ({ scene: s }) => {
   const b = (await s.box([id!]))!;
   await s.tool("select");
   await s.p.mouse.click((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2);
+  // (the film near its end: the page whole, not half built)
+  const scrub = s.p.locator(".media-scrub").filter({ visible: true }).first();
+  await scrub.fill("0.75");
+  await s.settle(800);
   const play = s.p.getByRole("button", { name: /^Play/ }).first();
   if (await play.isVisible()) await play.click();
   await s.p.waitForTimeout(1500);
@@ -397,7 +401,11 @@ test("extract-frame", async ({ scene: s }) => {
   const b = (await s.box([id!]))!;
   await s.tool("select");
   await s.p.mouse.click((b.minX + b.maxX) / 2, (b.minY + b.maxY) / 2);
-  // (a key frame of the move, kept as a still picture beside the clip)
+  // (the film near its end: the page whole, not half built)
+  const scrub = s.p.locator(".media-scrub").filter({ visible: true }).first();
+  await scrub.fill("0.97");
+  await s.settle(800);
+  // (a key frame of the clip, kept as a still picture beside it)
   const before = new Set(await s.ids());
   await s.p.locator('[data-cmd="extract"]').filter({ visible: true }).first().click();
   await expect.poll(async () => (await s.ids()).some((i) => !before.has(i))).toBe(true);

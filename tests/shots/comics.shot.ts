@@ -78,11 +78,12 @@ test("comic-panels", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 30 });
   await s.fonts();
   await s.canvas("Page 2");
-  // a page in the Manga layout, one row cut again at an angle (from margin to margin, as with a knife), each panel numbered; then the
+  // a page in the Manga layout, one row cut again at an angle (from margin to margin, as with a knife), each panel in a tint; then the
   // page selected with the Panel tool: the handles of its gutters
-  const { page } = await demoPage(s, "manga", [470, 100], [970, 800], { numbers: true, cut: [[0.015, 0.56], [0.985, 0.45]] });
+  const { page } = await demoPage(s, "manga", [470, 100], [970, 800], { cut: [[0.015, 0.56], [0.985, 0.45]] });
   await s.tool("panel");
   await s.select([page]);
+  await s.p.mouse.move(1400, 880); // (the pointer off the page: no cut line shows under it)
   await s.settle(500);
   await s.shot("comic-panels", await s.around({ objects: [page], pad: 24 }));
 });
