@@ -702,29 +702,48 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         d.say(words);
         return { ok: true, what: words };
       }
-      case "brushSave": {
-        // (as the original's Save New Brush Preset: the brush as it is now, by a new name, its picture its own preview; kept in the
-        // resource folder's presets as a preset file, then listed and picked)
+      case "brushSave":
+      case "brushOverwrite": {
+        // (as the original's Save New Brush Preset: the brush as it is now, by a new name, its picture its own preview; and its Overwrite
+        // Brush Preset: the same name and picture, its preset file saved again; a brush with no file of its own in the presets folder
+        // gets one there by its name, as the original keeps a new version among the user's own presets)
         const pkg = await import("../painting");
-        const now = ap.presetNow();
-        let name = typeof o["name"] === "string" ? o["name"].trim() : "";
+        const now = ap.presetNow(), over = a === "brushOverwrite";
+        if (over && !ap.state().brushEdited) return { ok: true, what: "Not changed" };
+        let name = over ? now.brush.name : typeof o["name"] === "string" ? o["name"].trim() : "";
         if (!name) {
           if (ctx.caller === "agent") return { ok: false, error: '"name" is the new preset\'s name.' };
           name = (await promptDialog({ title: "Save New Brush Preset", lines: ["Brush Name:"], value: now.brush.name, confirmLabel: "Save" }))?.trim() ?? "";
           if (!name) return { ok: true, unseen: true };
         }
         const where = await resourceFolders(true);
-        if (!where?.get("paintoppresets")) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
-        const pic = ap.brushPreview(now.brush, 200, 200);
-        const png = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((res) => pic.toBlob(res, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
+        const folder = where?.get("paintoppresets");
+        if (!folder) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
+        // (the picture: kept when overwriting a brush that has one, else its preview)
+        let png: Blob | null = null;
+        if (over && now.brush.icon?.startsWith("data:image/png")) png = await (await fetch(now.brush.icon)).blob();
+        if (!png) {
+          const pic = ap.brushPreview(now.brush, 200, 200);
+          png = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((res) => pic.toBlob(res, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
+        }
         if (!png) return { ok: false, error: "The preset's picture could not be made." };
         const params = new Map(now.settings.params);
         params.set("paintop", now.settings.engine);
         const bytes = pkg.pngWithText(new Uint8Array(await png.arrayBuffer()), [["version", "5.0"], ["preset", pkg.presetXml({ ...now.settings, name, params })]]);
-        const file = `${name.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "_")}.kpp`;
-        const { record } = await assets.importFileDetailed(new File([bytes as BlobPart], file, { type: "image/png" }), false);
-        await session.organize((c) => c.updateMeta(record.hash, { addFolders: [where.get("paintoppresets")!] }), "Save brush preset");
+        const own = over && now.brush.from ? ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).find((e) => e.present && !e.deletedAt && e.name === now.brush.from && (e.folderIds ?? []).includes(folder)) : undefined;
+        const file = own?.name ?? `${name.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "_")}.kpp`;
+        const blob = new File([bytes as BlobPart], file, { type: "image/png" });
+        if (own) await session.saveVersion(own.hash, blob);
+        else {
+          const { record } = await assets.importFileDetailed(blob, false);
+          await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Save brush preset");
+        }
         await readResources(ap);
+        if (over) {
+          // (the brush read again from its file as now saved; its changes are its own now)
+          if (own) await loadBrush(now.brush.id);
+          ap.act("brushReload", { brush: now.brush.id }, allowPaint);
+        }
         ap.act("brush", { id: `file:${file}` }, allowPaint);
         d.say(`Brush preset “${name}” saved in ${settings.get("painting.resources")}`);
         return { ok: true, what: name };

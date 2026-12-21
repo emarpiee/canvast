@@ -708,7 +708,8 @@ test.describe("the Painting view", () => {
     expect(Math.abs(r.x - 200) + Math.abs(r.y - 150)).toBeLessThan(3);
     expect(Math.abs(r.w - 400) + Math.abs(r.h - 300)).toBeLessThan(4);
     expect((await state(p)).width).toBe(800);
-    // its lower right handle dragged 50 px of the painting further
+    // its lower right handle dragged 50 px of the painting further (after a pause: a press there at once would be a double-click, which crops)
+    await p.waitForTimeout(600);
     const h = await screenOf(p, r.x + r.w, r.y + r.h), h2 = await screenOf(p, r.x + r.w + 50, r.y + r.h + 50);
     await p.mouse.move(h.x, h.y);
     await p.mouse.down();
@@ -851,6 +852,14 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushSave", { name: "My smudge" });
     await expect.poll(async () => (await state(p)).brush).toBe("file:My_smudge.kpp");
     expect((await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: true });
+    // changed again and overwritten: the same preset, kept as it is now
+    await expect(ed.getByRole("button", { name: "Overwrite brush preset" })).toBeDisabled();
+    await command(p, "painting.brushSettings", { set: { SmudgeRateMode: "0" } });
+    await ed.getByRole("button", { name: "Overwrite brush preset" }).click();
+    await expect.poll(async () => (await state(p)).brushEdited).toBe(false);
+    expect((await state(p)).brush).toBe("file:My_smudge.kpp");
+    expect((await state(p)).brushSmudge?.dulling).toBe(false);
+    await expect(ed.getByRole("button", { name: "Reload the brush preset" })).toBeHidden();
     await ed.getByRole("button", { name: "Close" }).click();
     await expect(ed).toBeHidden();
   });

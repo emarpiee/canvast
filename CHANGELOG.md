@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.187 — Painting: overwrite a brush preset (2026-12-21)
+
+- **Added:** **Overwrite brush preset** in the brush editor, as the original's: a changed brush's preset saved again by its name with its picture (a brush with no preset file of its own gets one in your brushes folder); Reload shows only while the brush is changed ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.brushOverwrite`
+
 ## 1.4.186 — Painting: the pixel brush's colour options (2026-12-21)
 
 - **Added:** the pixel brush's colour pages, as the original's: Source (the paint colour, the gradient in use, or a colour at random for each dab), Mix (between the paint colour and the second colour), Darken, Hue, Saturation and Value; each dab keeps its own colour where dabs overlap, as the original lays them; brush files that use them paint as they say ([The Painting view](MANUAL.md#the-painting-view))

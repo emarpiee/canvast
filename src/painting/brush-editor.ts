@@ -54,10 +54,10 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
         <span class="pt-brush-pic" data-b-pic></span>
         <span class="pt-brush-who"><strong data-b-name></strong><small data-b-engine></small></span>
         <button type="button" class="layer-btn" data-b-dirty hidden aria-label="Changed" title="The settings for this preset have changed from their default.">${ctx.icon("circleAlert")}</button>
-        <button type="button" class="layer-btn" data-b-reload aria-label="Reload the brush preset" title="Reload the brush preset">${ctx.icon("refresh")}</button>
+        <button type="button" class="layer-btn" data-b-reload hidden aria-label="Reload the brush preset" title="Reload the brush preset">${ctx.icon("refresh")}</button>
       </div>
       <div class="pt-filter-body pt-brush-body" data-list-body><div class="choice-list pt-filter-list" data-b-list></div><div class="pt-filter-fields pt-brush-page" data-b-body></div></div>
-      <div class="confirm-actions"><button type="button" data-b-save title="Save New Brush Preset: the brush as it is now, by a new name">Save new preset…</button><button type="button" class="is-primary" data-b-close>Close</button></div>`,
+      <div class="confirm-actions"><button type="button" data-b-save title="Save New Brush Preset: the brush as it is now, by a new name">Save new preset…</button><button type="button" data-b-overwrite disabled title="Overwrite Brush Preset: its preset saved as it is now">Overwrite brush preset</button><button type="button" class="is-primary" data-b-close>Close</button></div>`,
   });
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
   const pages = (): readonly BrushPage[] => ENGINE_PAGES[ctx.settings().engine] ?? ENGINE_PAGES["paintbrush"]!;
@@ -325,6 +325,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   const render = (): void => {
     const b = ctx.brush(), s = ctx.settings(), pg = page();
     q("[data-b-dirty]").hidden = !ctx.dirty();
+    q<HTMLButtonElement>("[data-b-overwrite]").disabled = !ctx.dirty();
+    q("[data-b-reload]").hidden = !ctx.dirty();
     const pic = q("[data-b-pic]");
     pic.replaceChildren();
     const c = ctx.preview(b, 120, 40);
@@ -375,7 +377,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   };
   editCurve(dlg, "[data-b-curve]", curveNow, (c, cur) => drawCurve(c, cur), keepCurve);
 
-  // view-state: (a page picked, a sensor picked); commands: painting.brushSettings (a curve's shape), painting.brushReload, painting.brushSave
+  // view-state: (a page picked, a sensor picked); commands: painting.brushSettings (a curve's shape), painting.brushReload, painting.brushSave, painting.brushOverwrite
   dlg.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const pb = t.closest<HTMLElement>("[data-b-page]");
@@ -392,6 +394,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (pr) return keepCurve(parseCurve(pr.dataset["bPreset"]!)!);
     if (t.closest("[data-b-reload]")) return ctx.run("brushReload");
     if (t.closest("[data-b-save]")) return ctx.run("brushSave");
+    if (t.closest("[data-b-overwrite]")) return ctx.run("brushOverwrite");
     if (t.closest("[data-b-close]")) return close();
   });
   // commands: painting.brushSettings (an option's tick in the list, a sensor's tick)
