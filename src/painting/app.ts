@@ -10,7 +10,7 @@ import { cleanPoints, type StrokePoint } from "./stroke";
 import { Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
 import { createToolOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
-import { GlView } from "./gl-view";
+import { GlLayers, GlView } from "./gl-view";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, type LayersLook, type PaintMenuRow } from "./layers-panel";
@@ -238,6 +238,8 @@ export interface PaintingApp {
   readonly name: string;
   /** For tests: the RGBA of a pixel of a layer (or of the whole picture), and how much of the painting is selected (0 to 1). */
   pixel(x: number, y: number, layer?: string): number[] | null;
+  /** For tests: the view's pixel over a point of the painting, as it is drawn now (through the graphics card or in 2D). */
+  shownPixel(x: number, y: number): number[] | null;
   selected(): number;
 }
 
@@ -942,13 +944,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
         drawnAt = "gl";
       }
       if (!p) return gl.draw(new DOMMatrix(), 1, 1, 1, false);
+      const toDevice = new DOMMatrix().scale(dpr, dpr).multiply(matrix());
+      // (the layers put together on the graphics card when it can: the picture is then composed only when something reads it)
+      if (GlLayers.can(p)) {
+        if (glOf !== p) glOf = null;
+        p.setLazy(true);
+        gl.layers.draw(p, toDevice, surface.width, surface.height, pose.zoom, !!live);
+        glDirty = "all";
+        return;
+      }
+      p.setLazy(false);
       // (only what changed is sent to the graphics card; the frame is drawn there whole, at the screen's size)
       if (glOf !== p) glDirty = "all";
       if (glDirty === "all") gl.setAll(p.comp);
       else if (glDirty) gl.setBox(p.comp, glDirty);
       glDirty = null;
       glOf = p;
-      gl.draw(new DOMMatrix().scale(dpr, dpr).multiply(matrix()), surface.width, surface.height, pose.zoom, !!live);
+      gl.draw(toDevice, surface.width, surface.height, pose.zoom, !!live);
       return;
     }
     const at = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${surface.width},${surface.height},${p?.width},${p?.height}`;
@@ -959,6 +971,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       drawnAt = "";
       return;
     }
+    p.setLazy(false);
     const m = matrix();
     sx.save();
     if (box) {
@@ -1865,6 +1878,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- drawing the parts when the painting changes
   let thumbTimer = 0;
   function onPainting(box: Box | null): void {
+    gl?.layers.changed(box);
     glDirty = box === null || glDirty === "all" ? "all" : glDirty ? { x0: Math.min(glDirty.x0, box.x0), y0: Math.min(glDirty.y0, box.y0), x1: Math.max(glDirty.x1, box.x1), y1: Math.max(glDirty.y1, box.y1) } : box;
     if (box === null) {
       ants = null;
@@ -2738,6 +2752,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
       drawBrushes();
       syncValues();
     },
+    shownPixel(x, y) {
+      const p = painting;
+      if (!p || !shown) return null;
+      paint(null);
+      const dpr = window.devicePixelRatio || 1, q = new DOMMatrix().scale(dpr, dpr).multiply(matrix()).transformPoint(new DOMPoint(x + 0.5, y + 0.5));
+      const px = Math.floor(q.x), py = Math.floor(q.y);
+      if (px < 0 || py < 0 || px >= surface.width || py >= surface.height) return null;
+      return gl ? gl.pixel(px, py, surface.height) : [...sx.getImageData(px, py, 1, 1).data];
+    },
     pixel(x, y, layer) {
       const p = painting, c = layer ? p?.canvases.get(layer) : p?.comp;
       if (!p || !c || x < 0 || y < 0 || x >= p.width || y >= p.height) return null;
@@ -2779,7 +2802,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         brushView: prefs.brushView,
         layersView: prefs.layers,
         smoothing: prefs.smoothing,
-        view: gl ? "graphics card" : "2d",
+        view: !gl ? "2d" : painting && GlLayers.can(painting) ? "graphics card, layers" : "graphics card",
         selectAction: prefs.selectAction,
         brushTag: prefs.tag,
         size: sizeOf(brush()),

@@ -1424,7 +1424,7 @@ test.describe("the Painting view", () => {
     type V = { view: string };
     const view = async (): Promise<string> => ((await p.evaluate(() => window.__canvastDebug.painting())) as unknown as V).view;
     const gpu = await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
-    expect(await view()).toBe(gpu ? "graphics card" : "2d");
+    expect(await view()).toMatch(gpu ? /^graphics card/ : /^2d$/);
     await expect(p.locator(".pt-gl")).toHaveCount(gpu ? 1 : 0);
     const s0 = await state(p);
     await stroke(p, [[100, 100, 1], [300, 100, 1]]);
@@ -1435,7 +1435,33 @@ test.describe("the Painting view", () => {
     await stroke(p, [[100, 200, 1], [300, 200, 1]]);
     expect((await pixel(p, 200, 200, s0.active))![3]).toBe(255);
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", true));
-    await expect.poll(view).toBe(gpu ? "graphics card" : "2d");
+    await expect.poll(view).toMatch(gpu ? /^graphics card/ : /^2d$/);
+  });
+  test("the layers put together on the graphics card show the same colours as the painting itself: every blending mode, opacity, a group, inherit alpha and a colour overlay", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    test.skip(!(await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))), "needs a graphics card");
+    await command(p, "painting.viewZoom", { percent: 100 });
+    const s0 = await state(p), x = Math.round(s0.width / 2), y = Math.round(s0.height / 2);
+    const same = async (what: string): Promise<void> => {
+      const want = (await pixel(p, x, y))!, got = (await p.evaluate(([a, b]) => window.__canvastDebug.paintingShownPixel(a!, b!), [x, y]))!;
+      for (let i = 0; i < 3; i++) expect(Math.abs(got[i]! - want[i]!), `${what}: shown ${got} but the painting is ${want}`).toBeLessThanOrEqual(4);
+    };
+    await command(p, "painting.layerKind", { kind: "fill", fill: "#3080c0" });
+    await command(p, "painting.layerKind", { kind: "fill", fill: "#d06a30" });
+    for (const blend of ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add", "erase"]) {
+      await command(p, "painting.layerSet", { blend, opacity: 0.7 });
+      await expect.poll(async () => ((await state(p)) as unknown as { view: string }).view).toBe("graphics card, layers");
+      await same(blend);
+    }
+    await command(p, "painting.layerSet", { blend: "normal", opacity: 1 });
+    await command(p, "painting.layerGroupNew", {});
+    await command(p, "painting.layerSet", { opacity: 0.5 });
+    await command(p, "painting.layerKind", { kind: "fill", fill: "#20a050" });
+    await command(p, "painting.layerSet", { inherit: true, blend: "multiply" });
+    await same("a group at half opacity with an inherit-alpha layer in it");
+    await command(p, "painting.maskNew", { mask: "overlay", fill: "#ff00ff" });
+    await same("a colour overlay");
   });
   test("the Layers panel's settings, as the original's: the pictures' size and the indent as sliders, the blending info and its opacity, inline, and the boxes that pick layers; kept with the workspace", async ({ app }) => {
     const p = app.page;

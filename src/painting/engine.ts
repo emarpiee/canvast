@@ -207,7 +207,39 @@ export class Painting {
   private readonly redoSteps: Step[] = [];
   readonly checkpoints = new Map<string, Checkpoint[]>();
   /** The picture of every visible layer together (what is shown and saved). */
-  readonly comp: Canvas;
+  private readonly compCanvas: Canvas;
+  /**
+   * While the view puts the layers together itself (on the graphics card), the painting's whole picture is put together only when
+   * something reads it (`comp`): a stroke then costs no composing at all.
+   */
+  private lazy = false;
+  private stale: Box | "all" | null = null;
+  /** The whole picture, as the layers make it (composed first where it is out of date). */
+  get comp(): Canvas {
+    if (this.stale) {
+      const s = this.stale;
+      this.stale = null;
+      this.drawComp(s === "all" ? null : s);
+    }
+    return this.compCanvas;
+  }
+  /** Whether the whole picture is put together only when read (the view shows the layers on its own). */
+  setLazy(on: boolean): void {
+    if (this.lazy && !on) this.stale = "all";
+    this.lazy = on;
+  }
+  /** The layers, the lowest first, as they are now (for a view that puts them together itself). */
+  get tree(): readonly LayerMeta[] {
+    return this.nodes;
+  }
+  /** A pixel layer's or mask's pixels as they show now (a stroke being painted on it included). */
+  sourceOf(id: string): Canvas | null {
+    return (this.stand?.id === id ? this.stand.canvas : this.canvases.get(id)) ?? null;
+  }
+  /** Whether a layer is left out for now (a peek at another). */
+  peeked(id: string): boolean {
+    return this.peek.has(id);
+  }
   /** Strokes painted and not undone (the recorder's count). */
   strokes = 0;
   /** Called after every change with the box that changed (null: all of it). */
@@ -269,7 +301,7 @@ export class Painting {
   constructor(width: number, height: number, init?: (p: Painting) => void) {
     this.width = Math.max(1, Math.min(MAX_SIDE, Math.round(width)));
     this.height = Math.max(1, Math.min(MAX_SIDE, Math.round(height)));
-    this.comp = makeCanvas(this.width, this.height);
+    this.compCanvas = makeCanvas(this.width, this.height);
     init?.(this);
     if (!this.active) this.active = [...walk(this.nodes)].reverse().find((n) => n.kind === "paint")?.id ?? "";
     // (only the squares that have paint are kept: an empty layer costs nothing but its canvas)
@@ -674,10 +706,19 @@ export class Painting {
 
   // ---- drawing the painting
 
-  /** Draw the layers into `comp` (all of it, or the box). */
+  /** Draw the layers into `comp` (all of it, or the box); put off until it is read while the view composes on its own. */
   recompose(box: Box | null): void {
+    if (this.lazy) {
+      this.stale = !box || this.wide() || this.stale === "all" ? "all" : this.stale ? { x0: Math.min(this.stale.x0, box.x0), y0: Math.min(this.stale.y0, box.y0), x1: Math.max(this.stale.x1, box.x1), y1: Math.max(this.stale.y1, box.y1) } : box;
+      this.onChange(box);
+      return;
+    }
+    this.drawComp(box);
+    this.onChange(box);
+  }
+  private drawComp(box: Box | null): void {
     const b = box && !this.wide() ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
-    const x = ctxOf(this.comp);
+    const x = ctxOf(this.compCanvas);
     x.save();
     x.beginPath();
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -685,7 +726,6 @@ export class Painting {
     x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     this.drawStack(x, this.nodes, b);
     x.restore();
-    this.onChange(box);
   }
 
   /** A sheet of the painting's size for a moment (given back with `give`). */
