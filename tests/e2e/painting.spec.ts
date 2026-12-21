@@ -139,7 +139,7 @@ test.describe("the Painting view", () => {
     await props.getByRole("button", { name: "OK" }).click();
     await expect(props).toBeHidden();
     let s = await state(p);
-    expect(s.layers.at(-1)).toMatchObject({ kind: "fill", fill: "#808080", name: "Fill layer" });
+    expect(s.layers.at(-1)).toMatchObject({ kind: "fill", fill: "#808080", name: "Fill layer 1" });
     expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([128, 128, 128]);
     // a filter layer cancelled in its properties goes again
     await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
@@ -802,12 +802,59 @@ test.describe("the Painting view", () => {
     expect((await state(p)).strokes).toBe(1);
   });
 
-  test("on a small screen the touch bar shows and the panels are one stack", async ({ app }) => {
+  test("on a small screen the touch bar shows and the panels are tabs of one sheet under the painting", async ({ app }) => {
     const p = app.page;
     await p.setViewportSize({ width: 420, height: 820 });
     await openPainting(app);
     await expect(p.locator(".pt-touch")).toBeVisible();
-    await expect(p.locator(".pt-side.is-left")).toBeHidden();
+    await expect(p.getByTestId("painting-area-left")).toBeHidden();
+    await expect(p.getByTestId("painting-area-right")).toBeHidden();
+    const sheet = p.getByTestId("painting-area-bottom");
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("tab", { name: "Layers" }).click();
+    await expect(sheet.getByTestId("painting-layers")).toBeVisible();
+  });
+
+  test("panels: the toolbox on the left and tabbed groups on the right, as the original starts; a tab dragged onto another group joins it, double-clicked it floats; workspaces save, load and lock the layout", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2" });
+    const right = p.getByTestId("painting-area-right");
+    await expect(right.getByRole("tab")).toHaveText(["Colour", "Brushes", "Layers", "Versions", "Timelapse"]);
+    // the toolbox's tools pick the tool
+    await p.getByTestId("painting-area-left").getByRole("button", { name: /^Colour sampler/ }).click();
+    await expect.poll(async () => (await state(p)).tool).toBe("picker");
+    // a tab picked shows its panel in its group
+    await right.getByRole("tab", { name: "Versions" }).click();
+    await expect(right.getByTestId("painting-versions")).toBeVisible();
+    await expect(right.getByTestId("painting-layers")).toBeHidden();
+    // the Colour tab dragged onto the Brushes group: one group with both
+    const from = (await right.getByRole("tab", { name: "Colour" }).boundingBox())!, to = (await right.getByRole("tab", { name: "Brushes" }).boundingBox())!;
+    await p.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(to.x + to.width + 20, to.y + to.height / 2, { steps: 10 });
+    await p.mouse.up();
+    await expect.poll(async () => (await where())["colour"]).toBe((await where())["brushes"]);
+    // double-clicked: it floats in a window of its own; again: docked on the right
+    await right.getByRole("tab", { name: "Colour" }).dblclick();
+    await expect.poll(async () => (await where())["colour"]).toMatch(/^float/);
+    // a workspace saved, the layout changed, the workspace loaded: back as saved
+    await command(p, "painting.workspace", { save: "Mine" });
+    await command(p, "painting.dockPanel", { panel: "layers", area: "left" });
+    expect((await where())["layers"]).toMatch(/^left/);
+    await command(p, "painting.workspace", { load: "Mine" });
+    expect((await where())["layers"]).toBe("right 2");
+    expect((await where())["colour"]).toMatch(/^float/);
+    // kept with the workspace, and Default puts it back as it started
+    expect(await p.evaluate(() => Object.keys(JSON.parse(window.__canvastDebug.getSetting("painting.workspaces") as string) as object))).toEqual(["Mine"]);
+    await command(p, "painting.workspace", { load: "Default" });
+    expect((await where())["colour"]).toBe("right 0");
+    // locked: no panel moves
+    await command(p, "painting.workspace", { lock: true });
+    const bad = (await p.evaluate(() => window.__canvastDebug.runCommand("painting.dockPanel", { panel: "layers", area: "left" }, "test"))) as { ok: boolean };
+    expect(bad.ok).toBe(false);
+    await command(p, "painting.workspace", { lock: false });
   });
 });
 

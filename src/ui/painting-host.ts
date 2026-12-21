@@ -11,13 +11,13 @@ import { writeZip } from "../storage/zip";
 import { fileInLibrary } from "../app/library-filing";
 import { splitName } from "../doc/file-names";
 import { ICONS } from "./icons";
-import { PanelDock } from "./panel-dock";
+import { promptDialog } from "./confirm";
 import { panelHtml } from "./panel";
 import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
-import { PAINTING_ACTIONS, ACTION_IDS, keyList, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow } from "../painting";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type Dock, type Layout, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 
 /**
@@ -63,13 +63,28 @@ export interface PaintingHostApi {
 
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
+// (the package's panels, named here so the commands list them before the package is read)
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "layers", "versions", "recorder"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", layers: "Layers", versions: "Versions", recorder: "Timelapse" };
+/** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
+const DEFAULT_LAYOUT: Layout = {
+  v: 1,
+  areas: {
+    left: { size: 280, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder"], active: "layers", size: 0 }] },
+    bottom: { size: 240, groups: [] },
+  },
+  floats: [],
+  hidden: [],
+  locked: false,
+};
 
 export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   const { settings, session, assets } = d;
   const on = (): boolean => packageOn("painting"); // (the developer's switch: src/app/packages.ts)
   let app: PaintingApp | null = null;
   let loading: Promise<PaintingApp> | null = null;
-  let dock: PanelDock | null = null;
+  let dock: Dock | null = null;
   let hash: string | null = null;
   let section: HTMLElement | null = null;
   let autoTimer = 0;
@@ -91,9 +106,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       section.className = "painting-view";
       section.setAttribute("aria-label", "Painting");
       section.hidden = true;
-      const left = document.createElement("div"), right = document.createElement("div");
-      left.className = "pt-side is-left";
-      right.className = "pt-side is-right";
       document.body.append(section);
       const made = pkg.createPainting({
         runCommand: (a, o) => void commands.press(`painting.${a}`, { ...o }),
@@ -128,25 +140,58 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         say: d.say,
       });
       section.append(made.root);
-      made.root.querySelector(".pt-stage")!.append(left, right);
-      dock = new PanelDock(left, right, {
-        initial: settings.get("painting.dock"),
-        persist: (json) => setSetting("painting.dock", json),
+      // the panels' areas round the painting (left, right, below), each a column of groups of tabs; windows float over the view
+      const stage = made.root.querySelector<HTMLElement>(".pt-stage")!;
+      const work = document.createElement("div"), left = document.createElement("div"), right = document.createElement("div"), bottom = document.createElement("div");
+      work.className = "pt-work";
+      left.className = "pt-area is-left";
+      right.className = "pt-area is-right";
+      bottom.className = "pt-area is-bottom";
+      left.dataset["testid"] = "painting-area-left";
+      right.dataset["testid"] = "painting-area-right";
+      bottom.dataset["testid"] = "painting-area-bottom";
+      stage.replaceWith(work);
+      work.append(left, stage, right);
+      work.after(bottom);
+      dock = new pkg.Dock({
+        root: made.root, left, right, bottom,
+        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(p.slim ? { slim: true } : {}) })),
+        defaults: DEFAULT_LAYOUT,
+        icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         narrow: () => matchMedia("(max-width: 640px)").matches,
-        autoFold: () => ({ mode: "off", keep: 0 }),
-        ids: { float: "painting-dock-float", top: "painting-dock-top" },
+        changed: (json) => setSetting("painting.dock", json),
+      }, settings.get("painting.dock"));
+      let resizing = 0;
+      // view-state: (the panels' layout redrawn for a small or a large screen)
+      addEventListener("resize", () => {
+        cancelAnimationFrame(resizing);
+        resizing = requestAnimationFrame(() => dock?.render());
       });
-      for (const p of pkg.PANELS) {
-        const box = document.createElement("section");
-        box.className = "layers-panel pt-dock-panel";
-        box.dataset["testid"] = `painting-panel-${p.id}`;
-        box.innerHTML = panelHtml({ title: p.title, body: "" });
-        box.querySelector(".panel-body")!.append(made.panels[p.id]);
-        // commands: painting.showPanel (its × hides the panel; Panels on the bar or W shows it again)
-        box.querySelector("[data-close]")?.addEventListener("click", () => void commands.press("painting.showPanel", { panel: p.id, on: false }));
-        dock.add(box, { id: `painting-${p.id}`, title: p.title, side: p.side, width: 268 });
-        boxes.set(p.id, box);
-      }
+      // view-state: (a tab, a group's bar, a splitter or a window's corner pressed: the dock moves it; kept by painting.dock)
+      made.root.addEventListener("pointerdown", (e) => {
+        if (!dock || !(e.target as HTMLElement).closest(".pt-area, .pt-floats")) return;
+        if (!dock.down(e)) return;
+        e.preventDefault();
+        const move = (m: PointerEvent): void => dock?.pointerMove(m);
+        const up = (u: PointerEvent): void => {
+          removeEventListener("pointermove", move);
+          removeEventListener("pointerup", up);
+          removeEventListener("pointercancel", up);
+          dock?.up(u);
+        };
+        addEventListener("pointermove", move);
+        // view-state: (the press ends)
+        addEventListener("pointerup", up);
+        // view-state: (the press ends)
+        addEventListener("pointercancel", up);
+      });
+      // view-state: (a double-click on a tab or a group's bar floats it, or docks it again)
+      made.root.addEventListener("dblclick", (e) => void dock?.dblclick(e));
+      // commands: painting.showPanel (a tab's × closes its panel; Panels on the bar shows it again)
+      made.root.addEventListener("click", (e) => {
+        const x = (e.target as HTMLElement).closest<HTMLElement>("[data-close-tab]");
+        if (x) void commands.press("painting.showPanel", { panel: x.dataset["closeTab"], on: false });
+      });
       addPanelsButton(made);
       app = made;
       await openFirst(made);
@@ -154,80 +199,106 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     })();
     return loading;
   }
-  const boxes = new Map<PanelId, HTMLElement>();
+  const ids = (): PanelId[] => PANEL_IDS.slice();
+  const titleOf = (id: PanelId): string => PANEL_TITLES[id] ?? id;
 
-  /** The bar's Panels button: which panels show. */
+  /** Workspaces: layouts of the panels saved by name, kept with the workspace. */
+  const workspaces = (): Record<string, string> => {
+    try {
+      const o = JSON.parse(settings.get("painting.workspaces") || "{}") as Record<string, unknown>;
+      return Object.fromEntries(Object.entries(o).filter((e): e is [string, string] => typeof e[1] === "string"));
+    } catch {
+      return {};
+    }
+  };
+
+  /** The bar's Panels and Workspaces buttons: which panels show; the layouts saved, a new one, docks locked. */
   function addPanelsButton(a: PaintingApp): void {
     const bar = a.root.querySelector(".pt-bar");
     if (!bar) return;
     const b = document.createElement("div");
     b.className = "pt-group";
-    b.innerHTML = `<button type="button" class="pt-btn" data-panels aria-haspopup="menu" aria-label="Panels" title="Panels: show or hide">${ICONS.panelRight}</button>`;
+    b.innerHTML = `<button type="button" class="pt-btn" data-panels aria-haspopup="menu" aria-label="Panels" title="Panels: show or hide">${ICONS.panelRight}</button><button type="button" class="pt-btn" data-workspaces aria-haspopup="menu" aria-label="Workspaces" title="Workspaces: layouts of the panels">${ICONS.panelRight}</button>`;
     bar.append(b);
-    // view-state: (which panels show: a menu of them)
+    // view-state: (which panels show, and the workspaces: a menu of each; every row runs its command)
     b.addEventListener("click", (e) => {
-      const btn = (e.target as HTMLElement).closest<HTMLElement>("[data-panels]");
-      if (!btn) return;
-      openMoreMenu(btn, [...boxes].map(([id, box]) => ({ label: box.querySelector("h2")?.textContent ?? id, icon: ICONS.panelRight, hint: box.hidden ? "Show it" : "Hide it", checked: !box.hidden, command: "painting.showPanel", run: () => void commands.press("painting.showPanel", { panel: id }) })), "Panels", { keepOpen: true });
+      const t = e.target as HTMLElement;
+      const btn = t.closest<HTMLElement>("[data-panels]");
+      if (btn) {
+        openMoreMenu(btn, ids().map((id) => ({ label: titleOf(id), icon: ICONS.panelRight, hint: dock?.isShown(id) ? "Hide it" : "Show it", checked: !!dock?.isShown(id), command: "painting.showPanel", run: () => void commands.press("painting.showPanel", { panel: id }) })), "Panels", { keepOpen: true });
+        return;
+      }
+      const ws = t.closest<HTMLElement>("[data-workspaces]");
+      if (!ws) return;
+      const saved = Object.keys(workspaces()).sort((x, y) => x.localeCompare(y));
+      openMoreMenu(ws, [
+        { label: "Default", icon: ICONS.panelRight, hint: "The panels as they first were", command: "painting.workspace", run: () => void commands.press("painting.workspace", { load: "Default" }) },
+        ...saved.map((n) => ({ label: n, icon: ICONS.panelRight, hint: "A layout you saved", command: "painting.workspace", run: () => void commands.press("painting.workspace", { load: n }) })),
+        { label: "Save workspace…", icon: ICONS.save, hint: "The panels as they are now, by a name", sep: true, command: "painting.workspace", run: () => void saveWorkspace() },
+        ...(saved.length ? [{ label: "Delete workspace", icon: ICONS.trash, hint: "A layout you saved", command: "painting.workspace", sub: saved.map((n) => ({ label: n, icon: ICONS.trash, hint: "Deleted", command: "painting.workspace", run: () => void commands.press("painting.workspace", { delete: n }) })), run: () => undefined }] : []),
+        { label: "Lock docks", icon: ICONS.lock, hint: "Panels stay where they are", checked: !!dock?.locked, command: "painting.workspace", run: () => void commands.press("painting.workspace", { lock: !dock?.locked }) },
+      ], "Workspaces");
     });
+  }
+  async function saveWorkspace(): Promise<void> {
+    const name = await promptDialog({ title: "Save workspace", lines: ["The panels as they are now, saved by a name to come back to."], value: "", confirmLabel: "Save" });
+    if (name?.trim()) await commands.press("painting.workspace", { save: name.trim() });
   }
 
   /**
    * The panels shown at the pointer (their quick keys), each floating in a box of its own with its title, until it is put back where it
-   * was (docked, or hidden as it was). Several can float at once. Where each goes, and when it goes back, the package decides.
+   * was (docked, or hidden as it was): lent out of the dock for a while. Several can float at once. Where each goes, and when it goes
+   * back, the package decides.
    */
-  const floating = new Map<PanelId, { box: HTMLElement; pop: HTMLElement; parent: ParentNode; next: Node | null; hidden: boolean }>();
+  const floating = new Map<PanelId, { pop: HTMLElement }>();
   function panelHere(id: PanelId): HTMLElement | null {
-    const box = boxes.get(id);
-    if (!box || !app) return null;
+    if (!app || !dock) return null;
     putBack(id);
-    const parent = box.parentNode;
-    if (!parent) return null;
+    const el = dock.lend(id);
+    if (!el) return null;
     const pop = document.createElement("div");
-    pop.className = "pt-under";
+    pop.className = "layers-panel pt-under";
     pop.dataset["testid"] = "painting-under";
     pop.dataset["panel"] = id;
-    // (its own title bar moves it, as a floating window's does)
-    const title = box.querySelector<HTMLElement>(".panel-head");
-    floating.set(id, { box, pop, parent, next: box.nextSibling, hidden: box.hidden === true });
-    box.hidden = false;
-    pop.append(box);
+    pop.innerHTML = panelHtml({ title: titleOf(id), body: "" });
+    const body = pop.querySelector<HTMLElement>(".panel-body")!;
+    body.dataset["testid"] = `painting-panel-${id}`;
+    body.append(el);
+    // commands: painting.showPanel (its × hides the panel, as a docked panel's does)
+    pop.querySelector("[data-close]")?.addEventListener("click", () => void commands.press("painting.showPanel", { panel: id, on: false }));
+    floating.set(id, { pop });
     document.body.append(pop);
-    if (title && !title.dataset["moves"]) {
-      title.dataset["moves"] = "1";
-      // view-state: (a floating panel is moved by its title, as a window is)
-      title.addEventListener("pointerdown", (e) => {
-        const pop = floating.get(id)?.pop;
-        if (e.button !== 0 || (e.target as HTMLElement).closest("button") || !pop) return;
-        const r = pop.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-        title.setPointerCapture(e.pointerId);
-        const move = (m: PointerEvent): void => {
-          pop.style.left = `${m.clientX - dx}px`;
-          pop.style.top = `${m.clientY - dy}px`;
-        };
-        const up = (): void => {
-          title.removeEventListener("pointermove", move);
-          title.removeEventListener("pointerup", up);
-          title.removeEventListener("pointercancel", up);
-        };
-        title.addEventListener("pointermove", move);
-        // view-state: (the move ends)
-        title.addEventListener("pointerup", up);
-        // view-state: (the move ends)
-        title.addEventListener("pointercancel", up);
-        e.preventDefault();
-      });
-    }
+    const title = pop.querySelector<HTMLElement>(".panel-head")!;
+    // view-state: (a floating panel is moved by its title, as a window is)
+    title.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+      const r = pop.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      title.setPointerCapture(e.pointerId);
+      const move = (m: PointerEvent): void => {
+        pop.style.left = `${m.clientX - dx}px`;
+        pop.style.top = `${m.clientY - dy}px`;
+      };
+      const up = (): void => {
+        title.removeEventListener("pointermove", move);
+        title.removeEventListener("pointerup", up);
+        title.removeEventListener("pointercancel", up);
+      };
+      title.addEventListener("pointermove", move);
+      // view-state: (the move ends)
+      title.addEventListener("pointerup", up);
+      // view-state: (the move ends)
+      title.addEventListener("pointercancel", up);
+      e.preventDefault();
+    });
     return pop;
   }
   /** A floating panel back where it was (every one: no id). */
   function putBack(id?: PanelId): void {
     for (const [k, f] of [...floating]) {
       if (id && k !== id) continue;
-      f.parent.insertBefore(f.box, f.next);
-      f.box.hidden = f.hidden;
       f.pop.remove();
       floating.delete(k);
+      dock?.giveBack(k);
     }
   }
   /** The package's menu rows as the app's menu: each runs its action as its command (a group of rows, its first row's). */
@@ -238,7 +309,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       return { label: r.name, icon: (ICONS as Record<string, string>)[r.icon] ?? "", hint: r.off ? `Not now: ${r.off}` : r.hint, ...(r.sep ? { sep: true } : {}), ...(r.checked !== undefined ? { checked: r.checked } : {}), ...(r.off ? { disabled: true } : {}), ...(sub ? { sub } : {}), command, run: () => void (r.does && commands.press(command, { ...(r.does[1] ?? {}) })) };
     });
   /** Whether a panel shows in its place (not hidden, not floating). */
-  const panelShown = (id: PanelId): boolean => !floating.has(id) && boxes.get(id)?.hidden === false;
+  const panelShown = (id: PanelId): boolean => !floating.has(id) && !!dock?.isShown(id);
 
   // ---- files
   const stamp = (): string => {
@@ -428,14 +499,65 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     { id: "go.painting", group: "Navigate", kind: "navigate", title: "Painting view", hint: "Paint with pixels, brushes and layers", icon: ICONS.painting, risk: "edit", why: () => null, exec: () => (d.enterView(), { ok: true }) },
     {
       id: "painting.showPanel", group: "Painting", kind: "painting", title: "Painting panel", hint: "Show or hide a panel of the Painting view", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
-      options: [{ name: "panel", type: "choice", doc: "brushes, colour, layers, versions or recorder", choices: ["brushes", "colour", "layers", "versions", "recorder"], required: true }, { name: "on", type: "boolean", doc: "shown (default: the other)" }],
+      options: [{ name: "panel", type: "choice", doc: PANEL_IDS.join(", "), choices: [...PANEL_IDS], required: true }, { name: "on", type: "boolean", doc: "shown (default: the other)" }],
       exec: async (o) => {
         await ensure();
-        const box = boxes.get(o["panel"] as PanelId);
-        if (!box) return { ok: false, error: '"panel" is brushes, colour, layers, versions or recorder.' };
-        putBack(o["panel"] as PanelId); // (one floating at the pointer goes back first)
-        box.hidden = typeof o["on"] === "boolean" ? !o["on"] : !box.hidden;
-        return { ok: true, what: box.hidden ? "hidden" : "shown" };
+        const id = o["panel"] as PanelId;
+        if (!dock || !PANEL_IDS.includes(id)) return { ok: false, error: `"panel" is one of ${PANEL_IDS.join(", ")}.` };
+        putBack(id); // (one floating at the pointer goes back first)
+        const on = typeof o["on"] === "boolean" ? o["on"] : !dock.isShown(id);
+        dock.show(id, on);
+        setSetting("painting.dock", dock.json);
+        return { ok: true, what: on ? "shown" : "hidden" };
+      },
+    },
+    {
+      id: "painting.dockPanel", group: "Painting", kind: "painting", title: "Dock panel", hint: "Docked at a side, below, or floating", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
+      options: [{ name: "panel", type: "choice", doc: PANEL_IDS.join(", "), choices: [...PANEL_IDS], required: true }, { name: "area", type: "choice", doc: "left, right or bottom", choices: ["left", "right", "bottom"] }, { name: "group", type: "number", doc: "a group of that area to join as a tab (0 the first; default: a new group)", min: 0 }, { name: "float", type: "boolean", doc: "in a window of its own" }],
+      exec: async (o) => {
+        await ensure();
+        const id = o["panel"] as PanelId;
+        if (!dock || !PANEL_IDS.includes(id)) return { ok: false, error: `"panel" is one of ${PANEL_IDS.join(", ")}.` };
+        if (dock.locked) return { ok: false, error: "The docks are locked (Workspaces > Lock docks)." };
+        putBack(id);
+        const area = o["area"] as "left" | "right" | "bottom" | undefined;
+        dock.move(id, { ...(area ? { area } : {}), ...(typeof o["group"] === "number" ? { group: o["group"] } : {}), ...(o["float"] === true ? { float: true } : {}) });
+        setSetting("painting.dock", dock.json);
+        return { ok: true, what: dock.where(id) };
+      },
+    },
+    {
+      id: "painting.workspace", group: "Painting", kind: "painting", title: "Painting workspace", hint: "Layouts of the panels; docks locked", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
+      options: [{ name: "load", type: "text", doc: "a saved layout's name, or Default" }, { name: "save", type: "text", doc: "the name to save the layout as it is now" }, { name: "delete", type: "text", doc: "a saved layout's name" }, { name: "lock", type: "boolean", doc: "the docks locked (panels stay where they are)" }],
+      exec: async (o) => {
+        await ensure();
+        if (!dock) return { ok: false, error: "The Painting view is not ready." };
+        const all = workspaces(), keepAll = (m: Record<string, string>): void => setSetting("painting.workspaces", JSON.stringify(m));
+        if (typeof o["save"] === "string" && o["save"].trim()) {
+          const n = o["save"].trim().slice(0, 60);
+          if (n === "Default") return { ok: false, error: "Default is the layout the view starts with; save it by another name." };
+          keepAll({ ...all, [n]: dock.json });
+          return { ok: true, what: `Saved “${n}”` };
+        }
+        if (typeof o["delete"] === "string") {
+          if (!(o["delete"] in all)) return { ok: false, error: `There is no workspace “${o["delete"]}”.` };
+          delete all[o["delete"]];
+          keepAll(all);
+          return { ok: true, what: "Deleted" };
+        }
+        if (typeof o["load"] === "string") {
+          putBack();
+          if (o["load"] === "Default") dock.reset();
+          else if (!all[o["load"]] || !dock.setLayout(all[o["load"]]!)) return { ok: false, error: `There is no workspace “${o["load"]}”.` };
+          setSetting("painting.dock", dock.json);
+          return { ok: true, what: `Workspace “${o["load"]}”` };
+        }
+        if (typeof o["lock"] === "boolean") {
+          dock.lock(o["lock"]);
+          setSetting("painting.dock", dock.json);
+          return { ok: true, what: o["lock"] ? "Docks locked" : "Docks unlocked" };
+        }
+        return { ok: false, error: 'Give "load", "save", "delete" or "lock".' };
       },
     },
   ]));
@@ -460,7 +582,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       app?.visible(false);
       void saveIfChanged();
     },
-    state: () => (app ? { ...app.state(), hash, panels: Object.fromEntries([...boxes].map(([id, b]) => [id, !b.hidden])) } : null),
+    state: () => (app ? { ...app.state(), hash, panels: Object.fromEntries(PANEL_IDS.map((id) => [id, !!dock?.isShown(id)])), dock: Object.fromEntries(PANEL_IDS.map((id) => [id, dock?.where(id) ?? ""])) } : null),
     saveIfChanged,
     pixel: (x, y, layer) => app?.pixel(x, y, layer) ?? null,
     selected: () => app?.selected() ?? 0,

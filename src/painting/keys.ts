@@ -6,8 +6,9 @@
 import type { PaintingAction } from "./actions";
 import { FIXED, defaultPies, readPies } from "./quick";
 
-export type PanelId = "brushes" | "colour" | "layers" | "versions" | "recorder";
-export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right" }> = [
+export type PanelId = "tools" | "brushes" | "colour" | "layers" | "versions" | "recorder";
+export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; slim?: boolean }> = [
+  { id: "tools", title: "Toolbox", side: "left", slim: true },
   { id: "brushes", title: "Brushes", side: "left" },
   { id: "colour", title: "Colour", side: "left" },
   { id: "layers", title: "Layers", side: "right" },

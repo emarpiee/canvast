@@ -12,3 +12,5 @@ export { oraParts, fromOra } from "./file";
 export type { Part } from "./file";
 export { ORA_MIME } from "./ora";
 export type { PaintMenuRow } from "./layers-panel";
+export { Dock, AREAS } from "./dock";
+export type { Area, DockPanel, Layout } from "./dock";

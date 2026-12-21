@@ -2,7 +2,7 @@ import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
 import { STARTER_BRUSHES, brushById, type Brush } from "./brushes";
 import { edgePath, outline } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, movePoint, type Curve } from "./curve";
-import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession } from "./engine";
+import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { Stabilizer, cleanPoints, type StrokePoint } from "./stroke";
@@ -244,14 +244,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
   root.innerHTML = `
     <div class="pt-bar" role="toolbar" aria-label="Painting">
       <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}${actBtn("place")}<span class="pt-name" data-name></span></div>
-      <div class="pt-group" role="group" aria-label="Tools">${TOOLS.map(toolBtn).join("")}${actBtn("eraser", 'data-eraser aria-pressed="false"')}</div>
-      <div class="pt-group pt-values">
-        <label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
-        <label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
-      </div>
-      <div class="pt-group" role="group" aria-label="Selection">${actBtn("selectNone")}${actBtn("selectInvert")}${actBtn("fill")}${actBtn("clear")}</div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
-      <div class="pt-group" role="group" aria-label="View">${actBtn("rotateLeft")}${actBtn("mirror", 'aria-pressed="false"')}${actBtn("rotateRight")}${actBtn("fit")}</div>
+      <div class="pt-group" role="group" aria-label="Brush">
+        <label class="pt-value"><span>Blending</span><select data-brush-blend aria-label="Blending mode of the brush">${BLEND_MODES.map((m) => `<option value="${m}">${BLEND_NAMES[m]}</option>`).join("")}</select></label>
+        ${actBtn("eraser", 'data-eraser aria-pressed="false"')}
+      </div>
+      <div class="pt-group pt-values">
+        <label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
+        <label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
+      </div>
+      <span class="pt-bar-fill"></span>
     </div>
     <div class="pt-stage" data-stage>
       <canvas class="pt-surface" data-surface tabindex="0" aria-label="Painting. Paint with the pen or the mouse; Space and drag to move, the wheel to zoom, right-click for a pie."></canvas>
@@ -285,10 +287,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder") };
 
   // brushes
   const previews = new Map<string, Canvas>();
+  // (the browser gave a canvas back empty, its pixels taken when the graphics card ran short: the brushes' pictures, the layers' and the
+  // view are drawn again; the painting draws its own layers again)
+  let healing = 0;
+  onCanvasRestored(() => {
+    cancelAnimationFrame(healing);
+    healing = requestAnimationFrame(() => {
+      previews.clear();
+      thumbs.clear();
+      drawBrushes();
+      if (painting) refresh();
+      else redraw();
+    });
+  });
   function brushPreview(b: Brush, w: number, h: number): Canvas {
     const key = `${b.id}|${w}|${h}|${prefs.colour}`;
     const had = previews.get(key);
@@ -619,11 +634,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const a = t.closest<HTMLElement>("[data-act]");
     if (a && !a.closest(".pt-panel")) host.runCommand(a.dataset["act"] as PaintingAction);
     const tl = t.closest<HTMLElement>("[data-tool]");
-    if (tl) host.runCommand("tool", { tool: tl.dataset["tool"] });
+    if (tl && !tl.closest(".pt-panel")) host.runCommand("tool", { tool: tl.dataset["tool"] });
   });
+  // commands: painting.blend (the brush's blending mode, from the bar)
+  root.addEventListener("change", (e) => {
+    const t = e.target as HTMLSelectElement;
+    if (t.matches("[data-brush-blend]")) host.runCommand("blend", { mode: t.value });
+  });
+  // the toolbox: a slim column of the tools, one per button
+  panels.tools.innerHTML = `<div class="pt-toolbox" role="group" aria-label="Tools">${TOOLS.map(toolBtn).join("")}</div>`;
   for (const el of Object.values(panels)) {
-    // commands: painting.<action> (a panel's buttons that name one)
+    // commands: painting.<action>, painting.tool (a panel's buttons that name one; the toolbox's tools)
     el.addEventListener("click", (e) => {
+      const tl = (e.target as HTMLElement).closest<HTMLElement>("[data-tool]");
+      if (tl) return host.runCommand("tool", { tool: tl.dataset["tool"] });
       const a = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
       if (!a) return;
       const act = a.dataset["act"] as PaintingAction;
@@ -658,7 +682,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const out = i.parentElement?.querySelector("output");
       if (out) out.textContent = i.matches("[data-size]") ? `${sizeOf(b)} px` : i.matches("[data-opacity]") ? `${Math.round(opacityOf(b) * 100)} %` : `${i.value} %`;
     }
-    for (const x of root.querySelectorAll<HTMLElement>("[data-tool]")) x.setAttribute("aria-pressed", String(x.dataset["tool"] === tool));
+    for (const x of [...root.querySelectorAll<HTMLElement>("[data-tool]"), ...panels.tools.querySelectorAll<HTMLElement>("[data-tool]")]) x.setAttribute("aria-pressed", String(x.dataset["tool"] === tool));
+    for (const w of ["size", "opacity"] as const) {
+      const part = w === "size" ? b.sizePressure : b.opacityPressure;
+      panels.brushes.querySelector(`[data-press="${w}"]`)?.setAttribute("aria-pressed", String(part !== null));
+      const m = panels.brushes.querySelector<HTMLInputElement>(`[data-press-min="${w}"]`);
+      if (m) {
+        m.disabled = part === null;
+        m.value = String(Math.round((part ?? 0) * 100));
+        const out = m.parentElement?.querySelector("output");
+        if (out) out.textContent = `${m.value} %`;
+      }
+    }
+    const bb = root.querySelector<HTMLSelectElement>("[data-brush-blend]");
+    if (bb) bb.value = blendOf(b);
     root.querySelector("[data-eraser]")?.setAttribute("aria-pressed", String(eraser));
     root.querySelector('[data-act="mirror"]')?.setAttribute("aria-pressed", String(pose.mirror));
     for (const x of panels.brushes.querySelectorAll<HTMLElement>("[data-brush]")) x.setAttribute("aria-selected", String(x.dataset["brush"] === b.id));
@@ -867,15 +904,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const r = stage.getBoundingClientRect();
     if (r.width < 8 || r.height < 8) return; // (not on the screen yet: fitted when it is)
     fitted = true;
-    // the room the panels leave: the painting is fitted between the side stacks (not under them)
-    let left = r.left, right = r.right;
-    for (const el of stage.querySelectorAll<HTMLElement>(".pt-side > *")) {
-      const b = el.getBoundingClientRect();
-      if (b.width < 1 || b.height < 1) continue;
-      if (el.parentElement!.classList.contains("is-left")) left = Math.max(left, b.right);
-      else right = Math.min(right, b.left);
-    }
-    if (right - left < r.width * 0.4) [left, right] = [r.left, r.right]; // (a small screen's panels are a sheet over the stage)
+    // (the panels are docked beside the stage, not over it: the painting is fitted to the stage)
+    const left = r.left, right = r.right;
     const k = Math.min((right - left - 48) / p.width, (r.height - 48) / p.height);
     pose = { ...pose, cx: p.width / 2, cy: p.height / 2, zoom: clamp(Number.isFinite(k) && k > 0 ? k : 1, 0.02, 32) };
     const d = (left + right) / 2 - (r.left + r.width / 2);
@@ -898,6 +928,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // ---- painting with the pen
   let live: { s: StrokeSession; stab: Stabilizer; token: string; pointer: number; last: StrokePoint } | null = null;
+  /** The stroke just lifted, painted already, until its command keeps it (commands run a moment later). */
+  let lifted: { s: StrokeSession; token: string } | null = null;
   let strokeCount = 0;
   let penSeen = 0;
   const pressureOf = (e: PointerEvent): number => (e.pointerType === "pen" ? clamp(e.pressure, 0, 1) : 1);
@@ -907,6 +939,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function startStroke(e: PointerEvent): void {
     const p = painting;
     if (!p) return;
+    if (lifted) {
+      // (its command did not take it: thrown away)
+      lifted.s.cancel();
+      lifted = null;
+    }
     const s = p.begin(styleNow());
     if (typeof s === "string") {
       host.say(s);
@@ -942,12 +979,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     liftAt = performance.now();
     // the stroke is kept by its command: its points, and the token that says this view painted it already
+    live = null;
+    lifted = { s: l.s, token: l.token };
     host.runCommand("stroke", { points: l.s.points.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100, Math.round(q[2] * 1000) / 1000]), token: l.token });
-    if (live === l) {
-      // (the command did not take it: thrown away)
-      l.s.cancel();
-      live = null;
-    }
   }
   function cancelStroke(): void {
     if (!live) return;
@@ -1518,9 +1552,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (!pts) return fail('"points" is a list of [x, y, pressure] in the painting\'s px.');
         const token = str(o["token"]);
         const t0 = performance.now();
-        if (token && live?.token === token) {
-          const l = live;
-          live = null;
+        if (token && lifted?.token === token) {
+          const l = lifted;
+          lifted = null;
           p!.change("Stroke", () => l.s.end(), 1);
         } else {
           const b = str(o["brush"]) ? brushById(str(o["brush"])!) : brush();
@@ -2000,6 +2034,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const list = p!.checkpoints.get(id) ?? [];
         const cp = p!.checkpoint(id, str(o["name"])?.trim().slice(0, 80) || `Checkpoint ${list.length + 1}`);
         if (!cp) return fail("The layer could not be kept.");
+        if (list.includes(cp)) return { ok: true, id: cp.id, what: `Nothing changed since “${cp.name}”` };
         drawVersions();
         host.say(`Checkpoint of “${node.name}” saved`);
         return { ok: true, id: cp.id };
@@ -2070,6 +2105,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     act,
     show(p, n) {
       cancelStroke();
+      lifted = null;
       painting?.dispose();
       painting = p;
       name = n;

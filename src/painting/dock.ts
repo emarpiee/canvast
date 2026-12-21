@@ -176,6 +176,24 @@ export class Dock {
   isShown(id: string): boolean {
     return !this.layout.hidden.includes(id);
   }
+  /** Panels lent out for a while (floating at the pointer): drawn by whoever has them, their place in the layout kept. */
+  private readonly away = new Set<string>();
+  private on(id: string): boolean {
+    return this.isShown(id) && !this.away.has(id);
+  }
+  /** Lend a panel out (it floats elsewhere for a while): its element, taken out of the dock. */
+  lend(id: string): HTMLElement | null {
+    const p = this.byId.get(id);
+    if (!p) return null;
+    this.away.add(id);
+    this.render();
+    return p.el;
+  }
+  /** A lent panel back in its place, shown or hidden as it was. */
+  giveBack(id: string): void {
+    if (!this.away.delete(id)) return;
+    this.render();
+  }
   /** Show or hide a panel; shown, it is the tab in front in its group. */
   show(id: string, on = !this.isShown(id)): void {
     this.layout.hidden = this.layout.hidden.filter((h) => h !== id);
@@ -213,13 +231,13 @@ export class Dock {
   render(): void {
     this.prune();
     const narrow = this.o.narrow();
-    for (const p of this.byId.values()) this.holder.append(p.el);
+    for (const p of this.byId.values()) if (!this.away.has(p.id)) this.holder.append(p.el);
     this.o.root.classList.toggle("is-dock-locked", this.layout.locked);
     for (const a of AREAS) this.areaEl(a).replaceChildren();
     this.floatLayer.replaceChildren();
     if (narrow) {
       // (a small screen: every shown panel a tab of one sheet under the painting)
-      const ids = [...this.byId.keys()].filter((id) => this.isShown(id) && !this.byId.get(id)!.slim);
+      const ids = [...this.byId.keys()].filter((id) => this.on(id) && !this.byId.get(id)!.slim);
       const keep = this.layout.areas.bottom.groups[0]?.active;
       if (ids.length) this.o.bottom.append(this.groupEl({ panels: ids, active: ids.includes(keep ?? "") ? keep! : ids[0]!, size: 0 }, null));
       for (const a of AREAS) this.areaEl(a).hidden = a !== "bottom" || !ids.length;
@@ -227,7 +245,7 @@ export class Dock {
     }
     for (const a of AREAS) {
       const el = this.areaEl(a), area = this.layout.areas[a];
-      const groups = area.groups.map((g, i) => ({ g, i })).filter(({ g }) => g.panels.some((id) => this.isShown(id)));
+      const groups = area.groups.map((g, i) => ({ g, i })).filter(({ g }) => g.panels.some((id) => this.on(id)));
       el.hidden = !groups.length;
       if (!groups.length) continue;
       const slim = groups.filter(({ g }) => g.panels.every((id) => this.byId.get(id)?.slim));
@@ -256,7 +274,7 @@ export class Dock {
       el.append(...(a === "right" ? parts : parts));
     }
     this.layout.floats.forEach((g, f) => {
-      if (!g.panels.some((id) => this.isShown(id))) return;
+      if (!g.panels.some((id) => this.on(id))) return;
       const win = document.createElement("div");
       win.className = "pt-float";
       win.dataset["float"] = String(f);
@@ -277,7 +295,7 @@ export class Dock {
   }
 
   private groupEl(g: Group, ref: GroupRef | null): HTMLElement {
-    const shown = g.panels.filter((id) => this.isShown(id));
+    const shown = g.panels.filter((id) => this.on(id));
     const active = shown.includes(g.active) ? g.active : shown[0]!;
     const sec = document.createElement("section");
     const slim = shown.every((id) => this.byId.get(id)?.slim);
@@ -383,7 +401,7 @@ export class Dock {
     const g = ref ? this.groupAt(this.layout, ref) : null;
     if (tab) this.pressed = { tab, group: ref };
     if (this.layout.locked || !g) return !!tab;
-    this.drag = { ids: tab ? [tab] : g.panels.filter((id) => this.isShown(id)), from: ref, x: e.clientX, y: e.clientY, started: false, ghost: null, target: null };
+    this.drag = { ids: tab ? [tab] : g.panels.filter((id) => this.on(id)), from: ref, x: e.clientX, y: e.clientY, started: false, ghost: null, target: null };
     return true;
   }
   private refOf(s: string): GroupRef {
@@ -451,7 +469,11 @@ export class Dock {
         const b = this.layout.areas.bottom;
         if (!b.groups[0]) b.groups.unshift({ panels: [], active: pressed.tab, size: 0 });
         b.groups[0]!.active = pressed.tab;
-      } else if (g) g.active = pressed.tab;
+      } else if (g) {
+        // (the tab in front already: nothing to draw again, so a second click of a double-click finds the same tab)
+        if (g.active === pressed.tab) return true;
+        g.active = pressed.tab;
+      }
       this.render();
       this.o.shown?.(pressed.tab);
       this.changed();

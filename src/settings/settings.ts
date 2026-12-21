@@ -187,6 +187,8 @@ export const SETTINGS = {
   "painting.prefs": { scope: "workspace", default: "", validate: text(200_000), effect: "immediate" } as Def<string>,
   /** Where its panels are, and the saved layouts (the package's own JSON). */
   "painting.dock": { scope: "workspace", default: "", validate: text(40_000), effect: "immediate" } as Def<string>,
+  /** Workspaces of the Painting view: named layouts of its panels the person saved (JSON: name → layout). */
+  "painting.workspaces": { scope: "workspace", default: "", validate: text(200_000), effect: "immediate" } as Def<string>,
   /** Its pies, cycling keys, held keys and the rest of its quick keys, as they were edited (the package's own JSON). */
   "painting.quick": { scope: "workspace", default: "", validate: text(100_000), effect: "immediate" } as Def<string>,
   /** The painting shortcuts the person changed, as JSON: command id → keys (settings/keymap.ts keeps the app's in keys.custom). */

@@ -117,13 +117,33 @@ export interface StrokeStyle {
 /** How many undo steps a painting keeps unless told otherwise (`undoKept`). */
 const UNDO_KEPT = 200;
 
+/** Told when the browser gave a canvas back empty after taking its pixels (the graphics card ran short): its owner draws it again. */
+const restoredFns = new Set<(c: Canvas) => void>();
+export const onCanvasRestored = (fn: (c: Canvas) => void): (() => void) => {
+  restoredFns.add(fn);
+  return () => void restoredFns.delete(fn);
+};
 export const makeCanvas = (w: number, h: number): Canvas => {
   const c = document.createElement("canvas");
   c.width = Math.max(1, Math.ceil(w));
   c.height = Math.max(1, Math.ceil(h));
+  c.addEventListener("contextrestored", () => restoredFns.forEach((fn) => fn(c)));
   return c;
 };
 export const ctxOf = (c: Canvas): Ctx => c.getContext("2d", { willReadFrequently: false })!;
+/** All of a canvas's pixels. */
+const readAll = (c: Canvas): ImageData => ctxOf(c).getImageData(0, 0, c.width, c.height);
+/** A canvas holding pixels kept in memory. */
+const canvasOf = (d: ImageData): Canvas => {
+  const c = makeCanvas(d.width, d.height);
+  ctxOf(c).putImageData(d, 0, 0);
+  return c;
+};
+const isEmpty = (d: ImageData): boolean => {
+  const a = d.data;
+  for (let i = 3; i < a.length; i += 4) if (a[i]) return false;
+  return true;
+};
 
 const cloneMeta = (n: LayerMeta): LayerMeta => ({
   ...n,
@@ -160,8 +180,10 @@ export class Painting {
   readonly canvases = new Map<string, Canvas>();
   /** What is selected (its alpha), or null: everything. */
   selection: Canvas | null = null;
-  private readonly bank = new TileBank<Canvas>();
-  private readonly selBank = new TileBank<Canvas>();
+  // (versions are kept as plain pixels in memory, not as canvases: the browser may throw a canvas's pixels away when the graphics card
+  // runs short, and a version must never change; a layer's canvas that loses its pixels is drawn again from them)
+  private readonly bank = new TileBank<ImageData>();
+  private readonly selBank = new TileBank<ImageData>();
   private selVersion: number | null = null;
   private head: Snapshot;
   private readonly undoSteps: Step[] = [];
@@ -314,10 +336,11 @@ export class Painting {
     for (const k of keys) {
       const [tx, ty] = tileOf(k);
       const w = Math.min(TILE, this.width - tx * TILE), h = Math.min(TILE, this.height - ty * TILE);
-      const t = makeCanvas(w, h);
-      ctxOf(t).drawImage(c, tx * TILE, ty * TILE, w, h, 0, 0, w, h);
+      const t = ctxOf(c).getImageData(tx * TILE, ty * TILE, w, h);
       const was = n.tiles.get(k);
-      n.tiles.set(k, this.bank.add(t));
+      // (a square left empty keeps no version)
+      if (isEmpty(t)) n.tiles.delete(k);
+      else n.tiles.set(k, this.bank.add(t));
       this.bank.release(was);
     }
     this.dirty.delete(n.id);
@@ -417,7 +440,7 @@ export class Painting {
     this.selBank.release(this.selVersion ?? undefined);
     this.selBank.hold(s.selection ?? undefined);
     this.selVersion = s.selection;
-    this.selection = s.selection === null ? null : this.copyOf(this.selBank.get(s.selection)!);
+    this.selection = s.selection === null ? null : canvasOf(this.selBank.get(s.selection)!);
     this.drop(this.head);
     s.refs++;
     this.head = s;
@@ -431,7 +454,7 @@ export class Painting {
       const [tx, ty] = tileOf(d.key);
       x.clearRect(tx * TILE, ty * TILE, TILE, TILE);
       const t = d.to === undefined ? undefined : this.bank.get(d.to);
-      if (t) x.drawImage(t, tx * TILE, ty * TILE);
+      if (t) x.putImageData(t, tx * TILE, ty * TILE);
     }
   }
 
@@ -446,10 +469,10 @@ export class Painting {
   keepSelection(): void {
     if (!this.selection && this.selVersion !== null) {
       // (the selection that went, for Reselect)
-      this.lastSel = this.copyOf(this.selBank.get(this.selVersion)!);
+      this.lastSel = canvasOf(this.selBank.get(this.selVersion)!);
     }
     this.selBank.release(this.selVersion ?? undefined);
-    this.selVersion = this.selection ? this.selBank.add(this.copyOf(this.selection)) : null;
+    this.selVersion = this.selection ? this.selBank.add(readAll(this.selection)) : null;
   }
 
   /** Put back the squares of a layer painted since the last change (a stroke thrown away). */
@@ -525,6 +548,9 @@ export class Painting {
   checkpoint(id: string, name: string): Checkpoint | null {
     const f = this.find(id);
     if (!f?.node.tiles) return null;
+    // (the layer as the last checkpoint kept it: that one, not a second of the same)
+    const last = this.checkpoints.get(id)?.at(-1);
+    if (last && last.tiles.size === f.node.tiles.size && [...f.node.tiles].every(([k, v]) => last.tiles.get(k) === v)) return last;
     const cp: Checkpoint = { id: newId("c"), name, at: Date.now(), tiles: new Map(f.node.tiles) };
     this.bank.holdAll(cp.tiles);
     const list = this.checkpoints.get(id) ?? [];
@@ -568,7 +594,7 @@ export class Painting {
     x.scale(k, k);
     for (const [key, v] of cp.tiles) {
       const [tx, ty] = tileOf(key), t = this.bank.get(v);
-      if (t) x.drawImage(t, tx * TILE, ty * TILE);
+      if (t) x.drawImage(canvasOf(t), tx * TILE, ty * TILE);
     }
     return out;
   }
@@ -774,7 +800,21 @@ export class Painting {
   }
 
   /** Free what is not needed after closing. */
+  /** A canvas of this painting given back empty: a layer's drawn again from its kept squares, the picture composed again. */
+  private heal(c: Canvas): void {
+    for (const n of walk(this.nodes)) {
+      if (!n.tiles || this.canvases.get(n.id) !== c) continue;
+      ctxOf(c).clearRect(0, 0, c.width, c.height);
+      this.drawTiles(c, [...n.tiles].map(([key, v]) => ({ key, from: undefined, to: v })));
+    }
+    if (this.selection === c && this.selVersion !== null) ctxOf(c).putImageData(this.selBank.get(this.selVersion)!, 0, 0);
+    this.groupPool = this.groupPool.filter((x) => x !== c);
+    this.recompose(null);
+  }
+  private readonly unheal = onCanvasRestored((c) => this.heal(c));
+
   dispose(): void {
+    this.unheal();
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
     this.undoSteps.length = 0;
     this.redoSteps.length = 0;
