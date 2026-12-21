@@ -2,6 +2,7 @@
 
 ## 1.4.174 — Painting: a pie's settings on the app's own rows (2026-12-21)
 
+- **Fixed before release:** the toolbox started one tool wide: it starts two wide, as the original's
 - **Changed:** a pie's Preferences and Save location, and a cycling key's long press, are the app's own rows of settings: each name beside its slider and number, its list, its switch or its colour; its own colours show only while **Own colours** is on, and a slider dragged follows the pointer to its end ([Quick keys](MANUAL.md#quick-keys))
 
 ### For developers

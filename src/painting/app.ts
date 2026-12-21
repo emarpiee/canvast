@@ -942,10 +942,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const cs = getComputedStyle(el) as unknown as Record<string, string>;
       return keys.reduce((n, k) => n + (parseFloat(cs[k] ?? "") || 0), 0);
     };
-    const group = root.querySelector(".pt-dgroup"), strip = root.querySelector<HTMLElement>(".pt-dstrip");
-    const frame = group ? px(group, "marginLeft", "marginRight", "borderLeftWidth", "borderRightWidth") : 10;
-    const frameV = group ? px(group, "marginTop", "marginBottom", "borderTopWidth", "borderBottomWidth") : 10;
-    return { w: px(panels.tools, "paddingLeft", "paddingRight") + frame, h: px(panels.tools, "paddingTop", "paddingBottom") + frameV, strip: strip ? Math.min(strip.offsetWidth, strip.offsetHeight) || 12 : 12 };
+    // (before the panels are on the page their style cannot be read: then the space tokens their styles give them, --s-2 a side and a line)
+    const s2 = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--s-2")) || 4;
+    const group = root.querySelector(".pt-dgroup"), strip = root.querySelector<HTMLElement>(".pt-dstrip"), on = !!group?.isConnected;
+    const frame = on ? px(group, "marginLeft", "marginRight", "borderLeftWidth", "borderRightWidth") : 2 * s2 + 2;
+    const frameV = on ? px(group, "marginTop", "marginBottom", "borderTopWidth", "borderBottomWidth") : 2 * s2 + 2;
+    // (its own padding, docked, is --s-2 a side)
+    return { w: 2 * s2 + frame, h: 2 * s2 + frameV, strip: strip ? Math.min(strip.offsetWidth, strip.offsetHeight) || 12 : 12 };
   };
   function fitToolbox(): void {
     const el = panels.tools, box = el.firstElementChild as HTMLElement | null;
