@@ -1,13 +1,13 @@
 # Changelog
 
-## 1.4.195 — Names other systems refuse, when you say so (2026-12-21)
+## 1.4.197 — Names other systems refuse, when you say so (2026-12-21)
 
 - **Added:** when the Library lists items or folders whose names hold `\ : * ? " < > |` (fine on Linux, refused on other systems), it asks once in one dialog: every such name with a tick and its new name, and what to use instead, **Dash**, **Underscore** or **Other** (one character you type; a space counts, a character others refuse cannot be used; your pick is kept for next time). **Rename** renames only the ticked ones through the same rename as any other (Undo, note links, the files on disk); a new name that another item or folder has there gets `-2`, so nothing is overwritten. **Not now** changes nothing, and a name left as it is is not asked about again. **Check file names**, in the commands, lists every such name again whenever you want, and says when there is none. Nothing is renamed by itself; no setting was added (B142) ([Names on disk](MANUAL.md#names-on-disk))
 
 ### For developers
 
 - `RenameRule` `{ mode: "safe", with }`, `refusedElsewhere` / `swapRefused` / `fitsSwap` in `doc/file-names.ts`; `RenameOptions.taken` numbers a new name another has in its place (`RenameItem.place`, `whole` for folders), `title`, `intro`, `cancel`; the command `library.checkNames` (`auto`: only names not offered before); names left as they are in the workspace setting `library.namesLeft` (no row), the pick in the device setting `library.nameSwap` (no row); off in `#debug` until `nameCheckTesting({ auto: true })`; `desktop.spec.ts` (the dialog, Not now, unticked, a clash, a restart); `rename-rules.test.ts`
-- The version skips 1.4.168 to 1.4.194, which the painting tool's branch uses, so one number is never two builds
+- The version skips 1.4.168 to 1.4.196, which the painting tool's branch uses, so one number is never two builds
 
 ## 1.4.167 — A folder's name back as it was (2026-12-21)
 
