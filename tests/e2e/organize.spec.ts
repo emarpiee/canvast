@@ -824,7 +824,12 @@ test("sidebar: one More menu per row (Escape closes only it, one click elsewhere
   await pick(p, HASH);
   const more = p.getByRole("button", { name: "More actions for folder Refs", exact: true });
   await more.click();
-  await expect(p.getByRole("menuitem")).toHaveCount(8); // New subfolder, Rename, Move to, Pin to top, Conceal folder, Hide folder, Export folder, Delete
+  await expect(p.getByRole("menuitem")).toHaveCount(9); // New subfolder, Rename, Move to, Pin to top, Conceal folder, Hide folder, Tidy names, Export folder, Delete
+  // Tidy names… opens the Rename dialog on that way, for the folder's items; Cancel changes nothing.
+  await p.getByRole("menuitem", { name: "Tidy the names in folder Refs" }).click();
+  await expect(p.getByTestId("rename-dialog").getByLabel("How to rename:")).toHaveValue("tidy");
+  await p.getByTestId("rename-cancel").click();
+  await more.click();
   await p.keyboard.press("Escape");
   await expect(p.getByRole("menu")).toHaveCount(0);
   await expect(card(p, HASH), "Escape closed the menu only").toHaveAttribute("aria-pressed", "true");
