@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.190 — Painting: the masked brush (2026-12-21)
+
+- **Added:** the masked brush, as the original's: a second tip laid along the same stroke with its own spacing, opacity, flow, size, ratio, rotation, mirror and scatter, which masks the stroke by its blending mode (Multiply, Darken, Overlay, Colour Dodge, Colour Burn, Linear Burn, Linear Dodge, Hard Mix and Hard Mix Softer (Photoshop), Subtract); its size follows the brush's; a brush with it always washes; brush files that use it paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.189 — Painting: every texturing mode (2026-12-21)
 
 - **Added:** the Pattern page's texturing modes, as the original's: Multiply, Subtract, Darken, Overlay, Colour Dodge, Colour Burn, Linear Dodge, Linear Burn, Hard Mix and Hard Mix Softer (Photoshop), Height, Linear Height and their Photoshop kinds, with **Soft texturing** and **Auto Invert For Eraser**; brush files that use them paint as they say ([The Painting view](MANUAL.md#the-painting-view))

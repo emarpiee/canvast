@@ -764,9 +764,9 @@ test.describe("the Painting view", () => {
     const ed = p.getByTestId("painting-brush-editor");
     await expect(ed).toBeVisible();
     await expect(ed.getByText("Pixel Engine")).toBeVisible();
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Ratio", "Spacing", "Mirror", "Softness", "Rotation", "Sharpness", "Scatter", "Source", "Darken", "Mix", "Hue", "Saturation", "Value", "Airbrush", "Rate", "Painting Mode", "Pattern", "Strength"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Ratio", "Spacing", "Mirror", "Softness", "Rotation", "Sharpness", "Scatter", "Source", "Darken", "Mix", "Hue", "Saturation", "Value", "Airbrush", "Rate", "Painting Mode", "Pattern", "Strength", "Brush Tip", "Opacity", "Flow", "Size", "Ratio", "Rotation", "Mirror", "Scatter"]);
     // the Size page: on, with pen settings and its pressure sensor
-    await ed.getByRole("button", { name: "Size", exact: true }).click();
+    await ed.getByRole("button", { name: "Size", exact: true }).first().click();
     await expect(ed.getByRole("checkbox", { name: "Enable Pen Settings" })).toBeChecked();
     await expect(ed.getByRole("checkbox", { name: "Use Pressure", exact: true })).toBeChecked();
     expect((await state(p)).brushSensors["size"]).toEqual(["pressure"]);
@@ -776,7 +776,7 @@ test.describe("the Painting view", () => {
     expect((await state(p)).brushEdited).toBe(true);
     await expect(ed.getByRole("button", { name: "Changed" })).toBeVisible();
     // the option off: the size no longer follows the pen
-    await ed.getByRole("checkbox", { name: "Use Size", exact: true }).uncheck();
+    await ed.getByRole("checkbox", { name: "Use Size", exact: true }).first().uncheck();
     await expect.poll(async () => (await state(p)).brushSensors["size"]).toBeUndefined();
     // Reload: the brush as it was
     await ed.getByRole("button", { name: "Reload the brush preset" }).click();
@@ -786,7 +786,7 @@ test.describe("the Painting view", () => {
     // a curve's shape from the original's shapes, and the tip's ratio (one command each)
     await ed.getByRole("button", { name: "Reverse linear" }).click();
     await expect.poll(async () => (await state(p)).brushEdited).toBe(true);
-    await ed.getByRole("button", { name: "Brush Tip" }).click();
+    await ed.getByRole("button", { name: "Brush Tip" }).first().click();
     await expect(ed.getByRole("slider", { name: "Ratio" })).toBeVisible();
     await command(p, "painting.brushReload");
     // a colour option: Darken at full paints each dab black, whatever the paint colour
@@ -802,6 +802,14 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushSettings", { set: { PaintOpAction: "1", "PaintOpSettings/isAirbrushing": "true", "PaintOpSettings/rate": "50" } });
     await stroke(p, [[200, 450, 1, 0], [200, 450, 1, 1000]], { size: 20 });
     expect((await pixel(p, 200, 450, (await state(p)).active))![3]).toBeGreaterThan(200);
+    await command(p, "painting.brushReload");
+    await command(p, "painting.opacity", { value: 1 });
+    // the masked brush: turned on (the original's round tip), set to subtract, it takes the stroke away where it goes
+    await expect(ed.getByRole("button", { name: "Opacity", exact: true })).toHaveCount(2);
+    await ed.getByRole("checkbox", { name: "Use Brush Tip" }).check();
+    await command(p, "painting.brushSettings", { set: { "MaskingBrush/MaskingCompositeOp": "subtract" } });
+    await stroke(p, [[300, 560, 1], [500, 560, 1]], { size: 30 });
+    expect((await pixel(p, 400, 560, (await state(p)).active))![3]).toBeLessThan(40);
     await command(p, "painting.brushReload");
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();

@@ -3,7 +3,7 @@
  * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, SENSOR_IDS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, MASKING_OPS, SENSOR_IDS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
@@ -221,7 +221,16 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   // (the airbrush: dabs by time as well, at its rate, scaled by its Rate option)
   const airbrush = yes(p.get("PaintOpSettings/isAirbrushing")) && engine !== "filter" ? { rate: num(p.get("PaintOpSettings/rate"), 20), ignoreSpacing: yes(p.get("PaintOpSettings/ignoreSpacing")) } : undefined;
   if (airbrush) put("rate", optionOf(p, "Rate", false));
-  if (yes(p.get("MaskingBrush/Enabled"))) notes.push("its masking brush is not painted yet");
+  // (the masked brush: a pixel brush of its own, kept under its prefix, laid along the stroke and mixing with it by its mode)
+  let masking: Brush["masking"];
+  if (yes(p.get("MaskingBrush/Enabled")) && engine === "paintbrush") {
+    const PRE = "MaskingBrush/Preset/", sub = new Map([...p].filter(([k]) => k.startsWith(PRE)).map(([k, v]) => [k.slice(PRE.length), v]));
+    const m = brushFromPreset({ name: `${t.name} mask`, engine: "paintbrush", params: sub }, `${file}#mask`);
+    if (m.brush) {
+      masking = { brush: m.brush, op: MASKING_OPS[p.get("MaskingBrush/MaskingCompositeOp") ?? "multiply"] ?? "multiply", useMasterSize: p.get("MaskingBrush/UseMasterSize") !== "false", coeff: num(p.get("MaskingBrush/MasterSizeCoeff"), 1) };
+      missing.push(...m.missing);
+    } else notes.push("its masking brush could not be read");
+  }
   let colourSource: Brush["colourSource"];
   if (engine === "paintbrush") {
     // (its colour options: the colour of each dab from its source, mixed, darkened and turned, as the original's)
@@ -266,6 +275,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     preset: { name: t.name, engine, params: new Map(p) },
     ...(colourSource ? { colourSource } : {}),
     ...(airbrush ? { airbrush } : {}),
+    ...(masking ? { masking } : {}),
     sharpAlign: yes(p.get("Sharpness/alignoutline")),
     sharpSoftness: p.has("Sharpness/factor") && !p.has("SharpnessValue") ? Math.trunc(num(p.get("Sharpness/factor"), 0) * 100) : Math.trunc(num(p.get("Sharpness/softness"), 0)),
   });

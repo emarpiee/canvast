@@ -54,6 +54,11 @@ export interface BrushOption {
 }
 export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate";
 
+/** The masked brush's modes by the names brush files keep them by. */
+export const MASKING_OPS: Readonly<Record<string, TextureMode>> = {
+  multiply: "multiply", darken: "darken", overlay: "overlay", dodge: "color-dodge", burn: "color-burn", linear_burn: "linear-burn", linear_dodge: "linear-dodge",
+  hard_mix_photoshop: "hard-mix", hard_mix_softer_photoshop: "hard-mix-softer", subtract: "subtract",
+};
 /** The texturing modes, in the original's order of its own numbers (lightness and gradient maps are painted as multiply). */
 export const TEXTURE_MODES = ["multiply", "subtract", "lightness", "gradient", "darken", "overlay", "color-dodge", "color-burn", "linear-dodge", "linear-burn", "hard-mix", "hard-mix-softer", "height", "linear-height", "height-photoshop", "linear-height-photoshop"] as const;
 export type TextureMode = (typeof TEXTURE_MODES)[number];
@@ -125,6 +130,9 @@ export interface Brush {
   /** Where a pixel brush's colour comes from (Source): the paint colour (mixed with the second colour by Mix), the gradient, or a
    * colour chosen at random for each dab. Left out: the paint colour. */
   colourSource?: "plain" | "gradient" | "uniform_random";
+  /** Masked brush: a second tip painted along the same stroke, whose coverage changes the stroke's by its mode (as a texture's), its
+   * size the brush's times `coeff` when it follows the brush's size. */
+  masking?: { brush: Brush; op: TextureMode; useMasterSize: boolean; coeff: number };
   /** Airbrush: dabs also by time, `rate` a second (and only by time when it overrides spacing), also while the pen rests. */
   airbrush?: { rate: number; ignoreSpacing: boolean };
   /** Its settings as its brush file keeps them (a brush brought in), for the brush editor and to save it again. */

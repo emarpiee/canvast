@@ -6,7 +6,7 @@ import { type Dab, type StrokePoint, placeDabs } from "./stroke";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
-import { type Mask, gpuTexture, maskOf, textureFn } from "./resources";
+import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resources";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 
 /**
@@ -1131,6 +1131,8 @@ export class StrokeSession {
     this.erase = style.erase || style.brush.blend === "erase";
     this.onLayer = style.brush.kind !== "paint" && !this.erase;
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
+    const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
+    this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
     const bt = style.brush.texture;
     this.tex = bt && this.erase && bt.invertOnErase ? { ...bt, invert: !bt.invert } : bt;
     const [buf, shown] = this.onLayer ? [null, null] : p.scratch();
@@ -1139,7 +1141,7 @@ export class StrokeSession {
     this.tmp = makeCanvas(4, 4);
     const tip = style.brush.tip;
     // (a brush whose dabs each have their own colour is painted on the processor, which keeps each pixel's colour)
-    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || tipPicture(tip.file)) && !dabsHaveColour(style.brush) && (!style.brush.texture || gpuTexture(style.brush.texture))) {
+    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || tipPicture(tip.file)) && !dabsHaveColour(style.brush) && (!style.brush.texture || gpuTexture(style.brush.texture)) && !style.brush.masking) {
       const blend = this.erase ? 0 : Math.max(0, BLEND_MODES.indexOf(style.blend ?? "normal"));
       this.gpu = p.gpu.begin(p, layer.id, { colour: rgbOf(this.erase ? "#000000" : style.colour), erase: this.erase, blend, alphaLock: layer.alphaLock, opacity: style.brush.wash ? style.opacity : 1, selection: p.selectionAlpha() });
     }
@@ -1171,8 +1173,8 @@ export class StrokeSession {
   }
 
   /** A dab's shape from the brush's tip at this dab's size, ratio, softness, turn and flips. */
-  private shapeOf(look: DabLook): DabShape {
-    const b = this.style.brush, tip = b.tip, size = Math.max(0, this.style.size * look.scale);
+  private shapeOf(look: DabLook, b: Brush = this.style.brush, base = this.style.size): DabShape {
+    const tip = b.tip, size = Math.max(0, base * look.scale);
     // (the brush file's angle turns counter-clockwise; the view's turn and the tip's own add to it)
     const theta = tip.angle + look.rotation + ((this.style.angle ?? 0) * Math.PI) / 180;
     const pic = tip.type === "image" ? tipPicture(tip.file) : undefined;
@@ -1221,11 +1223,16 @@ export class StrokeSession {
     this.carry = r.carry;
     this.carryTime = r.carryTime;
     this.gone = r.gone;
+    if (this.masking) {
+      const mr = placeDabs(from, (_p, angle) => this.maskStep(angle), this.maskCarry, !going, this.maskGone, (d) => this.maskDab(d));
+      this.maskCarry = mr.carry;
+      this.maskGone = mr.gone;
+    }
     const box = this.added as Box | null;
     if (!box) return null;
     if (this.gpu) this.gpu.show(box);
     else if (!this.onLayer) {
-      ctxOf(this.buf!).putImageData(this.cover!.pixels(box, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha()), box.x0, box.y0);
+      ctxOf(this.buf!).putImageData(this.cover!.pixels(box, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha(), this.maskOver()), box.x0, box.y0);
       this.showOver(box);
     }
     this.box = unite(this.box, box);
@@ -1283,10 +1290,11 @@ export class StrokeSession {
     const b = this.style.brush, cov = (this.cover ??= new Coverage(this.p.width, this.p.height));
     const tip = b.tip.type === "auto" ? b.tip : null;
     // (washing: the stroke's opacity is laid with it at the end; building up: each dab carries it)
-    const cap = b.wash ? look.opacity : look.opacity * this.style.opacity;
+    // (a masked brush always washes, as the original's)
+    const wash = b.wash || !!this.masking, cap = wash ? look.opacity : look.opacity * this.style.opacity;
     this.average = this.average < cap ? cap : 0.1 * cap + 0.9 * this.average;
     const stamp: StampLook = {
-      angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: look.flow, wash: b.wash, cap, average: this.average,
+      angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: look.flow, wash, cap, average: this.average,
       threshold: look.sharpness, soften: b.sharpSoftness, texture: this.tex && look.texture > 0 ? textureFn(this.tex, look.texture, this.texOffset[0], this.texOffset[1]) : null,
       density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand,
     };
@@ -1298,6 +1306,42 @@ export class StrokeSession {
     } else cov.stamp(x, y, ds.shape, stamp);
   }
   private cover: Coverage | null = null;
+  /** The masked brush's own coverage, and its own spacing along the stroke (it is placed apart from the brush's dabs, as the original). */
+  private maskCover: Coverage | null = null;
+  private maskCarry = 0;
+  private maskGone = 0;
+  private maskSpace: readonly [number, number, number] | null = null;
+  private maskPen: [number, { x: number; y: number; time: number } | null, number, number, number | null] = [0, null, 0, 0, null];
+  private readonly masking: { brush: Brush; size: number; f: (m: number, a: number) => number } | null;
+  /** A dab of the masked brush: white coverage piled up as a washing brush piles it, at its own opacity and flow. */
+  private maskDab(d: Dab): void {
+    // (the pen read for the masked brush with its own count of dabs and its own speed, as a paint op of its own reads it)
+    const own = [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle] as const;
+    [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle] = this.maskPen;
+    const input = this.input(d);
+    this.maskPen = [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle];
+    [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle] = own;
+    const m = this.masking!, b = m.brush, look = dabLook(b, input), ds = this.shapeOf(look, b, m.size);
+    const [sx, sy] = spacingOf(b, ds.w, ds.h, look.spacing);
+    this.maskSpace = [sx, sy, b.isotropic ? 0 : ds.angle];
+    if (ds.w <= 0.01 || ds.h <= 0.01) return;
+    const cov = (this.maskCover ??= new Coverage(this.p.width, this.p.height)), cap = Math.max(0, Math.min(1, look.opacity * b.opacity));
+    const tip = b.tip.type === "auto" ? b.tip : null;
+    cov.stamp(d.x, d.y, ds.shape, { angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: look.flow, wash: true, cap, average: cap, threshold: look.sharpness, soften: b.sharpSoftness, texture: null, density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand });
+    const reach = (ds.shape.round ? ds.shape.hw : Math.hypot(ds.shape.hw, ds.shape.hh)) + 1;
+    const box = clampBox({ x0: Math.floor(d.x - reach), y0: Math.floor(d.y - reach), x1: Math.ceil(d.x + reach), y1: Math.ceil(d.y + reach) }, this.p.width, this.p.height);
+    if (box) this.added = unite(this.added, box);
+  }
+  /** The masked brush's coverage and mode, for the stroke's pixels (null: none). */
+  private maskOver(): { cov: Coverage; f: (m: number, a: number) => number } | null {
+    return this.masking ? { cov: (this.maskCover ??= new Coverage(this.p.width, this.p.height)), f: this.masking.f } : null;
+  }
+  private maskStep(angle: number): number {
+    if (!this.maskSpace) return Math.max(0.5, (this.masking?.size ?? this.style.size) * 0.1);
+    const [sx, sy, turn] = this.maskSpace, a = angle + turn, c = Math.cos(a), s = Math.sin(a);
+    if (sx <= 0 || sy <= 0) return 0.5;
+    return Math.max(0.5, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
+  }
   private readonly dabColours: boolean;
   /** The brush's texture as this stroke uses it (inverted while erasing when it says so). */
   private readonly tex: Texture | undefined;
@@ -1338,7 +1382,7 @@ export class StrokeSession {
     const w = b.x1 - b.x0, h = b.y1 - b.y0;
     const blend = this.style.blend ?? "normal";
     x.save();
-    x.globalAlpha = this.style.brush.wash ? this.style.opacity : 1;
+    x.globalAlpha = this.style.brush.wash || this.masking ? this.style.opacity : 1;
     if (!this.erase && blend !== "normal") {
       // a mode other than normal: the stroke (inside the layer's paint when its alpha is locked) mixed in by that mode
       let src: Canvas = this.buf!;
@@ -1507,7 +1551,7 @@ export class StrokeSession {
       const b = this.box, v = b ? this.gpu.coverage(b) : null;
       if (b && v) {
         this.cover!.put(b, v);
-        ctxOf(this.buf!).putImageData(this.cover!.pixels(b, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha()), b.x0, b.y0);
+        ctxOf(this.buf!).putImageData(this.cover!.pixels(b, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha(), this.maskOver()), b.x0, b.y0);
       }
       this.gpu.end(b);
     }
@@ -1521,6 +1565,7 @@ export class StrokeSession {
   /** The stroke's sheets cleared where it used them, for the next stroke. */
   private wipe(): void {
     this.cover?.clear();
+    this.maskCover?.clear();
     const b = this.box;
     if (!b) return;
     for (const c of [this.buf, this.shown]) if (c) ctxOf(c).clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);

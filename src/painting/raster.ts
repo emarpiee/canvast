@@ -154,7 +154,7 @@ export class Coverage {
    * The box as pixels: `rgb` everywhere, alpha the coverage (times the selection's, where there is one), rounded to 8 bits with
    * ordered noise. Ready for `putImageData` at the box's corner.
    */
-  pixels(b: { x0: number; y0: number; x1: number; y1: number }, rgb: readonly [number, number, number], sel: Uint8Array | null): ImageData {
+  pixels(b: { x0: number; y0: number; x1: number; y1: number }, rgb: readonly [number, number, number], sel: Uint8Array | null, masked: { cov: Coverage; f: (m: number, a: number) => number } | null = null): ImageData {
     const w = b.x1 - b.x0, h = b.y1 - b.y0, img = new ImageData(w, h), out = img.data;
     const [R, G, B] = rgb;
     for (let y = b.y0; y < b.y1; y++) {
@@ -172,6 +172,8 @@ export class Coverage {
         for (; x < end; x++, o += 4) {
           let a = t[row + x]!;
           if (a <= 0) continue;
+          // (the masked brush's coverage changes the stroke's by its mode, as the original masks the stroke)
+          if (masked) a = masked.f(masked.cov.at(x, y), a);
           if (sel) a *= sel[y * this.width + x]! / 255;
           const v = Math.floor(a * 255 + BAYER[brow + (x & 3)]!);
           if (v <= 0) continue;

@@ -6,7 +6,7 @@
 import type { CurveOptionDef } from "./preset";
 import type { PaintSetting } from "./tool-options";
 
-export type PageCategory = "General" | "Colour" | "Texture";
+export type PageCategory = "General" | "Colour" | "Texture" | "Masked Brush";
 export interface CurvePage extends CurveOptionDef {
   /** The curve's labels at no input and full (the original's: Transparent and Opaque for opacity…). */
   lo: string;
@@ -26,6 +26,8 @@ export interface BrushPage {
   enabledKey?: string;
   /** The original's words under its settings. */
   note?: string;
+  /** A tip page's brush definition key (the masked brush keeps its own under its prefix). */
+  tipKey?: string;
 }
 
 const curve = (key: string, o: Partial<CurvePage> = {}): CurvePage => ({ key, checkable: true, lo: "0%", hi: "100%", shown: 100, min: 0, max: 1, ...o });
@@ -100,9 +102,32 @@ const OVERLAY: BrushPage = {
   note: "Paints on the current layer but uses all layers that are currently visible for smudge input. This mode is only able to work correctly with a fully opaque background.",
 };
 
+// (the masked brush: a pixel brush of its own under its prefix, its tip with the mode it masks the stroke by, and its own options)
+const MP = "MaskingBrush/Preset/";
+const MASK_TIP: BrushPage = {
+  id: "maskTip", label: "Brush Tip", category: "Masked Brush", kind: "tip", enabledKey: "MaskingBrush/Enabled", tipKey: `${MP}brush_definition`,
+  rows: [
+    {
+      k: "MaskingBrush/MaskingCompositeOp", t: "choice", label: "Blending Mode", def: "multiply", dropdown: true,
+      opts: [["multiply", "Multiply"], ["darken", "Darken"], ["overlay", "Overlay"], ["dodge", "Colour Dodge"], ["burn", "Colour Burn"], ["linear_burn", "Linear Burn"], ["linear_dodge", "Linear Dodge"], ["hard_mix_photoshop", "Hard Mix (Photoshop)"], ["hard_mix_softer_photoshop", "Hard Mix Softer (Photoshop)"], ["subtract", "Subtract"]],
+    },
+  ],
+};
+const masked = (id: string, label: string, c: CurvePage, rows?: readonly PaintSetting[]): BrushPage => ({ id, label, category: "Masked Brush", kind: "curve", curve: { ...c, prefix: MP, ...(c.oldStrength ? { oldStrength: MP + c.oldStrength } : {}) }, ...(rows ? { rows: rows.map((r) => ({ ...r, k: MP + r.k })) } : {}) });
+const MASK_PAGES: readonly BrushPage[] = [
+  MASK_TIP,
+  masked("maskOpacity", "Opacity", curve("Opacity", { checkable: false, lo: "Transparent", hi: "Opaque" })),
+  masked("maskFlow", "Flow", curve("Flow", { checkable: false })),
+  masked("maskSize", "Size", curve("Size")),
+  masked("maskRatio", "Ratio", curve("Ratio")),
+  masked("maskRotation", "Rotation", curve("Rotation", { lo: "-180°", hi: "180°" })),
+  masked("maskMirror", "Mirror", curve("Mirror"), MIRROR.rows),
+  masked("maskScatter", "Scatter", curve("Scatter", { max: 5, oldStrength: "Scattering/Amount" }), SCATTER.rows),
+];
+
 /** Each engine's pages, in the original's order. */
 export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
-  paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH],
+  paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH, ...MASK_PAGES],
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
 };

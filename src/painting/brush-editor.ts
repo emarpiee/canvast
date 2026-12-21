@@ -11,8 +11,9 @@ import { type Curve, parseCurve } from "./curve";
 import { drawCurve } from "./curve-view";
 import { editCurve } from "./curve-view";
 import type { Canvas } from "./engine";
+import { autoTip } from "./tip";
 import { CURVE_PRESETS, ENGINE_NAMES, ENGINE_PAGES, SENSOR_LENGTH, SENSOR_RANGE, type BrushPage } from "./brush-pages";
-import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, yes, type CurveOption, type PresetSettings, type SensorState } from "./preset";
+import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, writeTip, yes, type CurveOption, type PresetSettings, type SensorState } from "./preset";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 
 export interface BrushEditorCtx {
@@ -172,8 +173,10 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   };
 
   // ---- the brush tip (the auto tip's shape, or a picture's scale and turn), from its brush definition
+  /** The tip page's brush definition key: the brush's own, or the masked brush's under its prefix. */
+  const tipKey = (): string => page().tipKey ?? "brush_definition";
   const tipAttrs = (): { brush: Record<string, string>; mask: Record<string, string> } => {
-    const def = params().get("brush_definition") ?? "";
+    const def = params().get(tipKey()) ?? "";
     const attrs = (tag: string): Record<string, string> => Object.fromEntries([...tag.matchAll(/([\w:.-]+)\s*=\s*"([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
     return { brush: attrs(/<Brush\b([^>]*)>/.exec(def)?.[1] ?? ""), mask: attrs(/<MaskGenerator\b([^>]*)\/?>/.exec(def)?.[1] ?? "") };
   };
@@ -181,7 +184,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   const tipValue = (k: string): number | string | boolean => {
     const { brush, mask } = tipAttrs();
     switch (k) {
-      case "diameter": return Math.round(ctx.size() * 100) / 100;
+      case "diameter": return tipKey() === "brush_definition" ? Math.round(ctx.size() * 100) / 100 : num(mask["diameter"], 42);
       case "ratio": return num(mask["ratio"], 1);
       case "hfade": return num(mask["hfade"], 0.5);
       case "vfade": return num(mask["vfade"], 0.5);
@@ -200,10 +203,11 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     }
   };
   const setTip = (k: string, v: number | string | boolean): void => {
-    if (k === "diameter") return ctx.run("size", { px: Math.max(1, Math.min(1000, Number(v))) });
+    if (k === "diameter" && tipKey() === "brush_definition") return ctx.run("size", { px: Math.max(1, Math.min(1000, Number(v))) });
     const { brush, mask } = tipAttrs();
     const n = Number(v);
-    if (k === "ratio") mask["ratio"] = String(n);
+    if (k === "diameter") mask["diameter"] = String(Math.max(1, Math.min(1000, n)));
+    else if (k === "ratio") mask["ratio"] = String(n);
     else if (k === "hfade") mask["hfade"] = String(n);
     else if (k === "vfade") mask["vfade"] = String(n);
     else if (k === "angle" || k === "rotation") brush["angle"] = String((n * Math.PI) / 180);
@@ -217,7 +221,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     else if (k === "shape") mask["type"] = String(v);
     else if (k === "scale") brush["scale"] = String(n);
     const tag = (name: string, a: Record<string, string>, inner = ""): string => `<${name}${Object.entries(a).map(([kk, vv]) => ` ${kk}="${esc(vv)}"`).join("")}${inner ? `>${inner}</${name}>` : "/>"}`;
-    put({ brush_definition: isAuto() ? tag("Brush", brush, tag("MaskGenerator", mask)) : tag("Brush", brush) });
+    put({ [tipKey()]: isAuto() ? tag("Brush", brush, tag("MaskGenerator", mask)) : tag("Brush", brush) });
   };
   const tipRows = (): PaintSetting[] => {
     const range = (k: string, label: string, min: number, max: number, step: number, def: number, exp?: number): PaintSetting => ({ k: `#tip.${k}`, t: "range", label, min, max, step, def, usual: [min, max], ...(exp ? { exp } : {}) });
@@ -364,7 +368,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     curveRows = cr ? ctx.rows(cr, { sections: () => curveRowsOf(page()), noHeads: true, get: (k) => valueOf(page(), k), set: (k, v) => setValue(page(), k, v), reset: (keys) => keys.forEach((r) => setValue(page(), r.k, r.def)) }) : null;
     curveRows?.build();
     // (an option that is off: its page shown, not changed until it is on, as the original's)
-    box.inert = onOf(pg) === false;
+    // (Painting Mode is the original's wash while a masked brush is on)
+    box.inert = onOf(pg) === false || (pg.id === "mode" && yes(params().get("MaskingBrush/Enabled")));
     box.classList.toggle("is-off", box.inert);
     for (const cv of dlg.querySelectorAll<HTMLCanvasElement>("[data-b-curve]")) drawCurve(cv, JSON.parse(cv.dataset["points"] ?? "null") ?? [[0, 0], [1, 1]]);
   };
@@ -411,7 +416,12 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
         const o = optionOf(pg);
         o.checked = el.checked;
         putOption(pg, o);
-      } else if (pg.enabledKey) put({ [pg.enabledKey]: bool(el.checked) });
+      } else if (pg.enabledKey) {
+        const set: Record<string, string> = { [pg.enabledKey]: bool(el.checked) };
+        // (a masked brush turned on for the first time: the original's default round tip)
+        if (pg.tipKey && el.checked && !params().has(pg.tipKey)) set[pg.tipKey] = writeTip({ tip: autoTip(), diameter: 42, spacing: 0.05, autoSpacing: false, autoSpacingCoeff: 1, brushAttrs: {}, maskAttrs: {} });
+        put(set);
+      }
     } else if (el.matches("[data-b-sensor-on]")) {
       const pg = page(), o = optionOf(pg), s = o.sensors.find((x) => x.id === el.dataset["bSensorOn"])!;
       s.active = el.checked;

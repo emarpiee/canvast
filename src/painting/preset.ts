@@ -9,7 +9,7 @@
  * one curve (`<Id>UseSameCurve`, `<Id>commonCurve`), how several are put together (`<Id>curveMode`), and its strength (`<Id>Value`).
  */
 import { type Curve, LINEAR } from "./curve";
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, SMUDGE_DEFAULTS, TEXTURE_MODES } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, MASKING_OPS, SMUDGE_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import type { AutoTip, ImageTip } from "./tip";
 
 export type Params = Map<string, string>;
@@ -293,6 +293,16 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("PaintOpSettings/ignoreSpacing", bool(!!b.airbrush?.ignoreSpacing));
   }
   if (engine === "filter") p.set("Filter/id", "blur");
+  if (engine === "paintbrush") {
+    const m = b.masking;
+    p.set("MaskingBrush/Enabled", bool(!!m));
+    if (m) {
+      p.set("MaskingBrush/MaskingCompositeOp", Object.entries(MASKING_OPS).find(([, v]) => v === m.op)?.[0] ?? "multiply");
+      p.set("MaskingBrush/UseMasterSize", bool(m.useMasterSize));
+      p.set("MaskingBrush/MasterSizeCoeff", String(m.coeff));
+      for (const [k, v] of presetOf(m.brush).params) if (k !== "paintop") p.set(`MaskingBrush/Preset/${k}`, v);
+    }
+  }
   if (b.texture) {
     const t = b.texture;
     p.set("Texture/Pattern/Enabled", "true");

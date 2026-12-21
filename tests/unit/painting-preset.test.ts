@@ -51,3 +51,20 @@ describe("a preset file", () => {
     expect(t.params.get("SizeSensor")).toBe(s.params.get("SizeSensor"));
   });
 });
+
+describe("the masked brush in brush files", () => {
+  it("reads the masked brush under its prefix (its tip, mode and size), writes it back the same", async () => {
+    const { writeTip } = await import("../../src/painting/preset");
+    const { autoTip } = await import("../../src/painting/tip");
+    const base = presetOf(STARTER_BRUSHES[0]!).params;
+    const tip = writeTip({ tip: autoTip(), diameter: 42, spacing: 0.05, autoSpacing: false, autoSpacingCoeff: 1, brushAttrs: {}, maskAttrs: {} });
+    const p = new Map([...base, ["MaskingBrush/Enabled", "true"], ["MaskingBrush/MaskingCompositeOp", "linear_burn"], ["MaskingBrush/UseMasterSize", "true"], ["MaskingBrush/MasterSizeCoeff", "0.5"], ["MaskingBrush/Preset/brush_definition", tip]]);
+    const b = brushFromPreset({ name: "m", engine: "paintbrush", params: p }, "m.kpp").brush!;
+    expect(b.masking?.op).toBe("linear-burn");
+    expect(b.masking?.coeff).toBe(0.5);
+    expect(b.masking?.brush.spacing).toBe(0.05);
+    const again = presetOf(b).params;
+    expect(again.get("MaskingBrush/MaskingCompositeOp")).toBe("linear_burn");
+    expect(again.get("MaskingBrush/Preset/brush_definition")).toContain('diameter="42"');
+  });
+});
