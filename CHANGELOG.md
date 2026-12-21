@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.200 — Painting: the Dynamic brush tool (2026-12-21)
+
+- **Added:** the **Dynamic brush** tool, as the original's: the stroke follows a weight pulled by the pointer, with its **Mass** and **Drag** in Tool Options ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** the Multibrush tool's **Move origin** and **Add subbrushes** stay on once pressed (a press turned them on and off again at once) ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.199 — Painting: the Multibrush tool (2026-12-21)
 
 - **Added:** the **Multibrush** tool (`Q`), as the original's: each stroke painted again round an origin by symmetry, mirror, scatter, snowflake, at points added or at intervals, as one undo step; its origin moved and reset; its options in Tool Options ([The Painting view](MANUAL.md#the-painting-view))

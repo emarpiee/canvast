@@ -668,6 +668,39 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 797, 10, clear))![3]).toBeLessThan(10);
   });
 
+  test("the Dynamic Brush tool, as the original's: the stroke follows a weight pulled by the pointer, slower the heavier it is; its own undo step", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    const alpha = async (x: number, y: number): Promise<number> => (await pixel(p, x, y, layer))![3]!;
+    const drag = async (): Promise<void> => {
+      const a = await screenOf(p, 200, 300), b = await screenOf(p, 600, 300);
+      await p.mouse.move(a.x, a.y);
+      await p.mouse.down();
+      await p.mouse.move(b.x, b.y, { steps: 12 });
+      await p.mouse.up();
+    };
+    await command(p, "painting.tool", { tool: "dyna" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts.getByRole("spinbutton", { name: "Mass value" })).toHaveValue("0.01");
+    await expect(opts.getByRole("spinbutton", { name: "Drag value" })).toHaveValue("0.98");
+    // light: it keeps up with the pointer
+    await drag();
+    await expect.poll(async () => (await state(p)).undo).toBe("Dynamic Brush Stroke");
+    expect(await alpha(400, 300)).toBeGreaterThan(200);
+    await command(p, "painting.undo");
+    // as heavy as it goes: it has hardly moved when the pointer stops
+    await command(p, "painting.dynaOptions", { mass: 1 });
+    await expect(opts.getByRole("spinbutton", { name: "Mass value" })).toHaveValue("1");
+    await drag();
+    await expect.poll(async () => (await state(p)).undo).toBe("Dynamic Brush Stroke");
+    expect(await alpha(200, 300)).toBeGreaterThan(200);
+    expect(await alpha(400, 300)).toBe(0);
+    await command(p, "painting.dynaOptions", { mass: 0.01 });
+    await command(p, "painting.tool", { tool: "brush" });
+  });
+
   test("the Multibrush tool, as the original's: a stroke painted again round the origin (symmetry, mirror, copies at points added); its origin moved and reset; one undo step", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1347,8 +1380,8 @@ test.describe("the Painting view", () => {
     const pie = p.getByTestId("painting-pie");
     // no pie has a key until one is given
     await p.mouse.move(mid.x, mid.y);
-    await p.keyboard.down("q");
-    await p.keyboard.up("q");
+    await p.keyboard.down("y");
+    await p.keyboard.up("y");
     await expect(pie).toBeHidden();
     // the right button held: the red brush pie, its tag's brushes; moved toward Airbrush and let go: Airbrush
     await p.mouse.down({ button: "right" });
@@ -1362,22 +1395,22 @@ test.describe("the Painting view", () => {
     await p.mouse.up({ button: "right" });
     await expect(pie).toBeHidden();
     expect((await state(p)).brush).toBe("airbrush");
-    // the green pie given Q (as in Settings > Shortcuts): held, toward Ink pen, let go
-    await p.evaluate(() => window.__canvastDebug.setSetting("painting.keys", JSON.stringify({ "painting.pie.brushes2": ["Q"] })));
+    // the green pie given Y (as in Settings > Shortcuts): held, toward Ink pen, let go
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.keys", JSON.stringify({ "painting.pie.brushes2": ["Y"] })));
     await p.mouse.move(mid.x, mid.y);
-    await p.keyboard.down("q");
+    await p.keyboard.down("y");
     await expect(pie).toBeVisible();
     expect(await pie.getAttribute("data-pie")).toBe("pie.brushes2");
     const ink = (await pie.locator('[data-pie-i][aria-label="Ink pen"]').boundingBox())!;
     await p.mouse.move(ink.x + ink.width / 2, ink.y + ink.height / 2, { steps: 5 });
-    await p.keyboard.up("q");
+    await p.keyboard.up("y");
     await expect(pie).toBeHidden();
     expect((await state(p)).brush).toBe("ink");
     // let go in the middle: the brush picked before (Airbrush)
     await p.mouse.move(mid.x + 200, mid.y);
-    await p.keyboard.down("q");
+    await p.keyboard.down("y");
     await expect(pie).toBeVisible();
-    await p.keyboard.up("q");
+    await p.keyboard.up("y");
     expect((await state(p)).brush).toBe("airbrush");
     // the blending modes pie: names cut to three letters, as it is set
     await command(p, "painting.quick", { id: "pie.blends", down: true });
@@ -2147,7 +2180,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");

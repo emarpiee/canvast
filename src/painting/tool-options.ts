@@ -1,6 +1,7 @@
 import type { PaintingAction } from "./actions";
 import type { SelectMode } from "./engine";
 import type { MultiOptions, MultiType } from "./hands";
+import type { DynaOptions } from "./dyna";
 import { DEFAULT_SMOOTHING, type SmoothingOptions } from "./smoothing";
 import { fillSections, selectSections, SELECT_TOOLS, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import type { BlendMode } from "./engine";
@@ -53,6 +54,8 @@ export interface ToolOptionsCtx {
   gradient(): GradientOptions;
   /** The Zoom tool's mode: in or out. */
   zoomMode(): "in" | "out";
+  /** The Dynamic Brush tool's options. */
+  dyna(): DynaOptions;
   /** The Multibrush tool's options. */
   multibrush(): MultiOptions;
   /** The Measure tool's line: its length (painting px) and its angle from the base line. */
@@ -97,6 +100,11 @@ const MULTI_ROWS: readonly PaintSetting[] = [
   { k: "intervalX", t: "range", label: "Interval X", min: 0, max: 2000, step: 1, def: 0, usual: [0, 2000], when: ["multiType", "intervals"] },
   { k: "intervalY", t: "range", label: "Interval Y", min: 0, max: 2000, step: 1, def: 0, usual: [0, 2000], when: ["multiType", "intervals"] },
 ];
+/** The Dynamic Brush tool's rows, as the original's. */
+const DYNA_ROWS: readonly PaintSetting[] = [
+  { k: "mass", t: "range", label: "Mass", min: 0, max: 1, step: 0.01, def: 0.01, usual: [0, 1] },
+  { k: "drag", t: "range", label: "Drag", min: 0, max: 1, step: 0.01, def: 0.98, usual: [0, 1] },
+];
 const SMOOTHING_NAMES: ReadonlyArray<readonly [SmoothingOptions["type"], string]> = [["none", "None"], ["basic", "Basic"], ["weighted", "Weighted"], ["stabilizer", "Stabilizer"], ["pixel", "Pixel"]];
 const ACTION_NAMES: ReadonlyArray<readonly [SelectMode, string]> = [["replace", "Replace"], ["intersect", "Intersect"], ["add", "Add"], ["subtract", "Subtract"], ["xor", "Symmetric difference"]];
 /** The Crop tool's rows for its rectangle, the rectangle's own values, and the names its command takes them by. */
@@ -139,6 +147,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   const sections = (): PaintSection[] => {
     const t = c.tool();
     if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
+    if (t.id === "dyna") return [{ title: t.name, items: DYNA_ROWS }];
     if (t.id === "multibrush") return [{ title: t.name, items: [...MULTI_ROWS, ...smoothingRows(c.smoothing())] }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
     if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
@@ -154,6 +163,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool().id;
     if (k === "selectAction") return c.selectAction();
     if (k === "zoomMode") return c.zoomMode();
+    if (t === "dyna") return c.dyna()[k as keyof DynaOptions];
     if (t === "multibrush" && (k === "multiType" || k in c.multibrush())) return k === "multiType" ? c.multibrush().type : (c.multibrush()[k as keyof MultiOptions] as number | boolean);
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
     if (t === "gradient") return c.gradient()[k as keyof GradientOptions];
@@ -190,6 +200,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k === "multiType" || k in c.multibrush())));
       if (!Object.keys(rest).length) return;
     }
+    if (t === "dyna") return c.run("dynaOptions", rest);
     if (t === "fill") c.run("fillOptions", rest);
     else if (t === "gradient") c.run("gradientOptions", rest);
     else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
@@ -278,7 +289,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
     const cr = t.id === "crop" ? c.crop() : null;
     const what2 = cr ? `${what}|${JSON.stringify(cr.locks)}|${cr.typeOff}` : what;
-    const { box, rows } = t.id === "brush" || t.id === "multibrush" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" || t.id === "transform" ? plain : headed;
+    const { box, rows } = t.id === "brush" || t.id === "multibrush" || t.id === "dyna" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" || t.id === "transform" ? plain : headed;
     if (!box.isConnected || what2 !== showing) {
       showing = what2;
       box.className = "pt-rows";

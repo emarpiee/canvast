@@ -37,6 +37,7 @@ import { presetOf, type PresetSettings } from "./preset";
 import { openBrushEditor } from "./brush-editor";
 import { Scratchpad } from "./scratchpad";
 import * as tfm from "./transform";
+import { cleanDyna, Dyna, DYNA_DEFAULTS, type DynaOptions } from "./dyna";
 import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type MultiOptions } from "./hands";
 import { patternNames } from "./resources";
 
@@ -162,6 +163,7 @@ interface Prefs {
   /** The Transform tool's switches: scale keeps its ratio; scale and the like go about the pivot (Alt the other way). */
   transformTool: { keepAspect: boolean; aroundPivot: boolean };
   multibrush: MultiOptions;
+  dyna: DynaOptions;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -169,7 +171,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -214,6 +216,7 @@ function readPrefs(raw: string): Prefs {
       crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
       editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false, presets: o.editorPanels?.presets !== false, engine: typeof o.editorPanels?.engine === "string" && (o.editorPanels.engine === "all" || o.editorPanels.engine in ENGINE_NAMES) ? o.editorPanels.engine : "all" },
       transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true },
+      dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
       editorSwitches: { eraserSize: o.editorSwitches?.eraserSize === true, eraserOpacity: o.editorSwitches?.eraserOpacity === true, tweaks: o.editorSwitches?.tweaks !== false },
@@ -242,7 +245,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "multibrush" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "multibrush" | "dyna" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -286,6 +289,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "oval", name: "Ellipse", icon: "ellipseShape", key: "", section: "shape", place: 3 },
   { id: "polygon", name: "Polygon", icon: "polygonShape", key: "", section: "shape", place: 4 },
   { id: "polyline", name: "Polyline", icon: "activity", key: "", section: "shape", place: 5 },
+  { id: "dyna", name: "Dynamic brush", icon: "spline", key: "", section: "shape", place: 10 },
   { id: "multibrush", name: "Multibrush", icon: "snowflake", key: "Q", section: "shape", place: 11 },
   { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
@@ -305,9 +309,9 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
 ];
 /** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
 const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
-const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "line", "rectangle", "oval"]);
+const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna", "line", "rectangle", "oval"]);
 /** The tools that paint freehand strokes with the brush. */
-const freehand = (t: Tool): boolean => t === "brush" || t === "multibrush";
+const freehand = (t: Tool): boolean => t === "brush" || t === "multibrush" || t === "dyna";
 /** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
 const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
 /** The toolbox's icon size at first, by the screen's width, as the original's. */
@@ -935,6 +939,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     gradient: () => prefs.gradientTool,
     zoomMode: () => zoomMode,
     multibrush: () => prefs.multibrush,
+    dyna: () => prefs.dyna,
     measure: () => measured(),
     transform: () => {
       const t = tf, tt = prefs.transformTool;
@@ -1155,10 +1160,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const sm = t.closest<HTMLElement>("[data-select-menu]");
     if (sm) host.menu(sm, "Select", selectMenuRows());
     if (t.closest("[data-gradient-btn]")) host.runCommand("gradientPick", { pick: true });
+    // (a panel's or a bar's own buttons are theirs: judged by where the click was, as a bar can draw its buttons again before it gets here)
+    if (e.composedPath().some((n) => n instanceof Element && n.matches(".pt-panel, .pt-actionbar"))) return;
     const a = t.closest<HTMLElement>("[data-act]");
-    if (a && !a.closest(".pt-panel, .pt-actionbar")) host.runCommand(a.dataset["act"] as PaintingAction);
+    if (a) host.runCommand(a.dataset["act"] as PaintingAction);
     const tl = t.closest<HTMLElement>("[data-tool]");
-    if (tl && !tl.closest(".pt-panel, .pt-actionbar")) host.runCommand("tool", { tool: tl.dataset["tool"] });
+    if (tl) host.runCommand("tool", { tool: tl.dataset["tool"] });
   });
   // commands: painting.blend (the brush's blending mode, from the bar)
   root.addEventListener("change", (e) => {
@@ -1959,7 +1966,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   window.setInterval(() => shown && painting?.selection && !live && redrawOver(), 125);
 
   // ---- painting with the pen
-  let live: { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; token: string; pointer: number; last: StrokePoint } | null = null;
+  let live: { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint } | null = null;
   /** The stroke just lifted, painted already, until its command keeps it (commands run a moment later). */
   let lifted: { s: StrokeSession; token: string } | null = null;
   let strokeCount = 0;
@@ -2531,8 +2538,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     // (the line calmed as Tool Options say; the stabilizer samples on a clock while the pen is down, so the line catches up when it rests)
-    const smooth = new Smoother(prefs.smoothing, pose.zoom);
+    // (the Dynamic Brush smooths as the original's own defaults, not as the freehand brush's Tool Options say)
+    const smooth = new Smoother(tool === "dyna" ? cleanSmoothing(undefined) : prefs.smoothing, pose.zoom);
     const [x, y] = toPainting(e.clientX, e.clientY);
+    const dyna = tool === "dyna" ? new Dyna(prefs.dyna, p.width, p.height, x, y) : null;
     strokeT0 = e.timeStamp;
     const pt = [x, y, pressureOf(e), ...penRest(e)] as unknown as StrokePoint;
     const ticker = smooth.ticking ? window.setInterval(() => live?.smooth === smooth && live.s.add(smooth.tick(performance.now())), 15) : 0;
@@ -2546,7 +2555,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           live.s.add(smooth.push(q, performance.now()));
         }, Math.max(1, Math.floor((1000 / Math.max(1, air.rate)) * 0.5)))
       : 0;
-    live = { s, smooth, ticker, airTimer, hands, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
+    live = { s, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
     s.add(smooth.start(pt, performance.now()));
     redraw();
   }
@@ -2555,7 +2564,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
     const pts: StrokePoint[] = [], now = performance.now();
     for (const ev of evs.length ? evs : [e]) {
-      const [x, y] = toPainting(ev.clientX, ev.clientY);
+      let [x, y] = toPainting(ev.clientX, ev.clientY);
+      if (live.dyna) {
+        // (the stroke goes where the weight is pulled to, and not at all while it does not move)
+        const w = live.dyna.push(x, y);
+        if (!w) continue;
+        [x, y] = w;
+      }
       const q = [x, y, pressureOf(ev), ...penRest(ev)] as unknown as StrokePoint;
       live.last = q;
       pts.push(...live.smooth.push(q, now));
@@ -2570,14 +2585,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const l = live;
     window.clearInterval(l.ticker);
     window.clearInterval(l.airTimer);
-    const [x, y] = e ? toPainting(e.clientX, e.clientY) : [0, 0];
+    const [x, y] = e ? (l.dyna ? [l.last[0], l.last[1]] : toPainting(e.clientX, e.clientY)) : [0, 0];
     l.s.add(l.smooth.finish(e ? ([x, y, l.last[2], ...penRest(e)] as unknown as StrokePoint) : null, performance.now()));
     liftAt = performance.now();
     // the stroke is kept by its command: its points, and the token that says this view painted it already
     live = null;
     lifted = { s: l.s, token: l.token };
     const r2 = (v: number | undefined): number => Math.round((v ?? 0) * 100) / 100;
-    host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token, ...(l.hands ? { hands: l.hands } : {}) });
+    host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token, ...(l.hands ? { hands: l.hands } : {}), ...(l.dyna ? { dynamic: true } : {}) });
   }
   function cancelStroke(): void {
     if (!live) return;
@@ -3439,7 +3454,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const t0 = performance.now();
         const hs = o["hands"];
         if (hs !== undefined && (!Array.isArray(hs) || hs.length > 200 || !hs.every((m) => Array.isArray(m) && m.length === 6 && m.every((v) => typeof v === "number" && Number.isFinite(v))))) return fail('"hands" is a list of [a, b, c, d, e, f] transforms.');
-        const hands = hs as Hand[] | undefined, label = hands ? "Multibrush Stroke" : "Stroke";
+        const hands = hs as Hand[] | undefined, label = hands ? "Multibrush Stroke" : o["dynamic"] === true ? "Dynamic Brush Stroke" : "Stroke";
         if (token && lifted?.token === token) {
           const l = lifted;
           lifted = null;
@@ -4123,6 +4138,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         toolOptions.draw();
         syncMultiBar();
         redrawOver();
+        return ok;
+      }
+      case "dynaOptions": {
+        prefs.dyna = cleanDyna({ ...prefs.dyna, ...(o["mass"] !== undefined ? { mass: o["mass"] } : {}), ...(o["drag"] !== undefined ? { drag: o["drag"] } : {}) });
+        keep();
+        toolOptions.draw();
         return ok;
       }
       case "multibrushOrigin": {
@@ -5004,6 +5025,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
         brushEdited: edited.has(prefs.brush),
         transform: tf ? { bounds: tf.bounds, args: tf.args, options: prefs.transformTool } : null,
+        dyna: prefs.dyna,
         multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },
         measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,
         brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),

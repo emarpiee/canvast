@@ -74,6 +74,7 @@ export const PAINTING_ACTIONS = {
       { name: "colour", type: "colour", doc: "#rrggbb" },
       { name: "erase", type: "boolean", doc: "erase with the brush's tip" },
       { name: "token", type: "text", doc: "(the view's own stroke)" },
+      { name: "dynamic", type: "boolean", doc: "painted with the Dynamic Brush tool (its undo step's name)" },
       { name: "hands", type: "json", doc: "the Multibrush tool's copies: [[a, b, c, d, e, f], …], each point painted through each" },
     ],
   },
@@ -112,7 +113,7 @@ export const PAINTING_ACTIONS = {
   toolbox: { title: "Toolbox layout", hint: "The toolbox's icon size and layout", kind: "view", icon: "panelLeft", options: [{ name: "icon", type: "number", doc: "the icons' size, px: 12, 14, 16, 22, 32, 48 or 64; 0 picks the one the screen's width gives", min: 0, max: 64 }, { name: "dir", type: "choice", doc: "how its rows fill: auto (from the side it is docked on), ltr (from the left) or rtl (from the right)", choices: ["auto", "ltr", "rtl"] }] },
   presetHistory: { title: "Preset history", hint: "Pick, forget or order the brushes used last", kind: "view", icon: "history", options: [{ name: "pick", type: "text", doc: "a brush's id: picked, the list ordered as its behaviour says" }, { name: "forget", type: "text", doc: "a brush's id: taken off the list" }, { name: "clear", type: "boolean", doc: "true: the list emptied" }, { name: "order", type: "choice", doc: "static (stays), top (to the top on use) or bubble (up on repeated use)", choices: ["static", "top", "bubble"] }, { name: "limit", type: "number", doc: "how many brushes it keeps, 1 to 100", min: 1, max: 100 }, { name: "askLimit", type: "boolean", doc: "true: asks how many brushes it keeps" }] },
   historyStep: { title: "Go to step", hint: "Undo or redo to a step of the history", kind: "edit", icon: "history", options: [{ name: "step", type: "number", doc: "0 the painting as it was opened, 1 the first step…", min: 0, required: true }] },
-  tool: { title: "Painting tool", hint: "Brush, shape, fill, sampler, move, selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, line, rectangle, oval, polygon, polyline, multibrush, gradient, fill, picker, zoom, pan, measure, move, transform, crop, rect, ellipse, polygonal, lasso, contiguous or similar", choices: ["brush", "line", "rectangle", "oval", "polygon", "polyline", "multibrush", "gradient", "fill", "picker", "zoom", "pan", "measure", "move", "transform", "crop", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar"], required: true }] },
+  tool: { title: "Painting tool", hint: "Brush, shape, fill, sampler, move, selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, line, rectangle, oval, polygon, polyline, dyna, multibrush, gradient, fill, picker, zoom, pan, measure, move, transform, crop, rect, ellipse, polygonal, lasso, contiguous or similar", choices: ["brush", "line", "rectangle", "oval", "polygon", "polyline", "dyna", "multibrush", "gradient", "fill", "picker", "zoom", "pan", "measure", "move", "transform", "crop", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar"], required: true }] },
   shape: {
     title: "Draw shape", hint: "Line, rectangle, ellipse, polygon, polyline", kind: "paint", icon: "shapeTool",
     options: [
@@ -245,6 +246,10 @@ export const PAINTING_ACTIONS = {
   actualSize: { title: "Actual pixels", hint: "100 %: one pixel each", kind: "view", icon: "imageUpscale", keys: "1" },
   zoomIn: { title: "Zoom in", hint: "Closer", kind: "view", icon: "plus", keys: "+" },
   zoomOut: { title: "Zoom out", hint: "Further", kind: "view", icon: "minus", keys: "-" },
+  dynaOptions: {
+    title: "Dynamic brush options", hint: "How heavy its weight is, and its drag", kind: "view", icon: "spline",
+    options: [{ name: "mass", type: "number", doc: "0 to 1", min: 0, max: 1 }, { name: "drag", type: "number", doc: "0 to 1", min: 0, max: 1 }],
+  },
   multibrushOptions: {
     title: "Multibrush options", hint: "How its copies of a stroke are laid", kind: "view", icon: "snowflake",
     options: [
