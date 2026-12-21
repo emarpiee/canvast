@@ -228,8 +228,9 @@ test.describe("the Painting view", () => {
     await props.getByRole("textbox", { name: "Name" }).fill("Red line");
     await props.getByRole("button", { name: "OK" }).click();
     expect((await state(p)).layers.find((l) => l.id === src)!.name).toBe("Red line");
-    // kept in the saved file: the fill layer and a mask come back
+    // kept in the saved file: a fill layer and a mask come back
     await command(p, "painting.maskNew", { mask: "overlay", fill: "#00ff00" });
+    await command(p, "painting.layerKind", { kind: "fill", fill: "#808080" });
     await command(p, "painting.save");
     const hash = (await state(p)).hash!;
     await command(p, "painting.new", { width: 64, height: 64 });
@@ -339,7 +340,7 @@ test.describe("the Painting view", () => {
     // the opacity kept as the brush's, by its command
     await expect.poll(() => p.evaluate(() => (JSON.parse(window.__canvastDebug.getSetting("painting.prefs") as string) as { opacities: Record<string, number> }).opacities["round-hard"])).toBeLessThan(0.6);
     // a double-click on its name: the hard round's own 100 %
-    await p.getByTestId("painting-brushes").locator(".pt-row", { has: op }).locator("span").first().dblclick();
+    await op.locator("xpath=..").locator("span").first().dblclick();
     await expect(op).toHaveValue("100");
   });
 
@@ -729,7 +730,9 @@ test.describe("the Painting view", () => {
     await p.mouse.move(mid.x, mid.y);
     await q("dock.layers");
     b = await box();
-    expect([Math.round(mid.x - b.x), Math.round(mid.y - b.y)]).toEqual([30, 20]);
+    // (within a pixel: the pointer's place is whole pixels, the panel's not always)
+    expect(Math.abs(mid.x - b.x - 30)).toBeLessThanOrEqual(1);
+    expect(Math.abs(mid.y - b.y - 20)).toBeLessThanOrEqual(1);
     await q("dock.layers");
     // Keep inside window: at the window's corner it stays inside
     await p.evaluate(() => (window.__canvastDebug.setSetting("painting.panelRemember", false), window.__canvastDebug.setSetting("painting.panelKeepInside", true)));
