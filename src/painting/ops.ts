@@ -1,4 +1,6 @@
 import { borderMask, exactBox, featherMask, growMask, shrinkMask, smoothMask, type SelMask } from "./select-filters";
+import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } from "./fill";
+import type { FillOptions, Reference, SelectToolOptions } from "./fill-options";
 import { type BlendMode, BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, ctxOf, gco, makeCanvas, newId } from "./engine";
 
 /**
@@ -229,6 +231,125 @@ export function fill(p: Painting, id: string, colour: string): Done {
   return { ok: true };
 }
 
+// ---- the Fill tool, and the selections of a colour
+
+/** A canvas's pixels. */
+export function pixelsOf(c: Canvas): Pixels {
+  return { w: c.width, h: c.height, d: ctxOf(c).getImageData(0, 0, c.width, c.height).data };
+}
+
+/** The pixels the regions are found in: the active layer's, all the layers' together, or the colour-labeled layers' together. */
+export function referencePixels(p: Painting, id: string, ref: Reference, labels: readonly number[], useActive: boolean): Pixels {
+  if (ref === "current") {
+    const c = p.canvases.get(id);
+    return c ? pixelsOf(c) : { w: p.width, h: p.height, d: new Uint8ClampedArray(p.width * p.height * 4) };
+  }
+  if (ref === "all") return pixelsOf(p.comp);
+  const on = new Set(labels);
+  return pixelsOf(p.composeOnly((n) => (n.label !== undefined && on.has(n.label)) || (useActive && n.id === id)));
+}
+
+const colourOf = (hex: string): [number, number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), 255];
+const at = (px: Pixels, x: number, y: number): [number, number, number, number] => {
+  const i = (y * px.w + x) * 4;
+  return [px.d[i]!, px.d[i + 1]!, px.d[i + 2]!, px.d[i + 3]!];
+};
+
+/** The colour put down where `mask` says (times the opacity, blended as said; with Preserve alpha only where the layer has paint). */
+function paintMask(p: Painting, id: string, mask: Uint8Array | null, colour: string, opacity: number, blend: BlendMode): void {
+  const c = p.canvases.get(id)!, n = p.find(id)!.node, x = ctxOf(c);
+  let src: Canvas;
+  if (mask) {
+    src = maskCanvas(p, mask);
+    const sx = ctxOf(src);
+    sx.globalCompositeOperation = "source-in";
+    sx.fillStyle = colour;
+    sx.fillRect(0, 0, p.width, p.height);
+  } else {
+    src = makeCanvas(p.width, p.height);
+    const sx = ctxOf(src);
+    sx.fillStyle = colour;
+    sx.fillRect(0, 0, p.width, p.height);
+  }
+  x.globalAlpha = opacity;
+  x.globalCompositeOperation = n.alphaLock ? "source-atop" : gco(blend);
+  x.drawImage(src, 0, 0);
+  x.globalAlpha = 1;
+  x.globalCompositeOperation = "source-over";
+}
+
+/** What a drag of the Fill tool keeps between its fills: the regions filled so far, and the colour first clicked. */
+export interface FillDrag {
+  filled: Uint8Array;
+  first: [number, number, number, number];
+}
+
+/**
+ * The Fill tool at (x, y), as the original's: the selection or the whole layer, the region like the clicked pixel (or up to a boundary
+ * colour), or every region of a similar colour, each found in the reference pixels, adjusted, kept inside the selection, then filled
+ * with the colour at the opacity and blending mode. A later point of a drag fills its region too, unless it was filled already (or,
+ * for similar regions only, it is not the first colour). `merge`: one undo step with the fills before it of the same press.
+ */
+export function floodFill(p: Painting, id: string, x: number, y: number, o: FillOptions, paint: { colour: string; opacity: number; blend: BlendMode }, ref: Pixels, drag: FillDrag | null, merge?: string): Done {
+  const why = editable(p, id);
+  if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
+  x = Math.floor(x);
+  y = Math.floor(y);
+  if (x < 0 || y < 0 || x >= p.width || y >= p.height) return no("The point is outside the painting.");
+  const sel = p.selectionAlpha();
+  const box = { x0: 0, y0: 0, x1: p.width, y1: p.height };
+  const adjust: Adjust = { grow: o.grow, stopAtDarkest: o.stopAtDarkest, feather: o.feather, antiAlias: o.antiAlias };
+  const empty = !ref.d.some((v, i) => (i & 3) === 3 && v !== 0);
+  let mask: Uint8Array | null = null;
+  if (o.mode === "contiguous" && !(empty && !o.grow && !o.feather && !o.antiAlias)) {
+    if (drag) {
+      // (a later point of a drag: nothing where it filled already, or (similar regions) where the colour is not the first one)
+      if (sel && o.selectionBoundary && !sel[y * p.width + x]) return { ok: true };
+      if (drag.filled[y * p.width + x] === 255) return { ok: true };
+      if (o.drag === "similar" && at(ref, x, y).some((v, i) => v !== drag.first[i])) return { ok: true };
+    }
+    const region = floodRegion(ref, x, y, { threshold: o.threshold, spread: o.spread, closeGap: o.closeGap, boundary: o.region === "boundary" ? colourOf(o.boundary) : null, within: sel && o.selectionBoundary ? sel : null });
+    const m: SelMask = { w: p.width, h: p.height, a: region };
+    adjustRegion(m, adjust, ref);
+    if (drag) for (let i = 0; i < region.length; i++) drag.filled[i] = Math.min(255, drag.filled[i]! + region[i]!);
+    mask = region;
+    if (sel) for (let i = 0; i < mask.length; i++) mask[i] = Math.min(mask[i]!, sel[i]!);
+  } else if (o.mode === "similar") {
+    const region = similarRegion(ref, at(ref, x, y), o.threshold, o.spread, sel);
+    const m: SelMask = { w: p.width, h: p.height, a: region };
+    adjustRegion(m, adjust, ref);
+    if (sel) for (let i = 0; i < region.length; i++) region[i] = Math.min(region[i]!, sel[i]!);
+    mask = region;
+  } else mask = sel ? sel.slice() : null;
+  p.change(
+    "Flood fill",
+    () => {
+      paintMask(p, id, mask, paint.colour, paint.opacity, paint.blend);
+      p.touched(id, box);
+    },
+    0,
+    merge,
+  );
+  return { ok: true };
+}
+
+/** The colour a drag of the Fill tool starts on, in the reference pixels. */
+export const colourAt = (ref: Pixels, x: number, y: number): [number, number, number, number] => at(ref, Math.floor(x), Math.floor(y));
+
+/** Contiguous selection (the region like the clicked pixel) or Similar colour selection (every pixel of its colour), as `mode` says. */
+export function selectRegion(p: Painting, kind: "contiguous" | "similar", x: number, y: number, mode: SelectMode, o: SelectToolOptions, ref: Pixels): Done {
+  x = Math.floor(x);
+  y = Math.floor(y);
+  if (x < 0 || y < 0 || x >= p.width || y >= p.height) return no("The point is outside the painting.");
+  const sel = p.selectionAlpha();
+  const region =
+    kind === "contiguous"
+      ? floodRegion(ref, x, y, { threshold: o.threshold, spread: o.spread, closeGap: o.closeGap, boundary: o.region === "boundary" ? colourOf(o.boundary) : null, within: sel && o.selectionBoundary ? sel : null })
+      : similarRegion(ref, at(ref, x, y), o.threshold, o.spread);
+  adjustRegion({ w: p.width, h: p.height, a: region }, { grow: o.grow, stopAtDarkest: o.stopAtDarkest, feather: o.feather, antiAlias: o.antiAlias }, ref);
+  return selectMask(p, kind === "contiguous" ? "Select contiguous area" : "Select similar colour", mode, region);
+}
+
 /** Clear the selection (or the whole layer). */
 export function clear(p: Painting, id: string): Done {
   const why = editable(p, id);
@@ -269,37 +390,69 @@ function drawShape(x: CanvasRenderingContext2D, s: Shape): void {
   x.fill();
 }
 
-/** Change the selection by what `draw` paints white, as `mode` says (a new one, added, taken away, or only where both are). */
-function combine(p: Painting, title: string, mode: SelectMode, draw: (x: CanvasRenderingContext2D) => void): Done {
+/** The selection's bytes made a canvas (white, each pixel's byte its alpha). */
+export function maskCanvas(p: Painting, a: Uint8Array): Canvas {
+  const out = makeCanvas(p.width, p.height), x = ctxOf(out), img = x.createImageData(p.width, p.height), d = img.data;
+  for (let i = 0, j = 0; i < a.length; i++, j += 4) {
+    d[j] = d[j + 1] = d[j + 2] = 255;
+    d[j + 3] = a[i]!;
+  }
+  x.putImageData(img, 0, 0);
+  return out;
+}
+
+/** What a canvas holds as a selection: its alpha, a byte a pixel. */
+export function maskOf(p: Painting, c: Canvas): Uint8Array {
+  const a = new Uint8Array(p.width * p.height), x = ctxOf(c);
+  for (let y0 = 0; y0 < p.height; y0 += 256) {
+    const h = Math.min(256, p.height - y0), px = x.getImageData(0, y0, p.width, h).data;
+    for (let i = 3, j = y0 * p.width; i < px.length; i += 4, j++) a[j] = px[i]!;
+  }
+  return a;
+}
+
+/**
+ * Change the selection by a new one (a byte a pixel), as `mode` says and as the original does: a new one, added (the two summed), taken
+ * away, only where both are (the smaller), or where only one is (their difference). With no selection there, adding or the difference
+ * gives the new one, taking away takes it from everything, and only where both are gives nothing. Nothing left: no selection.
+ */
+export function selectMask(p: Painting, title: string, mode: SelectMode, add: Uint8Array): Done {
   p.change(title, () => {
-    const shape = makeCanvas(p.width, p.height), sx = ctxOf(shape);
-    draw(sx);
-    const cur = p.selection;
-    // (as the original: added to no selection, the shape is the selection; taken from none, it is everything but the shape)
-    if (mode === "replace" || (mode === "add" && !cur)) {
-      p.selection = shape;
-    } else {
-      const out = makeCanvas(p.width, p.height), ox = ctxOf(out);
-      if (cur) ox.drawImage(cur, 0, 0);
-      else {
-        ox.fillStyle = "#fff";
-        ox.fillRect(0, 0, p.width, p.height);
+    const cur = p.selectionAlpha();
+    let out: Uint8Array;
+    if (mode === "replace" || (!cur && (mode === "add" || mode === "xor"))) out = add;
+    else {
+      out = cur ? cur.slice() : new Uint8Array(add.length).fill(mode === "subtract" ? 255 : 0);
+      for (let i = 0; i < out.length; i++) {
+        const d = out[i]!, s = add[i]!;
+        out[i] = mode === "add" ? Math.min(255, d + s) : mode === "subtract" ? Math.max(0, d - s) : mode === "intersect" ? Math.min(d, s) : Math.abs(d - s);
       }
-      ox.globalCompositeOperation = mode === "add" ? "source-over" : mode === "subtract" ? "destination-out" : "destination-in";
-      ox.drawImage(shape, 0, 0);
-      p.selection = out;
     }
+    p.selection = out.some((v) => v) ? maskCanvas(p, out) : null;
     p.keepSelection();
   });
   return { ok: true };
 }
 
+/** Change the selection by what `draw` paints white, as `mode` says; with `adjust`, the shape grown, shrunk or softened first. */
+function combine(p: Painting, title: string, mode: SelectMode, draw: (x: CanvasRenderingContext2D) => void, adjust?: Adjust): Done {
+  const shape = makeCanvas(p.width, p.height);
+  draw(ctxOf(shape));
+  const m: SelMask = { w: p.width, h: p.height, a: maskOf(p, shape) };
+  if (adjust) {
+    // (without anti-aliasing, or feathered, a pixel is in the shape when its middle is: half covered or more)
+    if (!adjust.antiAlias || adjust.feather > 0) for (let i = 0; i < m.a.length; i++) m.a[i] = m.a[i]! >= 128 ? 255 : 0;
+    adjustRegion(m, { ...adjust, antiAlias: false, stopAtDarkest: false }, null);
+  }
+  return selectMask(p, title, mode, m.a);
+}
+
 const SELECT_TITLE: Record<Shape["kind"], string> = { rect: "Select rectangle", ellipse: "Select ellipse", lasso: "Select freehand" };
 
-export function selectShape(p: Painting, shape: Shape, mode: SelectMode): Done {
+export function selectShape(p: Painting, shape: Shape, mode: SelectMode, adjust?: Adjust): Done {
   if (shape.kind === "lasso" && shape.points.length < 3) return no("A freehand selection needs at least three points.");
   if (shape.kind !== "lasso" && (Math.abs(shape.w) < 1 || Math.abs(shape.h) < 1)) return no("The selection is too small.");
-  return combine(p, SELECT_TITLE[shape.kind], mode, (x) => drawShape(x, shape));
+  return combine(p, SELECT_TITLE[shape.kind], mode, (x) => drawShape(x, shape), adjust);
 }
 
 /** Select where a layer has paint (its opaque parts, partly where it is partly clear), as Select Opaque does. */

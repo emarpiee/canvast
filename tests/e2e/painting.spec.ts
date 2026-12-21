@@ -444,6 +444,70 @@ test.describe("the Painting view", () => {
     expect((await state(p)).selection).toBe(false);
   });
 
+  test("the Fill tool and the colour selections, as the original's: a contiguous region, similar regions, the selection; up to a boundary colour; its options; Contiguous and Similar colour selection with each action", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const area = 800 * 600, layer = (await state(p)).active;
+    const rgb = async (x: number, y: number): Promise<number[]> => (await pixel(p, x, y, layer))!.slice(0, 3);
+    // white, with a black frame 10 px wide round a white square
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 200, h: 200 } });
+    await command(p, "painting.fill", { colour: "#000000" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 110, y: 110, w: 180, h: 180 } });
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await command(p, "painting.selectNone");
+    // a click inside the frame fills the white inside it and nothing past the black
+    await command(p, "painting.tool", { tool: "fill" });
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts.locator(".adj-group-head h4")).toHaveText(["Fill mode", "Fill source", "Reference", "Fill extent", "Adjustments", "Drag-fill mode"]);
+    const at = await screenOf(p, 200, 200);
+    await p.mouse.click(at.x, at.y);
+    await expect.poll(() => rgb(200, 200)).toEqual([255, 0, 0]);
+    expect(await rgb(105, 200)).toEqual([0, 0, 0]);
+    expect(await rgb(50, 50)).toEqual([255, 255, 255]);
+    expect((await state(p)).undo).toBe("Flood fill");
+    // Shift: every region of a similar colour (the white outside the frame), in the second colour from its options
+    await opts.getByRole("button", { name: "Background colour" }).click();
+    const out = await screenOf(p, 50, 50);
+    await p.keyboard.down("Shift");
+    await p.mouse.click(out.x, out.y);
+    await p.keyboard.up("Shift");
+    await expect.poll(() => rgb(50, 50)).not.toEqual([255, 255, 255]);
+    expect(await rgb(200, 200)).toEqual([255, 0, 0]);
+    // the selection mode with a selection: only the selection is filled
+    await command(p, "painting.fillOptions", { source: "fg", mode: "selection" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 600, y: 400, w: 50, h: 50 } });
+    await command(p, "painting.colour", { hex: "#0000ff" });
+    await command(p, "painting.floodFill", { x: 10, y: 10 });
+    expect(await rgb(620, 420)).toEqual([0, 0, 255]);
+    expect(await rgb(10, 10)).not.toEqual([0, 0, 255]);
+    await command(p, "painting.selectNone");
+    // up to a boundary colour: everything but the black, from a click outside the frame, reaches inside it too
+    await command(p, "painting.fillOptions", { mode: "contiguous", region: "boundary", boundary: "#000000" });
+    await expect(opts.getByRole("button", { name: "Boundary colour" })).toBeVisible();
+    await command(p, "painting.colour", { hex: "#00ff00" });
+    await command(p, "painting.floodFill", { x: 50, y: 50 });
+    expect(await rgb(50, 50)).toEqual([0, 255, 0]);
+    expect(await rgb(105, 200)).toEqual([0, 0, 0]);
+    await command(p, "painting.undo");
+    await command(p, "painting.fillOptions", { region: "flood" });
+    // Contiguous selection: the inside of the frame; Similar colour selection: the frame; Shift adds, Ctrl and Alt where only one is
+    // (their edges anti-aliased, as the original's start: near the corners some pixels are partly selected)
+    await command(p, "painting.selectContiguous", { x: 200, y: 200 });
+    await expect.poll(() => selected(p)).toBeCloseTo((180 * 180) / area, 2);
+    expect((await state(p)).undo).toBe("Select contiguous area");
+    await command(p, "painting.tool", { tool: "similar" });
+    await expect(opts.locator(".adj-group-head h4")).toHaveText(["Action", "Reference", "Colour similarity", "Adjustments"]);
+    const frame = await screenOf(p, 105, 200);
+    await p.keyboard.down("Shift");
+    await p.mouse.click(frame.x, frame.y);
+    await p.keyboard.up("Shift");
+    await expect.poll(() => selected(p)).toBeCloseTo((200 * 200) / area, 2);
+    await command(p, "painting.selectSimilar", { x: 105, y: 200, mode: "xor" });
+    await expect.poll(() => selected(p)).toBeCloseTo((180 * 180) / area, 2);
+    expect((await state(p)).undo).toBe("Select similar colour");
+  });
+
   test("pressure for size and for opacity: each brush's own switches in the Brushes panel, on the app's own rows, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1433,7 +1497,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush"], ["Move"], ["Colour sampler"], ["Rectangular selection", "Elliptical selection", "Freehand selection"], ["Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush"], ["Move"], ["Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(3).getByRole("button");

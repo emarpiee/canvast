@@ -105,8 +105,8 @@ export interface Checkpoint {
   pic: ImageData;
 }
 
-export type SelectMode = "replace" | "add" | "subtract" | "intersect";
-export const SELECT_MODES: readonly SelectMode[] = ["replace", "add", "subtract", "intersect"];
+export type SelectMode = "replace" | "add" | "subtract" | "intersect" | "xor";
+export const SELECT_MODES: readonly SelectMode[] = ["replace", "add", "subtract", "intersect", "xor"];
 
 /** What a stroke paints with. */
 export interface StrokeStyle {
@@ -790,6 +790,23 @@ export class Painting {
   /** How deep clone layers are drawn inside each other (a clone of a clone… stops). */
   private cloneDepth = 0;
 
+  /**
+   * The picture of only the layers `keep` picks, as they make it together: a group it picks with all of its layers, a group it does not
+   * pick with only its picked layers (what the original merges for a fill's or a selection's colour-labeled layers).
+   */
+  composeOnly(keep: (n: LayerMeta) => boolean): Canvas {
+    const prune = (nodes: readonly LayerMeta[]): LayerMeta[] =>
+      nodes.flatMap((n) => {
+        if (n.kind === "mask") return [];
+        if (keep(n)) return [n];
+        if (n.kind !== "group") return [];
+        const kids = prune(n.children ?? []);
+        return kids.length ? [{ ...n, children: kids }] : [];
+      });
+    const out = makeCanvas(this.width, this.height);
+    this.drawStack(ctxOf(out), prune(this.nodes), { x0: 0, y0: 0, x1: this.width, y1: this.height });
+    return out;
+  }
   private drawStack(x: Ctx, nodes: readonly LayerMeta[], b: Box): void {
     const w = b.x1 - b.x0, h = b.y1 - b.y0;
     for (const n of nodes) {

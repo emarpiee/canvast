@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.176 — Painting: the Fill tool and the colour selections (2026-12-21)
+
+- **Added:** the Fill tool (`F`), as the original's: a contiguous region, every region of a similar colour (`Shift`) or the selection (`Alt`), in the foreground or background colour; the layers it looks at, a boundary colour, threshold, spread, gaps in line art closed, the selection as a boundary, anti-aliasing, grow or shrink to the darkest pixels, feather, and a drag that fills more regions ([Painting brushes](MANUAL.md#painting-brushes))
+- **Added:** Contiguous selection and Similar colour selection, with their threshold, spread and reference layers ([Painting selections](MANUAL.md#painting-selections))
+- **Added:** every selection tool's Tool Options have the original's Anti-aliasing, Grow and Feather, and a fifth action, Symmetric difference (`Ctrl`+`Alt`); `Ctrl` makes a new selection
+- **Changed:** adding to, taking from and intersecting a selection is worked out pixel by pixel as the original does; intersecting with no selection selects nothing
+
+### For developers
+
+- `painting.floodFill`, `fillOptions`, `selectContiguous`, `selectSimilar`, `selectOptions`; `src/painting/fill.ts` (the scanline fill with gap closing, colour difference, anti-aliasing, grow to the darkest pixels), `src/painting/fill-options.ts`; `Painting.composeOnly`; selection mode `xor`
+
 ## 1.4.175 — Painting: the Select menu (2026-12-21)
 
 - **Added:** the Select menu, as the original's: Select all, Deselect, Reselect, Invert selection, Select opaque, and **Feather selection…** (`Shift`+`F6`), **Grow selection…**, **Shrink selection…** (with **Shrink from image border**), **Border selection…** (with **Anti-aliasing**) and **Smooth**, each one undo step, each window opening with what it last kept ([Painting selections](MANUAL.md#painting-selections))

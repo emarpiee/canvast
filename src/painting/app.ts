@@ -16,10 +16,13 @@ import { GlStrokes } from "./gl-stroke";
 import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
-import { createLayersPanel, cleanLook, INFO_STYLES, type LayersLook, type PaintMenuRow } from "./layers-panel";
+import { createLayersPanel, cleanLook, INFO_STYLES, LABEL_COLOURS, type LayersLook, type PaintMenuRow } from "./layers-panel";
+import type { Pixels } from "./fill";
 import { FILTERS, FILTER_IDS, applyFilter, asks, defaultValues, type FilterId, type FilterRun } from "./filters";
 import { filterMenuRows, openFilterWindow, type FilterWindowCtx } from "./filter-window";
 import { openSelectWindow, type SelectWindow } from "./select-window";
+import type { FillDrag } from "./ops";
+import { cleanFill, cleanSelect, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import { type LayerClip } from "./ops";
 import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
 
@@ -120,6 +123,9 @@ interface Prefs {
   filterPreview: boolean;
   /** The toolbox: its icon size, px (0: by the screen's width), and the way its rows fill (auto: from the side it is docked on). */
   toolbox: { icon: number; dir: "auto" | "ltr" | "rtl" };
+  /** The Fill tool's options, and each selection tool's own (Tool Options). */
+  fill: FillOptions;
+  selectTools: Record<SelectTool, SelectToolOptions>;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -127,7 +133,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions> };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -160,6 +166,8 @@ function readPrefs(raw: string): Prefs {
       layers: cleanLook(o.layers as Partial<Record<keyof LayersLook, unknown>> | undefined),
       filterPreview: o.filterPreview !== false,
       toolbox: { icon: (TOOL_ICON_SIZES as readonly unknown[]).includes(o.toolbox?.icon) ? o.toolbox!.icon : 0, dir: o.toolbox?.dir === "ltr" || o.toolbox?.dir === "rtl" ? o.toolbox.dir : "auto" },
+      fill: cleanFill(o.fill as Partial<Record<keyof FillOptions, unknown>> | undefined),
+      selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, cleanSelect(t, (o.selectTools as Record<string, Partial<Record<keyof SelectToolOptions, unknown>>> | undefined)?.[t])])) as Record<SelectTool, SelectToolOptions>,
       barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
       pressure: Object.fromEntries(
         Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
@@ -180,7 +188,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "picker" | "pan" | "move" | "rect" | "ellipse" | "lasso";
+export type Tool = "brush" | "fill" | "picker" | "pan" | "move" | "rect" | "ellipse" | "lasso" | "contiguous" | "similar";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -220,11 +228,14 @@ const TOOL_SECTIONS = ["shape", "transform", "fill", "view", "select", "navigati
 const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; section: (typeof TOOL_SECTIONS)[number]; place: number }> = [
   { id: "brush", name: "Freehand brush", icon: "penBrush", key: "B", section: "shape", place: 0 },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
+  { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
   { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
   { id: "move", name: "Move", icon: "move", key: "T", section: "transform", place: 3 },
   { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R", section: "select", place: 0 },
   { id: "ellipse", name: "Elliptical selection", icon: "circleDashed", key: "J", section: "select", place: 1 },
   { id: "lasso", name: "Freehand selection", icon: "lassoSelect", key: "", section: "select", place: 3 },
+  { id: "contiguous", name: "Contiguous selection", icon: "wandSparkles", key: "", section: "select", place: 4 },
+  { id: "similar", name: "Similar colour selection", icon: "droplets", key: "", section: "select", place: 5 },
 ];
 /** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
 const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
@@ -714,6 +725,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** Isolate: only the active layer, or its group, shows (the rest hidden for a while, not changed). */
   let isolated: { group: boolean } | null = null;
   const modeOf = (e: MouseEvent): SelectMode => (e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace");
+  /** What a selection tool's press does, by its keys as the original's: Ctrl a new one, Shift adds, Alt takes away, Shift and Alt only where both are, Ctrl and Alt where only one is; else its Action. */
+  const pressMode = (e: MouseEvent): SelectMode => {
+    const c = e.ctrlKey || e.metaKey;
+    return c && e.altKey && !e.shiftKey ? "xor" : c && !e.altKey && !e.shiftKey ? "replace" : e.shiftKey && e.altKey && !c ? "intersect" : e.shiftKey && !c ? "add" : e.altKey && !c ? "subtract" : prefs.selectAction;
+  };
   const thumbs = new Map<string, Canvas>();
   const layersPanel = createLayersPanel({
     el: panels.layers,
@@ -749,6 +765,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     tool: () => ({ id: tool, name: TOOLS.find((t) => t.id === tool)!.name }),
     smoothing: () => prefs.smoothing,
     selectAction: () => prefs.selectAction,
+    fill: () => prefs.fill,
+    selectOptions: (t) => prefs.selectTools[t],
+    blendNames: BLEND_NAMES,
+    labelColours: LABEL_COLOURS,
+    chooseColour: (anchor, name, value, pick) => host.chooseColour(anchor, name, value, pick),
     run: (a, o) => host.runCommand(a, o),
     icon: (n) => I(n),
     rows: (el, o) => host.settingRows(el, o),
@@ -1462,7 +1483,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : "");
+    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "fill" || tool === "contiguous" || tool === "similar" ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -1713,11 +1734,29 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "brush") return startStroke(e);
     if (tool === "move") return startMove(e);
-    selectMode = e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : prefs.selectAction;
+    selectMode = pressMode(e);
+    if (tool === "fill") {
+      // (as the original's: Shift fills similar regions (or, when that is the mode, the selection), Alt a contiguous region (or the selection))
+      const m = prefs.fill.mode, mode = e.shiftKey && !e.altKey ? (m === "similar" ? "selection" : "similar") : e.altKey && !e.shiftKey ? (m === "contiguous" ? "selection" : "contiguous") : m;
+      const [x, y] = toPainting(e.clientX, e.clientY);
+      fillPress = { x: e.clientX, y: e.clientY, mode, dragging: false };
+      host.runCommand("floodFill", { x, y, mode });
+      return;
+    }
+    if (tool === "contiguous" || tool === "similar") {
+      const [x, y] = toPainting(e.clientX, e.clientY);
+      host.runCommand(tool === "contiguous" ? "selectContiguous" : "selectSimilar", { x, y, mode: selectMode });
+      selectMode = "replace";
+      return;
+    }
     if (tool !== "rect" && tool !== "ellipse" && tool !== "lasso") return;
     shape = { kind: tool, pts: [toPainting(e.clientX, e.clientY)] };
     syncValues();
   });
+  /** A press of the Fill tool: where it began, the fill it makes, and whether it is a drag yet. */
+  let fillPress: { x: number; y: number; mode: FillOptions["mode"]; dragging: boolean } | null = null;
+  /** What a drag of the Fill tool keeps: the reference pixels it began with, the regions filled, the first colour, its undo step. */
+  let fillRun: { ref: Pixels; drag: FillDrag; key: string } | null = null;
   // ---- the move tool: the active layer's pixels (or the selected ones) follow the drag; let go, it is one step to undo
   let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas> } | null = null;
   function startMove(e: PointerEvent): void {
@@ -1825,6 +1864,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return redraw();
     }
     if (moving) return dragMove(e);
+    if (fillPress) {
+      // (a drag fills more regions, once it has gone 4 px, as the original's)
+      if (fillPress.mode !== "contiguous" || prefs.fill.drag === "off") return;
+      if (!fillPress.dragging && (e.clientX - fillPress.x) ** 2 + (e.clientY - fillPress.y) ** 2 < 16) return;
+      fillPress.dragging = true;
+      const [x, y] = toPainting(e.clientX, e.clientY);
+      host.runCommand("floodFill", { x, y, mode: fillPress.mode, drag: true });
+      return;
+    }
     if (sizing) {
       const px = clamp(Math.round((sizing.size + (e.clientX - sizing.x) / Math.max(0.05, pose.zoom)) * 10) / 10, 1, 1000);
       prefs.sizes[prefs.brush] = px; // (shown as it is dragged; kept by painting.size when let go)
@@ -1848,6 +1896,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (e.button === 2) return;
     }
     if (moving) return endMove();
+    if (fillPress) {
+      fillPress = null;
+      return;
+    }
     if (e.pointerType === "touch") {
       const wasPinch = pinch;
       touches.delete(e.pointerId);
@@ -2310,6 +2362,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The layer active before this one (; goes back to it). */
   let lastActive = "";
   const layerArg = (o: Record<string, unknown>): string => str(o["layer"]) ?? painting?.active ?? "";
+  /** A shape selection tool's adjustments (Tool Options): anti-aliasing, grow or shrink, feather. */
+  const shapeAdjust = (t: "rect" | "ellipse" | "lasso"): { antiAlias: boolean; grow: number; feather: number; stopAtDarkest: boolean } => {
+    const so = prefs.selectTools[t];
+    return { antiAlias: so.antiAlias, grow: so.grow, feather: so.feather, stopAtDarkest: false };
+  };
   const changed = (): void => {
     unsaved = true;
     recorder.afterStroke(painting!);
@@ -2568,7 +2625,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "selectAction": {
         const m = str(o["mode"]) as SelectMode | undefined;
-        if (!m || !SELECT_MODES.includes(m)) return fail('"mode" is replace, add, subtract or intersect.');
+        if (!m || !SELECT_MODES.includes(m)) return fail('"mode" is replace, add, subtract, intersect or xor.');
         prefs.selectAction = m;
         keep();
         toolOptions.draw();
@@ -2632,7 +2689,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "tool": {
         const t = str(o["tool"]) as Tool | undefined;
-        if (!t || !TOOLS.some((x) => x.id === t)) return fail('"tool" is brush, rect, ellipse or lasso.');
+        if (!t || !TOOLS.some((x) => x.id === t)) return fail(`"tool" is one of ${TOOLS.map((x) => x.id).join(", ")}.`);
         tool = t;
         toolOptions.draw();
         syncValues();
@@ -2661,7 +2718,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         const id = layerArg(o), mode = (str(o["mode"]) ?? "replace") as SelectMode;
-        if (!["replace", "add", "subtract", "intersect"].includes(mode)) return fail('"mode" is replace, add, subtract or intersect.');
+        if (!SELECT_MODES.includes(mode)) return fail('"mode" is replace, add, subtract, intersect or xor.');
         let r: Done;
         if (a === "layerNew") r = ops.addLayer(p!, str(o["name"]));
         else if (a === "layerGroup") r = o["layer"] === undefined && layersPanel.picked().length > 1 ? ops.groupLayers(p!, layersPanel.picked()) : ops.groupLayer(p!, id);
@@ -2706,11 +2763,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
           const kind = str(s?.["kind"]);
           if (kind === "lasso") {
             const pts = Array.isArray(s?.["points"]) ? (s!["points"] as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [];
-            r = ops.selectShape(p!, { kind: "lasso", points: pts.slice(0, 20000) }, mode);
+            r = ops.selectShape(p!, { kind: "lasso", points: pts.slice(0, 20000) }, mode, shapeAdjust("lasso"));
           } else if (kind === "rect" || kind === "ellipse") {
             const [x, y, w, h] = ["x", "y", "w", "h"].map((k) => num(s?.[k]));
             if (x === undefined || y === undefined || w === undefined || h === undefined) return fail('A rectangle or ellipse has "x", "y", "w" and "h".');
-            r = ops.selectShape(p!, { kind, x, y, w, h }, mode);
+            r = ops.selectShape(p!, { kind, x, y, w, h }, mode, shapeAdjust(kind));
           } else return fail('"shape" has a "kind": rect, ellipse or lasso.');
         } else if (a === "selectOpaque") r = ops.selectOpaque(p!, id, mode);
         else if (a === "selectAll") r = ops.selectAll(p!);
@@ -3018,6 +3075,61 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         placeSelBar();
         return { ok: true, what: host.setting("selectionBar") === false ? "Selection bar off" : host.setting("selectionBarPin") === true ? "Pinned at the bottom" : "By the selection" };
+      }
+      case "fillOptions": {
+        const next = cleanFill({ ...prefs.fill, ...o });
+        if ("blend" in o && !(BLEND_MODES as readonly unknown[]).includes(o["blend"])) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
+        prefs.fill = next;
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "selectOptions": {
+        const t = str(o["tool"]) as SelectTool | undefined;
+        if (!t || !SELECT_TOOLS.includes(t)) return fail(`"tool" is one of ${SELECT_TOOLS.join(", ")}.`);
+        const { tool: _t, ...rest } = o;
+        prefs.selectTools = { ...prefs.selectTools, [t]: cleanSelect(t, { ...prefs.selectTools[t], ...rest }) };
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "floodFill": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const x = num(o["x"]), y = num(o["y"]);
+        if (x === undefined || y === undefined) return fail('"x" and "y" are numbers of px.');
+        const mode = (str(o["mode"]) ?? prefs.fill.mode) as FillOptions["mode"];
+        if (!["selection", "contiguous", "similar"].includes(mode)) return fail('"mode" is selection, contiguous or similar.');
+        const f = prefs.fill, b = brush();
+        const paint = { colour: f.source === "bg" ? prefs.second : prefs.colour, opacity: f.customBlend ? f.opacity / 100 : opacityOf(b), blend: f.customBlend ? f.blend : blendOf(b) };
+        // (a press finds its regions in the pixels it began with; a later point of its drag goes on with them, in the same undo step)
+        const more = o["drag"] === true && fillRun !== null;
+        if (!more) {
+          const ref = ops.referencePixels(p!, p!.active, f.reference, f.labels, f.useActive);
+          fillRun = { ref, drag: { filled: new Uint8Array(p!.width * p!.height), first: ops.colourAt(ref, clamp(x, 0, p!.width - 1), clamp(y, 0, p!.height - 1)) }, key: `fill:${Date.now()}:${Math.random()}` };
+        }
+        const run = fillRun!;
+        const r = ops.floodFill(p!, p!.active, x, y, { ...f, mode }, paint, run.ref, more ? run.drag : null, run.key);
+        if (r.ok) changed();
+        return r;
+      }
+      case "selectContiguous":
+      case "selectSimilar": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const x = num(o["x"]), y = num(o["y"]);
+        if (x === undefined || y === undefined) return fail('"x" and "y" are numbers of px.');
+        const mode = (str(o["mode"]) ?? prefs.selectAction) as SelectMode;
+        if (!SELECT_MODES.includes(mode)) return fail('"mode" is replace, add, subtract, intersect or xor.');
+        const kind = a === "selectContiguous" ? "contiguous" : "similar", so = prefs.selectTools[kind];
+        const r = ops.selectRegion(p!, kind, x, y, mode, so, ops.referencePixels(p!, p!.active, so.reference, so.labels, false));
+        if (r.ok) {
+          unsaved = true;
+          refresh();
+        }
+        return r;
       }
       case "selectFeather":
       case "selectGrow":

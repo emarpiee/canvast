@@ -1,11 +1,14 @@
 import type { PaintingAction } from "./actions";
 import type { SelectMode } from "./engine";
 import { DEFAULT_SMOOTHING, type SmoothingOptions } from "./smoothing";
+import { fillSections, selectSections, SELECT_TOOLS, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
+import type { BlendMode } from "./engine";
 
 /**
  * The Tool Options panel: the options of the tool in use, as the original shows them, in the app's own rows of settings. The freehand
  * brush: its smoothing (None, Basic, Weighted, Stabilizer, Pixel) and each kind's own settings. The selection tools: what a new selection
- * does to the one there (replace, add, subtract, intersect; Shift and Alt still change it for one drag). The other tools have none.
+ * does to the one there (replace, add, subtract, intersect, symmetric difference; Shift and Alt still change it for one drag), and their
+ * adjustments; the colour selections and the Fill tool: the original's sections. The other tools have none.
  */
 
 /** A row of settings as the app's rows draw them (a range, a tick, a choice), and their groups. */
@@ -37,14 +40,21 @@ export interface ToolOptionsCtx {
   tool(): { id: string; name: string };
   smoothing(): SmoothingOptions;
   selectAction(): SelectMode;
+  /** The Fill tool's options, and a selection tool's own. */
+  fill(): FillOptions;
+  selectOptions(t: SelectTool): SelectToolOptions;
+  blendNames: Readonly<Record<BlendMode, string>>;
+  labelColours: readonly string[];
+  /** The app's colour popover, for the boundary colour. */
+  chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   run(action: PaintingAction, options?: Record<string, unknown>): void;
   icon(name: string): string;
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
 }
 
 const SMOOTHING_NAMES: ReadonlyArray<readonly [SmoothingOptions["type"], string]> = [["none", "None"], ["basic", "Basic"], ["weighted", "Weighted"], ["stabilizer", "Stabilizer"], ["pixel", "Pixel"]];
-const ACTION_NAMES: ReadonlyArray<readonly [SelectMode, string]> = [["replace", "Replace"], ["add", "Add"], ["subtract", "Subtract"], ["intersect", "Intersect"]];
-const SELECTION_TOOLS = new Set(["rect", "ellipse", "lasso"]);
+const ACTION_NAMES: ReadonlyArray<readonly [SelectMode, string]> = [["replace", "Replace"], ["intersect", "Intersect"], ["add", "Add"], ["subtract", "Subtract"], ["xor", "Symmetric difference"]];
+const isSelectTool = (id: string): id is SelectTool => (SELECT_TOOLS as readonly string[]).includes(id);
 
 /** The freehand brush's rows for this kind of smoothing, with the original's names, ranges and tooltips. */
 function smoothingRows(s: SmoothingOptions): PaintSetting[] {
@@ -78,25 +88,61 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   const sections = (): PaintSection[] => {
     const t = c.tool();
     if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
-    if (SELECTION_TOOLS.has(t.id)) return [{ title: t.name, items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }];
+    if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
+    if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id)];
     return [];
   };
+  /** A value of the tool in use. */
+  const value = (k: string): number | string | boolean => {
+    const t = c.tool().id;
+    if (k === "selectAction") return c.selectAction();
+    if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
+    if (isSelectTool(t)) return c.selectOptions(t)[k as keyof SelectToolOptions] as number | string | boolean;
+    return c.smoothing()[k as keyof SmoothingOptions] as number | string | boolean;
+  };
+  /** Change values of the tool in use, by its command. */
+  const change = (o: Record<string, unknown>): void => {
+    const t = c.tool().id;
+    if ("selectAction" in o) c.run("selectAction", { mode: o["selectAction"] });
+    const rest = Object.fromEntries(Object.entries(o).filter(([k]) => k !== "selectAction"));
+    if (!Object.keys(rest).length) return;
+    if (t === "fill") c.run("fillOptions", rest);
+    else if (isSelectTool(t)) c.run("selectOptions", { tool: t, ...rest });
+    else c.run("smoothing", rest);
+  };
+  const make = (heads: boolean): { box: HTMLElement; rows: { build(): void; sync(): void } } => {
   const box = document.createElement("div");
   const rows = c.rows(box, {
     sections,
     namesOver: true,
-    noHeads: true,
-    get: (k) => (k === "selectAction" ? c.selectAction() : (c.smoothing()[k as keyof SmoothingOptions] as number | string | boolean)),
-    // commands: painting.smoothing, painting.selectAction (a row changed)
-    set: (k, v) => (k === "selectAction" ? c.run("selectAction", { mode: v }) : c.run("smoothing", { [k]: v })),
-    reset: (keys) => {
-      const back = Object.fromEntries(keys.filter((s) => s.k !== "selectAction").map((s) => [s.k, s.def]));
-      if (Object.keys(back).length) c.run("smoothing", back);
-      if (keys.some((s) => s.k === "selectAction")) c.run("selectAction", { mode: "replace" });
+    noHeads: !heads,
+    get: value,
+    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions (a row changed)
+    set: (k, v) => change({ [k]: v }),
+    reset: (keys) => change(Object.fromEntries(keys.map((s) => [s.k, s.def]))),
+    extra: (s) => {
+      const t = c.tool().id;
+      // (the link that keeps the two speed values' ratio, as the original's chain button beside them)
+      if (s.k === "distanceMin") return `<button type="button" class="layer-btn" data-smooth-link aria-pressed="${c.smoothing().linked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.smoothing().linked ? "textLink" : "unlink")}</button>`;
+      // (beside Grow: stop at the darkest pixels, for the tools that look at colours)
+      if (s.k === "grow" && (t === "fill" || t === "contiguous" || t === "similar")) {
+        const on = value("stopAtDarkest") === true;
+        return ` <button type="button" class="layer-btn" data-darkest aria-pressed="${on}" aria-label="Stop growing at the darkest and/or most opaque pixels" title="Stop growing at the darkest and/or most opaque pixels">${c.icon("circleSlash")}</button>`;
+      }
+      // (the boundary colour, while the region goes up to one)
+      if (s.k === "region" && value("region") === "boundary") return ` <button type="button" class="pg-swatch" data-boundary aria-label="Boundary colour" title="Boundary colour" style="background:${String(value("boundary"))}"></button>`;
+      // (the colour labels, while regions come from labeled layers)
+      if (s.k === "reference" && value("reference") === "labeled") {
+        const on = new Set((t === "fill" ? c.fill().labels : isSelectTool(t) ? c.selectOptions(t).labels : []) as number[]);
+        return ` <span class="pt-labels" role="group" aria-label="Colour labels">${c.labelColours.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-ref-label="${i}" aria-pressed="${on.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span>`;
+      }
+      return "";
     },
-    // (the link that keeps the two speed values' ratio, as the original's chain button beside them)
-    extra: (s) => (s.k === "distanceMin" ? `<button type="button" class="layer-btn" data-smooth-link aria-pressed="${c.smoothing().linked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.smoothing().linked ? "textLink" : "unlink")}</button>` : ""),
   });
+  return { box, rows };
+  };
+  // (the brush's rows have no heads; the other tools' sections have the original's heads, each with its Reset)
+  const plain = make(false), headed = make(true);
 
   function draw(): void {
     const t = c.tool(), list = sections();
@@ -106,7 +152,11 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       return;
     }
     // (made again when the tool, its kind of smoothing or the link changes; otherwise only the values follow, so a slider in use keeps following the pointer)
-    const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}`;
+    // (and when what goes beside a name changes: the boundary colour, the colour labels, the stop at the darkest pixels)
+    const o = t.id === "fill" ? c.fill() : isSelectTool(t.id) ? c.selectOptions(t.id) : null;
+    const extras = o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "";
+    const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}`;
+    const { box, rows } = t.id === "brush" ? plain : headed;
     if (!box.isConnected || what !== showing) {
       showing = what;
       box.className = "pt-rows";
@@ -117,11 +167,22 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     } else rows.sync();
   }
 
-  // commands: painting.smoothing (the link between the two speed values)
+  // (the link between the two speed values; stop at the darkest pixels, a colour label, the boundary colour)
+  // commands: painting.smoothing, painting.fillOptions, painting.selectOptions
   c.el.addEventListener("click", (e) => {
-    if (!(e.target as HTMLElement).closest("[data-smooth-link]")) return;
-    e.preventDefault();
-    c.run("smoothing", { linked: !c.smoothing().linked });
+    const el = e.target as HTMLElement, t = c.tool().id;
+    if (el.closest("[data-smooth-link]")) {
+      e.preventDefault();
+      c.run("smoothing", { linked: !c.smoothing().linked });
+    } else if (el.closest("[data-darkest]")) change({ stopAtDarkest: value("stopAtDarkest") !== true });
+    else if (el.closest("[data-ref-label]")) {
+      const n = Number(el.closest<HTMLElement>("[data-ref-label]")!.dataset["refLabel"]);
+      const now = (t === "fill" ? c.fill().labels : isSelectTool(t) ? c.selectOptions(t).labels : []) as number[];
+      change({ labels: now.includes(n) ? now.filter((x) => x !== n) : [...now, n] });
+    } else if (el.closest("[data-boundary]")) {
+      const b = el.closest<HTMLElement>("[data-boundary]")!;
+      c.chooseColour(b, "Boundary colour", String(value("boundary")), (hex) => change({ boundary: hex }));
+    }
   });
   draw();
   return { draw };
