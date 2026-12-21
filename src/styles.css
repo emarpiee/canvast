@@ -2433,6 +2433,9 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .pop-menu.is-columns button.has-sep::before { right: calc(-100% - var(--s-1)); }
 .pop-menu.is-columns button.has-sep + button { margin-top: var(--s-2); }
 .pop-menu button.has-sep { margin-top: var(--s-2); position: relative; }
+/* (a section's title among the rows: not a choice) */
+.pop-menu .menu-heading { padding: var(--s-2) var(--pair-pad) var(--s-1); font-size: var(--text-sm); color: var(--hud-muted); }
+.pop-menu .menu-heading.has-sep { margin-top: var(--s-2); }
 /* (a row with a slider: its name over the app's own slider; the menu stays open while it moves) */
 .pop-menu .menu-range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--pair-gap); padding: var(--s-2) var(--pair-pad); border-radius: var(--r-md); }
 .pop-menu .menu-range input { flex: 1 0 100%; margin: 0; }
@@ -4340,6 +4343,14 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-history-step { padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt-history-step { display: flex; align-items: center; gap: var(--s-4); }
 .pt-history-pic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; }
+/* Brush Preset History: each brush's picture (48 px, as the original's) and name */
+.pt-presets { list-style: none; margin: 0; padding: var(--s-1); display: grid; gap: var(--s-1); }
+.pt-preset-row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1); border-radius: var(--r-sm); cursor: pointer; }
+.pt-preset-row:hover { background: var(--hud-hover); }
+.pt-preset-row.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }
+.pt-preset-pic { width: 48px; height: 48px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-sm); }
+.pt-preset-pic canvas { width: 48px; height: 48px; }
+.pt-preset-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-history-pic canvas { display: block; max-width: 32px; max-height: 32px; }
 .pt-history-step:hover { background: var(--hud-hover); }
 .pt-history-step.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }

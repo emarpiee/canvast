@@ -23,6 +23,8 @@ export interface PaintMenuRow {
   does?: readonly [PaintingAction, Record<string, unknown>?];
   sub?: readonly PaintMenuRow[];
   sep?: boolean;
+  /** A title over the rows after it: not a choice. */
+  heading?: boolean;
   checked?: boolean;
   /** Why it cannot be chosen now (shown, and it is off). */
   off?: string;

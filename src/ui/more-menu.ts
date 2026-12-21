@@ -26,6 +26,8 @@ export interface MenuItem {
   hint: string;
   /** A line above this item: it starts a new group of the menu. */
   sep?: boolean;
+  /** A title over the rows after it (a section of the menu): not a choice. */
+  heading?: boolean;
   /** A number at the end of the row (how many there are of it). */
   count?: number;
   /** A slider in the row (a size): told its value as it moves, a moment after it stops, and when it is let go; the menu stays open. */
@@ -113,7 +115,7 @@ const rangeHtml = (it: MenuItem, i: number): string => {
   const r = it.range!;
   return `<div class="menu-range${it.sep && i > 0 ? " has-sep" : ""}" data-range-i="${i}"${it.id ? ` data-id="${esc(it.id)}"` : ""}>${it.icon ?? ""}<span class="menu-text"><span>${esc(it.label)}</span><span class="menu-hint">${esc(it.hint)}</span></span><input type="range" min="${r.min}" max="${r.max}" step="${r.step ?? 1}" value="${r.value}"${r.default === undefined ? "" : ` data-default="${r.default}"`} aria-label="${esc(it.aria ?? it.label)}"${it.disabled ? " disabled" : ""}></div>`;
 };
-const rowHtml = (it: MenuItem, i: number): string => it.range ? rangeHtml(it, i) : `<button type="button" role="${it.checked === undefined ? "menuitem" : "menuitemradio"}"${it.checked === undefined ? "" : ` aria-checked="${it.checked}"`} data-i="${i}"${it.sub ? ' aria-haspopup="menu" data-sub' : ""}${it.id ? ` data-id="${esc(it.id)}"` : ""}${it.command ? ` data-command="${esc(it.command)}"` : ""} ${toneOf(it) ? ` data-tone="${toneOf(it)}"` : ""} class="${toneOf(it) === "remove" ? "is-danger" : ""}${it.checked ? " is-checked" : ""}${it.sep && i > 0 ? " has-sep" : ""}"${it.disabled ? " disabled" : ""} aria-label="${esc(it.aria ?? it.label)}">${it.icon ?? ""}${it.hint ? `<span class="menu-text"><span>${esc(it.label)}</span><span class="menu-hint">${esc(it.hint)}</span></span>` : `<span>${esc(it.label)}</span>`}${it.count !== undefined ? `<span class="menu-count">${it.count}</span>` : ""}${it.checked ? `<span class="menu-tick" aria-hidden="true">${ICONS.check}</span>` : ""}${it.sub ? `<span class="menu-sub-mark" aria-hidden="true">${ICONS.chevronRight}</span>` : ""}</button>`;
+const rowHtml = (it: MenuItem, i: number): string => it.heading ? `<div class="menu-heading${i > 0 ? " has-sep" : ""}" role="presentation">${esc(it.label)}</div>` : it.range ? rangeHtml(it, i) : `<button type="button" role="${it.checked === undefined ? "menuitem" : "menuitemradio"}"${it.checked === undefined ? "" : ` aria-checked="${it.checked}"`} data-i="${i}"${it.sub ? ' aria-haspopup="menu" data-sub' : ""}${it.id ? ` data-id="${esc(it.id)}"` : ""}${it.command ? ` data-command="${esc(it.command)}"` : ""} ${toneOf(it) ? ` data-tone="${toneOf(it)}"` : ""} class="${toneOf(it) === "remove" ? "is-danger" : ""}${it.checked ? " is-checked" : ""}${it.sep && i > 0 ? " has-sep" : ""}"${it.disabled ? " disabled" : ""} aria-label="${esc(it.aria ?? it.label)}">${it.icon ?? ""}${it.hint ? `<span class="menu-text"><span>${esc(it.label)}</span><span class="menu-hint">${esc(it.hint)}</span></span>` : `<span>${esc(it.label)}</span>`}${it.count !== undefined ? `<span class="menu-count">${it.count}</span>` : ""}${it.checked ? `<span class="menu-tick" aria-hidden="true">${ICONS.check}</span>` : ""}${it.sub ? `<span class="menu-sub-mark" aria-hidden="true">${ICONS.chevronRight}</span>` : ""}</button>`;
 
 export function closeMoreMenu(refocus = false): void {
   closeChild();

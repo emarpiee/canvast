@@ -1413,6 +1413,45 @@ test.describe("the Painting view", () => {
     await command(p, "painting.eraser", { on: false });
     await expect.poll(tint).toBe("0,255,255");
   });
+  test("Brush Preset History, as the original's: the brushes used last, newest on top, with their pictures; a press picks one; its behaviour (static, to the top, bubble up), forget, clear and how many it keeps", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await command(p, "painting.showPanel", { panel: "presetHistory", on: true });
+    const ids = (): Promise<string[]> => p.locator("[data-preset]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["preset"] ?? ""));
+    for (const id of ["round-soft", "round-hard"]) await command(p, "painting.brush", { id });
+    const brushes = (await state(p)).brushes.map((b: { id: string }) => b.id).filter((id: string) => id !== "round-soft" && id !== "round-hard");
+    const [a, b] = [brushes[0]!, brushes[1]!];
+    await command(p, "painting.brush", { id: a });
+    await command(p, "painting.brush", { id: b });
+    await expect.poll(ids).toEqual([b, a, "round-hard", "round-soft"]);
+    await expect(p.locator(".pt-preset-row").first().locator("canvas")).toHaveCount(1);
+    // static: a brush used again stays where it is, and is the one picked
+    await p.locator(`[data-preset="round-hard"]`).click();
+    await expect.poll(async () => (await state(p)).brush).toBe("round-hard");
+    expect(await ids()).toEqual([b, a, "round-hard", "round-soft"]);
+    await expect(p.locator(`[data-preset="round-hard"]`)).toHaveAttribute("aria-selected", "true");
+    // move to top on use
+    await command(p, "painting.presetHistory", { order: "top" });
+    await command(p, "painting.brush", { id: "round-soft" });
+    await expect.poll(ids).toEqual(["round-soft", b, a, "round-hard"]);
+    // bubble up on repeated use: the first use marks it, the second rises it past the one above
+    await command(p, "painting.presetHistory", { order: "bubble" });
+    await command(p, "painting.brush", { id: "round-hard" });
+    expect(await ids()).toEqual(["round-soft", b, a, "round-hard"]);
+    await command(p, "painting.brush", { id: "round-hard" });
+    await expect.poll(ids).toEqual(["round-soft", b, "round-hard", a]);
+    // the right-click menu: Forget, Clear History, the behaviour and the number shown, as the original's
+    await p.locator(`[data-preset="${a}"]`).click({ button: "right" });
+    const menu = p.getByRole("menu", { name: "Brush Preset History" });
+    await expect(menu).toContainText("History Behavior:");
+    await expect(menu.getByRole("menuitemradio", { name: "Bubble Up on Repeated Use" })).toHaveAttribute("aria-checked", "true");
+    await menu.getByRole("menuitem", { name: /^Forget/ }).click();
+    await expect.poll(ids).toEqual(["round-soft", b, "round-hard"]);
+    await command(p, "painting.presetHistory", { limit: 2 });
+    await expect.poll(ids).toEqual(["round-soft", b]);
+    await command(p, "painting.presetHistory", { clear: true });
+    await expect.poll(ids).toEqual([]);
+  });
   test("dockers, as the original's: each panel's title bar names it, with its lock, float and close; tabs reorder when dragged along them; a floating window moves by its title and sizes from its edges; its float button docks it where it was; a locked panel stays; title bars can be hidden", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

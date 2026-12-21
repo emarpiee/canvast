@@ -10,6 +10,7 @@ import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
 import { createToolOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
+import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
 import { GlLayers, GlView } from "./gl-view";
 import { GlStrokes } from "./gl-stroke";
 import { cursorCss, tiltMark, tipEdge, type CursorIcon, type OutlineShape } from "./cursor";
@@ -67,6 +68,8 @@ export interface PaintingHost {
   keepPrefs(json: string): void;
   /** Read a brought-in brush listed from the resource index, when it is picked (the error, or null once it can be used). */
   loadBrush(id: string): Promise<string | null>;
+  /** A whole number asked for in a small window (`title`, the line `label`), from `min` to `max`; null when it is closed. */
+  askNumber(title: string, label: string, value: number, min: number, max: number): Promise<number | null>;
   /** A line for the person (a notice). */
   say(text: string): void;
 }
@@ -100,6 +103,8 @@ interface Prefs {
   barAt: { dx: number; dy: number };
   /** The brushes listed as pictures alone (the original's Thumbnails) or with their names (Details). */
   brushView: "thumbnails" | "details";
+  /** Brush Preset History: the brushes used last, how they move, how many are kept. */
+  presetHistory: PresetHistory;
   /** How the Layers panel shows its rows (its settings menu). */
   layers: LayersLook;
   /** The filter window: its list of filters shown, and the painting previewing the filter. */
@@ -112,7 +117,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined) };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -141,6 +146,7 @@ function readPrefs(raw: string): Prefs {
       tag: typeof o.tag === "string" ? o.tag.slice(0, 80) : "",
       filterList: o.filterList === true,
       brushView: o.brushView === "details" ? "details" : "thumbnails",
+      presetHistory: cleanPresetHistory(o.presetHistory, knownBrush),
       layers: cleanLook(o.layers as Partial<Record<keyof LayersLook, unknown>> | undefined),
       filterPreview: o.filterPreview !== false,
       barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
@@ -430,7 +436,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory") };
 
   // brushes
   const previews = new Map<string, Canvas>();
@@ -651,6 +657,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return c;
     },
   });
+  /** Brush Preset History: the brushes marked to rise (Bubble Up on Repeated Use), for this session as in the original. */
+  const bubbling = new Set<string>();
+  const presetHistory = createPresetHistoryPanel({
+    el: panels.presetHistory,
+    history: () => prefs.presetHistory,
+    current: () => prefs.presetHistory.ids.indexOf(prefs.brush),
+    name: (id) => brushById(id)?.name ?? id,
+    picture: (id) => {
+      const b = brushById(id), c = makeCanvas(48, 48) as HTMLCanvasElement;
+      if (b) ctxOf(c).drawImage(brushPreview(b, 48, 48), 0, 0);
+      return c;
+    },
+    run: (a, o) => host.runCommand(a, o),
+    menu: (anchor, rows) => host.menu(anchor, "Brush Preset History", rows),
+  });
+  // (the brush in use at the start counts as used, as the original adds the preset it opens with)
+  usePreset(prefs.presetHistory, prefs.brush, bubbling);
+  presetHistory.draw();
   /** The last filter run (Apply filter again), and what the filter window needs. */
   let lastFilter: FilterRun | null = null;
   const filterCtx: FilterWindowCtx = {
@@ -2137,6 +2161,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (b.stub) readBrush(b.id);
         prefs.brush = b.id;
         if (tool !== "brush") tool = "brush";
+        if (o["fromHistory"] !== true) usePreset(prefs.presetHistory, b.id, bubbling);
+        presetHistory.draw();
         keep();
         syncValues();
         redraw();
@@ -2312,6 +2338,34 @@ export function createPainting(host: PaintingHost): PaintingApp {
         prefs.selectAction = m;
         keep();
         toolOptions.draw();
+        return ok;
+      }
+      case "presetHistory": {
+        const h = prefs.presetHistory, id = str(o["pick"]) ?? str(o["forget"]);
+        if (id !== undefined && !h.ids.includes(id)) return fail(`That brush is not in the history. It holds: ${h.ids.join(", ") || "nothing"}.`);
+        if (o["pick"] !== undefined) {
+          // (as the original: the list ordered first, then the brush picked without counting as a second use)
+          usePreset(h, id!, bubbling);
+          return act("brush", { id, fromHistory: true }, allowPaint);
+        }
+        if (o["forget"] !== undefined) h.ids = h.ids.filter((x) => x !== id);
+        if (o["clear"] === true) h.ids = [];
+        const order = str(o["order"]);
+        if (order !== undefined) {
+          if (order !== "static" && order !== "top" && order !== "bubble") return fail('"order" is static, top or bubble.');
+          h.order = order;
+        }
+        const limit = num(o["limit"]);
+        if (limit !== undefined) {
+          h.limit = clamp(Math.round(limit), 1, 100);
+          if (h.ids.length > h.limit) h.ids.length = h.limit;
+        }
+        if (o["askLimit"] === true) {
+          void host.askNumber("Set Number of Brushes Shown", "Number of Brushes Shown:", h.limit, 1, 100).then((n) => n !== null && n !== h.limit && host.runCommand("presetHistory", { limit: n }));
+          return ok;
+        }
+        keep();
+        presetHistory.draw();
         return ok;
       }
       case "historyStep": {

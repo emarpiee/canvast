@@ -6,7 +6,7 @@
 import type { PaintingAction } from "./actions";
 import { FIXED, defaultPies, readPies } from "./quick";
 
-export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history";
+export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory";
 export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; slim?: boolean }> = [
   { id: "tools", title: "Toolbox", side: "left", slim: true },
   { id: "brushes", title: "Brushes", side: "left" },
@@ -16,6 +16,7 @@ export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | 
   { id: "versions", title: "Versions", side: "right" },
   { id: "recorder", title: "Timelapse", side: "right" },
   { id: "history", title: "Undo History", side: "right" },
+  { id: "presetHistory", title: "Brush Preset History", side: "right" },
 ];
 
 export interface PaintKey {

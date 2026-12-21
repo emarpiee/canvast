@@ -71,18 +71,18 @@ export interface PaintingHostApi {
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
-const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history"];
-const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History" };
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History" };
 /** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
     left: { size: 280, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
-    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history"], active: "layers", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory"], active: "layers", size: 0 }] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
-  hidden: ["history"],
+  hidden: ["history", "presetHistory"],
 };
 
 export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
@@ -140,6 +140,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         loadPicture: async (h) => {
           const rec = await assets.record(h).catch(() => undefined);
           return rec ? await createImageBitmap(rec.blob).catch(() => null) : null;
+        },
+        askNumber: async (title, label, value, min, max) => {
+          const v = await promptDialog({ title, lines: [label], value: String(value), confirmLabel: "OK" });
+          const n = v === null ? NaN : Math.round(Number(v));
+          return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : null;
         },
         panelHere: (id) => panelHere(id),
         putBack: (id) => putBack(id),
@@ -335,7 +340,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const sub = r.sub ? menuItems(r.sub) : undefined;
       const command = r.does ? `painting.${r.does[0]}` : (sub?.[0]?.command ?? "painting.layerProperties");
       const range = r.range && { ...r.range, set: (v: number) => void commands.press(command, { ...(r.does?.[1] ?? {}), [r.range!.option]: v }) };
-      return { label: r.name, icon: (ICONS as Record<string, string>)[r.icon] ?? "", hint: r.off ? `Not now: ${r.off}` : r.hint, ...(r.sep ? { sep: true } : {}), ...(r.checked !== undefined ? { checked: r.checked } : {}), ...(r.off ? { disabled: true } : {}), ...(sub ? { sub } : {}), ...(range ? { range } : {}), command, run: () => void (r.does && commands.press(command, { ...(r.does[1] ?? {}) })) };
+      return { label: r.name, icon: (ICONS as Record<string, string>)[r.icon] ?? "", hint: r.off ? `Not now: ${r.off}` : r.hint, ...(r.sep ? { sep: true } : {}), ...(r.heading ? { heading: true } : {}), ...(r.checked !== undefined ? { checked: r.checked } : {}), ...(r.off ? { disabled: true } : {}), ...(sub ? { sub } : {}), ...(range ? { range } : {}), command, run: () => void (r.does && commands.press(command, { ...(r.does[1] ?? {}) })) };
     });
   /** Whether a panel shows in its place (not hidden, not floating). */
   const panelShown = (id: PanelId): boolean => !floating.has(id) && !!dock?.isShown(id);
