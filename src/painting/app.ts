@@ -117,6 +117,8 @@ interface Prefs {
   /** The filter window: its list of filters shown, and the painting previewing the filter. */
   filterList: boolean;
   filterPreview: boolean;
+  /** The toolbox: its icon size, px (0: by the screen's width), and the way its rows fill (auto: from the side it is docked on). */
+  toolbox: { icon: number; dir: "auto" | "ltr" | "rtl" };
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -124,7 +126,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -156,6 +158,7 @@ function readPrefs(raw: string): Prefs {
       presetHistory: cleanPresetHistory(o.presetHistory, knownBrush),
       layers: cleanLook(o.layers as Partial<Record<keyof LayersLook, unknown>> | undefined),
       filterPreview: o.filterPreview !== false,
+      toolbox: { icon: (TOOL_ICON_SIZES as readonly unknown[]).includes(o.toolbox?.icon) ? o.toolbox!.icon : 0, dir: o.toolbox?.dir === "ltr" || o.toolbox?.dir === "rtl" ? o.toolbox.dir : "auto" },
       barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
       pressure: Object.fromEntries(
         Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
@@ -177,15 +180,22 @@ const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
 export type Tool = "brush" | "picker" | "pan" | "move" | "rect" | "ellipse" | "lasso";
-const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string }> = [
-  { id: "brush", name: "Freehand brush", icon: "penBrush", key: "B" },
-  { id: "picker", name: "Colour sampler", icon: "pipette", key: "P" },
-  { id: "pan", name: "Pan", icon: "hand", key: "Space" },
-  { id: "move", name: "Move", icon: "move", key: "T" },
-  { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R" },
-  { id: "ellipse", name: "Elliptical selection", icon: "circleDashed", key: "J" },
-  { id: "lasso", name: "Freehand selection", icon: "lassoSelect", key: "" },
+/** The toolbox's sections, in the original's order: each starts a new row, a line between two. */
+const TOOL_SECTIONS = ["shape", "transform", "fill", "view", "select", "navigation"] as const;
+/** The tools: each in its section of the toolbox, in the order of its place there (as the original's). */
+const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; section: (typeof TOOL_SECTIONS)[number]; place: number }> = [
+  { id: "brush", name: "Freehand brush", icon: "penBrush", key: "B", section: "shape", place: 0 },
+  { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
+  { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
+  { id: "move", name: "Move", icon: "move", key: "T", section: "transform", place: 3 },
+  { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R", section: "select", place: 0 },
+  { id: "ellipse", name: "Elliptical selection", icon: "circleDashed", key: "J", section: "select", place: 1 },
+  { id: "lasso", name: "Freehand selection", icon: "lassoSelect", key: "", section: "select", place: 3 },
 ];
+/** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
+const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
+/** The toolbox's icon size at first, by the screen's width, as the original's. */
+const defaultToolIcon = (w: number): number => (w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22);
 /** The actions a pie of actions can hold: what each is called, its icon, and what it runs. */
 const PIE_ACTIONS: ReadonlyArray<{ id: string; name: string; icon: string; does: [PaintingAction, Record<string, unknown>?] | "alphaLock" | "layerVisible" | "layerInherit" | "layerLock" }> = [
   { id: "mirror", name: "Mirror view", icon: "mirrorView", does: ["mirror"] },
@@ -230,6 +240,8 @@ export interface PaintingApp {
   readonly panels: Readonly<Record<PanelId, HTMLElement>>;
   /** The panels' action bars, for those that have one. */
   readonly bars: Readonly<Partial<Record<PanelId, HTMLElement>>>;
+  /** The toolbox's smallest size and the width it takes at first (two columns, as the original's), px. */
+  toolbox: { min(across: boolean): { w: number; h: number }; fit(across: boolean): number };
   readonly painting: Painting | null;
   readonly recorder: Recorder;
   /** The host's note on the painting shown (its library item), kept with it while other paintings are open beside it. */
@@ -864,8 +876,50 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const t = e.target as HTMLSelectElement;
     if (t.matches("[data-brush-blend]")) host.runCommand("blend", { mode: t.value });
   });
-  // the toolbox: a slim column of the tools, one per button
-  panels.tools.innerHTML = `<div class="pt-toolbox" role="group" aria-label="Tools">${TOOLS.map(toolBtn).join("")}</div>`;
+  // the toolbox, as the original's: its tools in sections, each starting a row with a line above it, its buttons in as many columns as the
+  // panel's width holds (laid across, docked below or in a window wider than tall: as many rows as its height holds)
+  const toolIcon = (): number => prefs.toolbox.icon || defaultToolIcon(screen.availWidth);
+  panels.tools.innerHTML = `<div class="pt-toolbox" role="group" aria-label="Tools">${TOOL_SECTIONS.map((sec) => TOOLS.filter((t) => t.section === sec).sort((a, b) => a.place - b.place)).filter((l) => l.length).map((l) => `<div class="pt-tsec">${l.map(toolBtn).join("")}</div>`).join("")}</div>`;
+  /** What the toolbox's panel takes round its buttons, px: its padding and its group's frame (an estimate before it is shown). */
+  const toolboxRoom = (): { w: number; h: number; strip: number } => {
+    const px = (el: Element | null, ...keys: string[]): number => {
+      if (!el) return 0;
+      const cs = getComputedStyle(el) as unknown as Record<string, string>;
+      return keys.reduce((n, k) => n + (parseFloat(cs[k] ?? "") || 0), 0);
+    };
+    const group = root.querySelector(".pt-dgroup"), strip = root.querySelector<HTMLElement>(".pt-dstrip");
+    const frame = group ? px(group, "marginLeft", "marginRight", "borderLeftWidth", "borderRightWidth") : 10;
+    const frameV = group ? px(group, "marginTop", "marginBottom", "borderTopWidth", "borderBottomWidth") : 10;
+    return { w: px(panels.tools, "paddingLeft", "paddingRight") + frame, h: px(panels.tools, "paddingTop", "paddingBottom") + frameV, strip: strip ? Math.min(strip.offsetWidth, strip.offsetHeight) || 12 : 12 };
+  };
+  function fitToolbox(): void {
+    const el = panels.tools, box = el.firstElementChild as HTMLElement | null;
+    if (!box) return;
+    const icon = toolIcon(), btn = icon + 10, cs = getComputedStyle(el);
+    const across = !!el.closest(".pt-area.is-bottom, .pt-float.is-wide");
+    const room = across ? el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) : el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const side = el.closest(".pt-area.is-right") ? "rtl" : "ltr";
+    box.style.setProperty("--pt-ticon", `${icon}px`);
+    box.style.setProperty("--pt-tbtn", `${btn}px`);
+    box.style.setProperty("--pt-tn", String(Math.max(1, Math.floor(room / btn))));
+    box.classList.toggle("is-across", across);
+    box.dir = prefs.toolbox.dir === "auto" ? side : prefs.toolbox.dir;
+  }
+  new ResizeObserver(fitToolbox).observe(panels.tools);
+  // view-state: (a right-click on the toolbox: its icon size and its layout, as the original's)
+  panels.tools.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const icon = toolIcon(), d = prefs.toolbox.dir;
+    host.menu((e.target as HTMLElement).closest<HTMLElement>("button") ?? panels.tools, "Toolbox", [
+      { name: "Icon Size", icon: "imageUpscale", hint: "", does: ["toolbox"], heading: true },
+      { name: "Default", icon: "imageUpscale", hint: "By the screen's width", does: ["toolbox", { icon: 0 }] },
+      ...TOOL_ICON_SIZES.map((n): PaintMenuRow => ({ name: `${n}x${n}`, icon: "imageUpscale", hint: `Icons ${n} px`, does: ["toolbox", { icon: n }], checked: icon === n })),
+      { name: "Layout", icon: "arrowLeftRight", hint: "", does: ["toolbox"], heading: true, sep: true },
+      { name: "Automatic", icon: "arrowLeftRight", hint: "From the side it is docked on", does: ["toolbox", { dir: "auto" }], checked: d === "auto" },
+      { name: "Left-to-right", icon: "arrowLeftRight", hint: "Its rows fill from the left", does: ["toolbox", { dir: "ltr" }], checked: d === "ltr" },
+      { name: "Right-to-left", icon: "arrowLeftRight", hint: "Its rows fill from the right", does: ["toolbox", { dir: "rtl" }], checked: d === "rtl" },
+    ]);
+  });
   for (const el of [...Object.values(panels), ...Object.values(bars)]) {
     // commands: painting.<action>, painting.tool (a panel's buttons and its action bar's that name one; the toolbox's tools)
     el.addEventListener("click", (e) => {
@@ -2369,6 +2423,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
         toolOptions.draw();
         return ok;
       }
+      case "toolbox": {
+        const icon = num(o["icon"]), dir = str(o["dir"]);
+        if (icon !== undefined) {
+          if (icon !== 0 && !(TOOL_ICON_SIZES as readonly number[]).includes(icon)) return fail(`"icon" is 0 (by the screen's width) or one of ${TOOL_ICON_SIZES.join(", ")}.`);
+          // (as the original: Default picks the size the screen's width gives, and that size is kept)
+          prefs.toolbox.icon = icon || defaultToolIcon(screen.availWidth);
+        }
+        if (dir !== undefined) {
+          if (dir !== "auto" && dir !== "ltr" && dir !== "rtl") return fail('"dir" is auto, ltr or rtl.');
+          prefs.toolbox.dir = dir;
+        }
+        keep();
+        fitToolbox();
+        return ok;
+      }
       case "presetHistory": {
         const h = prefs.presetHistory, id = str(o["pick"]) ?? str(o["forget"]);
         if (id !== undefined && !h.ids.includes(id)) return fail(`That brush is not in the history. It holds: ${h.ids.join(", ") || "nothing"}.`);
@@ -2869,6 +2938,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     root,
     panels,
     bars,
+    toolbox: {
+      // (laid across, its strip is at its left: it takes width, not height)
+      min: (across) => {
+        const b = toolIcon() + 10, r = toolboxRoom();
+        return across ? { w: Math.ceil(b + r.w + r.strip), h: Math.ceil(b + r.h) } : { w: Math.ceil(b + r.w), h: Math.ceil(b + r.h + r.strip) };
+      },
+      fit: (across) => {
+        const b = toolIcon() + 10, r = toolboxRoom();
+        return Math.ceil(b * 2 + (across ? r.h : r.w));
+      },
+    },
     get recorder() {
       return recorder;
     },

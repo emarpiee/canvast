@@ -12,8 +12,15 @@ export const AREAS: readonly Area[] = ["left", "right", "bottom"];
 export interface DockPanel {
   id: string;
   title: string;
-  /** A narrow strip of buttons (the toolbox): its own slim column at the area's outer edge. */
-  slim?: boolean;
+  /**
+   * No title bar: a thin strip in its place that only moves it (the toolbox). Otherwise it is a panel as the others: docked anywhere, a tab
+   * of a group, floated, sized, hidden. On a small screen it is left out of the sheet.
+   */
+  strip?: boolean;
+  /** The smallest it can be shown at, px (200 by 90 when it does not say); `across`: docked below, laid across. */
+  min?(across: boolean): { w: number; h: number };
+  /** The width (the height below, `across`) an area holding only it takes at first, px. */
+  fit?(across: boolean): number;
   el: HTMLElement;
   /** Its action bar: fixed under the content, the whole width of the panel (its important buttons); a panel may have none. */
   bar?: HTMLElement;
@@ -42,6 +49,8 @@ export interface Layout {
   fixed?: string[];
   /** Each panel's title bar shown (false: only the tabs, as the menu's "Docker title bars" off). */
   titles?: boolean;
+  /** The sizes of areas holding only a strip panel are the person's (a layout from before they could be sized has none). */
+  sized?: true;
 }
 
 /** A floating window's place and size. */
@@ -57,6 +66,8 @@ type GroupRef = { area: Area; i: number } | { float: number };
 
 const MIN_W = 200;
 const MIN_H = 90;
+/** The smallest size any area or window can take: a strip panel's one button. */
+const MIN_STRIP = 24;
 const EDGE = 44;
 const DRAG_PX = 5;
 
@@ -119,16 +130,20 @@ export class Dock {
     const areas = {} as Layout["areas"];
     for (const a of AREAS) {
       const src = r.areas?.[a];
-      areas[a] = { size: clamp(Number(src?.size) || (a === "bottom" ? 240 : 280), MIN_W, 900), groups: (Array.isArray(src?.groups) ? src!.groups : []).map(group).filter((g): g is Group => !!g) };
+      // (a size of 0: what its panels fit, as an area of the toolbox alone at first)
+      const groups = (Array.isArray(src?.groups) ? src!.groups : []).map(group).filter((g): g is Group => !!g);
+      const stripOnly = groups.length > 0 && groups.every((g) => g.panels.every((id) => this.byId.get(id)?.strip));
+      const size = stripOnly && !r.sized ? 0 : Number(src?.size);
+      areas[a] = { size: size === 0 ? 0 : clamp(size || (a === "bottom" ? 240 : 280), MIN_STRIP, 900), groups };
     }
     const floats = (Array.isArray(r.floats) ? r.floats : []).map((f) => {
       const g = group(f);
       const home = f.home && AREAS.includes(f.home.area) && Number.isInteger(f.home.i) ? { home: { area: f.home.area, i: Math.max(0, f.home.i) } } : {};
-      return g ? { ...g, x: Number(f.x) || 80, y: Number(f.y) || 80, w: clamp(Number(f.w) || 280, MIN_W, 1600), h: clamp(Number(f.h) || 360, MIN_H, 1600), ...home } : null;
+      return g ? { ...g, x: Number(f.x) || 80, y: Number(f.y) || 80, w: clamp(Number(f.w) || 280, MIN_STRIP, 1600), h: clamp(Number(f.h) || 360, MIN_STRIP, 1600), ...home } : null;
     }).filter((g): g is FloatGroup => !!g);
     const hidden = (Array.isArray(r.hidden) ? r.hidden : []).filter((id): id is string => typeof id === "string" && this.byId.has(id));
     const fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter((id): id is string => typeof id === "string" && this.byId.has(id));
-    const out: Layout = { v: 1, areas, floats, hidden, ...(fixed.length ? { fixed } : {}), ...(r.titles === false ? { titles: false } : {}) };
+    const out: Layout = { v: 1, areas, floats, hidden, ...(fixed.length ? { fixed } : {}), ...(r.titles === false ? { titles: false } : {}), sized: true };
     // (a panel the saved layout does not know, a new one, goes where the default puts it)
     for (const id of this.byId.keys()) {
       if (seen.has(id)) continue;
@@ -313,7 +328,7 @@ export class Dock {
     this.floatLayer.replaceChildren();
     if (narrow) {
       // (a small screen: every shown panel a tab of one sheet under the painting)
-      const ids = [...this.byId.keys()].filter((id) => this.on(id) && !this.byId.get(id)!.slim);
+      const ids = [...this.byId.keys()].filter((id) => this.on(id) && !this.byId.get(id)!.strip);
       const keep = this.narrowActive;
       if (ids.length) this.o.bottom.append(this.groupEl({ panels: ids, active: ids.includes(keep ?? "") ? keep! : ids[0]!, size: 0 }, null));
       for (const a of AREAS) this.areaEl(a).hidden = a !== "bottom" || !ids.length;
@@ -324,30 +339,19 @@ export class Dock {
       const groups = area.groups.map((g, i) => ({ g, i })).filter(({ g }) => g.panels.some((id) => this.on(id)));
       el.hidden = !groups.length;
       if (!groups.length) continue;
-      const slim = groups.filter(({ g }) => g.panels.every((id) => this.byId.get(id)?.slim));
-      const wide = groups.filter((x) => !slim.includes(x));
-      const col = (list: typeof groups, isSlim: boolean): HTMLElement => {
-        const c = document.createElement("div");
-        c.className = `pt-dcol${isSlim ? " is-slim" : ""}`;
-        list.forEach(({ g, i }, k) => {
-          if (k > 0) c.append(this.splitter(a, list[k - 1]!.i, i));
-          const ge = this.groupEl(g, { area: a, i });
-          if (g.size > 0 && k < list.length - 1) ge.style.flex = `0 0 ${g.size}px`;
-          c.append(ge);
-        });
-        return c;
-      };
-      const parts: HTMLElement[] = [];
-      if (slim.length) parts.push(col(slim, true));
-      if (wide.length) {
-        const w = col(wide, false);
-        if (a === "bottom") w.style.height = `${area.size}px`;
-        else w.style.width = `${area.size}px`;
-        parts.push(w);
-      }
-      if (a === "right") parts.reverse();
-      if (wide.length) parts.splice(a === "right" ? 0 : parts.length, 0, this.areaSplitter(a));
-      el.append(...(a === "right" ? parts : parts));
+      const c = document.createElement("div");
+      c.className = "pt-dcol";
+      groups.forEach(({ g, i }, k) => {
+        if (k > 0) c.append(this.splitter(a, groups[k - 1]!.i, i));
+        const ge = this.groupEl(g, { area: a, i });
+        if (g.size > 0 && k < groups.length - 1) ge.style.flex = `0 0 ${g.size}px`;
+        c.append(ge);
+      });
+      const size = `${this.areaSize(a)}px`;
+      if (a === "bottom") c.style.height = size;
+      else c.style.width = size;
+      const split = this.areaSplitter(a);
+      el.append(...(a === "right" ? [split, c] : [c, split]));
     }
     const root = this.o.root.getBoundingClientRect();
     this.layout.floats.forEach((g, f) => {
@@ -360,13 +364,33 @@ export class Dock {
       const win = document.createElement("div");
       win.className = "pt-float";
       win.dataset["float"] = String(f);
-      const place = (): void => void Object.assign(win.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
+      // (a window wider than tall lays a strip panel across, as the original's toolbox)
+      const place = (): void => {
+        Object.assign(win.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
+        win.classList.toggle("is-wide", g.w > g.h);
+      };
       place();
       win.append(this.groupEl(g, { float: f }));
       // (every side and corner sizes it, as a window's)
-      this.o.edges?.(win, { get: () => ({ x: g.x, y: g.y, w: g.w, h: g.h }), set: (r) => ((g.x = Math.round(r.x)), (g.y = Math.round(r.y)), (g.w = Math.round(Math.min(r.w, 1600))), (g.h = Math.round(Math.min(r.h, 1600))), place()), min: { w: MIN_W, h: MIN_H }, end: () => this.changed() });
+      this.o.edges?.(win, { get: () => ({ x: g.x, y: g.y, w: g.w, h: g.h }), set: (r) => ((g.x = Math.round(r.x)), (g.y = Math.round(r.y)), (g.w = Math.round(Math.min(r.w, 1600))), (g.h = Math.round(Math.min(r.h, 1600))), place()), min: this.minOf(g.panels), end: () => this.changed() });
       this.floatLayer.append(win);
     });
+  }
+  /** The smallest a group of these panels can be: the largest of their own smallest sizes. */
+  private minOf(ids: readonly string[], across = false): { w: number; h: number } {
+    const shown = ids.filter((id) => this.on(id));
+    if (!shown.length) return { w: MIN_W, h: MIN_H };
+    return shown.reduce((m, id) => {
+      const o = this.byId.get(id)?.min?.(across) ?? { w: MIN_W, h: MIN_H };
+      return { w: Math.max(m.w, o.w), h: Math.max(m.h, o.h) };
+    }, { w: MIN_STRIP, h: MIN_STRIP });
+  }
+  /** How wide a side area is shown (how tall the bottom one): its size, or what its panels fit, never under what they need. */
+  private areaSize(a: Area): number {
+    const area = this.layout.areas[a], ids = area.groups.flatMap((g) => g.panels);
+    const m = this.minOf(ids, a === "bottom"), least = a === "bottom" ? m.h : m.w;
+    const fit = Math.max(0, ...ids.filter((id) => this.on(id)).map((id) => this.byId.get(id)?.fit?.(a === "bottom") ?? 0));
+    return Math.round(clamp(area.size || fit || (a === "bottom" ? 240 : 280), least, 900));
   }
   private areaEl(a: Area): HTMLElement {
     return a === "left" ? this.o.left : a === "right" ? this.o.right : this.o.bottom;
@@ -374,16 +398,17 @@ export class Dock {
 
   /**
    * A group: its tabs along the top when it holds more than one panel, then the title bar of the panel in front (its lock, its name, and
-   * its float and close buttons), then that panel. The toolbox's slim group has a grip in their place.
+   * its float and close buttons), then that panel and its action bar. A strip panel (the toolbox) has a thin strip in its title's place,
+   * that only moves it.
    */
   private groupEl(g: Group, ref: GroupRef | null): HTMLElement {
     const shown = g.panels.filter((id) => this.on(id));
     const active = shown.includes(g.active) ? g.active : shown[0]!;
     const sec = document.createElement("section");
-    const slim = shown.every((id) => this.byId.get(id)?.slim);
-    sec.className = `pt-dgroup${slim ? " is-slim" : ""}`;
+    const strip = !!this.byId.get(active)?.strip;
+    sec.className = `pt-dgroup${strip ? " has-strip" : ""}`;
     if (ref) sec.dataset["g"] = "area" in ref ? `${ref.area}:${ref.i}` : `f:${ref.float}`;
-    const tab = (id: string, grip: boolean): HTMLButtonElement => {
+    const tab = (id: string): HTMLButtonElement => {
       const p = this.byId.get(id)!, b = document.createElement("button");
       b.type = "button";
       b.className = "pt-dtab";
@@ -391,29 +416,20 @@ export class Dock {
       b.setAttribute("aria-selected", String(id === active));
       b.dataset["tab"] = id;
       b.dataset["testid"] = `painting-tab-${id}`;
-      if (grip) b.innerHTML = `<span class="pt-dgrip" aria-hidden="true">${this.o.icon("gripHorizontal")}</span>`;
-      else b.textContent = p.title;
+      b.textContent = p.title;
       b.setAttribute("aria-label", p.title);
       return b;
     };
-    if (slim) {
+    if (shown.length > 1) {
       const bar = document.createElement("div");
-      bar.className = "pt-dtabs is-grip";
+      bar.className = "seg pt-dtabs";
       bar.setAttribute("role", "tablist");
       bar.dataset["dragGroup"] = "";
-      bar.append(...shown.map((id) => tab(id, true)));
+      bar.append(...shown.map((id) => tab(id)));
       sec.append(bar);
-    } else {
-      if (shown.length > 1) {
-        const bar = document.createElement("div");
-        bar.className = "seg pt-dtabs";
-        bar.setAttribute("role", "tablist");
-        bar.dataset["dragGroup"] = "";
-        bar.append(...shown.map((id) => tab(id, false)));
-        sec.append(bar);
-      }
-      if (this.titles) sec.append(this.titleEl(active, !!ref && "float" in ref));
     }
+    if (strip) sec.append(this.stripEl(active));
+    else if (this.titles) sec.append(this.titleEl(active, !!ref && "float" in ref));
     const body = document.createElement("div");
     body.className = "pt-dbody";
     body.setAttribute("role", "tabpanel");
@@ -423,6 +439,18 @@ export class Dock {
     sec.append(body);
     if (p.bar) sec.append(p.bar);
     return sec;
+  }
+  /** A strip panel's strip in place of a title bar, as thin as the original's: dragged, it moves the panel; it has no name or buttons. */
+  private stripEl(id: string): HTMLElement {
+    const h = document.createElement("div");
+    h.className = "pt-dstrip";
+    h.dataset["dragGroup"] = "";
+    h.dataset["title"] = id;
+    h.dataset["testid"] = `painting-title-${id}`;
+    h.setAttribute("role", "separator");
+    h.setAttribute("aria-label", `Move ${this.byId.get(id)!.title}`);
+    h.title = `Drag to move the ${this.byId.get(id)!.title}`;
+    return h;
   }
   /** A panel's title bar: dragged, it moves the panel (a floating window, the window); its lock keeps it in place. */
   private titleEl(id: string, floating: boolean): HTMLElement {
@@ -484,7 +512,7 @@ export class Dock {
     const aSplit = t.closest<HTMLElement>("[data-area-split]");
     if (aSplit) {
       const a = aSplit.dataset["areaSplit"] as Area;
-      this.resize = { kind: "area", area: a, start: a === "bottom" ? e.clientY : e.clientX, size: this.layout.areas[a].size };
+      this.resize = { kind: "area", area: a, start: a === "bottom" ? e.clientY : e.clientX, size: this.areaSize(a) };
       return true;
     }
     const bar = t.closest<HTMLElement>("[data-drag-group]");
@@ -516,12 +544,14 @@ export class Dock {
       const r = this.resize;
       if (r.kind === "split") {
         const d = (r.area === "bottom" ? e.clientX : e.clientY) - r.start, area = this.layout.areas[r.area];
-        const a = clamp(r.sa + d, MIN_H, r.sa + r.sb - MIN_H);
+        const area0 = this.layout.areas[r.area], lo = (k: number): number => (r.area === "bottom" ? this.minOf(area0.groups[k]?.panels ?? [], true).w : this.minOf(area0.groups[k]?.panels ?? []).h);
+        const a = clamp(r.sa + d, lo(r.a), r.sa + r.sb - lo(r.b));
         area.groups[r.a]!.size = Math.round(a);
         if (area.groups[r.b]!.size > 0) area.groups[r.b]!.size = Math.round(r.sa + r.sb - a);
       } else {
         const d = (r.area === "bottom" ? r.start - e.clientY : r.area === "left" ? e.clientX - r.start : r.start - e.clientX);
-        this.layout.areas[r.area].size = Math.round(clamp(r.size + d, MIN_W, 900));
+        const m = this.minOf(this.layout.areas[r.area].groups.flatMap((g) => g.panels), r.area === "bottom");
+        this.layout.areas[r.area].size = Math.round(clamp(r.size + d, r.area === "bottom" ? m.h : m.w, 900));
       }
       this.render();
       return;

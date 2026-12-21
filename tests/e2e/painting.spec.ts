@@ -1263,6 +1263,65 @@ test.describe("the Painting view", () => {
     const bad = await p.evaluate(() => window.__canvastDebug.runCommand("painting.filter", { filter: "nope" }, "test"));
     expect(JSON.stringify(bad)).toContain("one of");
   });
+  test("the toolbox, as the original's: a thin strip in place of a title bar, its tools in sections, as many on a row as its width holds; sized, docked below laid across, hidden; its icon size and layout from its right-click menu", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const left = p.getByTestId("painting-area-left"), box = p.locator(".pt-toolbox");
+    // a strip that only moves it: no name, no buttons
+    const strip = p.getByTestId("painting-title-tools");
+    await expect(strip).toHaveClass(/pt-dstrip/);
+    await expect(strip.getByRole("button")).toHaveCount(0);
+    await expect(strip.getByRole("heading")).toHaveCount(0);
+    // its sections in the original's order, each with its tools in order
+    const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
+    expect(await sections()).toEqual([["Freehand brush"], ["Move"], ["Colour sampler"], ["Rectangular selection", "Elliptical selection", "Freehand selection"], ["Pan"]]);
+    // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
+    const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
+    const sel = box.locator(".pt-tsec").nth(3).getByRole("button");
+    const rects = (): Promise<Array<{ x: number; y: number; w: number }>> => sel.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }));
+    let r = await rects();
+    expect(r[0]!.w).toBe(icon + 10);
+    expect(r[1]!.y).toBe(r[0]!.y);
+    expect(r[2]!.y).toBeGreaterThan(r[0]!.y);
+    // its side made wider: all three on one row
+    const split = p.locator('[data-area-split="left"]'), sb = (await split.boundingBox())!;
+    await p.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(sb.x + sb.width / 2 + 3 * (icon + 10), sb.y + sb.height / 2, { steps: 5 });
+    await p.mouse.up();
+    await expect.poll(async () => { const q = await rects(); return q[2]!.y === q[0]!.y; }).toBe(true);
+    // the right-click menu: Icon Size, then Layout
+    await box.getByRole("button", { name: /^Move/ }).click({ button: "right" });
+    const menu = p.getByRole("menu", { name: "Toolbox" });
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Default", "12x12", "14x14", "16x16", "22x22", "32x32", "48x48", "64x64", "Automatic", "Left-to-right", "Right-to-left"]);
+    await expect(menu.locator(".menu-heading")).toHaveText(["Icon Size", "Layout"]);
+    await menu.getByRole("menuitemradio", { name: "32x32" }).click();
+    await expect.poll(async () => (await rects())[0]!.w).toBe(42);
+    await command(p, "painting.toolbox", { icon: 0 });
+    await expect.poll(async () => (await rects())[0]!.w).toBe(icon + 10);
+    // Right-to-left: its rows fill from the right
+    await command(p, "painting.toolbox", { dir: "rtl" });
+    await expect(box).toHaveAttribute("dir", "rtl");
+    r = await rects();
+    expect(r[1]!.x).toBeLessThan(r[0]!.x);
+    await command(p, "painting.toolbox", { dir: "auto" });
+    await expect(box).toHaveAttribute("dir", "ltr");
+    // docked below: laid across, its sections side by side, its strip at its left
+    await command(p, "painting.dockPanel", { panel: "tools", area: "bottom" });
+    await expect(box).toHaveClass(/is-across/);
+    const across = await box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().x)));
+    expect(across).toEqual([...across].sort((a, b) => a - b));
+    expect(new Set(across).size).toBe(across.length);
+    const sr = (await p.getByTestId("painting-title-tools").boundingBox())!, br = (await box.boundingBox())!;
+    expect(sr.x + sr.width).toBeLessThanOrEqual(br.x + 1);
+    // hidden from Panels, as any panel; shown again where it was
+    await command(p, "painting.showPanel", { panel: "tools", on: false });
+    await expect(box).toBeHidden();
+    await command(p, "painting.showPanel", { panel: "tools", on: true });
+    await expect(box).toBeVisible();
+    await command(p, "painting.dockPanel", { panel: "tools", area: "left" });
+    await expect(left.locator(".pt-toolbox")).toBeVisible();
+  });
   test("panels: the toolbox on the left and tabbed groups on the right, as the original starts; a tab dragged onto another group joins it, double-clicked it floats; workspaces save, load and lock the layout", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1337,6 +1396,9 @@ test.describe("the Painting view", () => {
     expect(await top()).toBe(t);
     // the Colour panel's selector shown whole, as large as the panel lets it be (the original's takes the smaller of its width and height):
     // it neither runs past the panel's bottom nor its sides, and grows when the panel does
+    // (the Colour panel's group alone on its side, so that its height follows the window's)
+    const others = ["brushes", "layers", "versions", "recorder"];
+    for (const panel of others) await command(p, "painting.showPanel", { panel, on: false });
     await p.setViewportSize({ width: 1280, height: 1000 });
     await p.getByTestId("painting-tab-colour").click();
     const wheelFits = (): Promise<{ inside: boolean; size: number; at: number[] }> =>
@@ -1350,6 +1412,7 @@ test.describe("the Painting view", () => {
     await p.setViewportSize({ width: 1280, height: 1300 });
     await expect.poll(async () => (await wheelFits()).size).toBeGreaterThan(small);
     expect((await wheelFits()).inside).toBe(true);
+    for (const panel of others) await command(p, "painting.showPanel", { panel, on: true });
     await p.setViewportSize({ width: 1280, height: 640 });
     // the Panels menu, as the original's Settings › Dockers: every panel by name in the order of the alphabet, ticked when shown; a
     // press shows or hides it and the menu closes, and the tick has changed when it opens again

@@ -7,8 +7,8 @@ import type { PaintingAction } from "./actions";
 import { FIXED, defaultPies, readPies } from "./quick";
 
 export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory";
-export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; slim?: boolean }> = [
-  { id: "tools", title: "Toolbox", side: "left", slim: true },
+export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; strip?: boolean }> = [
+  { id: "tools", title: "Toolbox", side: "left", strip: true },
   { id: "brushes", title: "Brushes", side: "left" },
   { id: "colour", title: "Colour", side: "left" },
   { id: "toolOptions", title: "Tool Options", side: "right" },

@@ -4293,21 +4293,21 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-area.is-bottom { border-top: var(--line-w) solid var(--hud-border); }
 .pt-dcol { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
 .pt-area.is-bottom .pt-dcol { flex-direction: row; flex: 1; }
-.pt-dcol.is-slim { flex: none; }
 .pt-dgroup { flex: 1 1 0; display: flex; flex-direction: column; min-height: calc(var(--ctl) * 2); min-width: 0; }
 /* (each panel framed, as the original's docks: two panels side by side never run together) */
-.pt-dgroup:not(.is-slim) { margin: var(--s-2); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); overflow: hidden; }
+.pt-dgroup { margin: var(--s-2); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); overflow: hidden; }
 .pt-float > .pt-dgroup { margin: 0; border: 0; border-radius: 0; }
-.pt-dgroup.is-slim { flex: none; }
 /* (the tabs of a group of panels, along its top: the app's own row of choices) */
 .pt-dtabs.seg { display: flex; flex: none; margin: var(--s-2) var(--s-2) 0; overflow-x: auto; scrollbar-width: none; user-select: none; touch-action: none; }
 .pt-dtabs.seg .pt-dtab { flex: 1 0 auto; white-space: nowrap; cursor: grab; }
 /* (a panel's title bar: its name, and what it moves by) */
 .pt-dtitle { flex: none; cursor: grab; user-select: none; touch-action: none; }
 .pt-dtitle h2 { flex: 1 1 auto; }
-.pt-dtabs.is-grip { display: flex; align-items: center; justify-content: center; padding: var(--s-1); cursor: grab; user-select: none; touch-action: none; }
-.pt-dtabs.is-grip .pt-dtab { padding: var(--s-1) var(--s-4); border: 0; background: none; color: var(--hud-muted); cursor: inherit; }
-.pt-dgrip svg { width: var(--s-6); height: var(--s-6); opacity: 0.6; }
+/* (a strip panel's strip in place of its title bar, as thin as the original's: it only moves the panel; down the left side when the panel
+   is laid across) */
+.pt-dstrip { flex: none; height: var(--s-6); background: var(--hud-hover); border-bottom: var(--line-w) solid var(--hud-border); cursor: grab; touch-action: none; }
+.pt-area.is-bottom .pt-dgroup.has-strip, .pt-float.is-wide > .pt-dgroup.has-strip { flex-direction: row; }
+.pt-area.is-bottom .pt-dgroup.has-strip > .pt-dstrip, .pt-float.is-wide > .pt-dgroup.has-strip > .pt-dstrip { height: auto; width: var(--s-6); border-bottom: 0; border-right: var(--line-w) solid var(--hud-border); }
 .pt-dbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* (each panel scrolls itself, so its place in the list stays with it when its group is drawn again; it keeps its scrollbar's room, as the
    app's own panels do, so the action bar under it stops at the same edge) */
@@ -4317,7 +4317,6 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-actionbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); padding: var(--s-2) calc(var(--s-4) + var(--scroll-size)) var(--s-2) var(--s-4); }
 .pt-actionbar > .pt-push { margin-left: auto; }
 .pt-actionbar > input { flex: 1 1 auto; min-width: 0; margin: var(--s-2); }
-.pt-dgroup.is-slim .pt-dbody { padding: var(--s-2); }
 .pt-dsplit { flex: none; height: var(--s-2); cursor: row-resize; }
 .pt-dsplit:hover { background: var(--hud-accent); }
 .pt-dsplit.is-across { width: var(--s-2); height: auto; cursor: col-resize; }
@@ -4328,8 +4327,17 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-float > .pt-dgroup { flex: 1; }
 .pt-drop { position: absolute; z-index: var(--z-pop); pointer-events: none; border: var(--state-w) solid var(--hud-accent); border-radius: var(--r-sm); background: var(--hud-hover); }
 .pt-dghost { position: absolute; z-index: var(--z-pop); pointer-events: none; padding: var(--s-1) var(--s-4); border-radius: var(--r-sm); background: var(--hud-accent); color: var(--hud-accent-fg); box-shadow: var(--hud-lift); }
-/* the toolbox: a slim column of tools */
-.pt-toolbox { display: grid; grid-template-columns: repeat(2, var(--ctl)); gap: var(--s-1); }
+/* the toolbox, as the original's: a section of tools per row (or per column, laid across), a line between two; as many buttons on a row as
+   its width holds; its buttons and icons as large as its right-click menu says (--pt-tbtn, --pt-ticon, set by the panel) */
+.pt-dbody > .pt-panel-tools { padding: var(--s-2); overflow: auto; scrollbar-gutter: auto; }
+.pt-toolbox { display: flex; flex-direction: column; }
+.pt-toolbox.is-across { flex-direction: row; }
+.pt-tsec { display: grid; grid-template-columns: repeat(var(--pt-tn, 2), var(--pt-tbtn, var(--ctl))); grid-auto-rows: var(--pt-tbtn, var(--ctl)); }
+.pt-toolbox.is-across .pt-tsec { grid-template-columns: none; grid-template-rows: repeat(var(--pt-tn, 1), var(--pt-tbtn, var(--ctl))); grid-auto-flow: column; grid-auto-columns: var(--pt-tbtn, var(--ctl)); }
+.pt-tsec + .pt-tsec { margin-top: var(--s-2); padding-top: var(--s-2); border-top: var(--line-w) solid var(--hud-border); }
+.pt-toolbox.is-across .pt-tsec + .pt-tsec { margin: 0; margin-inline-start: var(--s-2); padding: 0; padding-inline-start: var(--s-2); border-top: 0; border-inline-start: var(--line-w) solid var(--hud-border); }
+.pt-toolbox .pt-btn { width: var(--pt-tbtn, var(--ctl)); height: var(--pt-tbtn, var(--ctl)); }
+.pt-toolbox .pt-btn svg { width: var(--pt-ticon, var(--icon-md)); height: var(--pt-ticon, var(--icon-md)); }
 .pt-toolbox .pt-btn[aria-pressed="true"] { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pt-bar-fill { flex: 1; }
 @media (max-width: 640px) { .pt-area.is-bottom { max-height: 45vh; } }

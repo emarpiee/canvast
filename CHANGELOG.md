@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.171 — Painting: the toolbox as a panel (2026-12-21)
+
+- **Changed:** the Toolbox is a panel as the others, as the original's: a thin strip in place of a title bar moves it to any side, into a group as a tab or into a window of its own; its side can be made wider or narrower, and Panels hides it. Its tools come in the original's sections, a line between two, as many on a row as its width holds; docked below or in a window wider than tall, it is laid across. Its right-click menu sets the icons' size (12 to 64 px; **Default** by the screen's width) and which side its rows fill from ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `DockPanel.strip`, `min` and `fit` (in place of `slim`); `Layout.sized`, a side's size 0 meaning what its panels fit; the command `painting.toolbox`
+
 ## 1.4.170 — Painting: each panel's action bar (2026-12-21)
 
 - **Changed:** every painting panel has three parts, as the app's own panels: its title bar, its content, which scrolls, and an action bar fixed at its bottom for its main buttons, the whole width of the panel, so they stay in view however far the content scrolls. Layers has the original's bottom row there, in its order and with its names (Add, Duplicate, Move down, Move up, Properties, and Delete at the far end), with its settings beside the opacity; Brushes has its search there, Versions **Save checkpoint** and Timelapse its play, export and clear buttons ([The Painting view](MANUAL.md#the-painting-view))

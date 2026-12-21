@@ -80,12 +80,13 @@ const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brus
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
-    left: { size: 280, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
+    left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
     right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory"], active: "layers", size: 0 }] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
   hidden: ["history", "presetHistory"],
+  sized: true,
 };
 
 export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
@@ -194,7 +195,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       work.after(bottom);
       dock = new pkg.Dock({
         root: made.root, left, right, bottom,
-        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(p.slim ? { slim: true } : {}) })),
+        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(p.strip ? { strip: true, min: (across: boolean) => made.toolbox.min(across), fit: (across: boolean) => made.toolbox.fit(across) } : {}) })),
         defaults: DEFAULT_LAYOUT,
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         narrow: () => matchMedia("(max-width: 640px)").matches,
