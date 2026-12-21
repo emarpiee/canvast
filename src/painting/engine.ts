@@ -7,6 +7,7 @@ import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
 import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resources";
+import { handLook, mapPoint, type Hand } from "./hands";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 
 /**
@@ -129,6 +130,8 @@ export interface StrokeStyle {
   /** The second colour (for the brush's Mix) and the gradient in use with its colours put in (for its Source). */
   second?: string;
   gradient?: Gradient | null;
+  /** The Multibrush tool's transforms: each point of the stroke painted once through each (left out: once, as it is). */
+  hands?: readonly Hand[];
 }
 
 /** A brush texture as the graphics card reads it: its mask, how it acts, how strongly, and where it starts. */
@@ -1092,6 +1095,8 @@ interface DabShape {
  * put on the layer once when the pen lifts, so a washing stroke never builds up past its opacity. Smudge and blur brushes work on the
  * layer itself, dab by dab, as wet paint is pushed.
  */
+/** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
+const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs"] as const;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -1126,8 +1131,19 @@ export class StrokeSession {
   private added: Box | null = null;
   /** The stroke on the graphics card (null: on the processor). */
   private readonly gpu: GpuStroke | null = null;
+  /** The Multibrush tool's hands, each with its own place along the stroke, and the one painting now (its turn of the view and flips). */
+  private readonly hands: Array<{ m: Hand; look: { view: number; flipX: boolean; flipY: boolean }; state: Record<string, unknown> }> | null = null;
+  private hand: { view: number; flipX: boolean; flipY: boolean } | null = null;
 
   constructor(private readonly p: Painting, private readonly layer: LayerMeta, private readonly canvas: Canvas, private readonly style: StrokeStyle) {
+    if (style.hands?.length) {
+      const start = Object.fromEntries(HAND_STATE.map((k) => [k, this[k]]));
+      this.hands = style.hands.map((m) => {
+        // (the view's turn less the hand's, and its flips, as the original's: a mirrored hand turns the other way)
+        const l = handLook(m), turn = l.flipX !== l.flipY ? 360 - l.turn : l.turn, v = (((style.view ?? 0) - turn) % 360 + 540) % 360 - 180;
+        return { m, look: { view: v, flipX: l.flipX, flipY: l.flipY }, state: { ...start } };
+      });
+    }
     this.erase = style.erase || style.brush.blend === "erase";
     this.onLayer = style.brush.kind !== "paint" && !this.erase;
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
@@ -1168,7 +1184,7 @@ export class StrokeSession {
         if (v === undefined) this.strokeRands.set(k, (v = rand()));
         return v;
       },
-      viewAngle: this.style.view ?? 0,
+      viewAngle: this.hand ? this.hand.view : (this.style.view ?? 0),
     };
   }
 
@@ -1191,7 +1207,7 @@ export class StrokeSession {
       w = size;
       h = size * ratio;
     }
-    return { shape, w, h, angle: -theta, flipX: look.mirrorH, flipY: look.mirrorV };
+    return { shape, w, h, angle: -theta, flipX: look.mirrorH !== !!this.hand?.flipX, flipY: look.mirrorV !== !!this.hand?.flipY };
   }
 
   /** How far to the next dab, going in `angle` (from the last dab's spacing, which may differ along and across it). */
@@ -1205,28 +1221,30 @@ export class StrokeSession {
   /** More points of the stroke: painted at once. Returns the box that changed. */
   add(points: readonly StrokePoint[]): Box | null {
     if (!points.length) return null;
-    const going = this.last !== null;
-    if (!going) {
+    if (!this.points.length) {
       // (a stroke's chances come from its first point, so the same points paint the same dabs)
       const [x, y] = points[0]!;
       this.rand = seeded(Math.round(x * 131) * 7919 + Math.round(y * 137) * 104729 + this.style.brush.id.length);
       const t = this.style.brush.texture;
       if (t) this.texOffset = [t.offset[0] + (t.random[0] ? Math.floor(this.rand() * t.maxOffset[0]) : 0), t.offset[1] + (t.random[1] ? Math.floor(this.rand() * t.maxOffset[1]) : 0)];
     }
-    const from = going ? [this.last!, ...points] : points;
     this.points.push(...points);
-    this.last = points[points.length - 1]!;
     this.added = null;
-    const air = this.style.brush.airbrush;
-    const timing = air ? { interval: () => this.airInterval, distance: !air.ignoreSpacing, carry: this.carryTime } : undefined;
-    const r = placeDabs(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d), timing);
-    this.carry = r.carry;
-    this.carryTime = r.carryTime;
-    this.gone = r.gone;
-    if (this.masking) {
-      const mr = placeDabs(from, (_p, angle) => this.maskStep(angle), this.maskCarry, !going, this.maskGone, (d) => this.maskDab(d));
-      this.maskCarry = mr.carry;
-      this.maskGone = mr.gone;
+    if (!this.hands) this.lay(points);
+    else {
+      // (each hand paints the points through its transform, with its own place along the stroke, as the original's painter for each)
+      for (const h of this.hands) {
+        Object.assign(this, h.state);
+        this.hand = h.look;
+        this.lay(points.map((q) => {
+          const r = [...q] as unknown as number[], [x, y] = mapPoint(h.m, q[0], q[1]);
+          r[0] = x;
+          r[1] = y;
+          return r as unknown as StrokePoint;
+        }));
+        for (const k of HAND_STATE) h.state[k] = this[k];
+      }
+      this.hand = null;
     }
     const box = this.added as Box | null;
     if (!box) return null;
@@ -1239,6 +1257,24 @@ export class StrokeSession {
     this.p.touched(this.layer.id, box);
     this.p.recompose(box);
     return box;
+  }
+
+  /** Dabs along the points (and the masking brush's), from where the stroke had got to. */
+  private lay(points: readonly StrokePoint[]): void {
+    const going = this.last !== null;
+    const from = going ? [this.last!, ...points] : points;
+    this.last = points[points.length - 1]!;
+    const air = this.style.brush.airbrush;
+    const timing = air ? { interval: () => this.airInterval, distance: !air.ignoreSpacing, carry: this.carryTime } : undefined;
+    const r = placeDabs(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d), timing);
+    this.carry = r.carry;
+    this.carryTime = r.carryTime;
+    this.gone = r.gone;
+    if (this.masking) {
+      const mr = placeDabs(from, (_p, angle) => this.maskStep(angle), this.maskCarry, !going, this.maskGone, (d) => this.maskDab(d));
+      this.maskCarry = mr.carry;
+      this.maskGone = mr.gone;
+    }
   }
 
   /** One dab: its look from the brush's options, then painted (or pushed, for smudge and blur). */

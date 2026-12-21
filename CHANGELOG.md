@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.199 — Painting: the Multibrush tool (2026-12-21)
+
+- **Added:** the **Multibrush** tool (`Q`), as the original's: each stroke painted again round an origin by symmetry, mirror, scatter, snowflake, at points added or at intervals, as one undo step; its origin moved and reset; its options in Tool Options ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** `Ctrl`+`T` picks the Transform tool ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.198 — Painting: the Measure tool (2026-12-21)
 
 - **Added:** the **Measure** tool, as the original's: a line dragged shows its length and its angle in Tool Options; `Shift` for 15° steps, `Alt` to move it, `Ctrl` to measure from another line; lengths are in px only for now ([The Painting view](MANUAL.md#the-painting-view))

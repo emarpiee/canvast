@@ -74,6 +74,7 @@ export const PAINTING_ACTIONS = {
       { name: "colour", type: "colour", doc: "#rrggbb" },
       { name: "erase", type: "boolean", doc: "erase with the brush's tip" },
       { name: "token", type: "text", doc: "(the view's own stroke)" },
+      { name: "hands", type: "json", doc: "the Multibrush tool's copies: [[a, b, c, d, e, f], …], each point painted through each" },
     ],
   },
   floodFill: {
@@ -111,7 +112,7 @@ export const PAINTING_ACTIONS = {
   toolbox: { title: "Toolbox layout", hint: "The toolbox's icon size and layout", kind: "view", icon: "panelLeft", options: [{ name: "icon", type: "number", doc: "the icons' size, px: 12, 14, 16, 22, 32, 48 or 64; 0 picks the one the screen's width gives", min: 0, max: 64 }, { name: "dir", type: "choice", doc: "how its rows fill: auto (from the side it is docked on), ltr (from the left) or rtl (from the right)", choices: ["auto", "ltr", "rtl"] }] },
   presetHistory: { title: "Preset history", hint: "Pick, forget or order the brushes used last", kind: "view", icon: "history", options: [{ name: "pick", type: "text", doc: "a brush's id: picked, the list ordered as its behaviour says" }, { name: "forget", type: "text", doc: "a brush's id: taken off the list" }, { name: "clear", type: "boolean", doc: "true: the list emptied" }, { name: "order", type: "choice", doc: "static (stays), top (to the top on use) or bubble (up on repeated use)", choices: ["static", "top", "bubble"] }, { name: "limit", type: "number", doc: "how many brushes it keeps, 1 to 100", min: 1, max: 100 }, { name: "askLimit", type: "boolean", doc: "true: asks how many brushes it keeps" }] },
   historyStep: { title: "Go to step", hint: "Undo or redo to a step of the history", kind: "edit", icon: "history", options: [{ name: "step", type: "number", doc: "0 the painting as it was opened, 1 the first step…", min: 0, required: true }] },
-  tool: { title: "Painting tool", hint: "Brush, shape, fill, sampler, move, selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, line, rectangle, oval, polygon, polyline, gradient, fill, picker, zoom, pan, measure, move, transform, crop, rect, ellipse, polygonal, lasso, contiguous or similar", choices: ["brush", "line", "rectangle", "oval", "polygon", "polyline", "gradient", "fill", "picker", "zoom", "pan", "measure", "move", "transform", "crop", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar"], required: true }] },
+  tool: { title: "Painting tool", hint: "Brush, shape, fill, sampler, move, selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, line, rectangle, oval, polygon, polyline, multibrush, gradient, fill, picker, zoom, pan, measure, move, transform, crop, rect, ellipse, polygonal, lasso, contiguous or similar", choices: ["brush", "line", "rectangle", "oval", "polygon", "polyline", "multibrush", "gradient", "fill", "picker", "zoom", "pan", "measure", "move", "transform", "crop", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar"], required: true }] },
   shape: {
     title: "Draw shape", hint: "Line, rectangle, ellipse, polygon, polyline", kind: "paint", icon: "shapeTool",
     options: [
@@ -244,6 +245,31 @@ export const PAINTING_ACTIONS = {
   actualSize: { title: "Actual pixels", hint: "100 %: one pixel each", kind: "view", icon: "imageUpscale", keys: "1" },
   zoomIn: { title: "Zoom in", hint: "Closer", kind: "view", icon: "plus", keys: "+" },
   zoomOut: { title: "Zoom out", hint: "Further", kind: "view", icon: "minus", keys: "-" },
+  multibrushOptions: {
+    title: "Multibrush options", hint: "How its copies of a stroke are laid", kind: "view", icon: "snowflake",
+    options: [
+      { name: "type", type: "choice", doc: "symmetry, mirror, translate, snowflake, copy (Copy Translate) or intervals (Copy Translate at Intervals)", choices: ["symmetry", "mirror", "translate", "snowflake", "copy", "intervals"] },
+      { name: "count", type: "number", doc: "brushes, 1 to 50", min: 1, max: 50 },
+      { name: "angle", type: "number", doc: "the axes' turn, 0 to 90°", min: 0, max: 90 },
+      { name: "horizontal", type: "boolean", doc: "mirror across the up-down axis" },
+      { name: "vertical", type: "boolean", doc: "mirror across the left-right axis" },
+      { name: "radius", type: "number", doc: "translate's radius, px", min: 0, max: 200 },
+      { name: "intervalX", type: "number", doc: "px", min: 0, max: 2000 },
+      { name: "intervalY", type: "number", doc: "px", min: 0, max: 2000 },
+      { name: "intervalLinked", type: "boolean", doc: "the two intervals kept in proportion" },
+      { name: "showOrigin", type: "boolean", doc: "the origin and its axes shown" },
+    ],
+  },
+  multibrushOrigin: {
+    title: "Move origin", hint: "Its copies laid round another point", kind: "view", icon: "move",
+    options: [{ name: "x", type: "number", doc: "painting px" }, { name: "y", type: "number", doc: "painting px" }, { name: "pick", type: "boolean", doc: "the next press places it (default: on or off in turn)" }],
+  },
+  multibrushOriginReset: { title: "Reset origin", hint: "The origin back to the middle", kind: "view", icon: "rotateCcw" },
+  multibrushAdd: {
+    title: "Add subbrushes", hint: "Copy Translate: a copy at each point clicked", kind: "view", icon: "plus",
+    options: [{ name: "x", type: "number", doc: "a point, painting px" }, { name: "y", type: "number", doc: "a point, painting px" }, { name: "on", type: "boolean", doc: "clicks add points (default: on or off in turn)" }],
+  },
+  multibrushRemoveAll: { title: "Remove all subbrushes", hint: "Copy Translate's points let go", kind: "view", icon: "trash" },
   measure: {
     title: "Measure", hint: "A line's length and its angle", kind: "view", icon: "rulerIcon",
     options: [{ name: "x0", type: "number", doc: "where the line starts, painting px", required: true }, { name: "y0", type: "number", doc: "where it starts", required: true }, { name: "x1", type: "number", doc: "where it ends", required: true }, { name: "y1", type: "number", doc: "where it ends", required: true }, { name: "base", type: "json", doc: "[x, y]: the line the angle is measured from (across, at first)" }],

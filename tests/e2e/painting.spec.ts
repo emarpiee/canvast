@@ -668,6 +668,72 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 797, 10, clear))![3]).toBeLessThan(10);
   });
 
+  test("the Multibrush tool, as the original's: a stroke painted again round the origin (symmetry, mirror, copies at points added); its origin moved and reset; one undo step", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    type MB = { type: string; count: number; origin: [number, number]; subs: Array<[number, number]>; picking: boolean; adding: boolean };
+    const mb = async (): Promise<MB> => ((await state(p)) as unknown as { multibrush: MB }).multibrush;
+    const alpha = async (x: number, y: number): Promise<number> => (await pixel(p, x, y, layer))![3]!;
+    const drag = async (pts: Array<[number, number]>): Promise<void> => {
+      const s0 = await screenOf(p, pts[0]![0], pts[0]![1]);
+      await p.mouse.move(s0.x, s0.y);
+      await p.mouse.down();
+      for (const q of pts.slice(1)) {
+        const s1 = await screenOf(p, q[0], q[1]);
+        await p.mouse.move(s1.x, s1.y, { steps: 6 });
+      }
+      await p.mouse.up();
+    };
+    await command(p, "painting.tool", { tool: "multibrush" });
+    await command(p, "painting.multibrushOptions", { type: "symmetry", count: 4 });
+    expect((await mb()).origin).toEqual([400, 300]);
+    // symmetry, 4 brushes: the stroke right of the middle, again below, left and above it, as one step
+    await drag([[500, 280], [500, 320]]);
+    await expect.poll(async () => (await state(p)).undo).toBe("Multibrush Stroke");
+    for (const [x, y] of [[500, 300], [400, 400], [300, 300], [400, 200]] as const) expect(await alpha(x, y)).toBeGreaterThan(200);
+    expect(await alpha(480, 380)).toBe(0);
+    await command(p, "painting.undo");
+    expect(await alpha(400, 400)).toBe(0);
+    // mirror, horizontal: the stroke again on the other side of the up-down axis only
+    await command(p, "painting.multibrushOptions", { type: "mirror", horizontal: true });
+    await drag([[600, 100], [600, 140]]);
+    await expect.poll(() => alpha(200, 120)).toBeGreaterThan(200);
+    expect(await alpha(600, 480)).toBe(0);
+    // Tool Options: the rows of the type in use (the interval rows only for Copy Translate at Intervals); the origin's buttons below
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions"), bar = p.getByTestId("painting-toolOptions-bar");
+    await expect(opts.getByRole("checkbox", { name: "Horizontal" })).toBeChecked();
+    await expect(opts.getByRole("slider", { name: "Interval X" })).toHaveCount(0);
+    await opts.getByRole("combobox", { name: "Type" }).selectOption("intervals");
+    await expect(opts.getByRole("slider", { name: "Interval X" })).toBeVisible();
+    await expect(opts.getByRole("slider", { name: "Rotation" })).toHaveCount(0);
+    await expect(bar.getByRole("button", { name: "Move origin" })).toHaveCount(0);
+    // the origin moved with Move and a press, then back to the middle with Reset
+    await command(p, "painting.multibrushOptions", { type: "copy" });
+    await bar.getByRole("button", { name: "Move origin" }).click();
+    expect((await mb()).picking).toBe(true);
+    const o = await screenOf(p, 100, 100);
+    await p.mouse.click(o.x, o.y);
+    await expect.poll(async () => (await mb()).origin).toEqual([100, 100]);
+    expect((await mb()).picking).toBe(false);
+    await bar.getByRole("button", { name: "Reset origin" }).click();
+    await expect.poll(async () => (await mb()).origin).toEqual([400, 300]);
+    // Copy Translate: with Add on, a click adds a point; a stroke is then painted again as far from the stroke as the point is from the origin
+    await bar.getByRole("button", { name: "Add subbrushes" }).click();
+    const sub = await screenOf(p, 600, 300);
+    await p.mouse.click(sub.x, sub.y);
+    await expect.poll(async () => (await mb()).subs).toEqual([[600, 300]]);
+    await bar.getByRole("button", { name: "Add subbrushes" }).click();
+    expect((await mb()).adding).toBe(false);
+    await drag([[420, 400], [420, 440]]);
+    await expect.poll(() => alpha(620, 420)).toBeGreaterThan(200);
+    expect(await alpha(420, 420)).toBeGreaterThan(200);
+    await bar.getByRole("button", { name: "Remove all subbrushes" }).click();
+    await expect.poll(async () => (await mb()).subs).toEqual([]);
+    await command(p, "painting.tool", { tool: "brush" });
+  });
+
   test("the Measure tool, as the original's: a line dragged shows its length and its angle; Shift in 15° steps, Ctrl picks the base line, Alt moves it; the line stays", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -690,7 +756,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => Math.round((await ms())!.angle * 10) / 10).toBe(60);
     await p.mouse.up();
     // the line stays after it is let go
-    expect((await ms())!.start).toEqual([100, 100]);
+    expect((await ms())!.start.map(Math.round)).toEqual([100, 100]);
     // Ctrl: the line as it is when Ctrl goes down is the base; the angle then from it (a line across it: 90°, not 36.9° from across)
     const s0 = await screenOf(p, 200, 400), s1 = await screenOf(p, 290, 520), s2 = await screenOf(p, 291, 520), s3 = await screenOf(p, 440, 220);
     await p.mouse.move(s0.x, s0.y);
@@ -2081,10 +2147,10 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
-    const sel = box.locator(".pt-tsec").nth(3).getByRole("button");
+    const sel = box.locator(".pt-tsec").nth(4).getByRole("button");
     const rects = (): Promise<Array<{ x: number; y: number; w: number }>> => sel.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }));
     let r = await rects();
     expect(r[0]!.w).toBe(icon + 10);

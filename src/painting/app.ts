@@ -37,6 +37,7 @@ import { presetOf, type PresetSettings } from "./preset";
 import { openBrushEditor } from "./brush-editor";
 import { Scratchpad } from "./scratchpad";
 import * as tfm from "./transform";
+import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type MultiOptions } from "./hands";
 import { patternNames } from "./resources";
 
 /**
@@ -160,6 +161,7 @@ interface Prefs {
   removed: string[];
   /** The Transform tool's switches: scale keeps its ratio; scale and the like go about the pivot (Alt the other way). */
   transformTool: { keepAspect: boolean; aroundPivot: boolean };
+  multibrush: MultiOptions;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -167,7 +169,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -212,6 +214,7 @@ function readPrefs(raw: string): Prefs {
       crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
       editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false, presets: o.editorPanels?.presets !== false, engine: typeof o.editorPanels?.engine === "string" && (o.editorPanels.engine === "all" || o.editorPanels.engine in ENGINE_NAMES) ? o.editorPanels.engine : "all" },
       transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true },
+      multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
       editorSwitches: { eraserSize: o.editorSwitches?.eraserSize === true, eraserOpacity: o.editorSwitches?.eraserOpacity === true, tweaks: o.editorSwitches?.tweaks !== false },
       eraserSaved: Object.fromEntries(
@@ -239,7 +242,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "multibrush" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -283,6 +286,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "oval", name: "Ellipse", icon: "ellipseShape", key: "", section: "shape", place: 3 },
   { id: "polygon", name: "Polygon", icon: "polygonShape", key: "", section: "shape", place: 4 },
   { id: "polyline", name: "Polyline", icon: "activity", key: "", section: "shape", place: 5 },
+  { id: "multibrush", name: "Multibrush", icon: "snowflake", key: "Q", section: "shape", place: 11 },
   { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
@@ -301,7 +305,9 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
 ];
 /** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
 const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
-const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "line", "rectangle", "oval"]);
+const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "line", "rectangle", "oval"]);
+/** The tools that paint freehand strokes with the brush. */
+const freehand = (t: Tool): boolean => t === "brush" || t === "multibrush";
 /** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
 const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
 /** The toolbox's icon size at first, by the screen's width, as the original's. */
@@ -928,6 +934,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     shapeOptions: (t) => prefs.shapes[t],
     gradient: () => prefs.gradientTool,
     zoomMode: () => zoomMode,
+    multibrush: () => prefs.multibrush,
     measure: () => measured(),
     transform: () => {
       const t = tf, tt = prefs.transformTool;
@@ -1306,6 +1313,101 @@ export function createPainting(host: PaintingHost): PaintingApp {
     | { kind: "measure"; choosing: boolean }
     | { kind: "points"; tool: "polygon" | "polyline" | "polygonal"; pts: Array<[number, number]>; hover: [number, number]; closing: boolean; down: boolean; lastUp: { t: number; x: number; y: number } };
   let figure: Figure | null = null;
+  /**
+   * The Multibrush tool's origin (the painting's middle until moved, as the original's), the points added for Copy Translate, and
+   * whether a press now moves the origin (Move) or adds a point (Add), or a drag is moving it.
+   */
+  const multi: { origin: [number, number] | null; subs: Array<[number, number]>; picking: boolean; adding: boolean; drag: boolean } = { origin: null, subs: [], picking: false, adding: false, drag: false };
+  const multiOrigin = (): [number, number] => multi.origin ?? [(painting?.width ?? 0) / 2, (painting?.height ?? 0) / 2];
+  /** The box Copy Translate at Intervals fills: the selection's, or the painting's. */
+  const multiBox = (): { x: number; y: number; w: number; h: number } => {
+    const p = painting, a = p?.selectionAlpha(), b = p && a ? exactBox({ w: p.width, h: p.height, a }) : null;
+    return b ? { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 } : { x: 0, y: 0, w: p?.width ?? 0, h: p?.height ?? 0 };
+  };
+  /** A press of the Multibrush tool that moves its origin or adds a point, not a stroke (true: taken). */
+  function multiPress(e: PointerEvent): boolean {
+    const q = at(e);
+    if (multi.picking || (multi.adding && prefs.multibrush.type === "copy" && e.shiftKey)) {
+      multi.origin = q;
+      multi.drag = true;
+      sayOrigin();
+      redrawOver();
+      return true;
+    }
+    if (multi.adding && prefs.multibrush.type === "copy") {
+      host.runCommand("multibrushAdd", { x: Math.round(q[0] * 100) / 100, y: Math.round(q[1] * 100) / 100 });
+      return true;
+    }
+    return false;
+  }
+  /** The Multibrush tool's buttons at the bottom of Tool Options: its origin's (but for intervals), and Copy Translate's points'. */
+  function syncMultiBar(): void {
+    const bar = bars.toolOptions;
+    if (tool !== "multibrush" || !bar) return;
+    const t = prefs.multibrush.type, key = `multi|${t}|${multi.picking}|${multi.adding}`;
+    if (bar.dataset["for"] === key) return;
+    bar.dataset["for"] = key;
+    bar.innerHTML = (t !== "intervals" ? actBtn("multibrushOrigin", `aria-pressed="${multi.picking}"`) + actBtn("multibrushOriginReset") : "") + (t === "copy" ? actBtn("multibrushAdd", `aria-pressed="${multi.adding}"`) + actBtn("multibrushRemoveAll") : "");
+  }
+  /** The origin's place, as the original's message while it moves. */
+  const sayOrigin = (): void => {
+    const [x, y] = multiOrigin();
+    host.say(`X: ${x.toFixed(1)} px, Y: ${y.toFixed(1)} px`);
+  };
+  /** The origin's lines (when Show Origin is on), the points added, and its dot, as the original draws them. */
+  function drawMultibrush(): void {
+    if (tool !== "multibrush" || !painting) return;
+    const o = prefs.multibrush, [ox0, oy0] = multiOrigin(), z = pose.zoom, path = new Path2D();
+    const len = painting.width + painting.height, a = (-o.angle * Math.PI) / 180;
+    const axis = (t: number): void => {
+      path.moveTo(ox0 - len * Math.cos(t), oy0 - len * Math.sin(t));
+      path.lineTo(ox0 + len * Math.cos(t), oy0 + len * Math.sin(t));
+    };
+    const ring = (x: number, y: number): void => {
+      path.moveTo(x + 10, y);
+      path.ellipse(x, y, 10, 10, 0, 0, 2 * Math.PI);
+    };
+    if (o.showOrigin) {
+      if (o.count > 1 && (o.type === "symmetry" || o.type === "snowflake")) {
+        const n = o.type === "symmetry" ? o.count : o.count * 2;
+        for (let i = 0; i < n; i++) {
+          const t = ((i * 360) / n) * (Math.PI / 180) + a;
+          path.moveTo(ox0 + Math.sin(t) * 20, oy0 - Math.cos(t) * 20);
+          path.lineTo(ox0 + Math.sin(t) * len, oy0 - Math.cos(t) * len);
+        }
+      } else if (o.type === "mirror") {
+        if (o.horizontal) axis(a + Math.PI / 2);
+        if (o.vertical) axis(a);
+      } else if (o.type === "copy") {
+        ring(ox0, oy0);
+        for (const s of multi.subs) ring(s[0], s[1]);
+        axis(a);
+        axis(a + Math.PI / 2);
+      } else if (o.type === "intervals") {
+        for (const s of intervalPlaces(o, multiBox())) ring(s[0], s[1]);
+      } else {
+        axis(a);
+        axis(a + Math.PI / 2);
+      }
+    } else if (o.type === "copy" && multi.adding) for (const s of multi.subs) ring(s[0], s[1]);
+    ox.save();
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "rgba(100, 100, 100, 0.59)";
+    ox.stroke(path);
+    if (o.showOrigin && o.type !== "intervals") {
+      // (a white dot with a grey one beside it, so it shows on any colour)
+      const r = 4 / z;
+      ox.fillStyle = "#ffffff";
+      ox.beginPath();
+      ox.arc(ox0 + r * 0.25, oy0 + r * 0.25, r / 2, 0, 2 * Math.PI);
+      ox.fill();
+      ox.fillStyle = "#787878";
+      ox.beginPath();
+      ox.arc(ox0 - r * 0.25, oy0 - r * 0.25, r / 2, 0, 2 * Math.PI);
+      ox.fill();
+    }
+    ox.restore();
+  }
   /** The Measure tool's line, kept after the drag (as the original's), and the line its angle is measured from. */
   let mline: { start: [number, number]; end: [number, number]; base: [number, number] } | null = null;
   /** The line's length (painting px) and its angle from the base line (0 to 90°, as the original's). */
@@ -1683,6 +1785,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     drawTransform();
     drawFigure();
     drawMeasure();
+    drawMultibrush();
     drawOutline();
   }
   /** The Measure tool's line, its elbow along the base line and the arc between them, as the original draws them. */
@@ -1744,7 +1847,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "measure" ? "crosshair" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (multi.picking ? "crosshair" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "measure" ? "crosshair" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -1856,7 +1959,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   window.setInterval(() => shown && painting?.selection && !live && redrawOver(), 125);
 
   // ---- painting with the pen
-  let live: { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; token: string; pointer: number; last: StrokePoint } | null = null;
+  let live: { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; token: string; pointer: number; last: StrokePoint } | null = null;
   /** The stroke just lifted, painted already, until its command keeps it (commands run a moment later). */
   let lifted: { s: StrokeSession; token: string } | null = null;
   let strokeCount = 0;
@@ -2420,7 +2523,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       lifted.s.cancel();
       lifted = null;
     }
-    const s = p.begin(styleNow());
+    const [hx, hy] = toPainting(e.clientX, e.clientY);
+    const hands = tool === "multibrush" ? handsFor(prefs.multibrush, multiOrigin(), { subs: multi.subs, box: multiBox(), start: [hx, hy], rand: Math.random }) : undefined;
+    const s = p.begin({ ...styleNow(), ...(hands ? { hands } : {}) });
     if (typeof s === "string") {
       host.say(s);
       return;
@@ -2441,7 +2546,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           live.s.add(smooth.push(q, performance.now()));
         }, Math.max(1, Math.floor((1000 / Math.max(1, air.rate)) * 0.5)))
       : 0;
-    live = { s, smooth, ticker, airTimer, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
+    live = { s, smooth, ticker, airTimer, hands, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
     s.add(smooth.start(pt, performance.now()));
     redraw();
   }
@@ -2472,7 +2577,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     live = null;
     lifted = { s: l.s, token: l.token };
     const r2 = (v: number | undefined): number => Math.round((v ?? 0) * 100) / 100;
-    host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token });
+    host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token, ...(l.hands ? { hands: l.hands } : {}) });
   }
   function cancelStroke(): void {
     if (!live) return;
@@ -2564,17 +2669,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (e.button !== 0) return;
     capture(e.pointerId);
-    if (tool === "picker" || (tool === "brush" && e.altKey && !e.shiftKey)) {
+    if (tool === "picker" || (freehand(tool) && e.altKey && !e.shiftKey)) {
       const [x, y] = toPainting(e.clientX, e.clientY);
       host.runCommand("pickColour", { x, y });
       return;
     }
-    if (tool === "brush" && e.shiftKey) {
+    if (tool === "multibrush" && multiPress(e)) return;
+    if (freehand(tool) && e.shiftKey) {
       sizing = { x: e.clientX, size: sizeOf(brush()) };
       surface.classList.add("is-sizing");
       return;
     }
-    if (tool === "brush") return startStroke(e);
+    if (freehand(tool)) return startStroke(e);
     if (tool === "move") return startMove(e);
     if (tool === "transform" && e.button === 0) {
       if (!tf && !transformStart()) return;
@@ -2719,6 +2825,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return redraw();
     }
     if (moving) return dragMove(e);
+    if (multi.drag) {
+      multi.origin = at(e);
+      sayOrigin();
+      return redrawOver();
+    }
     if (tf?.drag) {
       const d = tf.drag;
       tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, at(e), { shift: e.shiftKey, alt: e.altKey }, prefs.transformTool);
@@ -2787,6 +2898,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (e.button === 2) return;
     }
     if (moving) return endMove();
+    if (multi.drag) {
+      // (let go: the origin kept by its command; Move is done, as the original's)
+      multi.drag = false;
+      const [x, y] = multiOrigin();
+      host.runCommand("multibrushOrigin", { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 });
+      return;
+    }
     if (tf?.drag) {
       tf.drag = null;
       placeCursor();
@@ -3319,18 +3437,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (!pts) return fail('"points" is a list of [x, y, pressure] in the painting\'s px (then, if known: ms since the start, tilt across, tilt down, twist, wheel).');
         const token = str(o["token"]);
         const t0 = performance.now();
+        const hs = o["hands"];
+        if (hs !== undefined && (!Array.isArray(hs) || hs.length > 200 || !hs.every((m) => Array.isArray(m) && m.length === 6 && m.every((v) => typeof v === "number" && Number.isFinite(v))))) return fail('"hands" is a list of [a, b, c, d, e, f] transforms.');
+        const hands = hs as Hand[] | undefined, label = hands ? "Multibrush Stroke" : "Stroke";
         if (token && lifted?.token === token) {
           const l = lifted;
           lifted = null;
-          p!.change("Stroke", () => l.s.end(), 1);
+          p!.change(label, () => l.s.end(), 1);
         } else {
           const b = str(o["brush"]) ? brushById(str(o["brush"])!) : brush();
           if (!b) return fail(`There is no brush “${str(o["brush"])}”. The brushes: ${allBrushes().map((x) => x.id).join(", ")}.`);
           const colour = str(o["colour"]);
           if (colour !== undefined && !HEX.test(colour)) return fail('"colour" is #rrggbb.');
-          const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow() });
+          const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow(), ...(hands ? { hands } : {}) });
           if (typeof s === "string") return fail(s);
-          p!.change("Stroke", () => (s.add(pts), s.end()), 1);
+          p!.change(label, () => (s.add(pts), s.end()), 1);
         }
         const t1 = performance.now();
         if (!eraser) used(prefs.colour);
@@ -3393,7 +3514,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (Temporarily Save Tweaks To Presets off: the brush left goes back to its own settings, as the original's)
         if (!prefs.editorSwitches.tweaks && b.id !== prefs.brush && edited.delete(prefs.brush)) for (const k of [...previews.keys()]) if (k.startsWith(`${prefs.brush}|`)) previews.delete(k);
         prefs.brush = b.id;
-        if (tool !== "brush") tool = "brush";
+        if (!freehand(tool)) tool = "brush";
         if (o["fromHistory"] !== true) usePreset(prefs.presetHistory, b.id, bubbling);
         presetHistory.draw();
         keep();
@@ -3526,7 +3647,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           prefs.opacities[id] = eraser ? kept.eo! : kept.bo!;
         }
         if (was !== eraser && (sw.eraserSize || sw.eraserOpacity)) keep();
-        if (tool !== "brush") tool = "brush";
+        if (!freehand(tool)) tool = "brush";
         syncValues();
         redrawOver(); // (the eraser may have a cursor of its own)
         return ok;
@@ -3662,9 +3783,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         tool = t;
         if (started && !tf) transformStart();
         // (the Crop tool's Crop button, at the bottom of Tool Options)
-        bars.toolOptions!.hidden = t !== "crop" && t !== "transform";
+        if (t !== "multibrush") (multi.picking = false), (multi.adding = false);
+        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush";
         const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : "";
-        if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
+        if (t === "multibrush") syncMultiBar();
+        else if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
           bars.toolOptions!.innerHTML = barFor === "crop" ? actBtn("crop") : actBtn("transformApply") + actBtn("transformReset");
           bars.toolOptions!.dataset["for"] = barFor;
         }
@@ -3983,6 +4106,59 @@ export function createPainting(host: PaintingHost): PaintingApp {
         zoomMode = m;
         toolOptions.draw();
         placeCursor();
+        return ok;
+      }
+      case "multibrushOptions": {
+        const was = prefs.multibrush, next: Record<string, unknown> = { ...was };
+        for (const k of Object.keys(MULTI_DEFAULTS)) if (o[k] !== undefined) next[k] = o[k];
+        // (the two intervals kept in proportion while linked, as the original's lock)
+        if (was.intervalLinked && (o["intervalX"] !== undefined) !== (o["intervalY"] !== undefined)) {
+          const r = was.intervalX && was.intervalY ? was.intervalY / was.intervalX : 1;
+          if (o["intervalX"] !== undefined) next["intervalY"] = Math.round(Number(o["intervalX"]) * r);
+          else next["intervalX"] = Math.round(Number(o["intervalY"]) / r);
+        }
+        prefs.multibrush = cleanMulti(next);
+        if (prefs.multibrush.type !== "copy") multi.adding = false;
+        keep();
+        toolOptions.draw();
+        syncMultiBar();
+        redrawOver();
+        return ok;
+      }
+      case "multibrushOrigin": {
+        const x = num(o["x"]), y = num(o["y"]);
+        if ((x === undefined) !== (y === undefined)) return fail('"x" and "y" go together.');
+        if (x !== undefined && y !== undefined) {
+          multi.origin = [x, y];
+          multi.picking = false;
+        } else multi.picking = typeof o["pick"] === "boolean" ? (o["pick"] as boolean) : !multi.picking;
+        placeCursor();
+        syncMultiBar();
+        redrawOver();
+        return ok;
+      }
+      case "multibrushOriginReset": {
+        multi.origin = null;
+        multi.picking = false;
+        placeCursor();
+        syncMultiBar();
+        redrawOver();
+        return ok;
+      }
+      case "multibrushAdd": {
+        const x = num(o["x"]), y = num(o["y"]);
+        if ((x === undefined) !== (y === undefined)) return fail('"x" and "y" go together.');
+        if (x !== undefined && y !== undefined) {
+          if (multi.subs.length >= 200) return fail("That is as many points as it takes.");
+          multi.subs.push([x, y]);
+        } else multi.adding = typeof o["on"] === "boolean" ? (o["on"] as boolean) : !multi.adding;
+        syncMultiBar();
+        redrawOver();
+        return ok;
+      }
+      case "multibrushRemoveAll": {
+        multi.subs = [];
+        redrawOver();
         return ok;
       }
       case "measure": {
@@ -4828,6 +5004,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
         brushEdited: edited.has(prefs.brush),
         transform: tf ? { bounds: tf.bounds, args: tf.args, options: prefs.transformTool } : null,
+        multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },
         measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,
         brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),
         brushSmudge: brush().smudge ?? null,

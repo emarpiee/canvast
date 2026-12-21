@@ -1,5 +1,6 @@
 import type { PaintingAction } from "./actions";
 import type { SelectMode } from "./engine";
+import type { MultiOptions, MultiType } from "./hands";
 import { DEFAULT_SMOOTHING, type SmoothingOptions } from "./smoothing";
 import { fillSections, selectSections, SELECT_TOOLS, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import type { BlendMode } from "./engine";
@@ -52,6 +53,8 @@ export interface ToolOptionsCtx {
   gradient(): GradientOptions;
   /** The Zoom tool's mode: in or out. */
   zoomMode(): "in" | "out";
+  /** The Multibrush tool's options. */
+  multibrush(): MultiOptions;
   /** The Measure tool's line: its length (painting px) and its angle from the base line. */
   measure(): { distance: number; angle: number };
   /** The Crop tool's options, its rectangle and locks, and whether what it applies to cannot be chosen (the image only). */
@@ -80,6 +83,19 @@ const TRANSFORM_ROWS: readonly PaintSetting[] = [
   { k: "keepAspect", t: "toggle", label: "Keep Aspect Ratio", def: false, tip: "Keep Aspect Ratio" },
   { k: "shearX", t: "range", label: "Shear X", min: -500, max: 500, step: 0.01, def: 0, usual: [-100, 100], tip: "Horizontal Shear" },
   { k: "shearY", t: "range", label: "Shear Y", min: -500, max: 500, step: 0.01, def: 0, usual: [-100, 100], tip: "Vertical Shear" },
+];
+const MULTI_TYPES: ReadonlyArray<readonly [MultiType, string]> = [["symmetry", "Symmetry"], ["mirror", "Mirror"], ["translate", "Translate"], ["snowflake", "Snowflake"], ["copy", "Copy Translate"], ["intervals", "Copy Translate at Intervals"]];
+/** The Multibrush tool's rows, as the original's (each shown for the types it is for). */
+const MULTI_ROWS: readonly PaintSetting[] = [
+  { k: "multiType", t: "choice", label: "Type", opts: MULTI_TYPES, def: "symmetry", dropdown: true },
+  { k: "showOrigin", t: "toggle", label: "Show Origin", def: false },
+  { k: "angle", t: "range", label: "Rotation", min: 0, max: 90, step: 0.1, def: 0, usual: [0, 90], when: ["multiType", "symmetry", "mirror", "translate", "snowflake", "copy"] },
+  { k: "count", t: "range", label: "Brushes", min: 1, max: 50, step: 1, def: 4, usual: [1, 50], when: ["multiType", "symmetry", "translate", "snowflake"] },
+  { k: "horizontal", t: "toggle", label: "Horizontal", def: false, when: ["multiType", "mirror"] },
+  { k: "vertical", t: "toggle", label: "Vertical", def: false, when: ["multiType", "mirror"] },
+  { k: "radius", t: "range", label: "Radius", min: 0, max: 200, step: 1, def: 0, usual: [0, 200], when: ["multiType", "translate"] },
+  { k: "intervalX", t: "range", label: "Interval X", min: 0, max: 2000, step: 1, def: 0, usual: [0, 2000], when: ["multiType", "intervals"] },
+  { k: "intervalY", t: "range", label: "Interval Y", min: 0, max: 2000, step: 1, def: 0, usual: [0, 2000], when: ["multiType", "intervals"] },
 ];
 const SMOOTHING_NAMES: ReadonlyArray<readonly [SmoothingOptions["type"], string]> = [["none", "None"], ["basic", "Basic"], ["weighted", "Weighted"], ["stabilizer", "Stabilizer"], ["pixel", "Pixel"]];
 const ACTION_NAMES: ReadonlyArray<readonly [SelectMode, string]> = [["replace", "Replace"], ["intersect", "Intersect"], ["add", "Add"], ["subtract", "Subtract"], ["xor", "Symmetric difference"]];
@@ -123,6 +139,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   const sections = (): PaintSection[] => {
     const t = c.tool();
     if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
+    if (t.id === "multibrush") return [{ title: t.name, items: [...MULTI_ROWS, ...smoothingRows(c.smoothing())] }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
     if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
     if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
@@ -137,6 +154,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool().id;
     if (k === "selectAction") return c.selectAction();
     if (k === "zoomMode") return c.zoomMode();
+    if (t === "multibrush" && (k === "multiType" || k in c.multibrush())) return k === "multiType" ? c.multibrush().type : (c.multibrush()[k as keyof MultiOptions] as number | boolean);
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
     if (t === "gradient") return c.gradient()[k as keyof GradientOptions];
     if (t === "transform") {
@@ -166,6 +184,12 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k in shaped)));
     }
     if (!Object.keys(rest).length) return;
+    if (t === "multibrush" && Object.keys(rest).some((k) => k === "multiType" || k in c.multibrush())) {
+      const mine = Object.fromEntries(Object.entries(rest).filter(([k]) => k === "multiType" || k in c.multibrush()).map(([k, v]) => [k === "multiType" ? "type" : k, v]));
+      c.run("multibrushOptions", mine);
+      rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k === "multiType" || k in c.multibrush())));
+      if (!Object.keys(rest).length) return;
+    }
     if (t === "fill") c.run("fillOptions", rest);
     else if (t === "gradient") c.run("gradientOptions", rest);
     else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
@@ -203,6 +227,8 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       }
       if (s.k === "roundX" && isShapeTool(t)) return ` <button type="button" class="layer-btn" data-round-link aria-pressed="${c.shapeOptions(t).roundLinked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.shapeOptions(t).roundLinked ? "textLink" : "unlink")}</button>`;
       // (the link that keeps the two speed values' ratio, as the original's chain button beside them)
+      // (the link that keeps the two intervals in proportion, as the original's)
+      if (s.k === "intervalX" && t === "multibrush") return ` <button type="button" class="layer-btn" data-multi-link aria-pressed="${c.multibrush().intervalLinked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.multibrush().intervalLinked ? "textLink" : "unlink")}</button>`;
       if (s.k === "distanceMin") return `<button type="button" class="layer-btn" data-smooth-link aria-pressed="${c.smoothing().linked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.smoothing().linked ? "textLink" : "unlink")}</button>`;
       // (beside Grow: stop at the darkest pixels, for the tools that look at colours)
       if (s.k === "grow" && (t === "fill" || t === "contiguous" || t === "similar")) {
@@ -249,10 +275,10 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const o = t.id === "fill" ? c.fill() : isSelectTool(t.id) ? c.selectOptions(t.id) : null;
     const sh = isShapeTool(t.id) ? c.shapeOptions(t.id) : null;
     const extras = (o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "") + (sh ? JSON.stringify([sh.lockWidth, sh.lockHeight, sh.lockRatio, sh.roundLinked]) : "");
-    const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}`;
+    const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
     const cr = t.id === "crop" ? c.crop() : null;
     const what2 = cr ? `${what}|${JSON.stringify(cr.locks)}|${cr.typeOff}` : what;
-    const { box, rows } = t.id === "brush" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" || t.id === "transform" ? plain : headed;
+    const { box, rows } = t.id === "brush" || t.id === "multibrush" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" || t.id === "transform" ? plain : headed;
     if (!box.isConnected || what2 !== showing) {
       showing = what2;
       box.className = "pt-rows";
@@ -267,6 +293,10 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   // commands: painting.smoothing, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.cropOptions
   c.el.addEventListener("click", (e) => {
     const el = e.target as HTMLElement, t = c.tool().id;
+    if (el.closest("[data-multi-link]") && t === "multibrush") {
+      c.run("multibrushOptions", { intervalLinked: !c.multibrush().intervalLinked });
+      return;
+    }
     const cropLock = el.closest<HTMLElement>("[data-crop-lock]");
     if (cropLock && t === "crop") {
       const k = cropLock.dataset["cropLock"] as "width" | "height" | "ratio";
