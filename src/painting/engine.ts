@@ -1,8 +1,9 @@
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
-import { type Brush, type DabInput, type DabLook, dabLook, spacingOf } from "./brushes";
+import { type Brush, type DabInput, type DabLook, SMUDGE_DEFAULTS, dabLook, spacingOf } from "./brushes";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
-import { Coverage, type StampLook, rgbOf } from "./raster";
+import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
+import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
 import { type Mask, maskOf, textureFn } from "./resources";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 
@@ -1096,12 +1097,8 @@ export class StrokeSession {
   private carry = 0;
   private gone = 0;
   private last: StrokePoint | null = null;
-  private held: Canvas | null = null;
-  private heldSize = 0;
   private readonly tmp: Canvas;
   private readonly src = makeCanvas(4, 4);
-  private readonly four = makeCanvas(4, 4);
-  private readonly one = makeCanvas(1, 1);
   private readonly tipMask = makeCanvas(4, 4);
   private readonly onLayer: boolean;
   private readonly erase: boolean;
@@ -1255,7 +1252,12 @@ export class StrokeSession {
     const reach = (ds.shape.round ? ds.shape.hw : Math.hypot(ds.shape.hw, ds.shape.hh)) + 1;
     const box = clampBox({ x0: Math.floor(x - reach), y0: Math.floor(y - reach), x1: Math.ceil(x + reach), y1: Math.ceil(y + reach) }, this.p.width, this.p.height);
     if (!box) return;
-    if (this.onLayer) this.smudge(x, y, ds, look, input);
+    if (b.kind === "smudge") {
+      const r = this.colourSmudge(x, y, ds, look);
+      if (r) this.added = unite(this.added, r);
+      return;
+    }
+    if (this.onLayer) this.smudge(x, y, ds, look);
     else this.paint(x, y, ds, look);
     this.added = unite(this.added, box);
   }
@@ -1323,13 +1325,75 @@ export class StrokeSession {
     return c;
   }
 
-  /** A smudge or blur dab, on the layer itself. */
-  private smudge(cx: number, cy: number, ds: DabShape, look: DabLook, input: DabInput): void {
-    const { brush, colour } = this.style;
+  /** The colour smudge stroke's state: the layer (and in overlay mode the picture) as exact numbers, the last dab's centre. */
+  private cs: { layer: ExactPixels; image: ExactPixels | null; last: { x: number; y: number } | null; engine: SmudgeEngine; dulled: Float32Array; colour: Float32Array } | null = null;
+  /** A colour smudge dab, as the original's engine lays it (`colour-smudge.ts`). Returns the box it changed. */
+  private colourSmudge(cx: number, cy: number, ds: DabShape, look: DabLook): Box | null {
+    const b = this.style.brush, m = b.smudge ?? SMUDGE_DEFAULTS, W = this.p.width, H = this.p.height;
+    if (!this.cs) {
+      const lx = ctxOf(this.canvas), bytes = (c: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) => (x: number, y: number, w: number, h: number) => c.getImageData(x, y, w, h).data;
+      const [r, g, bl] = rgbOf(this.style.colour);
+      this.cs = {
+        layer: new ExactPixels(W, H, bytes(lx)),
+        image: m.overlay ? new ExactPixels(W, H, bytes(ctxOf(this.p.comp))) : null,
+        last: null,
+        engine: { dulling: m.dulling, smearAlpha: m.smearAlpha, legacy: !m.newEngine, colourOp: compositeOf(b.blend) },
+        dulled: new Float32Array(4),
+        colour: Float32Array.of(r / 255, g / 255, bl / 255, 1),
+      };
+    }
+    const cs = this.cs;
+    // (the dab's turned size, placed on whole pixels; smearing reads whole pixels, so its shape is too)
+    const c = Math.abs(Math.cos(ds.angle)), sn = Math.abs(Math.sin(ds.angle));
+    const { rect, ox, oy } = dabRect(cx, cy, ds.w * c + ds.h * sn, ds.w * sn + ds.h * c, m.dulling);
+    const centre = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+    const src = cs.last ? sourceRect(rect, cs.last) : rect, first = !cs.last;
+    cs.last = centre;
+    // (the first dab only notes where the paint is taken from)
+    if (first) return null;
+    const mask = new Float32Array(rect.w * rect.h), sh = ds.shape, n = sh.samples, step = 1 / n, k8 = 1 / (n * n);
+    const cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1, mx = rect.x + ox, my = rect.y + oy;
+    const tex = b.texture && look.texture > 0 ? textureFn(b.texture, look.texture, this.texOffset[0], this.texOffset[1]) : null;
+    const sel = this.p.selectionAlpha();
+    for (let y = 0; y < rect.h; y++)
+      for (let x = 0; x < rect.w; x++) {
+        let a = 0;
+        for (let sy = 0; sy < n; sy++) {
+          const dy = rect.y + y + (sy + 0.5) * step - my;
+          for (let sx = 0; sx < n; sx++) {
+            const dx = rect.x + x + (sx + 0.5) * step - mx;
+            a += sh.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+          }
+        }
+        a *= k8;
+        if (look.sharpness !== null) a = sharpen(a, look.sharpness, b.sharpSoftness);
+        if (tex) a = tex(rect.x + x, rect.y + y, a);
+        if (sel) {
+          const px = rect.x + x, py = rect.y + y;
+          a *= px >= 0 && py >= 0 && px < W && py < H ? sel[py * W + px]! / 255 : 0;
+        }
+        mask[y * rect.w + x] = a;
+      }
+    const opacity = Math.max(0, Math.min(1, look.opacity * this.style.opacity));
+    const maxSmudge = b.options.smudge?.value ?? b.strength;
+    smudgeDab(cs.engine, cs.image ?? cs.layer, cs.image ? [cs.layer, cs.image] : [cs.layer], {
+      dst: rect, src, mask, colour: cs.colour, opacity, colourRate: look.colour, smudgeRate: look.smudge, maxSmudgeRate: maxSmudge, radius: look.radius,
+    }, this.layer.alphaLock, cs.dulled);
+    // (the dab's pixels back on the layer)
+    const box = clampBox({ x0: rect.x, y0: rect.y, x1: rect.x + rect.w, y1: rect.y + rect.h }, W, H);
+    if (!box) return null;
+    const w = box.x1 - box.x0, h = box.y1 - box.y0;
+    ctxOf(this.canvas).putImageData(new ImageData(cs.layer.bytes({ x: box.x0, y: box.y0, w, h }) as Uint8ClampedArray<ArrayBuffer>, w, h), box.x0, box.y0);
+    return box;
+  }
+
+  /** A blur dab, on the layer itself. */
+  private smudge(cx: number, cy: number, ds: DabShape, look: DabLook): void {
+    const { brush } = this.style;
     const lx = ctxOf(this.canvas);
     const reach = Math.max(1, Math.ceil(Math.hypot(ds.shape.hw, ds.shape.hh))), s = reach * 2;
     const x0 = Math.floor(cx) - reach, y0 = Math.floor(cy) - reach;
-    const strength = Math.max(0, Math.min(1, look.smudge * look.opacity * look.flow * this.style.opacity));
+    const strength = Math.max(0, Math.min(1, brush.strength * look.opacity * look.flow * this.style.opacity));
     const shape = this.tipCanvas(ds, s, cx - x0, cy - y0);
     if (this.tmp.width !== s) {
       this.tmp.width = s;
@@ -1338,7 +1402,7 @@ export class StrokeSession {
     const tx = ctxOf(this.tmp);
     tx.globalAlpha = 1;
     tx.globalCompositeOperation = "copy";
-    if (brush.kind === "blur") {
+    {
       const pad = Math.ceil(s * 0.3);
       const src = this.src;
       if (src.width !== s + pad * 2) src.width = src.height = s + pad * 2;
@@ -1356,43 +1420,6 @@ export class StrokeSession {
         tx.imageSmoothingQuality = "high";
         tx.drawImage(small, 0, 0, s, s);
       }
-    } else if (brush.smudge === "blend") {
-      // the colour round the brush, averaged (taken twice smaller, so every pixel counts)
-      const fx = ctxOf(this.four), ox = ctxOf(this.one);
-      fx.imageSmoothingQuality = "high";
-      ox.imageSmoothingQuality = "high";
-      fx.globalCompositeOperation = "copy";
-      ox.globalCompositeOperation = "copy";
-      fx.drawImage(this.canvas, x0, y0, s, s, 0, 0, 4, 4);
-      ox.drawImage(this.four, 0, 0, 4, 4, 0, 0, 1, 1);
-      tx.drawImage(this.one, 0, 0, s, s);
-    } else {
-      // smear and wet paint: what the brush holds, picked up along the way
-      if (!this.held) {
-        // (the first dab only picks up what is under it)
-        this.held = makeCanvas(s, s);
-        this.heldSize = s;
-        ctxOf(this.held).drawImage(this.canvas, x0, y0, s, s, 0, 0, s, s);
-        return;
-      }
-      if (this.heldSize !== s) {
-        const h = makeCanvas(s, s);
-        ctxOf(h).drawImage(this.held, 0, 0, s, s);
-        this.held = h;
-        this.heldSize = s;
-      }
-      const hx = ctxOf(this.held);
-      if (brush.smudge === "wet" && look.colour > 0) {
-        hx.globalAlpha = Math.min(1, 0.12 + 0.25 * input.pressure) * look.colour;
-        hx.fillStyle = colour;
-        hx.fillRect(0, 0, s, s);
-        hx.globalAlpha = 1;
-      }
-      tx.drawImage(this.held, 0, 0);
-      // (it takes up some of what is under it for the next dab)
-      hx.globalAlpha = 1 - Math.min(1, look.smudge) * 0.85;
-      hx.drawImage(this.canvas, x0, y0, s, s, 0, 0, s, s);
-      hx.globalAlpha = 1;
     }
     // where the dab reaches: its tip, inside the selection
     if (this.tipMask.width !== s) this.tipMask.width = this.tipMask.height = s;

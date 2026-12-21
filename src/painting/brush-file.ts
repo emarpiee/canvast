@@ -223,11 +223,15 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   let kind: Brush["kind"] = "paint", smudge: Brush["smudge"];
   if (engine === "colorsmudge") {
     kind = "smudge";
-    const colourOn = yes(p.get("PressureColorRate"));
-    smudge = colourOn ? "wet" : num(p.get("SmudgeRateMode"), 0) === 1 ? "blend" : "smear";
-    put("smudge", optionOf(p, "SmudgeRate", false) ?? { value: num(p.get("SmudgeRateValue"), 0.5), mix: "multiply", sensors: [] });
-    if (colourOn) put("colour", optionOf(p, "ColorRate", false));
-    notes.push("smudged with this app's smudge");
+    // (as the original reads them: the smudge length's mode and two ticks, the overlay mode, and the radius kept in hundredths before)
+    smudge = { dulling: num(p.get("SmudgeRateMode"), 0) === 1, smearAlpha: p.get("SmudgeRateSmearAlpha") !== "false", newEngine: yes(p.get("SmudgeRateUseNewEngine")), overlay: yes(p.get("MergedPaint")) };
+    put("smudge", optionOf(p, "SmudgeRate", false));
+    put("colour", optionOf(p, "ColorRate", false));
+    const radius = optionOf(p, "SmudgeRadius", false);
+    if (radius) {
+      const max = smudge.newEngine ? 1 : 3;
+      put("radius", { ...radius, value: Math.min(max, num(p.get("SmudgeRadiusVersion"), 1) < 2 ? radius.value / 100 : radius.value) });
+    }
   } else if (engine === "filter") {
     if (!/blur/i.test(p.get("Filter/id") ?? "")) return { brush: null, notes: [`its ${p.get("Filter/id") ?? "filter"} filter is not a brush in this app yet`], missing };
     kind = "blur";
@@ -238,7 +242,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     isotropic: yes(p.get("Spacing/Isotropic")), wash: num(p.get("PaintOpAction"), 2) !== 1, opacity, flow, options,
     scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
     // (Eraser on its blending page makes it an eraser, whatever its mode, as the original's)
-    blend: blend === "erase" || yes(p.get("EraserMode")) ? "erase" : blend, ...(texture ? { texture } : {}), strength: num(p.get("SmudgeRateValue"), 0.6), tags: tags.length ? tags : ["brought in"], from: file,
+    blend: blend === "erase" || yes(p.get("EraserMode")) ? "erase" : blend, ...(texture ? { texture } : {}), strength: num(p.get("SmudgeRateValue"), engine === "colorsmudge" ? 1 : 0.6), tags: tags.length ? tags : ["brought in"], from: file,
     // (Sharpness's own two: an older file keeps Soften edge as its factor)
     preset: { name: t.name, engine, params: new Map(p) },
     sharpAlign: yes(p.get("Sharpness/alignoutline")),
@@ -563,7 +567,7 @@ export async function loadIndexedBrush(id: string, index: ResourceIndex, read: (
     r = brushFromPreset(t, pr.file, pr.tags);
   }
   if (!r.brush) return { brush: null, why: r.notes };
-  const why = [...r.notes.filter((n) => !/smudged with this app/.test(n)), ...r.missing.map((m) => (m.startsWith("pattern:") ? `its pattern ${m.slice(8)} is missing` : `its tip ${m} is missing (a round tip stands in)`))];
+  const why = [...r.notes, ...r.missing.map((m) => (m.startsWith("pattern:") ? `its pattern ${m.slice(8)} is missing` : `its tip ${m} is missing (a round tip stands in)`))];
   return { brush: { ...r.brush, name: pr.name, ...(pr.icon ? { icon: pr.icon } : {}) } as Brush, why };
 }
 

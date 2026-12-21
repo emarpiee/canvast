@@ -18,12 +18,14 @@ export interface BrushPage {
   id: string;
   label: string;
   category: PageCategory;
-  kind: "tip" | "blend" | "curve" | "mode" | "pattern" | "smudgeLength";
+  kind: "tip" | "blend" | "curve" | "mode" | "pattern";
   curve?: CurvePage;
   /** Its own rows (keys are the settings' keys: a tick is a true or false key, a choice a number). */
   rows?: readonly PaintSetting[];
   /** The key that turns a page that is not an option that follows the pen on or off. */
   enabledKey?: string;
+  /** The original's words under its settings. */
+  note?: string;
 }
 
 const curve = (key: string, o: Partial<CurvePage> = {}): CurvePage => ({ key, checkable: true, lo: "0%", hi: "100%", shown: 100, min: 0, max: 1, ...o });
@@ -61,17 +63,27 @@ const MODE: BrushPage = {
 };
 const PATTERN: BrushPage = { id: "pattern", label: "Pattern", category: "Texture", kind: "pattern", enabledKey: "Texture/Pattern/Enabled" };
 const STRENGTH: BrushPage = { id: "strength", label: "Strength", category: "Texture", kind: "curve", curve: curve("Texture/Strength/") };
-// (the colour smudge engine's own, as the app smudges for now: its length with Smearing or Dulling, and the colour rate)
+// (the colour smudge engine's own: its smudge length with its mode and two ticks, its radius, colour rate and overlay mode)
 const SMUDGE_LENGTH: BrushPage = {
-  id: "smudgeLength", label: "Smudge Length", category: "General", kind: "smudgeLength", curve: curve("SmudgeRate", { checkable: false }),
-  rows: [{ k: "SmudgeRateMode", t: "choice", label: "Smudge mode", def: "0", opts: [["0", "Smearing"], ["1", "Dulling"]] }],
+  id: "smudgeLength", label: "Smudge Length", category: "General", kind: "curve", curve: curve("SmudgeRate"),
+  rows: [
+    { k: "SmudgeRateMode", t: "choice", label: "Smudge mode", def: "0", opts: [["0", "Smearing"], ["1", "Dulling"]], dropdown: true },
+    { k: "SmudgeRateSmearAlpha", t: "toggle", label: "Smear alpha", def: true },
+    { k: "SmudgeRateUseNewEngine", t: "toggle", label: "Use new smudge algorithm", def: false },
+  ],
 };
+/** (its strength reaches 3 in the older way of mixing, 1 in the new one) */
+const SMUDGE_RADIUS: BrushPage = { id: "smudgeRadius", label: "Smudge Radius", category: "General", kind: "curve", curve: curve("SmudgeRadius", { max: 3 }) };
 const COLOR_RATE: BrushPage = { id: "colorRate", label: "Colour Rate", category: "General", kind: "curve", curve: curve("ColorRate") };
+const OVERLAY: BrushPage = {
+  id: "overlay", label: "Overlay Mode", category: "General", kind: "mode", enabledKey: "MergedPaint",
+  note: "Paints on the current layer but uses all layers that are currently visible for smudge input. This mode is only able to work correctly with a fully opaque background.",
+};
 
 /** Each engine's pages, in the original's order. */
 export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, MODE, PATTERN, STRENGTH],
-  colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER, SMUDGE_LENGTH, COLOR_RATE, PATTERN, STRENGTH],
+  colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */

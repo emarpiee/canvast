@@ -702,6 +702,33 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         d.say(words);
         return { ok: true, what: words };
       }
+      case "brushSave": {
+        // (as the original's Save New Brush Preset: the brush as it is now, by a new name, its picture its own preview; kept in the
+        // resource folder's presets as a preset file, then listed and picked)
+        const pkg = await import("../painting");
+        const now = ap.presetNow();
+        let name = typeof o["name"] === "string" ? o["name"].trim() : "";
+        if (!name) {
+          if (ctx.caller === "agent") return { ok: false, error: '"name" is the new preset\'s name.' };
+          name = (await promptDialog({ title: "Save New Brush Preset", lines: ["Brush Name:"], value: now.brush.name, confirmLabel: "Save" }))?.trim() ?? "";
+          if (!name) return { ok: true, unseen: true };
+        }
+        const where = await resourceFolders(true);
+        if (!where?.get("paintoppresets")) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
+        const pic = ap.brushPreview(now.brush, 200, 200);
+        const png = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((res) => pic.toBlob(res, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
+        if (!png) return { ok: false, error: "The preset's picture could not be made." };
+        const params = new Map(now.settings.params);
+        params.set("paintop", now.settings.engine);
+        const bytes = pkg.pngWithText(new Uint8Array(await png.arrayBuffer()), [["version", "5.0"], ["preset", pkg.presetXml({ ...now.settings, name, params })]]);
+        const file = `${name.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "_")}.kpp`;
+        const { record } = await assets.importFileDetailed(new File([bytes as BlobPart], file, { type: "image/png" }), false);
+        await session.organize((c) => c.updateMeta(record.hash, { addFolders: [where.get("paintoppresets")!] }), "Save brush preset");
+        await readResources(ap);
+        ap.act("brush", { id: `file:${file}` }, allowPaint);
+        d.say(`Brush preset “${name}” saved in ${settings.get("painting.resources")}`);
+        return { ok: true, what: name };
+      }
       case "brushesReload": {
         const words = reportWords(await readResources(ap));
         d.say(words);

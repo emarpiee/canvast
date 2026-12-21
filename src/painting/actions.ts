@@ -52,6 +52,7 @@ export const PAINTING_ACTIONS = {
     title: "Brush settings", hint: "Its settings, as brush files keep them", kind: "edit", icon: "slidersHorizontal",
     options: [{ name: "set", type: "json", doc: 'the settings to change, by their keys in brush files: {"PressureSize":"true","SizeValue":"0.8"}', required: true }, { name: "brush", type: "text", doc: "the brush's id (default: the brush in use)" }],
   },
+  brushSave: { title: "Save new preset", hint: "The brush as it is now, by a new name", kind: "file", icon: "save", options: [{ name: "name", type: "text", doc: "its name (default: asked)" }] },
   brushReload: { title: "Reload brush preset", hint: "Its settings as they were read", kind: "edit", icon: "refresh", options: [{ name: "brush", type: "text", doc: "the brush's id (default: the brush in use)" }] },
   brushView: { title: "Brush view", hint: "Brushes as pictures, or with names", kind: "view", icon: "layoutGrid", options: [{ name: "view", type: "choice", doc: "thumbnails or details", choices: ["thumbnails", "details"], required: true }] },
   brushTag: { title: "Brush tag", hint: "The brushes of one tag", kind: "view", icon: "tag", options: [{ name: "tag", type: "text", doc: "a tag's name (empty: all brushes)" }] },

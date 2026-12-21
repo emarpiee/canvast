@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.184 — Painting: the colour smudge brush, and saving a new preset (2026-12-21)
+
+- **Changed:** colour smudge brushes paint as the original's colour smudge brush: the paint is taken from where the last dab was by the smudge length, smeared or dulled to one colour sampled there (as far as the smudge radius reaches), the paint colour added by the colour rate, in its newer or older way of mixing, worked as exact numbers through the stroke; brush files that use it now paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the colour smudge brush's pages in the brush editor: Smudge Length with its mode, **Smear alpha** and **Use new smudge algorithm**, Smudge Radius and Overlay Mode (the paint taken from all the visible layers) ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Save new preset…** in the brush editor keeps the brush as it is now, by a name you give, as a brush file with its picture in your brushes folder ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.brushSave` (`name`); the painting's state has `brushSmudge`
+
 ## 1.4.183 — Painting: the brush editor (2026-12-21)
 
 - **Added:** the brush editor (**Edit brush settings**, `F5`), as the original's: the engine's options in their categories, each option's strength, pen settings, sensors and curve, its curve shapes, calculation mode and shared curve; the brush tip, blending, spacing, mirror, scatter, sharpness, painting mode and texture pages; Reload takes the changes back ([The Painting view](MANUAL.md#the-painting-view))

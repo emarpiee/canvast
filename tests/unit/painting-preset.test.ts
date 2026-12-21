@@ -33,3 +33,21 @@ describe("brush settings as brush files keep them", () => {
     expect(again.sensors.filter((s) => s.active).map((s) => s.id)).toEqual(["pressure", "speed"]);
   });
 });
+
+describe("a preset file", () => {
+  it("keeps the settings in its picture, as the original's, and reads back", async () => {
+    const { pngWithText, presetXml } = await import("../../src/painting/preset");
+    const { pngText, readPresetXml } = await import("../../src/painting/brush-file");
+    // (the smallest PNG: its signature, a 1 × 1 header, no data, its end)
+    const png = Uint8Array.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130]);
+    const s = presetOf(STARTER_BRUSHES[0]!);
+    s.name = "My ünïcode brush";
+    const file = pngWithText(png, [["version", "5.0"], ["preset", presetXml(s)]]);
+    const xml = await pngText(file, "preset");
+    const t = readPresetXml(xml!)!;
+    expect(t.name).toBe("My ünïcode brush");
+    expect(t.engine).toBe("paintbrush");
+    expect(t.params.get("brush_definition")).toBe(s.params.get("brush_definition"));
+    expect(t.params.get("SizeSensor")).toBe(s.params.get("SizeSensor"));
+  });
+});

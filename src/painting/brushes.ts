@@ -6,16 +6,27 @@
  * difference). This is the brush model of brush files, so a brush brought in from one paints as it did there.
  *
  * Paint brushes either wash (dabs pile up only to the stroke's opacity, laid on the layer at once) or build up (each dab laid at its
- * opacity and flow, so overlaps darken). Smudge brushes push the paint that is there (smear: drag it along; blend: soften it into the
- * colour round it; wet: mix the colour held with the one under it); blur brushes soften it. Any of them erases with its tip when the
- * eraser is on (E).
+ * opacity and flow, so overlaps darken). Smudge brushes push the paint that is there (smearing: drag it along; dulling: mix in the
+ * colour sampled where the last dab was; with the paint colour added by their colour rate); blur brushes soften it. Any of them
+ * erases with its tip when the eraser is on (E).
  */
 import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
 export type BrushKind = "paint" | "smudge" | "blur";
-export type SmudgeKind = "smear" | "blend" | "wet";
+/** The colour smudge engine's own settings, as brush files keep them. */
+export interface SmudgeSettings {
+  /** Dulling: one colour sampled where the last dab was (else smearing: the paint itself dragged along). */
+  dulling: boolean;
+  /** Transparency is smudged too. */
+  smearAlpha: boolean;
+  /** The newer way of mixing (Use new smudge algorithm). */
+  newEngine: boolean;
+  /** Overlay Mode: the paint is taken from all the visible layers. */
+  overlay: boolean;
+}
+export const SMUDGE_DEFAULTS: SmudgeSettings = { dulling: false, smearAlpha: true, newEngine: false, overlay: false };
 
 export type SensorId =
   | "pressure" | "pressurein" | "speed" | "drawingangle" | "rotation" | "xtilt" | "ytilt" | "tiltdirection" | "tiltelevation"
@@ -41,7 +52,7 @@ export interface BrushOption {
   sensors: readonly Sensor[];
   mix: SensorMix;
 }
-export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour";
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius";
 
 export interface Texture {
   /** The pattern's name among the painting resources ("grain" is the app's own paper grain). */
@@ -65,7 +76,7 @@ export interface Brush {
   id: string;
   name: string;
   kind: BrushKind;
-  smudge?: SmudgeKind;
+  smudge?: SmudgeSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;
@@ -199,13 +210,13 @@ export const STARTER_BRUSHES: readonly Brush[] = [
     tags: ["paint", "sketch"],
   }),
   makeBrush({
-    id: "wet", name: "Wet paint", kind: "smudge", smudge: "wet", size: 46, tip: round({ edge: "default", hfade: 0.5, vfade: 0.5, antialias: false }), spacing: 0.07,
+    id: "wet", name: "Wet paint", kind: "smudge", smudge: { ...SMUDGE_DEFAULTS }, size: 46, tip: round({ edge: "default", hfade: 0.5, vfade: 0.5, antialias: false }), spacing: 0.07,
     options: { size: opt(1, [["pressure", P([[0, 0.122], [0.137, 0.29], [0.269, 0.803], [0.333, 0.921], [0.398, 0.956], [1, 1]])]]), smudge: opt(1, [["pressure", P([[0, 0.08], [0.129, 0.285], [0.707, 1], [1, 1]])]]), colour: opt(1, [["pressure", P([[0, 0.056], [1, 1]])]]), opacity: opt(1, [["pressure", P([[0, 0.153], [0.06, 0.261], [0.165, 0.419], [0.229, 0.48], [0.301, 0.528], [0.888, 1]])]]) },
     strength: 1, tags: ["smudge", "paint"],
   }),
-  makeBrush({ id: "smear", name: "Smear", kind: "smudge", smudge: "smear", size: 50, tip: round({ edge: "default" }), spacing: 0.05, options: { smudge: opt(0.7, [["pressure", P([[0, 0], [0.502, 0.231], [1, 1]])]]) }, strength: 0.7, tags: ["smudge"] }),
+  makeBrush({ id: "smear", name: "Smear", kind: "smudge", smudge: { ...SMUDGE_DEFAULTS }, size: 50, tip: round({ edge: "default" }), spacing: 0.05, options: { smudge: opt(0.7, [["pressure", P([[0, 0], [0.502, 0.231], [1, 1]])]]) }, strength: 0.7, tags: ["smudge"] }),
   makeBrush({
-    id: "blend", name: "Blend", kind: "smudge", smudge: "blend", size: 50, tip: round({ edge: "default", hfade: 0.5, vfade: 0.5, antialias: false }), spacing: 0.1,
+    id: "blend", name: "Blend", kind: "smudge", smudge: { ...SMUDGE_DEFAULTS, dulling: true }, size: 50, tip: round({ edge: "default", hfade: 0.5, vfade: 0.5, antialias: false }), spacing: 0.1,
     options: { size: opt(1, [["pressure", P([[0, 0.122], [0.137, 0.29], [0.269, 0.803], [0.333, 0.921], [0.398, 0.956], [1, 1]])]]), smudge: opt(1, [["pressure", P([[0, 0.08], [0.129, 0.285], [0.707, 1], [1, 1]])]]), opacity: opt(1, [["pressure", P([[0, 0.153], [0.06, 0.261], [0.888, 1]])]]) },
     strength: 1, tags: ["smudge"],
   }),
@@ -373,9 +384,10 @@ export interface DabLook {
   sharpness: number | null;
   /** The texture's strength (0: no texture). */
   texture: number;
-  /** Smudge: how much it pushes and how much paint colour it adds. */
+  /** Colour smudge: its smudge length (1 when the option is off), colour rate (0 when off) and smudge radius (0 when off). */
   smudge: number;
   colour: number;
+  radius: number;
 }
 export function dabLook(b: Brush, d: DabInput): DabLook {
   const o = b.options;
@@ -395,8 +407,9 @@ export function dabLook(b: Brush, d: DabInput): DabLook {
     mirrorV: mirrorOn && b.mirror[1],
     sharpness: sharp ? sizeLike(sharp, d, "sharpness") : null,
     texture: b.texture ? (o.texture ? sizeLike(o.texture, d, "texture") : 1) : 0,
-    smudge: o.smudge ? sizeLike(o.smudge, d, "smudge") : b.strength,
-    colour: o.colour ? sizeLike(o.colour, d, "colour") : b.smudge === "wet" ? 0.5 : 0,
+    smudge: o.smudge ? sizeLike(o.smudge, d, "smudge") : 1,
+    colour: o.colour ? sizeLike(o.colour, d, "colour") : 0,
+    radius: o.radius ? sizeLike(o.radius, d, "radius", true, 0, b.smudge?.newEngine ? 1 : 3) : 0,
   };
 }
 

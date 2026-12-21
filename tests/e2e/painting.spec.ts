@@ -9,7 +9,7 @@ import type { App } from "./harness";
  */
 
 type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
-type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]> };
+type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]>; brushSmudge: { dulling: boolean; smearAlpha: boolean; newEngine: boolean; overlay: boolean } | null };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -767,15 +767,15 @@ test.describe("the Painting view", () => {
     // the Size page: on, with pen settings and its pressure sensor
     await ed.getByRole("button", { name: "Size", exact: true }).click();
     await expect(ed.getByRole("checkbox", { name: "Enable Pen Settings" })).toBeChecked();
-    await expect(ed.getByRole("checkbox", { name: "Use Pressure" })).toBeChecked();
+    await expect(ed.getByRole("checkbox", { name: "Use Pressure", exact: true })).toBeChecked();
     expect((await state(p)).brushSensors["size"]).toEqual(["pressure"]);
     // Speed as well: the size follows both
-    await ed.getByRole("checkbox", { name: "Use Speed" }).check();
+    await ed.getByRole("checkbox", { name: "Use Speed", exact: true }).check();
     await expect.poll(async () => (await state(p)).brushSensors["size"]).toEqual(["pressure", "speed"]);
     expect((await state(p)).brushEdited).toBe(true);
     await expect(ed.getByRole("button", { name: "Changed" })).toBeVisible();
     // the option off: the size no longer follows the pen
-    await ed.getByRole("checkbox", { name: "Use Size" }).uncheck();
+    await ed.getByRole("checkbox", { name: "Use Size", exact: true }).uncheck();
     await expect.poll(async () => (await state(p)).brushSensors["size"]).toBeUndefined();
     // Reload: the brush as it was
     await ed.getByRole("button", { name: "Reload the brush preset" }).click();
@@ -791,6 +791,59 @@ test.describe("the Painting view", () => {
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");
+    await expect(ed).toBeHidden();
+  });
+
+  test("the colour smudge engine, as the original's: its pages; smearing and dulling, the colour rate, overlay mode; a new preset saved from the editor", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    // red on the left half of a box, blue on the right
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 100, h: 100 } });
+    await command(p, "painting.fill");
+    await command(p, "painting.colour", { hex: "#0000ff" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 200, y: 100, w: 100, h: 100 } });
+    await command(p, "painting.fill");
+    await command(p, "painting.selectNone");
+    await command(p, "painting.brush", { id: "smear" });
+    await p.getByRole("button", { name: /^Edit brush settings/ }).click();
+    const ed = p.getByTestId("painting-brush-editor");
+    await expect(ed.getByText("Colour Smudge Engine")).toBeVisible();
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Size", "Ratio", "Spacing", "Mirror", "Smudge Length", "Smudge Radius", "Colour Rate", "Rotation", "Scatter", "Overlay Mode", "Pattern", "Strength"]);
+    await ed.getByRole("button", { name: "Smudge Length", exact: true }).click();
+    await expect(ed.getByRole("checkbox", { name: "Smear alpha" })).toBeChecked();
+    await expect(ed.getByRole("checkbox", { name: "Use new smudge algorithm" })).not.toBeChecked();
+    expect((await state(p)).brushSmudge).toEqual({ dulling: false, smearAlpha: true, newEngine: false, overlay: false });
+    // smearing drags the red into the blue
+    await stroke(p, [[150, 150, 1], [190, 150, 1], [230, 150, 1], [250, 150, 1]], { size: 30 });
+    const smeared = (await pixel(p, 215, 150, layer))!;
+    expect(smeared[0]).toBeGreaterThan(40);
+    // dulling, by its settings' keys (one command)
+    await command(p, "painting.brushSettings", { set: { SmudgeRateMode: "1", SmudgeRateUseNewEngine: "true" } });
+    await expect.poll(async () => (await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: false });
+    // the radius reaches 1 in the new way of mixing
+    await ed.getByRole("button", { name: "Smudge Radius", exact: true }).click();
+    await ed.getByRole("checkbox", { name: "Use Smudge Radius" }).check();
+    await expect(ed.getByRole("slider", { name: "Strength" })).toHaveAttribute("max", "100");
+    // overlay mode: its words, and its tick
+    await ed.getByRole("button", { name: "Overlay Mode", exact: true }).click();
+    await expect(ed.getByText(/uses all layers that are currently visible/)).toBeVisible();
+    await ed.getByRole("checkbox", { name: "Use Overlay Mode" }).check();
+    await expect.poll(async () => (await state(p)).brushSmudge?.overlay).toBe(true);
+    // the colour rate adds the paint colour on empty canvas
+    await command(p, "painting.colour", { hex: "#00ff00" });
+    await ed.getByRole("button", { name: "Colour Rate", exact: true }).click();
+    await ed.getByRole("checkbox", { name: "Use Colour Rate" }).check();
+    await stroke(p, [[400, 400, 1], [440, 400, 1], [480, 400, 1]], { size: 30 });
+    const painted = (await pixel(p, 460, 400, layer))!;
+    expect(painted[3]).toBeGreaterThan(0);
+    expect(painted[1]).toBeGreaterThan(painted[0]!);
+    // saved as a new preset: picked, by its name
+    await command(p, "painting.brushSave", { name: "My smudge" });
+    await expect.poll(async () => (await state(p)).brush).toBe("file:My_smudge.kpp");
+    expect((await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: true });
+    await ed.getByRole("button", { name: "Close" }).click();
     await expect(ed).toBeHidden();
   });
 

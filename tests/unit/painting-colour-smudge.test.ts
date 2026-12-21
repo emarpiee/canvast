@@ -1,0 +1,93 @@
+import { describe, expect, it } from "vitest";
+import { ExactPixels, Halton, copyOp, dabRect, overOp, sampleColour, smudgeDab, sourceRect, type SmudgeEngine } from "../../src/painting/colour-smudge";
+
+/** A picture of `w` × `h` 8-bit pixels made by `f` (r, g, b, a). */
+function picture(w: number, h: number, f: (x: number, y: number) => [number, number, number, number]): ExactPixels {
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) px.set(f(x, y), (y * w + x) * 4);
+  return new ExactPixels(w, h, (x0, y0, bw, bh) => {
+    const out = new Uint8ClampedArray(bw * bh * 4);
+    for (let y = 0; y < bh; y++) out.set(px.subarray(((y0 + y) * w + x0) * 4, ((y0 + y) * w + x0 + bw) * 4), y * bw * 4);
+    return out;
+  });
+}
+const engine = (o: Partial<SmudgeEngine> = {}): SmudgeEngine => ({ dulling: false, smearAlpha: true, legacy: false, colourOp: overOp, ...o });
+const full = (n: number): Float32Array => new Float32Array(n).fill(1);
+
+describe("colour smudge, as the original's engine", () => {
+  it("spreads its samples as the original's Halton sequence", () => {
+    const h = new Halton(2);
+    expect(Array.from({ length: 7 }, () => h.next(10))).toEqual([5, 3, 8, 1, 6, 4, 9]);
+  });
+
+  it("keeps pixels exact and gives them back as 8-bit ones", () => {
+    const p = picture(4, 4, (x) => [x * 60, 10, 200, 128]);
+    const r = { x: 1, y: 1, w: 2, h: 2 };
+    expect(Array.from(p.bytes(r).subarray(0, 8))).toEqual([60, 10, 200, 128, 120, 10, 200, 128]);
+    // (outside the picture: nothing, until a stroke leaves paint there)
+    expect(Array.from(p.read({ x: -2, y: 0, w: 1, h: 1 }))).toEqual([0, 0, 0, 0]);
+  });
+
+  it("smears: at full smudge length the paint where the last dab was is copied in", () => {
+    const p = picture(8, 1, (x) => (x < 4 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const dst = { x: 4, y: 0, w: 2, h: 1 }, src = { x: 2, y: 0, w: 2, h: 1 };
+    smudgeDab(engine(), p, [p], { dst, src, mask: full(2), colour: Float32Array.of(0, 0, 0, 1), opacity: 1, colourRate: 0, smudgeRate: 1, maxSmudgeRate: 1, radius: 0 }, false, new Float32Array(4));
+    expect(Array.from(p.bytes(dst))).toEqual([255, 0, 0, 255, 255, 0, 0, 255]);
+  });
+
+  it("smears by its smudge length, over or copied by Smear alpha", () => {
+    const run = (smearAlpha: boolean): number[] => {
+      const p = picture(2, 1, (x) => (x === 0 ? [0, 0, 0, 0] : [255, 255, 255, 255]));
+      smudgeDab(engine({ smearAlpha }), p, [p], { dst: { x: 1, y: 0, w: 1, h: 1 }, src: { x: 0, y: 0, w: 1, h: 1 }, mask: full(1), colour: Float32Array.of(0, 0, 0, 1), opacity: 1, colourRate: 0, smudgeRate: 0.5, maxSmudgeRate: 1, radius: 0 }, false, new Float32Array(4));
+      return Array.from(p.bytes({ x: 1, y: 0, w: 1, h: 1 }));
+    };
+    // (transparent paint dragged over white: copied, it thins the white; laid over, it leaves it)
+    expect(run(true)).toEqual([255, 255, 255, 128]);
+    expect(run(false)).toEqual([255, 255, 255, 255]);
+  });
+
+  it("adds the paint colour by the square of its colour rate, in the new way", () => {
+    const p = picture(2, 1, () => [0, 0, 0, 0]);
+    smudgeDab(engine(), p, [p], { dst: { x: 1, y: 0, w: 1, h: 1 }, src: { x: 0, y: 0, w: 1, h: 1 }, mask: full(1), colour: Float32Array.of(1, 0, 0, 1), opacity: 1, colourRate: 0.5, smudgeRate: 1, maxSmudgeRate: 1, radius: 0 }, false, new Float32Array(4));
+    expect(Array.from(p.bytes({ x: 1, y: 0, w: 1, h: 1 }))).toEqual([255, 0, 0, 64]);
+  });
+
+  it("dulls: one colour sampled where the last dab was, weighted by the dab's shape", () => {
+    const p = picture(4, 4, (x) => (x < 2 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
+    const out = new Float32Array(4);
+    sampleColour(p, { x: 0, y: 0, w: 4, h: 4 }, 1, full(16), out);
+    expect(out[0]).toBeCloseTo(0.5, 1);
+    expect(out[2]).toBeCloseTo(0.5, 1);
+    expect(out[3]).toBeCloseTo(1, 5);
+    // (no radius: the centre pixel alone)
+    sampleColour(p, { x: 0, y: 0, w: 4, h: 4 }, 0, full(16), out);
+    expect(Array.from(out)).toEqual([1, 0, 0, 1]);
+  });
+
+  it("lays the result in the dab's shape, copied by the mask", () => {
+    const p = picture(3, 1, (x) => (x === 0 ? [0, 0, 0, 255] : [255, 255, 255, 255]));
+    smudgeDab(engine(), p, [p], { dst: { x: 1, y: 0, w: 2, h: 1 }, src: { x: 0, y: 0, w: 2, h: 1 }, mask: Float32Array.of(0.5, 0), colour: Float32Array.of(0, 0, 0, 1), opacity: 1, colourRate: 0, smudgeRate: 1, maxSmudgeRate: 1, radius: 0 }, false, new Float32Array(4));
+    expect(Array.from(p.bytes({ x: 1, y: 0, w: 2, h: 1 }))).toEqual([128, 128, 128, 255, 255, 255, 255, 255]);
+  });
+
+  it("in the older way, lays its paint at the smudge length times the opacity", () => {
+    const p = picture(2, 1, (x) => (x === 0 ? [0, 0, 0, 255] : [255, 255, 255, 255]));
+    smudgeDab(engine({ legacy: true }), p, [p], { dst: { x: 1, y: 0, w: 1, h: 1 }, src: { x: 0, y: 0, w: 1, h: 1 }, mask: full(1), colour: Float32Array.of(0, 0, 0, 1), opacity: 1, colourRate: 0, smudgeRate: 0.25, maxSmudgeRate: 1, radius: 0 }, false, new Float32Array(4));
+    expect(Array.from(p.bytes({ x: 1, y: 0, w: 1, h: 1 }))).toEqual([191, 191, 191, 255]);
+  });
+
+  it("keeps the layer's transparency when its alpha is locked", () => {
+    const p = picture(2, 1, (x) => (x === 0 ? [255, 0, 0, 255] : [0, 0, 255, 100]));
+    smudgeDab(engine(), p, [p], { dst: { x: 1, y: 0, w: 1, h: 1 }, src: { x: 0, y: 0, w: 1, h: 1 }, mask: full(1), colour: Float32Array.of(0, 0, 0, 1), opacity: 1, colourRate: 0, smudgeRate: 1, maxSmudgeRate: 1, radius: 0 }, true, new Float32Array(4));
+    expect(Array.from(p.bytes({ x: 1, y: 0, w: 1, h: 1 }))).toEqual([255, 0, 0, 100]);
+  });
+
+  it("places dabs as the original: smearing on whole pixels, the paint taken from the last dab's centre", () => {
+    expect(dabRect(10.4, 10.4, 5, 5, false)).toEqual({ rect: { x: 7, y: 7, w: 5, h: 5 }, ox: 2.5, oy: 2.5 });
+    const d = dabRect(10.7, 10.2, 4, 4, true);
+    expect(d.rect).toEqual({ x: 8, y: 8, w: 5, h: 4 });
+    expect(d.ox).toBeCloseTo(2.7);
+    expect(sourceRect({ x: 10, y: 0, w: 4, h: 4 }, { x: 9.5, y: 2 })).toEqual({ x: 8, y: 0, w: 4, h: 4 });
+    expect(copyOp).toBeTypeOf("function");
+  });
+});

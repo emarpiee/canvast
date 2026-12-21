@@ -349,6 +349,8 @@ export interface PaintingApp {
   state(): Record<string, unknown>;
   /** A small picture of a brush's stroke. */
   brushPreview(b: Brush, w: number, h: number): Canvas;
+  /** The brush in use as the brush editor shows it (as changed), and its settings as a preset file would keep them. */
+  presetNow(): { brush: Brush; settings: PresetSettings };
   /** Brushes were brought in or taken away: the panels list them again. */
   brushesChanged(): void;
   readonly name: string;
@@ -4154,6 +4156,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
     },
     brushPreview,
+    presetNow: () => ({ brush: baseBrush(), settings: settingsOf(baseBrush()) }),
     brushesChanged() {
       // (a brush kept as chosen that has just been listed is read; previews of brushes gone are dropped)
       previews.clear();
@@ -4220,6 +4223,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
         brushEdited: edited.has(prefs.brush),
         brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),
+        brushSmudge: brush().smudge ?? null,
         brushTag: prefs.tag,
         size: sizeOf(brush()),
         opacity: opacityOf(brush()),

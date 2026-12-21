@@ -9,7 +9,7 @@
  * one curve (`<Id>UseSameCurve`, `<Id>commonCurve`), how several are put together (`<Id>curveMode`), and its strength (`<Id>Value`).
  */
 import { type Curve, LINEAR } from "./curve";
-import type { Brush, BrushOption, OptionId, Sensor, SensorId, SensorMix } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, SMUDGE_DEFAULTS } from "./brushes";
 import type { AutoTip, ImageTip } from "./tip";
 
 export type Params = Map<string, string>;
@@ -222,8 +222,8 @@ export function writeTip(t: TipDef): string {
 
 const MIX_NUM: Record<SensorMix, number> = { multiply: 0, add: 1, max: 2, min: 3, difference: 4 };
 /** The option ids in files, for the options a brush has. */
-const OPTION_KEYS: Partial<Record<OptionId, string>> = { size: "Size", opacity: "Opacity", flow: "Flow", ratio: "Ratio", rotation: "Rotation", spacing: "Spacing", scatter: "Scatter", softness: "Softness", mirror: "Mirror", sharpness: "Sharpness", texture: "Texture/Strength/", smudge: "SmudgeRate", colour: "ColorRate" };
-const CHECKABLE: ReadonlySet<string> = new Set(["Size", "Ratio", "Rotation", "Spacing", "Scatter", "Softness", "Mirror", "Sharpness", "Texture/Strength/", "SmudgeRate", "ColorRate"]);
+const OPTION_KEYS: Partial<Record<OptionId, string>> = { size: "Size", opacity: "Opacity", flow: "Flow", ratio: "Ratio", rotation: "Rotation", spacing: "Spacing", scatter: "Scatter", softness: "Softness", mirror: "Mirror", sharpness: "Sharpness", texture: "Texture/Strength/", smudge: "SmudgeRate", colour: "ColorRate", radius: "SmudgeRadius" };
+const CHECKABLE: ReadonlySet<string> = new Set(["Size", "Ratio", "Rotation", "Spacing", "Scatter", "Softness", "Mirror", "Sharpness", "Texture/Strength/", "SmudgeRate", "ColorRate", "SmudgeRadius"]);
 
 /** An option of the brush as the original keeps it (sensors from the brush's; the shared curve is the first's when they all match). */
 function optionToState(o: BrushOption | undefined, key: string, strength: number): CurveOption {
@@ -259,7 +259,7 @@ export function presetOf(b: Brush): PresetSettings {
   p.set("brush_definition", writeTip(tip));
   // (every option of its engine is written, those that are off as off, as the original writes them)
   for (const [id, key] of Object.entries(OPTION_KEYS) as Array<[OptionId, string]>) {
-    if ((id === "smudge" || id === "colour") && engine !== "colorsmudge") continue;
+    if ((id === "smudge" || id === "colour" || id === "radius") && engine !== "colorsmudge") continue;
     const o = b.options[id];
     const strength = id === "opacity" ? b.opacity : id === "flow" ? b.flow : id === "smudge" ? (o?.value ?? b.strength) : (o?.value ?? 1);
     writeCurveOption(p, { key, checkable: CHECKABLE.has(key) }, optionToState(o, key, strength));
@@ -277,9 +277,12 @@ export function presetOf(b: Brush): PresetSettings {
   p.set("CompositeOp", b.blend === "erase" ? "erase" : b.blend.replace("-", "_"));
   p.set("EraserMode", "false");
   if (engine === "colorsmudge") {
-    p.set("SmudgeRateMode", b.smudge === "blend" ? "1" : "0");
-    p.set("PressureColorRate", bool(b.smudge === "wet"));
-    p.set("SmudgeRateValue", String(b.options.smudge?.value ?? b.strength));
+    const m = b.smudge ?? SMUDGE_DEFAULTS;
+    p.set("SmudgeRateMode", m.dulling ? "1" : "0");
+    p.set("SmudgeRateSmearAlpha", bool(m.smearAlpha));
+    p.set("SmudgeRateUseNewEngine", bool(m.newEngine));
+    p.set("SmudgeRadiusVersion", "2");
+    p.set("MergedPaint", bool(m.overlay));
   }
   if (engine === "filter") p.set("Filter/id", "blur");
   if (b.texture) {
@@ -314,3 +317,48 @@ export const sensorOfState = (s: SensorState, curve: Curve): Sensor => {
   return out;
 };
 export { LINEAR };
+
+// ---- a preset file
+
+/** The settings as a preset file keeps them (the original's preset XML: its engine, its name, each setting as text). */
+export function presetXml(s: PresetSettings): string {
+  const cdata = (v: string): string => `<![CDATA[${v.replace(/]]>/g, "]]]]><![CDATA[>")}]]>`;
+  const params = [...s.params].map(([k, v]) => `<param type="string" name="${esc(k)}">${cdata(v)}</param>`).join("");
+  return `<Preset paintopid="${esc(s.engine)}" name="${esc(s.name)}">${params}</Preset>`;
+}
+const CRC = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc32 = (b: Uint8Array): number => {
+  let c = 0xffffffff;
+  for (const x of b) c = CRC[(c ^ x) & 255]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+/** A PNG with texts added before its end (each an iTXt chunk, UTF-8, as the original keeps a preset's settings in its picture). */
+export function pngWithText(png: Uint8Array, texts: ReadonlyArray<readonly [string, string]>): Uint8Array {
+  const end = png.length - 12; // (the last chunk is IEND, 12 bytes)
+  const enc = new TextEncoder(), chunks: Uint8Array[] = [];
+  for (const [key, text] of texts) {
+    const k = enc.encode(key), t = enc.encode(text);
+    const data = new Uint8Array(k.length + 5 + t.length);
+    data.set(k, 0);
+    // (keyword, 0, not compressed, method 0, no language, 0, no translated keyword, 0, the text)
+    data.set(t, k.length + 5);
+    const body = new Uint8Array(4 + data.length);
+    body.set(enc.encode("iTXt"), 0);
+    body.set(data, 4);
+    const out = new Uint8Array(12 + data.length), v = new DataView(out.buffer);
+    v.setUint32(0, data.length);
+    out.set(body, 4);
+    v.setUint32(8 + data.length, crc32(body));
+    chunks.push(out);
+  }
+  const size = chunks.reduce((n, c) => n + c.length, 0), out = new Uint8Array(png.length + size);
+  out.set(png.subarray(0, end), 0);
+  let at = end;
+  for (const c of chunks) (out.set(c, at), (at += c.length));
+  out.set(png.subarray(end), at);
+  return out;
+}

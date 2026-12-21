@@ -57,7 +57,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
         <button type="button" class="layer-btn" data-b-reload aria-label="Reload the brush preset" title="Reload the brush preset">${ctx.icon("refresh")}</button>
       </div>
       <div class="pt-filter-body pt-brush-body" data-list-body><div class="choice-list pt-filter-list" data-b-list></div><div class="pt-filter-fields pt-brush-page" data-b-body></div></div>
-      <div class="confirm-actions"><button type="button" class="is-primary" data-b-close>Close</button></div>`,
+      <div class="confirm-actions"><button type="button" data-b-save title="Save New Brush Preset: the brush as it is now, by a new name">Save new preset…</button><button type="button" class="is-primary" data-b-close>Close</button></div>`,
   });
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
   const pages = (): readonly BrushPage[] => ENGINE_PAGES[ctx.settings().engine] ?? ENGINE_PAGES["paintbrush"]!;
@@ -65,10 +65,18 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   const params = (): Map<string, string> => ctx.settings().params;
   /** Settings changed: one command with every key that changed. */
   const put = (set: Record<string, string>): void => ctx.run("brushSettings", { set });
-  const optionOf = (pg: BrushPage): CurveOption => readCurveOption(params(), pg.curve!);
+  /** The most an option's strength reaches (the smudge radius: 3 in the older way of mixing, 1 in the new). */
+  const maxOf = (pg: BrushPage): number => (pg.id === "smudgeRadius" && yes(params().get("SmudgeRateUseNewEngine")) ? 1 : (pg.curve!.max ?? 1));
+  const optionOf = (pg: BrushPage): CurveOption => {
+    const o = readCurveOption(params(), pg.curve!);
+    // (an older file keeps the smudge radius in hundredths, as the original reads it)
+    if (pg.id === "smudgeRadius") o.strength = Math.min(maxOf(pg), num(params().get("SmudgeRadiusVersion"), 1) < 2 ? o.strength / 100 : o.strength);
+    return o;
+  };
   const putOption = (pg: BrushPage, o: CurveOption): void => {
     const p = new Map<string, string>();
     writeCurveOption(p, pg.curve!, o);
+    if (pg.id === "smudgeRadius") p.set("SmudgeRadiusVersion", "2");
     put(Object.fromEntries(p));
   };
   /** Whether a page is on (its tick in the list), or null when it has none. */
@@ -262,7 +270,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (pg.rows) out.push({ title: pg.label, items: pg.rows });
     if (pg.curve) {
       const c = pg.curve;
-      out.push({ title: "Strength", items: [{ k: "#strength", t: "range", label: "Strength", min: Math.round((c.min ?? 0) * c.shown), max: Math.round((c.max ?? 1) * c.shown), step: 1, def: Math.round((c.max ?? 1) * c.shown), usual: [Math.round((c.min ?? 0) * c.shown), Math.round((c.max ?? 1) * c.shown)] }, { k: "#useCurve", t: "toggle", label: "Enable Pen Settings", def: true }] });
+      const lo = Math.round((c.min ?? 0) * c.shown), hi = Math.round(maxOf(pg) * c.shown);
+      out.push({ title: "Strength", items: [{ k: "#strength", t: "range", label: "Strength", min: lo, max: hi, step: 1, def: hi, usual: [lo, hi] }, { k: "#useCurve", t: "toggle", label: "Enable Pen Settings", def: true }] });
     }
     return out;
   };
@@ -333,7 +342,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     q("[data-b-engine]").textContent = `${ENGINE_NAMES[s.engine] ?? s.engine} Engine`;
     q("[data-b-list]").innerHTML = list();
     const box = q("[data-b-body]");
-    box.innerHTML = `<div data-b-rows></div>${pg.curve ? curveBox(pg) : ""}`;
+    box.innerHTML = `<div data-b-rows></div>${pg.note ? `<p class="adj-note">${esc(pg.note)}</p>` : ""}${pg.curve ? curveBox(pg) : ""}`;
     rows = ctx.rows(q("[data-b-rows]"), {
       sections: () => sectionsOf(page()),
       noHeads: true,
@@ -366,7 +375,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   };
   editCurve(dlg, "[data-b-curve]", curveNow, (c, cur) => drawCurve(c, cur), keepCurve);
 
-  // view-state: (a page picked, a sensor picked); commands: painting.brushSettings (a page or sensor turned on or off, a curve's shape)
+  // view-state: (a page picked, a sensor picked); commands: painting.brushSettings (a curve's shape), painting.brushReload, painting.brushSave
   dlg.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const pb = t.closest<HTMLElement>("[data-b-page]");
@@ -382,6 +391,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     const pr = t.closest<HTMLElement>("[data-b-preset]");
     if (pr) return keepCurve(parseCurve(pr.dataset["bPreset"]!)!);
     if (t.closest("[data-b-reload]")) return ctx.run("brushReload");
+    if (t.closest("[data-b-save]")) return ctx.run("brushSave");
     if (t.closest("[data-b-close]")) return close();
   });
   // commands: painting.brushSettings (an option's tick in the list, a sensor's tick)
