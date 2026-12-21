@@ -962,9 +962,11 @@ Paint with pixels in a view of its own, with brushes that follow the pen and pai
 | Section | What is in it |
 | --- | --- |
 | [The Painting view](#the-painting-view) | Its tab, a new painting ready at once, the bar, moving and turning the view, its panels |
-| [Painting brushes](#painting-brushes) | Twelve brushes, size, opacity, the eraser on any brush, the stabilizer and the pressure curve |
-| [Painting layers](#painting-layers) | Paint layers and groups, blend modes, opacity, locks, merging |
-| [Painting selections](#painting-selections) | Rectangle, ellipse and freehand selections, Select opaque, adding and taking away; painting stays inside |
+| [Painting brushes](#painting-brushes) | Twelve brushes, size, opacity, each brush's pressure, the eraser on any brush, the stabilizer and the pressure curve |
+| [Brush files](#brush-files) | Brush presets, bundles, tips and patterns brought in, kept in a resource folder of the Library |
+| [Painting layers](#painting-layers) | Paint, fill, filter, clone and file layers, groups, masks, blend modes, locks, merging, finding |
+| [Painting selections](#painting-selections) | Rectangle, ellipse and freehand selections, Select opaque, adding and taking away; the selection bar; Crop to selection |
+| [Painting filters](#painting-filters) | The Filter menu: adjustments, blur and sharpen, previewed as you set them; filter masks |
 | [Quick keys](#quick-keys) | Pies under the pointer, keys that cycle, keys held for a moment, keys that change a value as the pointer moves, the rotation dial, panels under the pointer |
 | [Checkpoints](#checkpoints) | A layer kept as it is, to go back to |
 | [Timelapse](#timelapse) | A small picture every few strokes, played back, as a GIF or a video |
@@ -981,10 +983,12 @@ Paint a study with pixels, your references beside it in a Pins window.
 | --- | --- |
 | Open it | The **Painting** tab at the top left, beside Library and Notes. The first time, a new painting is ready at once: the paper, one layer to paint on and a brush |
 | A new painting | **New painting** on its bar: as big as the screen, or the size set in Settings › Painting, at most 8192 px a side |
-| The bar | New, Open, Save and Place on canvas; the brush, the eraser and the selection tools; size and opacity; Deselect, Invert, Fill and Clear; Undo and Redo; turn, mirror and fit the view; **Panels**, to show or hide them |
+| The bar | New, Open, Save and Place on canvas; Undo and Redo; **Filter**; the brush's blending mode and the eraser; opacity and size. The tools are in the Toolbox panel |
+| Tabs | Each open painting has a tab under the bar, with its own layers and undo; closing one with changes asks first |
+| The status bar | Under the painting: its size; the view's angle (type it, drag its dial, `Ctrl` for 15° steps, double-click it to put it upright, or right-click for the flips and **Reset angle**); the zoom (type it or pick a level, Fit page, width or height, or its slider) |
 | Move and zoom | `Space` and drag, or the middle button; the wheel zooms where the pointer is. On a touch screen two fingers move, pinch and turn it, and a quick tap with two fingers undoes |
 | Turn and mirror | `4` and `6` turn the view 15°, `5` puts it upright, `M` mirrors it, `Shift`+`Space` and drag turns it freely (`Ctrl` steps by 15°): the painting itself is not changed. `0` fits it in the window, `1` shows it at 100 % |
-| Panels | Brushes, Colour, Layers, Versions and Timelapse are panels of a dock, as on the canvas: drag one by its title to another side or to float it, press its title to fold it. The view remembers where they are |
+| Panels | Toolbox, Brushes, Colour, Layers, Versions and Timelapse, in groups of tabs at the sides: drag a tab onto another group to join it or away to float it, double-click it to float it. Workspaces keep a layout, load it and lock it |
 | Small screens | Below 640 px wide the panels are one stack at the bottom, and a touch bar under the painting holds Undo, Redo, hold to erase, size, opacity and the brush pie (press, slide to a brush, lift). There the top row has no room for the Painting tab: open it with **Painting** in the command palette, or open a painting from the Library |
 | A pen | A pen paints while a palm on the screen is left out |
 | Undo | `Ctrl`+`Z` and `Ctrl`+`Shift`+`Z`; every stroke and change is one step, the last 200 are kept (Settings › Painting) |
@@ -998,7 +1002,8 @@ Choose a brush by the stroke it makes, and set how pressure changes it.
 
 | | |
 | --- | --- |
-| The brushes | Hard round, Soft round, Pencil, Ink pen, Airbrush, Marker, Flat brush (it turns with the stroke) and Chalk paint; Wet paint mixes your colour into the paint under it, Smear pushes paint along, Blend softens it into the colours around, Blur softens edges |
+| The brushes | Hard round, Soft round, Pencil, Ink pen, Airbrush, Marker, Flat brush (it turns with the stroke) and Chalk paint; Wet paint mixes your colour into the paint under it, Smear pushes paint along, Blend softens it into the colours around, Blur softens edges. Each paints with its own tip, spacing, scatter and texture, and its size, opacity, flow and turn follow pressure, speed, tilt or the stroke's direction as its settings say |
+| Pressure | Each brush has its own switches for size and opacity pressure in the Brushes panel, each with the part left at the lightest pressure; the brush keeps them |
 | Size and opacity | On the bar and the panel; `[` and `]`, or `Shift` and drag sideways on the painting (the outline grows where the drag began); `O` and `I` add and take away 10 % opacity. Each brush keeps its own |
 | Blending | How a brush mixes with the layer: `Alt`+`Shift` and a letter picks one (`N` Normal, `M` Multiply, `S` Screen, `O` Overlay, `K` Darken, `G` Lighten, `W` Linear dodge, `C` Colour…), `Alt`+`+` and `Alt`+`_` step through them. Each brush keeps its own |
 | Eraser | `E` makes any brush erase with its tip |
@@ -1007,6 +1012,18 @@ Choose a brush by the stroke it makes, and set how pressure changes it.
 | Stabilizer | The line follows the pen on a string, so a shaky hand draws a calm line and corners stay sharp |
 | Pressure curve | How pressure becomes size and paint, for every brush: Straight, Soft or Firm in Settings › Painting, or drawn in the panel (drag a point, press the line to add one, up to eight), which makes it Custom |
 | Opacity | A stroke never covers more than its opacity, however often it crosses itself |
+| Sliders | The app's own: hold one with the pen or the mouse and it follows you outside it until you lift; a double-click puts back its default |
+
+### Brush files
+
+Paint with the brushes you already have: brush files from other painting apps, and bundles shared online.
+
+| | |
+| --- | --- |
+| Bring them in | **Import brushes** in the Brushes panel: brush presets (`.kpp`), bundles (`.bundle`), brush tips (`.gbr`, `.gih`, `.png`) and patterns (`.pat`) |
+| Where they go | The resource folder in the Library (Settings › Painting, *Painting resources* at first), each kind in its own folder: bundles, brushes, paintoppresets, patterns, gradients, palettes, workspaces and tags. Files you put there yourself are read too; **Reload resources** reads them again |
+| Find them | By a bundle's tags, picked at the top of the panel, or by name |
+| What paints | Presets of the pixel brush, the colour smudge brush and the blur brush, with their tips, textures and curves; presets of other kinds are left out, and the panel says which and why |
 
 ### Painting layers
 
@@ -1014,7 +1031,10 @@ Keep the sketch, the colours and the light apart, and change one without spoilin
 
 | | |
 | --- | --- |
-| The list | The top layer first, each with a small picture. A press picks the layer to paint on; a double-click on its name renames it |
+| The list | The top layer first, each with a small picture. A press picks the layer to paint on (`Ctrl` and `Shift` pick more); a double-click on its name renames it; drag to move into or out of a group |
+| Kinds | Paint layers, groups, fill layers, filter layers (a filter of everything under them), clone layers and file layers (a picture from the Library); masks: transparency, filter, colour overlay, transform and local selection. **Add** and the right-click menu have them all, with cut, copy and paste of layers, convert, split alpha, isolate and Select opaque |
+| Properties | `F3`: its name, colour label, blend, opacity and its kind's own settings, previewed until OK |
+| Find | The funnel: layers by name and colour label |
 | On each | Show or hide (the eye), lock, and lock its transparency (paint only where it has paint, for shading inside a shape) |
 | Blend and opacity | Normal, Multiply, Screen, Overlay, Darken, Lighten, Colour dodge and burn, Hard and Soft light, Difference, Exclusion, Hue, Saturation, Colour and Luminosity |
 | Keys | New paint layer (`Insert`), Group (`Ctrl`+`G`), Ungroup (`Ctrl`+`Alt`+`G`), Duplicate (`Ctrl`+`J`), Merge down (`Ctrl`+`E`), Flatten image (`Ctrl`+`Shift`+`E`), Remove (`Shift`+`Delete`), up and down (`Ctrl`+`Page Up` and `Page Down`: past a group's edge it goes in or out), the layer above or below (`Page Up`, `Page Down`), the one active before (`;`). Copy or cut the selection to a new layer: `Ctrl`+`Alt`+`J`, `Ctrl`+`Shift`+`J` |
@@ -1032,7 +1052,21 @@ Paint only inside a shape: what is outside the selection is dimmed and no brush,
 | Select opaque | Where a layer has paint, partly where it is partly clear: its button in Layers, or `Ctrl`+click on a layer's picture (with `Shift` to add, `Alt` to take away, both to intersect). A group gives the paint of every layer in it |
 | Select all, none, again, invert | `Ctrl`+`A`, `Ctrl`+`Shift`+`A`, `Ctrl`+`Shift`+`D` (the selection let go last), `Ctrl`+`Shift`+`I` |
 | Fill and clear | Fill paints the selection, or the whole layer: `Shift`+`Backspace` in the colour, `Backspace` in the second colour; Clear (`Delete`) empties it |
+| The selection bar | While there is a selection, below it: Select all, Invert, Deselect, Fill, Clear, Selection to layer and Crop to selection. Its pin keeps it at the bottom of the view, its grip moves it (the place is kept), and Settings › Painting turns it off |
+| Crop to selection | The painting cut to the selection's box; Undo brings the whole painting back |
 | Undo | Every change of the selection is an undo step |
+
+### Painting filters
+
+Change the colours of a layer, blur or sharpen it, and see the change on the painting before you keep it.
+
+| | |
+| --- | --- |
+| The menu | **Filter** on the bar: Adjust (Brightness and contrast, Colour balance, Curves, Desaturate, Hue, saturation, value, Invert, Levels, Threshold), Artistic (Posterize), Blur (Gaussian blur) and Enhance (Unsharp mask) |
+| Its window | A filter with settings opens a window, and the painting shows the filter as you change them (**Preview**). **OK** changes the layer, one undo step; **Cancel** leaves it as it was. Its list button shows every filter, to switch to another |
+| A filter mask | **Create filter mask** in its window keeps the filter as a mask of the layer instead, to change or hide later without touching its pixels |
+| Inside a selection | Only what is selected changes, its soft edge blended in |
+| Keys | `Ctrl`+`I` Invert, `Ctrl`+`Shift`+`U` Desaturate, `Ctrl`+`U` Hue, saturation, value, `Ctrl`+`L` Levels, `Ctrl`+`M` Curves, `Ctrl`+`B` Colour balance; `Ctrl`+`F` the last filter again, `Ctrl`+`Alt`+`F` again with its window |
 
 ### Quick keys
 

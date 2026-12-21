@@ -922,6 +922,34 @@ test.describe("the Painting view", () => {
     expect(await look()).toBe(start);
   });
 
+  test("undo keeps every step's squares: after an undo and a new change, undoing again shows the painting as it was; the oldest steps let go keep what the next ones need", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    const at = async (x: number, y: number): Promise<number> => (await pixel(p, x, y, layer))![3]!;
+    await stroke(p, [[100, 100, 1], [140, 100, 1]]);
+    await stroke(p, [[100, 200, 1], [140, 200, 1]]);
+    await command(p, "painting.undo");
+    await stroke(p, [[100, 300, 1], [140, 300, 1]]); // (a new change after an undo: the step undone is let go)
+    await command(p, "painting.undo");
+    expect([await at(120, 100), await at(120, 200), await at(120, 300)]).toEqual([255, 0, 0]);
+    await command(p, "painting.undo");
+    expect(await at(120, 100)).toBe(0);
+    await command(p, "painting.redo");
+    await command(p, "painting.redo");
+    expect([await at(120, 100), await at(120, 200), await at(120, 300)]).toEqual([255, 0, 255]);
+    // ten steps kept: twelve strokes, then ten undone: the two oldest stay, the rest go
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.undoSteps", 10));
+    await command(p, "painting.new", { width: 800, height: 600 });
+    const l2 = (await state(p)).active;
+    for (let i = 0; i < 12; i++) await stroke(p, [[50 + i * 50, 400, 1], [60 + i * 50, 400, 1]]);
+    for (let i = 0; i < 10; i++) await command(p, "painting.undo");
+    const alpha = async (i: number): Promise<number> => (await pixel(p, 55 + i * 50, 400, l2))![3]!;
+    expect([await alpha(0), await alpha(1), await alpha(2), await alpha(11)]).toEqual([255, 255, 0, 0]);
+    for (let i = 0; i < 10; i++) await command(p, "painting.redo");
+    expect(await alpha(11)).toBe(255);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.undoSteps", 200));
+  });
   test("an AI agent may paint in a test setup (in everyday use strokes are refused to it)", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

@@ -11,12 +11,21 @@
 - **Added:** 200 undo steps, and every kind of change (strokes, layers, blend, selections, checkpoints) undone and redone in one step each
 - **Added:** checkpoints of a layer to go back to, and a timelapse that keeps a small picture every few strokes, played back, as a GIF or a video ([Checkpoints](README.md#checkpoints), [Timelapse](README.md#timelapse))
 - **Added:** paintings are saved in the Library as OpenRaster files and go on a canvas as pictures that follow the file ([Saving paintings](README.md#saving-paintings))
+- **Added:** several paintings open at once, each in a tab with its own layers and undo; panels in groups of tabs at the sides (drag a tab to join a group or float it) and workspaces that keep, load and lock the layout ([The Painting view](README.md#the-painting-view))
+- **Added:** brushes paint with their own tip shape, spacing, scatter and texture, and follow pressure, speed, tilt and the stroke's direction through curves, as brush files describe them; each brush has its own size and opacity pressure switches ([Painting brushes](README.md#painting-brushes))
+- **Added:** **Import brushes**: brush presets, bundles, tips and patterns go into a resource folder in the Library, each kind in its own folder, and paint at once; brushes found by tag and by name ([Brush files](README.md#brush-files))
+- **Added:** fill, filter, clone and file layers; transparency, filter, colour overlay, transform and local selection masks; the Layers panel's Add and right-click menus, layer properties (F3) and finding layers by name or colour label ([Painting layers](README.md#painting-layers))
+- **Added:** the selection bar, below the selection while there is one, pinned at the bottom or moved by its grip; Crop to selection ([Painting selections](README.md#painting-selections))
+- **Added:** a status bar with the painting's size, the view's angle (box, dial, flips, Reset angle) and the zoom (box, fits, slider)
+- **Added:** the Filter menu: Brightness and contrast, Colour balance, Curves, Desaturate, Hue saturation value, Invert, Levels, Threshold, Posterize, Gaussian blur and Unsharp mask, each previewed on the painting in its window, kept as one undo step or as a filter mask; Apply filter again (Ctrl+F) ([Painting filters](README.md#painting-filters))
+- **Added:** the Painting view's sliders are the app's own: held with a pen they follow it outside the slider, and a double-click puts back their default (the colour picker's too)
 
 ### For developers
 
 - The painting tool is switched off in the code, not in Settings: its line in `src/app/packages.ts` (`painting: false`). The app then builds and runs without it, and its code never loads; `#debug-no-painting` runs the app once that way for the tests.
 - `src/painting/`: the painting tool as a package that imports nothing of the app (`npm run check:painting`, in CI); `src/ui/painting-host.ts` is its one link, loaded the first time the view opens. Every action is a command `painting.<action>`; strokes, fill and clear are refused to outside callers except in a test setup ([ADR 0211](docs/adr/0211-painting-tool.md))
 - `PanelDock` takes its layers' ids (`ids`), for a dock of another view; `zipEntry` of `assets/art-preview.ts` and `pickerPrefs` of `ui/colour-popover.ts` are shared
+- `src/painting/tip.ts`, `brush-file.ts` and `resources.ts`: brush tips, brush files and patterns; `filter-window.ts` and `curve-view.ts`: the filter window and the curve editor that the pressure curve shares
 - The debug hook's `painting()`, `paintingPixel()` and `paintingSelected()`; `tests/e2e/painting.spec.ts` in a new test group, `painting`; `tests/unit/painting.test.ts`; `tests/shots/painting.shot.ts` for the README's pictures
 
 ## 1.4.156 — Shorter links on the website (2026-12-20)

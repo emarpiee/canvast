@@ -385,7 +385,6 @@ export class Painting {
     const after = this.snapshot();
     this.undoSteps.push({ title, before: this.head, after, strokes });
     after.refs++;
-    this.drop(this.head);
     this.head = after;
     for (const s of this.redoSteps.splice(0)) this.dropStep(s);
     while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
