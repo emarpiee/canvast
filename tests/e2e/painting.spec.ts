@@ -1350,8 +1350,12 @@ test.describe("the Painting view", () => {
     const lines = (): Promise<{ n: number; rgb: string }> =>
       p.locator(".pt-outline.is-tint").evaluate((c: HTMLCanvasElement) => {
         const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
-        let n = 0, rgb = "";
-        for (let i = 3; i < d.length; i += 4) if (d[i]! > 0) (n++, (rgb ||= `${d[i - 3]},${d[i - 2]},${d[i - 1]}`));
+        // (the colour of its most solid pixel: the line's edge pixels are part see-through)
+        let n = 0, rgb = "", most = 0;
+        for (let i = 3; i < d.length; i += 4) {
+          if (d[i]! > 0) n++;
+          if (d[i]! > most) (most = d[i]!), (rgb = `${d[i - 3]},${d[i - 2]},${d[i - 1]}`);
+        }
         return { n, rgb };
       });
     const at = await screenOf(p, 400, 300);
