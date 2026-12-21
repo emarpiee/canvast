@@ -359,23 +359,14 @@ const libraryInUse = (root: HTMLElement): boolean => (libraryRoots.has(root) ? !
  */
 /** Whether the Library asks about names other systems refuse by itself (tests turn it on where they check it: `#debug` starts with it off). */
 export const nameCheckTesting = { auto: typeof location === "undefined" || !location.hash.includes("debug") };
-const SKIPPED_KEY = "canvast.nameCheck.skipped";
-/** The names left as they are in the name check (`id\nname`), on this device: the app does not ask about them again (the command lists them). */
-function namesSkipped(): string[] {
+/** The names left as they are in the name check (`id\nname`): the app does not ask about them again (the command lists them). */
+function namesLeft(settings: SettingsStore): string[] {
   try {
-    const v = JSON.parse(localStorage.getItem(SKIPPED_KEY) ?? "[]") as unknown;
+    const v = JSON.parse(settings.get("library.namesLeft")) as unknown;
     return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
   } catch {
     return [];
   }
-}
-function skipNames(keys: readonly string[]): void {
-  if (!keys.length) return;
-  // shortcut: the newest 5000 kept, enough for any one library's odd names
-  const all = [...new Set([...namesSkipped(), ...keys])].slice(-5000);
-  try {
-    localStorage.setItem(SKIPPED_KEY, JSON.stringify(all));
-  } catch { /* (no storage: asked again next time) */ }
 }
 const libraryProviders = new Map<string, Map<HTMLElement, () => Command[]>>();
 function provideLibraryCommands(root: HTMLElement, name: string, make: () => Command[]): void {
@@ -1607,7 +1598,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (nameCheckTesting.auto && !opts.embedded && !pages && !hiddenMode && !session.readOnly && !checking && !document.querySelector("dialog[open]")) {
       const odd = [...visibleFolders(l.folders).filter((f) => refusedElsewhere(f.name)).map((f) => `folder:${f.id}\n${f.name}`), ...l.entries.filter((e) => !meta(e).hidden && refusedElsewhere(e.name)).map((e) => `${e.hash}\n${e.name}`)];
       if (odd.length) {
-        const skipped = new Set(namesSkipped());
+        const skipped = new Set(namesLeft(settings));
         if (odd.some((k) => !skipped.has(k))) pressCommand("library.checkNames", { auto: true });
       }
     }
@@ -4734,7 +4725,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (checking || session.readOnly || !session.catalog) return { ok: false, error: session.readOnly ? REASON.readOnly : "The name check is open already." };
     const l = listing && !pagesNow() ? listing : await session.catalog.list().catch(() => null);
     if (!l) return { ok: false, error: REASON.noWorkspace };
-    const skipped = new Set(namesSkipped());
+    const skipped = new Set(namesLeft(settings));
     const key = (id: string, name: string): string => `${id}\n${name}`;
     const folders = visibleFolders(l.folders);
     const files = l.entries.filter((e) => !meta(e).hidden);
@@ -4760,9 +4751,12 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         title: items.length === 1 ? "Fix this name?" : `Fix ${items.length} names?`,
         intro: `${items.length === 1 ? "This name holds" : "These names hold"} \\ : * ? " < > |, which other systems refuse. Nothing changes until you press Rename.`,
         cancel: "Not now",
+        swap: settings.get("library.nameSwap"),
+        onSwap: (v) => void settings.set("library.nameSwap", v),
       });
       // (every name offered is not asked about again by the app: the unticked ones kept, and a rename that did not take never asks in a loop)
-      skipNames(items.map((it) => key(it.id, it.name)));
+      // shortcut: the newest 2000 kept (the setting's limit), enough for any one library's odd names
+      settings.set("library.namesLeft", JSON.stringify([...new Set([...namesLeft(settings), ...items.map((it) => key(it.id, it.name))])].slice(-2000)));
       if (!result) {
         if (auto) {
           session.editor.message = "Nothing renamed. Check file names, in the commands, lists them again.";

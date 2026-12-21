@@ -36,6 +36,9 @@ export interface RenameOptions {
   title?: string;
   intro?: string;
   cancel?: string;
+  /** With Characters others refuse: the pick it opens on (`-`, `_`, or `o:` and the character typed), and where the pick goes on Rename. */
+  swap?: string;
+  onSwap?: (swap: string) => void;
 }
 
 const MODES: ReadonlyArray<[RenameMode, string]> = [
@@ -48,16 +51,6 @@ const MODES: ReadonlyArray<[RenameMode, string]> = [
 ];
 
 let lastMode: RenameMode = "enumerate";
-const SWAP_KEY = "canvast.rename.swap";
-/** What stands in for the characters other systems refuse, kept from one time to the next on this device (as a file dialog keeps its folder). */
-function lastSwap(): { pick: string; other: string } {
-  try {
-    const v = JSON.parse(localStorage.getItem(SWAP_KEY) ?? "{}") as { pick?: unknown; other?: unknown };
-    return { pick: v.pick === "_" || v.pick === "other" ? v.pick : "-", other: typeof v.other === "string" ? v.other.slice(0, 2) : "" };
-  } catch {
-    return { pick: "-", other: "" };
-  }
-}
 /** Which date `{date}` is, kept from one rename to the next. */
 const lastDate: DateChoice = { source: "today", fixed: "" };
 
@@ -73,7 +66,7 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
   // (Characters others refuse is the Library's name check's own way: only it opens the dialog with it, and nothing else is offered then)
   const safe = opts.mode === "safe";
   const modes = MODES.filter(([m]) => (ext || m !== "extension") && (m !== "safe" || safe));
-  const swap = lastSwap();
+  const swap = opts.swap?.startsWith("o:") ? { pick: "other", other: opts.swap.slice(2) } : { pick: opts.swap === "_" ? "_" : "-", other: "" };
   const dlg = makeModal({
     className: "confirm rename-dialog",
     testid: "rename-dialog",
@@ -235,11 +228,8 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
       const out = items.flatMap((it, i) => (next[i] && next[i] !== it.name ? [{ id: it.id, name: next[i]! }] : []));
       if (modeSel && !opts.mode) lastMode = modeSel.value as RenameMode;
       if (safe) {
-        const r = rule() as { with: string };
         const pick = dlg.querySelector<HTMLInputElement>('[data-rn="swap"]:checked')?.value ?? "-";
-        try {
-          localStorage.setItem(SWAP_KEY, JSON.stringify({ pick, other: pick === "other" ? r.with : field("other").value }));
-        } catch { /* (no storage: Dash next time) */ }
+        opts.onSwap?.(pick === "other" ? `o:${field("other").value}` : pick);
       }
       answer = out.length ? out : null;
       dlg.close();

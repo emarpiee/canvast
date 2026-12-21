@@ -6,7 +6,7 @@
 
 ### For developers
 
-- `RenameRule` `{ mode: "safe", with }`, `refusedElsewhere` / `swapRefused` / `fitsSwap` in `doc/file-names.ts`; `RenameOptions.taken` numbers a new name another has in its place (`RenameItem.place`, `whole` for folders), `title`, `intro`, `cancel`; the command `library.checkNames` (`auto`: only names not offered before); names left as they are in `localStorage` (`canvast.nameCheck.skipped`), the pick in `canvast.rename.swap`; off in `#debug` until `nameCheckTesting({ auto: true })`; `desktop.spec.ts` (the dialog, Not now, unticked, a clash, a restart); `rename-rules.test.ts`
+- `RenameRule` `{ mode: "safe", with }`, `refusedElsewhere` / `swapRefused` / `fitsSwap` in `doc/file-names.ts`; `RenameOptions.taken` numbers a new name another has in its place (`RenameItem.place`, `whole` for folders), `title`, `intro`, `cancel`; the command `library.checkNames` (`auto`: only names not offered before); names left as they are in the workspace setting `library.namesLeft` (no row), the pick in the device setting `library.nameSwap` (no row); off in `#debug` until `nameCheckTesting({ auto: true })`; `desktop.spec.ts` (the dialog, Not now, unticked, a clash, a restart); `rename-rules.test.ts`
 - The version skips 1.4.168 to 1.4.194, which the painting tool's branch uses, so one number is never two builds
 
 ## 1.4.167 — A folder's name back as it was (2026-12-21)

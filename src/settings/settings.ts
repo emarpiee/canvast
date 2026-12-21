@@ -137,6 +137,10 @@ export const SETTINGS = {
   "pins.windows": { scope: "device", default: "[]", validate: objectList(12, (w) => typeof w["c"] === "string" && (w["o"] === undefined || (typeof w["o"] === "number" && w["o"] >= 0.2 && w["o"] <= 1)) && (w["t"] === undefined || typeof w["t"] === "boolean")), effect: "immediate" } as Def<string>,
   /** Concealed library folders, by id: their items are listed only when one of them is opened (a view filter: the folders and items are not changed). */
   "library.concealed": { scope: "workspace", default: "[]", validate: idList, effect: "immediate" } as Def<string>,
+  /** Names left as they are in the Library's name check (`id` and the name, a line apart): it does not ask about them by itself again. No row: kept as the check is answered. */
+  "library.namesLeft": { scope: "workspace", default: "[]", validate: idList, effect: "immediate" } as Def<string>,
+  /** What the name check last used for the characters other systems refuse: `-`, `_`, or `o:` and a character. No row: kept as the check is answered. */
+  "library.nameSwap": { scope: "device", default: "-", validate: text(6), effect: "immediate" } as Def<string>,
   "search.saved.canvas": { scope: "workspace", default: "[]", validate: validSaved, effect: "immediate" } as Def<string>,
   /** Saved lists of commands (macros, ADR 0205): the workspace's, so they move with it and its archives; the person and an agent read,
    *  edit and run them by commands (commands/macros.ts). Not shown in Settings: the macro commands manage them. */
