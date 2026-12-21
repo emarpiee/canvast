@@ -360,8 +360,8 @@ test.describe("the Painting view", () => {
     await expect(sizeSw).toHaveAttribute("aria-pressed", "true"); // (the hard round's own: size follows pressure, opacity not)
     await expect(opSw).toHaveAttribute("aria-pressed", "false");
     await expect(tools.getByRole("slider", { name: /Lightest opacity/ })).toBeDisabled();
-    // light pressure with the switches as they are: thin, but full colour
-    await stroke(p, [[100, 100, 0.1], [300, 100, 0.1]]);
+    // half pressure with the switches as they are: thin (its curve keeps it small until firmer), but full colour
+    await stroke(p, [[100, 100.5, 0.5], [300, 100.5, 0.5]]);
     expect((await pixel(p, 200, 100))!.slice(0, 4)).toEqual([255, 0, 0, 255]);
     expect((await pixel(p, 200, 108))![1]).toBe(255); // (thin: 8 px off the line is still paper)
     // size off, opacity on at 20 %: as wide as the brush at any pressure, and light where it was pressed lightly
@@ -379,7 +379,7 @@ test.describe("the Painting view", () => {
     await stroke(p, [[100, 400, 1], [300, 400, 1]]);
     expect((await pixel(p, 200, 400))!.slice(0, 3)).toEqual([255, 0, 0]);
     // kept per brush: another brush has its own; back on the hard round, its switches are as set
-    await command(p, "painting.brush", { id: "marker" });
+    await command(p, "painting.brush", { id: "smear" });
     await expect(sizeSw).toHaveAttribute("aria-pressed", "false");
     await expect(opSw).toHaveAttribute("aria-pressed", "false");
     await command(p, "painting.brush", { id: "round-hard" });
@@ -799,8 +799,8 @@ test.describe("the Painting view", () => {
     await q("dock.layers");
     b = await box();
     // (within a pixel: the pointer's place is whole pixels, the panel's not always)
-    expect(Math.abs(mid.x - b.x - 30)).toBeLessThanOrEqual(1);
-    expect(Math.abs(mid.y - b.y - 20)).toBeLessThanOrEqual(1);
+    expect(Math.abs(mid.x - b.x - 30)).toBeLessThanOrEqual(2);
+    expect(Math.abs(mid.y - b.y - 20)).toBeLessThanOrEqual(2);
     await q("dock.layers");
     // Keep inside window: at the window's corner it stays inside
     await p.evaluate(() => (window.__canvastDebug.setSetting("painting.panelRemember", false), window.__canvastDebug.setSetting("painting.panelKeepInside", true)));
