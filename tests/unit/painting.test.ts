@@ -75,9 +75,9 @@ describe("brush smoothing (Tool Options)", () => {
     out.push(...s.finish(null, pts.length * 8));
     return out;
   };
-  test("the original's defaults: Basic, 50 px, stabilizer of 50 samples and a 50 px delay", () => {
-    expect(cleanSmoothing(undefined)).toEqual({ type: "basic", distanceMin: 50, distanceMax: 50, tail: 0.15, smoothPressure: false, scalable: true, samples: 50, delay: true, delayDistance: 50, finish: true, sensors: true });
-    expect(cleanSmoothing({ type: "nope", samples: 1, delayDistance: 9999 })).toMatchObject({ type: "basic", samples: 3, delayDistance: 500 });
+  test("the original's defaults: Basic, 50 and 50 (distances, or the stabilizer's sample counts) linked, and a 50 px delay", () => {
+    expect(cleanSmoothing(undefined)).toEqual({ type: "basic", distanceMin: 50, distanceMax: 50, linked: true, tail: 0.15, smoothPressure: false, scalable: true, delay: true, delayDistance: 50, finish: true, sensors: true });
+    expect(cleanSmoothing({ type: "nope", distanceMin: 1, delayDistance: 9999 })).toMatchObject({ type: "basic", distanceMin: 3, delayDistance: 500 });
   });
   test("none: the pen's points as they are", () => {
     expect(run("none", [P(0, 0, 0), P(10, 0, 8), P(20, 5, 16)]).map((q) => [q[0], q[1]])).toEqual([[0, 0], [10, 0], [20, 5]]);
@@ -99,7 +99,7 @@ describe("brush smoothing (Tool Options)", () => {
     expect(Math.max(...late.map((q) => Math.abs(q[1])))).toBeLessThan(4);
   });
   test("stabilizer: the line waits while the pen is inside the delay, follows the average of its places, catches up while the pen rests, and the finish line reaches it", () => {
-    const s = new Smoother(cleanSmoothing({ type: "stabilizer", samples: 10, delayDistance: 20 }), 1);
+    const s = new Smoother(cleanSmoothing({ type: "stabilizer", distanceMin: 10, distanceMax: 10, delayDistance: 20 }), 1);
     s.start(P(0, 0, 0), 0);
     expect(s.push(P(10, 0, 5), 5)).toEqual([]); // (10 px: inside the 20 px delay)
     const went = s.push(P(100, 0, 10), 10);
@@ -110,14 +110,22 @@ describe("brush smoothing (Tool Options)", () => {
     expect(rested.at(-1)![0]).toBeGreaterThan(first);
     expect(rested.at(-1)![0]).toBeCloseTo(80, 0);
     // without the delay, the finish line reaches the pen
-    const f = new Smoother(cleanSmoothing({ type: "stabilizer", samples: 10, delay: false }), 1);
+    const f = new Smoother(cleanSmoothing({ type: "stabilizer", distanceMin: 10, distanceMax: 10, delay: false }), 1);
     f.start(P(0, 0, 0), 0);
     f.push(P(100, 0, 5), 5);
     expect(f.finish(null, 6).at(-1)![0]).toBeCloseTo(100, 0);
   });
+  test("pixel: one-pixel lines with no L corners; a pixel beside the last one waits, and the one the pen reaches from it in a step takes its place", () => {
+    const s = new Smoother(cleanSmoothing({ type: "pixel" }), 1);
+    expect(s.start(P(0.2, 0.7, 0), 0)).toEqual([P(0.5, 0.5, 0)]);
+    expect(s.push(P(1.4, 0.6, 1), 1)).toEqual([]); // (beside the last pixel: it waits)
+    expect(s.push(P(1.6, 1.2, 2), 2)).toEqual([]); // (also beside it: it takes the waiting one's place, so no L corner)
+    expect(s.push(P(3.5, 1.5, 3), 3)).toEqual([P(1.5, 1.5, 2), P(3.5, 1.5, 3)]); // (the pen moved on: the waiting pixel, then this one)
+    expect(s.finish(P(4.2, 1.5, 4), 4)).toEqual([]); // (the last pixel still waiting is not drawn, as in the original)
+  });
   test("distances on the screen follow the zoom when scalable", () => {
     const at = (zoom: number): number => {
-      const s = new Smoother(cleanSmoothing({ type: "stabilizer", samples: 3, delayDistance: 20 }), zoom);
+      const s = new Smoother(cleanSmoothing({ type: "stabilizer", distanceMin: 3, distanceMax: 3, delayDistance: 20 }), zoom);
       s.start(P(0, 0, 0), 0);
       return s.push(P(15, 0, 5), 5).length;
     };

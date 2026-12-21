@@ -99,7 +99,8 @@ export interface Checkpoint {
   /** The layer as it was then, with all it holds: its settings, its pixels, its masks, a group's layers (their squares shared, not copied). */
   node: LayerMeta;
   /** How it looked then, small. */
-  pic: Canvas;
+  /** Its small picture, kept as pixels (a canvas the browser takes back would come back empty). */
+  pic: ImageData;
 }
 
 export type SelectMode = "replace" | "add" | "subtract" | "intersect";
@@ -698,7 +699,7 @@ export class Painting {
     const full = this.layerPicture(id), k = Math.min(1, 160 / Math.max(this.width, this.height));
     const pic = makeCanvas(Math.max(1, this.width * k), Math.max(1, this.height * k));
     ctxOf(pic).drawImage(full, 0, 0, pic.width, pic.height);
-    const cp: Checkpoint = { id: newId("c"), name, at: Date.now(), node, pic };
+    const cp: Checkpoint = { id: newId("c"), name, at: Date.now(), node, pic: readAll(pic) };
     const list = this.checkpoints.get(id) ?? [];
     list.push(cp);
     this.checkpoints.set(id, list);
@@ -741,7 +742,7 @@ export class Painting {
   checkpointPicture(cp: Checkpoint, max: number): Canvas {
     const k = Math.min(1, max / Math.max(cp.pic.width, cp.pic.height));
     const out = makeCanvas(Math.max(1, cp.pic.width * k), Math.max(1, cp.pic.height * k));
-    ctxOf(out).drawImage(cp.pic, 0, 0, out.width, out.height);
+    ctxOf(out).drawImage(canvasOf(cp.pic), 0, 0, out.width, out.height);
     return out;
   }
 

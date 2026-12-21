@@ -6,25 +6,25 @@ import type { StrokePoint } from "./stroke";
  * - basic: a curve through the points, each bend shaped by how fast the pen came into and went out of it.
  * - weighted: each point pulled toward the ones before it, by a bell-shaped weight that reaches `distanceMax` px back at the slowest and
  *   `distanceMin` px at the fastest; a light lift at the end bends the tail less (`tail`); the pressure averaged too when asked.
- * - stabilizer: the line is the average of the pen's last `samples` places, sampled every millisecond while the pen is down (so it goes on
+ * - stabilizer: the line is the average of the pen's last places (as many as the two distances say, read as counts at the stroke's start), sampled every millisecond while the pen is down (so it goes on
  *   catching up while the pen rests); with `delay`, it does not move until the pen is `delayDistance` px away from it; `finish` draws the
  *   rest of the way to the pen when it lifts; `sensors` averages pressure, tilt and the rest with the place.
  * Distances are on the screen and become painting pixels at the zoom when `scalable` is on (the stabilizer's sample count does not change).
  */
-export type SmoothingType = "none" | "basic" | "weighted" | "stabilizer";
-export const SMOOTHING_TYPES: readonly SmoothingType[] = ["none", "basic", "weighted", "stabilizer"];
+export type SmoothingType = "none" | "basic" | "weighted" | "stabilizer" | "pixel";
+export const SMOOTHING_TYPES: readonly SmoothingType[] = ["none", "basic", "weighted", "stabilizer", "pixel"];
 
 export interface SmoothingOptions {
   type: SmoothingType;
   /** Weighted: how far back it reaches at the fastest and the slowest, px (3 to 1000). */
   distanceMin: number;
   distanceMax: number;
+  /** Weighted: the two distances linked (one moved, the other keeps its ratio to it). */
+  linked: boolean;
   /** Weighted: how much a lifting pen bends the line's end less (0 to 1). */
   tail: number;
   smoothPressure: boolean;
   scalable: boolean;
-  /** Stabilizer: how many samples it averages (3 to 1000). */
-  samples: number;
   delay: boolean;
   /** Stabilizer: how far the pen goes before the line follows, px (0 to 500). */
   delayDistance: number;
@@ -32,7 +32,7 @@ export interface SmoothingOptions {
   sensors: boolean;
 }
 
-export const DEFAULT_SMOOTHING: SmoothingOptions = { type: "basic", distanceMin: 50, distanceMax: 50, tail: 0.15, smoothPressure: false, scalable: true, samples: 50, delay: true, delayDistance: 50, finish: true, sensors: true };
+export const DEFAULT_SMOOTHING: SmoothingOptions = { type: "basic", distanceMin: 50, distanceMax: 50, linked: true, tail: 0.15, smoothPressure: false, scalable: true, delay: true, delayDistance: 50, finish: true, sensors: true };
 
 /** Smoothing options read back from what was kept, each in its range. */
 export function cleanSmoothing(o: Partial<Record<keyof SmoothingOptions, unknown>> | undefined): SmoothingOptions {
@@ -43,10 +43,10 @@ export function cleanSmoothing(o: Partial<Record<keyof SmoothingOptions, unknown
     type: (SMOOTHING_TYPES as readonly unknown[]).includes(o?.type) ? (o!.type as SmoothingType) : d.type,
     distanceMin: n(o?.distanceMin, 3, 1000, d.distanceMin),
     distanceMax: n(o?.distanceMax, 3, 1000, d.distanceMax),
+    linked: b(o?.linked, d.linked),
     tail: n(o?.tail, 0, 1, d.tail),
     smoothPressure: b(o?.smoothPressure, d.smoothPressure),
     scalable: b(o?.scalable, d.scalable),
-    samples: Math.round(n(o?.samples, 3, 1000, d.samples)),
     delay: b(o?.delay, d.delay),
     delayDistance: n(o?.delayDistance, 0, 500, d.delayDistance),
     finish: b(o?.finish, d.finish),
@@ -59,6 +59,8 @@ const pt = (q: P): StrokePoint => q as unknown as StrokePoint;
 /** The pen's time of a point, ms (its 4th value; 0 when a mouse gave none). */
 const timeOf = (q: P): number => q[3] ?? 0;
 /** A point between two: `k` 0 is `a`, 1 is `b`; every value mixed. */
+/** A point moved to the middle of a pixel, its pressure and the rest kept. */
+const centre = (p: P, at: readonly [number, number]): P => [at[0] + 0.5, at[1] + 0.5, ...p.slice(2)];
 const mix = (a: P, b: P, k: number): P => a.map((v, i) => v + ((b[i] ?? v) - v) * k);
 
 /** The pen's speed, normalized as the speed sensor reads it (px per ms over 30, at most 1), from the last few points. */
@@ -74,6 +76,9 @@ export class Smoother {
   private readonly history: P[] = [];
   private readonly distances: number[] = [];
   private speed = 0;
+  // pixel: the last pixel drawn, and the one held back while the next could make it a corner
+  private drawn: [number, number] | null = null;
+  private tentative: P | null = null;
   // the stabilizer
   private queue: P[] = [];
   private events: P[] = [];
@@ -95,12 +100,43 @@ export class Smoother {
     this.previous = p;
     this.older = p;
     if (this.o.type === "stabilizer") {
-      this.queue = Array.from({ length: Math.max(3, this.o.samples) }, () => p);
+      // (as many samples as the two distances say, read as counts at the pen's speed now; the scalable box works the other way round
+      // for them, as in the original)
+      const per = this.o.scalable ? 1 : this.per, n = per * ((1 - this.speed) * this.o.distanceMax + this.speed * this.o.distanceMin);
+      this.queue = Array.from({ length: Math.max(3, Math.round(n)) }, () => p);
       this.events = [p];
       this.lastEvent = p;
       this.polled = now;
     }
+    if (this.o.type === "pixel") {
+      this.drawn = [Math.floor(p[0]!), Math.floor(p[1]!)];
+      this.tentative = null;
+      return [pt(centre(p, this.drawn))];
+    }
     return [pt(p)];
+  }
+
+  // ---- pixel: lines one pixel wide with no corner of three pixels (an L): a pixel next to the last one drawn waits, and is drawn only
+  // when the pen moves on past it; one the pen reaches from it in a step is drawn in its place
+
+  private pixel(p: P): StrokePoint[] {
+    const at: [number, number] = [Math.floor(p[0]!), Math.floor(p[1]!)], out: StrokePoint[] = [];
+    const near = (q: [number, number]): boolean => !!this.drawn && Math.abs(q[0] - this.drawn[0]) <= 1 && Math.abs(q[1] - this.drawn[1]) <= 1;
+    let next = near(at);
+    if (this.tentative && !next) {
+      const t: [number, number] = [Math.floor(this.tentative[0]!), Math.floor(this.tentative[1]!)];
+      out.push(pt(centre(this.tentative, t)));
+      this.tentative = null;
+      this.drawn = t;
+      next = near(at);
+    }
+    if (next) this.tentative = p;
+    else {
+      out.push(pt(centre(p, at)));
+      this.drawn = at;
+    }
+    this.previous = p;
+    return out;
   }
 
   /** The pen moved to `q`: the points to paint now (few, many or none). */
@@ -121,6 +157,8 @@ export class Smoother {
         return this.curveTo(this.weighted(p));
       case "basic":
         return this.curveTo(p);
+      case "pixel":
+        return this.pixel(p);
     }
   }
 
@@ -141,6 +179,8 @@ export class Smoother {
       if (this.o.finish) out.push(...this.poll(this.queue.length));
       return out;
     }
+    // (the pixel still held back when the pen lifts is not drawn, as in the original)
+    if (this.o.type === "pixel") return q && this.previous && (q[0] !== this.previous[0] || q[1] !== this.previous[1]) ? this.pixel([...q] as P) : [];
     if (this.o.type === "none") return q && this.previous && (q[0] !== this.previous[0] || q[1] !== this.previous[1]) ? [q] : [];
     const out: StrokePoint[] = [];
     if (q && this.previous && (q[0] !== this.previous[0] || q[1] !== this.previous[1])) out.push(...this.curveTo([...q] as P));

@@ -350,13 +350,18 @@ export class GlStrokes implements GpuStrokes {
     const x1 = Math.min(p.width, Math.ceil(cx + reach)), y1 = Math.min(p.height, Math.ceil(cy + reach));
     if (x0 >= x1 || y0 >= y1) return;
     const pr = this.dabProg, c = this.uDab, u = (n: string): WebGLUniformLocation | null => this.loc(pr, c, n);
+    // (every texture made and sent first: making one binds it where another is bound, and a scratch sheet bound to be read while it is
+    // drawn on would leave the dab out)
+    this.shapeOn(g);
+    const pic = g.pic ? this.picture(g.pic) : this.lut;
+    if (texture && this.texOf !== texture.mask.v) (this.send(this.tex, texture.mask.v, texture.mask.w, texture.mask.h), (this.texOf = texture.mask.v));
+    this.room(Math.min(this.max, x1 - x0), Math.min(this.max, y1 - y0));
     gl.useProgram(pr);
     gl.bindVertexArray(this.quad);
     gl.disable(gl.BLEND);
-    this.shapeOn(g);
     this.bind(pr, c, 0, cov.tex, "u_cov");
     this.bind(pr, c, 1, this.lut, "u_lut");
-    this.bind(pr, c, 2, g.pic ? this.picture(g.pic) : this.lut, "u_pic");
+    this.bind(pr, c, 2, pic, "u_pic");
     gl.uniform2f(u("u_c"), cx, cy);
     gl.uniform2f(u("u_rot"), Math.cos(look.angle), Math.sin(look.angle));
     gl.uniform2f(u("u_flip"), look.flipX ? -1 : 1, look.flipY ? -1 : 1);
@@ -376,7 +381,6 @@ export class GlStrokes implements GpuStrokes {
     gl.uniform1ui(u("u_seed"), seed >>> 0);
     gl.uniform1i(u("u_texMode"), texture ? (texture.mode === "subtract" ? 2 : 1) : 0);
     if (texture) {
-      if (this.texOf !== texture.mask.v) (this.send(this.tex, texture.mask.v, texture.mask.w, texture.mask.h), (this.texOf = texture.mask.v));
       gl.uniform1f(u("u_texK"), texture.strength);
       gl.uniform2i(u("u_texOff"), texture.ox, texture.oy);
       gl.uniform2i(u("u_texSize"), texture.mask.w, texture.mask.h);

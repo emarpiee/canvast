@@ -515,6 +515,15 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 600, 300, layer))![3]).toBe(255); // (its layer's pixels as they were then)
     await command(p, "painting.undo");
     await expect.poll(inGroup).toBe(2);
+    // a second checkpoint of a changed layer shows in the list at once, and every checkpoint shows its picture
+    await command(p, "painting.layerPick", { layer: layer });
+    await p.getByTestId("painting-versions").getByRole("button", { name: /^Save checkpoint/ }).click();
+    await expect(p.locator("[data-cp]")).toHaveCount(2);
+    await stroke(p, [[100, 500, 1], [700, 500, 1]]);
+    await p.getByTestId("painting-versions").getByRole("button", { name: /^Save checkpoint/ }).click();
+    await expect(p.locator("[data-cp]")).toHaveCount(3);
+    const painted = (): Promise<boolean[]> => p.locator(".pt-ver-pic canvas").evaluateAll((cs) => cs.map((c) => { const x = (c as HTMLCanvasElement).getContext("2d")!, d = x.getImageData(0, 0, (c as HTMLCanvasElement).width, (c as HTMLCanvasElement).height).data; for (let i = 3; i < d.length; i += 4) if (d[i]! > 0) return true; return false; }));
+    expect(await painted()).toEqual([true, true, true]);
   });
 
   test("the timelapse takes a picture every few strokes and makes a GIF in the library", async ({ app }) => {
@@ -1285,6 +1294,40 @@ test.describe("the Painting view", () => {
     expect(bad.ok).toBe(false);
     await command(p, "painting.workspace", { lock: false });
   });
+  test("dockers keep their place: a panel scrolled down stays there when a tab of its own or another group is pressed, when it is shown again, and when the panels are drawn again", async ({ app }) => {
+    const p = app.page;
+    await p.setViewportSize({ width: 1280, height: 640 });
+    await openPainting(app);
+    const brushes = p.getByTestId("painting-brushes");
+    const top = (): Promise<number> => brushes.evaluate((e) => e.scrollTop);
+    const scrollDown = async (): Promise<number> => {
+      await brushes.evaluate((e) => (e.scrollTop = e.scrollHeight));
+      const t = await top();
+      expect(t, "the Brushes panel can scroll").toBeGreaterThan(20);
+      return t;
+    };
+    let t = await scrollDown();
+    // a tab of another group
+    await p.getByTestId("painting-tab-versions").click();
+    expect(await top()).toBe(t);
+    await p.getByTestId("painting-tab-layers").click();
+    expect(await top()).toBe(t);
+    // its own group's tabs: away and back
+    await command(p, "painting.dockPanel", { panel: "brushes", area: "right", group: 0 });
+    await p.getByTestId("painting-tab-brushes").click();
+    t = await scrollDown();
+    await p.getByTestId("painting-tab-colour").click();
+    await p.getByTestId("painting-tab-brushes").click();
+    expect(await top()).toBe(t);
+    // closed and shown again, and the panels drawn again (title bars off and on)
+    await command(p, "painting.showPanel", { panel: "brushes", on: false });
+    await command(p, "painting.showPanel", { panel: "brushes", on: true });
+    await p.getByTestId("painting-tab-brushes").click();
+    expect(await top()).toBe(t);
+    await command(p, "painting.workspace", { titles: false });
+    await command(p, "painting.workspace", { titles: true });
+    expect(await top()).toBe(t);
+  });
   test("dockers, as the original's: each panel's title bar names it, with its lock, float and close; tabs reorder when dragged along them; a floating window moves by its title and sizes from its edges; its float button docks it where it was; a locked panel stays; title bars can be hidden", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1359,10 +1402,10 @@ test.describe("the Painting view", () => {
     await command(p, "painting.workspace", { titles: true });
     await expect(right.getByTestId("painting-title-colour")).toBeVisible();
   });
-  test("Tool Options, as the original's: the freehand brush's smoothing (None, Basic, Weighted, Stabilizer) and each kind's settings; the selection tools' action; Undo History lists the steps and goes back to one", async ({ app }) => {
+  test("Tool Options, as the original's: the freehand brush's smoothing (None, Basic, Weighted, Stabilizer, Pixel) and each kind's settings, the two speeds' values linked; the selection tools' action; Undo History lists the steps and goes back to one", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
-    type Sm = { smoothing: { type: string; samples: number; delay: boolean }; selectAction: string };
+    type Sm = { smoothing: { type: string; distanceMin: number; distanceMax: number; linked: boolean; delay: boolean }; selectAction: string };
     const sm = (): Promise<Sm> => p.evaluate(() => window.__canvastDebug.painting() as unknown as Sm);
     const opts = p.getByTestId("painting-toolOptions");
     await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
@@ -1370,11 +1413,26 @@ test.describe("the Painting view", () => {
     await expect(opts.getByRole("combobox", { name: "Brush smoothing" })).toHaveValue("none");
     await opts.getByRole("combobox", { name: "Brush smoothing" }).selectOption("stabilizer");
     await expect.poll(async () => (await sm()).smoothing.type).toBe("stabilizer");
-    await expect(opts.getByRole("slider", { name: "Sample count" })).toHaveValue("50");
-    await expect(opts.getByRole("slider", { name: "Delay distance" })).toBeEnabled();
+    const outOf = (name: string) => opts.locator(".pt-row", { has: p.getByRole("slider", { name, exact: true }) }).locator("output");
+    await expect(outOf("Sample count at max speed")).toHaveText("50");
+    await expect(outOf("Sample count at min speed")).toHaveText("50");
+    await expect(opts.getByRole("button", { name: "Keep aspect ratio" })).toHaveAttribute("aria-pressed", "true");
+    await expect(opts.getByRole("checkbox", { name: "Scalable distance" })).toHaveCount(0);
+    await expect(opts.getByRole("slider", { name: "Delay", exact: true })).toBeEnabled();
     await opts.getByRole("checkbox", { name: "Delay" }).uncheck();
     await expect.poll(async () => (await sm()).smoothing.delay).toBe(false);
-    await expect(opts.getByRole("slider", { name: "Delay distance" })).toBeDisabled();
+    await expect(opts.getByRole("slider", { name: "Delay", exact: true })).toBeDisabled();
+    // linked: one moved, the other keeps their ratio (1 : 1 here); unlinked, each on its own
+    await command(p, "painting.smoothing", { distanceMin: 20 });
+    await expect.poll(async () => [(await sm()).smoothing.distanceMin, (await sm()).smoothing.distanceMax]).toEqual([20, 20]);
+    await opts.getByRole("button", { name: "Keep aspect ratio" }).click();
+    await expect.poll(async () => (await sm()).smoothing.linked).toBe(false);
+    await command(p, "painting.smoothing", { distanceMax: 40 });
+    await expect.poll(async () => [(await sm()).smoothing.distanceMin, (await sm()).smoothing.distanceMax]).toEqual([20, 40]);
+    await opts.getByRole("button", { name: "Keep aspect ratio" }).click();
+    await command(p, "painting.smoothing", { distanceMin: 30 });
+    await expect.poll(async () => [(await sm()).smoothing.distanceMin, (await sm()).smoothing.distanceMax]).toEqual([30, 60]);
+    await command(p, "painting.smoothing", { distanceMin: 50, distanceMax: 50 });
     // a stroke with the stabilizer: painted, and its finish line reaches where the pen lifted
     const s0 = await state(p);
     const a = await screenOf(p, 150, 300), b = await screenOf(p, 650, 300);
@@ -1388,7 +1446,13 @@ test.describe("the Painting view", () => {
     // Weighted: its own settings
     await opts.getByRole("combobox", { name: "Brush smoothing" }).selectOption("weighted");
     await expect(opts.getByRole("slider", { name: "Distance at max speed" })).toBeVisible();
-    await expect(opts.getByRole("slider", { name: "Sample count" })).toHaveCount(0);
+    await expect(outOf("Distance at max speed")).toHaveText("50.0 px");
+    await expect(opts.getByRole("slider", { name: "Sample count at max speed" })).toHaveCount(0);
+    await expect(opts.getByRole("checkbox", { name: "Scalable distance" })).toBeVisible();
+    // Pixel: lines one pixel wide, with no settings of its own
+    await opts.getByRole("combobox", { name: "Brush smoothing" }).selectOption("pixel");
+    await expect.poll(async () => (await sm()).smoothing.type).toBe("pixel");
+    await expect(opts.locator('[data-smooth="distanceMin"]')).toHaveCount(0);
     // a selection tool: its action; Add keeps the selection there and adds the new one
     await command(p, "painting.tool", { tool: "rect" });
     await opts.getByRole("radio", { name: "Add" }).click();

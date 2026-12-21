@@ -4298,7 +4298,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .is-dock-locked .pt-dtabs.is-grip { cursor: default; }
 .pt-dtabs.is-grip .pt-dtab { padding: var(--s-1) var(--s-4); border: 0; background: none; color: var(--hud-muted); cursor: inherit; }
 .pt-dgrip svg { width: var(--s-6); height: var(--s-6); opacity: 0.6; }
-.pt-dbody { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: var(--s-4); }
+.pt-dbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: var(--s-4); }
+/* (each panel scrolls itself, so its place in the list stays with it when its group is drawn again) */
+.pt-dbody > .pt-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; align-content: start; }
 .pt-dgroup.is-slim .pt-dbody { padding: var(--s-2); }
 .pt-dsplit { flex: none; height: var(--s-2); cursor: row-resize; }
 .pt-dsplit:hover { background: var(--hud-accent); }
@@ -4325,6 +4327,12 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* (Tool Options: longer names, as the original's) */
 .pt-rows.is-wide .pt-row { grid-template-columns: minmax(7em, 45%) minmax(0, 1fr) auto; }
 .pt-row.is-check input { justify-self: start; margin: 0; }
+.pt-pair { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
+.pt-pair input[type="range"] { flex: 1; }
+/* (two linked sliders, the link beside both, as the original's chain) */
+.pt-linked { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2) var(--s-1); }
+.pt-linked > .pt-row { grid-column: 1; }
+.pt-linked > .pt-link { grid-column: 2; grid-row: 1 / span 2; }
 .pt-seg { display: flex; flex-wrap: wrap; }
 .pt-seg button { flex: 1 0 auto; }
 /* (Undo History: the step the painting is at picked; the ones redo brings back faint) */

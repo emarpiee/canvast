@@ -286,6 +286,32 @@ export class Dock {
   }
 
   render(): void {
+    // (as the original's docks, a panel stays as it was while its group is drawn again: where its lists were scrolled, and what had focus)
+    const keep = this.keepState();
+    this.draw();
+    keep();
+  }
+  /** Where each panel on show is scrolled (it and anything in it), kept for when it shows again. */
+  private readonly scrolls = new Map<string, Array<[Element, number, number]>>();
+  private keepState(): () => void {
+    for (const p of this.byId.values()) {
+      if (!p.el.isConnected || !p.el.getClientRects().length) continue;
+      const list: Array<[Element, number, number]> = [];
+      for (const el of [p.el, ...p.el.querySelectorAll("*")]) if (el.scrollTop || el.scrollLeft) list.push([el, el.scrollTop, el.scrollLeft]);
+      this.scrolls.set(p.id, list);
+    }
+    const focus = document.activeElement instanceof HTMLElement && [...this.byId.values()].some((p) => p.el.contains(document.activeElement)) ? document.activeElement : null;
+    return () => {
+      for (const [id, list] of this.scrolls) {
+        const p = this.byId.get(id);
+        if (!p?.el.isConnected || !p.el.getClientRects().length) continue;
+        for (const [el, top, left] of list) if (p.el.contains(el)) (el.scrollTop = top), (el.scrollLeft = left);
+      }
+      if (focus?.isConnected && focus !== document.activeElement && focus.getClientRects().length) focus.focus({ preventScroll: true });
+    };
+  }
+
+  private draw(): void {
     this.prune();
     const narrow = this.o.narrow();
     for (const p of this.byId.values()) if (!this.away.has(p.id)) this.holder.append(p.el);

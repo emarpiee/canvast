@@ -7,7 +7,7 @@ import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, onCanvasRestored
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
-import { Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
+import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
 import { createToolOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { GlLayers, GlView } from "./gl-view";
@@ -385,6 +385,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let gl: GlView | null = null;
   /** Strokes painted on the graphics card too, where it keeps float coverage (`anyCard`: on one the browser imitates too, for the tests). */
   let glStrokes: GlStrokes | null = null;
+  /** The ratio of the two weighted distances while they are linked (taken when they were linked, or when first moved). */
+  let linkRatio: number | null = null;
   let anyCard = false;
   /** Settings › Painting › Canvas graphics acceleration: the graphics card shows the painting, or (off, or when it cannot) the 2D view. */
   const glOn = (): void => {
@@ -623,6 +625,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     smoothing: () => prefs.smoothing,
     selectAction: () => prefs.selectAction,
     run: (a, o) => host.runCommand(a, o),
+    icon: (n) => I(n),
   });
   const history = createHistoryPanel({ el: panels.history, steps: () => painting?.history ?? null, run: (a, o) => host.runCommand(a, o) });
   /** The last filter run (Apply filter again), and what the filter window needs. */
@@ -2202,10 +2205,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return ok;
       }
       case "smoothing": {
-        const keys = ["type", "distanceMin", "distanceMax", "tail", "smoothPressure", "scalable", "samples", "delay", "delayDistance", "finish", "sensors"] as const;
-        const given = Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+        const keys = ["type", "distanceMin", "distanceMax", "linked", "tail", "smoothPressure", "scalable", "delay", "delayDistance", "finish", "sensors"] as const;
+        const given: Record<string, unknown> = Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
         if (!Object.keys(given).length) return fail(`Give one of ${keys.join(", ")}.`);
-        if (given["type"] !== undefined && !["none", "basic", "weighted", "stabilizer"].includes(String(given["type"]))) return fail('"type" is none, basic, weighted or stabilizer.');
+        if (given["type"] !== undefined && !(SMOOTHING_TYPES as readonly string[]).includes(String(given["type"]))) return fail(`"type" is ${SMOOTHING_TYPES.join(", ")}.`);
+        // (the two weighted distances linked: one moved, the other keeps the ratio they had when they were linked)
+        const was = prefs.smoothing, clampD = (v: number): number => Math.max(3, Math.min(1000, v));
+        if (given["linked"] === true && !was.linked) linkRatio = null;
+        const linked = given["linked"] !== undefined ? given["linked"] === true : was.linked;
+        if (linked && (typeof given["distanceMin"] === "number") !== (typeof given["distanceMax"] === "number")) {
+          const k = (linkRatio ??= was.distanceMin > 0 && was.distanceMax > 0 ? was.distanceMax / was.distanceMin : 1);
+          if (typeof given["distanceMin"] === "number") given["distanceMax"] = clampD(k * clampD(given["distanceMin"]));
+          else given["distanceMin"] = clampD(clampD(given["distanceMax"] as number) / k);
+        }
+        // (the stabilizer reads them as counts: whole numbers, as its sliders round them)
+        if ((given["type"] ?? was.type) === "stabilizer") for (const k of ["distanceMin", "distanceMax"] as const) given[k] = Math.round((given[k] as number | undefined) ?? was[k]);
         prefs.smoothing = cleanSmoothing({ ...prefs.smoothing, ...given });
         keep();
         toolOptions.draw();
@@ -2562,10 +2576,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (n) return n;
         const id = layerArg(o), node = p!.find(id)?.node;
         if (!node) return fail("Pick a layer.");
-        const list = p!.checkpoints.get(id) ?? [];
-        const cp = p!.checkpoint(id, str(o["name"])?.trim().slice(0, 80) || `Checkpoint ${list.length + 1}`);
+        const had = (p!.checkpoints.get(id) ?? []).slice();
+        const cp = p!.checkpoint(id, str(o["name"])?.trim().slice(0, 80) || `Checkpoint ${had.length + 1}`);
         if (!cp) return fail("The layer could not be kept.");
-        if (list.includes(cp)) return { ok: true, id: cp.id, what: `Nothing changed since “${cp.name}”` };
+        if (had.includes(cp)) return { ok: true, id: cp.id, what: `Nothing changed since “${cp.name}”` };
         drawVersions();
         host.say(`Checkpoint of “${node.name}” saved`);
         return { ok: true, id: cp.id };
