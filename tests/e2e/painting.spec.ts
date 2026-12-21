@@ -1353,3 +1353,65 @@ test("load: how hard the computer works with the painting open, idle, hovering a
   console.log(`PAINTING-LOAD ${info.project.name} ${JSON.stringify(out)}`);
 });
 
+
+test("idle: how hard the computer works with the app open and nothing done, in the canvas view and the Painting view, with the painting tool on and off (printed, for the record)", async ({ app }, info) => {
+  test.skip(info.project.name !== "chromium" && info.project.name !== "chromium-cpu", "measured in Chromium");
+  const p = app.page;
+  const out: Record<string, unknown> = {};
+  const measure = async (name: string): Promise<void> => {
+    const cdp = await p.context().newCDPSession(p);
+    await cdp.send("Performance.enable");
+    const metric = async (): Promise<Record<string, number>> => Object.fromEntries(((await cdp.send("Performance.getMetrics")) as { metrics: Array<{ name: string; value: number }> }).metrics.map((m) => [m.name, m.value]));
+    await p.waitForTimeout(1500);
+    const a = await metric(), t0 = Date.now();
+    await p.waitForTimeout(4000);
+    const b = await metric(), s = (Date.now() - t0) / 1000;
+    // (what keeps running: animations the page has, frames it asks for, timers)
+    const page = await p.evaluate(async () => {
+      const anims = document.getAnimations().filter((x) => x.playState === "running").map((x) => {
+        const el = (x.effect as KeyframeEffect | null)?.target as Element | null;
+        return `${(x as CSSAnimation).animationName ?? x.constructor.name} on ${el ? el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.split(" ").join(".") : "") : "?"}`;
+      });
+      let frames = 0;
+      const t = performance.now();
+      await new Promise<void>((done) => {
+        const f = (): void => void (performance.now() - t < 1000 ? (frames++, requestAnimationFrame(f)) : done());
+        requestAnimationFrame(f);
+      });
+      return { anims, framesWhileAsked: frames };
+    });
+    out[name] = {
+      "% of a core": Math.round(((b["TaskDuration"]! - a["TaskDuration"]!) / s) * 1000) / 10,
+      "script ms/s": Math.round(((b["ScriptDuration"]! - a["ScriptDuration"]!) / s) * 1000),
+      "layouts/s": Math.round(((b["LayoutCount"]! - a["LayoutCount"]!) / s) * 10) / 10,
+      "style recalcs/s": Math.round(((b["RecalcStyleCount"]! - a["RecalcStyleCount"]!) / s) * 10) / 10,
+      "running animations": page.anims,
+    };
+    // (a short profile of the app's own code while idle)
+    await cdp.send("Profiler.enable");
+    await cdp.send("Profiler.start");
+    await p.waitForTimeout(2000);
+    const { profile } = (await cdp.send("Profiler.stop")) as { profile: { nodes: Array<{ id: number; callFrame: { functionName: string; url: string; lineNumber: number } }>; samples: number[]; timeDeltas: number[] } };
+    const byId = new Map(profile.nodes.map((n) => [n.id, n] as const)), self = new Map<string, number>();
+    profile.samples.forEach((id, i) => {
+      const c = byId.get(id)!.callFrame;
+      if (c.functionName === "(idle)" || !/\.html|localhost|127\.0\.0\.1/.test(c.url)) return;
+      const k = `${c.functionName || "(anonymous)"}:${c.lineNumber}`;
+      self.set(k, (self.get(k) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000);
+    });
+    (out[name] as Record<string, unknown>)["app code, top"] = [...self].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([n, ms]) => `${n} ${Math.round(ms)}ms`);
+    await cdp.detach();
+  };
+  await measure("canvas view, painting on, never opened");
+  await openPainting(app);
+  await measure("Painting view, new painting");
+  await p.evaluate(() => window.__canvastDebug.setView("canvas"));
+  await measure("canvas view after the Painting view");
+  await p.goto(p.url().replace(/#.*$/, "") + "#debug-no-painting");
+  await p.reload();
+  await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await measure("canvas view, painting off");
+  await p.evaluate(() => window.__canvastDebug.setView("assets"));
+  await measure("Library, painting off");
+  console.log(`IDLE-LOAD ${info.project.name} ${JSON.stringify(out)}`);
+});
