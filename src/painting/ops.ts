@@ -272,8 +272,9 @@ function combine(p: Painting, title: string, mode: SelectMode, draw: (x: CanvasR
     const shape = makeCanvas(p.width, p.height), sx = ctxOf(shape);
     draw(sx);
     const cur = p.selection;
+    // (as the original: added to no selection, the shape is the selection; taken from none, it is everything but the shape)
     if (mode === "replace" || (mode === "add" && !cur)) {
-      p.selection = mode === "add" && !cur ? null : shape;
+      p.selection = shape;
     } else {
       const out = makeCanvas(p.width, p.height), ox = ctxOf(out);
       if (cur) ox.drawImage(cur, 0, 0);

@@ -1400,7 +1400,9 @@ test.describe("the Painting view", () => {
       await p.mouse.move(d.x, d.y, { steps: 5 });
       await p.mouse.up();
     }
-    await expect.poll(() => p.evaluate(() => window.__canvastDebug.paintingSelected())).toBeGreaterThan(15000); // (both 100 × 100 squares)
+    // (both 100 × 100 squares: about 4 % of the painting; one alone would be 2 %)
+    await expect.poll(() => selected(p)).toBeGreaterThan(0.035);
+    expect(await selected(p)).toBeLessThan(0.05);
     await command(p, "painting.tool", { tool: "move" });
     await expect(opts).toContainText("Move has no options.");
     // Undo History: every step, the painting as it was opened first; a step pressed goes back to it
