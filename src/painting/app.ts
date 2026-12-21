@@ -1,5 +1,5 @@
 import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
-import { STARTER_BRUSHES, brushById, type Brush } from "./brushes";
+import { STARTER_BRUSHES, brushById, withPressure, type Brush } from "./brushes";
 import { edgePath, outline } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, movePoint, type Curve } from "./curve";
 import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession } from "./engine";
@@ -241,7 +241,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The brush, with its pressure switches as they were set (Tool options). */
   const brush = (): Brush => {
     const b = brushById(prefs.brush) ?? STARTER_BRUSHES[0]!, pr = prefs.pressure[b.id];
-    return pr ? { ...b, ...(pr.size !== undefined ? { sizePressure: pr.size } : {}), ...(pr.opacity !== undefined ? { opacityPressure: pr.opacity } : {}) } : b;
+    return pr ? withPressure(b, pr.size, pr.opacity) : b;
   };
   const sizeOf = (b: Brush): number => prefs.sizes[b.id] ?? b.size;
   const opacityOf = (b: Brush): number => prefs.opacities[b.id] ?? b.opacity;
@@ -959,7 +959,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let penSeen = 0;
   const pressureOf = (e: PointerEvent): number => (e.pointerType === "pen" ? clamp(e.pressure, 0, 1) : 1);
   const curveNow = (): Curve => CURVES[String(host.setting("curvePreset") ?? "linear")] ?? prefs.curve;
-  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, erase: eraser, curve: curveNow(), blend: blendOf(brush()), angle: angleOf(brush()) });
+  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, erase: eraser, curve: curveNow(), blend: blendOf(brush()), angle: angleOf(brush()), zoom: pose.zoom, view: pose.angle });
+  /** What a pen says besides its place and pressure: ms since the stroke began, its tilt, twist and wheel (a mouse: the time alone). */
+  let strokeT0 = 0;
+  const penRest = (e: PointerEvent): number[] => {
+    const t = Math.max(0, Math.round(e.timeStamp - strokeT0));
+    return e.pointerType === "pen" ? [t, e.tiltX || 0, e.tiltY || 0, e.twist || 0, e.tangentialPressure || 0] : [t];
+  };
 
   function startStroke(e: PointerEvent): void {
     const p = painting;
@@ -976,7 +982,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     const stab = new Stabilizer(prefs.stabilizer, 1.5);
     const [x, y] = toPainting(e.clientX, e.clientY);
-    const pt = stab.push(x, y, pressureOf(e));
+    strokeT0 = e.timeStamp;
+    const pt = stab.push(x, y, pressureOf(e), penRest(e));
     live = { s, stab, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
     s.add([pt]);
     redraw();
@@ -987,7 +994,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const pts: StrokePoint[] = [];
     for (const ev of evs.length ? evs : [e]) {
       const [x, y] = toPainting(ev.clientX, ev.clientY);
-      pts.push(live.stab.push(x, y, pressureOf(ev)));
+      pts.push(live.stab.push(x, y, pressureOf(ev), penRest(ev)));
     }
     live.last = pts[pts.length - 1] ?? live.last;
     live.s.add(pts); // (its box is drawn again when the painting says it changed)
@@ -1000,13 +1007,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const l = live;
     if (e) {
       const [x, y] = toPainting(e.clientX, e.clientY);
-      l.s.add(l.stab.finish(x, y, l.last[2]));
+      l.s.add(l.stab.finish(x, y, l.last[2], penRest(e)));
     }
     liftAt = performance.now();
     // the stroke is kept by its command: its points, and the token that says this view painted it already
     live = null;
     lifted = { s: l.s, token: l.token };
-    host.runCommand("stroke", { points: l.s.points.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100, Math.round(q[2] * 1000) / 1000]), token: l.token });
+    const r2 = (v: number | undefined): number => Math.round((v ?? 0) * 100) / 100;
+    host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token });
   }
   function cancelStroke(): void {
     if (!live) return;
@@ -1295,7 +1303,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   holdErase.addEventListener("pointerup", () => host.runCommand("eraser", { on: false }));
 
   // ---- quick keys: the pies, cycling keys, trackers, held keys, the rotation dial and the panels under the pointer
-  const blendOf = (b: Brush): BlendMode => prefs.blends[b.id] ?? "normal";
+  const blendOf = (b: Brush): BlendMode => prefs.blends[b.id] ?? ((BLEND_MODES as readonly string[]).includes(b.blend) && b.blend !== "erase" ? (b.blend as BlendMode) : "normal");
   const angleOf = (b: Brush): number => prefs.angles[b.id] ?? 0;
   const activeNode = (): LayerMeta | undefined => painting?.all().find((n) => n.id === painting?.active);
   const quick = createQuick({
@@ -1618,7 +1626,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         const pts = cleanPoints(o["points"]);
-        if (!pts) return fail('"points" is a list of [x, y, pressure] in the painting\'s px.');
+        if (!pts) return fail('"points" is a list of [x, y, pressure] in the painting\'s px (then, if known: ms since the start, tilt across, tilt down, twist, wheel).');
         const token = str(o["token"]);
         const t0 = performance.now();
         if (token && lifted?.token === token) {

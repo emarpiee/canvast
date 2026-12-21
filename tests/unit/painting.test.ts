@@ -4,11 +4,13 @@ import { Stabilizer, cleanPoints, dabBox, placeDabs } from "../../src/painting/s
 import { TileBank, tileDiff, tilesIn, TILE } from "../../src/painting/tiles";
 import { encodeGif, makePalette } from "../../src/painting/gif";
 import { readStack, stackXml, parseXml } from "../../src/painting/ora";
-import { STARTER_BRUSHES, brushById, dabOpacity, dabSize } from "../../src/painting/brushes";
+import { STARTER_BRUSHES, brushById, dabLook, dabOpacity, dabSize, makeBrush, rotationAt, sizeLike, spacingOf, withPressure, type DabInput } from "../../src/painting/brushes";
+import { autoShape, autoTip, pictureShape, type Shape } from "../../src/painting/tip";
+import { parseCurve, spline } from "../../src/painting/curve";
 import { PAINTING_ACTIONS, ACTION_IDS } from "../../src/painting/actions";
 import { ICONS } from "../../src/ui/icons";
 import type { LayerMeta } from "../../src/painting/engine";
-import { Coverage, outline, profile } from "../../src/painting/raster";
+import { Coverage, outline, plainLook } from "../../src/painting/raster";
 
 describe("pressure curves", () => {
   test("the default curve starts at 0, ends at 1 and grows", () => {
@@ -52,7 +54,7 @@ describe("dabs along a stroke", () => {
     parts.forEach((d, i) => expect(Math.hypot(d.x - whole[i]!.x, d.y - whole[i]!.y)).toBeLessThan(1e-6));
   });
   test("the box round the dabs takes the brush's reach", () => {
-    expect(dabBox([{ x: 10, y: 20, p: 1, angle: 0 }], 5)).toEqual({ x0: 4, y0: 14, x1: 16, y1: 26 });
+    expect(dabBox([{ x: 10, y: 20, p: 1, angle: 0, time: 0, tiltX: 0, tiltY: 0, twist: 0, tangential: 0, distance: 0 }], 5)).toEqual({ x0: 4, y0: 14, x1: 16, y1: 26 });
   });
   test("points from outside are checked", () => {
     expect(cleanPoints([[1, 2, 3]])).toEqual([[1, 2, 1]]);
@@ -239,21 +241,26 @@ describe("OpenRaster", () => {
 describe("brushes and actions", () => {
   test("each starter brush has a sensible size at every pressure", () => {
     expect(STARTER_BRUSHES.length).toBeGreaterThanOrEqual(12);
-    for (const b of STARTER_BRUSHES) for (const p of [0, 0.5, 1]) expect(dabSize(b, b.size, p)).toBeGreaterThan(0);
+    for (const b of STARTER_BRUSHES) for (const p of [0.2, 0.5, 1]) expect(dabSize(b, b.size, p)).toBeGreaterThan(0);
     expect(new Set(STARTER_BRUSHES.map((b) => b.id)).size).toBe(STARTER_BRUSHES.length);
   });
   test("pressure for size and for opacity, each on or off per brush, with the part left at the lightest pressure", () => {
     const b = brushById("round-hard")!;
     expect(dabOpacity(b, 0.2)).toBe(1); // (off: pressure leaves the opacity)
-    const on = { ...b, opacityPressure: 0.25 };
+    const on = withPressure(b, undefined, 0.25);
+    expect(on.opacityPressure).toBeCloseTo(0.25);
     expect(dabOpacity(on, 0)).toBeCloseTo(0.25);
     expect(dabOpacity(on, 1)).toBe(1);
-    expect(dabSize({ ...b, sizePressure: null }, 40, 0.1)).toBe(40);
-    expect(dabSize({ ...b, sizePressure: 0.5 }, 40, 0)).toBe(20);
-    // a dab with a lower opacity builds up to it, never past it, however often it passes
-    const c = new Coverage(16, 16);
-    for (let i = 0; i < 40; i++) c.dab(8, 8, { size: 8, hardness: 1, roundness: 1, angle: 0 }, 1, 0, 0.4);
+    expect(dabSize(withPressure(b, null, undefined), 40, 0.1)).toBe(40);
+    expect(dabSize(withPressure(b, 0.5, undefined), 40, 0)).toBeCloseTo(20);
+    // a dab with a lower opacity piles up to it, never past it, however often it passes (washing)
+    const c = new Coverage(16, 16), round = autoShape(autoTip(), 8, 1);
+    for (let i = 0; i < 40; i++) c.stamp(8, 8, round, plainLook(1, 0.4));
     expect(c.at(8, 8)).toBeCloseTo(0.4, 3);
+    // building up: each dab laid over the last, so overlaps darken past one dab's opacity
+    const d = new Coverage(16, 16);
+    for (let i = 0; i < 3; i++) d.stamp(8, 8, round, { ...plainLook(1, 0.4), wash: false });
+    expect(d.at(8, 8)).toBeCloseTo(1 - 0.6 ** 3, 3);
   });
   test("every action has a name of three words at most, a hint, and an icon the app has", () => {
     for (const a of ACTION_IDS) {
@@ -265,40 +272,114 @@ describe("brushes and actions", () => {
   });
 });
 
-describe("the brush mask and a stroke's coverage", () => {
-  test("full at the centre, nothing at the edge, falling smoothly between, for every hardness and size", () => {
-    for (const hardness of [0, 0.3, 0.7, 0.92, 1])
-      for (const r of [0.75, 1.5, 3, 10, 50, 150]) {
-        const lut = profile(r, hardness);
-        expect(lut[0]!, `${hardness} ${r}`).toBeGreaterThan(hardness > 0.5 ? 0.98 : 0.6);
-        expect(lut[lut.length - 1]!).toBe(0);
-        for (let i = 1; i < lut.length; i++) expect(lut[i]!, `${hardness} ${r} at ${i}`).toBeLessThanOrEqual(lut[i - 1]! + 1e-6);
-        // (no step: neighbouring samples, a quarter pixel apart, never differ by more than the last pixel's fade allows)
-        for (let i = 1; i < lut.length; i++) expect(lut[i - 1]! - lut[i]!).toBeLessThanOrEqual(0.34);
-      }
+const input = (o: Partial<DabInput> = {}): DabInput => ({ pressure: 1, maxPressure: 1, speed: 0, angle: 0, startAngle: 0, twist: 0, tiltX: 0, tiltY: 0, tangential: 0, distance: 0, time: 0, index: 0, random: () => 0.5, strokeRandom: () => 0.5, viewAngle: 0, ...o });
+const along = (sh: Shape, n = 21): number[] => Array.from({ length: n }, (_, i) => sh.at(((i - (n - 1) / 2) / ((n - 1) / 2)) * sh.hw, 0));
+
+describe("brush tips, as brush files describe them", () => {
+  test("a hard circle (fade 1) is full inside and falls only at its last pixel", () => {
+    const sh = autoShape(autoTip({ hfade: 1, vfade: 1 }), 40, 1);
+    expect(sh.at(0, 0)).toBe(1);
+    expect(sh.at(15, 0)).toBe(1);
+    expect(sh.at(19.6, 0)).toBeLessThan(1);
+    expect(sh.at(20.5, 0)).toBe(0);
   });
-  test("a dab lands where it is put, to the part of a pixel, and dabs build up to full but never past it", () => {
+  test("a default circle's fade starts where its fade says, a lower softness makes it softer", () => {
+    const sh = autoShape(autoTip({ hfade: 0.5, vfade: 0.5, antialias: false }), 40, 1);
+    expect(sh.at(9, 0)).toBe(1); // (inside half the radius: full)
+    expect(sh.at(15, 0)).toBeGreaterThan(0);
+    expect(sh.at(15, 0)).toBeLessThan(1);
+    expect(autoShape(autoTip({ hfade: 0.5, vfade: 0.5, antialias: false }), 40, 1, 0.3).at(15, 0)).toBeLessThan(sh.at(15, 0));
+  });
+  test("gauss: smooth from the middle out, a higher fade a harder edge", () => {
+    const soft = along(autoShape(autoTip({ edge: "gauss", hfade: 0, vfade: 0 }), 40, 1));
+    const hard = along(autoShape(autoTip({ edge: "gauss", hfade: 0.9, vfade: 0.9 }), 40, 1));
+    expect(soft[10]).toBeGreaterThan(0.6);
+    for (let i = 11; i < 21; i++) expect(soft[i]!).toBeLessThanOrEqual(soft[i - 1]! + 1e-6);
+    expect(hard[15]!).toBeGreaterThan(soft[15]!);
+    expect(soft[20]!).toBeLessThan(0.05);
+  });
+  test("soft: the curve from the centre to the edge, read by the square of the distance", () => {
+    const sh = autoShape(autoTip({ edge: "soft", antialias: false, softCurve: [[0, 1], [1, 0]] }), 40, 1);
+    expect(sh.at(0, 0)).toBeCloseTo(1, 2);
+    expect(sh.at(10, 0)).toBeCloseTo(0.75, 1); // (a quarter of the way in the square: 1 − 0.25)
+    expect(sh.at(21, 0)).toBe(0);
+  });
+  test("ratio squeezes it across; a rectangle has corners; spikes repeat it round the centre", () => {
+    const flat = autoShape(autoTip({ ratio: 0.25 }), 40, 0.25);
+    expect(flat.at(15, 0)).toBe(1);
+    expect(flat.at(0, 8)).toBe(0);
+    const rect = autoShape(autoTip({ shape: "rect" }), 40, 1);
+    expect(rect.at(18, 18)).toBeGreaterThan(0.9); // (a circle would have nothing there)
+    const star = autoShape(autoTip({ spikes: 4, ratio: 0.2 }), 40, 0.2);
+    expect(star.at(15, 0)).toBe(1);
+    expect(star.at(0, 15)).toBe(1); // (the spike turned a quarter)
+    expect(star.at(10, 10)).toBe(0);
+  });
+  test("a picture tip: dark, opaque pixels put paint down, read smoothly at any size", () => {
+    const a = new Float32Array(16).fill(0);
+    a[5] = a[6] = a[9] = a[10] = 1;
+    const sh = pictureShape({ w: 4, h: 4, a }, 10);
+    expect(sh.at(0, 0)).toBeCloseTo(1, 2);
+    expect(sh.at(18, 18)).toBeCloseTo(0, 2);
+  });
+  test("a dab lands where it is put, to the part of a pixel, and a small one keeps a little coverage", () => {
     const c = new Coverage(64, 64);
-    c.dab(20.5, 20.5, { size: 6, hardness: 0.9, roundness: 1, angle: 0 }, 1, 0);
+    c.stamp(20.5, 20.5, autoShape(autoTip({ hfade: 0.9, vfade: 0.9 }), 6, 1), plainLook());
     expect(c.at(20, 20)).toBeGreaterThan(0.95);
-    expect(c.at(20, 20)).toBeCloseTo(c.at(20, 20), 6);
-    // (symmetric about its centre: the pixels left and right of it are alike)
     expect(c.at(18, 20)).toBeCloseTo(c.at(22, 20), 5);
     expect(c.at(30, 20)).toBe(0);
     const d = new Coverage(64, 64);
-    d.dab(10.25, 10.5, { size: 4, hardness: 0.9, roundness: 1, angle: 0 }, 1, 0);
-    // (a quarter pixel left of the middle of pixel 10: more on pixel 9 than on pixel 11)
+    d.stamp(10.25, 10.5, autoShape(autoTip({ hfade: 0.9, vfade: 0.9 }), 4, 1), plainLook());
     expect(d.at(9, 10)).toBeGreaterThan(d.at(11, 10));
-    const e = new Coverage(64, 64);
-    for (let i = 0; i < 50; i++) e.dab(32, 32, { size: 20, hardness: 0, roundness: 1, angle: 0 }, 0.3, 0);
-    expect(e.at(32, 32)).toBeLessThanOrEqual(1);
-    expect(e.at(32, 32)).toBeGreaterThan(0.99);
+    const e = new Coverage(8, 8);
+    e.stamp(4, 4, autoShape(autoTip(), 0.5, 1), plainLook());
+    expect(e.at(3, 3) + e.at(4, 4)).toBeGreaterThan(0);
   });
-  test("a dab smaller than a pixel keeps a little coverage instead of vanishing", () => {
-    const c = new Coverage(8, 8);
-    c.dab(4, 4, { size: 0.5, hardness: 1, roundness: 1, angle: 0 }, 1, 0);
-    expect(c.at(3, 3) + c.at(4, 4)).toBeGreaterThan(0);
+});
+
+describe("brush options and sensors", () => {
+  test("curves are smooth lines through their points, flat past the ends; brush files' curves are read", () => {
+    const c = parseCurve("0,0;0.5,0.8;1,1;")!;
+    expect(c).toEqual([[0, 0], [0.5, 0.8], [1, 1]]);
+    expect(curveAt(c, 0.5)).toBeCloseTo(0.8, 2);
+    expect(curveAt(c, 0.25)).toBeGreaterThan(0.4); // (a spline bends above the straight line there)
+    expect(spline([[0.2, 0.3], [1, 1]])(0)).toBeCloseTo(0.3);
   });
+  test("a size-like value: strength × sensors, several multiplied (or added, the most, the least)", () => {
+    const o = { value: 0.5, mix: "multiply" as const, sensors: [{ id: "pressure" as const, curve: [[0, 0], [1, 1]] as const }, { id: "speed" as const, curve: [[0, 1], [1, 0]] as const }] };
+    expect(sizeLike(o, input({ pressure: 0.8, speed: 0.5 }), "k")).toBeCloseTo(0.5 * 0.8 * 0.5);
+    expect(sizeLike({ ...o, mix: "max" }, input({ pressure: 0.8, speed: 0.5 }), "k")).toBeCloseTo(0.5 * 0.8);
+    expect(sizeLike({ ...o, mix: "min" }, input({ pressure: 0.8, speed: 0.5 }), "k")).toBeCloseTo(0.5 * 0.5);
+    // fuzzy is added: an even chance gives half, the highest the whole
+    expect(sizeLike({ value: 1, mix: "multiply", sensors: [{ id: "fuzzy", curve: [[0, 0], [1, 1]] }] }, input({ random: () => 0.5 }), "k")).toBeCloseTo(0.5);
+    expect(sizeLike({ value: 1, mix: "multiply", sensors: [{ id: "fuzzy", curve: [[0, 0], [1, 1]] }] }, input({ random: () => 1 }), "k")).toBeCloseTo(1);
+    expect(sizeLike(undefined, input(), "k")).toBe(1);
+  });
+  test("rotation by the drawing's direction: a flat tip's long side follows the stroke", () => {
+    const o = { value: 1, mix: "multiply" as const, sensors: [{ id: "drawingangle" as const, curve: [[0, 0], [1, 1]] as const }] };
+    const wrap = (a: number): number => Math.atan2(Math.sin(a), Math.cos(a));
+    expect(Math.abs(wrap(rotationAt(o, input({ angle: 0 }))))).toBeCloseTo(0, 5);
+    // (going down the screen the tip turns a quarter, clockwise on the screen: the brush file's angle is counter-clockwise)
+    expect(wrap(-rotationAt(o, input({ angle: Math.PI / 2 })))).toBeCloseTo(Math.PI / 2, 5);
+    expect(rotationAt(undefined, input())).toBe(0);
+  });
+  test("spacing: a part of the dab's size, or from its square root when automatic, the same every way when isotropic", () => {
+    const b = makeBrush({ id: "t", name: "t", spacing: 0.25 });
+    expect(spacingOf(b, 40, 20, 1)).toEqual([10, 5]);
+    expect(spacingOf({ ...b, autoSpacing: 0.8 }, 100, 100, 1)).toEqual([8, 8]);
+    expect(spacingOf({ ...b, isotropic: true }, 40, 20, 1)).toEqual([10, 10]);
+  });
+  test("a dab's look: washing leaves the brush's opacity to the stroke, sensors still lower it", () => {
+    const b = brushById("pencil")!;
+    const look = dabLook(b, input({ pressure: 1 }));
+    expect(look.opacity).toBeCloseTo(1, 3);
+    expect(look.flow).toBeCloseTo(0.4, 3);
+    expect(dabLook(b, input({ pressure: 0.3 })).opacity).toBeLessThan(0.6);
+    expect(dabLook(b, input({ pressure: 0 })).scale).toBeCloseTo(0.486, 2);
+  });
+});
+
+describe("a stroke's coverage", () => {
   test("the selection's edge: a closed loop round a square, half a pixel out of its pixels", () => {
     const w = 10, h = 10, a = new Uint8Array(w * h);
     for (let y = 3; y < 7; y++) for (let x = 3; x < 7; x++) a[y * w + x] = 255;

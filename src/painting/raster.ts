@@ -2,58 +2,33 @@
  * The paint of a stroke, worked out in numbers before it becomes pixels: each dab's coverage is computed at every pixel it reaches,
  * from its exact (sub-pixel) centre, and added up as fractions, so a soft brush fades smoothly however many dabs overlap, with no steps
  * from 8-bit rounding. Only when the stroke is shown does it become 8-bit pixels, with a little ordered noise so even a long, faint
- * gradient shows no bands.
- *
- * The brush mask: a disc whose edge is blurred, a solid core of `hardness` × the radius and a falloff shaped like a bell's side over
- * the rest (the normal curve's cumulative), reaching nothing at the radius; the last pixel of the edge fades out so a hard brush is
- * smooth too. A dab smaller than a pixel keeps its coverage by being spread over one.
+ * gradient shows no bands. The dab's shape comes from its tip (`tip.ts`).
  */
+import type { Shape } from "./tip";
 import { TILE } from "./tiles";
 
-export interface MaskSpec {
-  /** Across, in px. */
-  size: number;
-  /** 0 soft from the centre to 1 a sharp edge. */
-  hardness: number;
-  /** 1 round, less: flat across `angle`. */
-  roundness: number;
+/** How one dab is laid down. */
+export interface StampLook {
+  /** The shape's turn, radians, and its flips across its own axes. */
   angle: number;
+  flipX: boolean;
+  flipY: boolean;
+  flow: number;
+  /** Washing: coverage piles up only to `cap` (and, when the opacity has been higher in the stroke, toward `average`); building up:
+   * each dab is laid over what is there at `cap` × `flow`. */
+  wash: boolean;
+  cap: number;
+  average: number;
+  /** Sharpness: coverage above 1 − this becomes full and the rest none (null: off). */
+  threshold: number | null;
+  /** The texture's part at a painting pixel, given the dab's coverage there (null: none). */
+  texture: ((x: number, y: number, a: number) => number) | null;
+  /** The part of the pixels that get paint, and noise in it (from the tip), with the dab's own chance. */
+  density: number;
+  randomness: number;
+  random: () => number;
 }
-
-/** The error function (a rational approximation, within 1.5e-7). */
-function erf(x: number): number {
-  const sign = x < 0 ? -1 : 1, a = Math.abs(x), t = 1 / (1 + 0.3275911 * a);
-  const y = 1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a);
-  return sign * y;
-}
-/** The normal curve's cumulative: 0 far left, 0.5 at 0, 1 far right. */
-const cdf = (z: number): number => 0.5 * (1 + erf(z / Math.SQRT2));
-
-/**
- * The coverage of a dab by distance from its centre: `lut[i]` at distance `i / STEPS` px, up to the radius (0 beyond). The core,
- * `hardness` × the radius, is solid; the falloff from it is the bell's side, scaled so that it is all but nothing at the radius
- * (2.5 widths out); the last pixel fades linearly to 0.
- */
-const STEPS = 4;
-const luts = new Map<string, Float32Array>();
-export function profile(radius: number, hardness: number): Float32Array {
-  const key = `${radius.toFixed(2)}|${hardness.toFixed(3)}`;
-  const had = luts.get(key);
-  if (had) return had;
-  const h = Math.max(0, Math.min(1, hardness));
-  const core = h * radius, width = Math.max(0.35, ((radius - core) / 2.5));
-  const top = cdf(core / width);
-  const value = (d: number): number => Math.max(0, Math.min(1, cdf((core - d) / width) / top));
-  const n = Math.ceil(radius * STEPS) + 2, lut = new Float32Array(n);
-  const edge = Math.max(0, radius - 1), edgeValue = value(edge);
-  for (let i = 0; i < n; i++) {
-    const d = i / STEPS;
-    lut[i] = d >= radius ? 0 : d > edge ? edgeValue * ((radius - d) / (radius - edge)) : value(d);
-  }
-  if (luts.size > 256) luts.delete(luts.keys().next().value!);
-  luts.set(key, lut);
-  return lut;
-}
+export const plainLook = (flow = 1, cap = 1): StampLook => ({ angle: 0, flipX: false, flipY: false, flow, wash: true, cap, average: cap, threshold: null, texture: null, density: 1, randomness: 0, random: Math.random });
 
 /** A paper grain, the same everywhere on the painting: 256 px square, repeated, soft at a few pixels' scale (value noise, two octaves). */
 let grainTex: Float32Array | null = null;
@@ -99,48 +74,50 @@ export class Coverage {
   }
 
   /**
-   * One dab, `flow` (0 to 1) at full coverage: each pixel it reaches gets `flow × mask` more of what is left (paint over paint builds
-   * up to full, never past it). `grain` takes paper texture out of it (0 none, 1 rough). `cap`: the most it builds up to (its opacity,
-   * lower with light pressure where the brush says so). Returns false when it reaches no pixel.
+   * One dab of `shape` centred at (cx, cy): each pixel it reaches gets its coverage there, piled up as `look` says. Returns false when it
+   * reaches no pixel.
    */
-  dab(cx: number, cy: number, m: MaskSpec, flow: number, grain: number, cap = 1): boolean {
-    let r = m.size / 2, scale = flow;
-    if (r < 0.75) {
-      // (smaller than a pixel: spread over one, its coverage kept)
-      scale *= (r * r) / (0.75 * 0.75);
-      r = 0.75;
-    }
-    if (scale <= 0) return false;
-    const lut = profile(r, m.hardness), last = lut.length - 1;
-    const round = m.roundness >= 0.999, cos = Math.cos(m.angle), sin = Math.sin(m.angle), ky = 1 / Math.max(0.05, m.roundness);
-    const x0 = Math.max(0, Math.floor(cx - r)), y0 = Math.max(0, Math.floor(cy - r));
-    const x1 = Math.min(this.width, Math.ceil(cx + r)), y1 = Math.min(this.height, Math.ceil(cy + r));
-    if (x0 >= x1 || y0 >= y1) return false;
-    const r2 = r * r;
+  stamp(cx: number, cy: number, shape: Shape, look: StampLook): boolean {
+    const reach = shape.round ? shape.hw : Math.hypot(shape.hw, shape.hh);
+    const x0 = Math.max(0, Math.floor(cx - reach)), y0 = Math.max(0, Math.floor(cy - reach));
+    const x1 = Math.min(this.width, Math.ceil(cx + reach)), y1 = Math.min(this.height, Math.ceil(cy + reach));
+    if (x0 >= x1 || y0 >= y1 || look.flow <= 0) return false;
+    const cos = Math.cos(look.angle), sin = Math.sin(look.angle), fx = look.flipX ? -1 : 1, fy = look.flipY ? -1 : 1;
+    const n = shape.samples, step = 1 / n, w8 = 1 / (n * n);
+    const { flow, cap, wash, threshold, texture } = look, avg = Math.max(cap, look.average);
+    const rough = look.randomness > 0 || look.density < 1;
     for (let ty = Math.floor(y0 / TILE); ty <= Math.floor((y1 - 1) / TILE); ty++) {
       for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x1 - 1) / TILE); tx++) {
         const t = this.tile(tx, ty), bx = tx * TILE, by = ty * TILE;
         const ya = Math.max(y0, by), yb = Math.min(y1, by + TILE), xa = Math.max(x0, bx), xb = Math.min(x1, bx + TILE);
         for (let y = ya; y < yb; y++) {
-          const dy = y + 0.5 - cy, row = (y - by) * TILE - bx;
+          const row = (y - by) * TILE - bx;
           for (let x = xa; x < xb; x++) {
-            const dx = x + 0.5 - cx;
-            let d2: number;
-            if (round) d2 = dx * dx + dy * dy;
-            else {
-              const u = dx * cos + dy * sin, v = (-dx * sin + dy * cos) * ky;
-              d2 = u * u + v * v;
+            let a = 0;
+            for (let sy = 0; sy < n; sy++) {
+              const dy = y + (sy + 0.5) * step - cy;
+              for (let sx = 0; sx < n; sx++) {
+                const dx = x + (sx + 0.5) * step - cx;
+                a += shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+              }
             }
-            if (d2 >= r2) continue;
-            const f = Math.sqrt(d2) * STEPS, i = f | 0;
-            let a = i >= last ? 0 : lut[i]! + (lut[i + 1]! - lut[i]!) * (f - i);
+            a *= w8;
             if (a <= 0) continue;
-            if (grain > 0) {
-              const n = grainAt(x, y);
-              a *= 1 - grain * 0.9 * n * n;
+            if (rough) {
+              if (look.randomness > 0) a *= 1 - look.randomness + look.randomness * look.random();
+              if (look.density < 1 && look.random() > look.density) continue;
             }
-            const k = row + x, was = t[k]!;
-            if (was < cap) t[k] = was + (cap - was) * a * scale;
+            if (threshold !== null) a = a > 1 - threshold ? 1 : 0;
+            if (texture) a = texture(x, y, a);
+            if (a <= 0) continue;
+            const k = row + x, dst = t[k]!;
+            if (!wash) t[k] = dst + (1 - dst) * a * cap * flow;
+            else {
+              let full: number;
+              if (avg > cap) full = avg > dst ? a * cap + (avg - a * cap) * (dst / avg) : dst;
+              else full = cap > dst ? dst + (cap - dst) * a : dst;
+              t[k] = dst + (full - dst) * flow;
+            }
           }
         }
       }

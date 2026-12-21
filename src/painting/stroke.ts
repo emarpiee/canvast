@@ -4,7 +4,7 @@
  * the two points around each one, so the same points always give the same dabs: a stroke run again (undo, an agent in a test, a replay)
  * paints the same picture.
  */
-export type StrokePoint = readonly [x: number, y: number, pressure: number];
+export type StrokePoint = readonly [x: number, y: number, pressure: number, time?: number, tiltX?: number, tiltY?: number, twist?: number, tangential?: number];
 
 export interface Dab {
   x: number;
@@ -13,43 +13,57 @@ export interface Dab {
   p: number;
   /** Direction of travel, in radians. */
   angle: number;
+  /** ms since the stroke began (when the points say), the pen's tilt (degrees), twist (degrees) and wheel (-1 to 1) there. */
+  time: number;
+  tiltX: number;
+  tiltY: number;
+  twist: number;
+  tangential: number;
+  /** px along the stroke. */
+  distance: number;
 }
 
-/** The dabs along `points`, `spacing(p)` px apart (at least 0.5 px), with one on the first point when `first`. To go on a stroke drawn in
- * parts, pass its last point again first, `first` false and `carry`: how far past its last dab the line already went; the result says how
- * far past its last dab it ends. */
-export function placeDabs(points: readonly StrokePoint[], spacing: (p: number) => number, carry = 0, first = true): { dabs: Dab[]; carry: number } {
+/** The dabs along `points`, `spacing(p, angle)` px apart (at least 0.5 px), with one on the first point when `first`. To go on a stroke
+ * drawn in parts, pass its last point again first, `first` false and `carry`: how far past its last dab the line already went, and
+ * `gone`: how far the stroke has gone; the result says how far past its last dab it ends, and how far it has gone. `onDab` hears of
+ * each dab as it is placed. */
+export function placeDabs(points: readonly StrokePoint[], spacing: (p: number, angle: number) => number, carry = 0, first = true, gone = 0, onDab?: (d: Dab) => void): { dabs: Dab[]; carry: number; gone: number } {
   const dabs: Dab[] = [];
-  if (!points.length) return { dabs, carry };
-  let [px, py, pp] = points[0]!;
+  const push = (d: Dab): void => {
+    dabs.push(d);
+    onDab?.(d); // (each dab told at once, so the next one's spacing can come from it)
+  };
+  if (!points.length) return { dabs, carry, gone };
+  const at = (q: StrokePoint, i: number): number => q[i] ?? 0;
+  let prev = points[0]!;
   let angle = 0;
   let since = carry;
-  if (first) dabs.push({ x: px, y: py, p: pp, angle });
+  let total = gone;
+  if (first) push({ x: prev[0], y: prev[1], p: prev[2], angle, time: at(prev, 3), tiltX: at(prev, 4), tiltY: at(prev, 5), twist: at(prev, 6), tangential: at(prev, 7), distance: total });
   for (let i = 1; i < points.length; i++) {
-    const [x, y, p] = points[i]!;
-    const dx = x - px, dy = y - py, len = Math.hypot(dx, dy);
+    const q = points[i]!;
+    const dx = q[0] - prev[0], dy = q[1] - prev[1], len = Math.hypot(dx, dy);
     if (len < 1e-6) {
-      pp = p;
+      prev = q;
       continue;
     }
     angle = Math.atan2(dy, dx);
-    let at = 0;
+    let pos = 0;
     for (;;) {
-      const step = Math.max(0.5, spacing(pp + ((p - pp) * at) / len)) - since;
-      if (at + step > len) {
-        since += len - at;
+      const step = Math.max(0.5, spacing(prev[2] + ((q[2] - prev[2]) * pos) / len, angle)) - since;
+      if (pos + step > len) {
+        since += len - pos;
         break;
       }
-      at += step;
+      pos += step;
       since = 0;
-      const t = at / len;
-      dabs.push({ x: px + dx * t, y: py + dy * t, p: pp + (p - pp) * t, angle });
+      const t = pos / len, mix = (k: number): number => at(prev, k) + (at(q, k) - at(prev, k)) * t;
+      push({ x: prev[0] + dx * t, y: prev[1] + dy * t, p: mix(2), angle, time: mix(3), tiltX: mix(4), tiltY: mix(5), twist: mix(6), tangential: mix(7), distance: total + pos });
     }
-    px = x;
-    py = y;
-    pp = p;
+    total += len;
+    prev = q;
   }
-  return { dabs, carry: since };
+  return { dabs, carry: since, gone: total };
 }
 
 /**
@@ -67,12 +81,12 @@ export class Stabilizer {
     return Math.max(0, Math.min(1, this.strength)) * 60;
   }
   /** Where the line is, after the pen moved to (x, y). */
-  push(x: number, y: number, p: number): StrokePoint {
+  push(x: number, y: number, p: number, rest: readonly number[] = []): StrokePoint {
     if (!this.started || this.length === 0) {
       this.started = true;
       this.x = x;
       this.y = y;
-      return [x, y, p];
+      return [x, y, p, ...rest] as unknown as StrokePoint;
     }
     const dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy), reach = this.length + this.dead;
     if (d > reach) {
@@ -80,18 +94,19 @@ export class Stabilizer {
       this.x += dx * k;
       this.y += dy * k;
     }
-    return [this.x, this.y, p];
+    return [this.x, this.y, p, ...rest] as unknown as StrokePoint;
   }
   /** The pen lifted: the line goes the rest of the way to where it is. */
-  finish(x: number, y: number, p: number): StrokePoint[] {
+  finish(x: number, y: number, p: number, rest: readonly number[] = []): StrokePoint[] {
     if (!this.started || (this.x === x && this.y === y)) return [];
     this.x = x;
     this.y = y;
-    return [[x, y, p]];
+    return [[x, y, p, ...rest] as unknown as StrokePoint];
   }
 }
 
-/** Points made safe for a stroke command: a list of [x, y, pressure], numbers only, pressure in 0 to 1, at most 100 000. Null when not. */
+/** Points made safe for a stroke command: a list of [x, y, pressure] (and, when known, ms since the stroke began, the pen's tilt across
+ * and down in degrees, its twist in degrees and its wheel), numbers only, pressure in 0 to 1, at most 100 000. Null when not. */
 export function cleanPoints(raw: unknown): StrokePoint[] | null {
   if (!Array.isArray(raw) || raw.length === 0 || raw.length > 100_000) return null;
   const out: StrokePoint[] = [];
@@ -99,7 +114,15 @@ export function cleanPoints(raw: unknown): StrokePoint[] | null {
     if (!Array.isArray(q) || q.length < 2) return null;
     const x = Number(q[0]), y = Number(q[1]), p = q.length > 2 ? Number(q[2]) : 0.5;
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(p) || Math.abs(x) > 1e6 || Math.abs(y) > 1e6) return null;
-    out.push([x, y, Math.max(0, Math.min(1, p))]);
+    if (q.length <= 3) {
+      out.push([x, y, Math.max(0, Math.min(1, p))]);
+      continue;
+    }
+    const n = (i: number, lo: number, hi: number): number => {
+      const v = Number(q[i] ?? 0);
+      return Number.isFinite(v) ? Math.max(lo, Math.min(hi, v)) : 0;
+    };
+    out.push([x, y, Math.max(0, Math.min(1, p)), n(3, 0, 1e9), n(4, -90, 90), n(5, -90, 90), n(6, -180, 180), n(7, -1, 1)]);
   }
   return out;
 }

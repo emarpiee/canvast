@@ -1,8 +1,10 @@
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
-import { type Brush, dabFlow, dabOpacity, dabSize } from "./brushes";
+import { type Brush, type DabInput, type DabLook, dabLook, spacingOf } from "./brushes";
 import { type Curve, curveAt } from "./curve";
-import { type Dab, type StrokePoint, dabBox, placeDabs } from "./stroke";
-import { Coverage, rgbOf } from "./raster";
+import { type Dab, type StrokePoint, placeDabs } from "./stroke";
+import { Coverage, type StampLook, rgbOf } from "./raster";
+import { textureFn } from "./resources";
+import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 
 /**
  * A painting: layers of pixels, a selection, and the history of what was done. Pixels are drawn with the browser's 2D canvas, which the
@@ -112,6 +114,9 @@ export interface StrokeStyle {
   blend?: BlendMode;
   /** A turn of the tip in degrees, counter-clockwise, added to the stroke's own direction. */
   angle?: number;
+  /** The view's zoom (for the pen's speed, measured on the screen) and turn in degrees (brushes keep their angle to the screen). */
+  zoom?: number;
+  view?: number;
 }
 
 /** How many undo steps a painting keeps unless told otherwise (`undoKept`). */
@@ -848,22 +853,6 @@ const clampBox = (b: Box, w: number, h: number): Box | null => {
 
 // ---- dabs
 
-/** A brush tip for smudge and blur dabs: white where it reaches (alpha is how much), `d` px across, the same mask as paint dabs. */
-const tips = new Map<string, Canvas>();
-function tip(d: number, hardness: number, roundness: number, grain: number): Canvas {
-  const size = d < 48 ? Math.max(1, Math.round(d)) : Math.round(d / 4) * 4;
-  const key = `${size}|${hardness.toFixed(2)}|${roundness.toFixed(2)}|${grain.toFixed(2)}`;
-  const had = tips.get(key);
-  if (had) return had;
-  const cov = new Coverage(size, size);
-  cov.dab(size / 2, size / 2, { size, hardness, roundness, angle: 0 }, 1, grain);
-  const c = makeCanvas(size, size);
-  ctxOf(c).putImageData(cov.pixels({ x0: 0, y0: 0, x1: size, y1: size }, [255, 255, 255], null), 0, 0);
-  if (tips.size > 96) tips.delete(tips.keys().next().value!);
-  tips.set(key, c);
-  return c;
-}
-
 let blurWorks: boolean | null = null;
 /** Whether the 2D canvas blurs with `filter` here (else blur is made by scaling down and up). */
 function canBlur(): boolean {
@@ -876,16 +865,41 @@ function canBlur(): boolean {
   return blurWorks;
 }
 
+/** Numbers from 0 to 1 from a seed: the same seed, the same numbers (so a stroke painted again comes out the same). */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** One dab's shape and where it reaches. */
+interface DabShape {
+  shape: Shape;
+  /** Its width and height (for spacing and scatter), px. */
+  w: number;
+  h: number;
+  /** Its turn on the screen (clockwise, radians) and flips. */
+  angle: number;
+  flipX: boolean;
+  flipY: boolean;
+}
+
 /**
  * One stroke being painted. Paint brushes draw their dabs on a sheet of their own, shown over the layer as it will be (`standIn`), and
- * put on the layer once when the pen lifts, so a stroke never builds up past its opacity. Smudge and blur brushes work on the layer
- * itself, dab by dab, as wet paint is pushed.
+ * put on the layer once when the pen lifts, so a washing stroke never builds up past its opacity. Smudge and blur brushes work on the
+ * layer itself, dab by dab, as wet paint is pushed.
  */
 export class StrokeSession {
   private readonly buf: Canvas | null;
   private readonly shown: Canvas | null;
   private box: Box | null = null;
   private carry = 0;
+  private gone = 0;
   private last: StrokePoint | null = null;
   private held: Canvas | null = null;
   private heldSize = 0;
@@ -895,10 +909,25 @@ export class StrokeSession {
   private readonly one = makeCanvas(1, 1);
   private readonly tipMask = makeCanvas(4, 4);
   private readonly onLayer: boolean;
+  private readonly erase: boolean;
   readonly points: StrokePoint[] = [];
+  // (what the brush's sensors read through the stroke)
+  private rand: () => number = Math.random;
+  private readonly strokeRands = new Map<string, number>();
+  private index = 0;
+  private maxPressure = 0;
+  private average = 0;
+  private startAngle: number | null = null;
+  private lastDab: { x: number; y: number; time: number } | null = null;
+  private speed = 0;
+  private texOffset: [number, number] = [0, 0];
+  /** The last dab's spacing across and along its own axes, and its turn. */
+  private space: readonly [number, number, number] | null = null;
+  private added: Box | null = null;
 
   constructor(private readonly p: Painting, private readonly layer: LayerMeta, private readonly canvas: Canvas, private readonly style: StrokeStyle) {
-    this.onLayer = style.brush.kind !== "paint" && !style.erase;
+    this.erase = style.erase || style.brush.blend === "erase";
+    this.onLayer = style.brush.kind !== "paint" && !this.erase;
     const [buf, shown] = this.onLayer ? [null, null] : p.scratch();
     this.buf = buf;
     this.shown = shown;
@@ -906,45 +935,139 @@ export class StrokeSession {
     if (this.shown) p.standIn({ id: layer.id, canvas: this.shown });
   }
 
-  private spacing = (pr: number): number => Math.max(0.5, dabSize(this.style.brush, this.style.size, curveAt(this.style.curve, pr)) * this.style.brush.spacing);
+  /** What the pen does at this dab, for the brush's sensors. */
+  private input(d: Dab): DabInput {
+    const pressure = curveAt(this.style.curve, d.p);
+    this.maxPressure = Math.max(this.maxPressure, pressure);
+    if (this.startAngle === null && d.distance > 0) this.startAngle = d.angle;
+    // (the pen's speed on the screen, px per ms, smoothed over a few dabs; 30 px per ms is the fastest)
+    if (this.lastDab && d.time > this.lastDab.time) {
+      const v = (Math.hypot(d.x - this.lastDab.x, d.y - this.lastDab.y) * (this.style.zoom ?? 1)) / (d.time - this.lastDab.time);
+      this.speed += (v - this.speed) * 0.35;
+    }
+    this.lastDab = { x: d.x, y: d.y, time: d.time };
+    const rand = this.rand;
+    return {
+      pressure, maxPressure: this.maxPressure, speed: Math.min(1, this.speed / 30), angle: d.angle, startAngle: this.startAngle ?? d.angle,
+      twist: d.twist, tiltX: d.tiltX, tiltY: d.tiltY, tangential: d.tangential, distance: d.distance, time: d.time, index: this.index++, random: rand,
+      strokeRandom: (k) => {
+        let v = this.strokeRands.get(k);
+        if (v === undefined) this.strokeRands.set(k, (v = rand()));
+        return v;
+      },
+      viewAngle: this.style.view ?? 0,
+    };
+  }
+
+  /** A dab's shape from the brush's tip at this dab's size, ratio, softness, turn and flips. */
+  private shapeOf(look: DabLook): DabShape {
+    const b = this.style.brush, tip = b.tip, size = Math.max(0, this.style.size * look.scale);
+    // (the brush file's angle turns counter-clockwise; the view's turn and the tip's own add to it)
+    const theta = tip.angle + look.rotation + ((this.style.angle ?? 0) * Math.PI) / 180;
+    const pic = tip.type === "image" ? tipPicture(tip.file) : undefined;
+    let shape: Shape, w: number, h: number;
+    if (pic) {
+      const k = size / Math.max(1, pic.w);
+      shape = pictureShape(pic, k);
+      w = pic.w * k;
+      h = pic.h * k;
+    } else {
+      const t = tip.type === "auto" ? tip : autoTip();
+      const ratio = t.ratio * look.ratio;
+      shape = autoShape(t, size, ratio, look.softness);
+      w = size;
+      h = size * ratio;
+    }
+    return { shape, w, h, angle: -theta, flipX: look.mirrorH, flipY: look.mirrorV };
+  }
+
+  /** How far to the next dab, going in `angle` (from the last dab's spacing, which may differ along and across it). */
+  private step(angle: number): number {
+    if (!this.space) return Math.max(0.5, this.style.size * 0.1);
+    const [sx, sy, turn] = this.space, a = angle + turn, c = Math.cos(a), s = Math.sin(a);
+    if (sx <= 0 || sy <= 0) return 0.5;
+    return Math.max(0.5, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
+  }
 
   /** More points of the stroke: painted at once. Returns the box that changed. */
   add(points: readonly StrokePoint[]): Box | null {
     if (!points.length) return null;
     const going = this.last !== null;
+    if (!going) {
+      // (a stroke's chances come from its first point, so the same points paint the same dabs)
+      const [x, y] = points[0]!;
+      this.rand = seeded(Math.round(x * 131) * 7919 + Math.round(y * 137) * 104729 + this.style.brush.id.length);
+      const t = this.style.brush.texture;
+      if (t) this.texOffset = [t.offset[0] + (t.random[0] ? Math.floor(this.rand() * t.maxOffset[0]) : 0), t.offset[1] + (t.random[1] ? Math.floor(this.rand() * t.maxOffset[1]) : 0)];
+    }
     const from = going ? [this.last!, ...points] : points;
     this.points.push(...points);
     this.last = points[points.length - 1]!;
-    const r = placeDabs(from, this.spacing, this.carry, !going);
+    this.added = null;
+    const r = placeDabs(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d));
     this.carry = r.carry;
-    if (!r.dabs.length) return null;
-    const reach = this.style.size / 2 + 2;
-    const raw = dabBox(r.dabs, reach);
-    const box = raw && clampBox(raw, this.p.width, this.p.height);
+    this.gone = r.gone;
+    const box = this.added as Box | null;
     if (!box) return null;
-    if (this.onLayer) this.smudgeDabs(r.dabs);
-    else this.paintDabs(r.dabs, box);
+    if (!this.onLayer) {
+      ctxOf(this.buf!).putImageData(this.cover!.pixels(box, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha()), box.x0, box.y0);
+      this.showOver(box);
+    }
     this.box = unite(this.box, box);
     this.p.touched(this.layer.id, box);
     this.p.recompose(box);
     return box;
   }
 
-  /**
-   * Paint dabs: each one's coverage added up exactly (`Coverage`), then the box drawn on the stroke's sheet as 8-bit pixels, inside the
-   * selection where there is one, and shown over the layer.
-   */
-  private paintDabs(dabs: readonly Dab[], box: Box): void {
-    const { brush, colour, erase, curve } = this.style;
-    const cov = (this.cover ??= new Coverage(this.p.width, this.p.height));
-    for (const d of dabs) {
-      const pr = curveAt(curve, d.p), size = dabSize(brush, this.style.size, pr);
-      const flow = dabFlow(brush, pr);
-      if (flow <= 0 || size <= 0) continue;
-      cov.dab(d.x, d.y, { size, hardness: brush.hardness, roundness: brush.roundness, angle: d.angle + Math.PI / 2 - ((this.style.angle ?? 0) * Math.PI) / 180 }, flow, brush.grain, dabOpacity(brush, pr));
+  /** One dab: its look from the brush's options, then painted (or pushed, for smudge and blur). */
+  private dab(d: Dab): void {
+    const b = this.style.brush, input = this.input(d), look = dabLook(b, input), ds = this.shapeOf(look);
+    const turn = -ds.angle;
+    this.space = (() => {
+      const [sx, sy] = spacingOf(b, ds.w, ds.h, look.spacing);
+      return [sx, sy, b.isotropic ? 0 : turn] as const;
+    })();
+    let x = d.x, y = d.y;
+    if (look.scatter > 0 && (b.scatterAxes[0] || b.scatterAxes[1])) {
+      const reach = Math.max(ds.w, ds.h) * look.scatter, j = (2 * this.rand() - 1) * reach;
+      if (b.scatterAxes[0] && b.scatterAxes[1]) {
+        x += j;
+        y += (2 * this.rand() - 1) * reach;
+      } else if (b.scatterAxes[0]) {
+        x += Math.cos(d.angle) * j;
+        y += Math.sin(d.angle) * j;
+      } else {
+        x += -Math.sin(d.angle) * j;
+        y += Math.cos(d.angle) * j;
+      }
     }
-    ctxOf(this.buf!).putImageData(cov.pixels(box, rgbOf(erase ? "#000000" : colour), this.p.selectionAlpha()), box.x0, box.y0);
-    this.showOver(box);
+    if (look.sharpness !== null) {
+      // (sharpness: the dab pulled onto whole pixels)
+      x = look.sharpness * Math.round(x) + (1 - look.sharpness) * x;
+      y = look.sharpness * Math.round(y) + (1 - look.sharpness) * y;
+    }
+    if (ds.w <= 0.01 || ds.h <= 0.01) return;
+    const reach = (ds.shape.round ? ds.shape.hw : Math.hypot(ds.shape.hw, ds.shape.hh)) + 1;
+    const box = clampBox({ x0: Math.floor(x - reach), y0: Math.floor(y - reach), x1: Math.ceil(x + reach), y1: Math.ceil(y + reach) }, this.p.width, this.p.height);
+    if (!box) return;
+    if (this.onLayer) this.smudge(x, y, ds, look, input);
+    else this.paint(x, y, ds, look);
+    this.added = unite(this.added, box);
+  }
+
+  /** A paint dab, its coverage added up exactly (`Coverage`). */
+  private paint(x: number, y: number, ds: DabShape, look: DabLook): void {
+    const b = this.style.brush, cov = (this.cover ??= new Coverage(this.p.width, this.p.height));
+    const tip = b.tip.type === "auto" ? b.tip : null;
+    // (washing: the stroke's opacity is laid with it at the end; building up: each dab carries it)
+    const cap = b.wash ? look.opacity : look.opacity * this.style.opacity;
+    this.average = this.average < cap ? cap : 0.1 * cap + 0.9 * this.average;
+    const stamp: StampLook = {
+      angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: look.flow, wash: b.wash, cap, average: this.average,
+      threshold: look.sharpness, texture: b.texture && look.texture > 0 ? textureFn(b.texture, look.texture, this.texOffset[0], this.texOffset[1]) : null,
+      density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand,
+    };
+    cov.stamp(x, y, ds.shape, stamp);
   }
   private cover: Coverage | null = null;
   private locked: Canvas | null = null;
@@ -960,8 +1083,8 @@ export class StrokeSession {
     const w = b.x1 - b.x0, h = b.y1 - b.y0;
     const blend = this.style.blend ?? "normal";
     x.save();
-    x.globalAlpha = this.style.opacity;
-    if (!this.style.erase && blend !== "normal") {
+    x.globalAlpha = this.style.brush.wash ? this.style.opacity : 1;
+    if (!this.erase && blend !== "normal") {
       // a mode other than normal: the stroke (inside the layer's paint when its alpha is locked) mixed in by that mode
       let src: Canvas = this.buf!;
       if (this.layer.alphaLock) {
@@ -976,111 +1099,119 @@ export class StrokeSession {
       x.globalCompositeOperation = gco(blend);
       x.drawImage(src, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
     } else {
-      x.globalCompositeOperation = this.style.erase ? "destination-out" : this.layer.alphaLock ? "source-atop" : "source-over";
+      x.globalCompositeOperation = this.erase ? "destination-out" : this.layer.alphaLock ? "source-atop" : "source-over";
       x.drawImage(this.buf!, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
     }
     x.restore();
   }
 
-  private smudgeDabs(dabs: readonly Dab[]): void {
-    const { brush, curve, colour } = this.style;
+  /** The dab's shape as a white picture (alpha is how much), `s` px square with its centre at (cx, cy) in it. */
+  private tipCanvas(ds: DabShape, s: number, cx: number, cy: number): Canvas {
+    const cov = new Coverage(s, s);
+    cov.stamp(cx, cy, ds.shape, { angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: 1, wash: true, cap: 1, average: 1, threshold: null, texture: null, density: 1, randomness: 0, random: this.rand });
+    const c = makeCanvas(s, s);
+    ctxOf(c).putImageData(cov.pixels({ x0: 0, y0: 0, x1: s, y1: s }, [255, 255, 255], null), 0, 0);
+    return c;
+  }
+
+  /** A smudge or blur dab, on the layer itself. */
+  private smudge(cx: number, cy: number, ds: DabShape, look: DabLook, input: DabInput): void {
+    const { brush, colour } = this.style;
     const lx = ctxOf(this.canvas);
-    for (const d of dabs) {
-      const pr = curveAt(curve, d.p), size = Math.max(2, dabSize(brush, this.style.size, pr));
-      const s = Math.ceil(size), x0 = d.x - size / 2, y0 = d.y - size / 2;
-      const strength = brush.strength * (brush.flowPressure ? pr : 1) * dabOpacity(brush, pr) * this.style.opacity;
-      const shape = tip(size, brush.hardness, brush.roundness, brush.grain);
-      if (this.tmp.width !== s) {
-        this.tmp.width = s;
-        this.tmp.height = s;
-      }
-      const tx = ctxOf(this.tmp);
-      tx.globalAlpha = 1;
-      tx.globalCompositeOperation = "copy";
-      if (brush.kind === "blur") {
-        const pad = Math.ceil(size * 0.3);
-        const src = this.src;
-        if (src.width !== s + pad * 2) src.width = src.height = s + pad * 2;
-        const sx = ctxOf(src);
-        sx.globalCompositeOperation = "copy";
-        sx.drawImage(this.canvas, x0 - pad, y0 - pad, s + pad * 2, s + pad * 2, 0, 0, s + pad * 2, s + pad * 2);
-        const radius = Math.max(0.6, size * 0.06 * (0.4 + brush.strength));
-        if (canBlur()) {
-          tx.filter = `blur(${radius.toFixed(2)}px)`;
-          tx.drawImage(src, pad, pad, s, s, 0, 0, s, s);
-          tx.filter = "none";
-        } else {
-          const k = Math.max(1, Math.round(s / Math.max(2, radius))), small = makeCanvas(k, k);
-          ctxOf(small).drawImage(src, pad, pad, s, s, 0, 0, k, k);
-          tx.imageSmoothingQuality = "high";
-          tx.drawImage(small, 0, 0, s, s);
-        }
-      } else if (brush.smudge === "blend") {
-        // the colour round the brush, averaged (taken twice smaller, so every pixel counts)
-        const fx = ctxOf(this.four), ox = ctxOf(this.one);
-        fx.imageSmoothingQuality = "high";
-        ox.imageSmoothingQuality = "high";
-        fx.globalCompositeOperation = "copy";
-        ox.globalCompositeOperation = "copy";
-        fx.drawImage(this.canvas, x0, y0, s, s, 0, 0, 4, 4);
-        ox.drawImage(this.four, 0, 0, 4, 4, 0, 0, 1, 1);
-        tx.drawImage(this.one, 0, 0, s, s);
+    const reach = Math.max(1, Math.ceil(Math.hypot(ds.shape.hw, ds.shape.hh))), s = reach * 2;
+    const x0 = Math.floor(cx) - reach, y0 = Math.floor(cy) - reach;
+    const strength = Math.max(0, Math.min(1, look.smudge * look.opacity * look.flow * this.style.opacity));
+    const shape = this.tipCanvas(ds, s, cx - x0, cy - y0);
+    if (this.tmp.width !== s) {
+      this.tmp.width = s;
+      this.tmp.height = s;
+    }
+    const tx = ctxOf(this.tmp);
+    tx.globalAlpha = 1;
+    tx.globalCompositeOperation = "copy";
+    if (brush.kind === "blur") {
+      const pad = Math.ceil(s * 0.3);
+      const src = this.src;
+      if (src.width !== s + pad * 2) src.width = src.height = s + pad * 2;
+      const sx = ctxOf(src);
+      sx.globalCompositeOperation = "copy";
+      sx.drawImage(this.canvas, x0 - pad, y0 - pad, s + pad * 2, s + pad * 2, 0, 0, s + pad * 2, s + pad * 2);
+      const radius = Math.max(0.6, ds.w * 0.06 * (0.4 + brush.strength));
+      if (canBlur()) {
+        tx.filter = `blur(${radius.toFixed(2)}px)`;
+        tx.drawImage(src, pad, pad, s, s, 0, 0, s, s);
+        tx.filter = "none";
       } else {
-        // smear and wet paint: what the brush holds, picked up along the way
-        if (!this.held) {
-          // (the first dab only picks up what is under it)
-          this.held = makeCanvas(s, s);
-          this.heldSize = s;
-          ctxOf(this.held).drawImage(this.canvas, x0, y0, s, s, 0, 0, s, s);
-          continue;
-        }
-        if (this.heldSize !== s) {
-          const h = makeCanvas(s, s);
-          ctxOf(h).drawImage(this.held, 0, 0, s, s);
-          this.held = h;
-          this.heldSize = s;
-        }
-        const hx = ctxOf(this.held);
-        if (brush.smudge === "wet") {
-          hx.globalAlpha = 0.12 + 0.25 * pr;
-          hx.fillStyle = colour;
-          hx.fillRect(0, 0, s, s);
-          hx.globalAlpha = 1;
-        }
-        tx.drawImage(this.held, 0, 0);
-        // (it takes up some of what is under it for the next dab)
-        hx.globalAlpha = 1 - brush.strength * 0.85;
-        hx.drawImage(this.canvas, x0, y0, s, s, 0, 0, s, s);
+        const k = Math.max(1, Math.round(s / Math.max(2, radius))), small = makeCanvas(k, k);
+        ctxOf(small).drawImage(src, pad, pad, s, s, 0, 0, k, k);
+        tx.imageSmoothingQuality = "high";
+        tx.drawImage(small, 0, 0, s, s);
+      }
+    } else if (brush.smudge === "blend") {
+      // the colour round the brush, averaged (taken twice smaller, so every pixel counts)
+      const fx = ctxOf(this.four), ox = ctxOf(this.one);
+      fx.imageSmoothingQuality = "high";
+      ox.imageSmoothingQuality = "high";
+      fx.globalCompositeOperation = "copy";
+      ox.globalCompositeOperation = "copy";
+      fx.drawImage(this.canvas, x0, y0, s, s, 0, 0, 4, 4);
+      ox.drawImage(this.four, 0, 0, 4, 4, 0, 0, 1, 1);
+      tx.drawImage(this.one, 0, 0, s, s);
+    } else {
+      // smear and wet paint: what the brush holds, picked up along the way
+      if (!this.held) {
+        // (the first dab only picks up what is under it)
+        this.held = makeCanvas(s, s);
+        this.heldSize = s;
+        ctxOf(this.held).drawImage(this.canvas, x0, y0, s, s, 0, 0, s, s);
+        return;
+      }
+      if (this.heldSize !== s) {
+        const h = makeCanvas(s, s);
+        ctxOf(h).drawImage(this.held, 0, 0, s, s);
+        this.held = h;
+        this.heldSize = s;
+      }
+      const hx = ctxOf(this.held);
+      if (brush.smudge === "wet" && look.colour > 0) {
+        hx.globalAlpha = Math.min(1, 0.12 + 0.25 * input.pressure) * look.colour;
+        hx.fillStyle = colour;
+        hx.fillRect(0, 0, s, s);
         hx.globalAlpha = 1;
       }
-      // where the dab reaches: its tip, inside the selection
-      if (this.tipMask.width !== s) this.tipMask.width = this.tipMask.height = s;
-      const mx = ctxOf(this.tipMask);
-      mx.globalCompositeOperation = "copy";
-      mx.drawImage(shape, 0, 0, s, s);
-      if (this.p.selection) {
-        mx.globalCompositeOperation = "destination-in";
-        mx.drawImage(this.p.selection, x0, y0, s, s, 0, 0, s, s);
-      }
-      tx.globalCompositeOperation = "destination-in";
-      tx.drawImage(this.tipMask, 0, 0);
-      const k = Math.max(0, Math.min(1, strength));
-      if (this.layer.alphaLock) {
-        lx.globalAlpha = k;
-        lx.globalCompositeOperation = "source-atop";
-        lx.drawImage(this.tmp, x0, y0, s, s);
-      } else {
-        // the paint under the dab becomes the new paint, by k (in place, so it can thin paint out too):
-        // what is there loses k of itself where the tip is, and k of the new paint is added
-        lx.globalAlpha = k;
-        lx.globalCompositeOperation = "destination-out";
-        lx.drawImage(this.tipMask, x0, y0, s, s);
-        lx.globalCompositeOperation = "lighter";
-        lx.drawImage(this.tmp, x0, y0, s, s);
-      }
-      lx.globalAlpha = 1;
-      lx.globalCompositeOperation = "source-over";
+      tx.drawImage(this.held, 0, 0);
+      // (it takes up some of what is under it for the next dab)
+      hx.globalAlpha = 1 - Math.min(1, look.smudge) * 0.85;
+      hx.drawImage(this.canvas, x0, y0, s, s, 0, 0, s, s);
+      hx.globalAlpha = 1;
     }
+    // where the dab reaches: its tip, inside the selection
+    if (this.tipMask.width !== s) this.tipMask.width = this.tipMask.height = s;
+    const mx = ctxOf(this.tipMask);
+    mx.globalCompositeOperation = "copy";
+    mx.drawImage(shape, 0, 0, s, s);
+    if (this.p.selection) {
+      mx.globalCompositeOperation = "destination-in";
+      mx.drawImage(this.p.selection, x0, y0, s, s, 0, 0, s, s);
+    }
+    tx.globalCompositeOperation = "destination-in";
+    tx.drawImage(this.tipMask, 0, 0);
+    const k = strength;
+    if (this.layer.alphaLock) {
+      lx.globalAlpha = k;
+      lx.globalCompositeOperation = "source-atop";
+      lx.drawImage(this.tmp, x0, y0, s, s);
+    } else {
+      // the paint under the dab becomes the new paint, by k (in place, so it can thin paint out too):
+      // what is there loses k of itself where the tip is, and k of the new paint is added
+      lx.globalAlpha = k;
+      lx.globalCompositeOperation = "destination-out";
+      lx.drawImage(this.tipMask, x0, y0, s, s);
+      lx.globalCompositeOperation = "lighter";
+      lx.drawImage(this.tmp, x0, y0, s, s);
+    }
+    lx.globalAlpha = 1;
+    lx.globalCompositeOperation = "source-over";
   }
 
   /** The pen lifted: the stroke goes onto the layer. Returns the box it changed (null: it painted nothing). */
