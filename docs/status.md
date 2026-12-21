@@ -3472,3 +3472,11 @@ the next lever if needed.
 - **Unverified:** the owner's own workspace until they try the build.
 - **Committed:** v1.4.165.
 - **Next bounded task:** a Tidy command run on what is picked in the Library, with a preview of every rename.
+## v1.4.166: Tidy names in the Rename dialog (B141, branch feat/tidy-command into fix/duet, 2026-12-21)
+
+- **Implemented:** the rename rule `tidy` (`doc/rename-rules.ts`), the way *Tidy names* in `ui/batch-rename.ts` with a tick on each name that changes (every way), `RenameOptions.mode`, the folder command `folder.tidy` (its ⋯ row only when it holds items). Runs only when asked; the renames go through `Session.renameAssets` as any other.
+- **Tested:** `rename-rules.test.ts`; `files.spec.ts` (three renamed, one unticked kept) and `organize.spec.ts` (the folder row opens the dialog on Tidy names, an empty folder has none) in Chromium and Firefox; the whole suite once before the empty-folder change.
+- **Known failures:** none of its own (PhotoCraft and a blob CSP message in `files.spec.ts:155` came and went in other runs).
+- **Unverified:** a big folder in the desktop app by hand.
+- **Committed:** v1.4.166.
+- **Next bounded task:** none.
