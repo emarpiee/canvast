@@ -229,7 +229,7 @@ export function readSvgGradient(text: string): Gradient | null {
       }
     const op = s.getAttribute("stop-opacity");
     if (op) opacity = parseFloat(op) || 0;
-    const kind = s.getAttributeNS("http://krita.org/namespaces/svg/krita", "stop-type") ?? s.getAttribute("krita:stop-type") ?? "color-stop";
+    const kind = [...s.attributes].find((a) => a.localName === "stop-type" || a.name.endsWith(":stop-type"))?.value ?? "color-stop";
     if (stops.length && stops[stops.length - 1]!.pos >= pos) pos = stops[stops.length - 1]!.pos;
     const c = rgb ?? [0, 0, 0];
     stops.push({ pos, colour: [c[0], c[1], c[2], Math.round(Math.max(0, Math.min(1, opacity)) * 255) / 255], type: kind === "foreground-stop" ? "fg" : kind === "background-stop" ? "bg" : "colour" });

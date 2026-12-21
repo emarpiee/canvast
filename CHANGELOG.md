@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.181 — Painting: SVG gradient stops (2026-12-21)
+
+- **Fixed before release:** an SVG gradient's foreground and background stops are read by their attribute's own name, so the app keeps no outside address ([Brush files](MANUAL.md#brush-files))
+
 ## 1.4.180 — Painting: the Zoom tool (2026-12-21)
 
 - **Added:** the Zoom tool, as the original's: a click zooms in a level there, the right button or its Zoom out mode out, a box dragged fills the view ([The Painting view](MANUAL.md#the-painting-view))
