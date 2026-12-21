@@ -818,12 +818,12 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "enclose" });
     await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
     const opts = p.getByTestId("painting-toolOptions");
-    await expect(opts.getByRole("button", { name: "Lasso" })).toHaveAttribute("aria-pressed", "true");
+    await expect(opts.getByRole("combobox", { name: "Method" })).toHaveValue("lasso");
     // (All: the regions touching the area's edge are left out unless asked for)
     await expect(opts.getByRole("checkbox", { name: "Include contour regions" })).toBeVisible();
     await expect(opts.getByRole("button", { name: "Region colour" })).toHaveCount(0);
     // Rectangle, and the regions a black surrounds: a drag round the frame fills inside it only
-    await opts.getByRole("button", { name: "Rectangle" }).click();
+    await opts.getByRole("combobox", { name: "Method" }).selectOption("rect");
     await command(p, "painting.encloseOptions", { target: "surroundedColour", colour: "#000000" });
     await expect(opts.getByRole("button", { name: "Region colour" })).toBeVisible();
     await expect(opts.getByRole("checkbox", { name: "Include contour regions" })).not.toBeVisible();
@@ -848,7 +848,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     // the Brush method: discs at the brush's size, here inside the frame, filled whatever they touch
     await command(p, "painting.encloseOptions", { method: "brush", invert: false, includeContour: true });
-    await expect(opts.getByRole("button", { name: "Brush" })).toHaveAttribute("aria-pressed", "true");
+    await expect(opts.getByRole("combobox", { name: "Method" })).toHaveValue("brush");
     await command(p, "painting.encloseFill", { brush: [[380, 300, 1], [420, 300, 1]] });
     expect(await rgb(400, 300)).toEqual([255, 0, 0]);
     expect(await rgb(400, 320)).toEqual([255, 255, 255]);
