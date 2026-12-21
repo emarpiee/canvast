@@ -118,6 +118,9 @@ export interface HudStatus {
  * Minimal navigation overlay: zoom read-out, center position, zoom buttons
  * and a Home button. The debug panel is shown only in debug mode.
  */
+/** How long after the canvas's last frame the frame meter keeps counting before it rests (B125). */
+const METER_REST_MS = 1000;
+
 export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, debug: boolean, status: HudStatus): () => void {
   root.innerHTML = `
     <div class="hud-bottom">
@@ -256,6 +259,10 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
   const meter = new FpsMeter();
   let fpsRaf = 0;
   let fpsShownAt = 0;
+  /** When the canvas last drew a frame. The meter counts the display's frames only while the canvas draws and stops a moment after its last
+   * one: counting at rest asked the screen for a new frame 60 times a second or more for ever, which kept the page and the graphics process
+   * busy (and a computer's fans loud) with nothing on the screen changing. */
+  let drewAt = -Infinity;
   const diagText = (): string =>
     [`frame draw p50 ${stats.percentile(50).toFixed(1)} · p95 ${stats.percentile(95).toFixed(1)} · p99 ${stats.percentile(99).toFixed(1)} ms`, ...status.diagnostics()].join("\n");
   // (the #debug panel: the camera's own numbers, then everything the Technical info bar shows, one line each)
@@ -269,7 +276,7 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
   const fpsText = (): string => {
     const r = meter.read();
     const q = status.quality();
-    if (!r) return "… FPS";
+    if (!r) return fpsRaf ? "… FPS" : `At rest · draw ${stats.recent(50).toFixed(1)} ms${q ? ` · quality ${q}` : ""}`;
     return `${Math.round(r.fps)} FPS · ${r.avgMs.toFixed(1)} ms · worst ${r.worstMs.toFixed(0)} ms · draw ${stats.recent(50).toFixed(1)} ms${q ? ` · quality ${q}` : ""}`;
   };
   /** How the canvas is running, said only when it is not fine (nothing is said while it runs smoothly): from the same frame meter. */
@@ -284,24 +291,42 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
     if (sc.objects === 0) return "Nothing on the canvas yet";
     return `${sc.objects.toLocaleString("en")} object${sc.objects === 1 ? "" : "s"}, ${sc.drawn.toLocaleString("en")} in view`;
   };
+  /** Write what the chosen mode shows from the meter and the scene. */
+  const showReadout = (): void => {
+    const mode = status.infoMode();
+    if (debug) showDebug();
+    if (mode === "technical") {
+      fpsEl.textContent = fpsText();
+      // One segment a line, side by side in the bar; the line breaks stay between them for anything that reads the text.
+      diagEl.innerHTML = diagText().split("\n").map((l) => `<span>${l.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</span>`).join("\n");
+      syncScroll(readout); // (Technical is one row that scrolls sideways when it is longer than the bar: its fade shows there is more)
+    } else if (mode === "more") {
+      fpsEl.textContent = speedText();
+      objEl.textContent = sceneText();
+    }
+  };
   const loop = (now: number): void => {
+    if (now - drewAt > METER_REST_MS) {
+      // (nothing drawn for a moment: the meter stops, and the readout says the canvas is at rest)
+      fpsRaf = 0;
+      meter.reset();
+      showReadout();
+      return;
+    }
     meter.tick(now);
     if (now - fpsShownAt >= 250) {
       fpsShownAt = now;
-      const mode = status.infoMode();
-      if (debug) showDebug();
-      if (mode === "technical") {
-        fpsEl.textContent = fpsText();
-        // One segment a line, side by side in the bar; the line breaks stay between them for anything that reads the text.
-        diagEl.innerHTML = diagText().split("\n").map((l) => `<span>${l.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</span>`).join("\n");
-        syncScroll(readout); // (Technical is one row that scrolls sideways when it is longer than the bar: its fade shows there is more)
-      } else {
-        fpsEl.textContent = speedText();
-        objEl.textContent = sceneText();
-      }
+      showReadout();
     }
     fpsRaf = requestAnimationFrame(loop);
   };
+  const metered = (): boolean => status.infoMode() === "more" || status.infoMode() === "technical";
+  /** A frame was drawn: the meter runs (again) while the modes that show it are on. */
+  const wake = (): void => {
+    drewAt = performance.now();
+    if (!fpsRaf && metered()) fpsRaf = requestAnimationFrame(loop);
+  };
+  stats.onDrawn(wake);
   /** Show what the chosen mode shows; the frame meter runs only for the modes that use it. */
   const applyMode = (): void => {
     const mode = status.infoMode();
@@ -319,11 +344,12 @@ export function mountHud(root: HTMLElement, view: ViewState, stats: FrameStats, 
     infoButton.setAttribute("aria-label", `Information shown: ${MODE_LABEL[mode]}`);
     infoButton.title = `Information shown: ${MODE_LABEL[mode]}. Click for ${MODE_LABEL[next]}.`;
     cancelAnimationFrame(fpsRaf);
+    fpsRaf = 0;
     meter.reset();
     if (mode === "more" || mode === "technical") {
       fpsEl.textContent = mode === "technical" ? "… FPS" : "";
       objEl.textContent = sceneText();
-      fpsRaf = requestAnimationFrame(loop);
+      wake(); // (measured for a moment, then at rest until the canvas draws again)
     }
     updateSave();
     update();

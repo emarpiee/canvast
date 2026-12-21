@@ -437,16 +437,28 @@ export class AssetLibrary {
     }
   }
 
+  /** At rest: let go of every decoded picture but those of `keep` (the files on the screen) and those used a moment ago; any other is decoded again when drawn (B125). */
+  releaseExcept(keep: ReadonlySet<string>, now = performance.now()): void {
+    for (const [key, d] of [...this.decoded.entries()]) {
+      if (now - d.lastUsed <= IN_USE_MS || keep.has(baseOf(key))) continue;
+      this.decoded.delete(key);
+      d.release();
+    }
+  }
+
   setBudget(bytes: number): void {
     this.budget = bytes;
     this.evict();
   }
 
-  /** Release the least recently used decoded images, not those in use, until the rest fits the budget. */
-  evict(now = performance.now()): void {
+  /**
+   * Release the least recently used decoded images, not those in use, until the rest fits the budget. True when it is still over the
+   * budget with images in use a moment ago, which may be let go once they are idle (the caller looks again then).
+   */
+  evict(now = performance.now()): boolean {
     this.lastEvictCheck = now;
     let bytes = this.stats().bytes;
-    if (bytes <= this.budget) return;
+    if (bytes <= this.budget) return false;
     const idle = [...this.decoded.entries()].filter(([, d]) => now - d.lastUsed > IN_USE_MS).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
     for (const [hash, d] of idle) {
       if (bytes <= this.budget) break;
@@ -454,6 +466,7 @@ export class AssetLibrary {
       d.release();
       bytes -= d.bytes;
     }
+    return bytes > this.budget && [...this.decoded.values()].some((d) => now - d.lastUsed <= IN_USE_MS);
   }
 
   /** Put a picture under a decoded key: what a player showed when it paused, so the canvas draws exactly that. */

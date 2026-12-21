@@ -47,7 +47,7 @@ Unverified / Committed / Next bounded task**.
 - **Committed:** v1.4.165, on feat/painting (not merged).
 - **Next bounded task:** the Tool Options, Undo History and other dockers of the inventory; a checkpoint for any layer.
 
-## v1.4.164: the painting tool (B125–B133, branch feat/painting, 2026-12-21)
+## v1.4.164: the painting tool (B126–B134, branch feat/painting, 2026-12-21)
 
 - **Implemented:** `src/painting/`, a package switched on and off in `src/app/packages.ts`, only `src/ui/painting-host.ts` imports it: pixel layers, masks and filter layers, brushes whose tips, spacing, scatter, texture and sensors follow brush files, brush files and a resource folder in the Library, pies and quick keys, panels in tabbed groups, several paintings in tabs, the selection bar, a status bar for the view, the Filter menu with a previewing window, checkpoints, a timelapse, OpenRaster files.
 - **Tested:** `tests/unit/painting.test.ts`; `tests/e2e/painting.spec.ts` on GitHub (29 of 29); `check:painting`; the undo bookkeeping by a simulation of 20 000 random changes, undos and redos.

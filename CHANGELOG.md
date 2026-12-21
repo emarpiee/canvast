@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.4.167 — Painting: Brush Preset History; quiet at rest from the main line (2026-12-21)
+
+- **Added:** a Brush Preset History panel, as the original's: the brushes used last with their pictures, newest on top, a press picks one; right-click to forget one, clear it, choose how a brush used again moves (Static Positions, Move to Top on Use, Bubble Up on Repeated Use) and how many it keeps (10 at first) ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** with *Information shown* on More or Technical, the app asked the screen for a new frame 60 times a second or more for ever, only to count them, which kept the page and the graphics process busy and a computer's fans loud with nothing changing (about 12% of the processor at rest, measured on a 21 GB workspace): frames are now counted only while the canvas draws, and at rest the readout says *At rest* (B125) ([The interface, settings and keys](MANUAL.md#the-interface-settings-and-keys))
+- **Fixed:** a canvas left open held every picture it had shown since it opened, up to the memory for pictures: after 30 seconds at rest, those not on the screen are let go and made again when they come back into view. On a 21 GB workspace after panning across 150 photos, the page took 972 MB at rest before and about 480 MB after, the whole app about 1.4 GB before and 0.9 GB after; with 3,000 pictures placed, 1.03 GB before and 0.80 GB after (B125, B68) ([How it works](MANUAL.md#how-it-works))
+- **Fixed:** two timers woke the page at rest for nothing, 20 times a second (the end of a video's range, now looked at only while one plays) and every 2 seconds (the memory for pictures, now a moment after the canvas draws) (B125)
+- **Fixed:** past Linux's limit on watched folders, the desktop app looked at every file of every folder it could not watch every 30 seconds (twice), which kept its main process busy at rest in a large workspace: each folder's own date is looked at, and its files only when it changed, or every 5 minutes for a file saved again under the same name (B125) ([Limitations](MANUAL.md#limitations))
+
+### For developers
+
+- `src/painting/preset-history.ts`; the command `painting.presetHistory`; a menu row can be a section's title (`MenuItem.heading`)
+- `FrameStats.onDrawn`; the HUD's frame meter runs from the canvas's frames and rests 1 s after the last; `AssetLibrary.releaseExcept`, the canvas engine's `shownAssets()` and the debug hook's `restNow()`
+- The desktop app's folder watching is its own module, `desktop/watch-tree.ts`, with what it uses to watch and look given to it (`tests/unit/watch-tree.test.ts`: at rest past the limit, 6,070 file looks in 0.4 s before, fewer than 48 after)
+- `frames.spec.ts`: a new test counts every frame asked for and every timer fired at rest with the Technical readout on (no frame, at most two timers); the readout test counts frames while the view moves and sees *At rest* after; the decoded pictures test lets go of those off the screen at rest and keeps those on it
+- Measured with the packaged desktop app under xvfb on a 21 GB workspace (8,300 items, 72 missing, 150 photos of 12 megapixels and 4 videos placed, a 3D model, sync-app files, 4 GB of new files, 40 folders deep), CPU of each process from `/proc` and memory from Electron's own list: at rest under 1% in every view once the Library's thumbnails are made, no call from the page to the main process at rest
+
 ## 1.4.166 — Painting: the first test's findings (2026-12-21)
 
 - **Added:** Pixel smoothing (lines one pixel wide with no L-shaped corners), and the link beside the two speed values that keeps their ratio; the Stabilizer's sample counts are the same pair as Weighted's distances, at the fastest and the slowest, as in the original ([Painting brushes](MANUAL.md#painting-brushes))
@@ -32,7 +48,7 @@
 
 ## 1.4.164 — The painting tool (2026-12-21)
 
-- **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting (B125) ([Painting](MANUAL.md#painting))
+- **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting (B134) ([Painting](MANUAL.md#painting))
 - **Added:** paint layers and groups with sixteen blend modes, opacity, locks and lock transparency, merge down, duplicate and peek ([Painting layers](MANUAL.md#painting-layers))
 - **Added:** selections in the Painting view: rectangle, ellipse and freehand, Select opaque from a layer, and adding, taking away and intersecting with Shift and Alt; painting, fill and clear stay inside ([Painting selections](MANUAL.md#painting-selections))
 - **Added:** quick keys at the pen: pies held on a key (brushes on Q, tools on W, others on keys you set in Settings › Shortcuts), picked by letting the key go; pies you can rearrange and make yourself; keys that cycle opacity, selection tools or brushes, keys held for a moment (eraser, lock transparency), keys held and dragged (undo, size and opacity, zoom and turn), wheels to turn the view or the brush, and a panel that opens under the pointer and goes when the pointer leaves it. The right button opens a pie too ([Quick keys](MANUAL.md#quick-keys))

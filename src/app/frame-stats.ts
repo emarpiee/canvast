@@ -14,6 +14,7 @@ export interface FrameBreakdown {
 export class FrameStats {
   last: FrameBreakdown | null = null;
   private readonly samples: number[] = [];
+  private readonly drawnListeners = new Set<() => void>();
   count = 0;
 
   constructor(private readonly capacity = 2048) {}
@@ -22,6 +23,13 @@ export class FrameStats {
     this.count++;
     this.samples.push(ms);
     if (this.samples.length > this.capacity) this.samples.shift();
+    for (const fn of this.drawnListeners) fn();
+  }
+
+  /** Told after each frame the canvas draws (the frame meter wakes on it: at rest nothing is drawn, so nothing is counted). */
+  onDrawn(fn: () => void): () => void {
+    this.drawnListeners.add(fn);
+    return () => this.drawnListeners.delete(fn);
   }
 
   /** The p-th percentile of the last `n` frame times. */

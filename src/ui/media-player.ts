@@ -556,6 +556,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
       } else if (p.resume && !transforming(cur.id)) {
         p.resume = false;
         p.eng.play();
+        watchRanges();
       }
       p.eng.setLoop(cur.media.repeat);
       p.eng.setSpeed(cur.media.speed ?? 1);
@@ -634,6 +635,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
         const r = o.media!.range;
         if (r && (eng.pos() < r[0] || eng.pos() >= r[1] - 0.05)) eng.seek(r[0]); // (from the start of the range, as from the start of a file)
         eng.play();
+        watchRanges();
       } else {
         eng.pause();
         actions.setMedia(o.id, { t: eng.pos() }, "Pause media");
@@ -688,8 +690,18 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
       } },
   ]);
   // A playing instance with a range stops, or goes back to its start, when it reaches the end of the range (the element only reports
-  // its time a few times a second, so this looks at it often).
-  window.setInterval(() => {
+  // its time a few times a second, so this looks at it often). Only while something plays: a timer that ran for ever woke the page
+  // 20 times a second at rest (B125).
+  let rangeTimer = 0;
+  function watchRanges(): void {
+    if (!rangeTimer) rangeTimer = window.setInterval(lookAtRanges, 50);
+  }
+  const lookAtRanges = (): void => {
+    if (![...players.values()].some((p) => p.eng.playing())) {
+      window.clearInterval(rangeTimer);
+      rangeTimer = 0;
+      return;
+    }
     for (const p of players.values()) {
       const r = p.o.media?.range;
       if (!r || !p.eng.playing() || p.o.media!.kind === "gif") continue;
@@ -702,7 +714,7 @@ export function mountMediaPlayer(host: HTMLElement, view: ViewState, doc: Docume
       }
       if (p === sel) refresh();
     }
-  }, 50);
+  };
   view.subscribe(positionAll);
   doc.subscribe(sync);
   editor.subscribe(sync);

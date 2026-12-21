@@ -239,6 +239,9 @@ import { PRIVACY_KEYS, SETTINGS, SettingsStore, refusedToAgents } from "../setti
 import { DEFAULT_INK, newInk, setCanvasInk } from "../render/ink";
 import { isGradient, paintFromText, paintToText } from "../doc/paint";
 
+/** How long the canvas rests (no frame drawn) before the decoded pictures not on the screen are let go (B125). */
+const REST_RELEASE_MS = 30_000;
+
 
 declare const __CANVAST_VERSION__: string;
 
@@ -797,8 +800,22 @@ async function start(): Promise<void> {
     picture.clear();
     invalidate();
   });
-  // Decoded images nothing has asked for lately are released when over budget, even if nothing is drawn (ADR 0027).
-  setInterval(() => assets.evict(), 2000);
+  // Decoded images nothing has asked for lately are released when over budget, even if nothing is drawn (ADR 0027): a moment after the
+  // canvas draws (a timer that ran for ever woke the page every 2 s at rest). At rest a while, the pictures not on the screen go too, so a
+  // canvas left open does not hold every picture it showed earlier (B125, B68).
+  let evictTimer = 0, restTimer = 0;
+  const atRest = (): void => {
+    if (appView === "canvas") assets.releaseExcept(engine.shownAssets());
+  };
+  const evictSoon = (): void => {
+    // (looked at again while it is over the budget with pictures just used, until they are idle and can go)
+    evictTimer ||= window.setTimeout(() => ((evictTimer = 0), assets.evict() && evictSoon()), 2000);
+  };
+  stats.onDrawn(() => {
+    evictSoon();
+    window.clearTimeout(restTimer);
+    restTimer = window.setTimeout(atRest, REST_RELEASE_MS);
+  });
 
   /** The tools' way to make a shape or a sheet without a drag (`item.create`). */
   interface ViewTools { make: MakeShape | null; mover: { move(ids: readonly ObjectId[], dx: number, dy: number): boolean; scale(ids: readonly ObjectId[], fixed: ScreenPoint, kx: number, ky: number): boolean; scaleAll(ids: readonly ObjectId[], fixed: ScreenPoint, k: number): boolean; rotate(ids: readonly ObjectId[], degrees: number, to: boolean): boolean; nodes(id: ObjectId, sub: PathObject["sub"]): boolean } | null }
@@ -4077,7 +4094,7 @@ async function start(): Promise<void> {
       { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, painting, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
         agentRun: (id, options, canvas, session) => agentCall(id === "batch" ? "batch" : "run", { ...(id === "batch" ? options : { id, options }), pictures: true, ...(canvas ? { canvas } : {}), ...(session ? { session, agent: "Tester" } : {}) }, settings.get("agents.readOnly")),
-        agentShown: (connected) => showAgentChip(connected) },
+        agentShown: (connected) => showAgentChip(connected), restNow: atRest },
     );
   }
   resize();

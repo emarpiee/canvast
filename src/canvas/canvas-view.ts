@@ -3,7 +3,7 @@
 import { comicHandles } from "../interaction/comic-handles";
 import { isComicPage, selectedComicPage } from "../app/comic";
 import { ViewState } from "../app/view-state";
-import { isBackdrop, localBounds, rasterKey } from "../doc/model";
+import { assetOf, isBackdrop, localBounds, rasterKey } from "../doc/model";
 import type { CanvasObject, ImageObject, ObjectId, TextObject } from "../doc/model";
 import { serializeCamera, fitRect, worldToScreen, type ScreenPoint, type WorldPoint } from "../core/camera";
 import { drawAgentPointer } from "../render/agent-mark";
@@ -922,6 +922,8 @@ const over = (to: CanvasRenderingContext2D): void => drawOverlays(to, selected, 
     labels: (): ItemLabel[] => labels,
     agentPointerAt: () => agentPointerAt,
     draws: () => drawCount,
+    /** The files whose pictures are on the screen now (those the canvas would need at once to draw again). */
+    shownAssets: (): Set<string> => new Set(visibleObjects(doc, index, null, view.frameCamera, view.viewport).flatMap((p) => { const a = assetOf(p.obj); return a ? [a] : []; })),
     /** After the next frame is drawn. */
     nextFrame: (): Promise<void> => new Promise((resolve) => frameWaiters.push(resolve)),
   };

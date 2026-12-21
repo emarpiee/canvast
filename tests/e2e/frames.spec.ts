@@ -1352,6 +1352,10 @@ test("decoded images are a cache with a budget: idle ones are released when over
   await p.evaluate(() => window.__canvastDebug.setCamera({ cx: "1000000p0", cy: "0p0", zi: 0, zf: 0, pz: 0 }));
   await app.frame();
   await expect.poll(async () => (await stats()).bytes, { timeout: 15_000 }).toBeLessThanOrEqual(9 * MB);
+  // Once the canvas has rested a while, none of them is on the screen: every one is let go (B125).
+  expect((await stats()).count, "some are still held under the budget").toBeGreaterThan(0);
+  await p.evaluate(() => window.__canvastDebug.restNow());
+  expect((await stats()).count, "at rest, only the pictures on the screen stay decoded").toBe(0);
   // Back to them: released ones are decoded again, and every image draws its own colour.
   await p.keyboard.press("Home");
   await app.frame();
@@ -1366,6 +1370,15 @@ test("decoded images are a cache with a budget: idle ones are released when over
       .poll(async () => colours.map((c) => c.join(",")).includes(await p.evaluate(([a, c]) => window.__canvastDebug.pixelAt(a!, c!).join(","), [x, y])), { timeout: 10_000 })
       .toBe(true);
   }
+  // At rest again, those on the screen stay: drawn again at once, never waiting to be decoded (with room for all four in the budget, so
+  // only being at rest could let them go).
+  await p.evaluate((b) => window.__canvastDebug.setDecodedBudget(b), 64 * MB);
+  await p.evaluate(() => window.__canvastDebug.nextFrame());
+  await expect.poll(async () => (await stats()).count, { message: "all four decoded again" }).toBeGreaterThanOrEqual(4);
+  await p.waitForTimeout(1600); // (past the moment a picture just drawn counts as in use)
+  const shown = (await stats()).count;
+  await p.evaluate(() => window.__canvastDebug.restNow());
+  expect((await stats()).count, "the pictures on the screen are kept at rest").toBe(shown);
 });
 
 test("adaptive quality: a lower level draws the canvas at a lower resolution and everything still works (ADR 0028)", async ({ app }) => {
@@ -1536,8 +1549,19 @@ test("information readout: one button cycles Simple, More, Technical and Hidden,
   await button().click();
   await expect(button()).toHaveAttribute("data-mode", "technical");
   await expect(zoom).toContainText("zoom 2^3.00");
+  // (the frame rate is counted while the canvas draws: here the view moves a step each frame for a while)
+  const moving = p.evaluate(async () => {
+    const h = window.__canvastDebug, t0 = performance.now();
+    for (let i = 1; performance.now() - t0 < 3000; i++) {
+      h.setCamera({ cx: `${i}p0`, cy: "0p0", zi: 3, zf: 0, pz: 3 });
+      await new Promise((r) => requestAnimationFrame(r));
+    }
+  });
   await expect(fps).toHaveText(/^\d+ FPS · [\d.]+ ms · worst \d+ ms · draw [\d.]+ ms/, { timeout: 10_000 });
   await expect.poll(async () => Number(((await fps.textContent()) ?? "").match(/^(\d+) FPS/)?.[1] ?? 0), { message: "a responsive page runs near the display rate", timeout: 10_000 }).toBeGreaterThan(20);
+  await moving;
+  // At rest nothing is counted (B125): the readout says so.
+  await expect(fps).toHaveText(/^At rest · draw [\d.]+ ms/, { timeout: 5_000 });
   await expect(p.getByTestId("diagnostics")).toHaveText(/p50 [\d.]+ · p95 [\d.]+ · p99 [\d.]+ ms\nobjects 0 · drawn \d+\ndecoded 0 images · 0 \/ \d+ MiB · decoding 0 · waiting 0/);
   await expect(p.getByTestId("save-status")).toContainText("Saved");
   // Hidden: nothing of the readout is left.
@@ -1550,6 +1574,34 @@ test("information readout: one button cycles Simple, More, Technical and Hidden,
   await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
   await expect(button()).toHaveAttribute("data-mode", "hidden");
   await expect(button()).toHaveAttribute("title", /Information shown: Hidden\. Click for Simple\./);
+});
+
+test("at rest the page does nothing, the info readout's numbers on too: it asks for no frames and no timer keeps firing (B125)", async ({ app }) => {
+  const p = app.page;
+  // (every frame asked for and every timer that fires, counted from the page's start: a timer made as the app starts counts too)
+  await p.addInitScript(() => {
+    const w = window as unknown as { __rest: { frames: number; timers: string[] } };
+    w.__rest = { frames: 0, timers: [] };
+    const raf = window.requestAnimationFrame.bind(window), st = window.setTimeout.bind(window), si = window.setInterval.bind(window);
+    window.requestAnimationFrame = (cb) => raf((t) => (w.__rest.frames++, cb(t)));
+    const counted = (fn: unknown, t: unknown): unknown => (typeof fn === "function" ? (...a: unknown[]) => (w.__rest.timers.push(`${Number(t) || 0} ms`), (fn as (...a: unknown[]) => unknown)(...a)) : fn);
+    window.setTimeout = ((fn: TimerHandler, t?: number, ...a: unknown[]) => st(counted(fn, t) as TimerHandler, t, ...a)) as typeof setTimeout;
+    window.setInterval = ((fn: TimerHandler, t?: number, ...a: unknown[]) => si(counted(fn, t) as TimerHandler, t, ...a)) as typeof setInterval;
+  });
+  await p.reload();
+  await p.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+  await p.evaluate(() => window.__canvastDebug.setSetting("ui.info", "technical"));
+  await expect(p.getByTestId("fps-readout")).toHaveText(/^At rest · draw [\d.]+ ms/, { timeout: 10_000 });
+  await p.waitForTimeout(2500); // (what follows a start and a change settles: a save, a frame meter's last second)
+  await p.evaluate(() => {
+    const r = (window as unknown as { __rest: { frames: number; timers: string[] } }).__rest;
+    r.frames = 0;
+    r.timers.length = 0;
+  });
+  await p.waitForTimeout(3000);
+  const rest = await p.evaluate(() => (window as unknown as { __rest: { frames: number; timers: string[] } }).__rest);
+  expect(rest.frames, "frames asked for at rest").toBe(0);
+  expect(rest.timers.length, `timers fired at rest: ${rest.timers.join(", ")}`).toBeLessThanOrEqual(2);
 });
 
 test("canvas pattern: one button cycles Grid, Dots, Multi-scale grid and None, and the choice is remembered (ADR 0056)", async ({ app }) => {

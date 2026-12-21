@@ -1079,6 +1079,7 @@ Paint a study with pixels, your references beside it in a Pins window.
 | Lock | A panel's own lock (on its title bar) keeps it where it is: it does not move, float or close, and its row in Panels is off, until unlocked; its edges still size it. The lock icon shows closed while it is on. Workspaces keep a layout and load it |
 | Tool Options | The options of the tool in use: the freehand brush's smoothing (see [Painting brushes](#painting-brushes)); the selection tools' **Action**, what a new selection does to the one there (Replace, Add, Subtract, Intersect; `Shift` and `Alt` change it for one drag). It shares a place with Colour at first |
 | Undo History | Panels › *Undo History*: every step that undo and redo reach, under *&lt;empty&gt;*, the painting as it was opened; the step the painting is at is picked and the ones redo brings back are faint. Press a step to go back or forward to it |
+| Brush Preset History | Panels › *Brush Preset History*: the brushes used last, newest on top, each with its picture; press one to pick it. Right-click for *Forget* (that brush), *Clear History*, how a brush used again moves (*Static Positions*: it stays; *Move to Top on Use*; *Bubble Up on Repeated Use*: used twice running, it moves up past the one above) and *Configure Number of Brushes Shown...* (10 at first, up to 100) |
 | Small screens | Below 640 px wide the panels are one stack at the bottom, and a touch bar under the painting holds Undo, Redo, hold to erase, size, opacity and the brush pie (press, slide to a brush, lift). There the top row has no room for the Painting tab: open it with **Painting** in the command palette, or open a painting from the Library |
 | A pen | A pen paints while a palm on the screen is left out |
 | Undo | `Ctrl`+`Z` and `Ctrl`+`Shift`+`Z`; every stroke and change is one step, the last 200 are kept (Settings › Painting) |
@@ -3284,7 +3285,7 @@ See what the app is doing: zoom, frame times and memory, with Information shown 
 
 | Technical shows | |
 | --- | --- |
-| Zoom and frames | The exact zoom as a power of two, the frame rate and frame times |
+| Zoom and frames | The exact zoom as a power of two, the frame rate and frame times. Frames are counted only while the canvas draws: at rest it says *At rest*, and the app asks the screen for nothing, so it does not keep the computer busy |
 | Memory | What the pictures, the kept pictures of the view, undo history (at most 64 MiB: big edits keep fewer steps), the Library's thumbnails and the JS heap hold; in the desktop app, each of its processes (the app, the page, the GPU) as the system's own list shows them |
 | Stops | How long the Library took to open and its slowest steps; the longest time the page could not answer in the last minute (Chromium and the desktop app) |
 | A long row | It scrolls sideways with the wheel, with a fade at the end that has more |
@@ -3654,7 +3655,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | Sharing | Finding shared computers uses one UDP broadcast (port 47321); a network that blocks it needs the address typed. A guest's browser keeps what it saw in its own storage, like any site |
 | Platform | Linux only; other systems are out of scope for now |
 | Outside changes | Watching the folder is verified on Linux only. A file renamed and changed in one step stays the same item only when it is the one file gone and the one new file of its kind in that folder at once; otherwise the new file is a new item and the old one shows as missing. Find moved files finds a missing item's file only by its content, inside `library/`: a file moved and then changed, or moved out of `library/`, stays missing. Two devices' changes to one item or to the workspace's settings are combined only when this device saw the item or the settings before them both (they were synced once); otherwise the newer change is kept |
-| Watched folders | Linux limits how many folders one person's programs can watch (`fs.inotify.max_user_watches`). Past it, canvast says so once and checks the folders it cannot watch every 30 seconds instead, so changes made there outside the app show up a little later |
+| Watched folders | Linux limits how many folders one person's programs can watch (`fs.inotify.max_user_watches`). Past it, canvast says so once and checks the folders it cannot watch every 30 seconds instead, so changes made there outside the app show up a little later: a file added, removed or renamed within 30 seconds, a file saved again under the same name within 5 minutes |
 | ⚠️ Canvas files | Written about 2 s after editing pauses; another device waits for that |
 | ⚠️ Hidden items: deleted file | Deleting the readable file does not overwrite its disk blocks |
 | ⚠️ Hidden items: while locked | An item hidden while locked stays readable until the password is given |
@@ -3718,6 +3719,7 @@ Rendering is CPU-first **Canvas 2D**.
 | What is dragged | A picture of its own, drawn once and laid where it is at each step (drawn ahead while the pointer rests on the selection), over the kept picture made without it; its outlines and names too when many are dragged. Of more than 300 things it is laid over everything until they are let go; let go, it is cut by the sheet it was put on |
 | Shared outlines | A path's curves are flattened once per octave of zoom (each doubling) and shared by every path with the same points: copies of a drawing, and a path moved, flatten nothing again; the last three octaves of each shape are kept. A zoom always uses its own octave, so the same view draws the same pixels whatever was zoomed to before. |
 | Pictures at their shown size | A big picture (a photo, a long note's page) is drawn from a 512 px copy when it is small on the screen and from a 1024 px copy at a middle size; all its pixels are read only when it is shown big. Each copy is made once, then kept while memory allows. |
+| At rest | When nothing has been drawn for 30 seconds, the pictures that are not on the screen are let go (made again when they come back into view): a canvas left open holds only what it shows. Nothing is drawn, counted or checked over and over while nothing changes |
 | Deep zoom into any kind of object | Every kind has a sampler so its colour never disappears when the view is inside it. |
 | Text | Uses the browser's glyphs normally and the font's exact outlines past about 2,000 px per letter. |
 | 3D models | Drawn with WebGL (three.js) in their own view, not on the canvas, where a card shows a picture of a view. Their line art from the model's edges is worked out in a worker, a view at a time, and laid over the picture; the same drawing becomes placed paths and SVG files. |
