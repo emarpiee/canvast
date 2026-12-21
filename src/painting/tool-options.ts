@@ -5,12 +5,13 @@ import { fillSections, selectSections, SELECT_TOOLS, type FillOptions, type Sele
 import type { BlendMode } from "./engine";
 import { GRADIENT_ROWS, type GradientOptions } from "./gradient-options";
 import { shapeSections, SHAPE_TOOLS, SIZE_KEYS, type ShapeOptions, type ShapeTool } from "./shape-options";
+import { CROP_ROWS, type CropOptions, type IRect } from "./crop";
 
 /**
  * The Tool Options panel: the options of the tool in use, as the original shows them, in the app's own rows of settings. The freehand
  * brush: its smoothing (None, Basic, Weighted, Stabilizer, Pixel) and each kind's own settings. The selection tools: what a new selection
  * does to the one there (replace, add, subtract, intersect, symmetric difference; Shift and Alt still change it for one drag), and their
- * adjustments; the colour selections and the Fill tool: the original's sections. The shape tools: what fills and outlines a shape, a rectangle's or ellipse's fixed sizes; the Line tool: its sensors, preview and guideline; the Gradient tool: its shape, repeat, anti-alias threshold, reverse and dither; the Zoom tool: in or out. The other tools have none.
+ * adjustments; the colour selections and the Fill tool: the original's sections. The shape tools: what fills and outlines a shape, a rectangle's or ellipse's fixed sizes; the Line tool: its sensors, preview and guideline; the Gradient tool: its shape, repeat, anti-alias threshold, reverse and dither; the Zoom tool: in or out; the Crop tool: its rectangle (with its locks), Center, Grow, what it applies to and its decoration. The other tools have none.
  */
 
 /** A row of settings as the app's rows draw them (a range, a tick, a choice), and their groups. */
@@ -51,6 +52,8 @@ export interface ToolOptionsCtx {
   gradient(): GradientOptions;
   /** The Zoom tool's mode: in or out. */
   zoomMode(): "in" | "out";
+  /** The Crop tool's options, its rectangle and locks, and whether what it applies to cannot be chosen (the image only). */
+  crop(): { options: CropOptions; rect: IRect; ratio: number; locks: { width: boolean; height: boolean; ratio: boolean }; typeOff: boolean };
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -62,6 +65,9 @@ export interface ToolOptionsCtx {
 
 const SMOOTHING_NAMES: ReadonlyArray<readonly [SmoothingOptions["type"], string]> = [["none", "None"], ["basic", "Basic"], ["weighted", "Weighted"], ["stabilizer", "Stabilizer"], ["pixel", "Pixel"]];
 const ACTION_NAMES: ReadonlyArray<readonly [SelectMode, string]> = [["replace", "Replace"], ["intersect", "Intersect"], ["add", "Add"], ["subtract", "Subtract"], ["xor", "Symmetric difference"]];
+/** The Crop tool's rows for its rectangle, the rectangle's own values, and the names its command takes them by. */
+const CROP_KEYS: Readonly<Record<string, keyof IRect>> = { cropX: "x", cropY: "y", cropW: "w", cropH: "h", cropRatio: "w" };
+const CROP_NAMES: Readonly<Record<string, string>> = { cropX: "x", cropY: "y", cropW: "width", cropH: "height", cropRatio: "ratio" };
 const isSelectTool = (id: string): id is SelectTool => (SELECT_TOOLS as readonly string[]).includes(id);
 const isShapeTool = (id: string): id is ShapeTool => (SHAPE_TOOLS as readonly string[]).includes(id);
 /** Whether a key of the tool in use is one of its shape options (a shape tool's own, or a rectangle or ellipse selection's size). */
@@ -101,6 +107,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
     if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
+    if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
     if (t.id === "zoom") return [{ title: t.name, items: [{ k: "zoomMode", t: "choice", label: "Zoom", opts: [["in", "Zoom in"], ["out", "Zoom out"]], def: "in" }] }];
     if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : [])];
     if (isShapeTool(t.id)) return shapeSections(t.id);
@@ -113,6 +120,10 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (k === "zoomMode") return c.zoomMode();
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
     if (t === "gradient") return c.gradient()[k as keyof GradientOptions];
+    if (t === "crop") {
+      const cr = c.crop(), r = cr.rect;
+      return k in CROP_KEYS ? (k === "cropRatio" ? Math.round(cr.ratio * 100) / 100 : r[CROP_KEYS[k]!]) : cr.options[k as keyof CropOptions];
+    }
     if (shapeKey(t, k)) return c.shapeOptions(t)[k as keyof ShapeOptions];
     if (isSelectTool(t)) return c.selectOptions(t)[k as keyof SelectToolOptions] as number | string | boolean;
     return c.smoothing()[k as keyof SmoothingOptions] as number | string | boolean;
@@ -131,6 +142,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (!Object.keys(rest).length) return;
     if (t === "fill") c.run("fillOptions", rest);
     else if (t === "gradient") c.run("gradientOptions", rest);
+    else if (t === "crop") c.run("cropOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [CROP_NAMES[k] ?? k, v])));
     else if (isSelectTool(t)) c.run("selectOptions", { tool: t, ...rest });
     else c.run("smoothing", rest);
   };
@@ -140,8 +152,12 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     sections,
     namesOver: true,
     noHeads: !heads,
+    // (what the Crop tool applies to, while the layer is made from others: the image only, as the original's)
+    bound: (r, s) => {
+      if (s.k === "type" && c.tool().id === "crop" && c.crop().typeOff) for (const b of r.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("button, select")) b.disabled = true;
+    },
     get: value,
-    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.gradientOptions, painting.zoomMode (a row changed)
+    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.gradientOptions, painting.zoomMode, painting.cropOptions (a row changed)
     set: (k, v) => change({ [k]: v }),
     reset: (keys) => change(Object.fromEntries(keys.map((s) => [s.k, s.def]))),
     extra: (s) => {
@@ -151,6 +167,12 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
         const lk = `lock${s.k[0]!.toUpperCase()}${s.k.slice(1)}` as "lockWidth" | "lockHeight" | "lockRatio", on = c.shapeOptions(t)[lk];
         const name = `Fix the ${s.k === "ratio" ? "aspect ratio" : s.k}`;
         return ` <button type="button" class="layer-btn" data-shape-lock="${lk}" aria-pressed="${on}" aria-label="${name}" title="${name}">${c.icon(on ? "lock" : "lockOpen")}</button>`;
+      }
+      // (the Crop tool's locks, as the original's lock buttons beside its width, height and ratio)
+      if (t === "crop" && (s.k === "cropW" || s.k === "cropH" || s.k === "cropRatio")) {
+        const lk = s.k === "cropW" ? "width" : s.k === "cropH" ? "height" : "ratio", on = c.crop().locks[lk];
+        const name = `Lock the ${lk === "ratio" ? "aspect ratio" : lk}`;
+        return ` <button type="button" class="layer-btn" data-crop-lock="${lk}" aria-pressed="${on}" aria-label="${name}" title="${name}">${c.icon(on ? "lock" : "lockOpen")}</button>`;
       }
       if (s.k === "roundX" && isShapeTool(t)) return ` <button type="button" class="layer-btn" data-round-link aria-pressed="${c.shapeOptions(t).roundLinked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.shapeOptions(t).roundLinked ? "textLink" : "unlink")}</button>`;
       // (the link that keeps the two speed values' ratio, as the original's chain button beside them)
@@ -188,9 +210,11 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const sh = isShapeTool(t.id) ? c.shapeOptions(t.id) : null;
     const extras = (o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "") + (sh ? JSON.stringify([sh.lockWidth, sh.lockHeight, sh.lockRatio, sh.roundLinked]) : "");
     const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}`;
-    const { box, rows } = t.id === "brush" || t.id === "gradient" || t.id === "zoom" ? plain : headed;
-    if (!box.isConnected || what !== showing) {
-      showing = what;
+    const cr = t.id === "crop" ? c.crop() : null;
+    const what2 = cr ? `${what}|${JSON.stringify(cr.locks)}|${cr.typeOff}` : what;
+    const { box, rows } = t.id === "brush" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" ? plain : headed;
+    if (!box.isConnected || what2 !== showing) {
+      showing = what2;
       box.className = "pt-rows";
       box.setAttribute("role", "group");
       box.setAttribute("aria-label", `${t.name} options`);
@@ -200,9 +224,15 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   }
 
   // (the link between the two speed values; stop at the darkest pixels, a colour label, the boundary colour)
-  // commands: painting.smoothing, painting.fillOptions, painting.selectOptions, painting.shapeOptions
+  // commands: painting.smoothing, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.cropOptions
   c.el.addEventListener("click", (e) => {
     const el = e.target as HTMLElement, t = c.tool().id;
+    const cropLock = el.closest<HTMLElement>("[data-crop-lock]");
+    if (cropLock && t === "crop") {
+      const k = cropLock.dataset["cropLock"] as "width" | "height" | "ratio";
+      c.run("cropOptions", { [`lock${k[0]!.toUpperCase()}${k.slice(1)}`]: !c.crop().locks[k] });
+      return;
+    }
     const lock = el.closest<HTMLElement>("[data-shape-lock]");
     if (lock && isShapeTool(t)) {
       const k = lock.dataset["shapeLock"] as "lockWidth" | "lockHeight" | "lockRatio";

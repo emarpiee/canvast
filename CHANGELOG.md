@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.182 — Painting: the Crop tool (2026-12-21)
+
+- **Added:** the Crop tool (`C`), as the original's: a rectangle dragged out and changed by its eight handles, with its place, size and ratio in Tool Options (each size with a lock), Center, Grow past the edges, the image or only the layer, and thirds, fifths, passport photo or crosshair guides; a double-click, `Enter` or Crop applies it, and a click afterwards takes the last crop up again ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** Crop to selection keeps the selection, moved with the painting ([Painting selections](MANUAL.md#painting-selections))
+
+### For developers
+
+- `painting.crop`, `painting.cropOptions`
+
 ## 1.4.181 — Painting: SVG gradient stops (2026-12-21)
 
 - **Fixed before release:** an SVG gradient's foreground and background stops are read by their attribute's own name, so the app keeps no outside address ([Brush files](MANUAL.md#brush-files))

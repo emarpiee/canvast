@@ -442,6 +442,38 @@ export function clear(p: Painting, id: string): Done {
   return { ok: true };
 }
 
+/**
+ * Crop a layer to a rectangle, as the original's Crop tool does to a layer: what each of its paint layers, masks and the layers inside it
+ * hold outside the rectangle is cleared; they stay where they are (one undo step, "Crop Layer").
+ */
+export function cropLayer(p: Painting, id: string, r: { x: number; y: number; w: number; h: number }): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  if (f.node.locked) return no(`“${f.node.name}” is locked.`);
+  if (r.w <= 0 || r.h <= 0) return no("The rectangle is empty.");
+  const ids: string[] = [];
+  const add = (n: LayerMeta): void => {
+    if (p.canvases.has(n.id)) ids.push(n.id);
+    for (const m of [...(n.masks ?? []), ...(n.children ?? [])]) add(m);
+  };
+  add(f.node);
+  if (!ids.length) return no("The layer holds no pixels to crop.");
+  p.change("Crop Layer", () => {
+    for (const lid of ids) {
+      const x = ctxOf(p.canvases.get(lid)!);
+      x.save();
+      x.beginPath();
+      x.rect(0, 0, p.width, p.height);
+      x.rect(r.x, r.y, r.w, r.h);
+      x.clip("evenodd");
+      x.clearRect(0, 0, p.width, p.height);
+      x.restore();
+      p.touched(lid, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    }
+  });
+  return { ok: true, what: `${r.w} × ${r.h} px` };
+}
+
 // ---- the selection
 
 export type Shape =

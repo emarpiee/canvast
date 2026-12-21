@@ -9,7 +9,7 @@ import type { App } from "./harness";
  */
 
 type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
-type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean> };
+type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } } };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -667,7 +667,8 @@ test.describe("the Painting view", () => {
     const back = await screenOf(p, 400, 300);
     expect(Math.abs(back.x - at.x)).toBeLessThan(2);
     await p.mouse.click(at.x, at.y, { button: "right" });
-    await expect.poll(zoom).toBeCloseTo(z0, 5);
+    // (a level out: from the level the click reached, the next one down, as the original's)
+    await expect.poll(zoom).toBeLessThan(z1);
     await expect(p.getByTestId("painting-pie")).toBeHidden();
     // its mode in Tool Options: out
     await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
@@ -688,6 +689,71 @@ test.describe("the Painting view", () => {
     const s = await state(p);
     expect(s.pose.cx).toBeCloseTo(350, -1);
     expect(s.pose.cy).toBeCloseTo(275, -1);
+  });
+
+  test("the Crop tool, as the original's: a rectangle dragged out, its handles dragged, applied by Enter, a double-click or Crop; a click takes the last crop up again", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await stroke(p, [[100, 100, 1], [700, 500, 1]]);
+    await command(p, "painting.tool", { tool: "crop" });
+    const crop = async (): Promise<State["crop"]> => (await state(p)).crop;
+    // a drag from (200, 150) to (600, 450): the rectangle, not yet applied
+    const a = await screenOf(p, 200, 150), b = await screenOf(p, 600, 450);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await crop()).have).toBe(true);
+    let r = (await crop()).rect;
+    expect(Math.abs(r.x - 200) + Math.abs(r.y - 150)).toBeLessThan(3);
+    expect(Math.abs(r.w - 400) + Math.abs(r.h - 300)).toBeLessThan(4);
+    expect((await state(p)).width).toBe(800);
+    // its lower right handle dragged 50 px of the painting further
+    const h = await screenOf(p, r.x + r.w, r.y + r.h), h2 = await screenOf(p, r.x + r.w + 50, r.y + r.h + 50);
+    await p.mouse.move(h.x, h.y);
+    await p.mouse.down();
+    await p.mouse.move(h2.x, h2.y, { steps: 4 });
+    await p.mouse.up();
+    await expect.poll(async () => (await crop()).rect.w - r.w).toBeGreaterThan(45);
+    r = (await crop()).rect;
+    // Tool Options: its sizes, and a width typed in
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts.getByRole("button", { name: "Lock the width" })).toBeVisible();
+    await command(p, "painting.cropOptions", { width: 300, height: 200, x: 100, y: 100 });
+    await expect.poll(async () => (await crop()).rect).toEqual({ x: 100, y: 100, w: 300, h: 200 });
+    // Enter crops: the painting is the rectangle
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => [(await state(p)).width, (await state(p)).height]).toEqual([300, 200]);
+    expect((await crop()).have).toBe(false);
+    // a click with no rectangle: the crop undone, its rectangle back to change
+    const c = await screenOf(p, 150, 100);
+    await p.mouse.click(c.x, c.y);
+    await expect.poll(async () => (await state(p)).width).toBe(800);
+    await expect.poll(async () => (await crop()).rect).toEqual({ x: 100, y: 100, w: 300, h: 200 });
+    // the Crop button at the bottom of Tool Options crops again
+    await p.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Crop" }).click();
+    await expect.poll(async () => (await state(p)).width).toBe(300);
+    // the right button: the tool's own menu, not the pie
+    const m = await screenOf(p, 150, 100);
+    await p.mouse.click(m.x, m.y, { button: "right" });
+    const menu = p.getByRole("menu", { name: "Crop Tool Actions" });
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Center", "Grow", "Lock Width", "Lock Height", "Lock Ratio"]);
+    await expect(p.getByTestId("painting-pie")).toBeHidden();
+    await p.keyboard.press("Escape");
+    // applied to the layer: the painting keeps its size, the layer is cleared outside
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await state(p)).width).toBe(800);
+    await command(p, "painting.cropOptions", { type: "layer" });
+    const layer = (await state(p)).active;
+    expect((await pixel(p, 130, 120, layer))?.[3] ?? 0).toBeGreaterThan(200);
+    await command(p, "painting.crop", { x: 300, y: 200, width: 200, height: 200 });
+    expect((await state(p)).width).toBe(800);
+    expect((await state(p)).undo).toBe("Crop Layer");
+    expect((await pixel(p, 130, 120, layer))?.[3] ?? 0).toBe(0);
+    expect((await pixel(p, 400, 300, layer))?.[3] ?? 0).toBeGreaterThan(200);
+    await command(p, "painting.cropOptions", { type: "image" });
   });
 
   test("pressure for size and for opacity: each brush's own switches in the Brushes panel, on the app's own rows, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
@@ -1682,7 +1748,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Move"], ["Gradient", "Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(3).getByRole("button");

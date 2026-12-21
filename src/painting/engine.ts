@@ -669,12 +669,15 @@ export class Painting {
 
   /**
    * The painting cut to `box` (a new painting, its layers, masks and groups as they are, moved so the box's corner is the new corner),
-   * or null when the box holds nothing of it. The selection goes; history starts again (the app keeps this one to go back to).
+   * or null when the box holds nothing of it. With `grow` the box may go past the painting (what is past it is empty), up to the
+   * largest size. The selection is cut and moved with it; history starts again (the app keeps this one to go back to).
    */
-  cropped(box: Box): Painting | null {
-    const b = clampBox(box, this.width, this.height);
+  cropped(box: Box, grow = false): Painting | null {
+    const r = { x0: Math.round(box.x0), y0: Math.round(box.y0), x1: Math.round(box.x1), y1: Math.round(box.y1) };
+    const b = grow ? (r.x1 > r.x0 && r.y1 > r.y0 && r.x1 - r.x0 <= MAX_SIDE && r.y1 - r.y0 <= MAX_SIDE ? r : null) : clampBox(r, this.width, this.height);
     if (!b) return null;
     const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const sel = this.selection;
     return new Painting(w, h, (p) => {
       p.nodes = this.nodes.map((n) => {
         const out = { ...cloneMeta(n) };
@@ -683,7 +686,7 @@ export class Painting {
           m.tiles = new Map();
           const c = makeCanvas(w, h), from = this.canvases.get(m.id);
           if (from) {
-            ctxOf(c).drawImage(from, b.x0, b.y0, w, h, 0, 0, w, h);
+            ctxOf(c).drawImage(from, -b.x0, -b.y0);
             p.touched(m.id, { x0: 0, y0: 0, x1: w, y1: h });
           }
           p.canvases.set(m.id, c);
@@ -692,6 +695,13 @@ export class Painting {
         return out;
       });
       p.active = this.active;
+      if (sel) {
+        const c = makeCanvas(w, h);
+        ctxOf(c).drawImage(sel, -b.x0, -b.y0);
+        p.selection = c;
+        if (!p.selectionAlpha()?.some((v) => v)) p.selection = null;
+        p.keepSelection();
+      }
     });
   }
 

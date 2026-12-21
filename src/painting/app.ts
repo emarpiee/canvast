@@ -3,7 +3,7 @@ import { drawCurve as paintCurve, editCurve } from "./curve-view";
 import { STARTER_BRUSHES, allBrushes, brushById, withPressure, type Brush } from "./brushes";
 import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
-import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
+import { BLEND_MODES, BLEND_NAMES, MAX_SIDE, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -29,6 +29,8 @@ import { cleanShape, SHAPE_DEFAULTS, SHAPE_TOOLS, type ShapeOptions, type ShapeT
 import { cleanFill, cleanSelect, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import { type LayerClip } from "./ops";
 import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
+import { ConstrainedRect, CROP_DEFAULTS, cleanCrop, decorationLines, handleAt, handleCentres, qRound, type CropOptions, type Handle, type IRect } from "./crop";
+import { exactBox } from "./select-filters";
 
 /**
  * The painting tool's view and panels. It knows nothing of the app around it: what it needs of its host is in `PaintingHost` (icons,
@@ -138,6 +140,8 @@ interface Prefs {
   shapes: Record<ShapeTool, ShapeOptions>;
   /** The Gradient tool's options, and the gradient in use. */
   gradientTool: GradientOptions;
+  /** The Crop tool's Center, Grow, decoration and what it applies to (its rectangle's locks are not kept, as the original's). */
+  crop: CropOptions;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -145,7 +149,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -187,6 +191,7 @@ function readPrefs(raw: string): Prefs {
         }),
       ) as Record<ShapeTool, ShapeOptions>,
       gradientTool: cleanGradientOptions(o.gradientTool as Partial<Record<keyof GradientOptions, unknown>> | undefined),
+      crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
       barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
       pressure: Object.fromEntries(
         Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
@@ -207,7 +212,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "zoom" | "pan" | "move" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "zoom" | "pan" | "move" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -257,6 +262,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "zoom", name: "Zoom", icon: "zoomIn", key: "", section: "navigation", place: 0 },
   { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
   { id: "move", name: "Move", icon: "move", key: "T", section: "transform", place: 3 },
+  { id: "crop", name: "Crop", icon: "crop", key: "C", section: "transform", place: 11 },
   { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R", section: "select", place: 0 },
   { id: "ellipse", name: "Elliptical selection", icon: "circleDashed", key: "J", section: "select", place: 1 },
   { id: "polygonal", name: "Polygonal selection", icon: "vectorPolygon", key: "", section: "select", place: 2 },
@@ -265,7 +271,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "similar", name: "Similar colour selection", icon: "droplets", key: "", section: "select", place: 5 },
 ];
 /** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
-const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
+const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
 const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "line", "rectangle", "oval"]);
 /** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
 const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
@@ -436,6 +442,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let selectMode: SelectMode = "replace";
   let pose: ViewPose = { cx: 0, cy: 0, zoom: 1, angle: 0, mirror: false };
   let shown = false;
+  // ---- the Crop tool's rectangle, as the original's: made by a drag, its handles or inside dragged, applied by a double-click, Enter or
+  // Crop; `cropHave` while there is one to apply, `cropDrag` while a handle is dragged (its snapped start, the pointer's distance from
+  // the handle, the rectangle at the press, and whether the press began a new rectangle)
+  const cropBox = new ConstrainedRect();
+  let cropHave = false;
+  let cropDrag: { handle: Handle; start: [number, number]; offset: [number, number]; initial: IRect; resetting: boolean } | null = null;
+  let cropHover: Handle = "none";
+  let cropLastUp = { t: 0, x: 0, y: 0 };
+  let cropMenuPress = false;
+  /** Layer crops by their undo step (their layer and rectangle, to take up again by a click, as the original's). */
+  const layerCrops = new WeakMap<object, { node: string; rect: IRect }>();
+  /** Whether a crop can apply to the layer: a layer of pixels (a group's or a clone's are made from others, as the original's). */
+  const cropTypeSelectable = (): boolean => {
+    const p = painting, k = p?.find(p.active)?.node.kind;
+    return !!p && k !== "group" && k !== "clone" && k !== "file" && p.canvases.has(p.active);
+  };
 
   /** The brush, with its pressure switches as they were set (Tool options). */
   /** Brushes being read from their files (each once at a time). */
@@ -497,6 +519,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     <div class="pt-stage" data-stage>
       <canvas class="pt-surface" data-surface tabindex="0" aria-label="Painting. Paint with the pen or the mouse; Space and drag to move, the wheel to zoom, right-click for a pie."></canvas>
       <canvas class="pt-over" data-over aria-hidden="true"></canvas>
+      <span class="pt-menu-at" data-menu-at aria-hidden="true"></span>
       <div class="pt-mode" data-mode hidden></div>
       <div class="pt-selbar" role="toolbar" aria-label="Selection actions" data-selbar hidden>
         ${actBtn("selectAll")}${actBtn("selectInvert")}${actBtn("selectNone")}${actBtn("fill")}${actBtn("clear")}${actBtn("layerFromSelection")}${actBtn("cropToSelection")}
@@ -592,7 +615,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions") };
+  bars.toolOptions!.hidden = true;
 
   // brushes
   const previews = new Map<string, Canvas>();
@@ -850,6 +874,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     shapeOptions: (t) => prefs.shapes[t],
     gradient: () => prefs.gradientTool,
     zoomMode: () => zoomMode,
+    crop: () => ({ options: prefs.crop, rect: cropBox.rect, locks: { width: cropBox.widthLocked, height: cropBox.heightLocked, ratio: cropBox.ratioLocked }, ratio: cropBox.ratio, typeOff: !cropTypeSelectable() }),
     blendNames: BLEND_NAMES,
     labelColours: LABEL_COLOURS,
     chooseColour: (anchor, name, value, pick) => host.chooseColour(anchor, name, value, pick),
@@ -1552,6 +1577,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ox.stroke();
       ox.restore();
     }
+    drawCrop();
     drawFigure();
     drawOutline();
   }
@@ -1584,7 +1610,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -1926,6 +1952,139 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ox.restore();
   }
 
+  // ---- the Crop tool
+  const imageRect = (): IRect => ({ x: 0, y: 0, w: painting?.width ?? 0, h: painting?.height ?? 0 });
+  /** The Crop tool taken up: its rectangle the selection's exact box when there is one, as the original's (none until a drag else). */
+  function cropActivate(): void {
+    cropBox.crop = imageRect();
+    cropBox.centered = prefs.crop.center;
+    cropBox.canGrow = prefs.crop.grow;
+    cropHave = false;
+    cropDrag = null;
+    const p = painting, a = p?.selectionAlpha();
+    const b = p && a ? exactBox({ w: p.width, h: p.height, a }) : null;
+    if (b) {
+      cropHave = true;
+      cropBox.setRectInitial({ x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 });
+    }
+    // (a layer that is made from others cannot be cropped alone: the crop applies to the image, and stays so, as the original's)
+    if (p && !cropTypeSelectable() && prefs.crop.type === "layer") {
+      prefs.crop = { ...prefs.crop, type: "image" };
+      keep();
+    }
+  }
+  /** The handle under a point of the painting (each a 13 px square on the screen), or none while there is no rectangle. */
+  const cropHandleAt = (q: readonly [number, number]): Handle => (cropHave ? handleAt(cropBox.rect, q[0], q[1], 13 / pose.zoom) : "none");
+  /** The rectangle's size while a handle is dragged (its place while it is moved), as the original says it over the painting. */
+  let cropSaid = "";
+  const cropSay = (handle: Handle): void => {
+    const r = cropBox.rect, t = handle === "inside" ? `X: ${r.x}, Y: ${r.y}` : `Width: ${r.w}, Height: ${r.h}`;
+    if (t === cropSaid) return;
+    cropSaid = t;
+    host.say(t);
+  };
+  function cropPress(e: PointerEvent): void {
+    if (!painting) return;
+    // (a double-click crops, as the original's)
+    if (cropHave && e.timeStamp - cropLastUp.t < 500 && Math.abs(e.clientX - cropLastUp.x) + Math.abs(e.clientY - cropLastUp.y) < 6) {
+      cropLastUp = { t: 0, x: 0, y: 0 };
+      host.runCommand("crop");
+      return;
+    }
+    cropBox.crop = imageRect();
+    const q = at(e);
+    let handle = cropHandleAt(q);
+    // (a handle's drag counts from the handle itself, wherever in its square it was pressed)
+    const snap = handle !== "none" ? cropBox.snapPoint(handle, q) : q;
+    const offset: [number, number] = [snap[0] - q[0], snap[1] - q[1]];
+    const start: [number, number] = [qRound(q[0] + offset[0]), qRound(q[1] + offset[1])];
+    let initial = cropBox.rect, resetting = false;
+    if (!cropHave || handle === "none") {
+      // (a new rectangle from the press, a pixel wide and high unless its width or height is fixed)
+      initial = { x: start[0], y: start[1], w: cropBox.widthLocked ? initial.w : 1, h: cropBox.heightLocked ? initial.h : 1 };
+      cropBox.setRectInitial(initial);
+      handle = "creation";
+      resetting = true;
+    }
+    cropDrag = { handle, start, offset, initial, resetting };
+    placeCursor();
+    redrawOver();
+  }
+  function cropMove(e: PointerEvent): void {
+    const d = cropDrag!, q = at(e);
+    cropBox.moveHandle(d.handle, [qRound(q[0] + d.offset[0]) - d.start[0], qRound(q[1] + d.offset[1]) - d.start[1]], d.initial);
+    cropSay(d.handle);
+    toolOptions.draw();
+    redrawOver();
+  }
+  function cropUp(e: PointerEvent): void {
+    const d = cropDrag!;
+    cropDrag = null;
+    cropLastUp = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    const r = cropBox.rect, valid = r.w * pose.zoom > 13 && r.h * pose.zoom > 13;
+    if (!cropHave && !valid) {
+      // (a click with no rectangle: the last crop taken up again to change it, or else the whole image, as the original's)
+      host.runCommand("cropOptions", { resume: true });
+    } else if (d.resetting && !valid) cropHave = false;
+    else cropHave = true;
+    cropBox.normalize();
+    cropHover = cropHandleAt(at(e));
+    placeCursor();
+    toolOptions.draw();
+    redrawOver();
+  }
+  /** The cursor over the rectangle: a resize arrow on a handle, the move cursor inside (as the original's). */
+  const CROP_CURSORS: Partial<Record<Handle, string>> = { upperLeft: "nwse-resize", lowerRight: "nwse-resize", lowerLeft: "nesw-resize", upperRight: "nesw-resize", upper: "ns-resize", lower: "ns-resize", left: "ew-resize", right: "ew-resize", inside: "move" };
+  const cropCursor = (): string => CROP_CURSORS[cropDrag?.handle ?? cropHover] ?? (cropHave ? "default" : host.toolCursor("crop"));
+  /** The rectangle on the view, as the original's: outside it darkened, its eight handles, and the decoration's guides inside it. */
+  function drawCrop(): void {
+    const p = painting;
+    if (tool !== "crop" || !p || !(cropHave || cropDrag)) return;
+    const z = pose.zoom, r = cropBox.rect, hs = 13 / z;
+    ox.save();
+    const dim = new Path2D();
+    dim.rect(0, 0, p.width, p.height);
+    dim.rect(r.x, r.y, r.w, r.h);
+    ox.fillStyle = "rgba(0, 0, 0, 0.784)";
+    ox.fill(dim, "evenodd");
+    const hp = new Path2D();
+    for (const [cx, cy] of handleCentres(r)) hp.rect(cx - hs / 2, cy - hs / 2, hs, hs);
+    ox.fillStyle = "rgba(200, 200, 200, 0.784)";
+    ox.fill(hp, "nonzero");
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "#000000";
+    ox.stroke(hp);
+    const lines = decorationLines(prefs.crop.decoration, r);
+    if (lines.length) {
+      const clip = new Path2D();
+      clip.rect(r.x, r.y, r.w, r.h);
+      ox.clip(clip);
+      const dp = new Path2D();
+      for (const [x0, y0, x1, y1] of lines) {
+        dp.moveTo(x0, y0);
+        dp.lineTo(x1, y1);
+      }
+      // (in the handles' pen: a black line a screen pixel wide)
+      ox.stroke(dp);
+    }
+    ox.restore();
+  }
+  /** The tool's menu on a right-click, as the original's: Crop (while there is a rectangle), Center, Grow and the three locks. */
+  function cropMenu(e: PointerEvent): void {
+    const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
+    at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
+    at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
+    const rows = (): PaintMenuRow[] => [
+      ...(cropHave ? [{ name: "Crop", icon: "crop", hint: "", does: ["crop"] } as PaintMenuRow] : []),
+      { name: "Center", icon: "focus", hint: "", does: ["cropOptions", { center: !prefs.crop.center }], checked: prefs.crop.center, sep: cropHave },
+      { name: "Grow", icon: "maximize", hint: "", does: ["cropOptions", { grow: !prefs.crop.grow }], checked: prefs.crop.grow },
+      { name: "Lock Width", icon: "lock", hint: "", does: ["cropOptions", { lockWidth: !cropBox.widthLocked }], checked: cropBox.widthLocked, sep: true },
+      { name: "Lock Height", icon: "lock", hint: "", does: ["cropOptions", { lockHeight: !cropBox.heightLocked }], checked: cropBox.heightLocked },
+      { name: "Lock Ratio", icon: "lock", hint: "", does: ["cropOptions", { lockRatio: !cropBox.ratioLocked }], checked: cropBox.ratioLocked },
+    ];
+    host.menu(at0, "Crop Tool Actions", rows());
+  }
+
   function startStroke(e: PointerEvent): void {
     const p = painting;
     if (!p) return;
@@ -2019,6 +2178,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       e.preventDefault();
       return startFigure(e);
     }
+    if (e.button === 2 && tool === "crop" && !space) {
+      // (the Crop tool's own menu in place of the pie, as the original's: it opens when the button is let go)
+      e.preventDefault();
+      capture(e.pointerId);
+      cropMenuPress = true;
+      return;
+    }
     if (e.button === 2 && figure?.kind === "points") {
       // (while a polygon or polyline is drawn the right button takes its last point back, as the original's)
       e.preventDefault();
@@ -2057,6 +2223,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "brush") return startStroke(e);
     if (tool === "move") return startMove(e);
+    if (tool === "crop") return cropPress(e);
     if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient" || tool === "zoom") return startFigure(e);
     // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
     if (!(tool === "polygonal" && figure)) selectMode = pressMode(e);
@@ -2213,12 +2380,25 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (figure) {
       return moveFigure(e);
     }
+    if (cropDrag) return cropMove(e);
+    if (tool === "crop" && painting) {
+      // (the cursor says what a press on the rectangle would drag)
+      const h = cropHandleAt(at(e));
+      if (h !== cropHover) {
+        cropHover = h;
+        placeCursor();
+      }
+    }
     redrawOver();
     if (live) moveStroke(e);
   });
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
     if (e.button === 2 && figure?.kind === "zoom") return upFigure(e);
+    if (e.button === 2 && cropMenuPress) {
+      cropMenuPress = false;
+      return cropMenu(e);
+    }
     if (e.button === 2 || (e.pointerType === "touch" && quick.showing().startsWith("pie."))) {
       // (the right button or the finger let go over a pie: it picks)
       quick.release();
@@ -2253,6 +2433,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (figure) return upFigure(e);
+    if (cropDrag) return cropUp(e);
     if (shape) {
       const s = shape;
       shape = null;
@@ -2276,6 +2457,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     surface.classList.remove("is-sizing");
     shape = null;
     if (figure && figure.kind !== "points") dropFigure();
+    if (cropDrag) {
+      cropDrag = null;
+      cropBox.normalize();
+      redrawOver();
+    }
     if (moving) {
       moving.dx = moving.dy = 0; // (taken away: nothing moves)
       endMove();
@@ -2550,6 +2736,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redrawOver();
       }
       if (figure) dropFigure();
+      if (tool === "crop" && cropHave) {
+        // (the rectangle let go, as the original's)
+        cropHave = false;
+        placeCursor();
+        redrawOver();
+      }
+      return;
+    }
+    if (k === "enter" && tool === "crop" && cropHave) {
+      // commands: painting.crop (Enter applies the rectangle, as the original's)
+      host.runCommand("crop");
+      e.preventDefault();
       return;
     }
     if (k === "enter" && figure?.kind === "points") {
@@ -2644,7 +2842,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (d) Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
   }
   /** Paintings a crop made, and the paintings before and after them (to undo and redo the crop). */
-  const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null }>();
+  const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null; rect?: IRect }>();
   /** The painting shown, swapped for another in its tab (a crop, or a crop undone), seen whole. */
   function replacePainting(next: Painting): void {
     stash();
@@ -2671,6 +2869,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     isolated = null;
     d.p.peek = new Set();
     d.p.onChange = onPainting;
+    // (the Crop tool starts again on another painting, as the original's on another view)
+    if (tool === "crop") cropActivate();
     drawRecorder();
     refresh();
     loadFiles();
@@ -3029,7 +3229,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (!t || !TOOLS.some((x) => x.id === t)) return fail(`"tool" is one of ${TOOLS.map((x) => x.id).join(", ")}.`);
         if (t !== tool) dropFigure();
         if (t === "gradient") void readGradient(prefs.gradientTool.gradient).then(() => showGradient());
+        if (t !== tool && t === "crop") {
+          tool = t;
+          cropActivate();
+        }
+        if (t !== "crop") cropHave = false;
         tool = t;
+        // (the Crop tool's Crop button, at the bottom of Tool Options)
+        bars.toolOptions!.hidden = t !== "crop";
+        if (t === "crop" && !bars.toolOptions!.firstChild) bars.toolOptions!.innerHTML = actBtn("crop");
         toolOptions.draw();
         syncValues();
         redraw();
@@ -3665,10 +3873,103 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const next = p!.cropped(box);
         if (!next) return fail("The selection holds nothing of the painting.");
         // (the painting before is kept to go back to: Undo brings it back while the cropped one has no changes of its own)
-        crops.set(next, { before: p!, after: null });
+        crops.set(next, { before: p!, after: null, rect: { x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0 } });
         replacePainting(next);
         unsaved = true;
         return { ok: true, what: `${next.width} × ${next.height} px` };
+      }
+      case "crop": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const x = num(o["x"]), y = num(o["y"]), w = num(o["width"]), h = num(o["height"]);
+        const given = [x, y, w, h].filter((v) => v !== undefined).length;
+        if (given && given < 4) return fail('Give "x", "y", "width" and "height" together, or none for the Crop tool\'s rectangle.');
+        const r: IRect | null = given ? { x: Math.round(x!), y: Math.round(y!), w: Math.round(w!), h: Math.round(h!) } : cropHave ? cropBox.rect : null;
+        if (!r) return fail("Drag a rectangle with the Crop tool first.");
+        if (r.w <= 0 || r.h <= 0) return fail('"width" and "height" are 1 px or more.');
+        const type = str(o["type"]) ?? prefs.crop.type;
+        if (type !== "image" && type !== "layer") return fail('"type" is image or layer.');
+        cropHave = false;
+        placeCursor();
+        if (type === "layer" && cropTypeSelectable()) {
+          const node = p!.active, d = ops.cropLayer(p!, node, r);
+          if (!d.ok) return d;
+          const h2 = p!.history, step = h2.steps[h2.done - 1];
+          if (step) layerCrops.set(step, { node, rect: r });
+          changed();
+          return d;
+        }
+        // (the image cut to the rectangle, or grown to it with empty pixels past its edges)
+        const next = p!.cropped({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h }, true);
+        if (!next) return fail(`The rectangle is larger than the largest painting (${MAX_SIDE} px a side).`);
+        crops.set(next, { before: p!, after: null, rect: r });
+        replacePainting(next);
+        unsaved = true;
+        return { ok: true, what: `${next.width} × ${next.height} px` };
+      }
+      case "cropOptions": {
+        // (the last crop taken up again: a click of the Crop tool with no rectangle, as the original's; else the whole image)
+        if (o["resume"] === true) {
+          if (!p) return needs()!;
+          const c = crops.get(p), h2 = p.history, lc = layerCrops.get(h2.steps[h2.done - 1] ?? {});
+          let rect: IRect | null = null;
+          if (prefs.crop.type === "image" && p.canUndo === null && c?.before && c.rect) {
+            rect = c.rect;
+            act("undo", {}, allowPaint);
+          } else if (prefs.crop.type === "layer" && lc && lc.node === p.active) {
+            rect = lc.rect;
+            act("undo", {}, allowPaint);
+          }
+          cropBox.crop = imageRect();
+          cropBox.setRectInitial(rect ?? imageRect());
+          cropHave = true;
+          placeCursor();
+          toolOptions.draw();
+          redrawOver();
+          return { ok: true, what: rect ? "The last crop, to change" : "The whole image" };
+        }
+        const bool = (k: string): boolean | undefined => (typeof o[k] === "boolean" ? (o[k] as boolean) : undefined);
+        const next = cleanCrop({ ...prefs.crop, ...Object.fromEntries(["center", "grow", "decoration", "type"].filter((k) => k in o).map((k) => [k, o[k]])) });
+        if ("decoration" in o && next.decoration !== o["decoration"]) return fail('"decoration" is none, thirds, fifths, passport or crosshair.');
+        if ("type" in o && next.type !== o["type"]) return fail('"type" is image or layer.');
+        if (next.type === "layer" && "type" in o && painting && !cropTypeSelectable()) return fail("This layer is made from others: a crop applies to the image.");
+        prefs.crop = next;
+        keep();
+        cropBox.centered = next.center;
+        if (cropBox.canGrow !== next.grow) {
+          cropBox.canGrow = next.grow;
+          cropBox.crop = imageRect();
+          // (no longer allowed to grow: the rectangle comes back inside the image, as the original's)
+          if (!next.grow) cropBox.moveHandle("inside", [0, 0], cropBox.rect);
+        }
+        const lw = bool("lockWidth"), lh = bool("lockHeight"), lr = bool("lockRatio");
+        if (lw !== undefined) cropBox.setWidthLocked(lw);
+        if (lh !== undefined) cropBox.setHeightLocked(lh);
+        if (lr !== undefined) cropBox.setRatioLocked(lr);
+        // (a value typed for the rectangle makes one of the whole image first when there is none, as the original's)
+        const sizes = (["x", "y", "width", "height", "ratio"] as const).filter((k) => num(o[k]) !== undefined);
+        if (sizes.length && painting) {
+          if (!cropHave) {
+            cropBox.crop = imageRect();
+            cropBox.setRectInitial(imageRect());
+            cropHave = true;
+          }
+          const r = cropBox.rect;
+          for (const k of sizes) {
+            const v = num(o[k])!;
+            if (k === "x" && Math.round(v) !== r.x) cropBox.setOffset(Math.round(v), cropBox.rect.y);
+            else if (k === "y" && Math.round(v) !== r.y) cropBox.setOffset(cropBox.rect.x, Math.round(v));
+            else if (k === "width" && Math.round(v) !== r.w) cropBox.setWidth(Math.max(0, Math.min(30000, v)));
+            else if (k === "height" && Math.round(v) !== r.h) cropBox.setHeight(Math.max(0, Math.min(30000, v)));
+            else if (k === "ratio" && v !== cropBox.ratio) cropBox.setRatio(Math.max(0, Math.min(99.99, v)));
+          }
+          cropSay(sizes.includes("x") || sizes.includes("y") ? "inside" : "creation");
+        }
+        toolOptions.draw();
+        placeCursor();
+        redrawOver();
+        return ok;
       }
       case "brushView": {
         const v = str(o["view"]);
@@ -3838,6 +4139,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         view: !gl ? "2d" : painting && GlLayers.can(painting) ? "graphics card, layers" : "graphics card",
         gpuStrokes: !!painting?.gpu,
         selectAction: prefs.selectAction,
+        crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
         brushTag: prefs.tag,
         size: sizeOf(brush()),
         opacity: opacityOf(brush()),
