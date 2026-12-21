@@ -26,6 +26,38 @@ export interface PaintMenuRow {
   checked?: boolean;
   /** Why it cannot be chosen now (shown, and it is off). */
   off?: string;
+  /** A slider in the row: moved, it runs its action with `option` set to the value (the menu stays open). */
+  range?: { min: number; max: number; step?: number; value: number; default?: number; option: string };
+}
+
+/** How the Layers panel shows its rows: its settings menu (the cog at the end of its buttons). */
+export interface LayersLook {
+  /** The layers' pictures, px. */
+  thumb: number;
+  /** How far a group's layers are indented, % of a row's picture and its margins. */
+  indent: number;
+  /** A layer's opacity and blending mode beside its name: none, when changed (simple: only what changed), or always (detailed). */
+  info: "none" | "simple" | "balanced" | "detailed";
+  /** That text's opacity, %. */
+  infoOpacity: number;
+  /** That text on the name's line (else under it). */
+  inline: boolean;
+  /** A box on each row that picks it with the others. */
+  checkboxes: boolean;
+}
+export const INFO_STYLES = ["none", "simple", "balanced", "detailed"] as const;
+export const DEFAULT_LOOK: LayersLook = { thumb: 20, indent: 50, info: "none", infoOpacity: 55, inline: false, checkboxes: true };
+/** A look read back from what was kept, each value in its range. */
+export function cleanLook(o: Partial<Record<keyof LayersLook, unknown>> | undefined): LayersLook {
+  const n = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
+  return {
+    thumb: n(o?.thumb, 20, 80, DEFAULT_LOOK.thumb),
+    indent: n(o?.indent, 20, 100, DEFAULT_LOOK.indent),
+    info: (INFO_STYLES as readonly unknown[]).includes(o?.info) ? (o!.info as LayersLook["info"]) : DEFAULT_LOOK.info,
+    infoOpacity: n(o?.infoOpacity, 55, 100, DEFAULT_LOOK.infoOpacity),
+    inline: typeof o?.inline === "boolean" ? o.inline : DEFAULT_LOOK.inline,
+    checkboxes: typeof o?.checkboxes === "boolean" ? o.checkboxes : DEFAULT_LOOK.checkboxes,
+  };
 }
 
 export interface LayersCtx {
@@ -35,7 +67,8 @@ export interface LayersCtx {
   painting(): Painting | null;
   run(action: PaintingAction, options?: Record<string, unknown>): void;
   icon(name: string): string;
-  menu(anchor: HTMLElement, title: string, rows: readonly PaintMenuRow[]): void;
+  /** `again`: the menu stays open after a pick, its rows read anew (a settings menu). */
+  menu(anchor: HTMLElement, title: string, rows: readonly PaintMenuRow[], again?: () => readonly PaintMenuRow[]): void;
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   pickPicture(anchor: HTMLElement): Promise<{ hash: string; name: string } | null>;
   /** A layer's small picture (its pixels, or what it shows), drawn into `slot`. */
@@ -60,8 +93,8 @@ export interface LayersPanel {
   /** The rows of the menu of what can be done to the layer (right-click, the Properties button's menu). */
   opRows(): PaintMenuRow[];
   addRows(): PaintMenuRow[];
-  /** The size of the layers' pictures, in px. */
-  thumbSize(px: number): void;
+  /** How the rows show (the panel's settings menu). */
+  setLook(look: LayersLook): void;
   /** Whether a group is open in the list (its layers shown). */
   isOpen(id: string): boolean;
 }
@@ -75,7 +108,20 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   let find = "";
   let labels = new Set<number>();
   let showFilter = false;
-  let thumbSize = 32;
+  let look: LayersLook = { ...DEFAULT_LOOK };
+  /** A layer's opacity and blending mode as the text beside its name ("" for none), as the settings ask. */
+  const infoText = (n: LayerMeta): string => {
+    if (look.info === "none" || n.kind === "mask") return "";
+    const pct = Math.round(n.opacity * 100), plain = n.blend === "normal", blend = BLEND_NAMES[n.blend];
+    if (look.info !== "detailed" && pct === 100 && plain) return "";
+    if (look.info === "simple") {
+      if (pct === 100) return blend;
+      if (plain) return `${pct}%`;
+    }
+    return `${pct}% ${blend}`;
+  };
+  /** A group's indent, px: the share the settings give of a row's picture and its margins (8 px at least). */
+  const indentPx = (): number => Math.max(8, Math.round((look.indent * (look.thumb + 8)) / 100));
 
   /** The rows as they show, top first (a folded group's layers left out), each with its depth. */
   function rows(p: Painting): Array<{ n: LayerMeta; depth: number; owner?: LayerMeta }> {
@@ -113,11 +159,13 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       const kindIcon = isMask ? MASK_ICON[n.mask ?? "transparency"] : KIND_ICON[n.kind];
       const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask)) || n.kind === "fill" || n.kind === "clone" || n.kind === "file";
       const label = n.label ? `;--pt-label:${LABEL_COLOURS[n.label]}` : "";
-      return `<li class="pt-layer${n.id === p.active ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth};--pt-thumb:${thumbSize}px${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
+      const info = infoText(n);
+      return `<li class="pt-layer${n.id === p.active ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth}${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
+        ${look.checkboxes ? `<button type="button" class="pt-btn pt-tick" data-tick role="checkbox" aria-checked="${picked.has(n.id)}" aria-label="Pick ${esc(n.name)} with the others" title="Pick it with the others">${I(picked.has(n.id) ? "squareCheckBig" : "squareIcon")}</button>` : ""}
         <button type="button" class="pt-btn pt-eye" data-vis aria-pressed="${n.visible}" aria-label="${n.visible ? "Hide" : "Show"} ${esc(n.name)}" title="${n.visible ? "Hide" : "Show"}">${I(n.visible ? "eye" : "eyeOff")}</button>
         ${isGroup ? `<button type="button" class="pt-btn pt-fold" data-fold aria-label="${folded ? "Open" : "Fold"} ${esc(n.name)}" title="${folded ? "Open" : "Fold"}">${I(folded ? "chevronRight" : "chevronDown")}</button>` : pic ? `<span class="pt-thumb" data-thumb="${n.id}" title="Ctrl+click: select opaque (Shift adds, Alt takes away)"></span>` : `<span class="pt-kind" aria-hidden="true">${I(kindIcon)}</span>`}
-        ${renaming === n.id ? `<input class="pt-rename" data-rename value="${esc(n.name)}" maxlength="120" aria-label="Layer name">` : `<span class="pt-layer-name" data-name-of="${n.id}" title="Double-click to rename">${esc(n.name)}</span>`}
-        <span class="pt-layer-marks">${!isGroup && n.kind !== "paint" ? `<span class="pt-mark pt-kind-mark" title="${esc(kindTitle(n))}">${I(kindIcon)}</span>` : ""}${n.blend !== "normal" ? `<span class="pt-mark">${esc(BLEND_NAMES[n.blend])}</span>` : ""}${n.opacity < 1 ? `<span class="pt-mark">${Math.round(n.opacity * 100)} %</span>` : ""}</span>
+        <span class="pt-layer-text">${renaming === n.id ? `<input class="pt-rename" data-rename value="${esc(n.name)}" maxlength="120" aria-label="Layer name">` : `<span class="pt-layer-name" data-name-of="${n.id}" title="Double-click to rename">${esc(n.name)}</span>`}${info ? `<span class="pt-layer-info">${esc(info)}</span>` : ""}</span>
+        <span class="pt-layer-marks">${!isGroup && n.kind !== "paint" ? `<span class="pt-mark pt-kind-mark" title="${esc(kindTitle(n))}">${I(kindIcon)}</span>` : ""}</span>
         ${isMask ? "" : `<button type="button" class="pt-btn" data-lock aria-pressed="${n.locked}" aria-label="${n.locked ? "Unlock" : "Lock"} ${esc(n.name)}" title="${n.locked ? "Unlock" : "Lock"}">${I(n.locked ? "lockKeyhole" : "lockKeyholeOpen")}</button>`}
         ${isGroup ? `<button type="button" class="pt-btn" data-pass aria-pressed="${!!n.passThrough}" aria-label="Pass through ${esc(n.name)}" title="Pass through: its layers blend with what is under the group">${I("layers2")}</button>` : isMask ? "" : `<button type="button" class="pt-btn" data-inherit aria-pressed="${!!n.inherit}" aria-label="Inherit alpha of ${esc(n.name)}" title="Inherit alpha: shown only where the layers under it have paint">${I("layers")}</button>`}
         ${n.kind === "paint" ? `<button type="button" class="pt-btn" data-alpha aria-pressed="${n.alphaLock}" aria-label="Lock alpha of ${esc(n.name)}" title="Alpha lock: paint only where it has paint">${I("droplet")}</button>` : ""}
@@ -130,7 +178,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         <button type="button" class="pt-btn" data-layer-filter aria-pressed="${showFilter || !!find || labels.size > 0}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button>
       </div>
       ${showFilter || find || labels.size ? `<div class="pt-layer-find"><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}"><span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span></div>` : ""}
-      <ul class="pt-layers" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${rows(p).map(row).join("")}</ul>
+      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${rows(p).map(row).join("")}</ul>
       <div class="pt-layer-do" role="group" aria-label="Layer actions">
         <button type="button" class="pt-btn" data-run="layerNew" aria-label="Add paint layer" title="Add paint layer (Insert)">${I("squarePlus")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-add-menu aria-label="Add a layer or mask of a kind" title="Add a layer or mask of a kind">${I("chevronDown")}</button>
         <button type="button" class="pt-btn" data-run="layerDuplicate" aria-label="Duplicate layer or mask" title="Duplicate layer or mask (Ctrl+J)">${I("copyPlus")}</button>
@@ -138,16 +186,28 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         <button type="button" class="pt-btn" data-run="layerDown" aria-label="Move layer or mask down" title="Move layer or mask down (Ctrl+PgDown)">${I("arrowDown")}</button>
         <button type="button" class="pt-btn" data-run="layerProperties" aria-label="Layer properties" title="Layer properties (F3)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-op-menu aria-label="What can be done to the layer" title="What can be done to the layer">${I("chevronDown")}</button>
         <button type="button" class="pt-btn" data-run="layerDelete" aria-label="Remove layer" title="Remove layer (Shift+Delete)">${I("trash")}</button>
-        <button type="button" class="pt-btn pt-arrow" data-arrow-only data-config-menu aria-label="Panel settings" title="Panel settings: thumbnail size">${I("settings")}</button>
+        <button type="button" class="pt-btn pt-arrow" data-arrow-only data-config-menu aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>
       </div>`;
     thumbs();
     el.querySelector<HTMLInputElement>("[data-rename]")?.focus();
     el.querySelector<HTMLInputElement>("[data-rename]")?.select();
   }
+  /** The settings menu: the pictures' size and the indent as sliders, how a layer's blending shows, and the boxes that pick. */
+  function lookRows(): PaintMenuRow[] {
+    const NAMES: Record<LayersLook["info"], [string, string]> = { none: ["Blending info: none", "Nothing beside the names"], simple: ["Simple", "The opacity or the mode that changed"], balanced: ["Balanced", "Both, when either changed"], detailed: ["Detailed", "Both, always"] };
+    return [
+      { name: "Thumbnail size", icon: "image", hint: "The layers' pictures", does: ["layersView"], range: { min: 20, max: 80, step: 1, value: look.thumb, default: DEFAULT_LOOK.thumb, option: "thumb" } },
+      { name: "Tree indentation", icon: "listTree", hint: "How far a group's layers sit in", does: ["layersView"], range: { min: 20, max: 100, step: 5, value: look.indent, default: DEFAULT_LOOK.indent, option: "indent" } },
+      ...INFO_STYLES.map((k, i): PaintMenuRow => ({ name: NAMES[k][0], icon: "textStyle", hint: NAMES[k][1], does: ["layersView", { info: k }], checked: look.info === k, ...(i === 0 ? { sep: true } : {}) })),
+      { name: "Info opacity", icon: "droplet", hint: "How strong that text shows", does: ["layersView"], range: { min: 55, max: 100, step: 5, value: look.infoOpacity, default: DEFAULT_LOOK.infoOpacity, option: "infoOpacity" }, ...(look.info === "none" ? { off: "no blending info shows" } : {}) },
+      { name: "Inline", icon: "wrapText", hint: "That text beside the name, not under it", does: ["layersView", { inline: !look.inline }], checked: look.inline, ...(look.info === "none" ? { off: "no blending info shows" } : {}) },
+      { name: "Checkbox for selecting layers", icon: "squareCheckBig", hint: "A box on each row that picks it", does: ["layersView", { checkboxes: !look.checkboxes }], checked: look.checkboxes, sep: true },
+    ];
+  }
   const kindTitle = (n: LayerMeta): string => (n.kind === "mask" ? MASK_NAMES[n.mask ?? "transparency"] : { paint: "Paint layer", group: "Group", fill: "Fill layer", filter: "Filter layer", clone: "Clone layer", file: "File layer", mask: "Mask" }[n.kind]);
 
   function thumbs(): void {
-    for (const slot of c.el.querySelectorAll<HTMLElement>("[data-thumb]")) c.thumb(slot, slot.dataset["thumb"]!, thumbSize);
+    for (const slot of c.el.querySelectorAll<HTMLElement>("[data-thumb]")) c.thumb(slot, slot.dataset["thumb"]!, look.thumb);
   }
 
   // ---- menus
@@ -243,9 +303,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     if (run) return c.run(run.dataset["run"] as PaintingAction);
     if (t.closest("[data-add-menu]")) return c.menu(t.closest<HTMLElement>("[data-add-menu]")!, "Add", addRows());
     if (t.closest("[data-op-menu]")) return c.menu(t.closest<HTMLElement>("[data-op-menu]")!, "Layer", opRows());
-    if (t.closest("[data-config-menu]")) {
-      return c.menu(t.closest<HTMLElement>("[data-config-menu]")!, "Thumbnail size", ([20, 32, 48, 64] as const).map((s) => ({ name: `${s} px`, icon: "image", hint: "The size of the layers' pictures", does: ["layerThumbs", { size: s }] as const, checked: s === thumbSize })));
-    }
+    if (t.closest("[data-config-menu]")) return c.menu(t.closest<HTMLElement>("[data-config-menu]")!, "Panel settings", lookRows(), lookRows);
     if (t.closest("[data-layer-filter]")) {
       showFilter = !showFilter;
       if (!showFilter) {
@@ -276,9 +334,11 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     if (t.closest("[data-inherit]")) return c.run("layerSet", { layer: id, inherit: !n.inherit });
     if (t.closest("[data-pass]")) return c.run("layerSet", { layer: id, passThrough: !n.passThrough });
     if (t.closest("[data-rename]")) return;
+    // (its box: one more picked, or one less, as Ctrl+click)
+    const tick = !!t.closest("[data-tick]");
     if ((e.ctrlKey || e.metaKey) && t.closest("[data-thumb]")) return c.run("selectOpaque", { layer: id, mode: e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace" });
     // (Ctrl+click: one more picked, or one less; Shift+click: the run from the last one clicked)
-    if (e.ctrlKey || e.metaKey) {
+    if (tick || e.ctrlKey || e.metaKey) {
       if (picked.has(id) && picked.size > 1) {
         picked.delete(id);
         if (id === p.active) c.run("layerPick", { layer: [...picked][0] });
@@ -526,8 +586,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     opRows,
     addRows,
     isOpen: (id) => open.has(id),
-    thumbSize(px) {
-      thumbSize = Math.max(16, Math.min(96, Math.round(px)));
+    setLook(l) {
+      look = { ...l };
       draw();
     },
   };

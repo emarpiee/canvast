@@ -993,6 +993,8 @@ test.describe("the Painting view", () => {
     expect((await state(p)).brushes.some((b) => b.id === "file:Spray.kpp")).toBe(false);
     // listed from the resource index by their own pictures, not read yet: each is read when it is picked
     expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).map((b) => [b.read, b.picture])).toEqual([[false, true], [false, true]]);
+    // (as the original's, a picture is drawn when its brush comes into view)
+    await panel.locator('.pt-brush[data-brush="file:Test_Square.kpp"]').scrollIntoViewIfNeeded();
     await expect(panel.locator('.pt-brush[data-brush="file:Test_Square.kpp"] img.pt-brush-icon')).toBeVisible();
     expect((await state(p)).brushView).toBe("thumbnails");
     // the files are in the library, in the resource folder's own folders
@@ -1265,6 +1267,117 @@ test.describe("the Painting view", () => {
     const bad = (await p.evaluate(() => window.__canvastDebug.runCommand("painting.dockPanel", { panel: "layers", area: "left" }, "test"))) as { ok: boolean };
     expect(bad.ok).toBe(false);
     await command(p, "painting.workspace", { lock: false });
+  });
+  test("dockers, as the original's: each panel's title bar names it, with its lock, float and close; tabs reorder when dragged along them; a floating window moves by its title and sizes from its edges; its float button docks it where it was; a locked panel stays; title bars can be hidden", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type Dk = { dock: Record<string, string>; dockOrder: string[][]; fixed: string[]; titles: boolean };
+    const dk = (): Promise<Dk> => p.evaluate(() => window.__canvastDebug.painting() as unknown as Dk);
+    const right = p.getByTestId("painting-area-right");
+    // every group shows the title bar of the panel in front: its name, a lock, float and close
+    await expect(right.getByTestId("painting-title-colour").getByRole("heading")).toHaveText("Colour");
+    const layersTitle = right.getByTestId("painting-title-layers");
+    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Lock Layers in place", "Float Layers", "Close Layers"]);
+    // a tab dragged along its group's tabs: they change order (Timelapse before Layers), and it stays in its group
+    const tl = (await right.getByRole("tab", { name: "Timelapse" }).boundingBox())!, ly = (await right.getByRole("tab", { name: "Layers" }).boundingBox())!;
+    await p.mouse.move(tl.x + tl.width / 2, tl.y + tl.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
+    await p.mouse.up();
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions"]);
+    expect((await dk()).dock["recorder"]).toBe("right 2");
+    await expect(right.getByRole("tab")).toHaveText(["Timelapse", "Layers", "Versions"]);
+    // its float button: a window of its own
+    await right.getByTestId("painting-title-recorder").getByRole("button", { name: "Float Timelapse" }).click();
+    await expect.poll(async () => (await dk()).dock["recorder"]).toMatch(/^float/);
+    const win = p.locator(".pt-float").filter({ has: p.getByTestId("painting-title-recorder") });
+    // moved by its title bar
+    const w0 = (await win.boundingBox())!, t = (await p.getByTestId("painting-title-recorder").getByRole("heading").boundingBox())!;
+    await p.mouse.move(t.x + 10, t.y + t.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(t.x - 140, t.y + t.height / 2 + 40, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => Math.round((await win.boundingBox())!.x - w0.x)).toBe(-150);
+    expect(Math.round((await win.boundingBox())!.y - w0.y)).toBe(40);
+    expect((await dk()).dock["recorder"]).toMatch(/^float/);
+    // sized from its right side and its bottom right corner, as a window
+    const w1 = (await win.boundingBox())!, edge = (await win.locator('.resize-edge[data-edge="e"]').boundingBox())!;
+    await p.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(edge.x + edge.width / 2 + 80, edge.y + edge.height / 2, { steps: 5 });
+    await p.mouse.up();
+    await expect.poll(async () => Math.round((await win.boundingBox())!.width - w1.width)).toBe(80);
+    const corner = (await win.locator('.resize-edge[data-edge="se"]').boundingBox())!, h1 = (await win.boundingBox())!.height;
+    await p.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2 + 60, { steps: 5 });
+    await p.mouse.up();
+    await expect.poll(async () => Math.round((await win.boundingBox())!.height - h1)).toBe(60);
+    // kept: the window as it is now, after the view opens again
+    await expect.poll(async () => (JSON.parse((await p.evaluate(() => window.__canvastDebug.getSetting("painting.dock"))) as string) as { floats: Array<{ w: number }> }).floats[0]?.w).toBe(Math.round(w1.width) + 80);
+    // its float button again (now "Dock"): back in the group it came from
+    await win.getByRole("button", { name: "Dock Timelapse" }).click();
+    await expect.poll(async () => (await dk()).dock["recorder"]).toBe("right 2");
+    // a double-click on a title bar floats it too, and again docks it
+    await right.getByTestId("painting-title-recorder").getByRole("heading").dblclick();
+    await expect.poll(async () => (await dk()).dock["recorder"]).toMatch(/^float/);
+    await p.getByTestId("painting-title-recorder").getByRole("heading").dblclick();
+    await expect.poll(async () => (await dk()).dock["recorder"]).toBe("right 2");
+    // locked in place by its own lock: no float button, its close off, it does not move
+    await right.getByRole("tab", { name: "Layers" }).click();
+    await layersTitle.getByRole("button", { name: "Lock Layers in place" }).click();
+    await expect.poll(async () => (await dk()).fixed).toEqual(["layers"]);
+    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Unlock Layers", "Close Layers"]);
+    await expect(layersTitle.getByRole("button", { name: "Close Layers" })).toBeDisabled();
+    const moved = (await p.evaluate(() => window.__canvastDebug.runCommand("painting.dockPanel", { panel: "layers", area: "left" }, "test"))) as { ok: boolean; error?: string };
+    expect(moved.ok).toBe(false);
+    expect(moved.error).toContain("locked in place");
+    await layersTitle.getByRole("button", { name: "Unlock Layers" }).click();
+    await expect.poll(async () => (await dk()).fixed).toEqual([]);
+    // the title bars hidden (Workspaces > Docker title bars): only the tabs; shown again
+    await p.locator("[data-workspaces]").click();
+    await p.getByRole("menu", { name: "Workspaces" }).getByRole("menuitemradio", { name: "Docker title bars" }).click();
+    await expect.poll(async () => (await dk()).titles).toBe(false);
+    await expect(p.locator(".pt-dtitle")).toHaveCount(0);
+    await command(p, "painting.workspace", { titles: true });
+    await expect(right.getByTestId("painting-title-colour")).toBeVisible();
+  });
+  test("the Layers panel's settings, as the original's: the pictures' size and the indent as sliders, the blending info and its opacity, inline, and the boxes that pick layers; kept with the workspace", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type Lk = { layersView: { thumb: number; indent: number; info: string; infoOpacity: number; inline: boolean; checkboxes: boolean } };
+    const look = async (): Promise<Lk["layersView"]> => ((await p.evaluate(() => window.__canvastDebug.painting())) as unknown as Lk).layersView;
+    expect(await look()).toEqual({ thumb: 20, indent: 50, info: "none", infoOpacity: 55, inline: false, checkboxes: true });
+    const panel = p.getByTestId("painting-layers");
+    await panel.getByRole("button", { name: "Panel settings" }).click();
+    const menu = p.getByRole("menu", { name: "Panel settings" });
+    // the size: a slider, not a list of sizes; the picture follows it
+    await menu.getByRole("slider", { name: "Thumbnail size" }).fill("60");
+    await expect.poll(async () => (await look()).thumb).toBe(60);
+    await expect.poll(async () => Math.round((await panel.locator(".pt-thumb").first().boundingBox())!.width)).toBe(60);
+    await menu.getByRole("slider", { name: "Tree indentation" }).fill("100");
+    await expect.poll(async () => (await look()).indent).toBe(100);
+    // the menu stays open: blending info shown in full, under each name
+    await expect(menu.getByRole("slider", { name: "Info opacity" })).toBeDisabled();
+    await menu.getByRole("menuitemradio", { name: "Detailed" }).click();
+    await expect.poll(async () => (await look()).info).toBe("detailed");
+    await expect(panel.locator(".pt-layer-info").first()).toHaveText("100% Normal");
+    await expect(menu.getByRole("slider", { name: "Info opacity" })).toBeEnabled();
+    await menu.getByRole("menuitemradio", { name: "Simple" }).click();
+    await expect.poll(async () => (await look()).info).toBe("simple");
+    await expect(panel.locator(".pt-layer-info")).toHaveCount(0); // (simple: only what changed)
+    await command(p, "painting.layerSet", { opacity: 0.5 });
+    await expect(panel.locator(".pt-layer.is-active .pt-layer-info")).toHaveText("50%");
+    // the boxes that pick: on by default, one ticked picks that layer with the active one
+    await p.keyboard.press("Escape");
+    const ticks = panel.locator(".pt-tick");
+    await expect(ticks).toHaveCount(2);
+    await panel.locator(".pt-layer:not(.is-active) .pt-tick").click();
+    await expect(panel.locator(".pt-layer.is-picked")).toHaveCount(2);
+    await command(p, "painting.layersView", { checkboxes: false });
+    await expect(ticks).toHaveCount(0);
+    // kept with the workspace
+    expect(JSON.parse((await p.evaluate(() => window.__canvastDebug.getSetting("painting.prefs"))) as string).layers).toMatchObject({ thumb: 60, indent: 100, info: "simple", checkboxes: false });
   });
 });
 

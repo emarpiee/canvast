@@ -28,6 +28,8 @@ interface FloatGroup extends Group {
   y: number;
   w: number;
   h: number;
+  /** Where it was docked before it floated: its float button docks it there again. */
+  home?: { area: Area; i: number };
 }
 export interface Layout {
   v: 1;
@@ -35,6 +37,18 @@ export interface Layout {
   floats: FloatGroup[];
   hidden: string[];
   locked: boolean;
+  /** Panels locked in place by their own title bar's lock: they do not move, float or close. */
+  fixed?: string[];
+  /** Each panel's title bar shown (false: only the tabs, as the menu's "Docker title bars" off). */
+  titles?: boolean;
+}
+
+/** A floating window's place and size. */
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 type Where = { kind: "group"; ref: GroupRef } | { kind: "before" | "after"; ref: GroupRef } | { kind: "area"; area: Area } | { kind: "float"; x: number; y: number };
@@ -62,6 +76,8 @@ export interface DockOptions {
   changed(json: string): void;
   /** A panel's tab shown or a panel opened: draw what it shows. */
   shown?(id: string): void;
+  /** Handles on every side and corner of a floating window that size it (the app's own). */
+  edges?(box: HTMLElement, o: { get(): Box; set(r: Box): void; min: { w: number; h: number }; end(): void }): void;
 }
 
 export class Dock {
@@ -106,10 +122,12 @@ export class Dock {
     }
     const floats = (Array.isArray(r.floats) ? r.floats : []).map((f) => {
       const g = group(f);
-      return g ? { ...g, x: Number(f.x) || 80, y: Number(f.y) || 80, w: clamp(Number(f.w) || 280, MIN_W, 1600), h: clamp(Number(f.h) || 360, MIN_H, 1600) } : null;
+      const home = f.home && AREAS.includes(f.home.area) && Number.isInteger(f.home.i) ? { home: { area: f.home.area, i: Math.max(0, f.home.i) } } : {};
+      return g ? { ...g, x: Number(f.x) || 80, y: Number(f.y) || 80, w: clamp(Number(f.w) || 280, MIN_W, 1600), h: clamp(Number(f.h) || 360, MIN_H, 1600), ...home } : null;
     }).filter((g): g is FloatGroup => !!g);
     const hidden = (Array.isArray(r.hidden) ? r.hidden : []).filter((id): id is string => typeof id === "string" && this.byId.has(id));
-    const out: Layout = { v: 1, areas, floats, hidden, locked: r.locked === true };
+    const fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter((id): id is string => typeof id === "string" && this.byId.has(id));
+    const out: Layout = { v: 1, areas, floats, hidden, locked: r.locked === true, ...(fixed.length ? { fixed } : {}), ...(r.titles === false ? { titles: false } : {}) };
     // (a panel the saved layout does not know, a new one, goes where the default puts it)
     for (const id of this.byId.keys()) if (!seen.has(id)) this.place(out, id, this.defaultPlace(id));
     return out;
@@ -176,6 +194,30 @@ export class Dock {
   isShown(id: string): boolean {
     return !this.layout.hidden.includes(id);
   }
+  /** Each panel's title bar shown. */
+  get titles(): boolean {
+    return this.layout.titles !== false;
+  }
+  showTitles(on: boolean): void {
+    if (on) delete this.layout.titles;
+    else this.layout.titles = false;
+    this.render();
+  }
+  /** A panel locked in place by its own lock. */
+  isFixed(id: string): boolean {
+    return !!this.layout.fixed?.includes(id);
+  }
+  fix(id: string, on: boolean): void {
+    const rest = (this.layout.fixed ?? []).filter((x) => x !== id);
+    if (on) rest.push(id);
+    if (rest.length) this.layout.fixed = rest;
+    else delete this.layout.fixed;
+    this.render();
+  }
+  isFloating(id: string): boolean {
+    const at = this.find(id);
+    return !!at && "float" in at.ref;
+  }
   /** Panels lent out for a while (floating at the pointer): drawn by whoever has them, their place in the layout kept. */
   private readonly away = new Set<string>();
   /** The tab in front on a small screen's one sheet. */
@@ -207,6 +249,10 @@ export class Dock {
     this.render();
     if (on) this.o.shown?.(id);
   }
+  /** Every group's panels in their tab order, for the tests and agents. */
+  order(): string[][] {
+    return [...AREAS.flatMap((a) => this.layout.areas[a].groups), ...this.layout.floats].map((g) => g.panels.slice());
+  }
   /** Where a panel is now, for the tests and agents. */
   where(id: string): string {
     const at = this.find(id);
@@ -217,7 +263,12 @@ export class Dock {
   move(id: string, to: { area?: Area; group?: number; float?: boolean; x?: number; y?: number }): boolean {
     if (!this.byId.has(id)) return false;
     let where: Where;
-    if (to.float) where = { kind: "float", x: to.x ?? 120, y: to.y ?? 120 };
+    const at = this.find(id);
+    if (to.float === false && at && "float" in at.ref && !to.area) {
+      // (docked again where it floated from: its old group when it is still there, else a new group in that area)
+      const home = this.layout.floats[at.ref.float]!.home, area = home?.area ?? "right";
+      where = home && this.layout.areas[area].groups[home.i] ? { kind: "group", ref: { area, i: home.i } } : { kind: "area", area };
+    } else if (to.float) where = { kind: "float", x: to.x ?? 120, y: to.y ?? 120 };
     else if (to.area && to.group !== undefined && this.layout.areas[to.area].groups[to.group]) where = { kind: "group", ref: { area: to.area, i: to.group } };
     else where = { kind: "area", area: to.area ?? "right" };
     this.apply([id], where);
@@ -275,20 +326,22 @@ export class Dock {
       if (wide.length) parts.splice(a === "right" ? 0 : parts.length, 0, this.areaSplitter(a));
       el.append(...(a === "right" ? parts : parts));
     }
+    const root = this.o.root.getBoundingClientRect();
     this.layout.floats.forEach((g, f) => {
       if (!g.panels.some((id) => this.on(id))) return;
+      // (kept inside the view, its title bar in reach, after the window got smaller)
+      if (root.width > 0) {
+        g.x = clamp(g.x, 0, Math.max(0, root.width - 80));
+        g.y = clamp(g.y, 0, Math.max(0, root.height - 40));
+      }
       const win = document.createElement("div");
       win.className = "pt-float";
       win.dataset["float"] = String(f);
-      win.style.left = `${g.x}px`;
-      win.style.top = `${g.y}px`;
-      win.style.width = `${g.w}px`;
-      win.style.height = `${g.h}px`;
+      const place = (): void => void Object.assign(win.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });
+      place();
       win.append(this.groupEl(g, { float: f }));
-      const grip = document.createElement("div");
-      grip.className = "pt-float-grip";
-      grip.dataset["floatGrip"] = String(f);
-      win.append(grip);
+      // (every side and corner sizes it, as a window's)
+      if (!this.layout.locked) this.o.edges?.(win, { get: () => ({ x: g.x, y: g.y, w: g.w, h: g.h }), set: (r) => ((g.x = Math.round(r.x)), (g.y = Math.round(r.y)), (g.w = Math.round(Math.min(r.w, 1600))), (g.h = Math.round(Math.min(r.h, 1600))), place()), min: { w: MIN_W, h: MIN_H }, end: () => this.changed() });
       this.floatLayer.append(win);
     });
   }
@@ -296,6 +349,10 @@ export class Dock {
     return a === "left" ? this.o.left : a === "right" ? this.o.right : this.o.bottom;
   }
 
+  /**
+   * A group: its tabs along the top when it holds more than one panel, then the title bar of the panel in front (its lock, its name, and
+   * its float and close buttons), then that panel. The toolbox's slim group has a grip in their place.
+   */
   private groupEl(g: Group, ref: GroupRef | null): HTMLElement {
     const shown = g.panels.filter((id) => this.on(id));
     const active = shown.includes(g.active) ? g.active : shown[0]!;
@@ -303,45 +360,62 @@ export class Dock {
     const slim = shown.every((id) => this.byId.get(id)?.slim);
     sec.className = `pt-dgroup${slim ? " is-slim" : ""}`;
     if (ref) sec.dataset["g"] = "area" in ref ? `${ref.area}:${ref.i}` : `f:${ref.float}`;
-    const tabs = document.createElement("div");
-    tabs.className = "pt-dtabs";
-    tabs.setAttribute("role", "tablist");
-    tabs.dataset["dragGroup"] = "";
-    for (const id of shown) {
-      const p = this.byId.get(id)!;
-      const b = document.createElement("button");
+    const tab = (id: string, grip: boolean): HTMLButtonElement => {
+      const p = this.byId.get(id)!, b = document.createElement("button");
       b.type = "button";
       b.className = "pt-dtab";
       b.setAttribute("role", "tab");
       b.setAttribute("aria-selected", String(id === active));
       b.dataset["tab"] = id;
       b.dataset["testid"] = `painting-tab-${id}`;
-      b.title = this.layout.locked ? p.title : `${p.title}: drag to move it; double-click to float or dock it`;
-      b.textContent = slim ? "" : p.title;
-      if (slim) b.innerHTML = `<span class="pt-dgrip" aria-hidden="true">${this.o.icon("gripHorizontal")}</span>`;
+      b.title = this.layout.locked || this.isFixed(id) ? p.title : `${p.title}: drag along the tabs to reorder, or away to move it; double-click to float or dock it`;
+      if (grip) b.innerHTML = `<span class="pt-dgrip" aria-hidden="true">${this.o.icon("gripHorizontal")}</span>`;
+      else b.textContent = p.title;
       b.setAttribute("aria-label", p.title);
-      tabs.append(b);
-    }
-    const fill = document.createElement("span");
-    fill.className = "pt-dtabs-fill";
-    tabs.append(fill);
-    if (!slim) {
-      const x = document.createElement("button");
-      x.type = "button";
-      x.className = "pt-btn pt-dclose";
-      x.dataset["closeTab"] = active;
-      x.setAttribute("aria-label", `Close ${this.byId.get(active)!.title}`);
-      x.title = `Close ${this.byId.get(active)!.title} (Panels on the bar shows it again)`;
-      x.innerHTML = this.o.icon("x");
-      tabs.append(x);
+      return b;
+    };
+    if (slim) {
+      const bar = document.createElement("div");
+      bar.className = "pt-dtabs is-grip";
+      bar.setAttribute("role", "tablist");
+      bar.dataset["dragGroup"] = "";
+      bar.append(...shown.map((id) => tab(id, true)));
+      sec.append(bar);
+    } else {
+      if (shown.length > 1) {
+        const bar = document.createElement("div");
+        bar.className = "seg pt-dtabs";
+        bar.setAttribute("role", "tablist");
+        bar.dataset["dragGroup"] = "";
+        bar.append(...shown.map((id) => tab(id, false)));
+        sec.append(bar);
+      }
+      if (this.titles) sec.append(this.titleEl(active, !!ref && "float" in ref));
     }
     const body = document.createElement("div");
     body.className = "pt-dbody";
     body.setAttribute("role", "tabpanel");
     body.dataset["testid"] = `painting-panel-${active}`;
     body.append(this.byId.get(active)!.el);
-    sec.append(tabs, body);
+    sec.append(body);
     return sec;
+  }
+  /** A panel's title bar: dragged, it moves the panel (a floating window, the window); its lock keeps it in place. */
+  private titleEl(id: string, floating: boolean): HTMLElement {
+    const p = this.byId.get(id)!, fixed = this.isFixed(id), narrow = this.o.narrow(), all = this.layout.locked;
+    const h = document.createElement("header");
+    h.className = "panel-head pt-dtitle";
+    h.dataset["dragGroup"] = "";
+    h.dataset["title"] = id;
+    h.dataset["testid"] = `painting-title-${id}`;
+    if (!fixed && !all) h.title = `${p.title}: drag to move it; double-click to ${floating ? "dock" : "float"} it`;
+    const btn = (attr: string, icon: string, label: string, off = false): string => `<button type="button" class="layer-btn" ${attr} aria-label="${label}" title="${label}"${off ? " disabled" : ""}>${this.o.icon(icon)}</button>`;
+    // (as the original: no lock on a floating window, and a locked panel's float button gone and its close button off)
+    const lock = floating || narrow ? "" : btn(`data-dock-lock="${id}" aria-pressed="${fixed}"`, fixed ? "lockKeyhole" : "lockKeyholeOpen", fixed ? `Unlock ${p.title}` : `Lock ${p.title} in place`);
+    const float = narrow || fixed ? "" : btn(`data-dock-float="${id}"`, "pictureInPicture", floating ? `Dock ${p.title}` : `Float ${p.title}`, all);
+    h.innerHTML = `${lock ? `<span class="panel-lead">${lock}</span>` : ""}<h2></h2><span class="layers-tools">${float}${btn(`data-close-tab="${id}"`, "x", `Close ${p.title}`, fixed)}</span>`;
+    h.querySelector("h2")!.textContent = p.title;
+    return h;
   }
 
   private splitter(a: Area, above: number, below: number): HTMLElement {
@@ -361,26 +435,26 @@ export class Dock {
 
   // ---- moving: the gesture is the view's (it calls these on its pointer events)
 
-  private drag: { ids: string[]; from: GroupRef | null; x: number; y: number; started: boolean; ghost: HTMLElement | null; target: Where | null } | null = null;
-  private resize: { kind: "split"; area: Area; a: number; b: number; start: number; sa: number; sb: number } | { kind: "area"; area: Area; start: number; size: number } | { kind: "float"; f: number; x: number; y: number; w: number; h: number } | null = null;
+  /**
+   * A press that may become a drag. "tab": a tab, moved along its tabs to reorder them until it leaves them; "out": a panel (or a group)
+   * dragged to a new place, with a preview; "window": a floating window moved by its title bar, docked when let go over a dock.
+   */
+  private drag: { ids: string[]; from: GroupRef | null; x: number; y: number; started: boolean; ghost: HTMLElement | null; target: Where | null; mode: "tab" | "out" | "window"; row: HTMLElement | null; moved: boolean; win: { el: HTMLElement; x: number; y: number } | null } | null = null;
+  private resize: { kind: "split"; area: Area; a: number; b: number; start: number; sa: number; sb: number } | { kind: "area"; area: Area; start: number; size: number } | null = null;
   private pressed: { tab: string; group: GroupRef | null } | null = null;
 
-  /** A press in the dock: a tab, a group's bar, a splitter or a window's corner. True when the dock takes the gesture. */
+  /** A press in the dock: a tab, a title bar, a group's bar or a splitter. True when the dock takes the gesture. */
   down(e: PointerEvent): boolean {
     const t = e.target as HTMLElement;
     if (e.button !== 0) return false;
-    const close = t.closest<HTMLElement>("[data-close-tab]");
-    if (close) return false;
+    if (t.closest("[data-close-tab], [data-dock-float], [data-dock-lock]")) return false;
     const split = t.closest<HTMLElement>("[data-split]");
     if (split && !this.layout.locked) {
       const [a, above, below] = split.dataset["split"]!.split(":") as [Area, string, string];
-      const area = this.layout.areas[a], ga = area.groups[+above]!, gb = area.groups[+below]!;
       const els = [...this.areaEl(a).querySelectorAll<HTMLElement>(".pt-dgroup")];
       const ea = els.find((x) => x.dataset["g"] === `${a}:${above}`), eb = els.find((x) => x.dataset["g"] === `${a}:${below}`);
       const sizeOf = (el: HTMLElement | undefined): number => (el ? (a === "bottom" ? el.getBoundingClientRect().width : el.getBoundingClientRect().height) : 200);
       this.resize = { kind: "split", area: a, a: +above, b: +below, start: a === "bottom" ? e.clientX : e.clientY, sa: sizeOf(ea), sb: sizeOf(eb) };
-      void ga;
-      void gb;
       return true;
     }
     const aSplit = t.closest<HTMLElement>("[data-area-split]");
@@ -389,26 +463,28 @@ export class Dock {
       this.resize = { kind: "area", area: a, start: a === "bottom" ? e.clientY : e.clientX, size: this.layout.areas[a].size };
       return true;
     }
-    const grip = t.closest<HTMLElement>("[data-float-grip]");
-    if (grip) {
-      const f = +grip.dataset["floatGrip"]!, g = this.layout.floats[f]!;
-      this.resize = { kind: "float", f, x: e.clientX, y: e.clientY, w: g.w, h: g.h };
-      return true;
-    }
     const bar = t.closest<HTMLElement>("[data-drag-group]");
     if (!bar) return false;
     const gEl = bar.closest<HTMLElement>("[data-g]");
     const ref = gEl ? this.refOf(gEl.dataset["g"]!) : null;
-    const tab = t.closest<HTMLElement>("[data-tab]")?.dataset["tab"];
+    const tab = t.closest<HTMLElement>("[data-tab]")?.dataset["tab"], title = bar.dataset["title"];
     const g = ref ? this.groupAt(this.layout, ref) : null;
     if (tab) this.pressed = { tab, group: ref };
-    if (this.layout.locked || !g) return !!tab;
-    this.drag = { ids: tab ? [tab] : g.panels.filter((id) => this.on(id)), from: ref, x: e.clientX, y: e.clientY, started: false, ghost: null, target: null };
+    const id = tab ?? title;
+    if (this.layout.locked || !g || (id && this.isFixed(id))) return !!id;
+    const shown = g.panels.filter((x) => this.on(x));
+    const floating = !!ref && "float" in ref, win = floating ? bar.closest<HTMLElement>(".pt-float") : null;
+    // (a floating window's title bar moves the window and all it holds; a tab of several reorders first)
+    const mode = title && win ? "window" : tab && shown.length > 1 && !bar.classList.contains("is-grip") ? "tab" : "out";
+    this.drag = { ids: mode === "window" ? shown : id ? [id] : shown, from: ref, x: e.clientX, y: e.clientY, started: false, ghost: null, target: null, mode, row: mode === "tab" ? bar : null, moved: false, win: win ? { el: win, x: (g as FloatGroup).x, y: (g as FloatGroup).y } : null };
     return true;
   }
   private refOf(s: string): GroupRef {
     const [a, i] = s.split(":");
     return a === "f" ? { float: +i! } : { area: a as Area, i: +i! };
+  }
+  private keyOf(ref: GroupRef): string {
+    return "area" in ref ? `${ref.area}:${ref.i}` : `f:${ref.float}`;
   }
 
   pointerMove(e: PointerEvent): void {
@@ -419,13 +495,9 @@ export class Dock {
         const a = clamp(r.sa + d, MIN_H, r.sa + r.sb - MIN_H);
         area.groups[r.a]!.size = Math.round(a);
         if (area.groups[r.b]!.size > 0) area.groups[r.b]!.size = Math.round(r.sa + r.sb - a);
-      } else if (r.kind === "area") {
+      } else {
         const d = (r.area === "bottom" ? r.start - e.clientY : r.area === "left" ? e.clientX - r.start : r.start - e.clientX);
         this.layout.areas[r.area].size = Math.round(clamp(r.size + d, MIN_W, 900));
-      } else {
-        const g = this.layout.floats[r.f]!;
-        g.w = Math.round(clamp(r.w + e.clientX - r.x, MIN_W, 1600));
-        g.h = Math.round(clamp(r.h + e.clientY - r.y, MIN_H, 1600));
       }
       this.render();
       return;
@@ -435,16 +507,61 @@ export class Dock {
     if (!d.started) {
       if (Math.hypot(e.clientX - d.x, e.clientY - d.y) < DRAG_PX) return;
       d.started = true;
-      d.ghost = document.createElement("div");
-      d.ghost.className = "pt-dghost";
-      d.ghost.textContent = d.ids.map((id) => this.byId.get(id)!.title).join(", ");
-      this.o.root.append(d.ghost);
+      if (d.mode === "out") this.lift(d);
+    }
+    if (d.mode === "tab") {
+      const r = d.row!.getBoundingClientRect();
+      if (e.clientY >= r.top - EDGE / 2 && e.clientY <= r.bottom + EDGE / 2) return this.reorder(d, e.clientX);
+      // (out of its tabs: it moves somewhere else)
+      d.mode = "out";
+      this.lift(d);
+    }
+    if (d.mode === "window") {
+      const f = (d.from as { float: number }).float, g = this.layout.floats[f]!, root = this.o.root.getBoundingClientRect();
+      g.x = Math.round(clamp(d.win!.x + e.clientX - d.x, 0, Math.max(0, root.width - 80)));
+      g.y = Math.round(clamp(d.win!.y + e.clientY - d.y, 0, Math.max(0, root.height - 40)));
+      Object.assign(d.win!.el.style, { left: `${g.x}px`, top: `${g.y}px` });
+      const t = this.targetAt(e.clientX, e.clientY, d.win!.el);
+      d.target = t.kind === "float" ? null : t;
+      if (d.target) this.preview(d.target, e.clientX, e.clientY);
+      else this.drop.hidden = true;
+      return;
     }
     const root = this.o.root.getBoundingClientRect();
     d.ghost!.style.left = `${e.clientX - root.left + 12}px`;
     d.ghost!.style.top = `${e.clientY - root.top + 12}px`;
     d.target = this.targetAt(e.clientX, e.clientY);
     this.preview(d.target, e.clientX, e.clientY);
+  }
+  /** The drag's name under the pointer, as a panel picked up. */
+  private lift(d: NonNullable<Dock["drag"]>): void {
+    d.ghost = document.createElement("div");
+    d.ghost.className = "pt-dghost";
+    d.ghost.textContent = d.ids.map((id) => this.byId.get(id)!.title).join(", ");
+    this.o.root.append(d.ghost);
+  }
+  /** A tab moved along its group's tabs: the tabs in their new order (a hidden panel keeps its place among them). */
+  private reorder(d: NonNullable<Dock["drag"]>, x: number): void {
+    const g = d.from && this.groupAt(this.layout, d.from), id = d.ids[0]!;
+    if (!g) return;
+    const tabs = [...d.row!.querySelectorAll<HTMLElement>("[data-tab]")], order = tabs.map((b) => b.dataset["tab"]!);
+    const from = order.indexOf(id);
+    let at = tabs.findIndex((b) => {
+      const r = b.getBoundingClientRect();
+      return x < r.left + r.width / 2;
+    });
+    if (at < 0) at = tabs.length;
+    if (at > from) at--;
+    if (at === from || from < 0) return;
+    order.splice(from, 1);
+    order.splice(at, 0, id);
+    let k = 0;
+    g.panels = g.panels.map((p) => (order.includes(p) ? order[k++]! : p));
+    g.active = id;
+    d.moved = true;
+    this.render();
+    d.row = this.o.root.querySelector<HTMLElement>(`.pt-dgroup[data-g="${this.keyOf(d.from!)}"] > .pt-dtabs`);
+    if (!d.row) d.mode = "out";
   }
 
   /** The end of a press: a click on a tab picks it; a drag drops where it was aimed. True when the dock took it. */
@@ -459,6 +576,15 @@ export class Dock {
     this.pressed = null;
     this.drop.hidden = true;
     d?.ghost?.remove();
+    if (d?.started && d.mode === "tab") {
+      if (d.moved) this.changed();
+      return true;
+    }
+    if (d?.started && d.mode === "window") {
+      if (d.target) this.apply(d.ids, d.target);
+      else this.changed();
+      return true;
+    }
     if (d?.started && d.target) {
       this.apply(d.ids, d.target);
       return true;
@@ -482,30 +608,35 @@ export class Dock {
     void e;
     return !!d;
   }
-  /** A double-click on a tab or a group's bar: a docked group floats, a floating one docks on the right. */
+  /** A double-click on a tab, a title bar or a group's bar: a docked panel floats; a floating one docks where it was. */
   dblclick(e: MouseEvent): boolean {
     if (this.layout.locked) return false;
-    const gEl = (e.target as HTMLElement).closest<HTMLElement>("[data-g]");
-    if (!gEl || !(e.target as HTMLElement).closest("[data-drag-group]")) return false;
+    const t = e.target as HTMLElement, gEl = t.closest<HTMLElement>("[data-g]"), bar = t.closest<HTMLElement>("[data-drag-group]");
+    if (!gEl || !bar || t.closest("button:not([data-tab])")) return false;
     const ref = this.refOf(gEl.dataset["g"]!), g = this.groupAt(this.layout, ref);
     if (!g) return false;
-    // (a tab: that panel alone; the bar beside the tabs: the whole group)
-    const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]")?.dataset["tab"];
-    const ids = tab ? [tab] : g.panels.slice();
-    if ("float" in ref) this.apply(ids, { kind: "area", area: "right" });
-    else {
+    // (a tab or a title bar: that panel alone; the bar beside the tabs: the whole group)
+    const one = t.closest<HTMLElement>("[data-tab]")?.dataset["tab"] ?? bar.dataset["title"];
+    if (one && this.isFixed(one)) return false;
+    const ids = one ? [one] : g.panels.slice();
+    if ("float" in ref) {
+      const home = this.layout.floats[ref.float]!.home, area = home?.area ?? "right";
+      this.apply(ids, home && this.layout.areas[area].groups[home.i] ? { kind: "group", ref: { area, i: home.i } } : { kind: "area", area });
+    } else {
       const r = gEl.getBoundingClientRect(), root = this.o.root.getBoundingClientRect();
       this.apply(ids, { kind: "float", x: r.left - root.left - 40, y: r.top - root.top + 20 });
     }
     return true;
   }
 
-  private targetAt(x: number, y: number): Where {
+  /** Where a drop at (x, y) goes; `skip`: the window being moved (it is under the pointer). */
+  private targetAt(x: number, y: number, skip?: HTMLElement): Where {
     const root = this.o.root.getBoundingClientRect();
     for (const el of this.o.root.querySelectorAll<HTMLElement>(".pt-dgroup[data-g]")) {
+      if (skip?.contains(el)) continue;
       const r = el.getBoundingClientRect();
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
-      const ref = this.refOf(el.dataset["g"]!), bar = el.querySelector(".pt-dtabs")!.getBoundingClientRect();
+      const ref = this.refOf(el.dataset["g"]!), bar = (el.querySelector(".pt-dtabs, .pt-dtitle") ?? el).getBoundingClientRect();
       if ("float" in ref || y <= bar.bottom) return { kind: "group", ref };
       const k = (y - r.top) / r.height;
       return k < 0.3 ? { kind: "before", ref } : k > 0.7 ? { kind: "after", ref } : { kind: "group", ref };
@@ -538,6 +669,7 @@ export class Dock {
     const target = t.kind === "area" || t.kind === "float" ? null : this.groupAt(this.layout, t.ref);
     // (dropped on its own group alone: nothing moves)
     if (target && t.kind === "group" && ids.every((id) => target.panels.includes(id))) return this.render();
+    const was = this.find(ids[0]!);
     for (const id of ids) this.take(id);
     const g: Group = { panels: ids.slice(), active: ids[0]!, size: 0 };
     if (t.kind === "group" && target) {
@@ -551,7 +683,11 @@ export class Dock {
       target!.panels.push(...ids);
       target!.active = ids[0]!;
     } else if (t.kind === "area") this.layout.areas[t.area].groups.push(g);
-    else if (t.kind === "float") this.layout.floats.push({ ...g, x: Math.max(0, Math.round(t.x)), y: Math.max(0, Math.round(t.y)), w: 280, h: 360 });
+    else if (t.kind === "float") {
+      // (where it came from, for its float button to dock it there again; a window moved keeps its own)
+      const home = was && "area" in was.ref ? { area: was.ref.area, i: was.ref.i } : was && "float" in was.ref ? this.layout.floats[was.ref.float]?.home : undefined;
+      this.layout.floats.push({ ...g, x: Math.max(0, Math.round(t.x)), y: Math.max(0, Math.round(t.y)), w: 280, h: 360, ...(home ? { home } : {}) });
+    }
     this.layout.hidden = this.layout.hidden.filter((h) => !ids.includes(h));
     this.render();
     for (const id of ids) this.o.shown?.(id);

@@ -28,6 +28,8 @@ export interface MenuItem {
   sep?: boolean;
   /** A number at the end of the row (how many there are of it). */
   count?: number;
+  /** A slider in the row (a size): told its value as it moves, a moment after it stops, and when it is let go; the menu stays open. */
+  range?: { min: number; max: number; step?: number; value: number; default?: number; set(v: number): void };
   /** Its own ⋯ at the end of the row: a menu of what can be done to it (rename, delete). */
   more?: readonly MenuItem[];
   /** A group of rows: the row opens them beside it (a click, the pointer resting on it, or →), as a submenu. Its `run` is not called. */
@@ -106,7 +108,12 @@ export const toneOf = (it: Pick<MenuItem, "tone" | "danger" | "label">): Tone | 
 // ("Add to favourites", "Add to selection": a mark or a choice, nothing made; "Organize…": the dots of a dialog are not the word)
 
 /** A menu row's markup: its icon, label and hint. */
-const rowHtml = (it: MenuItem, i: number): string => `<button type="button" role="${it.checked === undefined ? "menuitem" : "menuitemradio"}"${it.checked === undefined ? "" : ` aria-checked="${it.checked}"`} data-i="${i}"${it.sub ? ' aria-haspopup="menu" data-sub' : ""}${it.id ? ` data-id="${esc(it.id)}"` : ""}${it.command ? ` data-command="${esc(it.command)}"` : ""} ${toneOf(it) ? ` data-tone="${toneOf(it)}"` : ""} class="${toneOf(it) === "remove" ? "is-danger" : ""}${it.checked ? " is-checked" : ""}${it.sep && i > 0 ? " has-sep" : ""}"${it.disabled ? " disabled" : ""} aria-label="${esc(it.aria ?? it.label)}">${it.icon ?? ""}${it.hint ? `<span class="menu-text"><span>${esc(it.label)}</span><span class="menu-hint">${esc(it.hint)}</span></span>` : `<span>${esc(it.label)}</span>`}${it.count !== undefined ? `<span class="menu-count">${it.count}</span>` : ""}${it.checked ? `<span class="menu-tick" aria-hidden="true">${ICONS.check}</span>` : ""}${it.sub ? `<span class="menu-sub-mark" aria-hidden="true">${ICONS.chevronRight}</span>` : ""}</button>`;
+/** A slider row: its name and hint, then the app's own slider (its double-click puts back `default`). */
+const rangeHtml = (it: MenuItem, i: number): string => {
+  const r = it.range!;
+  return `<div class="menu-range${it.sep && i > 0 ? " has-sep" : ""}" data-range-i="${i}"${it.id ? ` data-id="${esc(it.id)}"` : ""}>${it.icon ?? ""}<span class="menu-text"><span>${esc(it.label)}</span><span class="menu-hint">${esc(it.hint)}</span></span><input type="range" min="${r.min}" max="${r.max}" step="${r.step ?? 1}" value="${r.value}"${r.default === undefined ? "" : ` data-default="${r.default}"`} aria-label="${esc(it.aria ?? it.label)}"${it.disabled ? " disabled" : ""}></div>`;
+};
+const rowHtml = (it: MenuItem, i: number): string => it.range ? rangeHtml(it, i) : `<button type="button" role="${it.checked === undefined ? "menuitem" : "menuitemradio"}"${it.checked === undefined ? "" : ` aria-checked="${it.checked}"`} data-i="${i}"${it.sub ? ' aria-haspopup="menu" data-sub' : ""}${it.id ? ` data-id="${esc(it.id)}"` : ""}${it.command ? ` data-command="${esc(it.command)}"` : ""} ${toneOf(it) ? ` data-tone="${toneOf(it)}"` : ""} class="${toneOf(it) === "remove" ? "is-danger" : ""}${it.checked ? " is-checked" : ""}${it.sep && i > 0 ? " has-sep" : ""}"${it.disabled ? " disabled" : ""} aria-label="${esc(it.aria ?? it.label)}">${it.icon ?? ""}${it.hint ? `<span class="menu-text"><span>${esc(it.label)}</span><span class="menu-hint">${esc(it.hint)}</span></span>` : `<span>${esc(it.label)}</span>`}${it.count !== undefined ? `<span class="menu-count">${it.count}</span>` : ""}${it.checked ? `<span class="menu-tick" aria-hidden="true">${ICONS.check}</span>` : ""}${it.sub ? `<span class="menu-sub-mark" aria-hidden="true">${ICONS.chevronRight}</span>` : ""}</button>`;
 
 export function closeMoreMenu(refocus = false): void {
   closeChild();
@@ -248,6 +255,21 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
     menu.addEventListener("pointerleave", () => opts.onActive!(null));
     menu.addEventListener("focusin", (e) => opts.onActive!(at(e)));
   }
+  // (a slider row runs its command as it moves: a moment after it stops, and when it is let go)
+  let rangeWait = 0;
+  const rangeSet = (e: Event, now: boolean): void => {
+    const input = e.target as HTMLInputElement, row = input.closest<HTMLElement>("[data-range-i]");
+    const it = row ? current[Number(row.dataset["rangeI"])] : undefined;
+    if (!it?.range || input.type !== "range") return;
+    window.clearTimeout(rangeWait);
+    const go = (): void => it.range!.set(Number(input.value));
+    if (now) go();
+    else rangeWait = window.setTimeout(go, 100);
+  };
+  // commands: (a slider row's command, as it moves)
+  menu.addEventListener("input", (e) => rangeSet(e, false));
+  // commands: (the slider let go)
+  menu.addEventListener("change", (e) => rangeSet(e, true));
   let armed = !opts.needPress;
   // view-state: (a press arms the menu's rows)
   menu.addEventListener("pointerdown", () => { armed = true; });
@@ -347,7 +369,16 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
         render();
         if (!opts.keepFocus) (menu.querySelector<HTMLElement>(`[data-i="${index}"]:not(:disabled)`) ?? menu.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true }); // (so Escape still reaches the menu)
       }
-      requestAnimationFrame(() => open?.menu === menu && placeMenu(menu, anchor)); // (the selection may have moved)
+      requestAnimationFrame(() => {
+        if (open?.menu !== menu) return;
+        // (a command that finishes a moment later: what it changed shows once it has)
+        if (opts.refresh && !opts.keepFocus) {
+          current = opts.refresh();
+          render();
+          (menu.querySelector<HTMLElement>(`[data-i="${index}"]:not(:disabled)`) ?? menu.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
+        }
+        placeMenu(menu, anchor); // (the selection may have moved)
+      });
       return;
     }
     closeMoreMenu();

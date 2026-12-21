@@ -16,6 +16,7 @@ import { splitName } from "../doc/file-names";
 import { ICONS } from "./icons";
 import { chooseDialog, promptDialog } from "./confirm";
 import { panelHtml } from "./panel";
+import { resizeEdges, resized } from "./resize-edges";
 import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs } from "./colour-popover";
@@ -118,7 +119,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           el.append(p.el);
           return (hex) => p.setValue(hex);
         },
-        menu: (anchor, title, rows) => openMoreMenu(anchor, menuItems(rows), title),
+        menu: (anchor, title, rows, again) => openMoreMenu(anchor, menuItems(rows), title, again ? { keepOpen: true, refresh: () => menuItems(again()) } : {}),
         pickPicture: async (anchor) => {
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
           const items = list.filter((e) => e.present && !meta(e).hidden && /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
@@ -163,6 +164,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         narrow: () => matchMedia("(max-width: 640px)").matches,
         changed: (json) => setSetting("painting.dock", json),
+        // (a floating window sizes from every side and corner, as the app's own floating panels do)
+        edges: (box, o) => {
+          let from = o.get();
+          resizeEdges(box, { start: () => void (from = o.get()), move: (dx, dy, edge) => o.set(resized(from, edge, dx, dy, o.min)), end: o.end });
+        },
       }, settings.get("painting.dock"));
       let resizing = 0;
       // view-state: (the panels' layout redrawn for a small or a large screen)
@@ -190,10 +196,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       });
       // view-state: (a double-click on a tab or a group's bar floats it, or docks it again)
       made.root.addEventListener("dblclick", (e) => void dock?.dblclick(e));
-      // commands: painting.showPanel (a tab's × closes its panel; Panels on the bar shows it again)
+      // commands: painting.showPanel, painting.dockPanel (a title bar's × closes its panel, Panels on the bar shows it again; its float button floats or docks it; its lock keeps it in place)
       made.root.addEventListener("click", (e) => {
-        const x = (e.target as HTMLElement).closest<HTMLElement>("[data-close-tab]");
+        const t = e.target as HTMLElement, x = t.closest<HTMLElement>("[data-close-tab]"), f = t.closest<HTMLElement>("[data-dock-float]"), l = t.closest<HTMLElement>("[data-dock-lock]");
         if (x) void commands.press("painting.showPanel", { panel: x.dataset["closeTab"], on: false });
+        else if (f) void commands.press("painting.dockPanel", { panel: f.dataset["dockFloat"], float: !dock?.isFloating(f.dataset["dockFloat"]!) });
+        else if (l) void commands.press("painting.dockPanel", { panel: l.dataset["dockLock"], lock: !dock?.isFixed(l.dataset["dockLock"]!) });
       });
       addPanelsButton(made);
       app = made;
@@ -243,6 +251,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         { label: "Save workspace…", icon: ICONS.save, hint: "The panels as they are now, by a name", sep: true, command: "painting.workspace", run: () => void saveWorkspace() },
         ...(saved.length ? [{ label: "Delete workspace", icon: ICONS.trash, hint: "A layout you saved", command: "painting.workspace", sub: saved.map((n) => ({ label: n, icon: ICONS.trash, hint: "Deleted", command: "painting.workspace", run: () => void commands.press("painting.workspace", { delete: n }) })), run: () => undefined }] : []),
         { label: "Lock docks", icon: ICONS.lock, hint: "Panels stay where they are", checked: !!dock?.locked, command: "painting.workspace", run: () => void commands.press("painting.workspace", { lock: !dock?.locked }) },
+        { label: "Docker title bars", icon: ICONS.panelTop, hint: "Each panel's name, lock, float and close", checked: dock?.titles !== false, command: "painting.workspace", run: () => void commands.press("painting.workspace", { titles: !dock?.titles }) },
       ], "Workspaces");
     });
   }
@@ -312,7 +321,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     rows.map((r) => {
       const sub = r.sub ? menuItems(r.sub) : undefined;
       const command = r.does ? `painting.${r.does[0]}` : (sub?.[0]?.command ?? "painting.layerProperties");
-      return { label: r.name, icon: (ICONS as Record<string, string>)[r.icon] ?? "", hint: r.off ? `Not now: ${r.off}` : r.hint, ...(r.sep ? { sep: true } : {}), ...(r.checked !== undefined ? { checked: r.checked } : {}), ...(r.off ? { disabled: true } : {}), ...(sub ? { sub } : {}), command, run: () => void (r.does && commands.press(command, { ...(r.does[1] ?? {}) })) };
+      const range = r.range && { ...r.range, set: (v: number) => void commands.press(command, { ...(r.does?.[1] ?? {}), [r.range!.option]: v }) };
+      return { label: r.name, icon: (ICONS as Record<string, string>)[r.icon] ?? "", hint: r.off ? `Not now: ${r.off}` : r.hint, ...(r.sep ? { sep: true } : {}), ...(r.checked !== undefined ? { checked: r.checked } : {}), ...(r.off ? { disabled: true } : {}), ...(sub ? { sub } : {}), ...(range ? { range } : {}), command, run: () => void (r.does && commands.press(command, { ...(r.does[1] ?? {}) })) };
     });
   /** Whether a panel shows in its place (not hidden, not floating). */
   const panelShown = (id: PanelId): boolean => !floating.has(id) && !!dock?.isShown(id);
@@ -698,22 +708,28 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     },
     {
       id: "painting.dockPanel", group: "Painting", kind: "painting", title: "Dock panel", hint: "Docked at a side, below, or floating", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
-      options: [{ name: "panel", type: "choice", doc: PANEL_IDS.join(", "), choices: [...PANEL_IDS], required: true }, { name: "area", type: "choice", doc: "left, right or bottom", choices: ["left", "right", "bottom"] }, { name: "group", type: "number", doc: "a group of that area to join as a tab (0 the first; default: a new group)", min: 0 }, { name: "float", type: "boolean", doc: "in a window of its own" }],
+      options: [{ name: "panel", type: "choice", doc: PANEL_IDS.join(", "), choices: [...PANEL_IDS], required: true }, { name: "area", type: "choice", doc: "left, right or bottom", choices: ["left", "right", "bottom"] }, { name: "group", type: "number", doc: "a group of that area to join as a tab (0 the first; default: a new group)", min: 0 }, { name: "float", type: "boolean", doc: "in a window of its own; false: docked again where it floated from" }, { name: "lock", type: "boolean", doc: "locked in place by its own lock (it does not move, float or close)" }],
       exec: async (o) => {
         await ensure();
         const id = o["panel"] as PanelId;
         if (!dock || !PANEL_IDS.includes(id)) return { ok: false, error: `"panel" is one of ${PANEL_IDS.join(", ")}.` };
+        if (typeof o["lock"] === "boolean") {
+          dock.fix(id, o["lock"]);
+          setSetting("painting.dock", dock.json);
+          return { ok: true, what: o["lock"] ? `${titleOf(id)} locked in place` : `${titleOf(id)} unlocked` };
+        }
         if (dock.locked) return { ok: false, error: "The docks are locked (Workspaces > Lock docks)." };
+        if (dock.isFixed(id)) return { ok: false, error: `${titleOf(id)} is locked in place (the lock on its title bar).` };
         putBack(id);
         const area = o["area"] as "left" | "right" | "bottom" | undefined;
-        dock.move(id, { ...(area ? { area } : {}), ...(typeof o["group"] === "number" ? { group: o["group"] } : {}), ...(o["float"] === true ? { float: true } : {}) });
+        dock.move(id, { ...(area ? { area } : {}), ...(typeof o["group"] === "number" ? { group: o["group"] } : {}), ...(typeof o["float"] === "boolean" ? { float: o["float"] } : {}) });
         setSetting("painting.dock", dock.json);
         return { ok: true, what: dock.where(id) };
       },
     },
     {
       id: "painting.workspace", group: "Painting", kind: "painting", title: "Painting workspace", hint: "Layouts of the panels; docks locked", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
-      options: [{ name: "load", type: "text", doc: "a saved layout's name, or Default" }, { name: "save", type: "text", doc: "the name to save the layout as it is now" }, { name: "delete", type: "text", doc: "a saved layout's name" }, { name: "lock", type: "boolean", doc: "the docks locked (panels stay where they are)" }],
+      options: [{ name: "load", type: "text", doc: "a saved layout's name, or Default" }, { name: "save", type: "text", doc: "the name to save the layout as it is now" }, { name: "delete", type: "text", doc: "a saved layout's name" }, { name: "lock", type: "boolean", doc: "the docks locked (panels stay where they are)" }, { name: "titles", type: "boolean", doc: "each panel's title bar shown" }],
       exec: async (o) => {
         await ensure();
         if (!dock) return { ok: false, error: "The Painting view is not ready." };
@@ -742,7 +758,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           setSetting("painting.dock", dock.json);
           return { ok: true, what: o["lock"] ? "Docks locked" : "Docks unlocked" };
         }
-        return { ok: false, error: 'Give "load", "save", "delete" or "lock".' };
+        if (typeof o["titles"] === "boolean") {
+          dock.showTitles(o["titles"]);
+          setSetting("painting.dock", dock.json);
+          return { ok: true, what: o["titles"] ? "Title bars shown" : "Title bars hidden" };
+        }
+        return { ok: false, error: 'Give "load", "save", "delete", "lock" or "titles".' };
       },
     },
   ]));
@@ -767,7 +788,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       app?.visible(false);
       void saveIfChanged();
     },
-    state: () => (app ? { ...app.state(), hash: app.tag, panels: Object.fromEntries(PANEL_IDS.map((id) => [id, !!dock?.isShown(id)])), dock: Object.fromEntries(PANEL_IDS.map((id) => [id, dock?.where(id) ?? ""])) } : null),
+    state: () => (app ? { ...app.state(), hash: app.tag, panels: Object.fromEntries(PANEL_IDS.map((id) => [id, !!dock?.isShown(id)])), dock: Object.fromEntries(PANEL_IDS.map((id) => [id, dock?.where(id) ?? ""])), dockOrder: dock?.order() ?? [], fixed: PANEL_IDS.filter((id) => dock?.isFixed(id)), titles: dock?.titles ?? true } : null),
     saveIfChanged,
     pixel: (x, y, layer) => app?.pixel(x, y, layer) ?? null,
     selected: () => app?.selected() ?? 0,

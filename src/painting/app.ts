@@ -9,7 +9,7 @@ import { Recorder } from "./recorder";
 import { Stabilizer, cleanPoints, type StrokePoint } from "./stroke";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
-import { createLayersPanel, type PaintMenuRow } from "./layers-panel";
+import { createLayersPanel, cleanLook, INFO_STYLES, type LayersLook, type PaintMenuRow } from "./layers-panel";
 import { FILTERS, FILTER_IDS, applyFilter, asks, defaultValues, type FilterId, type FilterRun } from "./filters";
 import { filterMenuRows, openFilterWindow, type FilterWindowCtx } from "./filter-window";
 import { type LayerClip } from "./ops";
@@ -33,7 +33,8 @@ export interface PaintingHost {
   /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   /** A menu at `anchor`: each row runs its action (`painting.<action>`) with its options. */
-  menu(anchor: HTMLElement, title: string, rows: readonly PaintMenuRow[]): void;
+  /** `again`: the menu stays open after a pick, its rows read anew (a settings menu). */
+  menu(anchor: HTMLElement, title: string, rows: readonly PaintMenuRow[], again?: () => readonly PaintMenuRow[]): void;
   /** A picture of the library, chosen in a list at `anchor` (null: none chosen). */
   pickPicture(anchor: HTMLElement): Promise<{ hash: string; name: string } | null>;
   /** A library picture's pixels (null when it cannot be read). */
@@ -88,6 +89,8 @@ interface Prefs {
   barAt: { dx: number; dy: number };
   /** The brushes listed as pictures alone (the original's Thumbnails) or with their names (Details). */
   brushView: "thumbnails" | "details";
+  /** How the Layers panel shows its rows (its settings menu). */
+  layers: LayersLook;
   /** The filter window: its list of filters shown, and the painting previewing the filter. */
   filterList: boolean;
   filterPreview: boolean;
@@ -98,7 +101,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails" };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined) };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -126,6 +129,7 @@ function readPrefs(raw: string): Prefs {
       tag: typeof o.tag === "string" ? o.tag.slice(0, 80) : "",
       filterList: o.filterList === true,
       brushView: o.brushView === "details" ? "details" : "thumbnails",
+      layers: cleanLook(o.layers as Partial<Record<keyof LayersLook, unknown>> | undefined),
       filterPreview: o.filterPreview !== false,
       barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
       pressure: Object.fromEntries(
@@ -554,7 +558,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     painting: () => painting,
     run: (a, o) => host.runCommand(a, o),
     icon: I,
-    menu: (anchor, title, rows) => host.menu(anchor, title, rows),
+    menu: (anchor, title, rows, again) => host.menu(anchor, title, rows, again),
     chooseColour: (anchor, n, v, pick) => host.chooseColour(anchor, n, v, pick),
     pickPicture: (anchor) => host.pickPicture(anchor),
     isolated: () => !!isolated,
@@ -573,6 +577,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (t.parentElement !== slot) slot.replaceChildren(t);
     },
   });
+  layersPanel.setLook(prefs.layers);
   /** The last filter run (Apply filter again), and what the filter window needs. */
   let lastFilter: FilterRun | null = null;
   const filterCtx: FilterWindowCtx = {
@@ -2325,11 +2330,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         layersPanel.properties(id);
         return ok;
       }
-      case "layerThumbs": {
-        const px = num(o["size"]);
-        if (px === undefined) return fail('"size" is a number of px.');
-        layersPanel.thumbSize(clamp(Math.round(px), 16, 96));
-        drawLayers();
+      case "layersView": {
+        const info = str(o["info"]);
+        if (info !== undefined && !(INFO_STYLES as readonly string[]).includes(info)) return fail(`"info" is ${INFO_STYLES.join(", ")}.`);
+        prefs.layers = cleanLook({ ...prefs.layers, ...Object.fromEntries((["thumb", "indent", "infoOpacity", "inline", "checkboxes"] as const).filter((k) => o[k] !== undefined).map((k) => [k, o[k]])), ...(info ? { info } : {}) });
+        keep();
+        layersPanel.setLook(prefs.layers);
         return ok;
       }
       case "docPick": {
@@ -2681,6 +2687,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         brush: prefs.brush,
         brushes: allBrushes().map((x) => ({ id: x.id, name: x.name, tags: [...x.tags], ...(x.from || x.stub ? { read: !x.stub, picture: !!x.icon } : {}) })),
         brushView: prefs.brushView,
+        layersView: prefs.layers,
         brushTag: prefs.tag,
         size: sizeOf(brush()),
         opacity: opacityOf(brush()),

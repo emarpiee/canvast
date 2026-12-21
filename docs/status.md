@@ -38,6 +38,15 @@ Unverified / Committed / Next bounded task**.
 | 5 | Creative editing, including **arrange selected items in a grid (A–Z, Z–A, by date, size, type), align and distribute** | **done** ([ADR 0036](adr/0036-arrange-align-distribute.md)) |
 | WF | Workspace folder and the desktop app ([ADR 0177](adr/0177-workspace-folder-desktop-app.md)): Electron shell, the workspace as a folder of files, encrypted hidden items, outside changes; Linux packages (AppImage with updates, `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) | **done** (v0.49.0; packages v0.50.33 to 0.50.35) |
 
+## v1.4.165: painting, a solid base (branch feat/painting, 2026-12-21, in progress)
+
+- **Implemented:** the resource folder read from an index (`resourcecache.json`), brushes read when picked, preset pictures; panels with title bars (lock, float, close), tabs reordered by dragging, floating windows moved and sized, docked back where they were; the Layers panel's settings menu with slider rows (`MenuItem.range`).
+- **Tested:** `tests/e2e/painting.spec.ts` (dockers, the Layers panel's settings, brush files) on GitHub.
+- **Known failures:** none known.
+- **Unverified:** a real bundle's pictures beside the original's.
+- **Committed:** v1.4.165, on feat/painting (not merged).
+- **Next bounded task:** the Tool Options, Undo History and other dockers of the inventory; a checkpoint for any layer.
+
 ## v1.4.164: the painting tool (B125–B133, branch feat/painting, 2026-12-21)
 
 - **Implemented:** `src/painting/`, a package switched on and off in `src/app/packages.ts`, only `src/ui/painting-host.ts` imports it: pixel layers, masks and filter layers, brushes whose tips, spacing, scatter, texture and sensors follow brush files, brush files and a resource folder in the Library, pies and quick keys, panels in tabbed groups, several paintings in tabs, the selection bar, a status bar for the view, the Filter menu with a previewing window, checkpoints, a timelapse, OpenRaster files.

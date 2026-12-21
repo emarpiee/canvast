@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.165 — Painting: a solid base (2026-12-21)
+
+- **Changed:** brushes from the resource folder are listed from an index kept in it and read only when picked; bundles stay packed; each brush shows its own preset picture, as thumbnails or with names ([Brush files](MANUAL.md#brush-files))
+- **Added:** each painting panel has a title bar with its name, its lock, Float and Close; tabs reorder when dragged along them; floating windows move by their title bar, size from every side and corner, and dock back where they were ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** the Layers panel's settings, as sliders: thumbnail size and tree indentation; blending info, its opacity and inline; a box on each row to pick layers ([Painting layers](MANUAL.md#painting-layers))
+
+### For developers
+
+- `MenuItem.range` (`ui/more-menu.ts`): a menu row with the app's slider, told its value a moment after it stops and when it is let go; a menu kept open reads its rows again after a command finishes
+- `painting.layersView` replaces `painting.layerThumbs`; `painting.dockPanel` takes `lock` and `float: false`; `painting.workspace` takes `titles`
+
 ## 1.4.164 — The painting tool (2026-12-21)
 
 - **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting (B125) ([Painting](MANUAL.md#painting))
