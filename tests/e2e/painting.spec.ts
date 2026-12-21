@@ -1358,12 +1358,14 @@ test.describe("the Painting view", () => {
         }
         return { n, rgb };
       });
+    /** The outline's colour, each part rounded to the nearest 16th (an edge pixel's colour is read back from a part see-through one). */
+    const tint = async (): Promise<string> => (await lines()).rgb.split(",").map((v) => Math.round(Number(v) / 17) * 17).join(",");
     const at = await screenOf(p, 400, 300);
     await p.mouse.move(at.x, at.y);
     // the original's defaults: no cursor icon, the tip's own outline in magenta
     expect(await cursor()).toBe("none");
     await expect.poll(async () => (await lines()).n).toBeGreaterThan(20);
-    expect((await lines()).rgb).toBe("255,0,255");
+    expect(await tint()).toBe("255,0,255");
     const round = (await lines()).n;
     // the icons: an arrow, the tool's own icon, and the small ones drawn here
     await set("painting.cursorShape", "arrow");
@@ -1391,7 +1393,7 @@ test.describe("the Painting view", () => {
     // the colour
     await set("painting.outlineShape", "preview");
     await set("painting.cursorColour", "#00ffff");
-    await expect.poll(async () => (await lines()).rgb).toBe("0,255,255");
+    await expect.poll(tint).toBe("0,255,255");
     // while painting: hidden when Show outline is off
     await set("painting.outlineWhilePainting", false);
     await p.mouse.move(at.x, at.y);
@@ -1405,11 +1407,11 @@ test.describe("the Painting view", () => {
     await command(p, "painting.eraser", { on: true });
     await expect.poll(cursor).toContain("url(");
     await p.mouse.move(at.x + 1, at.y);
-    await expect.poll(async () => (await lines()).rgb).toBe("128,255,128");
+    await expect.poll(tint).toBe("136,255,136"); // (#80ff80)
     await set("painting.eraserCursorShape", "none");
     await expect.poll(cursor).toBe("none");
     await command(p, "painting.eraser", { on: false });
-    await expect.poll(async () => (await lines()).rgb).toBe("0,255,255");
+    await expect.poll(tint).toBe("0,255,255");
   });
   test("dockers, as the original's: each panel's title bar names it, with its lock, float and close; tabs reorder when dragged along them; a floating window moves by its title and sizes from its edges; its float button docks it where it was; a locked panel stays; title bars can be hidden", async ({ app }) => {
     const p = app.page;
