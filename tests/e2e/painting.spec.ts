@@ -731,7 +731,7 @@ test.describe("the Painting view", () => {
     await q("cycle.opacity", false);
     const set = p.getByTestId("painting-pie-settings");
     await expect(set).toBeVisible();
-    await set.locator("[data-cycle-first]").selectOption("50");
+    await set.getByRole("combobox", { name: "After a long press" }).selectOption("50");
     await p.getByTestId("painting-pie").getByRole("button", { name: "Keep the changes" }).click();
     await q("cycle.opacity", true);
     await p.waitForTimeout(450);

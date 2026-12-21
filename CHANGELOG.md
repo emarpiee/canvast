@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.174 — Painting: a pie's settings on the app's own rows (2026-12-21)
+
+- **Changed:** a pie's Preferences and Save location, and a cycling key's long press, are the app's own rows of settings: each name beside its slider and number, its list, its switch or its colour; its own colours show only while **Own colours** is on, and a slider dragged follows the pointer to its end ([Quick keys](MANUAL.md#quick-keys))
+
+### For developers
+
+- `QuickHost.rows`
+
 ## 1.4.173 — Painting: panels and windows on the app's own rows (2026-12-21)
 
 - **Changed:** the Layers panel's blending mode and opacity, the Brushes panel's size, opacity and pressure switches, and the Timelapse panel's settings are drawn with the app's own rows of settings, as Tool Options and the filter window are: each name beside its slider and its number, a double-click on a name or a slider puts the value back; a pressure switch off hides the value it sets ([Painting layers](MANUAL.md#painting-layers))

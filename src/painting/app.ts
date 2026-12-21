@@ -1936,6 +1936,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const quick = createQuick({
     root,
     icon: I,
+    rows: (el, o) => host.settingRows(el, o),
     setting: (n) => host.setting(n),
     catalogue: (kind): QuickItem[] => {
       switch (kind) {

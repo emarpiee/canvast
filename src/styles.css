@@ -4345,9 +4345,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-panel { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); padding: var(--s-4) var(--s-6); min-width: 0; }
 .pt-panel > * { min-width: 0; }
 .pt-rows { display: grid; gap: var(--s-2); }
-.pt-row { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; align-items: center; gap: var(--s-4); }
-.pt-row output { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--hud-muted); }
-.pt-row input[type="range"], .pt-row select { width: 100%; min-width: 0; }
+.pt-pie-tagrow { display: flex; align-items: center; gap: var(--s-2); }
+.pt-pie-tagrow select { flex: 1 1 auto; min-width: 0; }
+.pt-pie-name-row .prompt-input { width: 100%; box-sizing: border-box; }
 /* (Undo History: the step the painting is at picked; the ones redo brings back faint) */
 .pt-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .pt-history-step { padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

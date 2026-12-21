@@ -12,6 +12,8 @@
  * host as one JSON (the workspace's setting).
  */
 
+import type { PaintSetting, SettingRowsOptions } from "./tool-options";
+
 export type PieKind = "brush" | "tool" | "blend" | "layerBlend" | "action" | "colour" | "opacity" | "size";
 type Deadzone = "nothing" | "top" | "previous";
 
@@ -90,6 +92,8 @@ export interface QuickHost {
   /** The pies the person made changed: their keys are listed again. */
   piesChanged(): void;
   say(text: string): void;
+  /** The app's own rows of settings (a pie's preferences and where it is kept). */
+  rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
 }
 
 /** A quick key that is not a pie: what it is and what it changes. */
@@ -443,6 +447,7 @@ export function createQuick(h: QuickHost): Quick {
   /** The tag a brush pie followed last (switching back to tag mode picks it). */
   let lastTag = "paint";
   let find = "";
+  let setKey = "", pieRowsNow: { build(): void; sync(): void } | null = null;
   function drawSettings(): void {
     if (!open) return;
     const { pie } = open;
@@ -453,41 +458,88 @@ export function createQuick(h: QuickHost): Quick {
       set.dataset["testid"] = "painting-pie-settings";
       open.el.append(set);
     }
+    // (its preferences and where it is kept, shown already: only their values follow, so a slider being dragged keeps its place)
+    const key = `${pie.id}|${tab}|${!!open.cycle}|${pie.made}|${pie.override}`;
+    if (tab !== "values" && key === setKey && pieRowsNow && set.firstChild) {
+      pieRowsNow.sync();
+      return placeSettings(set);
+    }
+    setKey = key;
     const all = h.catalogue(pie.kind).filter((i) => (!pie.tag || i.tags?.includes(pie.tag)) && (!find || i.label.toLowerCase().includes(find.toLowerCase())));
     const tags = pie.kind === "brush" ? [...new Set(h.catalogue("brush").flatMap((i) => i.tags ?? []))] : [];
-    const row = (label: string, field: string): string => `<label class="pt-row"><span>${label}</span>${field}</label>`;
     // (a cycling key's settings are its values alone, and the value its long press goes back to)
     const cyc = open.cycle;
     if (cyc) tab = "values";
     const tabsHtml = (cyc ? ([["values", "Action values"]] as const) : ([["values", "Action values"], ["prefs", "Preferences"], ["save", "Save location"]] as const)).map(([k, l]) => `<button type="button" role="tab" data-pie-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join("");
     set.innerHTML = `<div class="seg" role="tablist">${tabsHtml}</div>
       ${tab === "values"
-        ? `${pie.kind === "brush" ? `<div class="pt-row"><select data-pie-tag aria-label="Tag">${tags.map((t) => `<option value="${esc(t)}"${t === (pie.tag ?? lastTag) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" data-pie-mode aria-pressed="${!!pie.tag}" title="${pie.tag ? "The pie follows the tag: switch to picking its brushes by hand" : "Brushes picked by hand: switch to following a tag"}">${pie.tag ? "Tag mode" : "Manual mode"}</button></div>` : ""}
+        ? `${pie.kind === "brush" ? `<div class="pt-pie-tagrow"><select data-pie-tag aria-label="Tag">${tags.map((t) => `<option value="${esc(t)}"${t === (pie.tag ?? lastTag) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" data-pie-mode aria-pressed="${!!pie.tag}" title="${pie.tag ? "The pie follows the tag: switch to picking its brushes by hand" : "Brushes picked by hand: switch to following a tag"}">${pie.tag ? "Tag mode" : "Manual mode"}</button></div>` : ""}
            <input type="search" class="pt-pie-find" data-pie-find placeholder="Search" aria-label="Search the values" value="${esc(find)}">
            <div class="pt-pie-list">${all.map((it) => `<div class="pt-pie-tile is-small${pie.values.includes(it.value) ? " is-used" : ""}" data-pie-add="${esc(it.value)}" title="${esc(it.label)}" aria-label="${esc(it.label)}">${it.icon ? h.icon(it.icon) : it.swatch ? `<span class="pt-pie-swatch" style="--pt-swatch:${it.swatch}"></span>` : it.pic ? "" : `<span class="pt-pie-text">${esc((it.text ?? it.label).slice(0, 8))}</span>`}</div>`).join("")}</div>
-           ${cyc ? row("After a long press", `<select data-cycle-first aria-label="The value a long press goes back to">${h.catalogue(pie.kind).map((i) => `<option value="${esc(i.value)}"${i.value === cyc.first ? " selected" : ""}>${esc(i.label)}</option>`).join("")}</select>`) : ""}
+           ${cyc ? `<div data-pie-rows></div>` : ""}
            <p class="pt-hint">${pie.tag ? "The pie shows the brushes with this tag: drag them round it to change their order." : "Drag a value into the pie; drag one out of it to take it away."}</p>`
         : tab === "prefs"
-        ? `${pie.made ? row("Name", `<input type="text" data-pie-name maxlength="60" value="${esc(pie.name)}">`) : `<p class="pt-pie-name">${esc(pie.name)}</p>`}
-           ${row("Pie scale", `<input type="range" data-pie-scale min="0.5" max="2" step="0.05" data-default="${defaultPies().find((d) => d.id === pie.id)?.scale ?? 1}" value="${pie.scale}">`)}
-           ${row("Icon scale", `<input type="range" data-pie-icons min="0.5" max="2" step="0.05" data-default="1" value="${pie.iconScale}">`)}
-           ${row("Middle", `<select data-pie-dead aria-label="What letting go in the middle does"><option value="nothing"${pie.deadzone === "nothing" ? " selected" : ""}>Do nothing</option><option value="top"${pie.deadzone === "top" ? " selected" : ""}>Pick the top value</option><option value="previous"${pie.deadzone === "previous" ? " selected" : ""}>Pick the one before</option></select>`)}
-           ${row("Own colours", `<input type="checkbox" data-pie-own${pie.override ? " checked" : ""}>`)}
-           ${row("Background", `<button type="button" class="pt-pie-colour" data-pie-colour="bg" aria-label="Background colour" style="--pt-swatch:${esc(toHex(pie.bg) ?? "#4a4a4c")}"${pie.override ? "" : " disabled"}></button>`)}
-           ${row("Highlight", `<button type="button" class="pt-pie-colour" data-pie-colour="active" aria-label="Highlight colour" style="--pt-swatch:${esc(toHex(pie.active) ?? "#6496e6")}"${pie.override ? "" : " disabled"}></button>`)}
-           ${row("Pie opacity", `<input type="range" data-pie-opacity min="10" max="100" step="1" data-default="${num("pieOpacity", 75)}" value="${pie.opacity ?? num("pieOpacity", 75)}">`)}
-           ${row("Text lines", `<input type="number" data-pie-lines min="1" max="4" step="1" value="${pie.lines}">`)}
-           ${row("Letters a line", `<input type="number" data-pie-signs min="1" max="20" step="1" value="${pie.signs}">`)}
-           ${row("Cut with dot", `<input type="checkbox" data-pie-dot${pie.dot ? " checked" : ""}>`)}
+        ? `${pie.made ? `<div class="adj-row pt-pie-name-row"><label class="adj-label" for="pt-pie-name">Name</label><input type="text" id="pt-pie-name" class="prompt-input" data-pie-name maxlength="60" autocomplete="off" spellcheck="false" value="${esc(pie.name)}"></div>` : `<p class="pt-pie-name">${esc(pie.name)}</p>`}
+           <div data-pie-rows></div>
            <div class="pt-pie-btns"><button type="button" data-pie-reset${pie.made ? " disabled" : ""}>Reset values</button><button type="button" data-pie-new>New pie</button>${pie.made ? `<button type="button" data-pie-delete>Delete pie</button>` : ""}</div>`
-        : `<p class="pt-hint">Where this pie's values are kept.</p>
-           ${row("The workspace", `<input type="radio" name="pt-pie-save" data-pie-save="workspace"${pie.local ? "" : " checked"}>`)}
-           ${row("This painting", `<input type="radio" name="pt-pie-save" data-pie-save="local"${pie.local ? " checked" : ""}>`)}`}`;
+        : `<p class="pt-hint">Where this pie's values are kept.</p><div data-pie-rows></div>`}`;
+    // (its preferences, where it is kept and a cycling key's long press: the app's own rows)
+    const rowsEl = set.querySelector<HTMLElement>("[data-pie-rows]");
+    pieRowsNow = rowsEl ? h.rows(rowsEl, { sections: () => [{ title: pie.name, items: pieRows(pie, tab, cyc) }], noHeads: true, get: (k) => pieGet(pie, k, cyc), set: (k, v) => pieSet(pie, k, v, cyc), reset: (keys) => keys.forEach((st) => pieSet(pie, st.k, st.def, cyc)) }) : null;
+    pieRowsNow?.build();
     if (tab === "values") all.forEach((it) => it.pic && set!.querySelector(`[data-pie-add="${CSS.escape(it.value)}"]`)?.append(Object.assign(it.pic(), { className: "pt-pie-pic" })));
+    placeSettings(set);
+  }
+  /** The settings beside the pie: on its right where there is room, else on its left. */
+  function placeSettings(set: HTMLElement): void {
+    if (!open) return;
     const r = open.el.getBoundingClientRect(), room = h.root.getBoundingClientRect();
     const right = r.right + 300 < room.right;
     set.style.left = right ? `${open.W * 2 + 8}px` : "";
     set.style.right = right ? "" : `${open.W * 2 + 8}px`;
+  }
+  /** A pie's rows, as its tab shows them. */
+  function pieRows(pie: Pie, which: typeof tab, cyc: { first: string; def: { values: readonly string[] } } | null | undefined): PaintSetting[] {
+    if (cyc) return [{ k: "first", t: "choice", label: "After a long press", opts: h.catalogue(pie.kind).map((i) => [i.value, i.label] as const), def: cyc.def.values[0] ?? "", dropdown: true, tip: "The value a long press goes back to" }];
+    if (which === "save") return [{ k: "local", t: "choice", label: "Kept in", opts: [["workspace", "The workspace"], ["local", "This painting"]], def: "workspace" }];
+    return [
+      { k: "scale", t: "range", label: "Pie scale", min: 0.5, max: 2, step: 0.05, def: defaultPies().find((d) => d.id === pie.id)?.scale ?? 1, usual: [0.5, 2] },
+      { k: "iconScale", t: "range", label: "Icon scale", min: 0.5, max: 2, step: 0.05, def: 1, usual: [0.5, 2] },
+      { k: "deadzone", t: "choice", label: "Middle", opts: [["nothing", "Do nothing"], ["top", "Pick the top value"], ["previous", "Pick the one before"]], def: "nothing", dropdown: true, tip: "What letting go in the middle does" },
+      { k: "override", t: "toggle", label: "Own colours", def: false },
+      { k: "bg", t: "colour", label: "Background", def: "#4a4a4c", when: ["override", "true"] } as unknown as PaintSetting,
+      { k: "active", t: "colour", label: "Highlight", def: "#6496e6", when: ["override", "true"] } as unknown as PaintSetting,
+      { k: "opacity", t: "range", label: "Pie opacity", min: 10, max: 100, step: 1, def: num("pieOpacity", 75), usual: [10, 100] },
+      { k: "lines", t: "range", label: "Text lines", min: 1, max: 4, step: 1, def: 2, usual: [1, 4] },
+      { k: "signs", t: "range", label: "Letters a line", min: 1, max: 20, step: 1, def: 8, usual: [1, 20] },
+      { k: "dot", t: "toggle", label: "Cut with dot", def: false },
+    ];
+  }
+  function pieGet(pie: Pie, k: string, cyc: { first: string; def: { values: readonly string[] } } | null | undefined): number | string | boolean {
+    if (cyc && k === "first") return cyc.first;
+    if (k === "local") return pie.local ? "local" : "workspace";
+    if (k === "bg") return toHex(pie.bg) ?? "#4a4a4c";
+    if (k === "active") return toHex(pie.active) ?? "#6496e6";
+    if (k === "opacity") return pie.opacity ?? num("pieOpacity", 75);
+    if (k === "override") return !!pie.override;
+    if (k === "dot") return !!pie.dot;
+    return (pie as unknown as Record<string, number | string>)[k] ?? 0;
+  }
+  // (a row changed: the pie follows, as its controls did)
+  function pieSet(pie: Pie, k: string, v: number | string | boolean, cyc: { first: string; def: { values: readonly string[] } } | null | undefined): void {
+    if (cyc && k === "first") cyc.first = String(v);
+    else if (k === "local") {
+      // (moved: its values as they are now go with it)
+      pie.local = v === "local";
+      if (pie.local) delete pie.tag;
+    } else if (k === "scale" || k === "iconScale") pie[k] = Number(v);
+    else if (k === "deadzone") pie.deadzone = v as Deadzone;
+    else if (k === "override" || k === "dot") pie[k] = v === true;
+    else if (k === "bg" || k === "active") pie[k] = String(v);
+    else if (k === "opacity") pie.opacity = Number(v);
+    else if (k === "lines") pie.lines = clamp(Math.round(Number(v)), 1, 4);
+    else if (k === "signs") pie.signs = clamp(Math.round(Number(v)), 1, 20);
+    if (!cyc) drawPie();
   }
   function editOn(): void {
     if (!open) return;
@@ -584,47 +636,18 @@ export function createQuick(h: QuickHost): Quick {
       const f = open.el.querySelector<HTMLInputElement>("[data-pie-find]");
       f?.focus();
       f?.setSelectionRange(find.length, find.length);
-    } else if (t.matches("[data-pie-scale]")) {
-      open.pie.scale = Number(t.value);
-      drawPie();
-    } else if (t.matches("[data-pie-icons]")) {
-      open.pie.iconScale = Number(t.value);
-      drawPie();
     } else if (t.matches("[data-pie-name]")) open.pie.name = t.value.slice(0, 60) || open.pie.name;
-    else if (t.matches("[data-pie-opacity]")) {
-      open.pie.opacity = Number(t.value);
-      drawPie();
-    } else if (t.matches("[data-pie-lines]") && t.value) {
-      open.pie.lines = clamp(Math.round(Number(t.value)), 1, 4);
-      drawPie();
-    } else if (t.matches("[data-pie-signs]") && t.value) {
-      open.pie.signs = clamp(Math.round(Number(t.value)), 1, 20);
-      drawPie();
-    }
   });
   // view-state: (edit mode's choices and buttons)
   h.root.addEventListener("change", (e) => {
     const t = e.target as HTMLSelectElement;
-    if (open?.edit && t.matches("[data-pie-dead]")) open.pie.deadzone = t.value as Deadzone;
     const pie = open?.edit ? open.pie : null;
-    if (open?.cycle && t.matches("[data-cycle-first]")) open.cycle.first = t.value;
-    else if (pie && t.matches("[data-pie-own]")) {
-      pie.override = (t as unknown as HTMLInputElement).checked;
-      drawPie();
-    } else if (pie && t.matches("[data-pie-dot]")) {
-      pie.dot = (t as unknown as HTMLInputElement).checked;
-      drawPie();
-    } else if (pie && t.matches("[data-pie-tag]")) {
+    if (pie && t.matches("[data-pie-tag]")) {
       lastTag = t.value;
       if (pie.tag) {
         pie.tag = t.value;
         pie.values = shownPie({ ...pie, local: false }).values;
       }
-      drawPie();
-    } else if (pie && open && t.matches("[data-pie-save]")) {
-      // (moved: its values as they are now go with it)
-      pie.local = t.dataset["pieSave"] === "local";
-      if (pie.local) delete pie.tag;
       drawPie();
     }
     if (open?.edit && t.matches("[data-pie-name]")) h.piesChanged();
@@ -634,15 +657,7 @@ export function createQuick(h: QuickHost): Quick {
     if (!open?.edit) return;
     const t = e.target as HTMLElement;
     const pie = open.pie;
-    const colourBtn = t.closest<HTMLElement>("[data-pie-colour]");
-    if (colourBtn) {
-      const which = colourBtn.dataset["pieColour"] as "bg" | "active";
-      h.chooseColour(colourBtn, which === "bg" ? "Pie background" : "Pie highlight", toHex(pie[which]) ?? (which === "bg" ? "#4a4a4c" : "#6496e6"), (hex) => {
-        pie[which] = hex;
-        colourBtn.style.setProperty("--pt-swatch", hex);
-        drawPie();
-      });
-    } else if (t.closest("[data-pie-mode]") && pie.kind === "brush") {
+    if (t.closest("[data-pie-mode]") && pie.kind === "brush") {
       if (pie.tag) delete pie.tag;
       else {
         pie.tag = lastTag;
