@@ -668,6 +668,75 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 797, 10, clear))![3]).toBeLessThan(10);
   });
 
+  test("the Bezier Curve tool, as the original's: clicks add corners, a drag pulls a point's handles, a double-click ends it open, a click on the first point closes it (filled as Tool Options say); the right button takes a point back", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    const alpha = async (x: number, y: number): Promise<number> => (await pixel(p, x, y, layer))![3]!;
+    const nodes = async (): Promise<Array<[number, number]> | null> => ((await state(p)) as unknown as { bezier: Array<[number, number]> | null }).bezier;
+    const click = async (x: number, y: number): Promise<void> => {
+      const s = await screenOf(p, x, y);
+      await p.mouse.click(s.x, s.y);
+    };
+    const dbl = async (x: number, y: number): Promise<void> => {
+      const s = await screenOf(p, x, y);
+      await p.mouse.dblclick(s.x, s.y);
+    };
+    await command(p, "painting.tool", { tool: "bezier" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts.locator(".adj-group-head h4")).toHaveText(["Geometry options", "Path options"]);
+    await expect(opts.getByRole("checkbox", { name: "Autosmooth curve" })).not.toBeChecked();
+    // two corners, then a double-click: an open path, its outline painted, not closed
+    await click(200, 200);
+    await click(400, 200);
+    await dbl(400, 400);
+    await expect.poll(async () => (await state(p)).undo).toBe("Draw Bezier Curve");
+    expect(await nodes()).toBeNull();
+    expect(await alpha(300, 200)).toBeGreaterThan(200);
+    expect(await alpha(400, 300)).toBeGreaterThan(200);
+    expect(await alpha(300, 300)).toBe(0);
+    await command(p, "painting.undo");
+    // filled with the foreground colour, closed by a click on the first point
+    await command(p, "painting.shapeOptions", { tool: "bezier", fill: "fg" });
+    await click(200, 200);
+    await click(400, 200);
+    await click(400, 400);
+    await click(200, 200);
+    await expect.poll(async () => (await state(p)).undo).toBe("Draw Bezier Curve");
+    expect(await alpha(340, 260)).toBeGreaterThan(200);
+    expect(await alpha(250, 350)).toBe(0);
+    await command(p, "painting.undo");
+    await command(p, "painting.shapeOptions", { tool: "bezier", fill: "none" });
+    // a drag pulls the point's handles both ways: the curve bends up before it and down after it
+    await click(200, 300);
+    const a = await screenOf(p, 400, 300), b = await screenOf(p, 400, 400);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await p.mouse.up();
+    await dbl(600, 300);
+    await expect.poll(async () => (await state(p)).undo).toBe("Draw Bezier Curve");
+    expect(await alpha(350, 250)).toBeGreaterThan(150);
+    expect(await alpha(450, 350)).toBeGreaterThan(150);
+    expect(await alpha(300, 300)).toBe(0);
+    await command(p, "painting.undo");
+    // the right button takes the last point back; Escape lets the path go unpainted
+    await click(200, 500);
+    await click(300, 500);
+    await click(400, 550);
+    expect(await nodes()).toHaveLength(4);
+    const r = await screenOf(p, 450, 550);
+    await p.mouse.click(r.x, r.y, { button: "right" });
+    expect((await nodes())!.map((q) => q.map(Math.round))).toEqual([[200, 500], [300, 500], [450, 550]]);
+    await expect(p.getByTestId("painting-pie")).toBeHidden();
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Escape");
+    expect(await nodes()).toBeNull();
+    expect((await state(p)).undo).not.toBe("Draw Bezier Curve");
+    await command(p, "painting.tool", { tool: "brush" });
+  });
+
   test("the Dynamic Brush tool, as the original's: the stroke follows a weight pulled by the pointer, slower the heavier it is; its own undo step", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -2180,7 +2249,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");

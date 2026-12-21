@@ -348,7 +348,8 @@ export function drawFigure(p: Painting, title: string, points: ReadonlyArray<rea
   p.change(
     title,
     () => {
-      if (fill && closed && points.length > 2) {
+      // (the callers pass a fill only for what is filled: a closed shape, or a Bezier curve open or closed)
+      if (fill && points.length > 2) {
         const c = makeCanvas(p.width, p.height), x = ctxOf(c);
         x.beginPath();
         x.moveTo(points[0]![0], points[0]![1]);
