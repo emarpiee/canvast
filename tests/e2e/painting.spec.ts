@@ -2534,19 +2534,40 @@ test("speed: how long the pen's moves and its lift take with a small and a large
   for (const [brush, size] of [["round-hard", 50], ["round-soft", 500], ["smear", 120]] as const) {
     await command(p, "painting.brush", { id: brush });
     await command(p, "painting.size", { px: size });
-    // a pen's stroke across the painting: 300 moves of 6 px, each as the browser sends it, then the lift
-    const r = await p.evaluate(async () => {
+    // a pen's stroke across the painting: 300 moves of 6 px, each as the browser sends it, then the lift (the lift profiled: where its time goes)
+    const moved = await p.evaluate(async () => {
       const el = document.querySelector<HTMLCanvasElement>(".pt-surface")!, b = el.getBoundingClientRect();
       const ev = (type: string, i: number): PointerEvent => new PointerEvent(type, { pointerId: 77, pointerType: "pen", pressure: 0.8, button: 0, buttons: 1, isPrimary: true, bubbles: true, clientX: b.left + b.width * 0.15 + i * 2, clientY: b.top + b.height * 0.5 + Math.sin(i / 25) * b.height * 0.15 });
-      const before = (window.__canvastDebug.painting() as { strokes: number }).strokes;
+      (window as unknown as { __before: number }).__before = (window.__canvastDebug.painting() as { strokes: number }).strokes;
       el.dispatchEvent(ev("pointerdown", 0));
       const t0 = performance.now();
       for (let i = 1; i <= 300; i++) el.dispatchEvent(ev("pointermove", i));
-      const t1 = performance.now();
-      el.dispatchEvent(ev("pointerup", 300));
-      while ((window.__canvastDebug.painting() as { strokes: number }).strokes === before && performance.now() - t1 < 10_000) await new Promise((ok) => setTimeout(ok, 5));
-      return { move: (t1 - t0) / 300, lift: performance.now() - t1, parts: (window.__canvastDebug.painting() as { lift: Record<string, number> }).lift };
+      return (performance.now() - t0) / 300;
     });
+    const prof = await p.context().newCDPSession(p);
+    await prof.send("Profiler.enable");
+    await prof.send("Profiler.setSamplingInterval", { interval: 200 });
+    await prof.send("Profiler.start");
+    const lifted = await p.evaluate(async () => {
+      const el = document.querySelector<HTMLCanvasElement>(".pt-surface")!, b = el.getBoundingClientRect();
+      const before = (window as unknown as { __before: number }).__before;
+      const t1 = performance.now();
+      el.dispatchEvent(new PointerEvent("pointerup", { pointerId: 77, pointerType: "pen", pressure: 0, button: 0, buttons: 0, isPrimary: true, bubbles: true, clientX: b.left + b.width * 0.15 + 600, clientY: b.top + b.height * 0.5 }));
+      const t2 = performance.now();
+      while ((window.__canvastDebug.painting() as { strokes: number }).strokes === before && performance.now() - t1 < 10_000) await new Promise((ok) => setTimeout(ok, 5));
+      return { lift: performance.now() - t1, sync: t2 - t1, parts: (window.__canvastDebug.painting() as { lift: Record<string, number> }).lift };
+    });
+    const { profile } = (await prof.send("Profiler.stop")) as { profile: { nodes: Array<{ id: number; hitCount?: number; callFrame: { functionName: string; url: string; lineNumber: number; columnNumber: number } }>; samples: number[]; timeDeltas: number[] } };
+    await prof.detach();
+    // (self time by function, ms: the bundle's line and column, to be looked up in a build of the same commit)
+    const self = new Map<string, number>(), byId = new Map(profile.nodes.map((n) => [n.id, n]));
+    profile.samples.forEach((id, i) => {
+      const f = byId.get(id)!.callFrame, k = `${f.functionName || "?"}@${f.url.split("/").pop()}:${f.lineNumber}:${f.columnNumber}`;
+      self.set(k, (self.get(k) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000);
+    });
+    const top = [...self].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k}=${Math.round(v * 10) / 10}`);
+    console.log(`PAINTING-PROFILE ${info.project.name} ${brush} ${size}px lift ${Math.round(lifted.lift)}ms (pointerup handler ${Math.round(lifted.sync)}ms): ${top.join(" | ")}`);
+    const r = { move: moved, lift: lifted.lift, parts: lifted.parts };
     out[`${brush} ${size}px: ms per pen move`] = Math.round(r.move * 100) / 100;
     out[`${brush} ${size}px: ms to lift`] = Math.round(r.lift);
     out[`${brush} ${size}px: lift parts ${JSON.stringify(r.parts)}`] = 0;
