@@ -52,6 +52,8 @@ export interface ToolOptionsCtx {
   gradient(): GradientOptions;
   /** The Zoom tool's mode: in or out. */
   zoomMode(): "in" | "out";
+  /** The Measure tool's line: its length (painting px) and its angle from the base line. */
+  measure(): { distance: number; angle: number };
   /** The Crop tool's options, its rectangle and locks, and whether what it applies to cannot be chosen (the image only). */
   crop(): { options: CropOptions; rect: IRect; ratio: number; locks: { width: boolean; height: boolean; ratio: boolean }; typeOff: boolean };
   /** The Transform tool's values as its fields show them (null: no box yet), and its switches. */
@@ -224,6 +226,19 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
 
   function draw(): void {
     const t = c.tool(), list = sections();
+    if (t.id === "measure") {
+      // (the original's: the length and the angle, read only)
+      const m = c.measure(), dist = `${m.distance.toFixed(1)} px`, ang = `${m.angle.toFixed(1)}°`;
+      const box = c.el.querySelector<HTMLElement>("[data-measure]");
+      if (box) {
+        box.querySelector("[data-distance]")!.textContent = dist;
+        box.querySelector("[data-angle]")!.textContent = ang;
+        return;
+      }
+      showing = "";
+      c.el.innerHTML = `<div class="pt-rows" role="group" aria-label="Measure options" data-measure><div class="adj-group is-names-over"><div class="adj-row pg-line"><span class="adj-label">Distance</span><output data-distance aria-label="Distance">${dist}</output></div><div class="adj-row pg-line"><span class="adj-label">Angle</span><output data-angle aria-label="Angle">${ang}</output></div></div></div>`;
+      return;
+    }
     if (!list.length) {
       showing = "";
       c.el.innerHTML = `<p class="op-note">${t.name} has no options.</p>`;

@@ -668,6 +668,56 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 797, 10, clear))![3]).toBeLessThan(10);
   });
 
+  test("the Measure tool, as the original's: a line dragged shows its length and its angle; Shift in 15° steps, Ctrl picks the base line, Alt moves it; the line stays", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type M = { start: [number, number]; end: [number, number]; base: [number, number]; distance: number; angle: number } | null;
+    const ms = async (): Promise<M> => ((await state(p)) as unknown as { measure: M }).measure;
+    await command(p, "painting.tool", { tool: "measure" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    // from (100, 100) to (400, 500): 500 px long, 53.1° from across
+    const a = await screenOf(p, 100, 100), b = await screenOf(p, 400, 500);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await expect(opts.getByLabel("Distance")).toHaveText("500.0 px");
+    await expect(opts.getByLabel("Angle")).toHaveText("53.1°");
+    // Shift: the nearest 15° step (60°), the same length
+    await p.keyboard.down("Shift");
+    await p.mouse.move(b.x + 1, b.y, { steps: 2 });
+    await p.keyboard.up("Shift");
+    await expect.poll(async () => Math.round((await ms())!.angle * 10) / 10).toBe(60);
+    await p.mouse.up();
+    // the line stays after it is let go
+    expect((await ms())!.start).toEqual([100, 100]);
+    // Ctrl: the line as it is when Ctrl goes down is the base; the angle then from it (a line across it: 90°, not 36.9° from across)
+    const s0 = await screenOf(p, 200, 400), s1 = await screenOf(p, 290, 520), s2 = await screenOf(p, 291, 520), s3 = await screenOf(p, 440, 220);
+    await p.mouse.move(s0.x, s0.y);
+    await p.mouse.down();
+    await p.mouse.move(s1.x, s1.y, { steps: 4 });
+    await p.keyboard.down("Control");
+    await p.mouse.move(s2.x, s2.y, { steps: 1 });
+    await p.keyboard.up("Control");
+    await p.mouse.move(s3.x, s3.y, { steps: 6 });
+    await expect.poll(async () => Math.round((await ms())!.angle)).toBe(90);
+    // Alt: the whole line moves
+    const before = (await ms())!;
+    await p.keyboard.down("Alt");
+    const c = await screenOf(p, before.end[0] + 50, before.end[1]);
+    await p.mouse.move(c.x, c.y, { steps: 4 });
+    await p.keyboard.up("Alt");
+    await p.mouse.up();
+    const after = (await ms())!;
+    expect(Math.round(after.start[0] - before.start[0])).toBe(50);
+    expect(Math.round(after.distance)).toBe(Math.round(before.distance));
+    // its command: a line given by its ends, and the base line
+    await command(p, "painting.measure", { x0: 0, y0: 0, x1: 30, y1: 40, base: [0, 1] });
+    await expect(opts.getByLabel("Distance")).toHaveText("50.0 px");
+    await expect(opts.getByLabel("Angle")).toHaveText("36.9°");
+    await command(p, "painting.tool", { tool: "brush" });
+  });
+
   test("the Zoom tool, as the original's: a click zooms in a level there, the right button or its Zoom out mode out; a box dragged fills the view", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -2031,7 +2081,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(3).getByRole("button");

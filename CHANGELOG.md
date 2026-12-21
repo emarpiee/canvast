@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.198 — Painting: the Measure tool (2026-12-21)
+
+- **Added:** the **Measure** tool, as the original's: a line dragged shows its length and its angle in Tool Options; `Shift` for 15° steps, `Alt` to move it, `Ctrl` to measure from another line; lengths are in px only for now ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.197 — Painting: the Transform tool (2026-12-21)
 
 - **Added:** the **Transform** tool (`Ctrl`+`T`), as the original's free transform: a box round the layer's paint or its selected part to move, turn, scale, slant and mirror, with the point it turns round; its values in Tool Options; its right-click menu; `Enter` keeps it as one step and `Escape` takes it back ([The Painting view](MANUAL.md#the-painting-view))
