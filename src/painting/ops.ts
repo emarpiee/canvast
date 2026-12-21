@@ -1,7 +1,8 @@
 import { borderMask, exactBox, featherMask, growMask, shrinkMask, smoothMask, type SelMask } from "./select-filters";
 import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } from "./fill";
 import type { FillOptions, Reference, SelectToolOptions } from "./fill-options";
-import { type BlendMode, BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, ctxOf, gco, makeCanvas, newId } from "./engine";
+import { type BlendMode, BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
+import type { StrokePoint } from "./stroke";
 
 /**
  * What can be done to a painting besides painting strokes: layers, the selection, fill and clear. Each is one undo step and answers
@@ -333,6 +334,46 @@ export function floodFill(p: Painting, id: string, x: number, y: number, o: Fill
   return { ok: true };
 }
 
+/**
+ * A shape painted as the original's shape tools paint one: its inside (a closed shape's) filled with a colour at the brush's opacity and
+ * blending mode, inside the selection, then its outline painted with the brush (each point with its pressure); one step to undo.
+ */
+export function drawFigure(p: Painting, title: string, points: ReadonlyArray<readonly [number, number, number?]>, closed: boolean, fill: { colour: string; opacity: number; blend: BlendMode } | null, outline: StrokeStyle | null): Done {
+  const id = p.active, why = editable(p, id);
+  if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
+  if (points.length < 2) return no("The shape needs at least two points.");
+  if (!fill && !outline) return no("The shape has neither a fill nor an outline.");
+  let err: string | null = null;
+  p.change(
+    title,
+    () => {
+      if (fill && closed && points.length > 2) {
+        const c = makeCanvas(p.width, p.height), x = ctxOf(c);
+        x.beginPath();
+        x.moveTo(points[0]![0], points[0]![1]);
+        for (const q of points.slice(1)) x.lineTo(q[0], q[1]);
+        x.closePath();
+        x.fillStyle = "#fff";
+        x.fill();
+        const mask = maskOf(p, c), sel = p.selectionAlpha();
+        if (sel) for (let i = 0; i < mask.length; i++) mask[i] = Math.min(mask[i]!, sel[i]!);
+        paintMask(p, id, mask, fill.colour, fill.opacity, fill.blend);
+        p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+      }
+      if (outline) {
+        const s = p.begin(outline);
+        if (typeof s === "string") err = s;
+        else {
+          s.add(points.map((q) => [q[0], q[1], q[2] ?? 1] as StrokePoint));
+          s.end();
+        }
+      }
+    },
+    outline ? 1 : 0,
+  );
+  return err ? no(err) : { ok: true };
+}
+
 /** The colour a drag of the Fill tool starts on, in the reference pixels. */
 export const colourAt = (ref: Pixels, x: number, y: number): [number, number, number, number] => at(ref, Math.floor(x), Math.floor(y));
 
@@ -370,16 +411,23 @@ export function clear(p: Painting, id: string): Done {
 // ---- the selection
 
 export type Shape =
-  | { kind: "rect"; x: number; y: number; w: number; h: number }
-  | { kind: "ellipse"; x: number; y: number; w: number; h: number }
-  | { kind: "lasso"; points: ReadonlyArray<readonly [number, number]> };
+  | { kind: "rect"; x: number; y: number; w: number; h: number; /** its turn about its middle, radians */ angle?: number; /** its corners' rounding */ rx?: number; ry?: number }
+  | { kind: "ellipse"; x: number; y: number; w: number; h: number; angle?: number }
+  | { kind: "lasso" | "polygon"; points: ReadonlyArray<readonly [number, number]> };
 
 /** Draw the shape filled (what it selects). */
 function drawShape(x: CanvasRenderingContext2D, s: Shape): void {
   x.beginPath();
-  if (s.kind === "rect") x.rect(s.x, s.y, s.w, s.h);
-  else if (s.kind === "ellipse") x.ellipse(s.x + s.w / 2, s.y + s.h / 2, Math.abs(s.w / 2), Math.abs(s.h / 2), 0, 0, Math.PI * 2);
-  else {
+  if (s.kind === "rect" || s.kind === "ellipse") {
+    const cx = s.x + s.w / 2, cy = s.y + s.h / 2, w = Math.abs(s.w), h = Math.abs(s.h);
+    x.save();
+    x.translate(cx, cy);
+    x.rotate(s.angle ?? 0);
+    if (s.kind === "ellipse") x.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+    else if ((s.rx ?? 0) > 0 || (s.ry ?? 0) > 0) x.roundRect(-w / 2, -h / 2, w, h, { x: Math.min(s.rx ?? 0, w / 2), y: Math.min(s.ry ?? 0, h / 2) });
+    else x.rect(-w / 2, -h / 2, w, h);
+    x.restore();
+  } else {
     const [f, ...rest] = s.points;
     if (!f) return;
     x.moveTo(f[0], f[1]);
@@ -447,11 +495,11 @@ function combine(p: Painting, title: string, mode: SelectMode, draw: (x: CanvasR
   return selectMask(p, title, mode, m.a);
 }
 
-const SELECT_TITLE: Record<Shape["kind"], string> = { rect: "Select rectangle", ellipse: "Select ellipse", lasso: "Select freehand" };
+const SELECT_TITLE: Record<Shape["kind"], string> = { rect: "Select rectangle", ellipse: "Select ellipse", lasso: "Select freehand", polygon: "Select polygon" };
 
 export function selectShape(p: Painting, shape: Shape, mode: SelectMode, adjust?: Adjust): Done {
-  if (shape.kind === "lasso" && shape.points.length < 3) return no("A freehand selection needs at least three points.");
-  if (shape.kind !== "lasso" && (Math.abs(shape.w) < 1 || Math.abs(shape.h) < 1)) return no("The selection is too small.");
+  if ((shape.kind === "lasso" || shape.kind === "polygon") && shape.points.length < 3) return no(`A ${shape.kind === "lasso" ? "freehand" : "polygonal"} selection needs at least three points.`);
+  if ((shape.kind === "rect" || shape.kind === "ellipse") && (Math.abs(shape.w) < 1 || Math.abs(shape.h) < 1)) return no("The selection is too small.");
   return combine(p, SELECT_TITLE[shape.kind], mode, (x) => drawShape(x, shape), adjust);
 }
 

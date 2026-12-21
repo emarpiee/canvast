@@ -22,6 +22,8 @@ import { FILTERS, FILTER_IDS, applyFilter, asks, defaultValues, type FilterId, t
 import { filterMenuRows, openFilterWindow, type FilterWindowCtx } from "./filter-window";
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import type { FillDrag } from "./ops";
+import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
+import { cleanShape, SHAPE_DEFAULTS, SHAPE_TOOLS, type ShapeOptions, type ShapeTool } from "./shape-options";
 import { cleanFill, cleanSelect, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import { type LayerClip } from "./ops";
 import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
@@ -126,6 +128,8 @@ interface Prefs {
   /** The Fill tool's options, and each selection tool's own (Tool Options). */
   fill: FillOptions;
   selectTools: Record<SelectTool, SelectToolOptions>;
+  /** Each shape tool's options, and the rectangle and ellipse selections' sizes (their locks and sizes are not kept, as the original's). */
+  shapes: Record<ShapeTool, ShapeOptions>;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -133,7 +137,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions> };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions> };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -168,6 +172,12 @@ function readPrefs(raw: string): Prefs {
       toolbox: { icon: (TOOL_ICON_SIZES as readonly unknown[]).includes(o.toolbox?.icon) ? o.toolbox!.icon : 0, dir: o.toolbox?.dir === "ltr" || o.toolbox?.dir === "rtl" ? o.toolbox.dir : "auto" },
       fill: cleanFill(o.fill as Partial<Record<keyof FillOptions, unknown>> | undefined),
       selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, cleanSelect(t, (o.selectTools as Record<string, Partial<Record<keyof SelectToolOptions, unknown>>> | undefined)?.[t])])) as Record<SelectTool, SelectToolOptions>,
+      shapes: Object.fromEntries(
+        SHAPE_TOOLS.map((t) => {
+          const { lockRatio: _r, ratio: _a, lockWidth: _w, width: _x, lockHeight: _h, height: _y, ...kept } = (o.shapes as Record<string, Partial<Record<keyof ShapeOptions, unknown>>> | undefined)?.[t] ?? {};
+          return [t, cleanShape(kept)];
+        }),
+      ) as Record<ShapeTool, ShapeOptions>,
       barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
       pressure: Object.fromEntries(
         Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
@@ -188,7 +198,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "fill" | "picker" | "pan" | "move" | "rect" | "ellipse" | "lasso" | "contiguous" | "similar";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "fill" | "picker" | "pan" | "move" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -227,16 +237,25 @@ const TOOL_SECTIONS = ["shape", "transform", "fill", "view", "select", "navigati
 /** The tools: each in its section of the toolbox, in the order of its place there (as the original's). */
 const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; section: (typeof TOOL_SECTIONS)[number]; place: number }> = [
   { id: "brush", name: "Freehand brush", icon: "penBrush", key: "B", section: "shape", place: 0 },
+  { id: "line", name: "Line", icon: "lineShape", key: "", section: "shape", place: 1 },
+  { id: "rectangle", name: "Rectangle", icon: "rectangleHorizontal", key: "", section: "shape", place: 2 },
+  { id: "oval", name: "Ellipse", icon: "ellipseShape", key: "", section: "shape", place: 3 },
+  { id: "polygon", name: "Polygon", icon: "polygonShape", key: "", section: "shape", place: 4 },
+  { id: "polyline", name: "Polyline", icon: "activity", key: "", section: "shape", place: 5 },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
   { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
   { id: "move", name: "Move", icon: "move", key: "T", section: "transform", place: 3 },
   { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R", section: "select", place: 0 },
   { id: "ellipse", name: "Elliptical selection", icon: "circleDashed", key: "J", section: "select", place: 1 },
+  { id: "polygonal", name: "Polygonal selection", icon: "vectorPolygon", key: "", section: "select", place: 2 },
   { id: "lasso", name: "Freehand selection", icon: "lassoSelect", key: "", section: "select", place: 3 },
   { id: "contiguous", name: "Contiguous selection", icon: "wandSparkles", key: "", section: "select", place: 4 },
   { id: "similar", name: "Similar colour selection", icon: "droplets", key: "", section: "select", place: 5 },
 ];
+/** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
+const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
+const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "line", "rectangle", "oval"]);
 /** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
 const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
 /** The toolbox's icon size at first, by the screen's width, as the original's. */
@@ -767,6 +786,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     selectAction: () => prefs.selectAction,
     fill: () => prefs.fill,
     selectOptions: (t) => prefs.selectTools[t],
+    shapeOptions: (t) => prefs.shapes[t],
     blendNames: BLEND_NAMES,
     labelColours: LABEL_COLOURS,
     chooseColour: (anchor, name, value, pick) => host.chooseColour(anchor, name, value, pick),
@@ -1101,6 +1121,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let frame = 0;
   let cursor: { x: number; y: number } | null = null;
   let shape: { kind: Tool; pts: Array<[number, number]> } | null = null;
+  /**
+   * A shape being drawn, as the original's tools draw one: a line dragged out (its points with the pen's pressure, painted as it goes
+   * when Show preview is on), a rectangle or ellipse dragged out (a shape tool's or a selection's), or a polygon's or polyline's points
+   * clicked one by one (a point where each click lets go; double-click, Enter or Shift+click ends it, Escape drops it).
+   */
+  type Figure =
+    | { kind: "line"; start: [number, number]; end: [number, number]; pts: LinePoint[]; altHeld: boolean; preview: StrokeSession | null; shownAt: [number, number]; frame: number }
+    | { kind: "box"; tool: "rectangle" | "oval" | "rect" | "ellipse"; drag: BoxDrag; held: { shift: boolean; alt: boolean; ctrl: boolean } }
+    | { kind: "points"; tool: "polygon" | "polyline" | "polygonal"; pts: Array<[number, number]>; hover: [number, number]; closing: boolean; down: boolean; lastUp: { t: number; x: number; y: number } };
+  let figure: Figure | null = null;
   let ants: { of: Uint8Array; path: Path2D } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
@@ -1452,6 +1482,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ox.stroke();
       ox.restore();
     }
+    drawFigure();
     drawOutline();
   }
   /** Settings › Painting › Cursor for the brush, or for the eraser when it has its own and the brush erases. */
@@ -1483,7 +1514,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "fill" || tool === "contiguous" || tool === "similar" ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -1499,7 +1530,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       x.clearRect(0, 0, outA.width, outA.height);
     }
     placeCursor();
-    if (!cursor || tool !== "brush" || !painting) return;
+    if (!cursor || !OUTLINE_TOOLS.has(tool) || !painting) return;
     const set = cursorSet(), painting_ = !!live;
     if (!sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return;
     const b = brush(), full = sizeOf(b), size = painting_ && set.effective && !sizing ? full * live!.s.lastScale : full;
@@ -1551,14 +1582,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function tracePath(s: { kind: Tool; pts: Array<[number, number]> }): void {
     const sx = ox;
     sx.beginPath();
-    const [a, b] = [s.pts[0]!, s.pts[s.pts.length - 1]!];
-    if (s.kind === "rect") sx.rect(a[0], a[1], b[0] - a[0], b[1] - a[1]);
-    else if (s.kind === "ellipse") sx.ellipse((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.abs(b[0] - a[0]) / 2, Math.abs(b[1] - a[1]) / 2, 0, 0, Math.PI * 2);
-    else {
-      sx.moveTo(a[0], a[1]);
-      for (const q of s.pts) sx.lineTo(q[0], q[1]);
-      sx.closePath();
-    }
+    const a = s.pts[0]!;
+    sx.moveTo(a[0], a[1]);
+    for (const q of s.pts) sx.lineTo(q[0], q[1]);
+    sx.closePath();
   }
   let fitted = false;
   function fit(how: "page" | "width" | "height" = "page"): void {
@@ -1613,6 +1640,196 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const t = Math.max(0, Math.round(e.timeStamp - strokeT0));
     return e.pointerType === "pen" ? [t, e.tiltX || 0, e.tiltY || 0, e.twist || 0, e.tangentialPressure || 0] : [t];
   };
+
+  // ---- the shape tools (and the rectangle, ellipse and polygonal selections)
+  /** The point where a pointer is, in the painting's px. */
+  const at = (e: { clientX: number; clientY: number }): [number, number] => toPainting(e.clientX, e.clientY);
+  /** A shape being drawn thrown away (its preview too). */
+  function dropFigure(): void {
+    if (figure?.kind === "line") {
+      cancelAnimationFrame(figure.frame);
+      figure.preview?.cancel();
+    }
+    figure = null;
+    redraw();
+  }
+  /** The line painted as it is now (Show preview), at most once a frame. */
+  function previewLine(): void {
+    const f = figure;
+    if (f?.kind !== "line" || !prefs.shapes.line.preview) return;
+    cancelAnimationFrame(f.frame);
+    f.frame = requestAnimationFrame(() => {
+      if (figure !== f) return;
+      f.preview?.cancel();
+      f.preview = null;
+      if (f.pts.length < 2 || (f.start[0] === f.end[0] && f.start[1] === f.end[1])) return redraw();
+      const s = painting?.begin({ ...styleNow(), colour: prefs.colour });
+      if (!s || typeof s === "string") return;
+      s.add(f.pts.map((q) => [q[0], q[1], q[2]] as StrokePoint));
+      f.preview = s;
+      f.shownAt = [f.end[0], f.end[1]];
+      redraw();
+    });
+  }
+  /** A press of a shape tool, or of the rectangle, ellipse or polygonal selection. */
+  function startFigure(e: PointerEvent): void {
+    const q = at(e);
+    if (tool === "line") {
+      const why = painting?.whyNotPaint();
+      if (why) return host.say(why);
+      const pressure = prefs.shapes.line.sensors ? pressureOf(e) : 1;
+      figure = { kind: "line", start: q, end: q, pts: [[q[0], q[1], pressure]], altHeld: e.altKey, preview: null, shownAt: q, frame: 0 };
+    } else if (tool === "rectangle" || tool === "oval" || tool === "rect" || tool === "ellipse") {
+      // (a selection's keys at the press choose what it does: they count for its shape only once let go and pressed again)
+      const sel = tool === "rect" || tool === "ellipse";
+      figure = { kind: "box", tool, drag: new BoxDrag(q, prefs.shapes[tool]), held: sel ? { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey } : { shift: false, alt: false, ctrl: false } };
+    } else if (tool === "polygon" || tool === "polyline" || tool === "polygonal") {
+      const f = figure?.kind === "points" ? figure : null;
+      if (!f) {
+        figure = { kind: "points", tool, pts: [], hover: q, closing: false, down: true, lastUp: { t: 0, x: 0, y: 0 } };
+        return;
+      }
+      // (a click on the first point closes it; a double-click or Shift+click ends it)
+      if (f.closing) {
+        f.pts.push(f.pts[0]!);
+        return endFigure();
+      }
+      const dbl = e.timeStamp - f.lastUp.t < 500 && Math.abs(e.clientX - f.lastUp.x) + Math.abs(e.clientY - f.lastUp.y) < 6;
+      if (dbl || e.shiftKey) return endFigure();
+      f.down = true;
+    }
+    redrawOver();
+  }
+  /** The keys a selection's box goes by now: those pressed since the press, or pressed again. */
+  const boxKeys = (f: Extract<Figure, { kind: "box" }>, e: PointerEvent): { shift: boolean; alt: boolean; ctrl: boolean } => {
+    const now = { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
+    for (const k of ["shift", "alt", "ctrl"] as const) if (!now[k]) f.held[k] = false;
+    return { shift: now.shift && !f.held.shift, alt: now.alt && !f.held.alt, ctrl: now.ctrl && !f.held.ctrl };
+  };
+  function moveFigure(e: PointerEvent): void {
+    const f = figure!;
+    const q = at(e);
+    if (f.kind === "line") {
+      // (Alt held at the press does not move the line until it is let go and pressed again, as the original's)
+      if (f.altHeld && !e.altKey) f.altHeld = false;
+      const alt = e.altKey && !f.altHeld, shift = e.shiftKey, ctrl = e.ctrlKey || e.metaKey;
+      const pressure = prefs.shapes.line.sensors ? pressureOf(e) : 1;
+      if (alt && !shift && !ctrl) {
+        const dx = q[0] - f.end[0], dy = q[1] - f.end[1];
+        for (const p of f.pts) (p[0] += dx), (p[1] += dy);
+        f.start = [f.start[0] + dx, f.start[1] + dy];
+        f.end = q;
+      } else if (shift && !alt && !ctrl) {
+        const s = straightLine(f.start, q);
+        addLinePoint(f.pts, [s[0], s[1], pressure]);
+        f.end = s;
+      } else {
+        addLinePoint(f.pts, [q[0], q[1], pressure]);
+        moveLineTo(f.pts, f.start, q);
+        f.end = q;
+      }
+      // (painted again once it has moved a screen pixel)
+      if (Math.abs(f.end[0] - f.shownAt[0]) + Math.abs(f.end[1] - f.shownAt[1]) > 1 / pose.zoom) previewLine();
+    } else if (f.kind === "box") {
+      f.drag.move(q, f.tool === "rect" || f.tool === "ellipse" ? boxKeys(f, e) : { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
+      // (the sizes not fixed follow the shape, as the original's Size rows do)
+      const b = f.drag.box(), o = prefs.shapes[f.tool];
+      prefs.shapes[f.tool] = { ...o, width: o.lockWidth ? o.width : b.w, height: o.lockHeight ? o.height : b.h, ratio: o.lockRatio || !b.h ? o.ratio : Math.round((b.w / b.h) * 100) / 100 };
+      toolOptions.draw();
+    } else {
+      f.hover = q;
+      // (the first point snaps it closed within 10 screen px, with two points or more)
+      const a = f.pts[0];
+      f.closing = !!a && f.pts.length > 1 && (Math.abs(a[0] - q[0]) + Math.abs(a[1] - q[1])) * pose.zoom < 10;
+    }
+    redrawOver();
+  }
+  /** The press of a polygon's or polyline's click let go (its point added), or a line's or box's drag finished. */
+  function upFigure(e: PointerEvent): void {
+    const f = figure!;
+    if (f.kind === "points") {
+      if (f.down) {
+        f.pts.push(at(e));
+        f.hover = at(e);
+        f.down = false;
+        f.lastUp = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+      }
+      return redrawOver();
+    }
+    endFigure();
+  }
+  /** The shape drawn: painted, or (a selection's) selected, by its command. */
+  function endFigure(): void {
+    const f = figure;
+    if (!f) return;
+    figure = null;
+    if (f.kind === "line") {
+      cancelAnimationFrame(f.frame);
+      f.preview?.cancel();
+      redraw();
+      if (f.start[0] === f.end[0] && f.start[1] === f.end[1]) return;
+      const r2 = (v: number): number => Math.round(v * 100) / 100;
+      host.runCommand("shape", { kind: "line", points: f.pts.map((q) => [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000]) });
+    } else if (f.kind === "box") {
+      redraw();
+      const b = f.drag.box(), r2 = (v: number): number => Math.round(v * 100) / 100, box = { x: r2(b.x), y: r2(b.y), w: b.w, h: b.h, angle: Math.round(b.angle * 1e5) / 1e5 };
+      if (f.tool === "rectangle" || f.tool === "oval") {
+        if (b.w || b.h) host.runCommand("shape", { kind: f.tool, box });
+      } else {
+        if (b.w > 1 && b.h > 1) host.runCommand("select", { shape: { kind: f.tool, ...box }, mode: selectMode });
+        else if (selectMode === "replace" && painting?.selection) host.runCommand("selectNone");
+        selectMode = "replace";
+      }
+    } else {
+      redraw();
+      if (f.pts.length < 2) return;
+      const pts = f.pts.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]);
+      if (f.tool === "polygonal") {
+        if (f.pts.length > 2) host.runCommand("select", { shape: { kind: "polygon", points: pts }, mode: selectMode });
+        selectMode = "replace";
+      } else host.runCommand("shape", { kind: f.tool, points: pts });
+    }
+  }
+  /** The shape being drawn, on the view: a line's guideline, a box with marks at its start and middle, a polygon's points so far. */
+  function drawFigure(): void {
+    const f = figure;
+    if (!f) return;
+    const z = pose.zoom, path = new Path2D();
+    if (f.kind === "line") {
+      if (!prefs.shapes.line.guideline) return;
+      path.moveTo(f.start[0], f.start[1]);
+      path.lineTo(f.end[0], f.end[1]);
+    } else if (f.kind === "box") {
+      const b = f.drag.box(), round = f.tool === "rectangle" || f.tool === "rect" ? prefs.shapes[f.tool] : null;
+      const pts = figureOutline(f.tool === "oval" || f.tool === "ellipse" ? "ellipse" : "rect", b, round?.roundX ?? 0, round?.roundY ?? 0);
+      pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      const r = 5 / z;
+      for (const c of [f.drag.start, f.drag.centre]) {
+        path.moveTo(c[0] - r, c[1] - r);
+        path.lineTo(c[0] + r, c[1] + r);
+        path.moveTo(c[0] - r, c[1] + r);
+        path.lineTo(c[0] + r, c[1] - r);
+      }
+    } else {
+      if (!f.pts.length) return;
+      f.pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      path.lineTo(f.hover[0], f.hover[1]);
+      if (f.closing) {
+        const a = f.pts[0]!;
+        path.moveTo(a[0] + 8 / z, a[1]);
+        path.ellipse(a[0], a[1], 8 / z, 8 / z, 0, 0, Math.PI * 2);
+      }
+    }
+    ox.save();
+    ox.lineWidth = 1.5 / z;
+    ox.setLineDash([6 / z, 4 / z]);
+    ox.strokeStyle = "#ffffff";
+    ox.stroke(path);
+    ox.lineDashOffset = 6 / z;
+    ox.strokeStyle = "#1b1b1f";
+    ox.stroke(path);
+    ox.restore();
+  }
 
   function startStroke(e: PointerEvent): void {
     const p = painting;
@@ -1702,6 +1919,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
       }, 550);
     }
+    if (e.button === 2 && figure?.kind === "points") {
+      // (while a polygon or polyline is drawn the right button takes its last point back, as the original's)
+      e.preventDefault();
+      host.runCommand("shapeUndoPoint");
+      return;
+    }
     if (e.button === 2) {
       // the right button: the pie Settings > Painting names, at the pointer; letting go of the button picks
       const id = String(host.setting("rightClick") ?? "pie.brushes");
@@ -1734,7 +1957,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "brush") return startStroke(e);
     if (tool === "move") return startMove(e);
-    selectMode = pressMode(e);
+    if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline") return startFigure(e);
+    // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
+    if (!(tool === "polygonal" && figure)) selectMode = pressMode(e);
+    if (tool === "rect" || tool === "ellipse" || tool === "polygonal") return startFigure(e);
     if (tool === "fill") {
       // (as the original's: Shift fills similar regions (or, when that is the mode, the selection), Alt a contiguous region (or the selection))
       const m = prefs.fill.mode, mode = e.shiftKey && !e.altKey ? (m === "similar" ? "selection" : "similar") : e.altKey && !e.shiftKey ? (m === "contiguous" ? "selection" : "contiguous") : m;
@@ -1749,7 +1975,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       selectMode = "replace";
       return;
     }
-    if (tool !== "rect" && tool !== "ellipse" && tool !== "lasso") return;
+    if (tool !== "lasso") return;
     shape = { kind: tool, pts: [toPainting(e.clientX, e.clientY)] };
     syncValues();
   });
@@ -1880,10 +2106,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return redrawOver();
     }
     if (shape) {
-      const q = toPainting(e.clientX, e.clientY);
-      if (shape.kind === "lasso") shape.pts.push(q);
-      else shape.pts[1] = q;
+      shape.pts.push(toPainting(e.clientX, e.clientY));
       return redrawOver();
+    }
+    if (figure) {
+      return moveFigure(e);
     }
     redrawOver();
     if (live) moveStroke(e);
@@ -1923,12 +2150,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand("size", { px: sizeOf(brush()) });
       return;
     }
+    if (figure) return upFigure(e);
     if (shape) {
       const s = shape;
       shape = null;
-      const [a, b] = [s.pts[0]!, s.pts[s.pts.length - 1]!];
-      const geo = s.kind === "lasso" ? { kind: "lasso", points: s.pts.map((q) => [Math.round(q[0]), Math.round(q[1])]) } : { kind: s.kind, x: Math.round(Math.min(a[0], b[0])), y: Math.round(Math.min(a[1], b[1])), w: Math.round(Math.abs(b[0] - a[0])), h: Math.round(Math.abs(b[1] - a[1])) };
-      if (s.kind === "lasso" ? s.pts.length > 2 : geo.w! > 1 && geo.h! > 1) host.runCommand("select", { shape: geo, mode: selectMode });
+      const geo = { kind: "lasso", points: s.pts.map((q) => [Math.round(q[0]), Math.round(q[1])]) };
+      if (s.pts.length > 2) host.runCommand("select", { shape: geo, mode: selectMode });
       else if (selectMode === "replace" && painting?.selection) host.runCommand("selectNone");
       selectMode = "replace";
       redraw();
@@ -1946,6 +2173,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     sizing = null;
     surface.classList.remove("is-sizing");
     shape = null;
+    if (figure && figure.kind !== "points") dropFigure();
     if (moving) {
       moving.dx = moving.dy = 0; // (taken away: nothing moves)
       endMove();
@@ -2219,6 +2447,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         shape = null;
         redrawOver();
       }
+      if (figure) dropFigure();
+      return;
+    }
+    if (k === "enter" && figure?.kind === "points") {
+      // view-state: (Enter ends a polygon or polyline being drawn: its command paints or selects it)
+      endFigure();
+      e.preventDefault();
       return;
     }
     // (undo, redo and saving keep their keys: the app's own)
@@ -2363,7 +2598,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let lastActive = "";
   const layerArg = (o: Record<string, unknown>): string => str(o["layer"]) ?? painting?.active ?? "";
   /** A shape selection tool's adjustments (Tool Options): anti-aliasing, grow or shrink, feather. */
-  const shapeAdjust = (t: "rect" | "ellipse" | "lasso"): { antiAlias: boolean; grow: number; feather: number; stopAtDarkest: boolean } => {
+  const shapeAdjust = (t: "rect" | "ellipse" | "polygonal" | "lasso"): { antiAlias: boolean; grow: number; feather: number; stopAtDarkest: boolean } => {
     const so = prefs.selectTools[t];
     return { antiAlias: so.antiAlias, grow: so.grow, feather: so.feather, stopAtDarkest: false };
   };
@@ -2690,6 +2925,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "tool": {
         const t = str(o["tool"]) as Tool | undefined;
         if (!t || !TOOLS.some((x) => x.id === t)) return fail(`"tool" is one of ${TOOLS.map((x) => x.id).join(", ")}.`);
+        if (t !== tool) dropFigure();
         tool = t;
         toolOptions.draw();
         syncValues();
@@ -2761,14 +2997,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
         } else if (a === "select") {
           const s = o["shape"] as Record<string, unknown> | undefined;
           const kind = str(s?.["kind"]);
-          if (kind === "lasso") {
+          if (kind === "lasso" || kind === "polygon") {
             const pts = Array.isArray(s?.["points"]) ? (s!["points"] as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [];
-            r = ops.selectShape(p!, { kind: "lasso", points: pts.slice(0, 20000) }, mode, shapeAdjust("lasso"));
+            r = ops.selectShape(p!, { kind, points: pts.slice(0, 20000) }, mode, shapeAdjust(kind === "lasso" ? "lasso" : "polygonal"));
           } else if (kind === "rect" || kind === "ellipse") {
             const [x, y, w, h] = ["x", "y", "w", "h"].map((k) => num(s?.[k]));
             if (x === undefined || y === undefined || w === undefined || h === undefined) return fail('A rectangle or ellipse has "x", "y", "w" and "h".');
-            r = ops.selectShape(p!, { kind, x, y, w, h }, mode, shapeAdjust(kind));
-          } else return fail('"shape" has a "kind": rect, ellipse or lasso.');
+            const angle = num(s?.["angle"]) ?? 0, rx = num(s?.["rx"]) ?? (kind === "rect" ? prefs.shapes.rect.roundX : 0), ry = num(s?.["ry"]) ?? (kind === "rect" ? prefs.shapes.rect.roundY : 0);
+            r = ops.selectShape(p!, kind === "rect" ? { kind, x, y, w, h, angle, rx, ry } : { kind, x, y, w, h, angle }, mode, shapeAdjust(kind));
+          } else return fail('"shape" has a "kind": rect, ellipse, polygon or lasso.');
         } else if (a === "selectOpaque") r = ops.selectOpaque(p!, id, mode);
         else if (a === "selectAll") r = ops.selectAll(p!);
         else if (a === "selectNone") r = ops.selectNone(p!);
@@ -3091,6 +3328,61 @@ export function createPainting(host: PaintingHost): PaintingApp {
         prefs.selectTools = { ...prefs.selectTools, [t]: cleanSelect(t, { ...prefs.selectTools[t], ...rest }) };
         keep();
         toolOptions.draw();
+        return ok;
+      }
+      case "shapeOptions": {
+        const t = str(o["tool"]) as ShapeTool | undefined;
+        if (!t || !SHAPE_TOOLS.includes(t)) return fail(`"tool" is one of ${SHAPE_TOOLS.join(", ")}.`);
+        const { tool: _t, ...rest } = o, was = prefs.shapes[t];
+        // (typing a size fixes it, as the original's; with the corners linked, Round Y keeps its ratio to Round X)
+        for (const [k, lk] of [["width", "lockWidth"], ["height", "lockHeight"], ["ratio", "lockRatio"]] as const) if (k in rest && !(lk in rest)) rest[lk] = true;
+        if (was.roundLinked && "roundX" in rest && !("roundY" in rest) && typeof rest["roundX"] === "number") rest["roundY"] = was.roundX > 0 ? (rest["roundX"] * was.roundY) / was.roundX : rest["roundX"];
+        else if (was.roundLinked && "roundY" in rest && !("roundX" in rest) && typeof rest["roundY"] === "number") rest["roundX"] = was.roundY > 0 ? (rest["roundY"] * was.roundX) / was.roundY : rest["roundY"];
+        prefs.shapes = { ...prefs.shapes, [t]: cleanShape({ ...was, ...rest }) };
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "shapeUndoPoint": {
+        // (the last point of a polygon or polyline being drawn taken back, or, with one left, the shape dropped)
+        if (!figure || figure.kind !== "points") return fail("No polygon or polyline is being drawn.");
+        if (figure.pts.length > 1) figure.pts.pop();
+        else figure = null;
+        redrawOver();
+        return ok;
+      }
+      case "shape": {
+        if (!allowPaint) return fail("Shapes are for people; AI agents may paint only in a test setup.");
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const kind = str(o["kind"]) as "line" | "rectangle" | "oval" | "polygon" | "polyline" | undefined;
+        if (!kind || !["line", "rectangle", "oval", "polygon", "polyline"].includes(kind)) return fail('"kind" is line, rectangle, oval, polygon or polyline.');
+        const so = prefs.shapes[kind];
+        let pts: Array<[number, number, number?]>;
+        if (kind === "rectangle" || kind === "oval") {
+          const b = o["box"] as Record<string, unknown> | undefined;
+          const [x, y, w, h] = ["x", "y", "w", "h"].map((k) => num(b?.[k]));
+          if (x === undefined || y === undefined || w === undefined || h === undefined) return fail('"box" has "x", "y", "w" and "h" (and "angle").');
+          if (w === 0 && h === 0) return fail("The shape has no size.");
+          pts = figureOutline(kind === "oval" ? "ellipse" : "rect", { x, y, w: Math.abs(w), h: Math.abs(h), angle: num(b?.["angle"]) ?? 0 }, kind === "rectangle" ? so.roundX : 0, kind === "rectangle" ? so.roundY : 0).map((q) => [q[0], q[1]]);
+        } else {
+          const raw = Array.isArray(o["points"]) ? (o["points"] as unknown[]) : [];
+          pts = raw.filter((q): q is [number, number, number?] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 20000).map((q) => [q[0], q[1], typeof q[2] === "number" ? clamp(q[2], 0, 1) : 1]);
+          if (pts.length < 2) return fail('"points" has two points at least.');
+          if (kind === "polygon" && pts.length > 2) pts.push(pts[0]!);
+        }
+        // (the outline the brush in the foreground colour, or the background's (when it is the fill's colours swap), as the original's)
+        const closed = kind !== "line" && kind !== "polyline";
+        const swap = kind !== "line" && so.outline === "bg", fg = swap ? prefs.second : prefs.colour, bg = swap ? prefs.colour : prefs.second;
+        const fillWith = closed && so.fill !== "none" ? (so.fill === "fg" ? fg : bg) : null;
+        const style = kind === "line" || so.outline !== "none" ? { ...styleNow(), colour: fg } : null;
+        const title = { line: "Draw line", rectangle: "Draw rectangle", oval: "Draw ellipse", polygon: "Draw polygon", polyline: "Draw polyline" }[kind];
+        const r = ops.drawFigure(p!, title, pts, closed, fillWith ? { colour: fillWith, opacity: opacityOf(brush()), blend: eraser ? "erase" : blendOf(brush()) } : null, style);
+        if (!r.ok) return r;
+        if (!eraser) used(fg);
+        keep();
+        changed();
         return ok;
       }
       case "floodFill": {

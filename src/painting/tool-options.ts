@@ -3,12 +3,13 @@ import type { SelectMode } from "./engine";
 import { DEFAULT_SMOOTHING, type SmoothingOptions } from "./smoothing";
 import { fillSections, selectSections, SELECT_TOOLS, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import type { BlendMode } from "./engine";
+import { shapeSections, SHAPE_TOOLS, SIZE_KEYS, type ShapeOptions, type ShapeTool } from "./shape-options";
 
 /**
  * The Tool Options panel: the options of the tool in use, as the original shows them, in the app's own rows of settings. The freehand
  * brush: its smoothing (None, Basic, Weighted, Stabilizer, Pixel) and each kind's own settings. The selection tools: what a new selection
  * does to the one there (replace, add, subtract, intersect, symmetric difference; Shift and Alt still change it for one drag), and their
- * adjustments; the colour selections and the Fill tool: the original's sections. The other tools have none.
+ * adjustments; the colour selections and the Fill tool: the original's sections. The shape tools: what fills and outlines a shape, a rectangle's or ellipse's fixed sizes; the Line tool: its sensors, preview and guideline. The other tools have none.
  */
 
 /** A row of settings as the app's rows draw them (a range, a tick, a choice), and their groups. */
@@ -43,6 +44,8 @@ export interface ToolOptionsCtx {
   /** The Fill tool's options, and a selection tool's own. */
   fill(): FillOptions;
   selectOptions(t: SelectTool): SelectToolOptions;
+  /** A shape tool's options (and the rectangle and ellipse selections' sizes). */
+  shapeOptions(t: ShapeTool): ShapeOptions;
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -55,6 +58,9 @@ export interface ToolOptionsCtx {
 const SMOOTHING_NAMES: ReadonlyArray<readonly [SmoothingOptions["type"], string]> = [["none", "None"], ["basic", "Basic"], ["weighted", "Weighted"], ["stabilizer", "Stabilizer"], ["pixel", "Pixel"]];
 const ACTION_NAMES: ReadonlyArray<readonly [SelectMode, string]> = [["replace", "Replace"], ["intersect", "Intersect"], ["add", "Add"], ["subtract", "Subtract"], ["xor", "Symmetric difference"]];
 const isSelectTool = (id: string): id is SelectTool => (SELECT_TOOLS as readonly string[]).includes(id);
+const isShapeTool = (id: string): id is ShapeTool => (SHAPE_TOOLS as readonly string[]).includes(id);
+/** Whether a key of the tool in use is one of its shape options (a shape tool's own, or a rectangle or ellipse selection's size). */
+const shapeKey = (t: string, k: string): t is ShapeTool => isShapeTool(t) && (!isSelectTool(t) || SIZE_KEYS.has(k));
 
 /** The freehand brush's rows for this kind of smoothing, with the original's names, ranges and tooltips. */
 function smoothingRows(s: SmoothingOptions): PaintSetting[] {
@@ -89,7 +95,8 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool();
     if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
-    if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id)];
+    if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : [])];
+    if (isShapeTool(t.id)) return shapeSections(t.id);
     return [];
   };
   /** A value of the tool in use. */
@@ -97,6 +104,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool().id;
     if (k === "selectAction") return c.selectAction();
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
+    if (shapeKey(t, k)) return c.shapeOptions(t)[k as keyof ShapeOptions];
     if (isSelectTool(t)) return c.selectOptions(t)[k as keyof SelectToolOptions] as number | string | boolean;
     return c.smoothing()[k as keyof SmoothingOptions] as number | string | boolean;
   };
@@ -104,7 +112,12 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   const change = (o: Record<string, unknown>): void => {
     const t = c.tool().id;
     if ("selectAction" in o) c.run("selectAction", { mode: o["selectAction"] });
-    const rest = Object.fromEntries(Object.entries(o).filter(([k]) => k !== "selectAction"));
+    let rest = Object.fromEntries(Object.entries(o).filter(([k]) => k !== "selectAction"));
+    const shaped = Object.fromEntries(Object.entries(rest).filter(([k]) => shapeKey(t, k)));
+    if (Object.keys(shaped).length) {
+      c.run("shapeOptions", { tool: t, ...shaped });
+      rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k in shaped)));
+    }
     if (!Object.keys(rest).length) return;
     if (t === "fill") c.run("fillOptions", rest);
     else if (isSelectTool(t)) c.run("selectOptions", { tool: t, ...rest });
@@ -117,11 +130,18 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     namesOver: true,
     noHeads: !heads,
     get: value,
-    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions (a row changed)
+    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions, painting.shapeOptions (a row changed)
     set: (k, v) => change({ [k]: v }),
     reset: (keys) => change(Object.fromEntries(keys.map((s) => [s.k, s.def]))),
     extra: (s) => {
       const t = c.tool().id;
+      // (a size's lock, as the original's; the link that keeps the corners' two roundings the same)
+      if ((s.k === "width" || s.k === "height" || s.k === "ratio") && isShapeTool(t)) {
+        const lk = `lock${s.k[0]!.toUpperCase()}${s.k.slice(1)}` as "lockWidth" | "lockHeight" | "lockRatio", on = c.shapeOptions(t)[lk];
+        const name = `Fix the ${s.k === "ratio" ? "aspect ratio" : s.k}`;
+        return ` <button type="button" class="layer-btn" data-shape-lock="${lk}" aria-pressed="${on}" aria-label="${name}" title="${name}">${c.icon(on ? "lock" : "lockOpen")}</button>`;
+      }
+      if (s.k === "roundX" && isShapeTool(t)) return ` <button type="button" class="layer-btn" data-round-link aria-pressed="${c.shapeOptions(t).roundLinked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.shapeOptions(t).roundLinked ? "textLink" : "unlink")}</button>`;
       // (the link that keeps the two speed values' ratio, as the original's chain button beside them)
       if (s.k === "distanceMin") return `<button type="button" class="layer-btn" data-smooth-link aria-pressed="${c.smoothing().linked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.smoothing().linked ? "textLink" : "unlink")}</button>`;
       // (beside Grow: stop at the darkest pixels, for the tools that look at colours)
@@ -154,7 +174,8 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     // (made again when the tool, its kind of smoothing or the link changes; otherwise only the values follow, so a slider in use keeps following the pointer)
     // (and when what goes beside a name changes: the boundary colour, the colour labels, the stop at the darkest pixels)
     const o = t.id === "fill" ? c.fill() : isSelectTool(t.id) ? c.selectOptions(t.id) : null;
-    const extras = o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "";
+    const sh = isShapeTool(t.id) ? c.shapeOptions(t.id) : null;
+    const extras = (o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "") + (sh ? JSON.stringify([sh.lockWidth, sh.lockHeight, sh.lockRatio, sh.roundLinked]) : "");
     const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}`;
     const { box, rows } = t.id === "brush" ? plain : headed;
     if (!box.isConnected || what !== showing) {
@@ -168,10 +189,15 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   }
 
   // (the link between the two speed values; stop at the darkest pixels, a colour label, the boundary colour)
-  // commands: painting.smoothing, painting.fillOptions, painting.selectOptions
+  // commands: painting.smoothing, painting.fillOptions, painting.selectOptions, painting.shapeOptions
   c.el.addEventListener("click", (e) => {
     const el = e.target as HTMLElement, t = c.tool().id;
-    if (el.closest("[data-smooth-link]")) {
+    const lock = el.closest<HTMLElement>("[data-shape-lock]");
+    if (lock && isShapeTool(t)) {
+      const k = lock.dataset["shapeLock"] as "lockWidth" | "lockHeight" | "lockRatio";
+      change({ [k]: !c.shapeOptions(t)[k] });
+    } else if (el.closest("[data-round-link]") && isShapeTool(t)) change({ roundLinked: !c.shapeOptions(t).roundLinked });
+    else if (el.closest("[data-smooth-link]")) {
       e.preventDefault();
       c.run("smoothing", { linked: !c.smoothing().linked });
     } else if (el.closest("[data-darkest]")) change({ stopAtDarkest: value("stopAtDarkest") !== true });

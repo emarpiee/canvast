@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.177 — Painting: the shape tools (2026-12-21)
+
+- **Added:** the shape tools, as the original's: **Line** (`Shift` in steps of 15°, `Alt` moves it, the pen's pressure along it, painted as you drag, a guide), **Rectangle** and **Ellipse** (`Shift` square, `Ctrl` from the middle, `Alt` moves, `Ctrl`+`Alt` turns; a fixed width, height or ratio; rounded corners), **Polygon** and **Polyline** (clicked point by point), each filled with the foreground or background colour and outlined with the brush as Tool Options say, each one undo step ([Painting brushes](MANUAL.md#painting-brushes))
+- **Added:** Polygonal selection; the rectangular and elliptical selections turn, grow from their middle and keep a fixed size as the Rectangle and Ellipse tools do, and a rectangle's corners can be rounded ([Painting selections](MANUAL.md#painting-selections))
+
+### For developers
+
+- `painting.shape`, `shapeOptions`, `shapeUndoPoint`; `painting.select` takes `angle`, `rx`, `ry` and the kind `polygon`; `src/painting/shapes.ts` (the box drag, the 15° line, the line's points), `src/painting/shape-options.ts`; `ops.drawFigure`
+
 ## 1.4.176 — Painting: the Fill tool and the colour selections (2026-12-21)
 
 - **Added:** the Fill tool (`F`), as the original's: a contiguous region, every region of a similar colour (`Shift`) or the selection (`Alt`), in the foreground or background colour; the layers it looks at, a boundary colour, threshold, spread, gaps in line art closed, the selection as a boundary, anti-aliasing, grow or shrink to the darkest pixels, feather, and a drag that fills more regions ([Painting brushes](MANUAL.md#painting-brushes))

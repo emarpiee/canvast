@@ -508,6 +508,97 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Select similar colour");
   });
 
+  test("the shape tools, as the original's: Line (Shift in 15° steps), Rectangle and Ellipse dragged out (a fixed size, filled), Polygon and Polyline clicked point by point (Enter or a double-click ends, Escape drops); the polygonal selection closes on its first point", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const area = 800 * 600, layer = (await state(p)).active;
+    const rgb = async (x: number, y: number): Promise<number[]> => (await pixel(p, x, y, layer))!.slice(0, 3);
+    const drag = async (a: [number, number], b: [number, number], keys: string[] = []): Promise<void> => {
+      const s = await screenOf(p, ...a), e = await screenOf(p, ...b);
+      await p.mouse.move(s.x, s.y);
+      await p.mouse.down();
+      for (const k of keys) await p.keyboard.down(k);
+      await p.mouse.move((s.x + e.x) / 2, (s.y + e.y) / 2, { steps: 4 });
+      await p.mouse.move(e.x, e.y, { steps: 4 });
+      await p.mouse.up();
+      for (const k of keys) await p.keyboard.up(k);
+    };
+    const click = async (x: number, y: number): Promise<void> => {
+      const s = await screenOf(p, x, y);
+      await p.mouse.click(s.x, s.y);
+    };
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await command(p, "painting.size", { px: 4 });
+    const opts = p.getByTestId("painting-toolOptions");
+    // the Line tool: its three options; a drag paints a line with the brush, one undo step
+    await command(p, "painting.tool", { tool: "line" });
+    await expect(opts.getByRole("checkbox", { name: "Use sensors" })).toBeChecked();
+    await expect(opts.getByRole("checkbox", { name: "Show preview" })).toBeChecked();
+    await drag([100, 50], [300, 50]);
+    await expect.poll(() => rgb(200, 50)).not.toEqual([255, 255, 255]);
+    expect(await rgb(200, 80)).toEqual([255, 255, 255]);
+    expect((await state(p)).undo).toBe("Draw line");
+    // with Shift, a slanted drag is straightened to the nearest 15°: across here
+    await drag([100, 150], [300, 153], ["Shift"]);
+    await expect.poll(() => rgb(290, 150)).not.toEqual([255, 255, 255]);
+    // Rectangle: geometry options and its size; filled with the foreground colour
+    await command(p, "painting.tool", { tool: "rectangle" });
+    await expect(opts.locator(".adj-group-head h4")).toHaveText(["Geometry options", "Size"]);
+    await command(p, "painting.shapeOptions", { tool: "rectangle", fill: "fg" });
+    await drag([400, 50], [600, 150]);
+    await expect.poll(() => rgb(500, 100)).not.toEqual([255, 255, 255]);
+    expect(await rgb(650, 100)).toEqual([255, 255, 255]);
+    expect((await state(p)).undo).toBe("Draw rectangle");
+    // a width typed in is fixed: the next one is that wide whatever the drag
+    await expect(opts.getByRole("button", { name: "Fix the width" })).toHaveAttribute("aria-pressed", "false");
+    await command(p, "painting.shapeOptions", { tool: "rectangle", width: 40 });
+    await expect(opts.getByRole("button", { name: "Fix the width" })).toHaveAttribute("aria-pressed", "true");
+    await drag([400, 200], [600, 260]);
+    await expect.poll(() => rgb(420, 230)).not.toEqual([255, 255, 255]);
+    expect(await rgb(500, 230)).toEqual([255, 255, 255]);
+    // Ellipse, by its command
+    await command(p, "painting.shapeOptions", { tool: "oval", fill: "fg" });
+    await command(p, "painting.shape", { kind: "oval", box: { x: 400, y: 300, w: 100, h: 100 } });
+    expect(await rgb(450, 350)).not.toEqual([255, 255, 255]);
+    expect(await rgb(402, 302)).toEqual([255, 255, 255]);
+    expect((await state(p)).undo).toBe("Draw ellipse");
+    // Polygon: a point where each click lets go, Enter ends it; Escape drops one being drawn
+    await command(p, "painting.tool", { tool: "polygon" });
+    await command(p, "painting.shapeOptions", { tool: "polygon", fill: "fg" });
+    await click(600, 400);
+    await click(700, 400);
+    await click(650, 500);
+    await p.keyboard.press("Enter");
+    await expect.poll(() => rgb(650, 440)).not.toEqual([255, 255, 255]);
+    expect((await state(p)).undo).toBe("Draw polygon");
+    await click(100, 400);
+    await click(200, 400);
+    await p.keyboard.press("Escape");
+    expect((await state(p)).undo).toBe("Draw polygon");
+    // Polyline: a double-click ends it
+    await command(p, "painting.tool", { tool: "polyline" });
+    await expect(opts.locator(".adj-group-head h4")).toHaveText(["Geometry options"]);
+    await click(100, 500);
+    const end = await screenOf(p, 300, 500);
+    await p.mouse.dblclick(end.x, end.y);
+    await expect.poll(async () => (await state(p)).undo).toBe("Draw polyline");
+    expect(await rgb(200, 500)).not.toEqual([255, 255, 255]);
+    // the polygonal selection: a click on its first point closes it
+    await command(p, "painting.tool", { tool: "polygonal" });
+    await click(100, 100);
+    await click(300, 100);
+    await click(300, 300);
+    await click(101, 101);
+    await expect.poll(() => selected(p)).toBeCloseTo((200 * 200) / 2 / area, 2);
+    expect((await state(p)).undo).toBe("Select polygon");
+    // the rectangular selection with a fixed width
+    await command(p, "painting.shapeOptions", { tool: "rect", width: 50 });
+    await command(p, "painting.tool", { tool: "rect" });
+    await expect(opts.locator(".adj-group-head h4")).toHaveText(["Action", "Adjustments", "Size"]);
+    await drag([100, 100], [300, 200]);
+    await expect.poll(() => selected(p)).toBeCloseTo((50 * 100) / area, 3);
+  });
+
   test("pressure for size and for opacity: each brush's own switches in the Brushes panel, on the app's own rows, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1497,7 +1588,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush"], ["Move"], ["Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Move"], ["Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(3).getByRole("button");

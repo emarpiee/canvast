@@ -53,8 +53,8 @@ export interface SelectToolOptions {
   closeGap: number;
   selectionBoundary: boolean;
 }
-export type SelectTool = "rect" | "ellipse" | "lasso" | "contiguous" | "similar";
-export const SELECT_TOOLS: readonly SelectTool[] = ["rect", "ellipse", "lasso", "contiguous", "similar"];
+export type SelectTool = "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
+export const SELECT_TOOLS: readonly SelectTool[] = ["rect", "ellipse", "polygonal", "lasso", "contiguous", "similar"];
 export const selectDefaults = (t: SelectTool): SelectToolOptions => ({ antiAlias: true, grow: 0, stopAtDarkest: false, feather: 0, reference: "current", labels: [], region: "flood", boundary: "#000000", threshold: t === "similar" ? 20 : 8, spread: 100, closeGap: 0, selectionBoundary: false });
 
 const HEX = /^#[0-9a-f]{6}$/i;
