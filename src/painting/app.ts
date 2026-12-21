@@ -19,6 +19,7 @@ import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, type LayersLook, type PaintMenuRow } from "./layers-panel";
 import { FILTERS, FILTER_IDS, applyFilter, asks, defaultValues, type FilterId, type FilterRun } from "./filters";
 import { filterMenuRows, openFilterWindow, type FilterWindowCtx } from "./filter-window";
+import { openSelectWindow, type SelectWindow } from "./select-window";
 import { type LayerClip } from "./ops";
 import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
 
@@ -390,7 +391,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     <div class="pt-bar" role="toolbar" aria-label="Painting">
       <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
-      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button></div>
+      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
         <label class="pt-value"><span>Blending</span><select data-brush-blend aria-label="Blending mode of the brush">${BLEND_MODES.map((m) => `<option value="${m}">${BLEND_NAMES[m]}</option>`).join("")}</select></label>
         ${actBtn("eraser", 'data-eraser aria-pressed="false"')}
@@ -782,6 +783,36 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // (the brush in use at the start counts as used, as the original adds the preset it opens with)
   usePreset(prefs.presetHistory, prefs.brush, bubbling);
   presetHistory.draw();
+  /** The Select menu, in the original's order: what it can do here (its vector selections are not here yet). */
+  const selectMenuRows = (): PaintMenuRow[] => {
+    const has = !!painting?.selection, none = has ? {} : { off: "Nothing is selected" };
+    const row = (a: PaintingAction, name: string, o?: Record<string, unknown>, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => {
+      const s = PAINTING_ACTIONS[a];
+      return { name, icon: s.icon, hint: "keys" in s && s.keys ? s.keys : s.hint, does: o ? [a, o] : [a], ...extra };
+    };
+    return [
+      row("selectAll", "Select all"),
+      row("selectNone", "Deselect", undefined, none),
+      row("reselect", "Reselect", undefined, painting?.lastSel ? {} : { off: "Nothing was deselected" }),
+      row("selectInvert", "Invert selection"),
+      {
+        name: "Select opaque", icon: PAINTING_ACTIONS.selectOpaque.icon, hint: "Where the active layer has paint", sep: true,
+        sub: [
+          row("selectOpaque", "Select opaque (replace)", { mode: "replace" }),
+          row("selectOpaque", "Select opaque (add)", { mode: "add" }, { sep: true }),
+          row("selectOpaque", "Select opaque (subtract)", { mode: "subtract" }),
+          row("selectOpaque", "Select opaque (intersect)", { mode: "intersect" }),
+        ],
+      },
+      row("selectFeather", "Feather selection…", { ask: true }, { sep: true, ...none }),
+      row("selectGrow", "Grow selection…", { ask: true }, none),
+      row("selectShrink", "Shrink selection…", { ask: true }, none),
+      row("selectBorder", "Border selection…", { ask: true }, none),
+      row("selectSmooth", "Smooth", undefined, none),
+      row("selectionBar", "Enable selection actions bar", { on: host.setting("selectionBar") === false }, { sep: true, checked: host.setting("selectionBar") !== false }),
+    ];
+  };
+  const selectCtx = { dialog: (o: Parameters<PaintingHost["dialog"]>[0]) => host.dialog(o), rows: (el: HTMLElement, o: SettingRowsOptions) => host.settingRows(el, o), run: (a: PaintingAction, o?: Record<string, unknown>) => host.runCommand(a, o) };
   /** The last filter run (Apply filter again), and what the filter window needs. */
   let lastFilter: FilterRun | null = null;
   const filterCtx: FilterWindowCtx = {
@@ -916,11 +947,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
 
   // ---- the bar and the touch bar
-  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu)
+  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu)
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
+    const sm = t.closest<HTMLElement>("[data-select-menu]");
+    if (sm) host.menu(sm, "Select", selectMenuRows());
     const a = t.closest<HTMLElement>("[data-act]");
     if (a && !a.closest(".pt-panel, .pt-actionbar")) host.runCommand(a.dataset["act"] as PaintingAction);
     const tl = t.closest<HTMLElement>("[data-tool]");
@@ -2986,6 +3019,29 @@ export function createPainting(host: PaintingHost): PaintingApp {
         placeSelBar();
         return { ok: true, what: host.setting("selectionBar") === false ? "Selection bar off" : host.setting("selectionBarPin") === true ? "Pinned at the bottom" : "By the selection" };
       }
+      case "selectFeather":
+      case "selectGrow":
+      case "selectShrink":
+      case "selectBorder":
+      case "selectSmooth": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (!p!.selection) return fail("Nothing is selected.");
+        if (o["ask"] === true && a !== "selectSmooth") {
+          openSelectWindow(selectCtx, a as SelectWindow);
+          return { ok: true, what: `${PAINTING_ACTIONS[a].title}: its window` };
+        }
+        const radius = num(o["radius"]) ?? 1;
+        if (radius < 1 || radius > 100000) return fail('"radius" is 1 to 100000 px.');
+        const how = ({ selectFeather: "feather", selectGrow: "grow", selectShrink: "shrink", selectBorder: "border", selectSmooth: "smooth" } as const)[a];
+        const r = ops.modifySelection(p!, how, { radius, fromBorder: o["fromBorder"] !== false, antialiasing: o["antialiasing"] === true });
+        if (r.ok) {
+          unsaved = true;
+          refresh();
+        }
+        return r;
+      }
       case "filter":
       case "filterAgain": {
         const n = needs();
@@ -3166,13 +3222,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     selected() {
       const p = painting;
       if (!p) return 0;
-      if (!p.selection) return 1;
-      const t = makeCanvas(64, 64), tx = t.getContext("2d", { willReadFrequently: true })!;
-      tx.drawImage(p.selection, 0, 0, 64, 64);
-      const d = tx.getImageData(0, 0, 64, 64).data;
-      let a = 0;
-      for (let i = 3; i < d.length; i += 4) a += d[i]!;
-      return a / (64 * 64 * 255);
+      const a = p.selectionAlpha();
+      if (!a) return 1;
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) sum += a[i]!;
+      return sum / (a.length * 255);
     },
     state() {
       const p = painting;

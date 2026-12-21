@@ -376,6 +376,74 @@ test.describe("the Painting view", () => {
     expect(await selected(p)).toBeLessThan(0.75);
   });
 
+  test("the Select menu, as the original's: Feather, Grow, Shrink, Border and Smooth change the selection, each one undo step; their windows", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const area = (await state(p)).width * (await state(p)).height;
+    const near = async (want: number): Promise<void> => void expect(Math.abs((await selected(p)) * area - want)).toBeLessThan(area * 0.002);
+    await p.getByRole("button", { name: "Select", exact: true }).click();
+    const menu = p.getByRole("menu", { name: "Select" });
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Select all", "Deselect", "Reselect", "Invert selection", "Select opaque", "Feather selection…", "Grow selection…", "Shrink selection…", "Border selection…", "Smooth", "Enable selection actions bar"]);
+    // (with nothing selected there is nothing to change)
+    await expect(menu.getByRole("menuitem", { name: "Grow selection…" })).toBeDisabled();
+    await p.keyboard.press("Escape");
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 300, h: 200 } });
+    await near(300 * 200);
+    // Grow by 10 in its window: 10 px wider all round, its corners round
+    await p.getByRole("button", { name: "Select", exact: true }).click();
+    await p.getByRole("menu", { name: "Select" }).getByRole("menuitem", { name: "Grow selection…" }).click();
+    const win = p.getByTestId("painting-select-window");
+    await expect(win.getByRole("heading")).toHaveText("Grow Selection");
+    await win.getByRole("spinbutton", { name: "Grow by value" }).fill("10");
+    await win.getByRole("button", { name: "OK" }).click();
+    await expect(win).toHaveCount(0);
+    await near(320 * 220 - 4 * 100 * (1 - Math.PI / 4));
+    expect((await state(p)).undo).toBe("Grow selection");
+    // Shrink by 10: back to the rectangle
+    await command(p, "painting.selectShrink", { radius: 10 });
+    await near(300 * 200);
+    // Border 5 px: a band round the edge, inside and out
+    await command(p, "painting.selectBorder", { radius: 5 });
+    await near(310 * 210 - 288 * 188); // (11 px: the edge row and 5 either side)
+    await command(p, "painting.undo");
+    await near(300 * 200);
+    // Smooth from the menu: one step
+    await p.getByRole("button", { name: "Select", exact: true }).click();
+    await p.getByRole("menu", { name: "Select" }).getByRole("menuitem", { name: "Smooth" }).click();
+    await expect.poll(async () => (await state(p)).undo).toBe("Smooth selection");
+    // Shift+F6: Feather's window; Escape leaves the selection as it was
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Shift+F6");
+    await expect(win.getByRole("heading")).toHaveText("Feather Selection");
+    await expect(win.getByRole("spinbutton", { name: "Feather radius value" })).toHaveValue("1");
+    await p.keyboard.press("Escape");
+    await expect(win).toHaveCount(0);
+    expect((await state(p)).undo).toBe("Smooth selection");
+    // Shrink from image border: off, a selection of all of it stays whole; on, it shrinks from the edge too
+    await command(p, "painting.selectAll");
+    await command(p, "painting.selectShrink", { radius: 10, fromBorder: false });
+    expect(await selected(p)).toBe(1);
+    await command(p, "painting.selectShrink", { radius: 10 });
+    const { width: w, height: h } = await state(p);
+    await near((w - 20) * (h - 20));
+    // its window: the box, and Border's Anti-aliasing only for widths over 1
+    await p.getByRole("button", { name: "Select", exact: true }).click();
+    await p.getByRole("menu", { name: "Select" }).getByRole("menuitem", { name: "Shrink selection…" }).click();
+    await expect(win.getByRole("checkbox", { name: "Shrink from image border" })).toBeChecked();
+    await win.getByRole("button", { name: "Cancel" }).click();
+    await p.getByRole("button", { name: "Select", exact: true }).click();
+    await p.getByRole("menu", { name: "Select" }).getByRole("menuitem", { name: "Border selection…" }).click();
+    const aa = win.getByRole("checkbox", { name: "Anti-aliasing" });
+    await expect(aa).toBeDisabled();
+    await win.getByRole("spinbutton", { name: "Border width value" }).fill("4");
+    await expect(aa).toBeEnabled();
+    await win.getByRole("button", { name: "Cancel" }).click();
+    // a selection made empty goes
+    await command(p, "painting.select", { shape: { kind: "rect", x: 10, y: 10, w: 6, h: 6 } });
+    await command(p, "painting.selectShrink", { radius: 5 });
+    expect((await state(p)).selection).toBe(false);
+  });
+
   test("pressure for size and for opacity: each brush's own switches in the Brushes panel, on the app's own rows, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

@@ -1,3 +1,4 @@
+import { borderMask, exactBox, featherMask, growMask, shrinkMask, smoothMask, type SelMask } from "./select-filters";
 import { type BlendMode, BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, ctxOf, gco, makeCanvas, newId } from "./engine";
 
 /**
@@ -872,48 +873,36 @@ export function clippingGroup(p: Painting, id = p.active): Done {
   return { ok: true, id: out };
 }
 
-// ---- the selection made bigger, smaller or softer
+// ---- the selection made bigger, smaller, softer or turned into its edge (the Select menu's Feather, Grow, Shrink, Border and Smooth)
 
-/** The selection grown (px > 0) or shrunk (px < 0) by about `px` px, or its edge softened (`feather`). */
-export function modifySelection(p: Painting, how: "grow" | "shrink" | "feather", px: number): Done {
-  if (!p.selection) return no("Nothing is selected.");
-  const r = Math.max(1, Math.min(200, Math.round(px)));
-  p.change(how === "grow" ? "Grow selection" : how === "shrink" ? "Shrink selection" : "Feather selection", () => {
-    const src = p.selection!, out = makeCanvas(p.width, p.height), x = ctxOf(out);
-    if (how === "feather") {
-      x.filter = `blur(${(r / 2).toFixed(1)}px)`;
-      x.drawImage(src, 0, 0);
-      x.filter = "none";
-    } else {
-      // (grown: the selection drawn round a circle of the radius; shrunk: the same, done to what is not selected)
-      const base = makeCanvas(p.width, p.height), bx = ctxOf(base);
-      if (how === "grow") bx.drawImage(src, 0, 0);
-      else {
-        bx.fillStyle = "#fff";
-        bx.fillRect(0, 0, p.width, p.height);
-        bx.globalCompositeOperation = "destination-out";
-        bx.drawImage(src, 0, 0);
-        bx.globalCompositeOperation = "source-over";
+export type SelectionChange = "grow" | "shrink" | "border" | "feather" | "smooth";
+const CHANGE_TITLE: Record<SelectionChange, string> = { grow: "Grow selection", shrink: "Shrink selection", border: "Border selection", feather: "Feather selection", smooth: "Smooth selection" };
+
+/**
+ * The selection changed as the Select menu's operations do: grown or shrunk by a round brush of `radius` px, a band `radius` px wide
+ * round its edge, its edge softened `radius` px each way, or smoothed. A selection left with nothing in it goes, in the same step.
+ */
+export function modifySelection(p: Painting, how: SelectionChange, o: { radius?: number; fromBorder?: boolean; antialiasing?: boolean } = {}): Done {
+  const a = p.selectionAlpha();
+  if (!p.selection || !a) return no("Nothing is selected.");
+  const r = Math.max(1, Math.min(100000, Math.round(o.radius ?? 1)));
+  const m: SelMask = { w: p.width, h: p.height, a: a.slice() };
+  if (how === "grow") growMask(m, r);
+  else if (how === "shrink") shrinkMask(m, r, o.fromBorder !== false);
+  else if (how === "border") borderMask(m, r, r > 1 && o.antialiasing === true);
+  else if (how === "feather") featherMask(m, r);
+  else smoothMask(m);
+  p.change(CHANGE_TITLE[how], () => {
+    if (!exactBox(m)) p.selection = null;
+    else {
+      const out = makeCanvas(p.width, p.height), x = ctxOf(out), img = x.createImageData(p.width, p.height), d = img.data;
+      for (let i = 0, j = 0; i < m.a.length; i++, j += 4) {
+        d[j] = d[j + 1] = d[j + 2] = 255;
+        d[j + 3] = m.a[i]!;
       }
-      const steps = Math.max(8, Math.min(48, Math.round(r * 1.5)));
-      x.drawImage(base, 0, 0);
-      for (let i = 0; i < steps; i++) {
-        const a = (i / steps) * Math.PI * 2;
-        x.drawImage(base, Math.cos(a) * r, Math.sin(a) * r);
-      }
-      for (let k = r - 1; k > 0; k -= Math.max(1, Math.floor(r / 4))) for (let i = 0; i < steps; i += 2) x.drawImage(base, Math.cos((i / steps) * Math.PI * 2) * k, Math.sin((i / steps) * Math.PI * 2) * k);
-      if (how === "shrink") {
-        const inv = makeCanvas(p.width, p.height), ix = ctxOf(inv);
-        ix.fillStyle = "#fff";
-        ix.fillRect(0, 0, p.width, p.height);
-        ix.globalCompositeOperation = "destination-out";
-        ix.drawImage(out, 0, 0);
-        x.globalCompositeOperation = "copy";
-        x.drawImage(inv, 0, 0);
-        x.globalCompositeOperation = "source-over";
-      }
+      x.putImageData(img, 0, 0);
+      p.selection = out;
     }
-    p.selection = out;
     p.keepSelection();
   });
   return { ok: true };

@@ -29,6 +29,9 @@ export interface ActionSpec {
   words?: string;
 }
 
+/** A Select menu operation's size, px, and whether its window is shown first. */
+const RADIUS = (doc: string): ActionOption => ({ name: "radius", type: "number", doc: `${doc}, px: 1 to 100000 (default: 1)`, min: 1, max: 100000 });
+const ASK: ActionOption = { name: "ask", type: "boolean", doc: "its window first" };
 const MODE: ActionOption = { name: "mode", type: "choice", doc: "replace, add (Shift), subtract (Alt) or intersect (Shift+Alt)", choices: ["replace", "add", "subtract", "intersect"] };
 const LAYER: ActionOption = { name: "layer", type: "text", doc: "the layer's id (default: the active layer)" };
 
@@ -138,6 +141,11 @@ export const PAINTING_ACTIONS = {
   selectAll: { title: "Select all", hint: "The whole painting", kind: "edit", icon: "selectAll", keys: "Ctrl+A" },
   selectNone: { title: "Deselect", hint: "Paint anywhere again", kind: "edit", icon: "circleSlash", keys: "Ctrl+Shift+A" },
   selectInvert: { title: "Invert selection", hint: "What was not selected", kind: "edit", icon: "arrowLeftRight", keys: "Ctrl+Shift+I" },
+  selectFeather: { title: "Feather selection", hint: "Its edge softened", kind: "edit", icon: "feather", keys: "Shift+F6", options: [RADIUS("feather radius"), ASK] },
+  selectGrow: { title: "Grow selection", hint: "Wider all round", kind: "edit", icon: "scaling", options: [RADIUS("grow by"), ASK] },
+  selectShrink: { title: "Shrink selection", hint: "Narrower all round", kind: "edit", icon: "shrink", options: [RADIUS("shrink by"), { name: "fromBorder", type: "boolean", doc: "shrink from the painting's edge too (default: true)" }, ASK] },
+  selectBorder: { title: "Border selection", hint: "A band round its edge", kind: "edit", icon: "frame", options: [RADIUS("border width"), { name: "antialiasing", type: "boolean", doc: "its outer side softened (widths over 1)" }, ASK] },
+  selectSmooth: { title: "Smooth selection", hint: "Its edge smoothed", kind: "edit", icon: "waves" },
   filter: {
     title: "Apply filter", hint: "On the active layer, or what is selected", kind: "edit", icon: "slidersHorizontal",
     words: "adjust invert desaturate hue saturation value levels curves colour balance brightness contrast threshold posterize blur unsharp sharpen",

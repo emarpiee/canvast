@@ -1049,7 +1049,7 @@ Paint with pixels in a view of its own, with brushes that follow the pen and pai
 | [Painting brushes](#painting-brushes) | Twelve brushes, size, opacity, each brush's pressure, the eraser on any brush, the stabilizer and the pressure curve |
 | [Brush files](#brush-files) | Brush presets, bundles, tips and patterns brought in, kept in a resource folder of the Library |
 | [Painting layers](#painting-layers) | Paint, fill, filter, clone and file layers, groups, masks, blend modes, locks, merging, finding |
-| [Painting selections](#painting-selections) | Rectangle, ellipse and freehand selections, Select opaque, adding and taking away; the selection bar; Crop to selection |
+| [Painting selections](#painting-selections) | Rectangle, ellipse and freehand selections, Select opaque, adding and taking away; the Select menu's grow, shrink, border, feather and smooth; the selection bar; Crop to selection |
 | [Painting filters](#painting-filters) | The Filter menu: adjustments, blur and sharpen, previewed as you set them; filter masks |
 | [Quick keys](#quick-keys) | Pies under the pointer, keys that cycle, keys held for a moment, keys that change a value as the pointer moves, the rotation dial, panels under the pointer |
 | [Checkpoints](#checkpoints) | A layer kept as it is, to go back to |
@@ -1148,6 +1148,9 @@ Paint only inside a shape: what is outside the selection is dimmed and no brush,
 | Add and take away | Hold `Shift` as you start to add, `Alt` to take away, both for only where they overlap; a click with no drag deselects |
 | Select opaque | Where a layer has paint, partly where it is partly clear: its button in Layers, or `Ctrl`+click on a layer's picture (with `Shift` to add, `Alt` to take away, both to intersect). A group gives the paint of every layer in it |
 | Select all, none, again, invert | `Ctrl`+`A`, `Ctrl`+`Shift`+`A`, `Ctrl`+`Shift`+`D` (the selection let go last), `Ctrl`+`Shift`+`I` |
+| The Select menu | Its button in the bar above the painting: Select all, Deselect, Reselect, Invert selection, Select opaque, then the changes below, and the selection bar on or off |
+| Grow and shrink | **Grow selection…** widens the selection all round by the number of pixels you give, its corners rounded; **Shrink selection…** narrows it, and with **Shrink from image border** off it stays where it meets the painting's edge |
+| Border, feather, smooth | **Border selection…** keeps only a band round its edge, as wide as you give either side (**Anti-aliasing** softens its outer side, for widths over 1); **Feather selection…** (`Shift`+`F6`) softens its edge that many pixels each way; **Smooth** rounds off its jagged steps. A selection left with nothing in it goes |
 | Fill and clear | Fill paints the selection, or the whole layer: `Shift`+`Backspace` in the colour, `Backspace` in the second colour; Clear (`Delete`) empties it |
 | The selection bar | While there is a selection, below it: Select all, Invert, Deselect, Fill, Clear, Selection to layer and Crop to selection. Its pin keeps it at the bottom of the view, its grip moves it (the place is kept), and Settings › Painting turns it off |
 | Crop to selection | The painting cut to the selection's box; Undo brings the whole painting back |

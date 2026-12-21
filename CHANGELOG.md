@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.175 — Painting: the Select menu (2026-12-21)
+
+- **Added:** the Select menu, as the original's: Select all, Deselect, Reselect, Invert selection, Select opaque, and **Feather selection…** (`Shift`+`F6`), **Grow selection…**, **Shrink selection…** (with **Shrink from image border**), **Border selection…** (with **Anti-aliasing**) and **Smooth**, each one undo step, each window opening with what it last kept ([Painting selections](MANUAL.md#painting-selections))
+
+### For developers
+
+- `painting.selectFeather`, `selectGrow`, `selectShrink`, `selectBorder`, `selectSmooth` (`radius`, `ask`); `src/painting/select-filters.ts`; the debug hook's share of the painting selected is read exactly
+
 ## 1.4.174 — Painting: a pie's settings on the app's own rows (2026-12-21)
 
 - **Fixed before release:** the toolbox started one tool wide: it starts two wide, as the original's
