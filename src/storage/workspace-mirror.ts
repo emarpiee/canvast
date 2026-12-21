@@ -784,10 +784,6 @@ export class WorkspaceMirror {
     this.running = this.running.then(() => this.lib.setPartSplit(split)).then(() => this.library());
     return this.running;
   }
-  /** What turning Keep file names off would rename, nothing changed (see LibraryMirror.tidyPreview); after the writes waiting. */
-  tidyPreview(): ReturnType<LibraryMirror["tidyPreview"]> {
-    return this.running.catch(() => undefined).then(() => this.lib.tidyPreview());
-  }
   /** The workspace's trash (see FolderSync.trashList). A restore or an erase waits its turn on the write queue, and what it brings back is looked at next. */
   trashList(hidden: boolean): ReturnType<LibraryMirror["trashList"]> {
     return this.lib.trashList(hidden);
@@ -842,19 +838,6 @@ export class WorkspaceMirror {
   set scanHiddenLater(fn: LibraryMirror["scanLater"]) {
     this.lib.scanLater = fn;
   }
-  /** Who imports files found in `library/`. */
-  set noteFileKeep(fn: () => boolean | null) {
-    this.lib.noteFileKeep = fn;
-  }
-
-  set keepNames(fn: () => boolean) {
-    this.lib.keepNames = fn;
-  }
-
-  set sortFiles(fn: () => boolean) {
-    this.lib.sortFiles = fn;
-  }
-
   set onNamesChanged(fn: () => void) {
     this.lib.onNamesChanged = fn;
   }

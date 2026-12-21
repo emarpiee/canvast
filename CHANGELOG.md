@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.165 — Your files stay as they are (2026-12-21)
+
+- **Fixed:** the desktop app moved or renamed files in the workspace folder by itself. An empty `WIP.txt` added beside a folder of pictures while the app ran was moved into a new lowercase copy of that folder (`my_art_works/wip.txt`), as the notes' *Rename on save* in its *Clean* style overrode *Keep file names* for every text file; and a file named with `? : | * < >`, which Linux allows, was renamed with dashes (`what?.png` to `what-.png`), beside an empty second copy of its folder. A file is now moved or renamed only when you do it to its item in the app (renaming it, filing it in another library folder, renaming or moving its folder, hiding or deleting it); a file you add, whatever its name holds, keeps its name and place (B138) ([Names on disk](MANUAL.md#names-on-disk))
+- **Removed:** tidy names (*Keep file names* off: files and folders renamed lowercase with `_` between words), *Sort by kind* (a file at the top of `library/` moved into its kind's folder) and the notes' *Rename on save* (with *Rename day notes*, *File name source* and *File name style*), with their settings. They ran by themselves over your files; they may come back as a Tidy command you run on what you pick, with a preview (B135, B136, B137). Files they renamed before stay as they are ([Names on disk](MANUAL.md#names-on-disk))
+
+### For developers
+
+- `LibraryMirror.write` moves a file that is already on disk only when its item changed in the app since the last write (`changedNow`, less the items `dropFoldersDeletedOutside` took out of a folder deleted outside), when the library folders changed here, or to try again a move that failed (`unplaced`); a file named exactly as its item, in its place, fits whatever characters it holds; a library folder's place on disk is its own spelling first. `tidyName`, `diskExt`, `fitsPlace`, `nameRules`, `noteFileName`, `cleanNoteName`, `LibraryMirror.tidyPreview`, `OpenHooks.keepFileNames`, `sortFiles`, `noteFileKeep`, `onFileRules`, `tidyPreview` and the settings `library.keepFileNames`, `library.sortFiles`, `notes.renameOnSave`, `notes.renameDays`, `notes.nameFrom`, `notes.nameStyle` are gone (ADR 0212); they were last in commit 6d244028
+- `desktop.spec.ts` runs every test with the names kept (the tidy names were the default of its tests); the test of names on disk adds `WIP.txt`, `what?.png`, `a:b <c>.png`, `café ☕ ü.png` and `pipe|star*.png` while the app runs and checks that they stay through a tag and a restart, and that a rename and a folder rename in the app do move them
+
 ## 1.4.164 — Quiet at rest (2026-12-21)
 
 - **Fixed:** with *Information shown* on More or Technical, the app asked the screen for a new frame 60 times a second or more for ever, only to count them, which kept the page and the graphics process busy and a computer's fans loud with nothing changing (about 12% of the processor at rest, measured on a 21 GB workspace): frames are now counted only while the canvas draws, and at rest the readout says *At rest* (B125) ([The interface, settings and keys](MANUAL.md#the-interface-settings-and-keys))

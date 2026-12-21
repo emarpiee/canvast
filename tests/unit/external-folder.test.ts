@@ -3,7 +3,7 @@ import { sha256Hex } from "../../src/assets/sha256";
 import { externalFolder, folderFileName } from "../../src/storage/external-folder";
 import type { Dir } from "../../src/storage/external-folder";
 import { HASH_NAMING } from "../../src/storage/external-folder";
-import { WORKSPACE_NAMING, fitsPlace, isSafeRelativePath, libraryDir, libraryPath, placeTree, safeBase } from "../../src/storage/workspace-names";
+import { WORKSPACE_NAMING, isSafeRelativePath, libraryDir, libraryPath, placeTree, safeBase } from "../../src/storage/workspace-names";
 import { itemOf, libraryJsonText, readItem } from "../../src/storage/library-mirror";
 import type { CatalogEntry } from "../../src/assets/asset-catalog";
 
@@ -107,7 +107,7 @@ describe("library folder", () => {
     expect(await externalFolder.has(hash, bytes.length)).toBe(true);
   });
 
-  it("in a workspace folder (desktop): readable names in the naming convention, numbered on a clash, only safe paths under library/", async () => {
+  it("in a workspace folder (desktop): names as written, numbered on a clash, only safe paths under library/", async () => {
     expect(safeBase("Hand Study (Loomis)")).toBe("hand_study-loomis");
     expect(safeBase("Sternocleidomastoid — Form, Figure Drawing")).toBe("sternocleidomastoid-form-figure_drawing");
     expect(safeBase('a<b>c:d"e/f\\g|h?i*j')).toBe("abc-defg-hij"); // (":" and "|" separate parts; the rest of what systems forbid is dropped)
@@ -120,8 +120,10 @@ describe("library folder", () => {
     expect(new TextEncoder().encode(jp).length).toBeLessThanOrEqual(230);
     expect(jp).toBe("日".repeat(76));
     const taken = new Set(["library/images/ref.png", "library/images/ref-2.png"]);
-    expect(await libraryPath("Ref.PNG", "image/png", async (p) => taken.has(p))).toBe("library/images/ref-3.png");
-    expect(await libraryPath("Inter Regular", "font/woff2", async () => false)).toBe("library/fonts/inter_regular.woff2");
+    // (a new file's name as written: only what a system forbids is replaced)
+    expect(await libraryPath("ref.png", "image/png", async (p) => taken.has(p))).toBe("library/images/ref-3.png");
+    expect(await libraryPath("Inter Regular", "font/woff2", async () => false)).toBe("library/fonts/Inter Regular.woff2");
+    expect(await libraryPath("Hand: study?.PNG", "image/png", async () => false)).toBe("library/images/Hand- study-.PNG");
     // Kind folders by extension first: an art file is never filed with the pictures, whatever type the browser gives it.
     const kindOf = async (name: string, type: string) => (await libraryPath(name, type, async () => false)).split("/")[1];
     expect(await kindOf("Cover.psd", "image/vnd.adobe.photoshop")).toBe("art_sources");
@@ -144,10 +146,10 @@ describe("library folder", () => {
     externalFolder.naming = WORKSPACE_NAMING;
     try {
       const file = await externalFolder.fileFor(hash, "Hand Study.png", "image/png");
-      expect(file).toBe("library/images/hand_study.png");
+      expect(file).toBe("library/images/Hand Study.png");
       await externalFolder.write(hash, new Blob([bytes]), file);
       expect(await externalFolder.read(hash, bytes.length, "image/png", file)).not.toBeNull();
-      expect(await externalFolder.fileFor(hash, "Hand Study.png", "image/png")).toBe("library/images/hand_study-2.png");
+      expect(await externalFolder.fileFor(hash, "Hand Study.png", "image/png")).toBe("library/images/Hand Study-2.png");
       await expect(externalFolder.write(hash, new Blob([bytes]), "../x.png")).rejects.toThrow(/not available/);
       await expect(externalFolder.write(hash, new Blob([bytes]), ".canvast/x.png")).rejects.toThrow(/not available/); // not under library/
     } finally {
@@ -168,17 +170,11 @@ describe("library folder", () => {
     expect(placeTree([{ id: "b", name: ".canvast", canvases: [] }])[0]!.folder).toBe(".canvast/boards/canvast"); // (no leading dot: safeBase drops it)
   });
 
-  it("a library item's place: its folder path by safe names (else its kind folder), and a numbered file still fits its name", () => {
+  it("a library item's place: its folder path by safe names (else its kind folder)", () => {
     expect(libraryDir(["Refs", "Hands?"], "image/png", "x.png")).toBe("library/refs/hands");
     expect(libraryDir([], "image/png", "x.png")).toBe("library/images");
     expect(libraryDir(["Images"], "video/mp4", "x.mp4")).toBe("library/images"); // (a folder named like a kind folder shares it)
     expect(libraryDir(Array(40).fill("a long folder name here"), "image/png", "x.png")).toBe("library/images"); // too deep: by kind
-    expect(fitsPlace("library/images/hand.png", "library/images", "hand", "png")).toBe(true);
-    expect(fitsPlace("library/images/hand-2.png", "library/images", "hand", "png")).toBe(true);
-    expect(fitsPlace("library/images/hand-1.png", "library/images", "hand", "png")).toBe(false);
-    expect(fitsPlace("library/images/hand-loomis.png", "library/images", "hand", "png")).toBe(false);
-    expect(fitsPlace("library/refs/hand.png", "library/images", "hand", "png")).toBe(false);
-    expect(fitsPlace("library/images/hand.jpg", "library/images", "hand", "png")).toBe(false);
   });
 
   it("library.json items: read back the same as written, damaged ones and bad paths refused", () => {

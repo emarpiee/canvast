@@ -128,9 +128,9 @@ describe("settings (workspace scope)", () => {
     const s = new SettingsStore(memory());
     s.set("pen.widthPx", 8); // device
     s.set("notes.folder", "Journal"); // workspace
-    s.set("library.keepFileNames", false);
+    s.set("library.removeMissing", true);
     const { "@at": at, ...values } = s.workspaceValues();
-    expect(values).toEqual({ "notes.folder": "Journal", "library.keepFileNames": false });
+    expect(values).toEqual({ "notes.folder": "Journal", "library.removeMissing": true });
     expect(at).toBeGreaterThan(0); // (when they changed here: an older copy read back never covers them)
     s.set("pen.widthPx", 9);
     expect(s.workspaceAt()).toBe(at); // (a device setting is not the workspace's)
@@ -139,8 +139,8 @@ describe("settings (workspace scope)", () => {
     // Another device's: one changed, one back to the default (absent), an invalid one ignored, a device setting never taken.
     const changed = s.adoptWorkspace({ "notes.folder": "Diary", "storage.trashDays": "nope", "pen.widthPx": 20, "@at": 5 });
     expect(s.workspaceAt()).toBe(5); // (taken: the time of what it has now)
-    expect(changed.sort()).toEqual(["library.keepFileNames", "notes.folder"]);
-    expect([s.get("notes.folder"), s.get("library.keepFileNames"), s.get("storage.trashDays"), s.get("pen.widthPx")]).toEqual(["Diary", true, "0", 9]);
+    expect(changed.sort()).toEqual(["library.removeMissing", "notes.folder"]);
+    expect([s.get("notes.folder"), s.get("library.removeMissing"), s.get("storage.trashDays"), s.get("pen.widthPx")]).toEqual(["Diary", false, "0", 9]);
     expect(heard.every(([, adopting]) => adopting)).toBe(true);
     expect(s.adopting).toBe(false);
     expect(s.adoptWorkspace({ "notes.folder": "Diary" })).toEqual([]); // the same: nothing told

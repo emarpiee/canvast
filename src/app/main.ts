@@ -111,7 +111,7 @@ import { startLocalCopy } from "../settings/local-copy";
 import { openDesktopStorage } from "../storage/desktop-storage";
 import { desktopBridge } from "../storage/desktop-bridge";
 import { folderPath, meta, visibleFolders } from "../assets/asset-catalog";
-import type { FolderFile, OpenHooks, Storage, TidyPreview } from "../storage/store";
+import type { FolderFile, OpenHooks, Storage } from "../storage/store";
 import type { SaveState } from "../storage/canvas-persistence";
 import { Session } from "./session";
 import { mountNavigator } from "../ui/navigator";
@@ -342,27 +342,7 @@ async function start(): Promise<void> {
   const settings = new SettingsStore();
   settings.wiped = wiped;
   // (any setting by its key, a command from the start: every part of the app writes a setting through it, setSetting)
-  // Keep file names turned off renames the files in the workspace folder at once: it is asked first, saying how many and showing two of them
-  // (the desktop build; nothing to rename, nothing asked). Whatever turns it off (its switch, the palette, an agent) goes through settings.set.
-  let tidyPreview: (() => Promise<TidyPreview>) | null = null;
-  const askSetting = (key: string, value: unknown): Promise<boolean> | null => {
-    if (key !== "library.keepFileNames" || value !== false || settings.get("library.keepFileNames") === false || !tidyPreview) return null;
-    return tidyPreview().then((p) => {
-      if (!p.files && !p.folders) return true;
-      const what = [p.files ? plural(p.files, "file") : "", p.folders ? plural(p.folders, "folder") : ""].filter(Boolean).join(" and ");
-      return confirmDialog({
-        title: `Rename ${what}?`,
-        lines: [
-          `With Keep file names off, files and folders in the workspace folder get tidy names (lowercase, an underscore between words). ${what[0]!.toUpperCase()}${what.slice(1)} will be renamed now.`,
-          ...p.examples.map((x) => `“${x.from}” becomes “${x.to}”`),
-          "Links in your notes follow the new names. Turning it back on later does not rename them back.",
-        ],
-        confirmLabel: "Rename them",
-        danger: false,
-      });
-    }, () => true);
-  };
-  commands.setProvider("settings-core", () => settingsCore(settings, (k) => k in SETTINGS, refusedToAgents, askSetting));
+  commands.setProvider("settings-core", () => settingsCore(settings, (k) => k in SETTINGS, refusedToAgents));
   // The places of the bars are the app's own now, not settings (ADR 0198): the Properties bar near the selection, the Actions bar at the bottom,
   // its group names over its buttons. Their rows are hidden, so a value saved before is put to these, once (the debug hook can still change
   // them: the tests do).
@@ -592,11 +572,6 @@ async function start(): Promise<void> {
       deleteTo: () => settings.get("storage.deleteTo"),
       hiddenNamesOff: () => settings.get("library.hiddenNamesOff"),
       trashDays: () => Number(settings.get("storage.trashDays")),
-      keepFileNames: () => settings.get("library.keepFileNames"),
-      sortFiles: () => settings.get("library.sortFiles"),
-      noteFileKeep: () => (settings.get("notes.renameOnSave") ? settings.get("notes.nameStyle") === "kept" : null),
-      onFileRules: (changed) => void settings.subscribe((key) => (key === "library.keepFileNames" || key === "library.sortFiles") && changed()),
-      tidyPreview: (preview) => void (tidyPreview = preview),
     };
     // (a page a host serves reads the host's workspace through it: ADR 0184)
     const guest = desktop ? null : await guestBridge();
@@ -668,7 +643,7 @@ async function start(): Promise<void> {
     if (key === "notes.cardProps" && setShownProps(settings.get("notes.cardProps"))) redrawNoteCards();
   });
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", applyNoteLook); // view-state: (the system's light or dark)
-  const autoDatesNow = (): void => setAutoDates({ on: settings.get("notes.autoDates"), created: settings.get("notes.createdKey"), modified: settings.get("notes.modifiedKey"), format: settings.get("notes.dateFormat"), title: settings.get("notes.titleKey"), titleFrom: settings.get("notes.titleFrom"), rename: settings.get("notes.renameOnSave"), nameFrom: settings.get("notes.nameFrom"), nameStyle: settings.get("notes.nameStyle"), renameDays: settings.get("notes.renameDays") });
+  const autoDatesNow = (): void => setAutoDates({ on: settings.get("notes.autoDates"), created: settings.get("notes.createdKey"), modified: settings.get("notes.modifiedKey"), format: settings.get("notes.dateFormat"), title: settings.get("notes.titleKey"), titleFrom: settings.get("notes.titleFrom") });
   autoDatesNow();
   settings.subscribe((key) => AUTO_NOTE_SETTINGS.includes(key) && autoDatesNow());
   setPropTypes(settings.get("library.propTypes"));
@@ -3541,7 +3516,7 @@ async function start(): Promise<void> {
   registry.setProvider("panels", () => dock.commands().map((c): Command => ({ ...c, why: () => (appView === "canvas" ? (c.why?.() ?? null) : REASON.notOnCanvas) })));
   registry.setProvider("settings", () => [
     ...SETTINGS_TABS.map((t): Command => ({ id: `settings.tab:${t.id}`, group: "Settings", kind: "settings", title: t.label, hint: "Open this page of Settings", risk: "read", words: "preferences options", exec: () => { setView("settings"); settingsView.show(t.id); } })),
-    ...settingCommands(SETTINGS_TABS, settings, (tab) => { setView("settings"); settingsView.show(tab); }, refusedToAgents, askSetting),
+    ...settingCommands(SETTINGS_TABS, settings, (tab) => { setView("settings"); settingsView.show(tab); }, refusedToAgents),
   ]);
   registry.setProvider("bars", () => (appView === "canvas" ? barCommands() : []));
   registry.setProvider("artcraft", () => [

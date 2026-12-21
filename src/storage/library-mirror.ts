@@ -23,7 +23,7 @@ import { sha256Hex } from "../assets/sha256";
 import { done, idbGet, req } from "./idb";
 import { noteKindOf } from "../notes/note-file";
 import { UNFINISHED_FILE, numberedName, splitName } from "../doc/file-names";
-import { KIND_FOLDERS, MAX_LIBRARY_DIR, extOfBytes, fileExt, fitsPlace, tidyName, freePath, isFolderOf, isSafeRelativePath, keptFile, keptFits, keptPart, libraryDir, safeBase } from "./workspace-names";
+import { KIND_FOLDERS, MAX_LIBRARY_DIR, extOfBytes, fileExt, freePath, isFolderOf, isSafeRelativePath, keptFile, keptFits, keptPart, libraryDir, safeBase } from "./workspace-names";
 import type { FolderFile, TrashFile } from "./store";
 import { ITEM_KEY_RE, contentOf, copyKey } from "../assets/library-match";
 
@@ -626,39 +626,6 @@ export class LibraryMirror {
   }
 
   /**
-   * What turning Keep file names off would rename on disk, before it is done (Settings asks first): how many files and folders move to their tidy
-   * names, and a few of them as examples (old name and new). Nothing is changed. Hidden items and notes that keep their own naming are left out,
-   * as the write leaves them.
-   */
-  async tidyPreview(): Promise<{ files: number; folders: number; examples: Array<{ from: string; to: string }> }> {
-    const { entries, recs, folders } = await this.read();
-    const folderOk = new Set(folders.map((f) => f.id));
-    let files = 0;
-    const movedDirs = new Map<string, string>();
-    const fileExamples: Array<{ from: string; to: string }> = [];
-    for (const e of entries) {
-      if (e.state !== "active" || meta(e).hidden) continue;
-      const rec = recs.get(e.hash);
-      if (!rec?.ext || !rec.file || isHiddenFile(rec.file)) continue;
-      if ((noteKindOf(e.name) ? this.noteFileKeep() : null) ?? false) continue; // (a note named by its own rule keeps it)
-      const id = meta(e).folderIds[0];
-      const names = id && folderOk.has(id) ? folderPath(folders, id) : [];
-      const dir = libraryDir(names, e.type, e.name);
-      const tidy = tidyName(e.name, rec.file, e.type, !!noteKindOf(e.name));
-      const places = names.length || this.sortFiles() ? [dir] : [dir, "library"];
-      if (places.some((d) => fitsPlace(rec.file!, d, tidy.base, tidy.ext))) continue;
-      files++;
-      const fromName = rec.file.slice(rec.file.lastIndexOf("/") + 1), toName = `${tidy.base}${tidy.ext}`;
-      if (fromName !== toName && fileExamples.length < 3) fileExamples.push({ from: fromName, to: toName });
-      // (each folder of its old place that has another name in the new one is renamed too)
-      const from = parentOf(rec.file).split("/"), to = dir.split("/");
-      if (from.length === to.length) for (let i = 1; i < from.length; i++) if (from[i] !== to[i]) movedDirs.set(from.slice(0, i + 1).join("/"), to[i]!);
-    }
-    const folderExamples = [...movedDirs].slice(0, 1).map(([from, to]) => ({ from: from.slice(from.lastIndexOf("/") + 1), to }));
-    return { files, folders: movedDirs.size, examples: [...folderExamples, ...fileExamples].slice(0, 2) };
-  }
-
-  /**
    * Put each original where its folder and name say, write the ones only the app's storage holds, then `library.json`.
    * False when a file could not be moved or written (it is tried again with the next change).
    */
@@ -672,6 +639,8 @@ export class LibraryMirror {
     const read = some ? await this.readSome(some) : await this.read();
     const { entries, recs, folders } = read;
     const folderOk = new Set(folders.map((f) => f.id));
+    // (the library folders changed here since the last write: a rename or a move of one moves the files in it)
+    const foldersChanged = canonFolders(folders) !== (this.state.folders || "[]");
     // Places kept: every file of an item that is not moved (deleted items stay where they are until they are erased).
     const taken = new Set<string>();
     let moves: Array<{ hash: string; from: string | null; dir: string; base: string; ext: string }> = [];
@@ -681,18 +650,20 @@ export class LibraryMirror {
     const toSeal: string[] = [];
     /** Items whose file fits and is named otherwise: they take its name, in one write after the loop. */
     const toName: Array<{ hash: string; file: string }> = [];
-    // Keep file names: a library folder's place on disk: as it is there, written either way; a new one as its name is written.
+    // A library folder's place on disk: as it is there, written either way; a new one as its name is written.
     const seenDirs = new Map<string, string>();
-    const diskDir = async (names: readonly string[], tidy: string): Promise<string> => {
-      if (tidy.length > MAX_LIBRARY_DIR || !tidy.startsWith(`library/${safeBase(names[0]!)}`)) return tidy; // (too deep: under its kind)
+    const diskDir = async (names: readonly string[], named: string): Promise<string> => {
+      if (named.length > MAX_LIBRARY_DIR || !named.startsWith(`library/${safeBase(names[0]!)}`)) return named; // (too deep: under its kind)
       let cur = "library";
       for (const part of names) {
         const key = `${cur}\n${part}`;
         let next = seenDirs.get(key);
         if (next === undefined) {
+          // (the folder as it is spelled on disk first: one named `Art: 2024?` outside the app is that folder, never a new `Art- 2024-` beside it)
+          const raw = `${cur}/${part}`;
           const kept = `${cur}/${keptPart(part)}`;
           const safe = `${cur}/${safeBase(part)}`;
-          next = (await this.bridge.exists(kept)) || !(await this.bridge.exists(safe)) ? kept : safe;
+          next = isSafeRelativePath(raw) && (await this.bridge.folderExists(raw)) ? raw : (await this.bridge.exists(kept)) || !(await this.bridge.exists(safe)) ? kept : safe;
           seenDirs.set(key, next);
         }
         cur = next;
@@ -711,28 +682,34 @@ export class LibraryMirror {
       if (sealed && !this.vault.dataKey) continue;
       const id = meta(e).folderIds[0];
       const names = id && folderOk.has(id) ? folderPath(folders, id) : [];
-      const tidyDir = libraryDir(names, e.type, e.name);
-      // (a sealed file's own is .bin; an item whose file kind changed in its place is a file of its new kind)
-      const tidy = tidyName(e.name, rec.file && !sealed ? rec.file : null, e.type, !!noteKindOf(e.name));
-      const tidyExt = tidy.ext;
-      const tidyBase = tidy.base;
-      // Two settings, each on its own. Keep file names: a file named as its item is stays so, and a library folder may be written either way. Sort files:
-      // a file in no folder goes in its kind's folder; else one in the library's root stays there. A file tidied before fits too: turning a setting on
-      // renames nothing that fits. A hidden item's place is its own business.
-      const keep = this.keepsName(e.name) && !sealed;
-      const kept = keep ? keptFile(e.name, rec.file && !sealed ? extOfPath(rec.file) : "", e.type) : null;
-      const base = kept ? kept.base : tidyBase;
-      const ext = kept ? kept.ext : tidyExt;
-      const places = sealed ? [tidyDir] : names.length ? (keep ? [await diskDir(names, tidyDir), tidyDir] : [tidyDir]) : this.sortFiles() ? [tidyDir] : [tidyDir, "library"];
+      const named = libraryDir(names, e.type, e.name); // (in no library folder, or one too deep: its kind's folder)
+      // Its place: its library folder as that folder is spelled on disk (a new one as its name is written), else its kind's folder or the top of
+      // `library/`. Its name as the item's is written: only what a system forbids is replaced (a hidden item shown again goes back there too).
+      const kept = keptFile(e.name, rec.file && !sealed ? extOfPath(rec.file) : "", e.type);
+      const places = names.length ? [await diskDir(names, named), named] : [named, "library"];
       // (a folder on disk read as this library folder under another spelling is its place too: nothing moves for how a folder is spelled)
-      if (keep && rec.file && isFolderOf(parentOf(rec.file), names) && !places.includes(parentOf(rec.file))) places.push(parentOf(rec.file));
+      if (!sealed && rec.file && isFolderOf(parentOf(rec.file), names) && !places.includes(parentOf(rec.file))) places.push(parentOf(rec.file));
       const dir = rec.file && places.includes(parentOf(rec.file)) ? parentOf(rec.file) : places[0]!;
-      const fits = !!rec.file && (places.some((d) => fitsPlace(rec.file!, d, tidyBase, tidyExt)) || (keep && keptFits(rec.file, places, e.name, e.type)));
+      // (a file named exactly as its item, in its place, fits whatever characters it holds: `what?.png`, made outside the app on a system that
+      // allows them, is never renamed `what-.png`)
+      const exact = !sealed && !!rec.file && places.includes(parentOf(rec.file)) && rec.file.slice(rec.file.lastIndexOf("/") + 1).normalize("NFC") === e.name.normalize("NFC");
+      const fits = !sealed && !!rec.file && (exact || keptFits(rec.file, places, e.name, e.type));
+      // A file already in the workspace folder moves only for what was done to its item in the app since the last write (renamed, filed in another
+      // folder, a library folder renamed or moved), or such a move that failed and is tried again: never by a rule of its own (owner, 2026-12-21:
+      // an empty WIP.txt added beside pictures was moved to a lowercase copy of their folder; the tidy names and sorting that did such moves were
+      // removed, B126 to B128).
+      const asked = (changedNow.has(e.hash) && !this.unfiledOutside.has(e.hash)) || foldersChanged || this.unplaced.has(e.hash);
+      if (!fits && rec.ext === 1 && rec.file && !sealed && !asked) {
+        taken.add(rec.file.toLowerCase());
+        // (the file is the truth: in its place under another name, the item takes the file's name, as with a file renamed outside the app)
+        if (places.includes(parentOf(rec.file))) toName.push({ hash: e.hash, file: rec.file });
+        continue;
+      }
       if (fits && !taken.has(rec.file!.toLowerCase())) {
         taken.add(rec.file!.toLowerCase());
         // (looked at in this name first: a full pass of a big library asks the library nothing for an item that fits)
         if (!sealed && rec.file!.slice(rec.file!.lastIndexOf("/") + 1) !== e.name) toName.push({ hash: e.hash, file: rec.file! });
-      } else moves.push({ hash: e.hash, from: rec.ext ? rec.file! : null, dir, base, ext });
+      } else moves.push({ hash: e.hash, from: rec.ext ? rec.file! : null, dir, base: kept.base, ext: kept.ext });
     }
     await this.namesFollowFiles(toName);
     // An item whose file is not on disk (missing: deleted or moved outside the app) has nothing to move: it is left as it is, and not counted
@@ -798,7 +775,6 @@ export class LibraryMirror {
       step(true);
     }
     // (the folders changed, a rename or a move of one: every hidden item may have a new place, not only the ones read)
-    const foldersChanged = canonFolders(folders) !== (this.state.folders || "[]");
     // (else only those changed since the last write: a rename, a move; every other one is in its place already)
     await this.placeHidden(foldersChanged ? (await this.lib.entries("hidden")).map((e) => e.hash) : active.filter((e) => meta(e).hidden && changedNow.has(e.hash)).map((e) => e.hash));
     if (total) this.onProgress?.(total, 0);
@@ -806,8 +782,7 @@ export class LibraryMirror {
     const wanted = new Set<string>();
     for (const f of visibleFolders(folders)) {
       const names = folderPath(folders, f.id);
-      const tidy = libraryDir(names, "", "");
-      for (let d = this.keepNames() ? await diskDir(names, tidy) : tidy; d.includes("/"); d = parentOf(d)) wanted.add(d);
+      for (let d = await diskDir(names, libraryDir(names, "", "")); d.includes("/"); d = parentOf(d)) wanted.add(d);
     }
     // (only those not made yet: made again at every save, a folder deleted just after one counted as the app's own change, and was missed)
     for (const d of wanted) if (!this.dirs.has(d)) await this.bridge.makeFolder(d);
@@ -820,6 +795,7 @@ export class LibraryMirror {
       for (let p = d; p.startsWith("library/") && !wanted.has(p); p = parentOf(p)) if (!(await this.bridge.removeEmptyFolder(p))) break;
     }
     this.dirs = wanted;
+    this.unfiledOutside.clear();
     await this.writeJson(some);
     if (failed.length && !this.failing) this.onNotice?.(`${failed.length === 1 ? "A library file" : `${failed.length} library files`} could not be moved to ${failed.length === 1 ? "its" : "their"} place in the workspace folder (${failed[0]}). ${failed.length === 1 ? "It is" : "They are"} tried again with the next change.`);
     this.failing = failed.length > 0;
@@ -1094,12 +1070,13 @@ export class LibraryMirror {
       let all: CatalogEntry[] | null = null;
       for (const f of visibleFolders(folders)) {
         const names = folderPath(folders, f.id);
-        const places = [libraryDir(names, "", ""), `library/${names.map((n) => keptPart(n)).join("/")}`];
+        const raw = `library/${names.join("/")}`;
+        const places = [libraryDir(names, "", ""), `library/${names.map((n) => keptPart(n)).join("/")}`, ...(isSafeRelativePath(raw) ? [raw] : [])];
         if (!places.some((d) => seen.has(d))) continue;
         let there = false;
         for (const d of places) there ||= await this.bridge.folderExists(d);
         // (with Keep file names, a folder renamed by letter case only, "Refs" to "refs", is still there as its tidy place: its name follows below)
-        if (there && !(this.keepNames() && places[1] !== places[0] && !(await this.bridge.folderExists(places[1]!)))) continue;
+        if (there && !(places[1] !== places[0] && !(await this.bridge.folderExists(places[1]!)))) continue;
         // Its items' files may be in a folder that is its name in other letter cases ("Refs" for "refs"): the folder is there, spelled so.
         all ??= await this.lib.entries();
         let other: string | null = null;
@@ -1126,7 +1103,7 @@ export class LibraryMirror {
       const ops: Array<Parameters<DesktopLibrary["apply"]>[0][number]> = [{ t: "meta", k: FOLDERS_KEY, v: folders.filter((f) => !gone.has(f.id)) }];
       for (const e of all ?? (await this.lib.entries())) {
         const ids = e.folderIds ?? [];
-        if (ids.some((x) => gone.has(x))) ops.push({ t: "entry", hash: e.hash, v: { ...e, folderIds: ids.filter((x) => !gone.has(x)) } });
+        if (ids.some((x) => gone.has(x))) (ops.push({ t: "entry", hash: e.hash, v: { ...e, folderIds: ids.filter((x) => !gone.has(x)) } }), this.unfiledOutside.add(e.hash));
       }
       await this.lib.apply(ops);
       this.onNotice?.(`${gone.size === 1 ? "A library folder was" : `${gone.size} library folders were`} deleted outside the app, and ${gone.size === 1 ? "has" : "have"} left the library.`);
@@ -1546,16 +1523,10 @@ export class LibraryMirror {
     if (was !== undefined) this.movedOutside({ hash, name: was, path: from });
   }
 
-  /** Whether files keep the item's name as written (Settings: Keep file names), else their tidy name. */
-  keepNames: () => boolean = () => false;
-  /** Rename on save: how notes' files are named, over `keepNames`; null: as other files. */
-  noteFileKeep: () => boolean | null = () => null;
-  private keepsName(name: string): boolean {
-    return (noteKindOf(name) ? this.noteFileKeep() : null) ?? this.keepNames();
-  }
-  /** Whether a file in no library folder goes in its kind's folder (Settings: Sort by kind), else may stay in the library's root. */
-  sortFiles: () => boolean = () => false;
-
+  /** Items whose move asked in the app failed (a file in use, no permission): tried again at each write until it is done. */
+  private readonly unplaced = new Set<string>();
+  /** Items that left a library folder deleted outside the app (`dropFoldersDeletedOutside`): not a move asked in the app, until the next write. */
+  private readonly unfiledOutside = new Set<string>();
   /** Files found renamed or moved outside the app, until someone listens (the links to them in notes follow, see `onMoved`). */
   private moves: Array<{ hash: string; name: string; path: string }> = [];
   private movedOutside(m: { hash: string; name: string; path: string }): void {
@@ -1910,6 +1881,7 @@ export class LibraryMirror {
         if (was !== undefined) this.movedOutside({ hash: m.hash, name: was, path: m.from });
         await this.setFile(m.hash, (r) => r.ext === 1 && r.file === m.from, target);
         await this.setMeta(MOVING_KEY, null);
+        this.unplaced.delete(m.hash);
         taken.delete(m.from.toLowerCase());
         emptied.add(parentOf(m.from));
         // (every move the app makes is followed by the links to it in notes: a setting turned off (Keep file names renames files and the
@@ -1920,6 +1892,7 @@ export class LibraryMirror {
       taken.delete(target.toLowerCase());
       if (/ENOENT|no such file/i.test((e as Error).message)) return; // its file is gone (moved outside the app): left as it is
       failed.push((e as Error).message);
+      this.unplaced.add(m.hash); // (tried again with the next write, though nothing new was done to its item)
     } finally {
       externalFolder.release(target);
     }
@@ -1957,9 +1930,8 @@ export class LibraryMirror {
   /** A file too big to read into the page, imported: copied into `library/` a part at a time, with nothing left when the library has its content already (`path` null). */
   async importBig(file: Blob & { name?: string }): Promise<{ hash: string; path: string | null }> {
     const name = file.name ?? "";
-    const kept = this.keepNames() ? keptFile(name, "", file.type) : null;
-    const tidy = tidyName(name, null, file.type);
-    const target = await this.freeTarget(libraryDir([], file.type, name), kept ? kept.base : tidy.base, kept ? kept.ext : tidy.ext, new Set());
+    const kept = keptFile(name, "", file.type);
+    const target = await this.freeTarget(libraryDir([], file.type, name), kept.base, kept.ext, new Set());
     const stream = this.bridge.stream;
     try {
       const id = await stream.begin(target);
@@ -1987,9 +1959,8 @@ export class LibraryMirror {
     const worker = async (): Promise<void> => {
       while (next < batch.length) {
         const a = batch[next++]!;
-        const kept = this.keepNames() ? keptFile(a.name, "", a.type) : null;
-        const tidy = tidyName(a.name, null, a.type);
-        const target = await this.freeTarget(libraryDir([], a.type, a.name), kept ? kept.base : tidy.base, kept ? kept.ext : tidy.ext, taken);
+        const kept = keptFile(a.name, "", a.type);
+        const target = await this.freeTarget(libraryDir([], a.type, a.name), kept.base, kept.ext, taken);
         try {
           if (a.size > MAX_IMPORT_BYTES) await writeProven(this.bridge.stream, await this.bridge.stream.begin(target), a.blob, a.hash);
           else {

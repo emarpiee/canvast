@@ -16,7 +16,7 @@ test("every setting says what it is on one short line, the rest under its More; 
   expect(cut).toEqual([]);
   await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   const titles = await p.locator('[data-panel="notes"] :is(.set-card > h3, .set-card > .set-card-head > h3)').allTextContents();
-  expect(titles).toEqual(["Editor", "New notes", "Cards and previews", "Properties", "File names", "Links in notes", "Note styles"]);
+  expect(titles).toEqual(["Editor", "New notes", "Cards and previews", "Properties", "Links in notes", "Note styles"]);
   // Note styles' Reset all: a style changed goes back with every other, after asking.
   const h1 = p.locator('[data-row="notes.style.headingSizes"] select');
   await h1.selectOption("same");
@@ -25,12 +25,12 @@ test("every setting says what it is on one short line, the rest under its More; 
   await expect(h1).toHaveValue("steps");
   // Its sample's task boxes are the app's checkbox, as a note's are (not the browser's).
   expect(await p.getByTestId("note-style-sample").evaluate((h) => [...h.shadowRoot!.querySelectorAll('input[type="checkbox"]')].map((i) => getComputedStyle(i).appearance))).toEqual(["none", "none"]);
-  const row = p.locator('[data-row="notes.renameOnSave"]');
+  const row = p.locator('[data-row="notes.titleFrom"]');
   await expect(row.locator(".set-more p")).toBeHidden();
   await row.locator(".set-more summary").click();
-  await expect(row.locator(".set-more p")).toContainText("links to it in other notes follow");
-  await expect(row.locator('input[type="checkbox"]')).not.toBeChecked(); // (opening More is not a click on the setting)
-  await p.getByTestId("settings-search").fill("links to it in other notes");
+  await expect(row.locator(".set-more p")).toContainText("can then not be edited or removed");
+  await expect(row.locator("select")).toHaveValue("off"); // (opening More is not a change of the setting)
+  await p.getByTestId("settings-search").fill("can then not be edited or removed");
   await expect(row).toBeVisible();
 });
 

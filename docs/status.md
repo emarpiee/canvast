@@ -3464,3 +3464,11 @@ the next lever if needed.
 - **Unverified:** the owner's own workspace until they run Find moved files.
 - **Committed:** v1.4.163.
 - **Next bounded task:** none.
+## v1.4.165: your files stay as they are; tidy names, Sort by kind and Rename on save removed (B135 to B138, branch fix/tidy-paused into fix/duet, 2026-12-21)
+
+- **Implemented:** ADR 0212. `LibraryMirror.write` moves a file already on disk only for what was done to its item in the app since the last write (or its library folders), or a move that failed; a file named exactly as its item fits whatever characters it holds; a library folder's place is its own spelling on disk first. Tidy names, Sort by kind and the notes' Rename on save removed with their six settings (last in commit 6d244028).
+- **Tested:** the owner's case reproduced with the desktop app (Rename on save with Clean on: an empty `WIP.txt` added to `My Art Works/` went to `my_art_works/wip.txt`; with Keep file names on, `what?.png` became `what-.png` beside an empty `My Art- 2024-/`); after the change neither, and a rename, a filing and a folder rename in the app still move the files. `desktop.spec.ts` with names kept in every test; unit tests updated.
+- **Known failures:** none known.
+- **Unverified:** the owner's own workspace until they try the build.
+- **Committed:** v1.4.165.
+- **Next bounded task:** a Tidy command run on what is picked in the Library, with a preview of every rename.

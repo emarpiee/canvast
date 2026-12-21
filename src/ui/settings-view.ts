@@ -138,8 +138,7 @@ const CARD_STARTS: Partial<Record<SettingKey, string>> = {
   "notes.cardShows": "Cards and previews",
   "notes.style.h1Size": "Note styles",
   "notes.writeProps": "Properties",
-  "notes.renameOnSave": "File names",
-  "library.keepFileNames": "Files in the workspace",
+  "library.removeMissing": "Files in the workspace",
   "library.pasteName": "Pasted pictures",
   "nav.edgePanOn": "Dragging",
   "select.listAutoScroll": "Ctrl list",
@@ -283,10 +282,6 @@ const ALL_TABS: readonly Tab[] = [
       { key: "notes.dateFormat", label: "Date format", help: "Used for what is written from now on, such as YYYY-MM-DDTHH:mm.", more: "YYYY year, MM or MMM month, DD day, ddd weekday, HH or hh hour, mm minutes, ss seconds, A AM or PM; anything else stays as written, or put it in [brackets]. Used for what is written from now on. Sorting and date searches need the numbers in the usual order, as YYYY-MM-DDTHH:mm.", control: { kind: "text", max: 60, placeholder: "YYYY-MM-DDTHH:mm" } },
       { key: "notes.titleFrom", label: "Title", help: "First heading: each save writes the note's first H1 into its title property.", more: "First heading: each save writes the note's first H1 into its title property, which can then not be edited or removed in the details panel. A note with no H1 keeps its title. A title pasted with a note is kept for that save. Off: it is an ordinary property.", control: { kind: "select", options: [["off", "Off"], ["h1", "First heading"]] } },
       { key: "notes.titleKey", label: "Title property", help: "Its name in the note's properties.", control: { kind: "text", max: 64, placeholder: "title" } },
-      { key: "notes.renameOnSave", label: "Rename on save", help: "Off: a note's file keeps its name. On: each save names it by the two settings below.", more: "Off: a note's file keeps the name it has. On: each save names it by the two settings below, and the links to it in other notes follow. Turning it on renames nothing until a note is saved. A note with nothing to name it by (no heading or title) keeps its name; when another note has the name first, it ends in -2. Plain text notes are left alone.", control: { kind: "toggle" } },
-      { key: "notes.renameDays", offWhen: { key: "notes.renameOnSave", is: false, why: "Rename on save is off" }, label: "Rename day notes", help: "Off: a day note keeps its name (2026-12-14).", more: "Off: a day note (named by its day, or with its day as its heading) keeps its name when it is saved, so the Notes view finds it by it. On: it is renamed as the other notes are.", control: { kind: "toggle" } },
-      { key: "notes.nameFrom", label: "File name source", help: "With Rename on save.", control: { kind: "select", options: [["h1", "First heading"], ["title", "Title property"]] } },
-      { key: "notes.nameStyle", label: "File name style", help: "Used in place of Keep file names, for these notes.", more: "With Rename on save, for those notes in place of Keep file names. Keep as written: only what a file cannot hold changes (My Note: Part 1 becomes My Note- Part 1). Clean: lowercase, _ between words, - between parts (my_note-part_1).", control: { kind: "select", options: [["kept", "Keep as written"], ["clean", "Clean"]] } },
     ],
   },
   {
@@ -308,8 +303,6 @@ const ALL_TABS: readonly Tab[] = [
     rows: [
       ...(DESKTOP
         ? [
-            { key: "library.keepFileNames", label: "Keep file names", help: "On: files keep their names. Off: tidy names.", more: "On (the default): a file in the workspace folder keeps its name (capitals, spaces, brackets; only characters a system forbids are replaced), no extension is added, and its folders keep their names. Off: tidy names (lowercase, an underscore between words, a dash between parts). Turning it off renames the files already there at once, so it asks first, with how many; turning it on renames none back. Either way the library lists each file by its name on disk, the same one to one (two of one name: the second with -2).", control: { kind: "toggle" } } as const,
-            { key: "library.sortFiles", label: "Sort by kind", help: "On: a file in no library folder moves into the folder of its kind.", more: "On: a file in no library folder moves into the folder of its kind (images, notes, fonts…), keeping its name. Off (the default): one at the top of the library folder stays there. Either way new files go in their kind's folder, and a file in a library folder stays in it.", control: { kind: "toggle" } } as const,
             { key: "library.removeMissing", label: "Forget deleted files", help: "When a file is deleted outside the app, its item leaves the library too.", more: "Off (the default): the item stays in the library's Missing list, showing where it was, so you can put the file back or remove it there with Remove missing items. On: it is removed by itself. Either way, an item used on a canvas is kept, and a file only moved within the library folder is found again, never removed.", control: { kind: "toggle" } } as const,
           ]
         : []),

@@ -108,8 +108,6 @@ export const SETTINGS = {
   "storage.deleteTo": { scope: "workspace", default: "trash", validate: oneOf("trash", "system", "erase"), effect: "immediate" } as Def<"trash" | "system" | "erase">,
   // The desktop app: a file deleted from the library leaves the folder at once, even while undo on the open canvas could still bring an instance back.
   "storage.trashDays": { scope: "workspace", default: "0", validate: oneOf("0", "30", "90", "365"), effect: "immediate" } as Def<"0" | "30" | "90" | "365">,
-  "library.keepFileNames": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
-  "library.sortFiles": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   /** Items whose file is gone from the workspace folder (moved out of it or deleted outside the app) leave the library by themselves; off by default. */
   "library.removeMissing": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "library.pasteName": { scope: "workspace", default: "pasted-{yyyy}-{mm}-{dd}-{hhmmss}", validate: text(120), effect: "immediate" } as Def<string>,
@@ -256,10 +254,6 @@ export const SETTINGS = {
   "notes.dateFormat": { scope: "workspace", default: "YYYY-MM-DDTHH:mm", validate: text(60), effect: "immediate" } as Def<string>,
   "notes.titleKey": { scope: "workspace", default: "title", validate: text(64), effect: "immediate" } as Def<string>,
   "notes.titleFrom": { scope: "workspace", default: "off", validate: oneOf("off", "h1"), effect: "immediate" } as Def<"off" | "h1">,
-  "notes.renameOnSave": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
-  "notes.renameDays": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
-  "notes.nameFrom": { scope: "workspace", default: "h1", validate: oneOf("h1", "title"), effect: "immediate" } as Def<"h1" | "title">,
-  "notes.nameStyle": { scope: "workspace", default: "kept", validate: oneOf("kept", "clean"), effect: "immediate" } as Def<"kept" | "clean">,
   "notes.cardProps": { scope: "workspace", default: "", validate: text(200), effect: "immediate" } as Def<string>,
   "notes.name": { scope: "workspace", default: "Note {yyyy}-{mm}-{dd} {hhmmss}", validate: text(120), effect: "immediate" } as Def<string>,
   "notes.cardWidth": { scope: "workspace", default: 320, validate: range(120, 1200), effect: "immediate" } as Def<number>,

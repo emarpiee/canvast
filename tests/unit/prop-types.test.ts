@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { normalizeFields } from "../../src/assets/asset-catalog";
 import { fileMeta, parseProps, splitFrontmatter, wholeMarkdown, withFileMeta } from "../../src/notes/frontmatter";
-import { firstHeading, formatNoteDate, isAutoDate, isAutoKey, noteFileName, setAutoDates, stampNote } from "../../src/notes/note-dates";
+import { firstHeading, formatNoteDate, isAutoDate, isAutoKey, setAutoDates, stampNote } from "../../src/notes/note-dates";
 import { asWritten, fitsType, guessType, parsePropTypes, pickerShows, propType, setPropTypes, typeWarning, validPropTypes, withPropType } from "../../src/notes/prop-types";
 
 describe("property types", () => {
@@ -61,7 +61,7 @@ describe("property types", () => {
 describe("what a save changes by itself", () => {
   const AT = new Date(2026, 10, 4, 15, 7, 9);
   const now = AT.getTime();
-  const off = { on: false, created: "created", modified: "modified", format: "YYYY-MM-DDTHH:mm", title: "title", titleFrom: "off" as const, rename: false, nameFrom: "h1" as const, nameStyle: "kept" as const, renameDays: false };
+  const off = { on: false, created: "created", modified: "modified", format: "YYYY-MM-DDTHH:mm", title: "title", titleFrom: "off" as const };
   it("formats a moment; brackets and other letters stay", () => {
     expect(formatNoteDate(AT, "YYYY-MM-DDTHH:mm:ss")).toBe("2026-11-04T15:07:09");
     expect(formatNoteDate(AT, "ddd D MMM YY, h:mm A [at] [home]")).toBe("Wed 4 Nov 26, 3:07 PM at home");
@@ -70,7 +70,6 @@ describe("what a save changes by itself", () => {
     setAutoDates(off);
     const file = '---\ntitle:   "x"\n---\n\n# H\n';
     expect(stampNote("md", file, 1, now)).toBe(file);
-    expect(noteFileName("md", file, "n.md")).toBeNull();
   });
   it("the two times: modified in its place, created kept or added", () => {
     setAutoDates({ ...off, on: true });
@@ -96,40 +95,6 @@ describe("what a save changes by itself", () => {
     setAutoDates({ ...off, on: true, titleFrom: "h1" });
     const pasted = parseProps(["title: Pasted", "created: 2001-01-01", "modified: 2002-02-02"]);
     expect(stampNote("md", "---\ntitle: Mine\ncreated: 2020-01-01\nmodified: 2020-01-01\n---\n# Head\n", 1, now, pasted)).toBe("---\ntitle: Pasted\ncreated: 2001-01-01\nmodified: 2026-11-04T15:07\n---\n# Head\n");
-    setAutoDates(off);
-  });
-  it("a file's name: from the heading or the title, in either style, and what must never happen to it", () => {
-    const name = (file: string, current = "old.md", over = {}, itemTitle?: string): string | null => {
-      setAutoDates({ ...off, rename: true, ...over });
-      const out = noteFileName("md", file, current, itemTitle);
-      setAutoDates(off);
-      return out;
-    };
-    expect(name("# My Note: Part (1)\n")).toBe("My Note- Part (1).md");
-    expect(name("# My Note: Part (1)\n", "old.md", { nameStyle: "clean" })).toBe("my_note-part-1.md");
-    expect(name("---\ntitle: From Title\n---\n# Head\n", "old.md", { nameFrom: "title" })).toBe("From Title.md");
-    expect(name("# Head\n", "old.md", { nameFrom: "title" }, "In the library")).toBe("In the library.md");
-    expect(name("# Report v1.2\n"), "a dot is no extension").toBe("Report v1.2.md");
-    // A day note keeps its name (by its name or its heading), unless Rename day notes is on.
-    expect(name("# Wednesday 21 October 2026\n", "2026-10-21.md"), "a day note").toBeNull();
-    expect(name("# Wednesday 21 October 2026\n", "inbox.md"), "a day note by its heading").toBeNull();
-    expect(name("# Wednesday 21 October 2026\n", "2026-10-21.md", { renameDays: true })).toBe("Wednesday 21 October 2026.md");
-    expect(name("# ???\n"), "nothing usable").toBeNull();
-    expect(name("# ???\n", "old.md", { nameStyle: "clean" })).toBeNull();
-    expect(name("No heading\n")).toBeNull();
-    expect(name("# .hidden\n"), "never a hidden file").toBe("hidden.md");
-    expect(name("# CON\n")).toBe("CON_file.md");
-    expect(name("# C# notes\n"), "a link can reach it").toBe("C- notes.md");
-    expect(name("# Chapter\n", "Chapter-2024.md"), "a year is no clash").toBe("Chapter.md");
-    expect(name("# a/b\\c\n"), "never a path").toBe("a-b-c.md");
-    expect(name("# Same\n", "Same.md")).toBeNull();
-    expect(name("# Same\n", "Same-2.md"), "another note had it first").toBeNull();
-    expect(name("# Same-2\n", "Same-2.md")).toBeNull();
-    expect(name("# Other\n", "Same-2.md")).toBe("Other.md");
-    expect(name(`# ${"x".repeat(400)}\n`)!.length).toBeLessThan(260);
-    setAutoDates({ ...off, rename: true });
-    expect(noteFileName("md", "# Plan: one", "old.md")).toBe("Plan- one.md");
-    expect(noteFileName("txt", "# Head", "old.txt")).toBeNull();
     setAutoDates(off);
   });
 });

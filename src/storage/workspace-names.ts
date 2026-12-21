@@ -15,7 +15,7 @@ export const MAX_BASE = BASE_BYTES;
 export const safeBase = (name: string): string => cleanName(name, "clean");
 
 /**
- * A file's name kept as written (Settings: Keep file names): only what a system forbids or a file cannot hold is changed: `<>:"/\\|?*` and control
+ * A file's name kept as written: only what a system forbids or a file cannot hold is changed: `<>:"/\\|?*` and control
  * characters become `-`, dots and spaces at the ends go (a leading dot would hide the file), and a name reserved on some systems gets `_file`.
  */
 export const keptBase = (name: string): string => keptPart(name.replace(/\.[A-Za-z0-9]{1,8}$/, ""));
@@ -119,32 +119,14 @@ export function fileExt(name: string, type: string): string {
   return ext;
 }
 
-/** The ending a file has on disk, as it is (lower case): `art.kra~` → `kra~`, `x.sketchbook` → `sketchbook`; "" when it has none. */
-export const diskExt = (path: string): string => /[^/]\.([^./\s]{1,16})$/.exec(path)?.[1]?.toLowerCase() ?? "";
-
 /**
- * Tidy names (Keep file names off): the item's name in the naming convention, and the file's own ending as it is on disk, never one made
- * up (a program's backup `art.kra~` stays `art.kra~`). A file not on disk yet takes its name's, else its type's (`fileExt`).
- */
-export function tidyName(name: string, file: string | null, type: string, note = false): { base: string; ext: string } {
-  const ext = (note && fileExt(name, type)) || (file ? diskExt(file) : "") || diskExt(name) || fileExt(name, type);
-  const stem = name.toLowerCase().endsWith(`.${ext}`) ? name.slice(0, -ext.length - 1) : name.replace(/\.[A-Za-z0-9]{1,8}$/, "");
-  return { base: safeBase(stem), ext };
-}
-
-/**
- * A free path for a new original under `library/`: `library/<kind>/<safe base>.<ext>`, numbered `-2`, `-3`… when taken.
- * Every part is lower case, so two of these never differ only in case (which clashes on some systems).
+ * A free path for a new original under `library/`: `library/<kind>/<name>.<ext>`, its name as written (only what a system forbids is
+ * replaced, `keptFile`), numbered `-2`, `-3`… when taken.
  */
 export async function libraryPath(name: string, type: string, taken: (path: string) => Promise<boolean>): Promise<string> {
-  const keep = nameRules.keep();
-  const kept = keep ? keptFile(name, "", type) : null;
-  const tidy = tidyName(name, null, type);
-  return freePath(`library/${kindFolder(type, name)}`, kept ? kept.base : tidy.base, kept ? kept.ext : tidy.ext, taken);
+  const kept = keptFile(name, "", type);
+  return freePath(`library/${kindFolder(type, name)}`, kept.base, kept.ext, taken);
 }
-
-/** Settings > Keep file names as written: a new file takes its name as written, else its tidy name. */
-export const nameRules: { keep: () => boolean } = { keep: () => false };
 
 /** A library name's safe base, without its extension. */
 export const nameBase = (name: string): string => safeBase(name.replace(/\.[A-Za-z0-9]{1,8}$/, ""));
@@ -156,13 +138,6 @@ export async function freePath(dir: string, base: string, ext: string, taken: (p
     if (!(await taken(path))) return path;
   }
   throw new Error("no free file name");
-}
-
-/** Whether `path` is `<dir>/<base>.<ext>` or one of its numbered forms (`-2`…): the place is still right for that name. */
-export function fitsPlace(path: string, dir: string, base: string, ext: string): boolean {
-  if (!path.startsWith(`${dir}/`) || !path.endsWith(`.${ext}`)) return false;
-  const stem = path.slice(dir.length + 1, path.length - ext.length - 1);
-  return stem === base || isClashOf(stem, base) || stem.normalize("NFC") === base || isClashOf(stem.normalize("NFC"), base);
 }
 
 /**
@@ -188,7 +163,7 @@ export function libraryDir(folderNames: readonly string[], type: string, name: s
 }
 
 /**
- * Keep file names: whether a file already fits its item where it lies: in one of `dirs`, under the item's name as written (`-2` on a clash), with
+ * Whether a file already fits its item where it lies: in one of `dirs`, under the item's name as written (`-2` on a clash), with
  * the extension the name has, or none when it has none.
  */
 export function keptFits(path: string, dirs: readonly string[], name: string, type = ""): boolean {
@@ -211,7 +186,7 @@ const COMMON_EXTS = ["png", "jpg", "jpeg", "jfif", "gif", "webp", "avif", "bmp",
 const isFileExt = (ext: string): boolean => !!KIND_OF_EXT[ext.toLowerCase()] || COMMON_EXTS.includes(ext.toLowerCase());
 
 /**
- * Keep file names: the base and extension of an item's file. The extension is the file's real one, unless the name gives another kind of file: a dot in a name
+ * The base and extension of an item's file. The extension is the file's real one, unless the name gives another kind of file: a dot in a name
  * is otherwise a part of the name, and `Scan v2.1` on a PNG is `Scan v2.1.png`.
  */
 export function keptFile(name: string, current: string, type: string): { base: string; ext: string } {

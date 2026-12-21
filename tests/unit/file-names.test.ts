@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cleanItemName, cleanName, cleanNoteName, cleanWholeName, fitsWritten, freeNameIn, isClashOf, nameWarnings, numberedName, replaceInvalid, sameOnDisk } from "../../src/doc/file-names";
+import { cleanItemName, cleanName, cleanWholeName, fitsWritten, freeNameIn, isClashOf, nameWarnings, numberedName, replaceInvalid, sameOnDisk } from "../../src/doc/file-names";
 import type { CatalogEntry } from "../../src/assets/asset-catalog";
 import { propValues } from "../../src/assets/library-match";
 import { dateWords } from "../../src/doc/date-words";
 import { encodeLinkPart, wikiKeyOf, wikiTarget } from "../../src/notes/note-file";
-import { extOfBytes, fileExt, isFolderOf, keptFile, keptFits, tidyName } from "../../src/storage/workspace-names";
+import { extOfBytes, fileExt, isFolderOf, keptFile, keptFits } from "../../src/storage/workspace-names";
 
 describe("the rules of file and folder names", () => {
   it("what a system refuses goes, in every style, on every system", () => {
@@ -29,8 +29,6 @@ describe("the rules of file and folder names", () => {
     expect(cleanItemName("C# [draft].md")).toBe("C- -draft-.md");
     expect(cleanItemName("C# [draft].png")).toBe("C# [draft].png");
     expect(cleanItemName("plan.note.html")).toBe("plan.note.html");
-    expect(cleanNoteName("C# notes ^1", "kept")).toBe("C- notes -1");
-    expect(cleanNoteName("C# notes", "clean")).toBe("c_notes");
     expect(cleanWholeName("a/b.png", "x")).toBe("a-b.png");
     expect(cleanWholeName("???", "x")).toBe("---".replace(/-+/, "-"));
   });
@@ -129,21 +127,12 @@ describe("the other shared rules", () => {
   });
 });
 
-describe("a tidy name keeps the file's own ending, never one made up", () => {
-  it("keeps a program's backup's ending, an unknown or long one, and tidies only the name", () => {
-    const octet = "application/octet-stream";
-    expect(tidyName("art.kra~", "library/refs/art.kra~", octet)).toEqual({ base: "art", ext: "kra~" });
-    expect(tidyName("art.kra~", null, octet)).toEqual({ base: "art", ext: "kra~" });
-    expect(tidyName("My Scene.sketchbook", "library/My Scene.sketchbook", octet)).toEqual({ base: "my_scene", ext: "sketchbook" });
-    expect(tidyName("Root Pic.PNG", "library/Root Pic.PNG", "image/png")).toEqual({ base: "root_pic", ext: "png" });
-    expect(tidyName("Photo", "library/images/photo.jpg", "image/jpeg")).toEqual({ base: "photo", ext: "jpg" }); // (its file's, as before)
-    // A type that does not say what file it is gives no ending of its own (once "octetstr"); one that does, its own.
-    expect(fileExt("README", octet)).toBe("");
-    expect(tidyName("README", null, octet)).toEqual({ base: "readme", ext: "" });
+describe("a file's own ending", () => {
+  it("a type that does not say what file it is gives no ending of its own (once \"octetstr\"); one that does, its own", () => {
+    expect(fileExt("README", "application/octet-stream")).toBe("");
     expect(fileExt("shot", "image/png")).toBe("png");
   });
 });
-
 describe("a file's kind from its bytes (a recovered hidden file has no name)", () => {
   const b = (s: string) => new TextEncoder().encode(s);
   it("words are a note, JSON or text, never an unknown file; anything else unknown stays bin", () => {

@@ -1,8 +1,6 @@
-// What a save may change by itself, all of it off until asked for: a note's title, when it was created, when it was last saved, and its file's name. Pure, but for the settings.
+// What a save may change by itself, all of it off until asked for: a note's title, when it was created and when it was last saved. Pure, but for the settings.
 import { dateWords } from "../doc/date-words";
-import { cleanNoteName, isClashOf } from "../doc/file-names";
-import { dayOfNote } from "../planner/dates";
-import { fileMeta, withFrontmatter, splitFrontmatter, type Prop } from "./frontmatter";
+import { withFrontmatter, splitFrontmatter, type Prop } from "./frontmatter";
 
 /** A moment in a format's words, as Obsidian's date formats write them: `YYYY-MM-DDTHH:mm`. What is in `[brackets]`, and any other letter, stays as it is. */
 export function formatNoteDate(d: Date, format: string): string {
@@ -19,17 +17,11 @@ export interface AutoDates {
   title: string;
   /** Whether the title follows the note's first heading. */
   titleFrom: "off" | "h1";
-  /** Whether a save renames the note's file, from `nameFrom`, written as `nameStyle` says. */
-  rename: boolean;
-  nameFrom: "h1" | "title";
-  nameStyle: "kept" | "clean";
-  /** Day notes are renamed too (else a day note keeps its name). */
-  renameDays: boolean;
 }
 export const DATE_FORMAT = "YYYY-MM-DDTHH:mm";
 /** The settings these come from. */
-export const AUTO_NOTE_SETTINGS: readonly string[] = ["notes.autoDates", "notes.titleKey", "notes.titleFrom", "notes.createdKey", "notes.modifiedKey", "notes.dateFormat", "notes.renameOnSave", "notes.nameFrom", "notes.nameStyle", "notes.renameDays"];
-let auto: AutoDates = { on: false, created: "created", modified: "modified", format: DATE_FORMAT, title: "title", titleFrom: "off", rename: false, nameFrom: "h1", nameStyle: "kept", renameDays: false };
+export const AUTO_NOTE_SETTINGS: readonly string[] = ["notes.autoDates", "notes.titleKey", "notes.titleFrom", "notes.createdKey", "notes.modifiedKey", "notes.dateFormat"];
+let auto: AutoDates = { on: false, created: "created", modified: "modified", format: DATE_FORMAT, title: "title", titleFrom: "off" };
 /** Set by the app from the settings (an empty name or format: the usual one). */
 export const setAutoDates = (a: AutoDates): void => void (auto = { ...a, created: a.created.trim() || "created", modified: a.modified.trim() || "modified", format: a.format.trim() || DATE_FORMAT, title: a.title.trim() || "title" });
 export const autoDates = (): Readonly<AutoDates> => auto;
@@ -86,21 +78,3 @@ export function stampNote(kind: "md" | "txt", file: string, created: number | un
   return withFrontmatter(body, out);
 }
 
-/**
- * The name a save gives the note's file, or null to leave it: nothing asked for, nothing usable to name it by (no heading or title, or only marks: `# ???`),
- * or it has that name already (`name-2` counts: another note of that name had it first). `itemTitle`: the title the library has, when the file has none.
- */
-export function noteFileName(kind: "md" | "txt", file: string, current: string, itemTitle?: string): string | null {
-  if (!auto.rename || kind === "txt") return null;
-  const said = auto.nameFrom === "h1" ? firstHeading(file) : ((fileMeta(kind, file)?.fields.find((f) => same(f.key, auto.title))?.value || itemTitle) ?? "");
-  const words = said.split("\n")[0]!.trim();
-  if (!/[\p{L}\p{N}\p{Extended_Pictographic}]/u.test(words)) return null;
-  const base = cleanNoteName(words, auto.nameStyle);
-  if (base === "file" && words.toLowerCase() !== "file") return null; // (all of it was cleaned away)
-  const ext = /\.[A-Za-z0-9]{1,8}$/.exec(current)?.[0] ?? ".md";
-  const stem = current.toLowerCase().endsWith(ext.toLowerCase()) ? current.slice(0, -ext.length) : current;
-  // (a day note, by its name or its heading, keeps its name: the Notes view finds it by it; unless Rename day notes is on)
-  if (!auto.renameDays && dayOfNote(stem, file)) return null;
-  if (stem === base || isClashOf(stem, base, 999)) return null;
-  return `${base}${ext}`;
-}

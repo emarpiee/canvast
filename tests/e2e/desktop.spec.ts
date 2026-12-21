@@ -17,7 +17,7 @@ import { readZip, writeZip } from "../../src/storage/zip";
 // fresh workspace folder, with a hidden window.
 
 /** The app on `workspace`; `device` names the app's own data folder (another one is another device with its own cache). */
-async function launch(workspace: string, device = "userdata", /** Most of these tests read the tidy names on disk; the default keeps files as they are. */ keepFiles = false): Promise<{ app: ElectronApplication; page: Page; requests: string[] }> {
+async function launch(workspace: string, device = "userdata"): Promise<{ app: ElectronApplication; page: Page; requests: string[] }> {
   const app = await electron.launch({
     args: [join(buildDir(), "desktop"), `--workspace=${workspace}`, `--user-data-dir=${workspace}-${device}`],
     // (an export outside the workspace goes to `<workspace>-exports`, standing for the folder chosen in the system's dialog)
@@ -28,7 +28,6 @@ async function launch(workspace: string, device = "userdata", /** Most of these 
   page.on("request", (r) => requests.push(r.url()));
   await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined", null, { timeout: 30_000 });
   await page.evaluate(() => (window.__canvastDebug.setSetting("ui.properties", "bar"), window.__canvastDebug.setSetting("ui.groupNames", "bottom"), window.__canvastDebug.setSetting("notes.editorMode", "live"))); // (as every spec: harness.ts)
-  if (!keepFiles) await page.evaluate(() => (window.__canvastDebug.setSetting("library.keepFileNames", false), window.__canvastDebug.setSetting("library.sortFiles", true)));
   // Every change of the person's data is a command's (ADR 0205), as the harness checks in the browser: what the app wrote outside one
   // while this window ran is read as it closes, and fails the test.
   const close = app.close.bind(app);
@@ -226,9 +225,9 @@ test("library files are readable files under library/: the same bytes once, -2 o
     await expect.poll(placed).toBe(0);
     await command(page, "edit.undo");
     await expect.poll(placed).toBe(3);
-    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/images/hand_study-loomis-2.png", "library/images/hand_study-loomis.png"]);
-    expect(readFileSync(join(ws, "library/images/hand_study-loomis.png")).equals(red)).toBe(true);
-    expect(readFileSync(join(ws, "library/images/hand_study-loomis-2.png")).equals(blue)).toBe(true);
+    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/images/Hand Study (Loomis)-2.PNG", "library/images/Hand Study (Loomis).PNG"]);
+    expect(readFileSync(join(ws, "library/images/Hand Study (Loomis).PNG")).equals(red)).toBe(true);
+    expect(readFileSync(join(ws, "library/images/Hand Study (Loomis)-2.PNG")).equals(blue)).toBe(true);
     await expect.poll(() => page.evaluate(() => window.__canvastDebug.saveStatus()), { timeout: 5000 }).toBe("verified"); // (the placed pictures are saved before closing)
   } finally {
     await app.close();
@@ -245,9 +244,9 @@ test("library files are readable files under library/: the same bytes once, -2 o
     expect(await page.evaluate((h) => window.__canvastDebug.deleteEverywhere([h]), blueHash)).toBe(1);
     // (where the other is placed is still known: kept through the delete, not gone through again, B85)
     expect(await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => e.instances)))).toEqual([2]);
-    await expect.poll(() => files(ws).filter((f) => f.startsWith(".trash/"))).toEqual([".trash/library/images/hand_study-loomis-2.png"]);
+    await expect.poll(() => files(ws).filter((f) => f.startsWith(".trash/"))).toEqual([".trash/library/images/Hand Study (Loomis)-2.PNG"]);
     expect(await page.evaluate((h) => window.__canvastDebug.deleteEverywhere([h]), redHash)).toBe(1);
-    await expect.poll(() => files(ws).filter((f) => f.startsWith("library/") || f.startsWith(".trash/")).sort()).toEqual([".trash/library/images/hand_study-loomis-2.png", ".trash/library/images/hand_study-loomis.png"]);
+    await expect.poll(() => files(ws).filter((f) => f.startsWith("library/") || f.startsWith(".trash/")).sort()).toEqual([".trash/library/images/Hand Study (Loomis)-2.PNG", ".trash/library/images/Hand Study (Loomis).PNG"]);
   } finally {
     await app.close();
   }
@@ -483,40 +482,40 @@ test("library folders are real folders: filing or renaming an item moves its fil
   const flush = () => page.evaluate(() => window.__canvastDebug.flushStorage());
   const libraryFiles = () => files(ws).filter((f) => f.startsWith("library/"));
   try {
-    for (const [name, shown, buffer] of [["Hand Study.png", "hand_study.png", red], ["Pose.png", "pose.png", blue]] as const) {
+    for (const [name, buffer] of [["Hand Study.png", red], ["Pose.png", blue]] as const) {
       await page.getByTestId("import-input").setInputFiles({ name, mimeType: "image/png", buffer });
-      // (the name its file has on disk: tidy, Keep file names being off)
-      await expect.poll(() => page.evaluate((n) => window.__canvastDebug.assetListing().then((l) => l.entries.some((e) => e.name === n)), shown)).toBe(true);
+      // (the name its file has on disk: as written)
+      await expect.poll(() => page.evaluate((n) => window.__canvastDebug.assetListing().then((l) => l.entries.some((e) => e.name === n)), name)).toBe(true);
     }
     const hashOf = (name: string) => page.evaluate((n) => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === n)!.hash), name);
-    const [r, b] = [await hashOf("hand_study.png"), await hashOf("pose.png")];
+    const [r, b] = [await hashOf("Hand Study.png"), await hashOf("Pose.png")];
     await lib("createFolder", "f1", "Refs: Hands?");
     await lib("createFolder", "f2", "Sub", "f1");
     await flush();
-    expect(libraryFiles()).toEqual(["library/images/hand_study.png", "library/images/pose.png"]);
-    expect(existsSync(join(ws, "library/refs-hands/sub"))).toBe(true); // (an empty library folder is a folder too)
+    expect(libraryFiles()).toEqual(["library/images/Hand Study.png", "library/images/Pose.png"]);
+    expect(existsSync(join(ws, "library/Refs- Hands-/Sub"))).toBe(true); // (an empty library folder is a folder too)
 
     // Filed: the file moves into the folder's path; renamed onto the name it left: the other file takes that name.
     await lib("file", r, "f2");
     await lib("rename", b, "Hand Study.png");
     await flush();
-    expect(libraryFiles()).toEqual(["library/images/hand_study.png", "library/refs-hands/sub/hand_study.png"]);
-    expect(readFileSync(join(ws, "library/refs-hands/sub/hand_study.png")).equals(red)).toBe(true);
-    expect(readFileSync(join(ws, "library/images/hand_study.png")).equals(blue)).toBe(true);
+    expect(libraryFiles()).toEqual(["library/images/Hand Study.png", "library/Refs- Hands-/Sub/Hand Study.png"]);
+    expect(readFileSync(join(ws, "library/Refs- Hands-/Sub/Hand Study.png")).equals(red)).toBe(true);
+    expect(readFileSync(join(ws, "library/images/Hand Study.png")).equals(blue)).toBe(true);
 
     // The library's undo puts both back, and so the files.
     await lib("undo");
     await lib("undo");
     await flush();
-    expect(libraryFiles()).toEqual(["library/images/hand_study.png", "library/images/pose.png"]);
-    expect(readFileSync(join(ws, "library/images/hand_study.png")).equals(red)).toBe(true);
+    expect(libraryFiles()).toEqual(["library/images/Hand Study.png", "library/images/Pose.png"]);
+    expect(readFileSync(join(ws, "library/images/Hand Study.png")).equals(red)).toBe(true);
 
     // A renamed folder is renamed on disk; the old one, emptied, goes.
     await lib("redo");
     await lib("renameFolder", "f1", "Anatomy");
     await flush();
-    expect(libraryFiles()).toEqual(["library/anatomy/sub/hand_study.png", "library/images/pose.png"]);
-    expect(existsSync(join(ws, "library/refs-hands"))).toBe(false);
+    expect(libraryFiles()).toEqual(["library/Anatomy/Sub/Hand Study.png", "library/images/Pose.png"]);
+    expect(existsSync(join(ws, "library/Refs- Hands-"))).toBe(false);
     expect(await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.every((e) => e.present)))).toBe(true);
     // The library is kept in parts (by the first two hex digits of each hash: 256 at most), with an index naming them (version 3);
     // library.json stays as a copy for older apps.
@@ -524,12 +523,12 @@ test("library folders are real folders: filing or renaming an item moves its fil
     expect(index.folders.length).toBe(2);
     expect([index.version, index.parts.every((k) => /^[0-9a-f]{2}$/.test(k))]).toEqual([3, true]);
     const inParts = index.parts.flatMap((k) => (JSON.parse(readFileSync(join(ws, `.canvast/library/items-${k}.json`), "utf8")) as { items: { name: string }[] }).items.map((i) => i.name));
-    expect(inParts.sort()).toEqual(["hand_study.png", "pose.png"]);
+    expect(inParts.sort()).toEqual(["Hand Study.png", "Pose.png"]);
     const json = readFileSync(join(ws, ".canvast/library.json"), "utf8");
     expect(JSON.parse(json).copyOf).toBe(".canvast/library");
     expect(JSON.parse(json).items.map((i: { name: string; file: string; folderId: string | null }) => [i.name, i.file, i.folderId]).sort()).toEqual([
-      ["hand_study.png", "library/anatomy/sub/hand_study.png", "f2"],
-      ["pose.png", "library/images/pose.png", null],
+      ["Hand Study.png", "library/Anatomy/Sub/Hand Study.png", "f2"],
+      ["Pose.png", "library/images/Pose.png", null],
     ]);
     // Show in folder (the details, and the item's right-click menu): the system is asked to show that very file in its folder.
     await app.evaluate(({ shell }) => {
@@ -539,12 +538,12 @@ test("library folders are real folders: filing or renaming an item moves its fil
     });
     const shown = () => app.evaluate(() => (globalThis as unknown as { shown: string[] }).shown);
     await command(page, "go.library");
-    await page.locator('[data-testid="asset-card"][aria-label^="hand_study.png"]').click();
+    await page.locator('[data-testid="asset-card"][aria-label^="Hand Study.png"]').click();
     await page.getByTestId("asset-show-file").click();
-    await expect.poll(shown).toEqual([join(ws, "library/anatomy/sub/hand_study.png")]);
-    await page.locator('[data-testid="asset-card"][aria-label^="pose.png"]').click({ button: "right" });
+    await expect.poll(shown).toEqual([join(ws, "library/Anatomy/Sub/Hand Study.png")]);
+    await page.locator('[data-testid="asset-card"][aria-label^="Pose.png"]').click({ button: "right" });
     await page.getByRole("menuitem", { name: "Show in folder" }).click();
-    await expect.poll(shown).toEqual([join(ws, "library/anatomy/sub/hand_study.png"), join(ws, "library/images/pose.png")]);
+    await expect.poll(shown).toEqual([join(ws, "library/Anatomy/Sub/Hand Study.png"), join(ws, "library/images/Pose.png")]);
   } finally {
     await app.close();
   }
@@ -559,17 +558,18 @@ test("library folders are real folders: filing or renaming an item moves its fil
     const listing = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => [l.folders.map((f) => f.name).sort(), l.entries.map((e) => [e.name, e.folderIds?.[0] ?? null, e.present]).sort()]));
     await expect.poll(listing, { timeout: 10_000 }).toEqual([
       ["Anatomy", "Sub"],
-      [["hand_study.png", "f2", true], ["pose.png", null, true]],
+      [["Hand Study.png", "f2", true], ["Pose.png", null, true]],
     ]);
     await expect.poll(async () => (await page.evaluate(() => window.__canvastDebug.flushStorage()), existsSync(join(ws, ".canvast/library/index.json"))), { timeout: 10_000 }).toBe(true);
-    // An older app on a third device renames an item in library.json (it knows no parts): taken here, while the app runs.
+    // An older app on a third device renames an item in library.json (it knows no parts), but not its file: the file stays as it is, and
+    // the item keeps its file's name (nothing is renamed on disk that was not renamed in the app here).
     const old = JSON.parse(readFileSync(join(ws, ".canvast/library.json"), "utf8")) as { copyOf?: string; items: { name: string }[] };
     delete old.copyOf;
-    old.items.find((i) => i.name === "pose.png")!.name = "Pose (renamed).png";
+    old.items.find((i) => i.name === "Pose.png")!.name = "Pose (renamed).png";
     writeFileSync(join(ws, ".canvast/library.json"), JSON.stringify(old));
     await expect.poll(listing, { timeout: 10_000 }).toEqual([
       ["Anatomy", "Sub"],
-      [["hand_study.png", "f2", true], ["pose-renamed.png", null, true]], // (its file then takes the tidy name, and the item that name)
+      [["Hand Study.png", "f2", true], ["Pose.png", null, true]],
     ]);
   } finally {
     await app.close();
@@ -751,7 +751,7 @@ test("hidden items, browser to desktop: a browser backup's hidden item (readable
   const at = 1_700_000_000_000;
   // A backup as the browser makes one: the item's file readable in it, with what the library says of it (hidden, its note and date).
   const src = tempDir("cv-browser-");
-  let { app, page } = await launch(src, "userdata", true); // (Keep file names: the item keeps its name as given, its file's)
+  let { app, page } = await launch(src, "userdata"); // (Keep file names: the item keeps its name as given, its file's)
   let made: Buffer;
   try {
     await command(page, "go.library");
@@ -921,12 +921,12 @@ test("a backup exported from Settings and imported into a workspace folder: writ
     await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined", null, { timeout: 30_000 });
     await expect(page.getByTestId("toast")).toContainText(/Imported/);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    expect(visible(ws).filter((f) => !f.startsWith(".hidden/"))).toEqual([`${B}board_1/canvas_1.cvst`, `${B}studies/hands.cvst`, "library/plants/green_leaf.png"]);
+    expect(visible(ws).filter((f) => !f.startsWith(".hidden/"))).toEqual([`${B}board_1/canvas_1.cvst`, `${B}studies/hands.cvst`, "library/Plants/green_leaf.png"]);
     // The hidden item's file is in .hidden/ as it was sealed, with its key: the item shows once the Hidden items are opened (below).
     expect(files(ws).filter((f) => f.startsWith(".hidden/") && !f.startsWith(".hidden/thumbnails/"))).toHaveLength(1);
     expect(readFileSync(join(ws, ".hidden/thumbnails", thumbFile)).equals(thumbBytes)).toBe(true); // (its custom thumbnail, as it was sealed)
     expect(existsSync(join(ws, ".canvast/hidden.json"))).toBe(true);
-    expect(readFileSync(join(ws, "library/plants/green_leaf.png")).equals(green)).toBe(true);
+    expect(readFileSync(join(ws, "library/Plants/green_leaf.png")).equals(green)).toBe(true);
     const canvas = JSON.parse(readFileSync(join(ws, `${B}studies/hands.cvst`), "utf8"));
     expect(canvas.objects.map((o: { kind: string }) => o.kind)).toEqual(["image"]);
     // As if the app had stopped after writing the file but before its record was kept: the next write finds the file by its
@@ -943,7 +943,7 @@ test("a backup exported from Settings and imported into a workspace folder: writ
     }, Array.from(green));
     await page.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f9", "Later")); // (any change writes the library again)
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    expect(visible(ws).filter((f) => f.startsWith("library/") && !f.endsWith("/"))).toEqual(["library/plants/green_leaf.png"]);
+    expect(visible(ws).filter((f) => f.startsWith("library/") && !f.endsWith("/"))).toEqual(["library/Plants/green_leaf.png"]);
     expect(await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => e.present)))).toEqual([true]);
   } finally {
     await app.close();
@@ -1126,10 +1126,10 @@ test("hidden items are encrypted: sealed into .hidden/ with nothing readable lef
     await lib("createFolder", "sf1", "Secret Folder");
     await lib("file", hash, "sf1");
     await flush();
-    expect(existsSync(join(ws, "library/secret_folder/secret_plan.png"))).toBe(true);
+    expect(existsSync(join(ws, "library/Secret Folder/secret_plan.png"))).toBe(true);
     await lib("hideFolder", "sf1");
     await flush();
-    expect(existsSync(join(ws, "library/secret_folder"))).toBe(false);
+    expect(existsSync(join(ws, "library/Secret Folder"))).toBe(false);
     const sealed = files(ws).filter((f) => f.startsWith(".hidden/"));
     expect(sealed).toHaveLength(1);
     sealed0 = sealed[0]!;
@@ -1237,10 +1237,10 @@ test("hidden items are encrypted: sealed into .hidden/ with nothing readable lef
     await expect.poll(() => page.evaluate((h) => window.__canvastDebug.pictureLocked(h), hash)).toBe(false);
     // (back into its folder, which this device knew only from the sealed list, and which shows again)
     // (the one sealed by the tool outside the app was renamed under its own encrypted name: it is the one file left in .hidden/)
-    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/secret_folder/secret_plan.png"]);
+    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/Secret Folder/secret_plan.png"]);
     expect(files(ws).filter((f) => f.startsWith(".hidden/") && !f.startsWith(".hidden/thumbnails/"))).toHaveLength(1);
     void outsideFile;
-    expect(readFileSync(join(ws, "library/secret_folder/secret_plan.png")).equals(secret)).toBe(true);
+    expect(readFileSync(join(ws, "library/Secret Folder/secret_plan.png")).equals(secret)).toBe(true);
     expect(await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.folders.map((f) => f.name)))).toEqual(["Secret Folder"]);
     // Locked again: hiding (its folder, here) waits for the key (the readable file stays until the password is given).
     await hid("lock");
@@ -1248,7 +1248,7 @@ test("hidden items are encrypted: sealed into .hidden/ with nothing readable lef
     const folderNow = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.folders.find((f) => f.name === "Secret Folder")!.id));
     await lib("hideFolder", folderNow);
     await flush();
-    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/secret_folder/secret_plan.png"]);
+    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/Secret Folder/secret_plan.png"]);
     page.on("console", (m) => void (m.text().startsWith("canvast: the library's files") && console.log(`HIDDEN WATCH: ${m.text()}`))); // (a write that had to be tried again: in the run's log)
     expect((await hid("check", "pw2")).ok).toBe(true);
     await flush();
@@ -1280,8 +1280,8 @@ test("hidden items are encrypted: sealed into .hidden/ with nothing readable lef
     // (by its name: this device gave the folder its own id when it opened the sealed list)
     await lib("showFolder", await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => (l.hiddenFolders ?? []).find((f) => f.name === "Secret Folder")!.id)));
     await flush();
-    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/secret_folder/secret_plan.png"]);
-    expect(readFileSync(join(ws, "library/secret_folder/secret_plan.png")).equals(secret)).toBe(true);
+    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/Secret Folder/secret_plan.png"]);
+    expect(readFileSync(join(ws, "library/Secret Folder/secret_plan.png")).equals(secret)).toBe(true);
     await lib("createFolder", "sf2", "Other Secret");
     await lib("hideFolder", "sf2");
     await lib("file", hash, "sf2");
@@ -1524,13 +1524,13 @@ test("a library folder deleted outside the app stays deleted, while it runs and 
     const goneHash = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries[0]!.hash));
     await page.evaluate((h) => window.__canvastDebug.libraryOp("file", h, "f1"), goneHash);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    await expect.poll(() => (existsSync(join(ws, "library/going")) ? readdirSync(join(ws, "library/going")) : []), { timeout: 20_000 }).toEqual(["gone_with_it.png"]);
+    await expect.poll(() => (existsSync(join(ws, "library/Going")) ? readdirSync(join(ws, "library/Going")) : []), { timeout: 20_000 }).toEqual(["Gone With It.png"]);
     await page.waitForTimeout(500);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     // (a save just before: the app made no folder in it, so the deletion is seen as someone else's)
     await page.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f9", "Another moment"));
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    rmSync(join(ws, "library/going"), { recursive: true });
+    rmSync(join(ws, "library/Going"), { recursive: true });
     try {
       await expect.poll(names, { timeout: 20_000 }).toEqual(["Another moment", "Staying"]);
     } catch (e) {
@@ -1548,19 +1548,19 @@ test("a library folder deleted outside the app stays deleted, while it runs and 
     expect(await page.evaluate(() => window.__canvastDebug.folderFilesWritten())).toBe(written);
     await page.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f3", "Another"));
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    await expect.poll(() => existsSync(join(ws, "library/another")), { timeout: 20_000 }).toBe(true);
-    expect(existsSync(join(ws, "library/going"))).toBe(false);
+    await expect.poll(() => existsSync(join(ws, "library/Another")), { timeout: 20_000 }).toBe(true);
+    expect(existsSync(join(ws, "library/Going"))).toBe(false);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
   } finally {
     await app.close();
   }
   // While it is closed.
-  rmSync(join(ws, "library/staying"), { recursive: true });
+  rmSync(join(ws, "library/Staying"), { recursive: true });
   ({ app, page } = await launch(ws));
   try {
     await expect.poll(names, { timeout: 20_000 }).toEqual(["Another", "Another moment"]);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    expect([existsSync(join(ws, "library/going")), existsSync(join(ws, "library/staying"))]).toEqual([false, false]);
+    expect([existsSync(join(ws, "library/Going")), existsSync(join(ws, "library/Staying"))]).toEqual([false, false]);
   } finally {
     await app.close();
   }
@@ -1704,38 +1704,38 @@ test("library files changed outside the app: a renamed or moved file is found by
   ({ app, page } = await launch(ws));
   try {
     await expect.poll(listing, { timeout: 10_000 }).toEqual([
-      ["loomis_hands.png", "anatomy", true, 1], // (the placed picture still shows it)
-      ["pose_one.png", "poses", true, 0],
+      ["Loomis Hands.png", "anatomy", true, 1], // (the placed picture still shows it)
+      ["Pose One.png", "poses", true, 0],
     ]);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    // Their files then take their place in the naming convention, as any item's does.
-    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/anatomy/loomis_hands.png", "library/poses/half.png.part", "library/poses/pose_one.png"]);
+    // Their files stay as they are, named as they were (never tidied).
+    expect(files(ws).filter((f) => f.startsWith("library/"))).toEqual(["library/anatomy/Loomis Hands.png", "library/poses/Pose One.png", "library/poses/half.png.part"]);
   } finally {
     await app.close();
   }
-  const poseBytes = readFileSync(join(ws, "library/poses/pose_one.png"));
-  rmSync(join(ws, "library/poses/pose_one.png"));
+  const poseBytes = readFileSync(join(ws, "library/poses/Pose One.png"));
+  rmSync(join(ws, "library/poses/Pose One.png"));
   ({ app, page } = await launch(ws));
   try {
     await expect.poll(listing, { timeout: 10_000 }).toEqual([
-      ["loomis_hands.png", "anatomy", true, 1],
-      ["pose_one.png", "poses", false, 0],
+      ["Loomis Hands.png", "anatomy", true, 1],
+      ["Pose One.png", "poses", false, 0],
     ]);
     // Put back in its place while the app runs (from a trash, by hand): there again at once, no restart.
-    writeFileSync(join(ws, "library/poses/pose_one.png"), poseBytes);
+    writeFileSync(join(ws, "library/poses/Pose One.png"), poseBytes);
     await expect.poll(listing, { timeout: 10_000 }).toEqual([
-      ["loomis_hands.png", "anatomy", true, 1],
-      ["pose_one.png", "poses", true, 0],
+      ["Loomis Hands.png", "anatomy", true, 1],
+      ["Pose One.png", "poses", true, 0],
     ]);
     // A copy of a file the library has, put in another folder under another name: an item of its own, and never removed for it.
     writeFileSync(join(ws, "library/poses/Hand Copy.png"), red);
     await expect.poll(listing, { timeout: 10_000 }).toEqual([
-      ["hand_copy.png", "poses", true, 0],
-      ["loomis_hands.png", "anatomy", true, 1],
-      ["pose_one.png", "poses", true, 0],
+      ["Hand Copy.png", "poses", true, 0],
+      ["Loomis Hands.png", "anatomy", true, 1],
+      ["Pose One.png", "poses", true, 0],
     ]);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    await expect.poll(() => files(ws).filter((f) => f.startsWith("library/") && f.endsWith(".png")).sort(), { timeout: 10_000 }).toEqual(["library/anatomy/loomis_hands.png", "library/poses/hand_copy.png", "library/poses/pose_one.png"]);
+    await expect.poll(() => files(ws).filter((f) => f.startsWith("library/") && f.endsWith(".png")).sort(), { timeout: 10_000 }).toEqual(["library/anatomy/Loomis Hands.png", "library/poses/Hand Copy.png", "library/poses/Pose One.png"]);
     await command(page, "go.library");
     await page.getByTestId("assets-search").fill("is:copy");
     await expect(page.locator('[data-testid="asset-card"]')).toHaveCount(2);
@@ -1781,11 +1781,11 @@ test("library files changed outside the app: a renamed or moved file is found by
   ({ app, page } = await launch(ws));
   try {
     await expect.poll(listing, { timeout: 15_000 }).toEqual([
-      ["hand_copy.png", "poses", true, 0], // (the copy stays an item of its own)
+      ["Hand Copy.png", "poses", true, 0], // (the copy stays an item of its own)
       ["huge_art.kra", "poses", false, 0], // (their files removed above: missing)
       ["huge_scan.tif", "poses", false, 0],
-      ["loomis_hands.png", "anatomy", true, 1],
-      ["pose_one.png", "poses", true, 0],
+      ["Loomis Hands.png", "anatomy", true, 1],
+      ["Pose One.png", "poses", true, 0],
       ["while_closed.png", "poses", true, 0],
     ]);
     expect(readdirSync(join(`${ws}-userdata`, "library-looks"))).toHaveLength(1);
@@ -1799,7 +1799,7 @@ test("moves outside the app made of a copy and a delete, or of letter case only,
   const L = join(ws, "library");
   mkdirSync(join(L, "refs"), { recursive: true });
   for (let i = 0; i < 3; i++) writeFileSync(join(L, "refs", `p${i}.png`), makePng(3, 2, () => [i * 60, 10, 10, 255]));
-  let { app, page } = await launch(ws, "userdata", true); // (Keep file names, the default)
+  let { app, page } = await launch(ws, "userdata"); // (Keep file names, the default)
   const state = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => ({
     folders: l.folders.map((f) => f.name).sort(),
     items: l.entries.map((e) => `${e.name} ${l.folders.find((f) => f.id === e.folderIds?.[0])?.name ?? "-"}${e.present ? "" : " missing"}`).sort(),
@@ -1839,7 +1839,7 @@ test("moves outside the app made of a copy and a delete, or of letter case only,
     await app.close();
   }
   // After a restart: the same, and no folder made again under an old spelling.
-  ({ app, page } = await launch(ws, "userdata", true));
+  ({ app, page } = await launch(ws, "userdata"));
   try {
     await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["moved"], items: ["p0.png moved", "p1.png moved", "p2-v2.png moved"] });
     await page.evaluate(() => window.__canvastDebug.flushStorage());
@@ -1865,7 +1865,7 @@ test("moves outside the app made of a copy and a delete, or of letter case only,
     await app.close();
   }
   // Opened again: it is said once; Find moved files asks, then joins them on the copy's file, where it is; no file is moved, renamed or deleted.
-  ({ app, page } = await launch(ws, "userdata", true));
+  ({ app, page } = await launch(ws, "userdata"));
   try {
     await expect(page.getByText(/in the library as a second item\. Find moved files/)).toBeVisible({ timeout: 30_000 });
     const before = onDisk();
@@ -2452,7 +2452,7 @@ test("a note's pictures are found by their files: pasted ones (the disk's name n
     await expect(words.locator(".me-media img")).toHaveCount(i + 1);
   }
   await page.keyboard.press("Control+s");
-  await expect.poll(() => readFileSync(join(ws, "library/notes/note.md"), "utf8")).toContain("](images/my_cat.png)");
+  await expect.poll(() => readFileSync(join(ws, "library/notes/note.md"), "utf8")).toContain("](images/my%20cat.png)");
   expect(readFileSync(join(ws, "library/notes/note.md"), "utf8"), "the heading stays a heading: a picture goes on a line of its own").toMatch(/^# Note\n\n!\[/);
   expect(files(ws).filter((f) => f.startsWith("library/images/"))).toHaveLength(4); // (each stored once)
   await page.getByTestId("slide-view").locator('[data-act="close"]').click();
@@ -2469,7 +2469,7 @@ test("a note's pictures are found by their files: pasted ones (the disk's name n
   await expect.poll(noteThumb, { timeout: 15_000 }).toBeGreaterThan(0);
   const thumbBefore = await noteThumb();
   await page.waitForTimeout(2000); // (a save a moment after the app's own writes)
-  writeFileSync(join(ws, "library/images/my_cat.png"), makePng(300, 200, (x, y) => [(x * 7) % 256, (y * 5) % 256, (x * y) % 256, 255]));
+  writeFileSync(join(ws, "library/images/my cat.png"), makePng(300, 200, (x, y) => [(x * 7) % 256, (y * 5) % 256, (x * y) % 256, 255]));
   await expect.poll(noteThumb, { timeout: 20_000 }).not.toBe(thumbBefore);
   // From outside the app: however the link is written, and a copy of a file the library has (an item of its own).
   mkdirSync(join(ws, "library/ext"), { recursive: true });
@@ -2497,12 +2497,12 @@ test("a file renamed outside the app keeps its place in notes: the links follow,
   await expect(page.locator('[data-testid="asset-card"][data-name="n.md"]')).toBeAttached({ timeout: 15_000 });
   // While it runs (a name the disk writes its own way).
   renameSync(join(ws, "library/ext/pic_one.png"), join(ws, "library/ext/Second Name.png"));
-  await expect.poll(() => readFileSync(note, "utf8"), { timeout: 15_000 }).toContain("![a](ext/second_name.png)");
-  await expect.poll(() => readFileSync(note, "utf8"), { timeout: 15_000 }).toContain("![[second_name.png]]"); // (the item takes its file's tidy name, and the wikilink follows)
-  expect(existsSync(join(ws, "library/ext/second_name.png"))).toBe(true);
+  await expect.poll(() => readFileSync(note, "utf8"), { timeout: 15_000 }).toContain("![a](ext/Second%20Name.png)");
+  await expect.poll(() => readFileSync(note, "utf8"), { timeout: 15_000 }).toContain("![[Second Name.png]]"); // (the item takes its file's name, and the wikilink follows)
+  expect(existsSync(join(ws, "library/ext/Second Name.png"))).toBe(true);
   await app.close();
   // While it is closed.
-  renameSync(join(ws, "library/ext/second_name.png"), join(ws, "library/ext/third.png"));
+  renameSync(join(ws, "library/ext/Second Name.png"), join(ws, "library/ext/third.png"));
   ({ app, page } = await launch(ws));
   await expect.poll(() => readFileSync(note, "utf8"), { timeout: 15_000 }).toContain("![a](ext/third.png)");
   expect(readFileSync(note, "utf8")).toContain("![[third.png]]");
@@ -2515,7 +2515,7 @@ test("a file renamed outside the app keeps its place in notes: the links follow,
 
 test("the Trash is a state of the library: this workspace's .trash for the mode, in the library's cards, with Restore and Delete permanently in the details", async () => {
   const ws = tempDir("cv-trash-");
-  let { app, page } = await launch(ws, "userdata", true);
+  let { app, page } = await launch(ws, "userdata");
   try {
     await command(page, "go.library");
     const png = (seed: number) => makePng(60, 40, () => [seed, 90, 40, 255]);
@@ -2589,7 +2589,7 @@ test("the Trash is a state of the library: this workspace's .trash for the mode,
     const sealedFile = sealedFiles()[0]!;
     mkdirSync(join(ws, ".trash", sealedFile.slice(0, sealedFile.lastIndexOf("/"))), { recursive: true });
     renameSync(join(ws, sealedFile), join(ws, ".trash", sealedFile));
-    ({ app, page } = await launch(ws, "userdata", true));
+    ({ app, page } = await launch(ws, "userdata"));
     await command(page, "go.library");
     await page.locator('[data-scope="trash"]').click();
     await expect(page.getByTestId("trash-empty")).toBeVisible();
@@ -2636,7 +2636,7 @@ test("the Trash is a state of the library: this workspace's .trash for the mode,
 
 test("the window frame off: a row from the top edge has the window's buttons and moves it; after a restart, and back; the window's size remembered, or not", async () => {
   const ws = tempDir("cv-frame-");
-  let { app, page } = await launch(ws, "userdata", true);
+  let { app, page } = await launch(ws, "userdata");
   try {
     await expect(page.getByTestId("win-close")).toHaveCount(0);
     await page.evaluate(() => window.__canvastDebug.setSetting("ui.frame", "off"));
@@ -2646,7 +2646,7 @@ test("the window frame off: a row from the top edge has the window's buttons and
     const firstSize = await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize()); // (1400 × 900, or less on a smaller screen)
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1000, 700));
     await app.close();
-    ({ app, page } = await launch(ws, "userdata", true));
+    ({ app, page } = await launch(ws, "userdata"));
     const size = () => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize());
     expect(await size()).toEqual([1000, 700]);
     // It shows for a moment at the start, goes, comes from the very top edge, and goes when the pointer leaves.
@@ -2675,7 +2675,7 @@ test("the window frame off: a row from the top edge has the window's buttons and
     await page.evaluate(() => window.__canvastDebug.setSetting("ui.rememberSize", false)); // (off: the first size again, the kept one forgotten)
     await expect.poll(() => readFileSync(`${ws}-userdata/window.json`, "utf8")).toContain('"remember":false');
     await app.close();
-    ({ app, page } = await launch(ws, "userdata", true));
+    ({ app, page } = await launch(ws, "userdata"));
     await expect(page.getByTestId("win-close")).toHaveCount(0);
     expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.getSize())).toEqual(firstSize);
     expect(await page.evaluate(() => window.__canvastDebug.getSetting("ui.rememberSize"))).toBe(false);
@@ -2686,7 +2686,7 @@ test("the window frame off: a row from the top edge has the window's buttons and
 
 test("Copy file: the real files on the clipboard, from the library, as a list of addresses inside the workspace", async () => {
   const ws = tempDir("cv-copy-file-");
-  const { app, page } = await launch(ws, "userdata", true);
+  const { app, page } = await launch(ws, "userdata");
   try {
     await command(page, "go.library");
     await page.getByTestId("assets-import-input").setInputFiles([{ name: "a.zip", mimeType: "application/zip", buffer: Buffer.from("PK") }, { name: "b file.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF") }]);
@@ -2739,7 +2739,7 @@ test("Copy file: the real files on the clipboard, from the library, as a list of
 
 test("Copy of vectors reaches other programs as SVG and PNG; a hidden SVG asks first, and goes nowhere out of reach", async () => {
   const ws = tempDir("cv-copy-svg-");
-  const { app, page } = await launch(ws, "userdata", true);
+  const { app, page } = await launch(ws, "userdata");
   const MARK = (m: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="30"><title>${m}</title><circle cx="20" cy="15" r="9" fill="#123456"/></svg>`);
   const clear = () => app.evaluate(({ clipboard }) => clipboard.clear());
   /** Whether the file on the clipboard holds these words. */
@@ -2914,7 +2914,7 @@ test("Copy of vectors reaches other programs as SVG and PNG; a hidden SVG asks f
 
 test("Copy on the canvas: a flipped picture alone goes as a PNG, and among several as a new file as it looks", async () => {
   const ws = tempDir("cv-copy-edited-");
-  const { app, page } = await launch(ws, "userdata", true);
+  const { app, page } = await launch(ws, "userdata");
   const out = () => app.evaluate(async ({ clipboard }) => {
     const [item] = await clipboard.read();
     return { png: !!item?.types.includes("image/png"), files: item?.types.includes("text/uri-list") ? decodeURIComponent(await (await item.getType("text/uri-list") as Blob).text()).trim().split(/\r?\n/).map((f) => f.replace(/^file:\/\//, "")) : [] };
@@ -2950,7 +2950,7 @@ test("Copy on the canvas: a flipped picture alone goes as a PNG, and among sever
 
 test("Copy of shapes: a file for each, a group is one, and one thing alone goes with its picture", async () => {
   const ws = tempDir("cv-copy-shapes-");
-  const { app, page } = await launch(ws, "userdata", true);
+  const { app, page } = await launch(ws, "userdata");
   const out = () => app.evaluate(async ({ clipboard }) => {
     const [item] = await clipboard.read();
     return { png: !!item?.types.includes("image/png"), files: item?.types.includes("text/uri-list") ? (await (await item.getType("text/uri-list") as Blob).text()).trim().split(/\r?\n/) : [] };
@@ -2999,13 +2999,13 @@ test("a folder of files an earlier version named: opening it, twice, renames and
   const seen = () => files(ws).filter((f) => f.startsWith("library/")).sort();
   const before = seen();
   expect(before).toEqual([...NAMES].sort());
-  let { app, page } = await launch(ws, "userdata", true);
+  let { app, page } = await launch(ws, "userdata");
   const items = () => page.evaluate(async () => (await window.__canvastDebug.assetListing()).entries.length);
   await expect.poll(items, { timeout: 20_000 }).toBe(NAMES.length);
   await page.waitForTimeout(2500); // (past the app's writing pause)
   expect(seen(), "nothing moved on opening").toEqual(before);
   await app.close();
-  ({ app, page } = await launch(ws, "userdata", true));
+  ({ app, page } = await launch(ws, "userdata"));
   await expect.poll(items, { timeout: 20_000 }).toBe(NAMES.length);
   await page.waitForTimeout(2500);
   expect(seen(), "nor on opening again").toEqual(before);
@@ -3015,7 +3015,7 @@ test("a folder of files an earlier version named: opening it, twice, renames and
   await expect.poll(seen, { timeout: 15_000 }).toContain("library/images/scan.png");
   await app.close();
   renameSync(join(ws, "library/images/scan.png"), join(ws, "library/Refs/Scan v2.1"));
-  ({ app, page } = await launch(ws, "userdata", true));
+  ({ app, page } = await launch(ws, "userdata"));
   await expect.poll(() => page.evaluate(async () => (await window.__canvastDebug.assetListing()).entries.some((e) => e.name === "Scan v2.1" && e.type === "image/png")), { timeout: 20_000 }).toBe(true);
   await page.waitForTimeout(2500);
   expect(seen(), "not moved either").toContain("library/Refs/Scan v2.1");
@@ -3023,9 +3023,9 @@ test("a folder of files an earlier version named: opening it, twice, renames and
   await app.close();
 });
 
-test("an item's name is its file's on disk, one to one: two items of one name are two names in the app too (-2), with Keep file names on or off (tidy names); a name taken in the app comes back to its file's", async () => {
+test("an item's name is its file's on disk, one to one: two items of one name are two names in the app too (-2); a name taken in the app comes back to its file's", async () => {
   const ws = tempDir("cv-same-name-");
-  const { app, page } = await launch(ws, "userdata", true);
+  const { app, page } = await launch(ws, "userdata");
   try {
     await command(page, "go.library");
     const pic = (name: string, seed: number) => ({ name, mimeType: "image/png", buffer: makePng(6, 4, () => [seed, 90, 40, 255]) });
@@ -3040,8 +3040,7 @@ test("an item's name is its file's on disk, one to one: two items of one name ar
     await page.evaluate((h) => window.__canvastDebug.libraryOp("rename", h, "image.png"), hash);
     await expect.poll(() => page.evaluate((h) => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.hash === h)!.name), hash), { timeout: 15_000 }).toBe("image-2.png");
     expect(files(ws).filter((f) => f.startsWith("library/")).sort()).toEqual(["library/images/image-2.png", "library/images/image.png"]);
-    // Keep file names off: the files take tidy names, and the items those names (a pasted picture renamed twice to one name, as people do).
-    await page.evaluate(() => window.__canvastDebug.setSetting("library.keepFileNames", false));
+    // Two pictures given one name with capitals and a space: both kept as written, the second -2, and the items those names.
     await page.getByTestId("assets-import-input").setInputFiles([pic("Jason Image.png", 30)]);
     await page.getByTestId("assets-import-input").setInputFiles([pic("Jason Image.png", 120)]);
     const shown = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => e.name).filter((n) => /jason/i.test(n)).sort()));
@@ -3054,7 +3053,7 @@ test("an item's name is its file's on disk, one to one: two items of one name ar
   }
 });
 
-test("Keep file names (the default) with Sort by kind off: names, places and folders stay, notes find them, a tag leaves the file alone; off, they are tidied and the links follow", async () => {
+test("files keep their names and places: names, places and folders stay, notes find them, a tag leaves the file alone, files added while it runs stay as they are whatever their names hold (WIP.txt, what?.png); a rename in the app renames its file", async () => {
   const ws = tempDir("cv-keep-names-");
   const lib = join(ws, "library");
   const png = (seed: number): Buffer => makePng(6, 4, () => [seed, 90, 40, 255]);
@@ -3069,9 +3068,9 @@ test("Keep file names (the default) with Sort by kind off: names, places and fol
   put(FILES[3]!, png(4));
   const NOTE = "just words\n\n![a](Root%20Pic.PNG)\n";
   put(FILES[4]!, NOTE);
-  // (a picture in a library folder whose spelling on disk changes when names are tidied: My Refs → my_refs)
+  // (a note with links to a picture in a library folder, which follow the folder when it is renamed in the app)
   put(FILES[5]!, "![b](My%20Refs/Red-Dress%20Sky%20Blue.png)\n\n![[Root Pic.PNG]]\n");
-  let { app, page } = await launch(ws, "userdata", true);
+  let { app, page } = await launch(ws, "userdata");
   await command(page, "go.library");
   const card = (name: string) => page.locator(`[data-testid="asset-card"][data-name="${name}"]`);
   await expect(card("plain.md")).toBeAttached({ timeout: 15_000 });
@@ -3087,7 +3086,7 @@ test("Keep file names (the default) with Sort by kind off: names, places and fol
   expect(readFileSync(join(lib, "plain.md"), "utf8")).toBe(NOTE);
   // After a restart nothing moved, and the note finds its picture.
   await app.close();
-  ({ app, page } = await launch(ws, "userdata", true));
+  ({ app, page } = await launch(ws, "userdata"));
   await command(page, "go.library");
   await card("plain.md").dblclick();
   const words = page.getByTestId("note-editor").locator(".cm-content").first();
@@ -3095,41 +3094,48 @@ test("Keep file names (the default) with Sort by kind off: names, places and fol
   await page.getByTestId("slide-view").locator('[data-act="close"]').click();
   expect(files(lib)).toContain("Root Pic.PNG");
   expect(files(lib)).toContain("My Refs/sub dir/deep.png");
-  // Sort files alone: what is loose goes in its kind's folder at once, its name as it is; what is filed stays; the note's link follows.
+  // The tidy names and Sort by kind were removed (B126, B127): no setting for them is shown.
   await page.getByTestId("view-settings").click();
   await page.getByRole("tab", { name: "Saving to the library" }).click();
-  await page.locator('[data-set="library.sortFiles"]').click({ force: true });
-  await expect.poll(() => files(lib), { timeout: 15_000 }).toContain("images/Root Pic.PNG");
-  expect(files(lib)).toContain("My Refs/Red-Dress Sky Blue.png");
-  expect(files(lib)).not.toContain("Root Pic.PNG");
-  await expect.poll(() => readFileSync(join(lib, "notes/plain.md"), "utf8"), { timeout: 15_000 }).toContain("images/Root%20Pic.PNG");
-  // Names off, sorting off: tidied where it lies, and a new file by its kind.
-  await page.locator('[data-set="library.sortFiles"]').click({ force: true });
-  // Turning Keep file names off asks first: how many files and folders it renames, two of them by name; Cancel leaves it on and renames nothing.
-  const before = files(lib);
-  const toggle = page.locator('[data-set="library.keepFileNames"]');
-  await toggle.click({ force: true });
-  const ask = page.getByTestId("confirm-dialog");
-  await expect(ask.locator("h2")).toHaveText(/^Rename \d+ files and 2 folders\?$/);
-  await expect(ask).toContainText("becomes");
-  await expect(ask).toContainText("Links in your notes follow the new names");
-  await ask.getByTestId("confirm-cancel").click();
-  await expect(toggle).toBeChecked();
-  await page.waitForTimeout(800);
-  expect(files(lib)).toEqual(before);
-  expect(await page.evaluate(() => window.__canvastDebug.getSetting("library.keepFileNames"))).toBe(true);
-  await toggle.click({ force: true });
-  await ask.getByTestId("confirm-ok").click();
-  await expect(toggle).not.toBeChecked();
-  await expect.poll(() => files(lib), { timeout: 15_000 }).toContain("my_refs/red-dress_sky_blue.png");
-  expect(files(lib)).toContain("images/root_pic.png");
-  // the note's link follows a file whose folder was tidied too, not only one renamed in its folder
-  await expect.poll(() => readFileSync(join(lib, files(lib).find((f) => f.endsWith("refs.md"))!), "utf8"), { timeout: 15_000 }).toContain("my_refs/red-dress_sky_blue.png");
-  // and an embed by name (as another notes app writes it) follows the item's new name
-  await expect.poll(() => readFileSync(join(lib, files(lib).find((f) => f.endsWith("refs.md"))!), "utf8"), { timeout: 15_000 }).toContain("![[root_pic.png]]");
+  await expect(page.locator('[data-row="library.removeMissing"]')).toBeVisible();
+  await expect(page.locator('[data-row="library.sortFiles"], [data-row="library.keepFileNames"]')).toHaveCount(0);
   await command(page, "go.library");
-  await page.getByTestId("assets-import-input").setInputFiles({ name: "Next One.png", mimeType: "image/png", buffer: png(40) });
-  await expect.poll(() => files(lib), { timeout: 15_000 }).toContain("images/next_one.png");
+  // Files put in a folder of pictures while the app runs, whatever their names hold, stay as they are and where they are: an empty WIP.txt
+  // was moved to a lowercase copy of its folder (owner, 2026-12-21), and a name with ? or : was renamed with dashes.
+  const ODD = ["My Refs/WIP.txt", "My Refs/what?.png", "My Refs/a:b <c>.png", "My Refs/café ☕ ü.png", "My Refs/pipe|star*.png"];
+  ODD.forEach((f, i) => put(f, f.endsWith(".txt") ? "" : png(60 + i)));
+  await expect(card("what?.png")).toBeAttached({ timeout: 15_000 });
+  await expect(card("WIP.txt")).toBeAttached({ timeout: 15_000 });
+  await page.waitForTimeout(2500);
+  const kept = files(lib);
+  for (const f of ODD) expect(kept).toContain(f);
+  expect(kept.filter((f) => /^my_refs\/|^My Refs- |what-|pipe-star/.test(f))).toEqual([]);
+  // A tag on one is the library's: its file stays as it is.
+  await card("what?.png").click();
+  await page.getByTestId("asset-tag-input").fill("odd");
+  await page.getByTestId("asset-tag-input").press("Enter");
+  await page.waitForTimeout(1500);
+  expect(files(lib)).toEqual(kept);
+  // What is done to an item in the app is done to its file: renamed, it is renamed (only what a system forbids is replaced); its library
+  // folder renamed, its files go with it, under the folder's new name as written.
+  const hashOf = (name: string) => page.evaluate((n) => window.__canvastDebug.assetListing().then((l) => l.entries.find((e) => e.name === n)!.hash), name);
+  await page.evaluate(([h]) => window.__canvastDebug.libraryOp("rename", h!, "Hand Study 2.png"), [await hashOf("café ☕ ü.png")]);
+  await expect.poll(() => files(lib), { timeout: 15_000 }).toContain("My Refs/Hand Study 2.png");
+  expect(files(lib)).not.toContain("My Refs/café ☕ ü.png");
+  const refs = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.folders.find((f) => f.name === "My Refs")!.id));
+  await page.evaluate((id) => window.__canvastDebug.libraryOp("renameFolder", id, "Old Refs"), refs);
+  await expect.poll(() => files(lib), { timeout: 15_000 }).toContain("Old Refs/what?.png");
+  for (const f of ["WIP.txt", "a:b <c>.png", "pipe|star*.png", "Hand Study 2.png", "Red-Dress Sky Blue.png", "sub dir/deep.png"]) expect(files(lib)).toContain(`Old Refs/${f}`);
+  expect(files(lib).filter((f) => f.startsWith("My Refs/"))).toEqual([]);
+  await expect.poll(() => readFileSync(join(lib, "refs.md"), "utf8"), { timeout: 15_000 }).toContain("Old%20Refs/Red-Dress%20Sky%20Blue.png");
+  // After a restart nothing moved.
+  const now = files(lib);
+  await app.close();
+  ({ app, page } = await launch(ws, "userdata"));
+  await command(page, "go.library");
+  await expect(card("what?.png")).toBeAttached({ timeout: 15_000 });
+  await page.waitForTimeout(2500);
+  expect(files(lib)).toEqual(now);
   await app.close();
 });
 
@@ -3178,7 +3184,7 @@ test("sharing (ADR 0184): on in Settings, a guest pairs with the code and the ho
   const ws = tempDir("cv-share-");
   mkdirSync(join(ws, "library"), { recursive: true });
   writeFileSync(join(ws, "library", "shared.png"), makePng(4, 4, () => [10, 200, 30, 255]));
-  const { app, page } = await launch(ws, "userdata", true); // (file names as given)
+  const { app, page } = await launch(ws, "userdata"); // (file names as given)
   const call = (port: number, path: string, body: unknown, token?: string): Promise<{ status: number; bytes: Buffer; fingerprint: string }> =>
     new Promise((ok, fail) => {
       const req = httpsRequest({ host: "127.0.0.1", port, path, method: "POST", rejectUnauthorized: false, headers: token ? { authorization: `Bearer ${token}` } : {} }, (res) => {
@@ -3267,7 +3273,7 @@ test("sharing (ADR 0184): on in Settings, a guest pairs with the code and the ho
 
 test("sharing (ADR 0184): a browser guest pairs, sees the host's library and canvas read-only, stays paired after a reload, and pairs again once removed", async () => {
   const ws = tempDir("cv-guest-");
-  const { app, page } = await launch(ws, "userdata", true); // (file names as given)
+  const { app, page } = await launch(ws, "userdata"); // (file names as given)
   const browser = await chromium.launch();
   try {
     await command(page, "go.library");
@@ -3339,7 +3345,7 @@ const httpsGet = (port: number, path: string): Promise<{ status: number }> =>
 
 test("sharing (ADR 0184): hidden items reach a guest only when shared, encrypted; the guest opens them with the Hidden password", async () => {
   const ws = tempDir("cv-guest-hidden-");
-  const { app, page } = await launch(ws, "userdata", true); // (file names as given)
+  const { app, page } = await launch(ws, "userdata"); // (file names as given)
   const browser = await chromium.launch();
   const secret = makePng(6, 6, () => [20, 20, 220, 255]);
   const sha = (b: Buffer) => createHash("sha256").update(b).digest("hex");
@@ -3440,7 +3446,7 @@ test("sharing (ADR 0184): hidden items reach a guest only when shared, encrypted
 
 test("sharing (ADR 0184): a guest's library of 120 pictures shows its thumbnails within 30 s, from the host's thumbnails, not the originals", async () => {
   const ws = tempDir("cv-guest-speed-");
-  const { app, page } = await launch(ws, "userdata", true);
+  const { app, page } = await launch(ws, "userdata");
   const browser = await chromium.launch();
   try {
     await command(page, "go.library");
@@ -3478,7 +3484,7 @@ test("sharing (ADR 0184): a guest's library of 120 pictures shows its thumbnails
 
 test("after a crash: the next start clears what the app left (readable copies, cut-off writes, a move half done) and touches no file of the person's", async () => {
   const ws = tempDir("cv-crash-left-");
-  let { app, page } = await launch(ws, "userdata", true);
+  let { app, page } = await launch(ws, "userdata");
   const sha = (f: string): string => createHash("sha256").update(readFileSync(f)).digest("hex");
   try {
     await command(page, "go.library");
@@ -3509,7 +3515,7 @@ test("after a crash: the next start clears what the app left (readable copies, c
     const before = Object.fromEntries(files(ws, join(ws, "library")).map((f) => [f, sha(join(ws, f))]));
     delete before[relative(ws, cutOff)];
     // The next start.
-    ({ app, page } = await launch(ws, "userdata", true));
+    ({ app, page } = await launch(ws, "userdata"));
     await expect.poll(() => existsSync(opened), { message: "the readable copy is gone", timeout: 30_000 }).toBe(false);
     await expect.poll(() => existsSync(cutOff), { message: "the cut-off write is gone", timeout: 30_000 }).toBe(false);
     await expect.poll(() => existsSync(join(ws, canvas.file)), { message: "the parked canvas is back", timeout: 30_000 }).toBe(true);

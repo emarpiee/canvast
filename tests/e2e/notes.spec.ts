@@ -914,20 +914,8 @@ test("a note's created and modified are automatic: a save writes them, under the
   await p.keyboard.type(": z");
   await p.keyboard.press("Control+s");
   await expect.poll(async () => (await saved()).find((f) => f.key === "title")?.value).toBe("Datedxy: z");
-  // Rename on save: off, the name stays (above). On: from the heading, as written but for what a file cannot hold; then clean. A rename keeps the note's text.
-  const named = () => p.evaluate(async () => (await window.__canvastDebug.assetListing()).entries.map((e) => e.name));
-  expect(await named()).toEqual(["d.md"]);
-  await p.evaluate(() => window.__canvastDebug.setSetting("notes.renameOnSave", true));
-  expect(await named(), "turned on: nothing until a save").toEqual(["d.md"]);
-  await heading(p).click();
-  await p.keyboard.press("Control+s");
-  await expect.poll(named).toEqual(["Datedxy- z.md"]);
-  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameStyle", "clean"));
-  await endOf(p, heading(p));
-  await p.keyboard.type("!");
-  await p.keyboard.press("Control+s");
-  await expect.poll(named).toEqual(["datedxy-z.md"]);
-  expect(await text(p)).toContain("Datedxy: z!");
+  // A save never renames the note's file (Rename on save was removed, B128).
+  expect(await p.evaluate(async () => (await window.__canvastDebug.assetListing()).entries.map((e) => e.name))).toEqual(["d.md"]);
 });
 
 test("Copy, by kind of file: words of notes, joined when several; only a name where that is all there can be; a note card on a canvas is its note, and pastes back as the card", async ({ app, browserName }) => {
