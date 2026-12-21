@@ -191,10 +191,20 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const panel = p.getByTestId("painting-layers");
-    // the bottom bar: Add (with its menu), Duplicate, Up, Down, Properties (with its menu), Remove, and the panel's settings
-    const bar = panel.getByRole("group", { name: "Layer actions" });
-    await expect.poll(() => namesOf(bar.getByRole("button"))).toEqual(["Add paint layer", "Add a layer or mask of a kind", "Duplicate layer or mask", "Move layer or mask up", "Move layer or mask down", "Layer properties", "What can be done to the layer", "Remove layer", "Panel settings"]);
-    await bar.getByRole("button", { name: "Add paint layer" }).click();
+    // the action bar, as the original's bottom row: Add (with its menu), Duplicate, Down, Up, Properties (with its menu) and Delete, its
+    // names the original's tooltips; it stays at the panel's bottom, under the list, the whole width of the panel; the panel's settings
+    // are beside the opacity, as the original's
+    const bar = p.getByTestId("painting-layers-bar");
+    await expect(bar).toHaveAttribute("aria-label", "Layer actions");
+    await expect.poll(() => namesOf(bar.getByRole("button"))).toEqual(["Add new layer or mask", "Add a layer or mask of a kind", "Duplicate layer or mask", "Move layer or mask down", "Move layer or mask up", "View or change the layer properties", "What can be done to the layer", "Delete the layer or mask"]);
+    await expect(panel.getByRole("button", { name: "Panel settings" })).toBeVisible();
+    const shape = await p.evaluate(() => {
+      const b = document.querySelector<HTMLElement>('[data-testid="painting-layers-bar"]')!, body = document.querySelector<HTMLElement>('[data-testid="painting-panel-layers"]')!;
+      const g = b.parentElement!, group = g.getBoundingClientRect(), edge = g.clientLeft, br = b.getBoundingClientRect(), dr = body.getBoundingClientRect();
+      return { under: Math.round(br.top - dr.bottom), bottom: Math.round(group.bottom - edge - br.bottom), left: Math.round(br.left - group.left - edge), right: Math.round(group.right - edge - br.right), inside: body.contains(b) };
+    });
+    expect(shape).toEqual({ under: 0, bottom: 0, left: 0, right: 0, inside: false });
+    await bar.getByRole("button", { name: "Add new layer or mask" }).click();
     await expect.poll(async () => (await state(p)).layers.length).toBe(3);
     await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
     const add = p.getByRole("menu", { name: "Add" });
@@ -500,7 +510,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerGroup");
     const group = (await state(p)).layers.find((l) => l.kind === "group")!;
     await command(p, "painting.layerPick", { layer: group.id });
-    await p.getByTestId("painting-versions").getByRole("button", { name: /^Save checkpoint/ }).click();
+    await p.getByTestId("painting-versions-bar").getByRole("button", { name: /^Save checkpoint/ }).click();
     await expect.poll(async () => (await state(p)).checkpoints.length).toBe(1);
     await command(p, "painting.layerSet", { layer: group.id, opacity: 0.4 });
     await command(p, "painting.layerPick", { layer: layer });
@@ -517,10 +527,10 @@ test.describe("the Painting view", () => {
     await expect.poll(inGroup).toBe(2);
     // a second checkpoint of a changed layer shows in the list at once, and every checkpoint shows its picture
     await command(p, "painting.layerPick", { layer: layer });
-    await p.getByTestId("painting-versions").getByRole("button", { name: /^Save checkpoint/ }).click();
+    await p.getByTestId("painting-versions-bar").getByRole("button", { name: /^Save checkpoint/ }).click();
     await expect(p.locator("[data-cp]")).toHaveCount(2);
     await stroke(p, [[100, 500, 1], [700, 500, 1]]);
-    await p.getByTestId("painting-versions").getByRole("button", { name: /^Save checkpoint/ }).click();
+    await p.getByTestId("painting-versions-bar").getByRole("button", { name: /^Save checkpoint/ }).click();
     await expect(p.locator("[data-cp]")).toHaveCount(3);
     const painted = (): Promise<boolean[]> => p.locator(".pt-ver-pic canvas").evaluateAll((cs) => cs.map((c) => { const x = (c as HTMLCanvasElement).getContext("2d")!, d = x.getImageData(0, 0, (c as HTMLCanvasElement).width, (c as HTMLCanvasElement).height).data; for (let i = 3; i < d.length; i += 4) if (d[i]! > 0) return true; return false; }));
     expect(await painted()).toEqual([true, true, true]);
@@ -1034,7 +1044,7 @@ test.describe("the Painting view", () => {
     await panel.getByRole("combobox", { name: "Brush tag" }).selectOption("Stamps");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Dot Stamp"]);
     await command(p, "painting.brushTag", { tag: "" });
-    await panel.getByRole("searchbox", { name: "Find brushes by name" }).fill("square");
+    await p.getByTestId("painting-brushes-bar").getByRole("searchbox", { name: "Find brushes by name" }).fill("square");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Test Square"]);
     // the square tip paints its corners (a round one would not reach them)
     await command(p, "painting.brush", { id: "file:Test_Square.kpp" });

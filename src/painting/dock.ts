@@ -15,6 +15,8 @@ export interface DockPanel {
   /** A narrow strip of buttons (the toolbox): its own slim column at the area's outer edge. */
   slim?: boolean;
   el: HTMLElement;
+  /** Its action bar: fixed under the content, the whole width of the panel (its important buttons); a panel may have none. */
+  bar?: HTMLElement;
 }
 
 interface Group {
@@ -416,8 +418,10 @@ export class Dock {
     body.className = "pt-dbody";
     body.setAttribute("role", "tabpanel");
     body.dataset["testid"] = `painting-panel-${active}`;
-    body.append(this.byId.get(active)!.el);
+    const p = this.byId.get(active)!;
+    body.append(p.el);
     sec.append(body);
+    if (p.bar) sec.append(p.bar);
     return sec;
   }
   /** A panel's title bar: dragged, it moves the panel (a floating window, the window); its lock keeps it in place. */

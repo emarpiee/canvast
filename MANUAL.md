@@ -1072,7 +1072,7 @@ Paint a study with pixels, your references beside it in a Pins window.
 | The status bar | Under the painting: its size; the view's angle (type it, drag its dial, `Ctrl` for 15° steps, double-click it to put it upright, or right-click for the flips and **Reset angle**); the zoom (type it or pick a level, Fit page, width or height, or its slider) |
 | Move and zoom | `Space` and drag, or the middle button; the wheel zooms where the pointer is. On a touch screen two fingers move, pinch and turn it, and a quick tap with two fingers undoes |
 | Turn and mirror | `4` and `6` turn the view 15°, `5` puts it upright, `M` mirrors it, `Shift`+`Space` and drag turns it freely (`Ctrl` steps by 15°): the painting itself is not changed. `0` fits it in the window, `1` shows it at 100 % |
-| Panels | Toolbox, Brushes, Colour, Layers, Versions and Timelapse, framed one by one at the sides; several share a place as tabs along its top. Each has a title bar with its name, its lock, **Float** and **Close** (Workspaces › *Docker title bars* hides them) |
+| Panels | Toolbox, Brushes, Colour, Layers, Versions and Timelapse, framed one by one at the sides; several share a place as tabs along its top. Each has a title bar with its name, its lock, **Float** and **Close** (Workspaces › *Docker title bars* hides them), its content, which scrolls, and, for Layers, Brushes, Versions and Timelapse, an action bar fixed at its bottom with its main buttons, which stays in view however far the content scrolls |
 | Move a panel | Drag its title bar or its tab: onto another panel to join it as a tab, to the top or bottom of one to sit above or below it, to a side to dock there, or anywhere else to float in a window of its own. A tab dragged along the tabs changes their order. **Float** (or a double-click on the title bar or tab) floats it; in its window **Dock** puts it back where it was |
 | Floating windows | Moved by their title bar (let go over a side or another panel to dock there); every side and corner sizes them |
 | Sizes | Drag the line between two panels, or the line beside a side |
@@ -1114,7 +1114,7 @@ Paint with the brushes you already have: brush files from other painting apps, a
 | --- | --- |
 | Bring them in | **Import brushes** in the Brushes panel: brush presets (`.kpp`), bundles (`.bundle`), brush tips (`.gbr`, `.gih`, `.png`) and patterns (`.pat`) |
 | Where they go | The resource folder in the Library (Settings › Painting, *Painting resources* at first), each kind in its own folder: bundles, brushes, paintoppresets, patterns, gradients, palettes, workspaces and tags. Files you put there yourself are read too; **Reload resources** reads them again |
-| Find them | By a bundle's tags, picked at the top of the panel, or by name |
+| Find them | By a bundle's tags, picked at the top of the panel, or by name in the search box of its action bar, at its bottom |
 | How they are read | Bundles stay packed. The panel lists every brush from an index of the resource folder (`resourcecache.json` in it), made once and updated only for files that are new or changed; a brush is read from its file or its bundle only when it is picked |
 | How they look | Each brush shows the picture its preset holds; the list button switches between **Thumbnails** (the pictures alone) and **Details** (with names) |
 | What paints | Presets of the pixel brush, the colour smudge brush and the blur brush, with their tips, textures and curves; presets of other kinds are left out, and the panel says which and why |
@@ -1126,7 +1126,8 @@ Keep the sketch, the colours and the light apart, and change one without spoilin
 | | |
 | --- | --- |
 | The list | The top layer first, each with a small picture. A press picks the layer to paint on (`Ctrl` and `Shift` pick more); a double-click on its name renames it; drag to move into or out of a group |
-| Its settings | The cog at the end of its buttons: **Thumbnail size** and **Tree indentation** as sliders; **Blending info** (none, simple: only an opacity or mode that changed, balanced: both when either changed, detailed: both always), its opacity and **Inline** (beside the name or under it); **Checkbox for selecting layers**, a box on each row that picks it with the others. Kept with the workspace |
+| Its buttons | Over the list: the blending mode with the filter button beside it, then the opacity with the panel's settings. The action bar under the list: **Add** (its arrow lists every kind), **Duplicate**, **Move down**, **Move up**, **Properties** (its arrow lists what can be done to the layer) and, at the far end, **Delete** |
+| Its settings | The cog beside the opacity: **Thumbnail size** and **Tree indentation** as sliders; **Blending info** (none, simple: only an opacity or mode that changed, balanced: both when either changed, detailed: both always), its opacity and **Inline** (beside the name or under it); **Checkbox for selecting layers**, a box on each row that picks it with the others. Kept with the workspace |
 | Kinds | Paint layers, groups, fill layers, filter layers (a filter of everything under them), clone layers and file layers (a picture from the Library); masks: transparency, filter, colour overlay, transform and local selection. **Add** and the right-click menu have them all, with cut, copy and paste of layers, convert, split alpha, isolate and Select opaque |
 | Properties | `F3`: its name, colour label, blend, opacity and its kind's own settings, previewed until OK |
 | Find | The funnel: layers by name and colour label |

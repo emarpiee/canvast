@@ -4308,9 +4308,15 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-dtabs.is-grip { display: flex; align-items: center; justify-content: center; padding: var(--s-1); cursor: grab; user-select: none; touch-action: none; }
 .pt-dtabs.is-grip .pt-dtab { padding: var(--s-1) var(--s-4); border: 0; background: none; color: var(--hud-muted); cursor: inherit; }
 .pt-dgrip svg { width: var(--s-6); height: var(--s-6); opacity: 0.6; }
-.pt-dbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: var(--s-4); }
-/* (each panel scrolls itself, so its place in the list stays with it when its group is drawn again) */
-.pt-dbody > .pt-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; align-content: start; }
+.pt-dbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+/* (each panel scrolls itself, so its place in the list stays with it when its group is drawn again; it keeps its scrollbar's room, as the
+   app's own panels do, so the action bar under it stops at the same edge) */
+.pt-dbody > .pt-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; align-content: start; scrollbar-gutter: stable; }
+/* A panel's three parts, as the app's own panels (ui/panel.ts): its title bar, its content that scrolls, and its action bar fixed under it
+   for its important buttons, the whole width of the panel; a panel needs only the parts it has. The content's edge is the title's. */
+.pt-actionbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); padding: var(--s-2) calc(var(--s-4) + var(--scroll-size)) var(--s-2) var(--s-4); }
+.pt-actionbar > .pt-push { margin-left: auto; }
+.pt-actionbar > input { flex: 1 1 auto; min-width: 0; margin: var(--s-2); }
 .pt-dgroup.is-slim .pt-dbody { padding: var(--s-2); }
 .pt-dsplit { flex: none; height: var(--s-2); cursor: row-resize; }
 .pt-dsplit:hover { background: var(--hud-accent); }
@@ -4327,7 +4333,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-toolbox .pt-btn[aria-pressed="true"] { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pt-bar-fill { flex: 1; }
 @media (max-width: 640px) { .pt-area.is-bottom { max-height: 45vh; } }
-.pt-panel { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); padding: var(--s-4); min-width: 0; }
+.pt-panel { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); padding: var(--s-4) var(--s-6); min-width: 0; }
 .pt-panel > * { min-width: 0; }
 .pt-rows { display: grid; gap: var(--s-2); }
 .pt-row { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; align-items: center; gap: var(--s-4); }
@@ -4357,7 +4363,6 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* the brushes: a grid of each brush's own stroke */
 .pt-brush-head { display: flex; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
 .pt-brush-head select { flex: 1; min-width: 0; }
-.pt-brush-find { display: block; width: 100%; margin: var(--s-2) 0; }
 .pt-brush-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); max-height: 280px; overflow-y: auto; }
 .pt-brush-grid > .op-note { grid-column: 1 / -1; }
 .pt-brush { display: grid; gap: var(--s-1); padding: var(--s-2); border: var(--line-w) solid transparent; border-radius: var(--r-sm); background: var(--white); color: var(--ink-on-light); cursor: pointer; text-align: left; }
@@ -4404,11 +4409,11 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-rename { flex: 1; min-width: 0; padding: var(--s-1) var(--s-2); }
 .pt-layer-marks { display: flex; gap: var(--s-1); }
 .pt-mark { font-size: var(--text-2xs); opacity: 0.75; }
-.pt-layer-do { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .pt-layer-props { display: grid; gap: var(--s-2); }
 .pt-layer-props { grid-template-columns: 1fr auto; }
 .pt-layer-props .pt-row { grid-column: 1; }
 .pt-layer-props [data-layer-filter] { grid-column: 2; grid-row: 1; }
+.pt-layer-props [data-config-menu] { grid-column: 2; grid-row: 2; }
 .pt-layer.is-picked:not(.is-active) { background: var(--hud-hover); }
 .pt-layer.is-mask .pt-layer-name { font-style: italic; }
 .pt-layer.has-label { box-shadow: inset var(--state-w) 0 0 var(--pt-label); }
@@ -4440,7 +4445,7 @@ dialog.pt-filter-dlg:not(:modal) { position: fixed; inset: 0; margin: auto; heig
 .pt-filter-fields { display: grid; gap: var(--s-6); min-width: 0; }
 .pt-filter-curve { width: 100%; aspect-ratio: 1; }
 /* versions and the timelapse */
-.pt-ver-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
+.pt-ver-head { margin: 0; color: var(--hud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
 .pt-version { display: flex; align-items: center; gap: var(--s-4); }
 .pt-ver-pic canvas { display: block; border-radius: var(--r-xs); }

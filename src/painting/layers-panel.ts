@@ -64,6 +64,8 @@ export function cleanLook(o: Partial<Record<keyof LayersLook, unknown>> | undefi
 
 export interface LayersCtx {
   el: HTMLElement;
+  /** Its action bar, fixed under the list: the buttons of the original's bottom row. */
+  bar: HTMLElement;
   /** Where its windows (the properties) open. */
   root: HTMLElement;
   painting(): Painting | null;
@@ -147,6 +149,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     const el = c.el, p = c.painting();
     if (!p) {
       el.innerHTML = "";
+      c.bar.innerHTML = "";
+      c.bar.hidden = true;
       return;
     }
     for (const id of [...picked]) if (!p.find(id)) picked.delete(id);
@@ -176,20 +180,20 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     el.innerHTML = `
       <div class="pt-layer-props">
         <label class="pt-row"><span>Blend</span><select data-blend aria-label="Blend mode"${act?.kind === "mask" ? " disabled" : ""}>${BLEND_MODES.map((b) => `<option value="${b}"${act?.blend === b ? " selected" : ""}>${BLEND_NAMES[b]}</option>`).join("")}</select></label>
-        <label class="pt-row"><span>Opacity</span><input type="range" data-layer-opacity min="0" max="100" step="1" data-default="100" value="${Math.round((act?.opacity ?? 1) * 100)}" aria-label="Layer opacity"><output>${Math.round((act?.opacity ?? 1) * 100)} %</output></label>
         <button type="button" class="pt-btn" data-layer-filter aria-pressed="${showFilter || !!find || labels.size > 0}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button>
+        <label class="pt-row"><span>Opacity</span><input type="range" data-layer-opacity min="0" max="100" step="1" data-default="100" value="${Math.round((act?.opacity ?? 1) * 100)}" aria-label="Layer opacity"><output>${Math.round((act?.opacity ?? 1) * 100)} %</output></label>
+        <button type="button" class="pt-btn" data-arrow-only data-config-menu aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>
       </div>
       ${showFilter || find || labels.size ? `<div class="pt-layer-find"><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}"><span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span></div>` : ""}
-      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${rows(p).map(row).join("")}</ul>
-      <div class="pt-layer-do" role="group" aria-label="Layer actions">
-        <button type="button" class="pt-btn" data-run="layerNew" aria-label="Add paint layer" title="Add paint layer (Insert)">${I("squarePlus")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-add-menu aria-label="Add a layer or mask of a kind" title="Add a layer or mask of a kind">${I("chevronDown")}</button>
-        <button type="button" class="pt-btn" data-run="layerDuplicate" aria-label="Duplicate layer or mask" title="Duplicate layer or mask (Ctrl+J)">${I("copyPlus")}</button>
-        <button type="button" class="pt-btn" data-run="layerUp" aria-label="Move layer or mask up" title="Move layer or mask up (Ctrl+PgUp)">${I("arrowUp")}</button>
-        <button type="button" class="pt-btn" data-run="layerDown" aria-label="Move layer or mask down" title="Move layer or mask down (Ctrl+PgDown)">${I("arrowDown")}</button>
-        <button type="button" class="pt-btn" data-run="layerProperties" aria-label="Layer properties" title="Layer properties (F3)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-op-menu aria-label="What can be done to the layer" title="What can be done to the layer">${I("chevronDown")}</button>
-        <button type="button" class="pt-btn" data-run="layerDelete" aria-label="Remove layer" title="Remove layer (Shift+Delete)">${I("trash")}</button>
-        <button type="button" class="pt-btn pt-arrow" data-arrow-only data-config-menu aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>
-      </div>`;
+      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${rows(p).map(row).join("")}</ul>`;
+    // (the action bar, as the original's bottom row: Add with its menu, Duplicate, Move down, Move up, Properties with its menu, and Delete at the far end)
+    c.bar.hidden = false;
+    c.bar.innerHTML = `<button type="button" class="pt-btn" data-run="layerNew" aria-label="Add new layer or mask" title="Add new layer or mask (Insert)">${I("squarePlus")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-add-menu aria-label="Add a layer or mask of a kind" title="Add a layer or mask of a kind">${I("chevronDown")}</button>
+      <button type="button" class="pt-btn" data-run="layerDuplicate" aria-label="Duplicate layer or mask" title="Duplicate layer or mask (Ctrl+J)">${I("copyPlus")}</button>
+      <button type="button" class="pt-btn" data-run="layerDown" aria-label="Move layer or mask down" title="Move layer or mask down (Ctrl+PgDown)">${I("arrowDown")}</button>
+      <button type="button" class="pt-btn" data-run="layerUp" aria-label="Move layer or mask up" title="Move layer or mask up (Ctrl+PgUp)">${I("arrowUp")}</button>
+      <button type="button" class="pt-btn" data-run="layerProperties" aria-label="View or change the layer properties" title="View or change the layer properties (F3)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-op-menu aria-label="What can be done to the layer" title="What can be done to the layer">${I("chevronDown")}</button>
+      <button type="button" class="pt-btn pt-push" data-run="layerDelete" aria-label="Delete the layer or mask" title="Delete the layer or mask (Shift+Delete)">${I("trash")}</button>`;
     thumbs();
     el.querySelector<HTMLInputElement>("[data-rename]")?.focus();
     el.querySelector<HTMLInputElement>("[data-rename]")?.select();
@@ -297,8 +301,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   // ---- the panel's clicks
   const layerOf = (t: HTMLElement): string | undefined => t.closest<HTMLElement>("[data-layer]")?.dataset["layer"];
   const order = (): string[] => [...c.el.querySelectorAll<HTMLElement>("[data-layer]")].map((r) => r.dataset["layer"]!);
-  // commands: painting.layerSet, painting.layerPick, painting.selectOpaque, and the bar's actions (a layer's buttons, picked layers, its picture Ctrl+clicked)
-  c.el.addEventListener("click", (e) => {
+  // (painting.layerSet, painting.layerPick, painting.selectOpaque, and the action bar's: a layer's buttons, picked layers, its picture Ctrl+clicked)
+  const onClick = (e: MouseEvent): void => {
     const t = e.target as HTMLElement, p = c.painting();
     if (!p) return;
     const run = t.closest<HTMLElement>("[data-run]");
@@ -358,7 +362,11 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     }
     if (id !== p.active) c.run("layerPick", { layer: id });
     else draw();
-  });
+  };
+  // commands: (as above: the list's clicks)
+  c.el.addEventListener("click", onClick);
+  // commands: (as above: the action bar's buttons)
+  c.bar.addEventListener("click", onClick);
   // view-state: (a right-click on a layer: the menu of what can be done to it, the layer picked first)
   c.el.addEventListener("contextmenu", (e) => {
     const t = e.target as HTMLElement, id = layerOf(t), p = c.painting();

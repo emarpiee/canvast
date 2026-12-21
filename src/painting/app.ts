@@ -228,6 +228,8 @@ interface ViewPose {
 export interface PaintingApp {
   readonly root: HTMLElement;
   readonly panels: Readonly<Record<PanelId, HTMLElement>>;
+  /** The panels' action bars, for those that have one. */
+  readonly bars: Readonly<Partial<Record<PanelId, HTMLElement>>>;
   readonly painting: Painting | null;
   readonly recorder: Recorder;
   /** The host's note on the painting shown (its library item), kept with it while other paintings are open beside it. */
@@ -444,6 +446,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return el;
   };
   const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory") };
+  /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
+  const actionBar = (id: PanelId, label: string): HTMLElement => {
+    const el = document.createElement("footer");
+    el.className = "panel-foot pt-actionbar";
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", label);
+    el.dataset["testid"] = `painting-${id}-bar`;
+    return el;
+  };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions") };
 
   // brushes
   const previews = new Map<string, Canvas>();
@@ -541,7 +553,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.innerHTML = `
       <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
       <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}"></div>
-      <input type="search" class="pt-brush-find" data-brush-find placeholder="Search" aria-label="Find brushes by name" value="${esc(brushFind)}">
       <div class="pt-rows">
         <label class="pt-row"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
         <label class="pt-row"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
@@ -552,12 +563,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
       </div>
       <div class="pt-curve-box"><div class="pt-curve-head"><span>Pressure</span><button type="button" class="pt-btn" data-curve-reset aria-label="Reset the pressure curve" title="Reset the pressure curve">${I("rotateCcw")}</button></div>
         <canvas class="pt-curve" data-curve width="200" height="120" aria-label="Pressure curve: drag a point. Light pressure on the left, full on the right; up is more size and paint."></canvas></div>`;
+    // (the action bar: the search, as the original's under its list; drawn once, so a search being typed keeps its place)
+    if (!bars.brushes!.firstChild) bars.brushes!.innerHTML = `<input type="search" class="pt-brush-find" data-brush-find placeholder="Search" aria-label="Find brushes by name">`;
+    bars.brushes!.querySelector<HTMLInputElement>("[data-brush-find]")!.value = brushFind;
     drawBrushGrid();
     drawCurve();
     syncValues();
   }
   // view-state: (the brushes found by name as it is typed)
-  panels.brushes.addEventListener("input", (e) => {
+  bars.brushes!.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
     if (!t.matches("[data-brush-find]")) return;
     brushFind = (t as HTMLInputElement).value;
@@ -620,6 +634,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const thumbs = new Map<string, Canvas>();
   const layersPanel = createLayersPanel({
     el: panels.layers,
+    bar: bars.layers!,
     root,
     painting: () => painting,
     run: (a, o) => host.runCommand(a, o),
@@ -762,9 +777,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // versions
   function drawVersions(): void {
     const el = panels.versions, p = painting;
+    bars.versions!.hidden = !p;
     if (!p) return void (el.innerHTML = "");
     const n = p.find(p.active)?.node, list = (p.checkpoints.get(p.active) ?? []).slice().reverse();
-    el.innerHTML = `<div class="pt-ver-head"><span>${n ? esc(n.name) : ""}</span>${actBtn("checkpoint")}</div>
+    bars.versions!.innerHTML = actBtn("checkpoint");
+    el.innerHTML = `<p class="pt-ver-head">${n ? esc(n.name) : ""}</p>
       ${list.length ? `<ul class="pt-versions">${list.map((c) => `<li class="pt-version" data-cp="${c.id}"><span class="pt-ver-pic" data-cp-pic="${c.id}"></span><span class="pt-ver-name">${esc(c.name)}<small>${new Date(c.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></span><button type="button" class="pt-btn" data-cp-back aria-label="Back to ${esc(c.name)}" title="Back to this checkpoint (undo comes back)">${I("history")}</button><button type="button" class="pt-btn" data-cp-del aria-label="Delete ${esc(c.name)}" title="Delete the checkpoint">${I("trash")}</button></li>`).join("")}</ul>` : `<p class="pt-empty">Save a checkpoint of the layer to come back to it later. Checkpoints share what has not changed, so they cost little.</p>`}`;
     for (const slot of el.querySelectorAll<HTMLElement>("[data-cp-pic]")) {
       const c = list.find((x) => x.id === slot.dataset["cpPic"]);
@@ -789,7 +806,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       </div>
       <div class="pt-film"><canvas data-film width="240" height="150" aria-label="The timelapse"></canvas>
         <p class="pt-film-line" data-film-line>${n ? `${n} ${n === 1 ? "picture" : "pictures"}, ${(n / 10).toFixed(1)} s` : recorder.on ? "Paint: a picture is taken every few strokes." : "Off. Turn it on to keep a picture every few strokes."}</p></div>
-      <div class="pt-layer-do">${`<button type="button" class="pt-btn" data-play aria-label="Play the timelapse" title="Play">${I(playTimer ? "pause" : "play")}</button>`}${actBtn("exportGif", n ? "" : "disabled")}${actBtn("exportVideo", n ? "" : "disabled")}${actBtn("recordClear", n ? "" : "disabled")}</div>`;
+`;
+    bars.recorder!.innerHTML = `<button type="button" class="pt-btn" data-play aria-label="Play the timelapse" title="Play">${I(playTimer ? "pause" : "play")}</button>${actBtn("exportGif", n ? "" : "disabled")}${actBtn("exportVideo", n ? "" : "disabled")}${actBtn("recordClear", n ? "" : "disabled")}`;
     void showFilm(Math.max(0, n - 1));
   }
   async function showFilm(i: number): Promise<void> {
@@ -809,7 +827,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (t.matches("[data-every]")) host.runCommand("record", { every: Number(t.value) });
   });
   // view-state: (Play shows the timelapse in its panel)
-  panels.recorder.addEventListener("click", (e) => {
+  bars.recorder!.addEventListener("click", (e) => {
     if (!(e.target as HTMLElement).closest("[data-play]")) return;
     if (playTimer) {
       clearInterval(playTimer);
@@ -837,9 +855,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
     const a = t.closest<HTMLElement>("[data-act]");
-    if (a && !a.closest(".pt-panel")) host.runCommand(a.dataset["act"] as PaintingAction);
+    if (a && !a.closest(".pt-panel, .pt-actionbar")) host.runCommand(a.dataset["act"] as PaintingAction);
     const tl = t.closest<HTMLElement>("[data-tool]");
-    if (tl && !tl.closest(".pt-panel")) host.runCommand("tool", { tool: tl.dataset["tool"] });
+    if (tl && !tl.closest(".pt-panel, .pt-actionbar")) host.runCommand("tool", { tool: tl.dataset["tool"] });
   });
   // commands: painting.blend (the brush's blending mode, from the bar)
   root.addEventListener("change", (e) => {
@@ -848,8 +866,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   // the toolbox: a slim column of the tools, one per button
   panels.tools.innerHTML = `<div class="pt-toolbox" role="group" aria-label="Tools">${TOOLS.map(toolBtn).join("")}</div>`;
-  for (const el of Object.values(panels)) {
-    // commands: painting.<action>, painting.tool (a panel's buttons that name one; the toolbox's tools)
+  for (const el of [...Object.values(panels), ...Object.values(bars)]) {
+    // commands: painting.<action>, painting.tool (a panel's buttons and its action bar's that name one; the toolbox's tools)
     el.addEventListener("click", (e) => {
       const tl = (e.target as HTMLElement).closest<HTMLElement>("[data-tool]");
       if (tl) return host.runCommand("tool", { tool: tl.dataset["tool"] });
@@ -2850,6 +2868,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   return {
     root,
     panels,
+    bars,
     get recorder() {
       return recorder;
     },

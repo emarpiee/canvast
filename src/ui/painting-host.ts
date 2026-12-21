@@ -194,7 +194,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       work.after(bottom);
       dock = new pkg.Dock({
         root: made.root, left, right, bottom,
-        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(p.slim ? { slim: true } : {}) })),
+        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(p.slim ? { slim: true } : {}) })),
         defaults: DEFAULT_LAYOUT,
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         narrow: () => matchMedia("(max-width: 640px)").matches,
@@ -316,6 +316,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const body = pop.querySelector<HTMLElement>(".panel-body")!;
     body.dataset["testid"] = `painting-panel-${id}`;
     body.append(el);
+    // (its action bar comes with it, under its content, as in the dock)
+    const bar = app.bars[id];
+    if (bar) pop.append(bar);
     // commands: painting.showPanel (its × hides the panel, as a docked panel's does)
     pop.querySelector("[data-close]")?.addEventListener("click", () => void commands.press("painting.showPanel", { panel: id, on: false }));
     floating.set(id, { pop });

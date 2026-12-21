@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.170 — Painting: each panel's action bar (2026-12-21)
+
+- **Changed:** every painting panel has three parts, as the app's own panels: its title bar, its content, which scrolls, and an action bar fixed at its bottom for its main buttons, the whole width of the panel, so they stay in view however far the content scrolls. Layers has the original's bottom row there, in its order and with its names (Add, Duplicate, Move down, Move up, Properties, and Delete at the far end), with its settings beside the opacity; Brushes has its search there, Versions **Save checkpoint** and Timelapse its play, export and clear buttons ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** a panel's content lines up with its title, and its scrollbar keeps its room as the app's own panels do
+
+### For developers
+
+- `DockPanel.bar` and the painting tool's `bars`; `.pt-actionbar` (on the app's `.panel-foot`)
+
 ## 1.4.169 — Painting: the filter window as the app's own dialog (2026-12-21)
 
 - **Fixed before release:** with the graphics card showing the painting, a filter's preview did not show on the canvas while its window was open ([Painting filters](MANUAL.md#painting-filters))
