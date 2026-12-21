@@ -2292,7 +2292,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
                   ? { attr: "data-folder-action", value: "show", label: "Unhide folder", hint: "And everything in it", icon: ICONS.eye, aria: `Unhide folder ${f.name} and everything in it` }
                   : { attr: "data-folder-action", value: "hide", label: "Hide folder", hint: "And everything in it", icon: ICONS.eyeClosed, aria: `Hide folder ${f.name} and everything in it` },
                 // (the other kind's files are exported from the Library, in their own mode: hidden ones only in hidden mode)
-                ...(other || ro ? [] : [{ attr: "data-folder-action", value: "tidy", label: "Tidy names…", hint: "Its items' names, with a preview", icon: ICONS.textCursorInput, aria: `Tidy the names in folder ${f.name}` }]),
+                // (nothing to tidy in an empty folder: the row is not there)
+                ...(other || ro || !subtreeCount(f.id) ? [] : [{ attr: "data-folder-action", value: "tidy", label: "Tidy names…", hint: "Its items' names, with a preview", icon: ICONS.textCursorInput, aria: `Tidy the names in folder ${f.name}` }]),
                 ...(other ? [] : [{ attr: "data-folder-action", value: "export", label: EXPORT_WORDS.folderFiles.label, hint: EXPORT_WORDS.folderFiles.hint, icon: ICONS.fileArchive, aria: `Export the files of folder ${f.name}` }]),
                 { attr: "data-folder-action", value: "delete", label: "Delete", hint: "The items stay in the library", icon: ICONS.trash2, aria: `Delete folder ${f.name}`, danger: true },
               ]),

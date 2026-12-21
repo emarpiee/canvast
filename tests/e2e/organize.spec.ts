@@ -507,6 +507,11 @@ test("folders nest, an asset is in one folder at a time, and deleting a folder n
   await expect(cards(p)).toHaveCount(1);
   await side(p, /^Refs/).click(onName);
   await expect(cards(p)).toHaveCount(2); // a folder shows its subfolders too
+  // Tidy names… in its menu: the Rename dialog on Tidy names, for its items and its subfolder's; Cancel changes nothing.
+  await sideAct(p, "folder", "Refs", "Tidy the names in folder Refs");
+  await expect(p.getByTestId("rename-dialog").getByLabel("How to rename:")).toHaveValue("tidy");
+  await expect(p.getByTestId("rename-dialog")).toContainText("Rename 2 items");
+  await p.getByTestId("rename-cancel").click();
   await expect(side(p, /^Hands/), "an open folder chosen from another stays open").toBeVisible();
   await side(p, /^Unfiled/).click(onName);
   await expect(cards(p)).toHaveCount(0);
@@ -824,12 +829,7 @@ test("sidebar: one More menu per row (Escape closes only it, one click elsewhere
   await pick(p, HASH);
   const more = p.getByRole("button", { name: "More actions for folder Refs", exact: true });
   await more.click();
-  await expect(p.getByRole("menuitem")).toHaveCount(9); // New subfolder, Rename, Move to, Pin to top, Conceal folder, Hide folder, Tidy names, Export folder, Delete
-  // Tidy names… opens the Rename dialog on that way, for the folder's items; Cancel changes nothing.
-  await p.getByRole("menuitem", { name: "Tidy the names in folder Refs" }).click();
-  await expect(p.getByTestId("rename-dialog").getByLabel("How to rename:")).toHaveValue("tidy");
-  await p.getByTestId("rename-cancel").click();
-  await more.click();
+  await expect(p.getByRole("menuitem")).toHaveCount(8); // New subfolder, Rename, Move to, Pin to top, Conceal folder, Hide folder, Export folder, Delete (no Tidy names: it is empty)
   await p.keyboard.press("Escape");
   await expect(p.getByRole("menu")).toHaveCount(0);
   await expect(card(p, HASH), "Escape closed the menu only").toHaveAttribute("aria-pressed", "true");
