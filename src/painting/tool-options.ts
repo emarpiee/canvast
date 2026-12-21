@@ -10,7 +10,7 @@ import { shapeSections, SHAPE_TOOLS, SIZE_KEYS, type ShapeOptions, type ShapeToo
  * The Tool Options panel: the options of the tool in use, as the original shows them, in the app's own rows of settings. The freehand
  * brush: its smoothing (None, Basic, Weighted, Stabilizer, Pixel) and each kind's own settings. The selection tools: what a new selection
  * does to the one there (replace, add, subtract, intersect, symmetric difference; Shift and Alt still change it for one drag), and their
- * adjustments; the colour selections and the Fill tool: the original's sections. The shape tools: what fills and outlines a shape, a rectangle's or ellipse's fixed sizes; the Line tool: its sensors, preview and guideline; the Gradient tool: its shape, repeat, anti-alias threshold, reverse and dither. The other tools have none.
+ * adjustments; the colour selections and the Fill tool: the original's sections. The shape tools: what fills and outlines a shape, a rectangle's or ellipse's fixed sizes; the Line tool: its sensors, preview and guideline; the Gradient tool: its shape, repeat, anti-alias threshold, reverse and dither; the Zoom tool: in or out. The other tools have none.
  */
 
 /** A row of settings as the app's rows draw them (a range, a tick, a choice), and their groups. */
@@ -49,6 +49,8 @@ export interface ToolOptionsCtx {
   shapeOptions(t: ShapeTool): ShapeOptions;
   /** The Gradient tool's options. */
   gradient(): GradientOptions;
+  /** The Zoom tool's mode: in or out. */
+  zoomMode(): "in" | "out";
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -99,6 +101,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
     if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
+    if (t.id === "zoom") return [{ title: t.name, items: [{ k: "zoomMode", t: "choice", label: "Zoom", opts: [["in", "Zoom in"], ["out", "Zoom out"]], def: "in" }] }];
     if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : [])];
     if (isShapeTool(t.id)) return shapeSections(t.id);
     return [];
@@ -107,6 +110,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   const value = (k: string): number | string | boolean => {
     const t = c.tool().id;
     if (k === "selectAction") return c.selectAction();
+    if (k === "zoomMode") return c.zoomMode();
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
     if (t === "gradient") return c.gradient()[k as keyof GradientOptions];
     if (shapeKey(t, k)) return c.shapeOptions(t)[k as keyof ShapeOptions];
@@ -117,7 +121,8 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   const change = (o: Record<string, unknown>): void => {
     const t = c.tool().id;
     if ("selectAction" in o) c.run("selectAction", { mode: o["selectAction"] });
-    let rest = Object.fromEntries(Object.entries(o).filter(([k]) => k !== "selectAction"));
+    if ("zoomMode" in o) c.run("zoomMode", { mode: o["zoomMode"] });
+    let rest = Object.fromEntries(Object.entries(o).filter(([k]) => k !== "selectAction" && k !== "zoomMode"));
     const shaped = Object.fromEntries(Object.entries(rest).filter(([k]) => shapeKey(t, k)));
     if (Object.keys(shaped).length) {
       c.run("shapeOptions", { tool: t, ...shaped });
@@ -136,7 +141,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     namesOver: true,
     noHeads: !heads,
     get: value,
-    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.gradientOptions (a row changed)
+    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.gradientOptions, painting.zoomMode (a row changed)
     set: (k, v) => change({ [k]: v }),
     reset: (keys) => change(Object.fromEntries(keys.map((s) => [s.k, s.def]))),
     extra: (s) => {
@@ -183,7 +188,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const sh = isShapeTool(t.id) ? c.shapeOptions(t.id) : null;
     const extras = (o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "") + (sh ? JSON.stringify([sh.lockWidth, sh.lockHeight, sh.lockRatio, sh.roundLinked]) : "");
     const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}`;
-    const { box, rows } = t.id === "brush" || t.id === "gradient" ? plain : headed;
+    const { box, rows } = t.id === "brush" || t.id === "gradient" || t.id === "zoom" ? plain : headed;
     if (!box.isConnected || what !== showing) {
       showing = what;
       box.className = "pt-rows";

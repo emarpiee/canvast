@@ -418,6 +418,8 @@ import lock from "lucide-static/icons/lock.svg";
 import lockKeyhole from "lucide-static/icons/lock-keyhole.svg";
 import lockKeyholeOpen from "lucide-static/icons/lock-keyhole-open.svg";
 import lockOpenSvg from "lucide-static/icons/lock-open.svg";
+import zoomInSvg from "lucide-static/icons/zoom-in.svg";
+import zoomOutSvg from "lucide-static/icons/zoom-out.svg";
 import sendToBack from "lucide-static/icons/send-to-back.svg";
 import ungroup from "lucide-static/icons/ungroup.svg";
 import magnet from "lucide-static/icons/magnet.svg";
@@ -745,6 +747,8 @@ export const ICONS = {
   lockKeyhole: clean(lockKeyhole),
   lockKeyholeOpen: clean(lockKeyholeOpen),
   lockOpen: clean(lockOpenSvg),
+  zoomIn: clean(zoomInSvg),
+  zoomOut: clean(zoomOutSvg),
   ungroup: clean(ungroup),
   bringToFront: clean(bringToFront),
   sendToBack: clean(sendToBack),

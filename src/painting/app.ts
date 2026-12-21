@@ -207,7 +207,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "pan" | "move" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "zoom" | "pan" | "move" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -254,6 +254,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
+  { id: "zoom", name: "Zoom", icon: "zoomIn", key: "", section: "navigation", place: 0 },
   { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
   { id: "move", name: "Move", icon: "move", key: "T", section: "transform", place: 3 },
   { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R", section: "select", place: 0 },
@@ -848,6 +849,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     selectOptions: (t) => prefs.selectTools[t],
     shapeOptions: (t) => prefs.shapes[t],
     gradient: () => prefs.gradientTool,
+    zoomMode: () => zoomMode,
     blendNames: BLEND_NAMES,
     labelColours: LABEL_COLOURS,
     chooseColour: (anchor, name, value, pick) => host.chooseColour(anchor, name, value, pick),
@@ -1193,8 +1195,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     | { kind: "line"; start: [number, number]; end: [number, number]; pts: LinePoint[]; altHeld: boolean; preview: StrokeSession | null; shownAt: [number, number]; frame: number }
     | { kind: "box"; tool: "rectangle" | "oval" | "rect" | "ellipse"; drag: BoxDrag; held: { shift: boolean; alt: boolean; ctrl: boolean } }
     | { kind: "gradient"; start: [number, number]; end: [number, number] }
+    | { kind: "zoom"; start: [number, number]; end: [number, number]; out: boolean }
     | { kind: "points"; tool: "polygon" | "polyline" | "polygonal"; pts: Array<[number, number]>; hover: [number, number]; closing: boolean; down: boolean; lastUp: { t: number; x: number; y: number } };
   let figure: Figure | null = null;
+  /** The Zoom tool's mode (in at first each time, as the original's), and whether Ctrl was held at the last move (it swaps the cursor). */
+  let zoomMode: "in" | "out" = "in";
+  let ctrlHeld = false;
   let ants: { of: Uint8Array; path: Path2D } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
@@ -1578,7 +1584,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -1738,7 +1744,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** A press of a shape tool, or of the rectangle, ellipse or polygonal selection. */
   function startFigure(e: PointerEvent): void {
     const q = at(e);
-    if (tool === "gradient") {
+    if (tool === "zoom") {
+      // (the right button, or Ctrl alone, the other way, as the original's)
+      const onlyCtrl = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
+      figure = { kind: "zoom", start: q, end: q, out: (zoomMode === "out") !== (e.button === 2 || onlyCtrl) };
+    } else if (tool === "gradient") {
       figure = { kind: "gradient", start: q, end: q };
     } else if (tool === "line") {
       const why = painting?.whyNotPaint();
@@ -1796,6 +1806,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       // (painted again once it has moved a screen pixel)
       if (Math.abs(f.end[0] - f.shownAt[0]) + Math.abs(f.end[1] - f.shownAt[1]) > 1 / pose.zoom) previewLine();
+    } else if (f.kind === "zoom") {
+      f.end = q;
     } else if (f.kind === "gradient") {
       // (Shift: in steps of 15°, as the original's)
       f.end = e.shiftKey ? straightLine(f.start, q) : q;
@@ -1816,6 +1828,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The press of a polygon's or polyline's click let go (its point added), or a line's or box's drag finished. */
   function upFigure(e: PointerEvent): void {
     const f = figure!;
+    // (Ctrl held when it is let go swaps it once more, as the original's)
+    if (f.kind === "zoom" && (e.ctrlKey || e.metaKey)) f.out = !f.out;
     if (f.kind === "points") {
       if (f.down) {
         f.pts.push(at(e));
@@ -1839,6 +1853,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (f.start[0] === f.end[0] && f.start[1] === f.end[1]) return;
       const r2 = (v: number): number => Math.round(v * 100) / 100;
       host.runCommand("shape", { kind: "line", points: f.pts.map((q) => [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000]) });
+    } else if (f.kind === "zoom") {
+      redraw();
+      const r2 = (v: number): number => Math.round(v * 100) / 100;
+      host.runCommand("zoomTool", { x0: r2(f.start[0]), y0: r2(f.start[1]), x1: r2(f.end[0]), y1: r2(f.end[1]), out: f.out });
     } else if (f.kind === "gradient") {
       redraw();
       if (f.start[0] !== f.end[0] || f.start[1] !== f.end[1]) {
@@ -1874,6 +1892,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (f.kind === "line" && !prefs.shapes.line.guideline) return;
       path.moveTo(f.start[0], f.start[1]);
       path.lineTo(f.end[0], f.end[1]);
+    } else if (f.kind === "zoom") {
+      path.rect(Math.min(f.start[0], f.end[0]), Math.min(f.start[1], f.end[1]), Math.abs(f.end[0] - f.start[0]), Math.abs(f.end[1] - f.start[1]));
     } else if (f.kind === "box") {
       const b = f.drag.box(), round = f.tool === "rectangle" || f.tool === "rect" ? prefs.shapes[f.tool] : null;
       const pts = figureOutline(f.tool === "oval" || f.tool === "ellipse" ? "ellipse" : "rect", b, round?.roundX ?? 0, round?.roundY ?? 0);
@@ -1994,6 +2014,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
       }, 550);
     }
+    if (e.button === 2 && tool === "zoom") {
+      capture(e.pointerId);
+      e.preventDefault();
+      return startFigure(e);
+    }
     if (e.button === 2 && figure?.kind === "points") {
       // (while a polygon or polyline is drawn the right button takes its last point back, as the original's)
       e.preventDefault();
@@ -2032,7 +2057,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "brush") return startStroke(e);
     if (tool === "move") return startMove(e);
-    if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient") return startFigure(e);
+    if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient" || tool === "zoom") return startFigure(e);
     // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
     if (!(tool === "polygonal" && figure)) selectMode = pressMode(e);
     if (tool === "rect" || tool === "ellipse" || tool === "polygonal") return startFigure(e);
@@ -2124,6 +2149,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (while Shift and a drag change the size, the brush outline stays where the drag began and grows or shrinks there)
     if (!sizing) cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
     cursorTilt = e.pointerType === "pen" ? [e.tiltX || 0, e.tiltY || 0] : [0, 0];
+    ctrlHeld = e.ctrlKey || e.metaKey;
     if (e.pointerType === "touch" && touches.has(e.pointerId)) {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch) return movePinch();
@@ -2192,6 +2218,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
+    if (e.button === 2 && figure?.kind === "zoom") return upFigure(e);
     if (e.button === 2 || (e.pointerType === "touch" && quick.showing().startsWith("pie."))) {
       // (the right button or the finger let go over a pie: it picks)
       quick.release();
@@ -3312,6 +3339,31 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "actualSize":
         zoomAt(1 / pose.zoom);
         return ok;
+      case "zoomMode": {
+        const m = str(o["mode"]);
+        if (m !== "in" && m !== "out") return fail('"mode" is in or out.');
+        zoomMode = m;
+        toolOptions.draw();
+        placeCursor();
+        return ok;
+      }
+      case "zoomTool": {
+        // (as the original's: out a level at the box's middle; in on the box when it is over 5 screen px each way; else in a level there)
+        const [x0, y0] = [num(o["x0"]), num(o["y0"])], x1 = num(o["x1"]) ?? x0, y1 = num(o["y1"]) ?? y0;
+        if (x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined) return fail('"x0" and "y0" are where it is pressed, in the painting\'s px.');
+        const r = stage.getBoundingClientRect(), m = matrix();
+        const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => m.transformPoint(new DOMPoint(x, y)));
+        const sx0 = Math.min(...corners.map((c) => c.x)), sx1 = Math.max(...corners.map((c) => c.x)), sy0 = Math.min(...corners.map((c) => c.y)), sy1 = Math.max(...corners.map((c) => c.y));
+        const mid = { x: r.left + (sx0 + sx1) / 2, y: r.top + (sy0 + sy1) / 2 };
+        if (o["out"] === true) zoomStep(-1, mid);
+        else if (Math.round(sx1 - sx0) > 5 && Math.round(sy1 - sy0) > 5) {
+          const k = Math.min(r.width / (sx1 - sx0), r.height / (sy1 - sy0)), [lo, hi] = zoomLimits();
+          pose.zoom = clamp(pose.zoom * k, lo, hi);
+          [pose.cx, pose.cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+          redraw();
+        } else zoomStep(1, mid);
+        return ok;
+      }
       case "zoomIn":
       case "zoomOut":
         // (as the original's keys: a level in or out, the point under the pointer kept where it is)

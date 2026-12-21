@@ -653,6 +653,43 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 797, 10, clear))![3]).toBeLessThan(10);
   });
 
+  test("the Zoom tool, as the original's: a click zooms in a level there, the right button or its Zoom out mode out; a box dragged fills the view", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await command(p, "painting.tool", { tool: "zoom" });
+    const zoom = async (): Promise<number> => (await state(p)).pose.zoom;
+    const z0 = await zoom();
+    const at = await screenOf(p, 400, 300);
+    await p.mouse.click(at.x, at.y);
+    await expect.poll(zoom).toBeGreaterThan(z0);
+    const z1 = await zoom();
+    // (the point clicked stays under the pointer)
+    const back = await screenOf(p, 400, 300);
+    expect(Math.abs(back.x - at.x)).toBeLessThan(2);
+    await p.mouse.click(at.x, at.y, { button: "right" });
+    await expect.poll(zoom).toBeCloseTo(z0, 5);
+    await expect(p.getByTestId("painting-pie")).toBeHidden();
+    // its mode in Tool Options: out
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await p.getByTestId("painting-toolOptions").getByRole("button", { name: "Zoom out" }).click();
+    await p.mouse.click(at.x, at.y);
+    await expect.poll(zoom).toBeLessThan(z0);
+    expect(z1).toBeGreaterThan(z0);
+    await command(p, "painting.zoomMode", { mode: "in" });
+    // a box 100 px wide in the painting: the view zooms so that it fills the view
+    const a = await screenOf(p, 300, 250), b = await screenOf(p, 400, 300);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 5 });
+    await p.mouse.up();
+    const r = (await p.locator(".pt-stage").boundingBox())!;
+    const want = Math.min(r.width / 100, r.height / 50);
+    await expect.poll(async () => Math.abs((await zoom()) / want - 1)).toBeLessThan(0.04);
+    const s = await state(p);
+    expect(s.pose.cx).toBeCloseTo(350, -1);
+    expect(s.pose.cy).toBeCloseTo(275, -1);
+  });
+
   test("pressure for size and for opacity: each brush's own switches in the Brushes panel, on the app's own rows, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1645,7 +1682,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Move"], ["Gradient", "Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Move"], ["Gradient", "Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(3).getByRole("button");

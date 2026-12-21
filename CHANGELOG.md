@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.180 — Painting: the Zoom tool (2026-12-21)
+
+- **Added:** the Zoom tool, as the original's: a click zooms in a level there, the right button or its Zoom out mode out, a box dragged fills the view ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.zoomTool`, `painting.zoomMode`
+
 ## 1.4.179 — Painting: the Gradient tool (2026-12-21)
 
 - **Added:** the Gradient tool (`G`), as the original's: a drag paints a gradient over the layer or the selection, in nine shapes (Linear, Bi-linear, Radial, Square, Conical, Conical symmetric, Spiral, Reverse spiral, and Shaped, which follows the selection's outline), repeated forwards or alternating, reversed, its repeats' hard edges softened, dithered; one undo step ([Painting brushes](MANUAL.md#painting-brushes))

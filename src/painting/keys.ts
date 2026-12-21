@@ -66,6 +66,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("tool.polygon", "Polygon tool", G.tools, null, "tool", { tool: "polygon" }),
   k("tool.polyline", "Polyline tool", G.tools, null, "tool", { tool: "polyline" }),
   k("tool.gradient", "Gradient tool", G.tools, "G", "tool", { tool: "gradient" }),
+  k("tool.zoom", "Zoom tool", G.tools, null, "tool", { tool: "zoom" }),
   k("tool.fill", "Fill tool", G.tools, "F", "tool", { tool: "fill" }),
   k("tool.pan", "Pan tool", G.tools, null, "tool", { tool: "pan" }),
   k("tool.move", "Move tool", G.tools, "T", "tool", { tool: "move" }),
