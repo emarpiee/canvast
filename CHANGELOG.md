@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.193 — Painting: the brush editor's scratchpad (2026-12-21)
+
+- **Added:** the brush editor's **Scratchpad**, as the original's: try the brush there (the middle button moves its view, the right one picks a colour), fill it with the preset's icon, the image, the gradient or the background colour, or reset it to white; its arrow hides it ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.192 — Painting: rename a brush preset (2026-12-21)
 
 - **Added:** **Rename the brush preset** in the brush editor, as the original's: a name field with Save and Cancel where the name stands; the preset saved by its new name, its changes kept ([The Painting view](MANUAL.md#the-painting-view))

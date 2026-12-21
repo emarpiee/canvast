@@ -53,6 +53,8 @@ export const PAINTING_ACTIONS = {
     options: [{ name: "set", type: "json", doc: 'the settings to change, by their keys in brush files: {"PressureSize":"true","SizeValue":"0.8"}', required: true }, { name: "brush", type: "text", doc: "the brush's id (default: the brush in use)" }],
   },
   brushSwitches: { title: "Brush editor switches", hint: "Eraser size and opacity; keeping tweaks", kind: "edit", icon: "slidersHorizontal", options: [{ name: "eraserSize", type: "boolean", doc: "the eraser keeps a size of its own" }, { name: "eraserOpacity", type: "boolean", doc: "the eraser keeps an opacity of its own" }, { name: "tweaks", type: "boolean", doc: "a brush's changes are kept while another is used" }] },
+  brushEditorPanels: { title: "Brush editor panels", hint: "The scratchpad shown or hidden", kind: "view", icon: "panelRight", options: [{ name: "scratchpad", type: "boolean", doc: "shown (true) or hidden (false)" }] },
+  scratchpadFill: { title: "Fill scratchpad", hint: "Its icon, the image, gradient or a colour", kind: "edit", icon: "paintBucket", options: [{ name: "with", type: "choice", doc: "what fills it", choices: ["icon", "image", "gradient", "background", "white"], required: true }] },
   brushRename: { title: "Rename brush preset", hint: "The brush's preset, by a new name", kind: "file", icon: "pencil", options: [{ name: "name", type: "text", doc: "the preset's new name", required: true }] },
   brushOverwrite: { title: "Overwrite brush preset", hint: "Its preset file saved again, as it is now", kind: "file", icon: "save" },
   brushSave: { title: "Save new preset", hint: "The brush as it is now, by a new name", kind: "file", icon: "save", options: [{ name: "name", type: "text", doc: "its name (default: asked)" }] },

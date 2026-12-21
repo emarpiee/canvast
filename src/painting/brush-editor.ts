@@ -15,6 +15,8 @@ import { autoTip } from "./tip";
 import { CURVE_PRESETS, ENGINE_NAMES, ENGINE_PAGES, SENSOR_LENGTH, SENSOR_RANGE, type BrushPage } from "./brush-pages";
 import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, writeTip, yes, type CurveOption, type PresetSettings, type SensorState } from "./preset";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
+import type { Painting } from "./engine";
+import type { Scratchpad } from "./scratchpad";
 
 export interface BrushEditorCtx {
   /** The brush in use (without the pen switches of the Brushes panel) and its settings now (with what was changed). */
@@ -29,6 +31,10 @@ export interface BrushEditorCtx {
   blendNames: Readonly<Record<string, string>>;
   /** The editor's three switches (workspace wide): the eraser's own size, its own opacity, keeping a brush's changes. */
   switches(): { eraserSize: boolean; eraserOpacity: boolean; tweaks: boolean };
+  /** The scratchpad (kept while the app runs), the brush's stroke style on it, and whether it is shown (workspace wide). */
+  scratchpad(): Scratchpad;
+  padStyle(): Parameters<Painting["begin"]>[0];
+  padShown(): boolean;
   /** Patterns a texture can use. */
   patterns(): readonly string[];
   preview(b: Brush, w: number, h: number): Canvas;
@@ -60,7 +66,20 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
         <button type="button" class="layer-btn" data-b-dirty hidden aria-label="Changed" title="The settings for this preset have changed from their default.">${ctx.icon("circleAlert")}</button>
         <button type="button" class="layer-btn" data-b-reload hidden aria-label="Reload the brush preset" title="Reload the brush preset">${ctx.icon("refresh")}</button>
       </div>
-      <div class="pt-filter-body pt-brush-body" data-list-body><div class="choice-list pt-filter-list" data-b-list></div><div class="pt-filter-fields pt-brush-page" data-b-body></div></div>
+      <div class="pt-brush-main">
+        <div class="pt-filter-body pt-brush-body" data-list-body><div class="choice-list pt-filter-list" data-b-list></div><div class="pt-filter-fields pt-brush-page" data-b-body></div></div>
+        <section class="pt-brush-side" data-b-pad-side>
+          <div class="pt-brush-side-head"><button type="button" class="layer-btn" data-b-pad-toggle aria-label="Toggle showing scratchpad" title="Toggle showing scratchpad"></button><span data-b-pad-part>Scratchpad</span></div>
+          <canvas class="pt-brush-pad is-checker" data-b-pad data-b-pad-part width="250" height="300" aria-label="Scratchpad"></canvas>
+          <div class="pt-brush-pad-btns" data-b-pad-part>
+            <button type="button" class="layer-btn" data-b-fill="icon" aria-label="Fill area with brush preset icon" title="Fill area with brush preset icon">${ctx.icon("penBrush")}</button>
+            <button type="button" class="layer-btn" data-b-fill="image" aria-label="Fill area with current image" title="Fill area with current image">${ctx.icon("fileImage")}</button>
+            <button type="button" class="layer-btn" data-b-fill="gradient" aria-label="Fill area with gradient" title="Fill area with gradient">${ctx.icon("paintLinear")}</button>
+            <button type="button" class="layer-btn" data-b-fill="background" aria-label="Fill area with background colour" title="Fill area with background colour">${ctx.icon("paintBucket")}</button>
+            <button type="button" class="layer-btn" data-b-fill="white" aria-label="Reset area to white" title="Reset area to white">${ctx.icon("trash")}</button>
+          </div>
+        </section>
+      </div>
       <div class="confirm-actions"><div class="confirm-start">
         <label class="pg-check" title="Erase mode will use a separate brush size"><input type="checkbox" data-b-switch="eraserSize"> <span>Eraser switch size</span></label>
         <label class="pg-check" title="Erase mode will use a separate brush opacity"><input type="checkbox" data-b-switch="eraserOpacity"> <span>Eraser switch opacity</span></label>
@@ -68,6 +87,15 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       </div><button type="button" data-b-save title="Save New Brush Preset: the brush as it is now, by a new name">Save new preset…</button><button type="button" data-b-overwrite disabled title="Overwrite Brush Preset: its preset saved as it is now">Overwrite brush preset</button><button type="button" class="is-primary" data-b-close>Close</button></div>`,
   });
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
+  const pad = (): HTMLCanvasElement => q<HTMLCanvasElement>("[data-b-pad]");
+  let padFrame = 0;
+  const drawPad = (): void => {
+    if (padFrame) return;
+    padFrame = requestAnimationFrame(() => {
+      padFrame = 0;
+      if (ctx.padShown()) ctx.scratchpad().draw(pad());
+    });
+  };
   /** Renaming (as the original's: the name field with Save and Cancel in place of the name, the save buttons hidden meanwhile). */
   let renaming = false, renamingId = "";
   const showRename = (on: boolean): void => {
@@ -365,6 +393,13 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     q("[data-b-dirty]").hidden = !ctx.dirty();
     q<HTMLButtonElement>("[data-b-overwrite]").disabled = !ctx.dirty();
     q("[data-b-reload]").hidden = !ctx.dirty();
+    const shown = ctx.padShown();
+    for (const el of dlg.querySelectorAll<HTMLElement>("[data-b-pad-part]")) el.hidden = !shown;
+    dlg.classList.toggle("has-pad", shown);
+    // (the toggle's arrow, as the original's: pointing left while shown, right while hidden)
+    const tg = q("[data-b-pad-toggle]");
+    if (tg.dataset["shown"] !== String(shown)) (tg.innerHTML = ctx.icon(shown ? "arrowLeft" : "arrowRight")), (tg.dataset["shown"] = String(shown));
+    drawPad();
     const sw = ctx.switches();
     for (const el of dlg.querySelectorAll<HTMLInputElement>("[data-b-switch]")) el.checked = sw[el.dataset["bSwitch"] as keyof typeof sw];
     const pic = q("[data-b-pic]");
@@ -420,7 +455,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   };
   editCurve(dlg, "[data-b-curve]", curveNow, (c, cur) => drawCurve(c, cur), keepCurve);
 
-  // view-state: (a page picked, a sensor picked, renaming shown or not); commands: painting.brushSettings (a curve's shape), painting.brushReload, painting.brushSave, painting.brushOverwrite, painting.brushRename
+  // view-state: (a page picked, a sensor picked, renaming shown or not); commands: painting.brushSettings (a curve's shape), painting.brushReload, painting.brushSave, painting.brushOverwrite, painting.brushRename, painting.brushEditorPanels, painting.scratchpadFill
   dlg.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const pb = t.closest<HTMLElement>("[data-b-page]");
@@ -435,6 +470,9 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     }
     const pr = t.closest<HTMLElement>("[data-b-preset]");
     if (pr) return keepCurve(parseCurve(pr.dataset["bPreset"]!)!);
+    if (t.closest("[data-b-pad-toggle]")) return ctx.run("brushEditorPanels", { scratchpad: !ctx.padShown() });
+    const fb = t.closest<HTMLElement>("[data-b-fill]");
+    if (fb) return ctx.run("scratchpadFill", { with: fb.dataset["bFill"] });
     if (t.closest("[data-b-rename]")) return showRename(true);
     if (t.closest("[data-b-name-cancel]")) return showRename(false);
     if (t.closest("[data-b-name-save]")) return saveName();
@@ -468,6 +506,41 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       putOption(pg, o);
     }
   });
+  // view-state: (trying the brush on the scratchpad, not on the painting: the left button paints, the middle one moves its view, the right one picks a colour with painting.colour)
+  pad().addEventListener("pointerdown", (e) => {
+    const sp = ctx.scratchpad(), r = pad().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    e.preventDefault();
+    if (e.button === 2) {
+      const hex = sp.pick(x, y);
+      if (hex) ctx.run("colour", { hex });
+      return;
+    }
+    pad().setPointerCapture(e.pointerId);
+    if (e.button === 1) sp.panStart(x, y);
+    else if (e.button === 0) sp.begin(ctx.padStyle(), x, y, e.pointerType === "mouse" ? 1 : e.pressure);
+    drawPad();
+  });
+  // view-state: (the scratchpad's stroke or its view following the pointer)
+  pad().addEventListener("pointermove", (e) => {
+    if (!pad().hasPointerCapture(e.pointerId)) return;
+    const sp = ctx.scratchpad(), r = pad().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (sp.painting) for (const ev of e.getCoalescedEvents?.() ?? [e]) sp.add(ev.clientX - r.left, ev.clientY - r.top, ev.pointerType === "mouse" ? 1 : ev.pressure);
+    else sp.panTo(x, y, pad().width, pad().height);
+    drawPad();
+  });
+  const padUp = (e: PointerEvent): void => {
+    const sp = ctx.scratchpad();
+    sp.end();
+    sp.panEnd();
+    if (pad().hasPointerCapture(e.pointerId)) pad().releasePointerCapture(e.pointerId);
+    drawPad();
+  };
+  // view-state: (the scratchpad's stroke or move ended)
+  pad().addEventListener("pointerup", padUp);
+  // view-state: (the same, when the pointer is taken away)
+  pad().addEventListener("pointercancel", padUp);
+  // view-state: (the right button picks a colour there: no menu)
+  pad().addEventListener("contextmenu", (e) => e.preventDefault());
   // typing: (Escape closes it; in the name field Enter keeps the new name with painting.brushRename, Escape leaves it as it was)
   dlg.addEventListener("keydown", (e) => {
     // (in the name field: Enter saves the new name, Escape leaves it as it was)

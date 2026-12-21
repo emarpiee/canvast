@@ -34,6 +34,7 @@ import { exactBox } from "./select-filters";
 import { brushFromPreset } from "./brush-file";
 import { presetOf, type PresetSettings } from "./preset";
 import { openBrushEditor } from "./brush-editor";
+import { Scratchpad } from "./scratchpad";
 import { patternNames } from "./resources";
 
 /**
@@ -151,6 +152,8 @@ interface Prefs {
   editorSwitches: { eraserSize: boolean; eraserOpacity: boolean; tweaks: boolean };
   /** Each brush's size and opacity kept for the brush and for the eraser, while the eraser switches are on. */
   eraserSaved: Record<string, { bs?: number; es?: number; bo?: number; eo?: number }>;
+  /** The brush editor's side panels shown (the original keeps them shown at first). */
+  editorPanels: { scratchpad: boolean };
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -158,7 +161,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {} };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -201,6 +204,7 @@ function readPrefs(raw: string): Prefs {
       ) as Record<ShapeTool, ShapeOptions>,
       gradientTool: cleanGradientOptions(o.gradientTool as Partial<Record<keyof GradientOptions, unknown>> | undefined),
       crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
+      editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false },
       editorSwitches: { eraserSize: o.editorSwitches?.eraserSize === true, eraserOpacity: o.editorSwitches?.eraserOpacity === true, tweaks: o.editorSwitches?.tweaks !== false },
       eraserSaved: Object.fromEntries(
         Object.entries(typeof o.eraserSaved === "object" && o.eraserSaved ? o.eraserSaved : {})
@@ -1201,6 +1205,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let editor: ReturnType<typeof openBrushEditor> | null = null;
   let editorFrame = 0;
   /** The brush in use as the editor shows it: as changed, without the Brushes panel's pen switches. */
+  /** The brush editor's scratchpad, made when first shown and kept while the app runs. */
+  let pad: Scratchpad | null = null;
+  const scratchpad = (): Scratchpad => (pad ??= new Scratchpad());
   const baseBrush = (): Brush => edited.get(prefs.brush)?.brush ?? brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
   /** The editor shows the brush as it is now (once a frame). */
   function refreshEditor(): void {
@@ -4062,6 +4069,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
             blend: () => blendOf(brush()),
             blendNames: BLEND_NAMES,
             switches: () => prefs.editorSwitches,
+            scratchpad,
+            padStyle: () => ({ ...styleNow(), zoom: 1, view: 0 }),
+            padShown: () => prefs.editorPanels.scratchpad,
             patterns: patternNames,
             preview: (b, w, h) => brushPreview(b, w, h),
             run: (a, x) => host.runCommand(a, x),
@@ -4094,6 +4104,38 @@ export function createPainting(host: PaintingHost): PaintingApp {
         refresh();
         syncValues();
         return { ok: true, what: Object.keys(set).join(", ") };
+      }
+      case "brushEditorPanels": {
+        if (typeof o["scratchpad"] === "boolean") prefs.editorPanels.scratchpad = o["scratchpad"] as boolean;
+        keep();
+        refreshEditor();
+        return ok;
+      }
+      case "scratchpadFill": {
+        // (as the original's scratchpad buttons; the view is the editor's, 250 by 300)
+        const sp = scratchpad(), vw = 250, vh = 300, how = str(o["with"]);
+        if (how === "white") sp.fillColour("#ffffff");
+        else if (how === "background") sp.fillColour(prefs.second);
+        else if (how === "image") {
+          if (!p) return fail("No painting is open.");
+          sp.fillImage(p.comp, vw, vh);
+        } else if (how === "gradient") {
+          const g = gradientNow();
+          if (!g) {
+            void readGradient(prefs.gradientTool.gradient).then((err) => err && host.say(err));
+            return fail("The gradient is still being read: try again in a moment.");
+          }
+          sp.fillGradient(gradientBaked(g), vw, vh);
+        } else if (how === "icon") {
+          const b = baseBrush(), pic = b.icon?.startsWith("data:image/png;base64,") ? b.icon : null;
+          if (pic) {
+            const img = new Image();
+            img.onload = () => (sp.fillIcon(img), refreshEditor());
+            img.src = pic;
+          } else sp.fillIcon(brushPreview(b, 200, 200) as CanvasImageSource);
+        } else return fail('"with" is icon, image, gradient, background or white.');
+        refreshEditor();
+        return ok;
       }
       case "brushSwitches": {
         const sw = prefs.editorSwitches;
