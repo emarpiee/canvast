@@ -439,6 +439,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     pic.replaceChildren();
     const c = ctx.preview(b, 120, 40);
     if (c instanceof HTMLCanvasElement) pic.append(c);
+    // (the name follows the brush, renamed too)
+    q("[data-b-name]").textContent = b.name;
     const shape = shapeOf();
     if (shape === shapeNow && rows) {
       rows.sync();
@@ -450,7 +452,6 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     shapeNow = shape;
     // (another brush picked: renaming stops, as the original's)
     if (renaming && b.id !== renamingId) showRename(false);
-    q("[data-b-name]").textContent = b.name;
     q("[data-b-engine]").textContent = `${ENGINE_NAMES[s.engine] ?? s.engine} Engine`;
     q("[data-b-list]").innerHTML = list();
     const box = q("[data-b-body]");
