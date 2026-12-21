@@ -1082,6 +1082,7 @@ Paint a study with pixels, your references beside it in a Pins window.
 | Small screens | Below 640 px wide the panels are one stack at the bottom, and a touch bar under the painting holds Undo, Redo, hold to erase, size, opacity and the brush pie (press, slide to a brush, lift). There the top row has no room for the Painting tab: open it with **Painting** in the command palette, or open a painting from the Library |
 | A pen | A pen paints while a palm on the screen is left out |
 | Undo | `Ctrl`+`Z` and `Ctrl`+`Shift`+`Z`; every stroke and change is one step, the last 200 are kept (Settings › Painting) |
+| Graphics card | The painting is shown through the graphics card where there is one, so moving, zooming and turning it stays smooth at any size; *Canvas graphics acceleration* in Settings › Painting turns that off |
 | Keys | Every key of the view is in Settings › Shortcuts, in the Painting groups, and can be changed there; the defaults are those painters know from other painting apps. Changes are kept with the workspace |
 
 ### Painting brushes

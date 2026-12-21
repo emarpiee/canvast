@@ -6,6 +6,7 @@
 - **Added:** each painting panel has a title bar with its name, its lock, Float and Close; tabs reorder when dragged along them; floating windows move by their title bar, size from every side and corner, and dock back where they were ([The Painting view](MANUAL.md#the-painting-view))
 - **Added:** a Tool Options panel: the freehand brush's smoothing, None, Basic, Weighted or Stabilizer, each with its own settings (it takes the place of the Brushes panel's stabilizer slider; Basic at first); the selection tools' action ([Painting brushes](MANUAL.md#painting-brushes), [The Painting view](MANUAL.md#the-painting-view))
 - **Added:** an Undo History panel: every step, and a press goes back or forward to one ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** the painting is shown through the graphics card where there is one: only what a stroke changed is sent to it, and the view is drawn there at the screen's size; Settings › Painting › Canvas graphics acceleration turns it off ([The Painting view](MANUAL.md#the-painting-view))
 - **Changed:** a checkpoint can be saved for any layer, not only a paint layer: a group, fill, filter, clone or file layer, or a mask, with all it holds ([Checkpoints](MANUAL.md#checkpoints))
 - **Changed:** the Layers panel's settings, as sliders: thumbnail size and tree indentation; blending info, its opacity and inline; a box on each row to pick layers ([Painting layers](MANUAL.md#painting-layers))
 

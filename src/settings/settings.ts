@@ -228,6 +228,8 @@ export const SETTINGS = {
   /** The zoom (%) from which the pixel grid shows. */
   "painting.pixelGridFrom": { scope: "workspace", default: 2400, validate: range(100, 6400), effect: "immediate" } as Def<number>,
   "painting.checkerSize": { scope: "workspace", default: 32, validate: range(4, 128), effect: "immediate" } as Def<number>,
+  /** The painting shown through the graphics card (WebGL2); off, or where it cannot, drawn in 2D. */
+  "painting.gpuCanvas": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.borderColour": { scope: "workspace", default: "#808080", validate: colour, effect: "immediate" } as Def<string>,
   // colour
   "painting.historySize": { scope: "workspace", default: 20, validate: range(4, 40), effect: "immediate" } as Def<number>,

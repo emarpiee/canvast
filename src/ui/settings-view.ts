@@ -256,6 +256,7 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.wheel", label: "Mouse wheel", help: "Zoom at the pointer, or move the painting (Ctrl+wheel then zooms).", control: { kind: "select", options: [["zoom", "Zoom"], ["pan", "Move"]] } },
       { key: "painting.rotateStep", label: "Turn step", help: "Degrees the canvas turns for each press of 4 or 6.", control: { kind: "range", min: 1, max: 90, step: 1, unit: "°" } },
       { key: "painting.rightClick", label: "Right button", help: "Which pie a press of the right button opens on the painting.", control: { kind: "select", options: [["pie.brushes", "Brush presets"], ["pie.tools", "Tools"], ["pie.blends", "Blending modes"], ["pie.colours", "Colours"], ["pie.actions", "Actions"], ["none", "Nothing"]] } },
+      { key: "painting.gpuCanvas", label: "Canvas graphics acceleration", help: "The painting shown through the graphics card. Off: drawn by the processor.", control: { kind: "toggle" } },
       { key: "painting.pixelGrid", label: "Pixel grid", help: "Lines between the pixels when zoomed far in.", control: { kind: "toggle" } },
       { key: "painting.pixelGridFrom", offWhen: { key: "painting.pixelGrid", is: false, why: "Pixel grid is off" }, label: "Pixel grid from", help: "The zoom from which it shows.", control: { kind: "range", min: 100, max: 6400, step: 100, unit: "%" } },
       { key: "painting.checkerSize", label: "Checkers size", help: "The squares shown where a painting is see-through.", control: { kind: "range", min: 4, max: 128, step: 4, unit: "px" } },

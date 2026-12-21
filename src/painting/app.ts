@@ -10,6 +10,7 @@ import { cleanPoints, type StrokePoint } from "./stroke";
 import { Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
 import { createToolOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
+import { GlView } from "./gl-view";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, type LayersLook, type PaintMenuRow } from "./layers-panel";
@@ -371,6 +372,28 @@ export function createPainting(host: PaintingHost): PaintingApp {
    *  own over it, so a move of the pointer never draws the painting again. */
   const over = root.querySelector<HTMLCanvasElement>("[data-over]")!;
   const ox = over.getContext("2d")!;
+  /** The painting shown through the graphics card when it can (WebGL2): the 2D sheet under the pointer then stays clear. */
+  const glCanvas = document.createElement("canvas");
+  glCanvas.className = "pt-gl";
+  glCanvas.setAttribute("aria-hidden", "true");
+  surface.before(glCanvas);
+  let gl: GlView | null = null;
+  /** Settings › Painting › Canvas graphics acceleration: the graphics card shows the painting, or (off, or when it cannot) the 2D view. */
+  const glOn = (): void => {
+    const want = host.setting("gpuCanvas") !== false;
+    if (want && !gl) {
+      if (!glCanvas.isConnected) surface.before(glCanvas);
+      gl = GlView.on(glCanvas);
+      glDirty = "all";
+    } else if (!want && gl) gl = null;
+    if (!gl) glCanvas.remove();
+    drawnAt = "";
+  };
+  /** What of the painting the graphics card does not have yet: all of it, a box, or nothing. */
+  let glDirty: Box | "all" | null = "all";
+  let glOf: Painting | null = null;
+  let drawnAt = "";
+  glOn();
 
   // ---- the size slider: even steps to the eye (1 px to 1000 px on a curve)
   const toSlider = (px: number): number => Math.round((Math.log(px) / Math.log(1000)) * 1000);
@@ -898,11 +921,36 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const q = matrix().inverse().transformPoint(new DOMPoint(clientX - r.left, clientY - r.top));
     return [q.x, q.y];
   };
-  /** The pose the painting was last drawn at in full: a box is drawn again on its own only while it holds. */
-  let drawnAt = "";
+  // (drawnAt: the pose the painting was last drawn at in full; a box is drawn again on its own only while it holds)
   function paint(box: Box | null): void {
     fitSurface();
     const dpr = window.devicePixelRatio || 1, p = painting;
+    if (gl && gl.lost) {
+      // (the graphics card gave the view up: drawn in 2D from now on)
+      gl = null;
+      glCanvas.remove();
+      box = null;
+    }
+    if (gl) {
+      if (glCanvas.width !== surface.width || glCanvas.height !== surface.height) {
+        glCanvas.width = surface.width;
+        glCanvas.height = surface.height;
+      }
+      if (drawnAt !== "gl") {
+        sx.setTransform(1, 0, 0, 1, 0, 0);
+        sx.clearRect(0, 0, surface.width, surface.height);
+        drawnAt = "gl";
+      }
+      if (!p) return gl.draw(new DOMMatrix(), 1, 1, 1, false);
+      // (only what changed is sent to the graphics card; the frame is drawn there whole, at the screen's size)
+      if (glOf !== p) glDirty = "all";
+      if (glDirty === "all") gl.setAll(p.comp);
+      else if (glDirty) gl.setBox(p.comp, glDirty);
+      glDirty = null;
+      glOf = p;
+      gl.draw(new DOMMatrix().scale(dpr, dpr).multiply(matrix()), surface.width, surface.height, pose.zoom, !!live);
+      return;
+    }
     const at = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${surface.width},${surface.height},${p?.width},${p?.height}`;
     if (at !== drawnAt) box = null;
     sx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1719,6 +1767,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   tableKeys();
   host.onSetting((n) => n === "quick" && tableKeys());
   host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());
+  host.onSetting((n) => n === "gpuCanvas" && (glOn(), redraw()));
   /** A key event as the keymap writes it ("Ctrl+Shift+A", "PageUp", "+"), so that a key it sends on is found in the table. */
   const comboOf = (e: KeyboardEvent): string => {
     const k = e.key;
@@ -1816,6 +1865,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- drawing the parts when the painting changes
   let thumbTimer = 0;
   function onPainting(box: Box | null): void {
+    glDirty = box === null || glDirty === "all" ? "all" : glDirty ? { x0: Math.min(glDirty.x0, box.x0), y0: Math.min(glDirty.y0, box.y0), x1: Math.max(glDirty.x1, box.x1), y1: Math.max(glDirty.y1, box.y1) } : box;
     if (box === null) {
       ants = null;
       redraw();
@@ -2729,6 +2779,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         brushView: prefs.brushView,
         layersView: prefs.layers,
         smoothing: prefs.smoothing,
+        view: gl ? "graphics card" : "2d",
         selectAction: prefs.selectAction,
         brushTag: prefs.tag,
         size: sizeOf(brush()),

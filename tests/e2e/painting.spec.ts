@@ -1418,6 +1418,25 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await pixel(p, 400, 300, s0.active))![3]).toBe(255);
     expect((await state(p)).redo).not.toBeNull();
   });
+  test("the painting is shown through the graphics card where there is one (Settings › Painting › Canvas graphics acceleration), and in 2D with it off; painting works either way", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type V = { view: string };
+    const view = async (): Promise<string> => ((await p.evaluate(() => window.__canvastDebug.painting())) as unknown as V).view;
+    const gpu = await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
+    expect(await view()).toBe(gpu ? "graphics card" : "2d");
+    await expect(p.locator(".pt-gl")).toHaveCount(gpu ? 1 : 0);
+    const s0 = await state(p);
+    await stroke(p, [[100, 100, 1], [300, 100, 1]]);
+    expect((await pixel(p, 200, 100, s0.active))![3]).toBe(255);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", false));
+    await expect.poll(view).toBe("2d");
+    await expect(p.locator(".pt-gl")).toHaveCount(0);
+    await stroke(p, [[100, 200, 1], [300, 200, 1]]);
+    expect((await pixel(p, 200, 200, s0.active))![3]).toBe(255);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", true));
+    await expect.poll(view).toBe(gpu ? "graphics card" : "2d");
+  });
   test("the Layers panel's settings, as the original's: the pictures' size and the indent as sliders, the blending info and its opacity, inline, and the boxes that pick layers; kept with the workspace", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
