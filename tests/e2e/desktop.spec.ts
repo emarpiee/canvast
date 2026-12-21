@@ -3218,13 +3218,17 @@ test("names other systems refuse: the Library asks once, in one dialog; Not now 
   await expect.poll(() => files(lib), { timeout: 15_000 }).toEqual(["Art 2024/x.png", "Refs/a b-2.png", "Refs/a b-3.png", "Refs/a b.png", "Refs/keep|me.png"]);
   expect(readFileSync(join(lib, "Refs/a b.png"))).toEqual(makePng(6, 4, () => [3, 90, 40, 255])); // (the file that had the name keeps its bytes)
   // After a restart the name left as it was is not asked about again; by hand it still is, and with nothing odd left it says so
+  const leftBefore = JSON.stringify(await page.evaluate(() => window.__canvastDebug.getSetting("library.namesLeft")));
   await app.close();
   ({ app, page } = await launch(ws, "userdata"));
   await page.evaluate(() => window.__canvastDebug.nameCheckTesting({ auto: true }));
   await command(page, "go.library");
   await expect(card("keep|me.png")).toBeAttached({ timeout: 15_000 });
   await page.waitForTimeout(1500);
-  await expect(dialog).toBeHidden();
+  if (await dialog.isVisible()) {
+    const info = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => ({ left: window.__canvastDebug.getSetting("library.namesLeft"), items: l.entries.map((e) => `${e.hash}\n${e.name}`), folders: l.folders.map((f) => `folder:${f.id}\n${f.name}`) })));
+    throw new Error(`asked again: ${await preview.innerText()}\nbefore: ${leftBefore}\nnow: ${JSON.stringify(info)}`);
+  }
   await page.evaluate(() => void window.__canvastDebug.runCommand("library.checkNames", {}, "test"));
   await expect(preview.locator("li")).toHaveCount(1);
   await expect(dialog.getByLabel("Other character")).toHaveValue(" "); // (the pick used last time)
