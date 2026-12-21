@@ -2683,6 +2683,7 @@ The library lists each file by its name on disk, one to one: two items given one
 | Names that can bite elsewhere | A leading `-` or `~`, `%`, `&`, `;`, `$`, a backtick, `!`, `'`, or an ending such as `.part` that the library skips when it reads its folder: they work, with a word about it when you choose them |
 | Dots | A dot in a name stays part of the name unless it gives a kind of file, so `Scan v2.1` on a picture is `Scan v2.1.png` |
 | Endings | The file's ending is never changed or made up: `art.kra~` stays `art.kra~`, and a file with no ending gets none |
+| A folder named outside the app | A library folder keeps its spelling on the disk (`My Art: 2024?`): renamed in the app and put back with Undo, Redo or by hand, it takes that same spelling again, never its `-` form |
 | **No newer rule renames what is on your disk** | A file named by an earlier version stays, also on opening a folder |
 | Two folders a disk would take for one | `A: B`, `a- b`, `Refs`, `refs`: naming, renaming or unhiding one asks: **Merge** into one folder (a file with the same name gets `-2`, nothing is overwritten, one undo step; later it cannot be split automatically), or **Keep separate** under a numbered name |
 | Two items of one name in one place | The later one's file gets `-2` and the item takes that name, so the app says what the disk says |
@@ -3449,7 +3450,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | Sharing | Finding shared computers uses one UDP broadcast (port 47321); a network that blocks it needs the address typed. A guest's browser keeps what it saw in its own storage, like any site |
 | Platform | Linux only; other systems are out of scope for now |
 | Outside changes | Watching the folder is verified on Linux only. A file renamed and changed in one step stays the same item only when it is the one file gone and the one new file of its kind in that folder at once; otherwise the new file is a new item and the old one shows as missing. Find moved files finds a missing item's file only by its content, inside `library/`: a file moved and then changed, or moved out of `library/`, stays missing. Two devices' changes to one item or to the workspace's settings are combined only when this device saw the item or the settings before them both (they were synced once); otherwise the newer change is kept |
-| File names | A file whose name holds a backslash is left on the disk as it is but not listed. A library folder whose name holds a character other systems forbid (`?`, `:`), renamed in the app and back again, is written with `-` in their place |
+| File names | A file whose name holds a backslash is left on the disk as it is but not listed |
 | Watched folders | Linux limits how many folders one person's programs can watch (`fs.inotify.max_user_watches`). Past it, canvast says so once and checks the folders it cannot watch every 30 seconds instead, so changes made there outside the app show up a little later: a file added, removed or renamed within 30 seconds, a file saved again under the same name within 5 minutes |
 | ⚠️ Canvas files | Written about 2 s after editing pauses; another device waits for that |
 | ⚠️ Hidden items: deleted file | Deleting the readable file does not overwrite its disk blocks |

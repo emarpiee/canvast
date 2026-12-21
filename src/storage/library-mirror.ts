@@ -109,6 +109,11 @@ interface LibraryState {
   folders: string;
   /** The library folders' places this device has seen on disk: one of them gone was deleted there, and is not made again. Kept per device. */
   dirs?: string[];
+  /**
+   * The library folders whose name was seen on disk as it is written though a system forbids some of its characters (`My Art: 2024?`), by id:
+   * renamed in the app and back again (an undo), the folder takes that name again, never the one with dashes made for a new folder.
+   */
+  spelled?: Record<string, string>;
 }
 const STATE_KEY = "libraryMirror";
 /** The library file being moved (meta "libraryMoving"), so a move cut short is finished at start-up. */
@@ -391,7 +396,7 @@ export class LibraryMirror {
   /** At start-up: what another device changed in the library's files is taken (new items, names, tags, folders, where each file is). */
   async start(): Promise<void> {
     const kept = await this.metaOf<LibraryState>(STATE_KEY);
-    this.state = { folders: kept?.folders ?? "", ...(kept?.dirs ? { dirs: kept.dirs } : {}) };
+    this.state = { folders: kept?.folders ?? "", ...(kept?.dirs ? { dirs: kept.dirs } : {}), ...(kept?.spelled ? { spelled: kept.spelled } : {}) };
     await this.finishMove();
     await this.reread();
   }
@@ -652,18 +657,31 @@ export class LibraryMirror {
     const toName: Array<{ hash: string; file: string }> = [];
     // A library folder's place on disk: as it is there, written either way; a new one as its name is written.
     const seenDirs = new Map<string, string>();
-    const diskDir = async (names: readonly string[], named: string): Promise<string> => {
-      if (named.length > MAX_LIBRARY_DIR || !named.startsWith(`library/${safeBase(names[0]!)}`)) return named; // (too deep: under its kind)
+    const byId = new Map(folders.map((f) => [f.id, f]));
+    /** A library folder's ids from the top down, with their names. */
+    const chain = (id: string): AssetFolder[] => {
+      const out: AssetFolder[] = [];
+      for (let f = byId.get(id); f && out.length < 64; f = f.parentId ? byId.get(f.parentId) : undefined) out.unshift(f);
+      return out;
+    };
+    const spelled = { ...(this.state.spelled ?? {}) };
+    const diskDir = async (id: string, named: string): Promise<string> => {
+      const parts = chain(id);
+      if (!parts.length || named.length > MAX_LIBRARY_DIR || !named.startsWith(`library/${safeBase(parts[0]!.name)}`)) return named; // (too deep: under its kind)
       let cur = "library";
-      for (const part of names) {
+      for (const f of parts) {
+        const part = f.name;
         const key = `${cur}\n${part}`;
         let next = seenDirs.get(key);
         if (next === undefined) {
-          // (the folder as it is spelled on disk first: one named `Art: 2024?` outside the app is that folder, never a new `Art- 2024-` beside it)
+          // (the folder as it is spelled on disk first: one named `Art: 2024?` outside the app is that folder, never a new `Art- 2024-` beside it;
+          // gone and named so again (a rename undone), it is made under that name again)
           const raw = `${cur}/${part}`;
           const kept = `${cur}/${keptPart(part)}`;
           const safe = `${cur}/${safeBase(part)}`;
-          next = isSafeRelativePath(raw) && (await this.bridge.folderExists(raw)) ? raw : (await this.bridge.exists(kept)) || !(await this.bridge.exists(safe)) ? kept : safe;
+          const rawOk = raw !== kept && isSafeRelativePath(raw);
+          if (rawOk && (await this.bridge.folderExists(raw))) (next = raw), (spelled[f.id] = part);
+          else next = (await this.bridge.exists(kept)) || !(await this.bridge.exists(safe)) ? (rawOk && spelled[f.id] === part && !(await this.bridge.exists(kept)) ? raw : kept) : safe;
           seenDirs.set(key, next);
         }
         cur = next;
@@ -686,7 +704,7 @@ export class LibraryMirror {
       // Its place: its library folder as that folder is spelled on disk (a new one as its name is written), else its kind's folder or the top of
       // `library/`. Its name as the item's is written: only what a system forbids is replaced (a hidden item shown again goes back there too).
       const kept = keptFile(e.name, rec.file && !sealed ? extOfPath(rec.file) : "", e.type);
-      const places = names.length ? [await diskDir(names, named), named] : [named, "library"];
+      const places = names.length ? [await diskDir(id!, named), named] : [named, "library"];
       // (a folder on disk read as this library folder under another spelling is its place too: nothing moves for how a folder is spelled)
       if (!sealed && rec.file && isFolderOf(parentOf(rec.file), names) && !places.includes(parentOf(rec.file))) places.push(parentOf(rec.file));
       const dir = rec.file && places.includes(parentOf(rec.file)) ? parentOf(rec.file) : places[0]!;
@@ -788,13 +806,17 @@ export class LibraryMirror {
     const wanted = new Set<string>();
     for (const f of visibleFolders(folders)) {
       const names = folderPath(folders, f.id);
-      for (let d = await diskDir(names, libraryDir(names, "", "")); d.includes("/"); d = parentOf(d)) wanted.add(d);
+      for (let d = await diskDir(f.id, libraryDir(names, "", "")); d.includes("/"); d = parentOf(d)) wanted.add(d);
     }
     // (only those not made yet: made again at every save, a folder deleted just after one counted as the app's own change, and was missed)
     for (const d of wanted) if (!this.dirs.has(d)) await this.bridge.makeFolder(d);
     const dirsNow = [...wanted].sort();
-    if (JSON.stringify(dirsNow) !== JSON.stringify(this.state.dirs ?? [])) {
+    // (the spellings of folders gone from the library are not kept)
+    for (const k of Object.keys(spelled)) if (!byId.has(k)) delete spelled[k];
+    if (JSON.stringify(dirsNow) !== JSON.stringify(this.state.dirs ?? []) || JSON.stringify(spelled) !== JSON.stringify(this.state.spelled ?? {})) {
       this.state.dirs = dirsNow;
+      if (Object.keys(spelled).length) this.state.spelled = spelled;
+      else delete this.state.spelled;
       await this.setMeta(STATE_KEY, this.state);
     }
     for (const d of [...emptied, ...this.dirs]) {

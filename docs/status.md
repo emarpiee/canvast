@@ -3480,3 +3480,12 @@ the next lever if needed.
 - **Unverified:** a big folder in the desktop app by hand.
 - **Committed:** v1.4.166.
 - **Next bounded task:** none.
+
+## v1.4.167: a folder's name on disk back as it was after Undo (B139, fix/duet, 2026-12-21)
+
+- **Implemented:** `LibraryState.spelled` in `storage/library-mirror.ts`: each library folder's name as spelled on the disk; `diskDir` takes it again when the folder gets that name back (Undo, Redo, a rename back by hand).
+- **Tested:** `desktop.spec.ts` (rename `Art: 2024?` to `Archive`, Undo, Redo, Undo: the file is in `Art: 2024?` and no `Art- 2024-` is made); by hand with the desktop build under xvfb.
+- **Known failures:** none.
+- **Unverified:** a folder renamed back after the app restarted between the two (the spelling is kept in the saved state, so it should hold).
+- **Committed:** v1.4.167.
+- **Next bounded task:** B140 (backslash names).

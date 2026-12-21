@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.167 — A folder's name back as it was (2026-12-21)
+
+- **Fixed:** a library folder whose name holds a character other systems forbid (`My Art: 2024?`, which Linux allows), renamed in the desktop app and then put back with Undo, came back on the disk as `My Art- 2024-`. The app now remembers how each folder is spelled on the disk, so Undo and Redo bring back the exact name (B139) ([Names on disk](MANUAL.md#names-on-disk))
+
+### For developers
+
+- `LibraryState.spelled` (folder id to its name as spelled on disk, kept in the mirror's state); `diskDir(id, named)` walks the folder's chain and takes the remembered spelling while no other folder holds it; `desktop.spec.ts` renames `Art: 2024?` to `Archive`, undoes, redoes and undoes again
+
 ## 1.4.166 — Tidy names, when you ask (2026-12-21)
 
 - **Added:** *Tidy names* in the Rename dialog: the names of the items you picked in lowercase, `_` between words and `-` between parts (`Hand Study (Side).PNG` becomes `hand_study-side.png`), the ending kept in lowercase. **Tidy names…** in a library folder's ⋯ menu opens it for every item of the folder and its subfolders. The preview lists each name with a tick: untick one and it keeps its name. Nothing changes until you press Rename; in the desktop app the files are renamed with their items. It runs only when you ask (B141) ([Rename](MANUAL.md#rename))

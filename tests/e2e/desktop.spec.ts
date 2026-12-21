@@ -3128,6 +3128,21 @@ test("files keep their names and places: names, places and folders stay, notes f
   for (const f of ["WIP.txt", "a:b <c>.png", "pipe|star*.png", "Hand Study 2.png", "Red-Dress Sky Blue.png", "sub dir/deep.png"]) expect(files(lib)).toContain(`Old Refs/${f}`);
   expect(files(lib).filter((f) => f.startsWith("My Refs/"))).toEqual([]);
   await expect.poll(() => readFileSync(join(lib, "refs.md"), "utf8"), { timeout: 15_000 }).toContain("Old%20Refs/Red-Dress%20Sky%20Blue.png");
+  // A folder made outside with characters some systems forbid, renamed in the app and back by undo: its own name again, never with dashes (B139).
+  put("Art: 2024?/sketch.png", png(70));
+  await expect(card("sketch.png")).toBeAttached({ timeout: 15_000 });
+  await page.evaluate(() => window.__canvastDebug.flushStorage());
+  const art = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.folders.find((f) => f.name === "Art: 2024?")!.id));
+  const artNow = () => files(lib).filter((f) => /^(Art|Archive)/.test(f));
+  await page.evaluate((id) => window.__canvastDebug.libraryOp("renameFolder", id, "Archive"), art);
+  await expect.poll(artNow, { timeout: 15_000 }).toEqual(["Archive/sketch.png"]);
+  await page.evaluate(() => window.__canvastDebug.libraryOp("undo"));
+  await expect.poll(artNow, { timeout: 15_000 }).toEqual(["Art: 2024?/sketch.png"]);
+  await expect.poll(() => [existsSync(join(lib, "Art- 2024-")), existsSync(join(lib, "Archive"))], { timeout: 15_000 }).toEqual([false, false]);
+  await page.evaluate(() => window.__canvastDebug.libraryOp("redo"));
+  await expect.poll(artNow, { timeout: 15_000 }).toEqual(["Archive/sketch.png"]);
+  await page.evaluate(() => window.__canvastDebug.libraryOp("undo"));
+  await expect.poll(artNow, { timeout: 15_000 }).toEqual(["Art: 2024?/sketch.png"]);
   // After a restart nothing moved.
   const now = files(lib);
   await app.close();
