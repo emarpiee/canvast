@@ -1370,7 +1370,11 @@ test("decoded images are a cache with a budget: idle ones are released when over
       .poll(async () => colours.map((c) => c.join(",")).includes(await p.evaluate(([a, c]) => window.__canvastDebug.pixelAt(a!, c!).join(","), [x, y])), { timeout: 10_000 })
       .toBe(true);
   }
-  // At rest again, those on the screen stay: drawn again at once, never waiting to be decoded.
+  // At rest again, those on the screen stay: drawn again at once, never waiting to be decoded (with room for all four in the budget, so
+  // only being at rest could let them go).
+  await p.evaluate((b) => window.__canvastDebug.setDecodedBudget(b), 64 * MB);
+  await p.evaluate(() => window.__canvastDebug.nextFrame());
+  await expect.poll(async () => (await stats()).count, { message: "all four decoded again" }).toBeGreaterThanOrEqual(4);
   await p.waitForTimeout(1600); // (past the moment a picture just drawn counts as in use)
   const shown = (await stats()).count;
   await p.evaluate(() => window.__canvastDebug.restNow());
