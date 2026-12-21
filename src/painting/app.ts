@@ -146,6 +146,11 @@ interface Prefs {
   gradientTool: GradientOptions;
   /** The Crop tool's Center, Grow, decoration and what it applies to (its rectangle's locks are not kept, as the original's). */
   crop: CropOptions;
+  /** The brush editor's three switches, as the original's: the eraser keeps its own size, its own opacity; a brush's changes are kept
+   * while another brush is used (Temporarily Save Tweaks To Presets). */
+  editorSwitches: { eraserSize: boolean; eraserOpacity: boolean; tweaks: boolean };
+  /** Each brush's size and opacity kept for the brush and for the eraser, while the eraser switches are on. */
+  eraserSaved: Record<string, { bs?: number; es?: number; bo?: number; eo?: number }>;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -153,7 +158,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {} };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -196,6 +201,12 @@ function readPrefs(raw: string): Prefs {
       ) as Record<ShapeTool, ShapeOptions>,
       gradientTool: cleanGradientOptions(o.gradientTool as Partial<Record<keyof GradientOptions, unknown>> | undefined),
       crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
+      editorSwitches: { eraserSize: o.editorSwitches?.eraserSize === true, eraserOpacity: o.editorSwitches?.eraserOpacity === true, tweaks: o.editorSwitches?.tweaks !== false },
+      eraserSaved: Object.fromEntries(
+        Object.entries(typeof o.eraserSaved === "object" && o.eraserSaved ? o.eraserSaved : {})
+          .filter(([k, v]) => knownBrush(k) && v && typeof v === "object")
+          .map(([k, v]) => [k, Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([kk, vv]) => ["bs", "es", "bo", "eo"].includes(kk) && typeof vv === "number" && vv > 0 && vv <= 1000))]),
+      ),
       barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
       pressure: Object.fromEntries(
         Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
@@ -3031,6 +3042,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const b = brushById(str(o["id"]) ?? "");
         if (!b) return fail(`There is no such brush. The brushes: ${allBrushes().map((x) => x.id).join(", ")}.`);
         if (b.stub) readBrush(b.id);
+        // (Temporarily Save Tweaks To Presets off: the brush left goes back to its own settings, as the original's)
+        if (!prefs.editorSwitches.tweaks && b.id !== prefs.brush && edited.delete(prefs.brush)) for (const k of [...previews.keys()]) if (k.startsWith(`${prefs.brush}|`)) previews.delete(k);
         prefs.brush = b.id;
         if (tool !== "brush") tool = "brush";
         if (o["fromHistory"] !== true) usePreset(prefs.presetHistory, b.id, bubbling);
@@ -3148,7 +3161,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return { ok: true, what: hex };
       }
       case "eraser": {
+        const was = eraser;
         eraser = typeof o["on"] === "boolean" ? o["on"] : !eraser;
+        // (the eraser switches, as the original's: the size and opacity of the brush and of the eraser kept apart, each taken up again)
+        const sw = prefs.editorSwitches, id = prefs.brush, kept = (prefs.eraserSaved[id] ??= {});
+        if (was !== eraser && sw.eraserSize) {
+          const now = sizeOf(brush());
+          if (eraser) (kept.bs = now), (kept.es ??= now);
+          else (kept.es = now), (kept.bs ??= now);
+          prefs.sizes[id] = eraser ? kept.es! : kept.bs!;
+        }
+        if (was !== eraser && sw.eraserOpacity) {
+          const now = opacityOf(brush());
+          if (eraser) (kept.bo = now), (kept.eo ??= now);
+          else (kept.eo = now), (kept.bo ??= now);
+          prefs.opacities[id] = eraser ? kept.eo! : kept.bo!;
+        }
+        if (was !== eraser && (sw.eraserSize || sw.eraserOpacity)) keep();
         if (tool !== "brush") tool = "brush";
         syncValues();
         redrawOver(); // (the eraser may have a cursor of its own)
@@ -4028,6 +4057,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             opacity: () => opacityOf(brush()),
             blend: () => blendOf(brush()),
             blendNames: BLEND_NAMES,
+            switches: () => prefs.editorSwitches,
             patterns: patternNames,
             preview: (b, w, h) => brushPreview(b, w, h),
             run: (a, x) => host.runCommand(a, x),
@@ -4060,6 +4090,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         refresh();
         syncValues();
         return { ok: true, what: Object.keys(set).join(", ") };
+      }
+      case "brushSwitches": {
+        const sw = prefs.editorSwitches;
+        for (const k of ["eraserSize", "eraserOpacity", "tweaks"] as const) if (typeof o[k] === "boolean") sw[k] = o[k] as boolean;
+        keep();
+        refreshEditor();
+        return ok;
       }
       case "brushReload": {
         const id = str(o["brush"]) ?? prefs.brush;

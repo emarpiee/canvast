@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.191 — Painting: the brush editor's switches (2026-12-21)
+
+- **Added:** the brush editor's switches, as the original's: **Eraser switch size** and **Eraser switch opacity** (the eraser keeps a size and an opacity of its own) and **Temporarily Save Tweaks To Presets** (off: a brush's changes go when another brush is picked); kept for the whole workspace ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.190 — Painting: the masked brush (2026-12-21)
 
 - **Added:** the masked brush, as the original's: a second tip laid along the same stroke with its own spacing, opacity, flow, size, ratio, rotation, mirror and scatter, which masks the stroke by its blending mode (Multiply, Darken, Overlay, Colour Dodge, Colour Burn, Linear Burn, Linear Dodge, Hard Mix and Hard Mix Softer (Photoshop), Subtract); its size follows the brush's; a brush with it always washes; brush files that use it paint as they say ([The Painting view](MANUAL.md#the-painting-view))

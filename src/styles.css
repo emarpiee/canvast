@@ -817,6 +817,9 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .confirm-actions { display: flex; justify-content: flex-end; gap: var(--s-4); margin-top: var(--s-6); }
 /* (what stands at the start of a dialog's buttons, before them: a switch or a toggle of the dialog's own) */
 .confirm-actions > .confirm-start { display: flex; align-items: center; gap: var(--s-4); margin-right: auto; }
+/* (the brush editor's three switches: they wrap above its buttons where the dialog is narrow) */
+.pt-brush-dlg .confirm-actions { flex-wrap: wrap; }
+.pt-brush-dlg .confirm-start { flex-wrap: wrap; }
 .pc-size-row { display: flex; align-items: center; gap: var(--s-4); }
 .pc-size-row input { width: calc(var(--ctl) * 3); }
 .confirm-actions button {

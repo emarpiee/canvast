@@ -27,6 +27,8 @@ export interface BrushEditorCtx {
   opacity(): number;
   blend(): string;
   blendNames: Readonly<Record<string, string>>;
+  /** The editor's three switches (workspace wide): the eraser's own size, its own opacity, keeping a brush's changes. */
+  switches(): { eraserSize: boolean; eraserOpacity: boolean; tweaks: boolean };
   /** Patterns a texture can use. */
   patterns(): readonly string[];
   preview(b: Brush, w: number, h: number): Canvas;
@@ -58,7 +60,11 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
         <button type="button" class="layer-btn" data-b-reload hidden aria-label="Reload the brush preset" title="Reload the brush preset">${ctx.icon("refresh")}</button>
       </div>
       <div class="pt-filter-body pt-brush-body" data-list-body><div class="choice-list pt-filter-list" data-b-list></div><div class="pt-filter-fields pt-brush-page" data-b-body></div></div>
-      <div class="confirm-actions"><button type="button" data-b-save title="Save New Brush Preset: the brush as it is now, by a new name">Save new preset…</button><button type="button" data-b-overwrite disabled title="Overwrite Brush Preset: its preset saved as it is now">Overwrite brush preset</button><button type="button" class="is-primary" data-b-close>Close</button></div>`,
+      <div class="confirm-actions"><div class="confirm-start">
+        <label class="pg-check" title="Erase mode will use a separate brush size"><input type="checkbox" data-b-switch="eraserSize"> <span>Eraser switch size</span></label>
+        <label class="pg-check" title="Erase mode will use a separate brush opacity"><input type="checkbox" data-b-switch="eraserOpacity"> <span>Eraser switch opacity</span></label>
+        <label class="pg-check"><input type="checkbox" data-b-switch="tweaks"> <span>Temporarily Save Tweaks To Presets</span></label>
+      </div><button type="button" data-b-save title="Save New Brush Preset: the brush as it is now, by a new name">Save new preset…</button><button type="button" data-b-overwrite disabled title="Overwrite Brush Preset: its preset saved as it is now">Overwrite brush preset</button><button type="button" class="is-primary" data-b-close>Close</button></div>`,
   });
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
   const pages = (): readonly BrushPage[] => ENGINE_PAGES[ctx.settings().engine] ?? ENGINE_PAGES["paintbrush"]!;
@@ -336,6 +342,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     q("[data-b-dirty]").hidden = !ctx.dirty();
     q<HTMLButtonElement>("[data-b-overwrite]").disabled = !ctx.dirty();
     q("[data-b-reload]").hidden = !ctx.dirty();
+    const sw = ctx.switches();
+    for (const el of dlg.querySelectorAll<HTMLInputElement>("[data-b-switch]")) el.checked = sw[el.dataset["bSwitch"] as keyof typeof sw];
     const pic = q("[data-b-pic]");
     pic.replaceChildren();
     const c = ctx.preview(b, 120, 40);
@@ -407,9 +415,10 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (t.closest("[data-b-overwrite]")) return ctx.run("brushOverwrite");
     if (t.closest("[data-b-close]")) return close();
   });
-  // commands: painting.brushSettings (an option's tick in the list, a sensor's tick)
+  // commands: painting.brushSettings (an option's tick in the list, a sensor's tick), painting.brushSwitches
   dlg.addEventListener("change", (e) => {
     const el = e.target as HTMLInputElement;
+    if (el.matches("[data-b-switch]")) return ctx.run("brushSwitches", { [el.dataset["bSwitch"]!]: el.checked });
     if (el.matches("[data-b-on]")) {
       const pg = pages().find((p) => p.id === el.dataset["bOn"])!;
       if (pg.curve) {

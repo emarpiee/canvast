@@ -9,7 +9,7 @@ import type { App } from "./harness";
  */
 
 type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
-type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]>; brushSmudge: { dulling: boolean; smearAlpha: boolean; newEngine: boolean; overlay: boolean } | null };
+type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; opacity: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]>; brushSmudge: { dulling: boolean; smearAlpha: boolean; newEngine: boolean; overlay: boolean } | null };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -874,6 +874,33 @@ test.describe("the Painting view", () => {
     expect((await state(p)).brush).toBe("file:My_smudge.kpp");
     expect((await state(p)).brushSmudge?.dulling).toBe(false);
     await expect(ed.getByRole("button", { name: "Reload the brush preset" })).toBeHidden();
+    // the eraser switches: the eraser keeps a size and an opacity of its own, each taken up again
+    await ed.getByRole("checkbox", { name: "Eraser switch size" }).check();
+    await ed.getByRole("checkbox", { name: "Eraser switch opacity" }).check();
+    await command(p, "painting.size", { px: 30 });
+    await command(p, "painting.opacity", { value: 0.8 });
+    await command(p, "painting.eraser", { on: true });
+    await command(p, "painting.size", { px: 60 });
+    await command(p, "painting.opacity", { value: 0.4 });
+    await command(p, "painting.eraser", { on: false });
+    expect((await state(p)).size).toBe(30);
+    expect((await state(p)).opacity).toBeCloseTo(0.8);
+    await command(p, "painting.eraser", { on: true });
+    expect((await state(p)).size).toBe(60);
+    expect((await state(p)).opacity).toBeCloseTo(0.4);
+    await command(p, "painting.eraser", { on: false });
+    // Temporarily Save Tweaks To Presets off: a brush's changes go when another brush is picked
+    const tweaks = ed.getByRole("checkbox", { name: "Temporarily Save Tweaks To Presets" });
+    await expect(tweaks).toBeChecked();
+    await tweaks.uncheck();
+    await command(p, "painting.brushSettings", { set: { SmudgeRateMode: "1" } });
+    await expect.poll(async () => (await state(p)).brushEdited).toBe(true);
+    await command(p, "painting.brush", { id: "round-hard" });
+    await command(p, "painting.brush", { id: "file:My_smudge.kpp" });
+    expect((await state(p)).brushEdited).toBe(false);
+    await tweaks.check();
+    await command(p, "painting.brushSwitches", { eraserSize: false, eraserOpacity: false });
+    await expect(ed.getByRole("checkbox", { name: "Eraser switch size" })).not.toBeChecked();
     await ed.getByRole("button", { name: "Close" }).click();
     await expect(ed).toBeHidden();
   });
