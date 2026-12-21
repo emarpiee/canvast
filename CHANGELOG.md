@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.196 — Painting: the selection tools' right-click menu (2026-12-21)
+
+- **Added:** with a selection tool, the right button opens its **Selection Actions** menu in place of the pie, as the original's: Select all, Deselect, Reselect, Invert selection, Cut or Copy selection to new layer, Transform (Grow, Shrink, Border, Smooth and Feather, while there is a selection) and Trim to selection ([Painting selections](MANUAL.md#painting-selections))
+
 ## 1.4.195 — Painting: the scratchpad's fills; less sent back at the pen's lift (2026-12-21)
 
 - **Fixed before release:** the scratchpad starts white and shows its fills at once (they showed only where a stroke was painted afterwards) ([The Painting view](MANUAL.md#the-painting-view))

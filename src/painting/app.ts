@@ -480,6 +480,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let cropHover: Handle = "none";
   let cropLastUp = { t: 0, x: 0, y: 0 };
   let cropMenuPress = false;
+  /** The right button pressed with a selection tool: its menu opens when the button is let go. */
+  let selectMenuPress = false;
   /** Layer crops by their undo step (their layer and rectangle, to take up again by a click, as the original's). */
   const layerCrops = new WeakMap<object, { node: string; rect: IRect }>();
   /** Whether a crop can apply to the layer: a layer of pixels (a group's or a clone's are made from others, as the original's). */
@@ -2154,6 +2156,36 @@ export function createPainting(host: PaintingHost): PaintingApp {
     host.menu(at0, "Crop Tool Actions", rows());
   }
 
+  /** The selection tools' menu, as the original's Selection Actions: only the rows this app does (the rest are on the checklist). */
+  function selectMenu(e: PointerEvent): void {
+    const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
+    at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
+    at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
+    const has = !!painting?.selectionAlpha(), act = (a: PaintingAction): string => PAINTING_ACTIONS[a].icon;
+    const rows: PaintMenuRow[] = [
+      { name: "Select all", icon: act("selectAll"), hint: "", does: ["selectAll"] },
+      { name: "Deselect", icon: act("selectNone"), hint: "", does: ["selectNone"] },
+      { name: "Reselect", icon: act("reselect"), hint: "", does: ["reselect"] },
+      { name: "Invert selection", icon: act("selectInvert"), hint: "", does: ["selectInvert"] },
+      { name: "Cut selection to new layer", icon: act("layerFromSelection"), hint: "", does: ["layerFromSelection", { cut: true }], sep: true },
+      { name: "Copy selection to new layer", icon: act("layerFromSelection"), hint: "", does: ["layerFromSelection", { cut: false }] },
+      ...(has
+        ? [{
+            name: "Transform", icon: "scaling", hint: "", sep: true,
+            sub: [
+              { name: "Grow selection…", icon: act("selectGrow"), hint: "", does: ["selectGrow", { ask: true }] },
+              { name: "Shrink selection…", icon: act("selectShrink"), hint: "", does: ["selectShrink", { ask: true }] },
+              { name: "Border selection…", icon: act("selectBorder"), hint: "", does: ["selectBorder", { ask: true }] },
+              { name: "Smooth", icon: act("selectSmooth"), hint: "", does: ["selectSmooth"] },
+              { name: "Feather selection…", icon: act("selectFeather"), hint: "", does: ["selectFeather", { ask: true }] },
+            ],
+          } as PaintMenuRow]
+        : []),
+      { name: "Trim to selection", icon: act("cropToSelection"), hint: "", does: ["cropToSelection"], sep: true, ...(has ? {} : { off: "There is no selection." }) },
+    ];
+    host.menu(at0, "Selection Actions", rows);
+  }
+
   function startStroke(e: PointerEvent): void {
     const p = painting;
     if (!p) return;
@@ -2264,6 +2296,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       e.preventDefault();
       capture(e.pointerId);
       cropMenuPress = true;
+      return;
+    }
+    if (e.button === 2 && figure?.kind !== "points" && (SELECT_TOOLS as readonly string[]).includes(tool) && !space) {
+      // (a selection tool's own menu in place of the pie, as the original's Selection Actions: it opens when the button is let go)
+      e.preventDefault();
+      capture(e.pointerId);
+      selectMenuPress = true;
       return;
     }
     if (e.button === 2 && figure?.kind === "points") {
@@ -2479,6 +2518,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (e.button === 2 && cropMenuPress) {
       cropMenuPress = false;
       return cropMenu(e);
+    }
+    if (e.button === 2 && selectMenuPress) {
+      selectMenuPress = false;
+      return selectMenu(e);
     }
     if (e.button === 2 || (e.pointerType === "touch" && quick.showing().startsWith("pie."))) {
       // (the right button or the finger let go over a pie: it picks)

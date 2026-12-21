@@ -438,6 +438,21 @@ test.describe("the Painting view", () => {
     await win.getByRole("spinbutton", { name: "Border width value" }).fill("4");
     await expect(aa).toBeEnabled();
     await win.getByRole("button", { name: "Cancel" }).click();
+    // a selection tool's right button: its Selection Actions menu, not the pie; Transform only with a selection
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "rect" });
+    const at = await screenOf(p, 150, 100);
+    await p.mouse.click(at.x, at.y, { button: "right" });
+    const acts = p.getByRole("menu", { name: "Selection Actions" });
+    await expect.poll(() => namesOf(acts.locator('[role^="menuitem"]'))).toEqual(["Select all", "Deselect", "Reselect", "Invert selection", "Cut selection to new layer", "Copy selection to new layer", "Trim to selection"]);
+    await expect(acts.getByRole("menuitem", { name: "Trim to selection" })).toBeDisabled();
+    await expect(p.getByTestId("painting-pie")).toBeHidden();
+    await acts.getByRole("menuitem", { name: "Select all" }).click();
+    await expect.poll(async () => await selected(p)).toBe(1);
+    await p.mouse.click(at.x, at.y, { button: "right" });
+    await expect.poll(() => namesOf(acts.locator('[role^="menuitem"]'))).toContain("Transform");
+    await p.keyboard.press("Escape");
+    await command(p, "painting.tool", { tool: "brush" });
     // a selection made empty goes
     await command(p, "painting.select", { shape: { kind: "rect", x: 10, y: 10, w: 6, h: 6 } });
     await command(p, "painting.selectShrink", { radius: 5 });
