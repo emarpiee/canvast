@@ -21,6 +21,8 @@ export interface StampLook {
   average: number;
   /** Sharpness: coverage above 1 − this becomes full and the rest none (null: off). */
   threshold: number | null;
+  /** Sharpness's Soften edge, 0 to 100: coverage a little under the threshold is kept as it is (0: none). */
+  soften: number;
   /** The texture's part at a painting pixel, given the dab's coverage there (null: none). */
   texture: ((x: number, y: number, a: number) => number) | null;
   /** The part of the pixels that get paint, and noise in it (from the tip), with the dab's own chance. */
@@ -28,7 +30,16 @@ export interface StampLook {
   randomness: number;
   random: () => number;
 }
-export const plainLook = (flow = 1, cap = 1): StampLook => ({ angle: 0, flipX: false, flipY: false, flow, wash: true, cap, average: cap, threshold: null, texture: null, density: 1, randomness: 0, random: Math.random });
+/**
+ * A pixel's coverage through Sharpness, as the original's: above the threshold it is full, below the soft range under it none, and in
+ * that range (Soften edge, a part of the threshold) it is kept. Worked in the original's 0 to 255 steps.
+ */
+export function sharpen(a: number, threshold: number, soften: number): number {
+  const a8 = a * 255, tol = Math.trunc(255 - threshold * 255);
+  if (a8 > tol) return 1;
+  return a8 <= Math.trunc(((100 - soften) * tol) / 100) ? 0 : a;
+}
+export const plainLook = (flow = 1, cap = 1): StampLook => ({ angle: 0, flipX: false, flipY: false, flow, wash: true, cap, average: cap, threshold: null, soften: 0, texture: null, density: 1, randomness: 0, random: Math.random });
 
 /** A paper grain, the same everywhere on the painting: 256 px square, repeated, soft at a few pixels' scale (value noise, two octaves). */
 let grainTex: Float32Array | null = null;
@@ -107,7 +118,7 @@ export class Coverage {
               if (look.randomness > 0) a *= 1 - look.randomness + look.randomness * look.random();
               if (look.density < 1 && look.random() > look.density) continue;
             }
-            if (threshold !== null) a = a > 1 - threshold ? 1 : 0;
+            if (threshold !== null) a = sharpen(a, threshold, look.soften);
             if (texture) a = texture(x, y, a);
             if (a <= 0) continue;
             const k = row + x, dst = t[k]!;

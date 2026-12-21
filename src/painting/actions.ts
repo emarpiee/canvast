@@ -47,6 +47,12 @@ export const PAINTING_ACTIONS = {
   info: { title: "Painting info", hint: "Its size, layers and memory", kind: "read", icon: "info" },
   brushesImport: { title: "Import brushes", hint: "Brush files and bundles into resources", kind: "file", icon: "arrowDownToLine", words: "kpp bundle presets resources load" },
   brushesReload: { title: "Reload resources", hint: "Read the resource folder again", kind: "file", icon: "refresh", words: "brushes patterns bundles resource folder" },
+  brushEditor: { title: "Edit brush settings", hint: "The brush's options, as its file keeps them", kind: "view", icon: "slidersHorizontal", keys: "F5", options: [{ name: "open", type: "boolean", doc: "open (true) or close (false); default: the other" }] },
+  brushSettings: {
+    title: "Brush settings", hint: "Its settings, as brush files keep them", kind: "edit", icon: "slidersHorizontal",
+    options: [{ name: "set", type: "json", doc: 'the settings to change, by their keys in brush files: {"PressureSize":"true","SizeValue":"0.8"}', required: true }, { name: "brush", type: "text", doc: "the brush's id (default: the brush in use)" }],
+  },
+  brushReload: { title: "Reload brush preset", hint: "Its settings as they were read", kind: "edit", icon: "refresh", options: [{ name: "brush", type: "text", doc: "the brush's id (default: the brush in use)" }] },
   brushView: { title: "Brush view", hint: "Brushes as pictures, or with names", kind: "view", icon: "layoutGrid", options: [{ name: "view", type: "choice", doc: "thumbnails or details", choices: ["thumbnails", "details"], required: true }] },
   brushTag: { title: "Brush tag", hint: "The brushes of one tag", kind: "view", icon: "tag", options: [{ name: "tag", type: "text", doc: "a tag's name (empty: all brushes)" }] },
   // strokes

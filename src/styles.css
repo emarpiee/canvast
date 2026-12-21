@@ -4440,13 +4440,30 @@ dialog.pt-props-dlg:not(:modal), dialog.pt-selop-dlg:not(:modal) { position: fix
 /* the filter window: the list of filters beside the filter's settings; Preview and the buttons below */
 /* The filter window: the app's dialog, as wide as a large one, shown without holding the window (centred, the painting usable around it);
    the list of filters (the tree chooser's look) beside the filter's rows of settings, both scrolling under the title and above the buttons */
-dialog.pt-filter-dlg { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); max-width: none; }
-dialog.pt-filter-dlg:not(:modal) { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: var(--z-float); }
+dialog.pt-filter-dlg, dialog.pt-brush-dlg { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); max-width: none; }
+dialog.pt-filter-dlg:not(:modal), dialog.pt-brush-dlg:not(:modal) { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: var(--z-float); }
 .pt-filter-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-8); align-items: start; }
 .pt-filter-body.is-list-hidden { grid-template-columns: minmax(0, 1fr); }
 .pt-filter-list { height: auto; max-height: none; }
 .pt-filter-fields { display: grid; gap: var(--s-6); min-width: 0; }
 .pt-filter-curve { width: 100%; aspect-ratio: 1; }
+/* the brush editor: the filter window's layout (the list of the brush's options beside the page of the one picked), under a head with
+   the brush's picture, its name and engine, the sign that it was changed and Reload; an option's sensors beside its curve */
+.pt-brush-head { display: flex; align-items: center; gap: var(--s-6); }
+.pt-brush-pic canvas { display: block; border-radius: var(--r-sm); background: var(--hud-hover); }
+.pt-brush-who { flex: 1; display: grid; min-width: 0; }
+.pt-brush-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pt-brush-who small { color: var(--hud-muted); }
+.pt-brush-opt { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+.pt-brush-opt[aria-pressed="true"] { color: var(--hud-accent); }
+.pt-brush-page.is-off { opacity: var(--disabled-opacity); }
+.pt-brush-curve { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-6); align-items: start; }
+.pt-brush-sensors { height: auto; max-height: none; }
+.pt-brush-graph { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: ". presets" "y curve" ". x"; gap: var(--s-2); }
+.pt-brush-presets { grid-area: presets; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.pt-brush-y { grid-area: y; display: flex; flex-direction: column; justify-content: space-between; color: var(--hud-muted); }
+.pt-brush-graph .pt-curve { grid-area: curve; aspect-ratio: 1; }
+.pt-brush-x { grid-area: x; display: flex; justify-content: space-between; color: var(--hud-muted); }
 /* versions and the timelapse */
 .pt-layer-rest { display: grid; gap: var(--s-4); min-width: 0; }
 .pt-ver-head { margin: 0; color: var(--hud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

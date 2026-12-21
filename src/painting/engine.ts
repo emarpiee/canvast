@@ -1246,8 +1246,8 @@ export class StrokeSession {
         y += Math.cos(d.angle) * j;
       }
     }
-    if (look.sharpness !== null) {
-      // (sharpness: the dab pulled onto whole pixels)
+    if (look.sharpness !== null && b.sharpAlign && (b.options.sharpness?.value ?? 0) > 0) {
+      // (sharpness with its outline aligned to the pixel grid: the dab pulled onto whole pixels, as the original's)
       x = look.sharpness * Math.round(x) + (1 - look.sharpness) * x;
       y = look.sharpness * Math.round(y) + (1 - look.sharpness) * y;
     }
@@ -1269,7 +1269,7 @@ export class StrokeSession {
     this.average = this.average < cap ? cap : 0.1 * cap + 0.9 * this.average;
     const stamp: StampLook = {
       angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: look.flow, wash: b.wash, cap, average: this.average,
-      threshold: look.sharpness, texture: b.texture && look.texture > 0 ? textureFn(b.texture, look.texture, this.texOffset[0], this.texOffset[1]) : null,
+      threshold: look.sharpness, soften: b.sharpSoftness, texture: b.texture && look.texture > 0 ? textureFn(b.texture, look.texture, this.texOffset[0], this.texOffset[1]) : null,
       density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand,
     };
     if (this.gpu && ds.shape.gpu) {
@@ -1317,7 +1317,7 @@ export class StrokeSession {
   /** The dab's shape as a white picture (alpha is how much), `s` px square with its centre at (cx, cy) in it. */
   private tipCanvas(ds: DabShape, s: number, cx: number, cy: number): Canvas {
     const cov = new Coverage(s, s);
-    cov.stamp(cx, cy, ds.shape, { angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: 1, wash: true, cap: 1, average: 1, threshold: null, texture: null, density: 1, randomness: 0, random: this.rand });
+    cov.stamp(cx, cy, ds.shape, { angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: 1, wash: true, cap: 1, average: 1, threshold: null, soften: 0, texture: null, density: 1, randomness: 0, random: this.rand });
     const c = makeCanvas(s, s);
     ctxOf(c).putImageData(cov.pixels({ x0: 0, y0: 0, x1: s, y1: s }, [255, 255, 255], null), 0, 0);
     return c;

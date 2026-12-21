@@ -12,6 +12,7 @@
  */
 import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
+import type { PresetSettings } from "./preset";
 
 export type BrushKind = "paint" | "smudge" | "blur";
 export type SmudgeKind = "smear" | "blend" | "wet";
@@ -93,6 +94,9 @@ export interface Brush {
   opacityPressure: number | null;
   /** For smudge and blur: how strongly (0 to 1). */
   strength: number;
+  /** Sharpness: the dab's place pulled onto whole pixels (Align the brush preview outline to the pixel grid), and Soften edge (0 to 100). */
+  sharpAlign: boolean;
+  sharpSoftness: number;
   tags: readonly string[];
   /** Where it came from when brought in from a brush file (its file's name). */
   from?: string;
@@ -100,6 +104,8 @@ export interface Brush {
   icon?: string;
   /** Listed from the resource index but not read yet: read when it is picked. */
   stub?: boolean;
+  /** Its settings as its brush file keeps them (a brush brought in), for the brush editor and to save it again. */
+  preset?: PresetSettings;
 }
 
 const opt = (value: number, sensors: Array<[SensorId, Curve] | Sensor> = [], mix: SensorMix = "multiply"): BrushOption => ({
@@ -120,7 +126,7 @@ const pressureCurve = (min: number): Curve => {
 export function makeBrush(b: Partial<Brush> & Pick<Brush, "id" | "name">): Brush {
   const base: Brush = {
     kind: "paint", size: 24, tip: autoTip(), spacing: 0.1, autoSpacing: null, isotropic: false, wash: true, opacity: 1, flow: 1, options: {},
-    scatterAxes: [true, true], mirror: [false, false], blend: "normal", sizePressure: null, opacityPressure: null, strength: 0.6, tags: [], ...b,
+    scatterAxes: [true, true], mirror: [false, false], blend: "normal", sizePressure: null, opacityPressure: null, strength: 0.6, sharpAlign: false, sharpSoftness: 0, tags: [], ...b,
   };
   const options = { ...base.options };
   if (b.sizePressure !== undefined && b.options?.size === undefined && b.sizePressure !== null) options.size = opt(1, [["pressure", pressureCurve(b.sizePressure)]]);

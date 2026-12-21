@@ -31,6 +31,7 @@ uniform float u_cap;
 uniform float u_avg;
 uniform int u_wash;
 uniform float u_thr;     // < 0: no sharpness
+uniform float u_soft;    // Soften edge, 0 to 100
 uniform float u_rand;    // the tip's noise
 uniform float u_dens;
 uniform uint u_seed;
@@ -159,7 +160,10 @@ void main() {
   if (a <= 0.0) return;
   if (u_rand > 0.0) a *= 1.0 - u_rand + u_rand * rnd(px, 1u);
   if (u_dens < 1.0 && rnd(px, 2u) > u_dens) return;
-  if (u_thr >= 0.0) a = a > 1.0 - u_thr ? 1.0 : 0.0;
+  if (u_thr >= 0.0) {
+    float a8 = a * 255.0, tol = floor(255.0 - u_thr * 255.0);
+    a = a8 > tol ? 1.0 : a8 <= floor((100.0 - u_soft) * tol / 100.0) ? 0.0 : a;
+  }
   if (u_texMode > 0) {
     ivec2 d = px - u_texOff, q = d - u_texSize * ivec2(floor(vec2(d) / vec2(u_texSize)));
     float t = texelFetch(u_tex, q, 0).r;
@@ -376,6 +380,7 @@ export class GlStrokes implements GpuStrokes {
     gl.uniform1f(u("u_avg"), Math.max(look.cap, look.average));
     gl.uniform1i(u("u_wash"), look.wash ? 1 : 0);
     gl.uniform1f(u("u_thr"), look.threshold ?? -1);
+    gl.uniform1f(u("u_soft"), look.soften);
     gl.uniform1f(u("u_rand"), look.randomness);
     gl.uniform1f(u("u_dens"), look.density);
     gl.uniform1ui(u("u_seed"), seed >>> 0);

@@ -9,7 +9,7 @@ import type { App } from "./harness";
  */
 
 type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
-type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } } };
+type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]> };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -754,6 +754,44 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 130, 120, layer))?.[3] ?? 0).toBe(0);
     expect((await pixel(p, 400, 300, layer))?.[3] ?? 0).toBeGreaterThan(200);
     await command(p, "painting.cropOptions", { type: "image" });
+  });
+
+  test("the brush editor, as the original's: the engine's options in their categories, each option's sensors and curve; changes kept as the brush's own until Reload", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await p.getByRole("button", { name: /^Edit brush settings/ }).click();
+    const ed = p.getByTestId("painting-brush-editor");
+    await expect(ed).toBeVisible();
+    await expect(ed.getByText("Pixel Engine")).toBeVisible();
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Ratio", "Spacing", "Mirror", "Softness", "Rotation", "Sharpness", "Scatter", "Painting Mode", "Pattern", "Strength"]);
+    // the Size page: on, with pen settings and its pressure sensor
+    await ed.getByRole("button", { name: "Size", exact: true }).click();
+    await expect(ed.getByRole("checkbox", { name: "Enable Pen Settings" })).toBeChecked();
+    await expect(ed.getByRole("checkbox", { name: "Use Pressure" })).toBeChecked();
+    expect((await state(p)).brushSensors["size"]).toEqual(["pressure"]);
+    // Speed as well: the size follows both
+    await ed.getByRole("checkbox", { name: "Use Speed" }).check();
+    await expect.poll(async () => (await state(p)).brushSensors["size"]).toEqual(["pressure", "speed"]);
+    expect((await state(p)).brushEdited).toBe(true);
+    await expect(ed.getByRole("button", { name: "Changed" })).toBeVisible();
+    // the option off: the size no longer follows the pen
+    await ed.getByRole("checkbox", { name: "Use Size" }).uncheck();
+    await expect.poll(async () => (await state(p)).brushSensors["size"]).toBeUndefined();
+    // Reload: the brush as it was
+    await ed.getByRole("button", { name: "Reload the brush preset" }).click();
+    await expect.poll(async () => (await state(p)).brushSensors["size"]).toEqual(["pressure"]);
+    expect((await state(p)).brushEdited).toBe(false);
+    await expect(ed.getByRole("button", { name: "Changed" })).toBeHidden();
+    // a curve's shape from the original's shapes, and the tip's ratio (one command each)
+    await ed.getByRole("button", { name: "Reverse linear" }).click();
+    await expect.poll(async () => (await state(p)).brushEdited).toBe(true);
+    await ed.getByRole("button", { name: "Brush Tip" }).click();
+    await expect(ed.getByRole("slider", { name: "Ratio" })).toBeVisible();
+    await command(p, "painting.brushReload");
+    // F5 closes it
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("F5");
+    await expect(ed).toBeHidden();
   });
 
   test("pressure for size and for opacity: each brush's own switches in the Brushes panel, on the app's own rows, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
@@ -1503,7 +1541,8 @@ test.describe("the Painting view", () => {
     let s = await state(p);
     expect([s.width, s.height]).toEqual([300, 200]);
     expect((await pixel(p, 10, 10))!.slice(0, 3)).toEqual([255, 0, 0]);
-    await expect(bar).toBeHidden(); // (the crop has no selection)
+    // (the selection is cut and moved with the painting, as the original's: it is the whole crop now)
+    expect(s.selection).toBe(true);
     await command(p, "painting.undo");
     s = await state(p);
     expect([s.width, s.height]).toEqual([800, 600]);

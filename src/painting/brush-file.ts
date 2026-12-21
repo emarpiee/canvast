@@ -126,7 +126,8 @@ function optionOf(p: Map<string, string>, id: string, alwaysOn: boolean, prefix 
     const c = sensors[sensors.length - 1]!.curve;
     sensors = sensors.map((s) => ({ ...s, curve: c }));
   }
-  if (!useCurve && alwaysOn && value === 1) return null;
+  // (always on with no sensors: its strength alone, kept by the brush itself (opacity, flow) or by its caller (texture))
+  if (!useCurve && alwaysOn) return null;
   return { value, mix: MIXES[num(p.get(k + "curveMode"), 0)] ?? "multiply", sensors: sensors.map(({ hasCurve: _, ...s }) => s) };
 }
 
@@ -193,6 +194,9 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   put("softness", optionOf(p, "Softness", false));
   put("mirror", optionOf(p, "Mirror", false));
   put("sharpness", optionOf(p, "Sharpness", false));
+  // (an older file keeps Scatter's strength as its amount, and Sharpness's as its factor)
+  if (options.scatter && !p.has("ScatterValue") && p.has("Scattering/Amount")) options.scatter = { ...options.scatter, value: num(p.get("Scattering/Amount"), 1) };
+  if (options.sharpness && !p.has("SharpnessValue") && p.has("Sharpness/factor")) options.sharpness = { ...options.sharpness, value: num(p.get("Sharpness/factor"), 1) };
   // (the opacity and flow options hold the brush's own opacity and flow as their strength)
   const opacity = num(p.get("OpacityValue"), 1), flow = num(p.get("FlowValue"), 1);
   if (options.opacity) options.opacity = { ...options.opacity, value: opacity };
@@ -233,7 +237,12 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
     isotropic: yes(p.get("Spacing/Isotropic")), wash: num(p.get("PaintOpAction"), 2) !== 1, opacity, flow, options,
     scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
-    blend: blend === "erase" ? "erase" : blend, ...(texture ? { texture } : {}), strength: num(p.get("SmudgeRateValue"), 0.6), tags: tags.length ? tags : ["brought in"], from: file,
+    // (Eraser on its blending page makes it an eraser, whatever its mode, as the original's)
+    blend: blend === "erase" || yes(p.get("EraserMode")) ? "erase" : blend, ...(texture ? { texture } : {}), strength: num(p.get("SmudgeRateValue"), 0.6), tags: tags.length ? tags : ["brought in"], from: file,
+    // (Sharpness's own two: an older file keeps Soften edge as its factor)
+    preset: { name: t.name, engine, params: new Map(p) },
+    sharpAlign: yes(p.get("Sharpness/alignoutline")),
+    sharpSoftness: p.has("Sharpness/factor") && !p.has("SharpnessValue") ? Math.trunc(num(p.get("Sharpness/factor"), 0) * 100) : Math.trunc(num(p.get("Sharpness/softness"), 0)),
   });
   return { brush, notes, missing };
 }

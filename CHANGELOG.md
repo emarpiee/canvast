@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.183 — Painting: the brush editor (2026-12-21)
+
+- **Added:** the brush editor (**Edit brush settings**, `F5`), as the original's: the engine's options in their categories, each option's strength, pen settings, sensors and curve, its curve shapes, calculation mode and shared curve; the brush tip, blending, spacing, mirror, scatter, sharpness, painting mode and texture pages; Reload takes the changes back ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** Sharpness pulls dabs onto whole pixels only when the brush aligns its outline to the pixel grid, and its Soften edge is painted, as the original's ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** a brush whose blending page has Eraser on erases, as the original's ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.brushEditor`, `painting.brushSettings` (the settings by their keys in brush files), `painting.brushReload`
+
 ## 1.4.182 — Painting: the Crop tool (2026-12-21)
 
 - **Added:** the Crop tool (`C`), as the original's: a rectangle dragged out and changed by its eight handles, with its place, size and ratio in Tool Options (each size with a lock), Center, Grow past the edges, the image or only the layer, and thirds, fifths, passport photo or crosshair guides; a double-click, `Enter` or Crop applies it, and a click afterwards takes the last crop up again ([The Painting view](MANUAL.md#the-painting-view))

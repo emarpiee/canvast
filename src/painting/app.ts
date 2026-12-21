@@ -31,6 +31,10 @@ import { type LayerClip } from "./ops";
 import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
 import { ConstrainedRect, CROP_DEFAULTS, cleanCrop, decorationLines, handleAt, handleCentres, qRound, type CropOptions, type Handle, type IRect } from "./crop";
 import { exactBox } from "./select-filters";
+import { brushFromPreset } from "./brush-file";
+import { presetOf, type PresetSettings } from "./preset";
+import { openBrushEditor } from "./brush-editor";
+import { patternNames } from "./resources";
 
 /**
  * The painting tool's view and panels. It knows nothing of the app around it: what it needs of its host is in `PaintingHost` (icons,
@@ -469,14 +473,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
       reading.delete(id);
       if (err) host.say(err);
       else if (prefs.brush === id) {
-        previews.delete(id);
+        for (const k of [...previews.keys()]) if (k.startsWith(`${id}|`)) previews.delete(k);
         drawBrushes();
         syncValues();
       }
     });
   };
+  /** Brushes changed in the brush editor: their settings now, and the brush they make (kept for this session, as the original keeps
+   *  a changed preset until it is reloaded or saved). */
+  const edited = new Map<string, { settings: PresetSettings; brush: Brush }>();
+  /** A brush's settings now: as changed, as its file has them, or (a brush of the app's own) written as a file would keep them. */
+  const settingsOf = (b: Brush): PresetSettings => edited.get(b.id)?.settings ?? b.preset ?? presetOf(b);
   const brush = (): Brush => {
-    let b = brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
+    let b = edited.get(prefs.brush)?.brush ?? brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
     // (a listed brush not read yet: read now; the first brush paints meanwhile)
     if (b.stub) {
       readBrush(b.id);
@@ -505,6 +514,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
       <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
+        ${actBtn("brushEditor", 'data-brush-editor aria-pressed="false"')}
         <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
         <label class="pt-value"><span>Blending</span><select data-brush-blend aria-label="Blending mode of the brush">${BLEND_MODES.map((m) => `<option value="${m}">${BLEND_NAMES[m]}</option>`).join("")}</select></label>
         ${actBtn("eraser", 'data-eraser aria-pressed="false"')}
@@ -1170,8 +1180,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // commands: painting.size, painting.opacity, painting.stabilizer (onValueChange)
     box.addEventListener("change", onValueChange);
   }
+  // ---- the brush editor
+  let editor: ReturnType<typeof openBrushEditor> | null = null;
+  let editorFrame = 0;
+  /** The brush in use as the editor shows it: as changed, without the Brushes panel's pen switches. */
+  const baseBrush = (): Brush => edited.get(prefs.brush)?.brush ?? brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
+  /** The editor shows the brush as it is now (once a frame). */
+  function refreshEditor(): void {
+    root.querySelector("[data-brush-editor]")?.setAttribute("aria-pressed", String(!!editor?.isOpen()));
+    if (!editor?.isOpen() || editorFrame) return;
+    editorFrame = requestAnimationFrame(() => {
+      editorFrame = 0;
+      editor?.refresh();
+    });
+  }
   function syncValues(): void {
     showGradient();
+    refreshEditor();
     const b = brush();
     const own = brushById(b.id) ?? b;
     for (const i of valueInputs()) {
@@ -3971,6 +3996,59 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redrawOver();
         return ok;
       }
+      case "brushEditor": {
+        const want = typeof o["open"] === "boolean" ? (o["open"] as boolean) : !editor?.isOpen();
+        if (!want) editor?.close();
+        else if (!editor?.isOpen()) {
+          editor = openBrushEditor({
+            brush: baseBrush,
+            settings: () => settingsOf(baseBrush()),
+            dirty: () => edited.has(prefs.brush),
+            size: () => sizeOf(brush()),
+            opacity: () => opacityOf(brush()),
+            blend: () => blendOf(brush()),
+            blendNames: BLEND_NAMES,
+            patterns: patternNames,
+            preview: (b, w, h) => brushPreview(b, w, h),
+            run: (a, x) => host.runCommand(a, x),
+            icon: I,
+            dialog: (x) => host.dialog(x),
+            rows: (el, x) => host.settingRows(el, x),
+            treeGuides: (d, l, c) => host.treeGuides(d, l, c),
+            treeSlot: (at0, attrs) => host.treeSlot(at0, attrs),
+          });
+        }
+        refreshEditor();
+        return { ok: true, what: editor?.isOpen() ? "Brush Editor open" : "Brush Editor closed" };
+      }
+      case "brushSettings": {
+        const id = str(o["brush"]) ?? prefs.brush, base = edited.get(id)?.brush ?? brushById(id);
+        if (!base) return fail("There is no such brush.");
+        const set = o["set"];
+        if (!set || typeof set !== "object" || Array.isArray(set)) return fail('"set" is the settings to change, by their keys: {"SizeValue":"0.8"}.');
+        const now = settingsOf(base), params = new Map(now.params);
+        for (const [k, v] of Object.entries(set as Record<string, unknown>)) {
+          if (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") return fail(`"${k}" is a string, a number or true or false.`);
+          params.set(k, String(v));
+        }
+        const settings: PresetSettings = { name: now.name, engine: params.get("paintop") || now.engine, params };
+        const made = brushFromPreset(settings, base.from ?? base.id, base.tags).brush;
+        if (!made) return fail("These settings do not make a brush this app paints.");
+        const b: Brush = { ...made, id: base.id, name: base.name, tags: base.tags, ...(base.from ? { from: base.from } : {}), ...(base.icon ? { icon: base.icon } : {}), ...(brushById(id)?.preset ? { preset: brushById(id)!.preset! } : {}) };
+        edited.set(id, { settings, brush: b });
+        for (const k of [...previews.keys()]) if (k.startsWith(`${id}|`)) previews.delete(k);
+        refresh();
+        syncValues();
+        return { ok: true, what: Object.keys(set).join(", ") };
+      }
+      case "brushReload": {
+        const id = str(o["brush"]) ?? prefs.brush;
+        if (!edited.delete(id)) return { ok: true, what: "Not changed" };
+        for (const k of [...previews.keys()]) if (k.startsWith(`${id}|`)) previews.delete(k);
+        refresh();
+        syncValues();
+        return { ok: true, what: "Reloaded" };
+      }
       case "brushView": {
         const v = str(o["view"]);
         if (v !== "thumbnails" && v !== "details") return fail('"view" is thumbnails or details.');
@@ -4140,6 +4218,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         gpuStrokes: !!painting?.gpu,
         selectAction: prefs.selectAction,
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
+        brushEdited: edited.has(prefs.brush),
+        brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),
         brushTag: prefs.tag,
         size: sizeOf(brush()),
         opacity: opacityOf(brush()),
