@@ -85,6 +85,21 @@ export interface Shape {
   readonly samples: number;
   /** The same every way round (a turn changes nothing). */
   readonly round?: boolean;
+  /** The same shape as numbers, for the graphics card to read in the same way. */
+  readonly gpu?: GpuShape;
+}
+
+/**
+ * A shape for the graphics card: which kind (0 none, 1 round and 2 square with the plain edge, 3 round and 4 square with the bell edge,
+ * 5 round and 6 square with the soft edge's curve, 7 a picture), its numbers as each kind reads them, the table it reads from, and its
+ * spikes (0: none folded in).
+ */
+export interface GpuShape {
+  readonly mode: number;
+  readonly u: readonly number[];
+  readonly lut?: Float32Array;
+  readonly pic?: TipPicture;
+  readonly spikes: number;
 }
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -117,11 +132,13 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
   const spikes = Math.max(2, Math.round(t.spikes)), sector = Math.PI / spikes, cs = Math.cos((-2 * Math.PI) / spikes), ss = Math.sin((-2 * Math.PI) / spikes);
   const fold = spikes > 2;
   let value: (xr: number, yr: number) => number;
+  let mode = 0, u: number[] = [], lutOf: Float32Array | undefined;
   if (empty) value = () => 0;
   else if (t.edge === "default" && t.shape === "circle") {
     const xc = 2 / w, yc = 2 / h, soft = 1 / Math.max(0.01, softness);
     const fx = (t.hfade === 0 ? 1 : 2 / (t.hfade * w)) * soft, fy = (t.vfade === 0 ? 1 : 2 / (t.vfade * h)) * soft;
     const aa = t.antialias ? 1 : 0;
+    [mode, u] = [1, [xc, yc, fx, fy, aa]];
     value = (xr, yr) => {
       const n = (xr * xc) ** 2 + (yr * yc) ** 2;
       if (n > 1) return 0;
@@ -133,6 +150,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     const xc = 2 / w, yc = 2 / h, soft = 1 / Math.max(0.01, softness);
     const fx = (t.hfade === 0 ? 1 : 2 / (t.hfade * w)) * soft, fy = (t.vfade === 0 ? 1 : 2 / (t.vfade * h)) * soft;
     const aa = t.antialias ? 1 : 0;
+    [mode, u] = [2, [xc, yc, fx, fy, aa]];
     value = (xr, yr) => {
       let ax = Math.abs(xr), ay = Math.abs(yr);
       const nx = ax * xc, ny = ay * yc;
@@ -156,6 +174,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     const steps = 8, n = Math.ceil(hw * steps) + 2, lut = new Float32Array(n);
     for (let i = 0; i < n; i++) lut[i] = base(i / steps);
     const start = Math.max(0, hw - 1), startValue = 1 - base(start), coeff = (1 - startValue) / Math.max(1e-6, hw - start);
+    [mode, u, lutOf] = [3, [hw, yc, start, startValue, coeff, steps, n, t.antialias ? 1 : 0], lut];
     value = (xr, yr) => {
       const d = Math.sqrt(xr * xr + (yr * yc) ** 2);
       if (d > hw) return 0;
@@ -168,6 +187,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     const kx = 1 / (Math.SQRT2 * xfade), ky = 1 / (Math.SQRT2 * yfade), hwx = w * 0.5 - 2.5 * xfade, hhy = h * 0.5 - 2.5 * yfade;
     const af = 1 / (4 * erf(hwx * kx) * erf(hhy * ky)) || 0;
     const base = (x: number, y: number): number => clamp01(af * (erf((hwx + x) * kx) + erf((hwx - x) * kx)) * (erf((hhy + y) * ky) + erf((hhy - y) * ky)));
+    [mode, u] = [4, [kx, ky, hwx, hhy, af, hw, hh, t.antialias ? 1 : 0]];
     value = (xr, yr) => edge2d(xr, yr, hw, hh, t.antialias, base);
   } else if (t.shape === "circle") {
     const xc = 2 / w, yc = 2 / h, res = Math.max(2, Math.round(Math.max(w, h) * 2));
@@ -179,6 +199,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     // (read by the square of the distance, as such tips are)
     const fxs = Math.max(0, (1 / xc - 1) * xc), fys = Math.max(0, (1 / yc - 1) * yc), start = (0.5 * (fxs + fys)) ** 2;
     const startValue = base(start), coeff = (startValue) / Math.max(1e-6, 1 - start);
+    [mode, u, lutOf] = [5, [xc, yc, res, start, startValue, coeff, t.antialias ? 1 : 0], data];
     value = (xr, yr) => {
       const d = (xr * xc) ** 2 + (yr * yc) ** 2;
       if (d > 1) return 0;
@@ -188,6 +209,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
   } else {
     const res = Math.max(2, Math.round(Math.max(w, h) * 2)), data = softSamples(t.softCurve ?? DEFAULT_SOFT, softness, res + 1);
     const xc = 1 / hw, yc = 1 / hh;
+    [mode, u, lutOf] = [6, [xc, yc, res, hw, hh, t.antialias ? 1 : 0], data];
     const base = (x: number, y: number): number => {
       const s = Math.round(Math.abs(x) * xc * res), u = Math.round(Math.abs(y) * yc * res);
       if (s > res || u > res) return 0;
@@ -209,7 +231,8 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     : (x: number, y: number): number => value(x, Math.abs(y));
   // (spikes reach as far as the width in every direction)
   const reachY = fold ? hw : hh;
-  return { at, hw: hw + 1, hh: reachY + 1, samples, round: t.shape === "circle" && !fold && Math.abs(w - h) < 1e-9 };
+  const gpu: GpuShape = { mode, u, ...(lutOf ? { lut: lutOf } : {}), spikes: fold ? spikes : 0 };
+  return { at, hw: hw + 1, hh: reachY + 1, samples, round: t.shape === "circle" && !fold && Math.abs(w - h) < 1e-9, gpu };
 }
 const DEFAULT_SOFT: Curve = [[0, 1], [1, 0]];
 
@@ -244,7 +267,7 @@ export function pictureShape(p: TipPicture, scale: number): Shape {
     const px = (ix: number, iy: number): number => (ix < 0 || iy < 0 || ix >= pw || iy >= ph ? 0 : a[iy * pw + ix]!);
     return (px(i, j) * (1 - fu) + px(i + 1, j) * fu) * (1 - fv) + (px(i, j + 1) * (1 - fu) + px(i + 1, j + 1) * fu) * fv;
   };
-  return { at, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1 };
+  return { at, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1, gpu: { mode: 7, u: [w, h, k, pw, ph], pic, spikes: 0 } };
 }
 
 /** How much paint a picture's pixel puts down: dark and opaque is all of it. */

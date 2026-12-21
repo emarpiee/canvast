@@ -32,13 +32,13 @@ function grainPattern(): Pattern {
 }
 
 /** A pattern turned into the texture's mask (0 to 1 per pixel), at its scale, lightness, contrast, invert and cut-off. */
-interface Mask {
+export interface Mask {
   w: number;
   h: number;
   v: Float32Array;
 }
 const masks = new Map<string, Mask>();
-function maskOf(t: Texture): Mask | null {
+export function maskOf(t: Texture): Mask | null {
   const key = `${t.pattern}|${t.scale}|${t.brightness}|${t.contrast}|${t.invert}|${t.cutoff.join(",")}`;
   const had = masks.get(key);
   if (had) return had;

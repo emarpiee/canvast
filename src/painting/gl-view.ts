@@ -105,6 +105,11 @@ export class GlView {
     return [...out];
   }
 
+  /** Its WebGL2 context (for the strokes painted here too). */
+  get context(): WebGL2RenderingContext {
+    return this.gl;
+  }
+
   get lost(): boolean {
     return this.gl.isContextLost();
   }
@@ -193,31 +198,8 @@ export class GlView {
 
 // ---- the layers put together on the graphics card
 
-/** Where the screen's pixel is on the painting, and the blend of one layer (or group) over what is under it so far. */
-const LAYER_FS = `#version 300 es
-precision highp float;
-uniform sampler2D u_src;
-uniform sampler2D u_back;
-uniform sampler2D u_m0;
-uniform sampler2D u_m1;
-uniform mat3 u_toPaint;
-uniform vec2 u_size;
-uniform vec2 u_srcSize;
-uniform float u_vh;
-uniform int u_kind;      // 0: a texture in painting px; 1: one colour; 2: a group's sheet, in screen px
-uniform vec4 u_fill;
-uniform int u_mode;      // the blend mode's place in BLEND_MODES
-uniform float u_opacity;
-uniform int u_inherit;   // shown only where what is under it has paint
-uniform int u_mk0;       // a mask: 0 none, 1 transparency, 2 colour overlay
-uniform int u_mk1;
-uniform float u_mo0;
-uniform float u_mo1;
-uniform vec3 u_mc0;
-uniform vec3 u_mc1;
-out vec4 o;
-
-float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
+/** The blend modes, as the W3C's compositing rules give them: `blend(under, over, mode)` in straight colour (mode: its place in BLEND_MODES). */
+export const BLEND_GLSL = `float lum(vec3 c) { return dot(c, vec3(0.3, 0.59, 0.11)); }
 vec3 clipColor(vec3 c) {
   float l = lum(c), n = min(min(c.r, c.g), c.b), x = max(max(c.r, c.g), c.b);
   if (n < 0.0) c = l + (c - l) * l / (l - n);
@@ -255,7 +237,33 @@ vec3 blend(vec3 b, vec3 s, int m) {
   if (m == 14) return setLum(s, lum(b));
   if (m == 15) return setLum(b, lum(s));
   return s;
-}
+}`;
+
+/** Where the screen's pixel is on the painting, and the blend of one layer (or group) over what is under it so far. */
+const LAYER_FS = `#version 300 es
+precision highp float;
+uniform sampler2D u_src;
+uniform sampler2D u_back;
+uniform sampler2D u_m0;
+uniform sampler2D u_m1;
+uniform mat3 u_toPaint;
+uniform vec2 u_size;
+uniform vec2 u_srcSize;
+uniform float u_vh;
+uniform int u_kind;      // 0: a texture in painting px; 1: one colour; 2: a group's sheet, in screen px
+uniform vec4 u_fill;
+uniform int u_mode;      // the blend mode's place in BLEND_MODES
+uniform float u_opacity;
+uniform int u_inherit;   // shown only where what is under it has paint
+uniform int u_mk0;       // a mask: 0 none, 1 transparency, 2 colour overlay
+uniform int u_mk1;
+uniform float u_mo0;
+uniform float u_mo1;
+uniform vec3 u_mc0;
+uniform vec3 u_mc1;
+out vec4 o;
+
+${BLEND_GLSL}
 vec4 straight(vec4 p) { return p.a > 0.0 ? vec4(p.rgb / p.a, p.a) : vec4(0.0); }
 vec4 applyMask(vec4 s, int kind, sampler2D tex, vec2 uv, float k, vec3 colour) {
   if (kind == 1) {
@@ -318,11 +326,11 @@ void main() {
   vec4 c = texelFetch(u_pic, ivec2(fc), 0);
   o = vec4(check * (1.0 - c.a) + c.rgb, 1.0);
 }`;
-const FULL_VS = `#version 300 es
+export const FULL_VS = `#version 300 es
 layout(location = 0) in vec2 a_pos;
 void main() { gl_Position = vec4(a_pos * 2.0 - 1.0, 0.0, 1.0); }`;
 
-interface Tex { tex: WebGLTexture; w: number; h: number; from: Canvas | null; rev: number; mipsStale: boolean }
+export interface Tex { tex: WebGLTexture; w: number; h: number; from: Canvas | null; rev: number; mipsStale: boolean }
 interface Sheet { tex: WebGLTexture; fb: WebGLFramebuffer }
 
 /**
@@ -349,6 +357,25 @@ export class GlLayers {
     this.empty = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.empty);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  }
+
+  /** A layer whose texture a stroke on the graphics card is painting: not sent from its pixels until it lets go. */
+  private held: string | null = null;
+  /** A pixel layer's texture as the painting is now (null: another painting's, or none), held for a stroke painting on it. */
+  hold(p: Painting, id: string): Tex | null {
+    if (this.of !== p) return null;
+    this.sync(p, true, 1);
+    const t = this.texs.get(id) ?? null;
+    if (t) this.held = id;
+    return t;
+  }
+  /** The stroke let go: the layer's texture is sent again from its pixels in the box. */
+  release(id: string, box: { x0: number; y0: number; x1: number; y1: number } | null): void {
+    if (this.held !== id) return;
+    this.held = null;
+    const t = this.texs.get(id);
+    if (t) t.rev = -1;
+    if (box) this.changed(box);
   }
 
   /** Whether it can show this painting as it is now (else the one-picture view shows it). */
@@ -434,6 +461,7 @@ export class GlLayers {
       const all = fresh || d === "all" || (t!.from !== src && !p.isScratch(src) && !p.isScratch(t!.from));
       const rev = p.revOf(id);
       t!.from = src;
+      if (id === this.held) return;
       if (!all && (!d || t!.rev === rev)) return;
       t!.rev = rev;
       gl.bindTexture(gl.TEXTURE_2D, t!.tex);
@@ -560,7 +588,7 @@ export class GlLayers {
   }
 }
 
-function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
+export function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgram {
   const sh = (type: number, src: string): WebGLShader => {
     const s = gl.createShader(type)!;
     gl.shaderSource(s, src);
@@ -575,7 +603,7 @@ function program(gl: WebGL2RenderingContext, vs: string, fs: string): WebGLProgr
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? "program");
   return p;
 }
-const rgb = (hex: string): number[] => {
+export const rgb = (hex: string): number[] => {
   const n = parseInt(hex.slice(1, 7), 16) || 0;
   return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
 };

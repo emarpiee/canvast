@@ -1472,6 +1472,43 @@ test.describe("the Painting view", () => {
     await command(p, "painting.maskNew", { mask: "overlay", fill: "#ff00ff" });
     await same("a colour overlay");
   });
+  test("a large brush paints on the graphics card: the layer gets the same pixels as when the processor paints it, inside a selection too", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    test.skip(!(await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))), "needs a graphics card");
+    type G = { gpuStrokes: boolean; active: string };
+    const g = async (): Promise<G> => (await p.evaluate(() => window.__canvastDebug.painting())) as unknown as G;
+    await expect.poll(async () => (await g()).gpuStrokes).toBe(true);
+    await command(p, "painting.colour", { hex: "#2a6fb0" });
+    const pts = [[120, 140, 0.4], [260, 190, 0.9], [420, 150, 0.7], [520, 260, 1]];
+    const probe = [[120, 140], [190, 166], [260, 190], [300, 182], [420, 150], [470, 205], [520, 260], [520, 300], [150, 200]];
+    for (const [brush, size] of [["round-soft", 80], ["round-hard", 40]] as const) {
+      await command(p, "painting.brush", { id: brush });
+      await command(p, "painting.size", { px: size });
+      for (const sel of [false, true]) {
+        if (sel) await command(p, "painting.select", { shape: { kind: "rect", x: 200, y: 100, w: 250, h: 200 } });
+        // the same stroke on two new layers: on the graphics card, then on the processor
+        await command(p, "painting.layerNew", {});
+        const a = (await g()).active;
+        await stroke(p, pts);
+        await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", false));
+        await expect.poll(async () => (await g()).gpuStrokes).toBe(false);
+        await command(p, "painting.layerNew", {});
+        const b = (await g()).active;
+        await stroke(p, pts);
+        await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", true));
+        await expect.poll(async () => (await g()).gpuStrokes).toBe(true);
+        let painted = 0;
+        for (const [x, y] of probe) {
+          const pa = (await pixel(p, x!, y!, a))!, pb = (await pixel(p, x!, y!, b))!;
+          if (pb[3]! > 0) painted++;
+          for (let i = 0; i < 4; i++) expect(Math.abs(pa[i]! - pb[i]!), `${brush}${sel ? " in a selection" : ""} at ${x},${y}: ${pa} on the graphics card, ${pb} on the processor`).toBeLessThanOrEqual(pb[3]! === 0 && i < 3 ? 255 : 3);
+        }
+        expect(painted).toBeGreaterThan(sel ? 2 : 5);
+        if (sel) await command(p, "painting.selectNone", {});
+      }
+    }
+  });
   test("the Layers panel's settings, as the original's: the pictures' size and the indent as sliders, the blending info and its opacity, inline, and the boxes that pick layers; kept with the workspace", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

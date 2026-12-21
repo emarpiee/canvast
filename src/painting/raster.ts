@@ -160,6 +160,23 @@ export class Coverage {
     return img;
   }
 
+  /** Coverage worked out elsewhere (the graphics card), `w` per row, laid over the box as it is. */
+  put(b: { x0: number; y0: number; x1: number; y1: number }, v: Float32Array): void {
+    const w = b.x1 - b.x0;
+    for (let y = b.y0; y < b.y1; y++) {
+      const ty = Math.floor(y / TILE), by = ty * TILE;
+      for (let x = b.x0; x < b.x1; ) {
+        const tx = Math.floor(x / TILE), bx = tx * TILE, end = Math.min(b.x1, bx + TILE);
+        let o = (y - b.y0) * w + (x - b.x0), any = false;
+        for (let i = x; i < end; i++) if (v[o + i - x]! > 0) (any = true);
+        if (any || this.tiles.has(ty * this.cols + tx)) {
+          const t = this.tile(tx, ty), row = (y - by) * TILE - bx;
+          for (; x < end; x++, o++) t[row + x] = v[o]!;
+        } else x = end;
+      }
+    }
+  }
+
   /** The coverage at a pixel (0 where the stroke has not been). */
   at(x: number, y: number): number {
     const t = this.tiles.get(Math.floor(y / TILE) * this.cols + Math.floor(x / TILE));

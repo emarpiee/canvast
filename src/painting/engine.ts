@@ -3,7 +3,7 @@ import { type Brush, type DabInput, type DabLook, dabLook, spacingOf } from "./b
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
 import { Coverage, type StampLook, rgbOf } from "./raster";
-import { textureFn } from "./resources";
+import { type Mask, maskOf, textureFn } from "./resources";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 
 /**
@@ -121,6 +121,31 @@ export interface StrokeStyle {
   zoom?: number;
   view?: number;
 }
+
+/** A brush texture as the graphics card reads it: its mask, how it acts, how strongly, and where it starts. */
+export interface GpuTexture {
+  mask: Mask;
+  mode: "multiply" | "subtract";
+  strength: number;
+  ox: number;
+  oy: number;
+}
+/** A stroke painted on the graphics card: dabs piled up there as `Coverage` piles them, shown on the layer's texture, read back at the end. */
+export interface GpuStroke {
+  stamp(cx: number, cy: number, shape: Shape, look: StampLook, texture: GpuTexture | null, seed: number): void;
+  /** The layer with the stroke on it, in the box, as the view shows it. */
+  show(box: Box): void;
+  /** The coverage in the box, a row after another (null: the graphics card lost it). */
+  coverage(box: Box): Float32Array | null;
+  /** Done: the layer's texture goes back to its pixels (in the box the stroke painted). */
+  end(box: Box | null): void;
+}
+/** Where strokes can be painted on the graphics card (set by the view while it puts the layers together itself). */
+export interface GpuStrokes {
+  begin(p: Painting, layer: string, how: { colour: readonly [number, number, number]; erase: boolean; blend: number; alphaLock: boolean; opacity: number; selection: Uint8Array | null }): GpuStroke | null;
+}
+/** A brush this wide or wider is painted on the graphics card, where it can be (smaller ones cost the processor little). */
+const GPU_FROM_PX = 16;
 
 /** How many undo steps a painting keeps unless told otherwise (`undoKept`). */
 const UNDO_KEPT = 200;
@@ -258,6 +283,8 @@ export class Painting {
   onChange: (box: Box | null) => void = () => undefined;
   /** How many undo steps are kept (Settings > Painting). */
   undoKept = UNDO_KEPT;
+  /** Strokes painted on the graphics card, where the view can (null: on the processor). */
+  gpu: GpuStrokes | null = null;
   /** A layer shown in place of a layer's own pixels while a stroke is painted. */
   private stand: { id: string; canvas: Canvas } | null = null;
   /** File layers' pictures, the painting's size, by layer id (the host reads them from the library). */
@@ -1046,6 +1073,8 @@ export class StrokeSession {
   /** The last dab's spacing across and along its own axes, and its turn. */
   private space: readonly [number, number, number] | null = null;
   private added: Box | null = null;
+  /** The stroke on the graphics card (null: on the processor). */
+  private readonly gpu: GpuStroke | null = null;
 
   constructor(private readonly p: Painting, private readonly layer: LayerMeta, private readonly canvas: Canvas, private readonly style: StrokeStyle) {
     this.erase = style.erase || style.brush.blend === "erase";
@@ -1054,7 +1083,12 @@ export class StrokeSession {
     this.buf = buf;
     this.shown = shown;
     this.tmp = makeCanvas(4, 4);
-    if (this.shown) p.standIn({ id: layer.id, canvas: this.shown });
+    const tip = style.brush.tip;
+    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || tipPicture(tip.file))) {
+      const blend = this.erase ? 0 : Math.max(0, BLEND_MODES.indexOf(style.blend ?? "normal"));
+      this.gpu = p.gpu.begin(p, layer.id, { colour: rgbOf(this.erase ? "#000000" : style.colour), erase: this.erase, blend, alphaLock: layer.alphaLock, opacity: style.brush.wash ? style.opacity : 1, selection: p.selectionAlpha() });
+    }
+    if (this.shown && !this.gpu) p.standIn({ id: layer.id, canvas: this.shown });
   }
 
   /** What the pen does at this dab, for the brush's sensors. */
@@ -1131,7 +1165,8 @@ export class StrokeSession {
     this.gone = r.gone;
     const box = this.added as Box | null;
     if (!box) return null;
-    if (!this.onLayer) {
+    if (this.gpu) this.gpu.show(box);
+    else if (!this.onLayer) {
       ctxOf(this.buf!).putImageData(this.cover!.pixels(box, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha()), box.x0, box.y0);
       this.showOver(box);
     }
@@ -1189,7 +1224,11 @@ export class StrokeSession {
       threshold: look.sharpness, texture: b.texture && look.texture > 0 ? textureFn(b.texture, look.texture, this.texOffset[0], this.texOffset[1]) : null,
       density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand,
     };
-    cov.stamp(x, y, ds.shape, stamp);
+    if (this.gpu && ds.shape.gpu) {
+      const t = b.texture && look.texture > 0 ? maskOf(b.texture) : null;
+      const rough = stamp.randomness > 0 || stamp.density < 1;
+      this.gpu.stamp(x, y, ds.shape, stamp, t ? { mask: t, mode: b.texture!.mode === "subtract" ? "subtract" : "multiply", strength: look.texture, ox: this.texOffset[0], oy: this.texOffset[1] } : null, rough ? Math.floor(this.rand() * 0x7fffffff) : 0);
+    } else cov.stamp(x, y, ds.shape, stamp);
   }
   private cover: Coverage | null = null;
   private locked: Canvas | null = null;
@@ -1338,6 +1377,15 @@ export class StrokeSession {
 
   /** The pen lifted: the stroke goes onto the layer. Returns the box it changed (null: it painted nothing). */
   end(): Box | null {
+    if (this.gpu) {
+      // (the coverage the graphics card piled up, laid on the layer as the processor lays its own)
+      const b = this.box, v = b ? this.gpu.coverage(b) : null;
+      if (b && v) {
+        this.cover!.put(b, v);
+        ctxOf(this.buf!).putImageData(this.cover!.pixels(b, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha()), b.x0, b.y0);
+      }
+      this.gpu.end(b);
+    }
     if (this.buf && this.box) this.putStroke(ctxOf(this.canvas), this.box);
     this.p.standIn(null);
     this.wipe();
@@ -1353,6 +1401,7 @@ export class StrokeSession {
 
   /** Throw the stroke away: the layer as it was. */
   cancel(): void {
+    this.gpu?.end(this.box);
     this.p.standIn(null);
     this.wipe();
     this.p.revert(this.layer.id);

@@ -11,6 +11,7 @@ import { Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
 import { createToolOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { GlLayers, GlView } from "./gl-view";
+import { GlStrokes } from "./gl-stroke";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, type LayersLook, type PaintMenuRow } from "./layers-panel";
@@ -380,14 +381,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
   glCanvas.setAttribute("aria-hidden", "true");
   surface.before(glCanvas);
   let gl: GlView | null = null;
+  /** Strokes painted on the graphics card too, where it keeps float coverage. */
+  let glStrokes: GlStrokes | null = null;
   /** Settings › Painting › Canvas graphics acceleration: the graphics card shows the painting, or (off, or when it cannot) the 2D view. */
   const glOn = (): void => {
     const want = host.setting("gpuCanvas") !== false;
     if (want && !gl) {
       if (!glCanvas.isConnected) surface.before(glCanvas);
       gl = GlView.on(glCanvas);
+      glStrokes = gl ? GlStrokes.on(gl.context, gl.layers) : null;
       glDirty = "all";
-    } else if (!want && gl) gl = null;
+    } else if (!want && gl) (gl = null), (glStrokes = null);
+    if (painting && !gl) painting.gpu = null;
     if (!gl) glCanvas.remove();
     drawnAt = "";
   };
@@ -930,6 +935,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (gl && gl.lost) {
       // (the graphics card gave the view up: drawn in 2D from now on)
       gl = null;
+      glStrokes = null;
       glCanvas.remove();
       box = null;
     }
@@ -949,11 +955,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (GlLayers.can(p)) {
         if (glOf !== p) glOf = null;
         p.setLazy(true);
+        p.gpu = glStrokes;
         gl.layers.draw(p, toDevice, surface.width, surface.height, pose.zoom, !!live);
         glDirty = "all";
         return;
       }
       p.setLazy(false);
+      p.gpu = null;
       // (only what changed is sent to the graphics card; the frame is drawn there whole, at the screen's size)
       if (glOf !== p) glDirty = "all";
       if (glDirty === "all") gl.setAll(p.comp);
@@ -972,6 +980,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     p.setLazy(false);
+    p.gpu = null;
     const m = matrix();
     sx.save();
     if (box) {
@@ -2803,6 +2812,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         layersView: prefs.layers,
         smoothing: prefs.smoothing,
         view: !gl ? "2d" : painting && GlLayers.can(painting) ? "graphics card, layers" : "graphics card",
+        gpuStrokes: !!painting?.gpu,
         selectAction: prefs.selectAction,
         brushTag: prefs.tag,
         size: sizeOf(brush()),
