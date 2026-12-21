@@ -737,6 +737,40 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "brush" });
   });
 
+  test("the Bezier Curve Selection tool, as the original's: a path clicked out selects what it closes round; Shift at the first click adds; the right button takes a point back", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const click = async (x: number, y: number, mods: Array<"Shift"> = []): Promise<void> => {
+      const s = await screenOf(p, x, y);
+      for (const m of mods) await p.keyboard.down(m);
+      await p.mouse.click(s.x, s.y);
+      for (const m of mods) await p.keyboard.up(m);
+    };
+    const dbl = async (x: number, y: number): Promise<void> => {
+      const s = await screenOf(p, x, y);
+      await p.mouse.dblclick(s.x, s.y);
+    };
+    await command(p, "painting.tool", { tool: "bezierSelect" });
+    // a right triangle of 200 by 200 px: about 20,000 px selected
+    await click(200, 200);
+    await click(400, 200);
+    await dbl(400, 400);
+    await expect.poll(async () => (await state(p)).undo).toBe("Select by Bezier Curve");
+    const one = await selected(p);
+    expect(one).toBeGreaterThan(19000);
+    expect(one).toBeLessThan(21000);
+    // Shift held at its first click: another triangle added (Shift later is no shortcut to end it)
+    await click(500, 200, ["Shift"]);
+    await click(700, 200, ["Shift"]);
+    await click(780, 250);
+    const r = await screenOf(p, 750, 300);
+    await p.mouse.click(r.x, r.y, { button: "right" });
+    await dbl(700, 400);
+    await expect.poll(() => selected(p)).toBeGreaterThan(one + 15000);
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "brush" });
+  });
+
   test("the Freehand Path tool, as the original's: a line drawn freehand made into curves (or kept as drawn), painted as Tool Options say; Shift when let go closes it", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -2292,7 +2326,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.203 — Painting: the Bezier curve selection (2026-12-21)
+
+- **Added:** the **Bezier curve selection** tool, as the original's: corners and curves clicked and dragged out, then selected closed, with the selection tools' modes and adjustments ([Painting selections](MANUAL.md#painting-selections))
+
 ## 1.4.202 — Painting: the Freehand path tool (2026-12-21)
 
 - **Added:** the **Freehand path** tool, as the original's: a line drawn freehand made into curves, kept as drawn or straightened, then painted with its fill and outline; `Shift` closes it ([The Painting view](MANUAL.md#the-painting-view))
