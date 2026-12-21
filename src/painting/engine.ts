@@ -3,6 +3,7 @@ import { type Brush, type DabInput, type DabLook, SMUDGE_DEFAULTS, dabLook, spac
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
+import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
 import { type Mask, maskOf, textureFn } from "./resources";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
@@ -1376,8 +1377,14 @@ export class StrokeSession {
       }
     const opacity = Math.max(0, Math.min(1, look.opacity * this.style.opacity));
     const maxSmudge = b.options.smudge?.value ?? b.strength;
+    // (the paint colour turned by the brush's Hue, Saturation and Value at this dab)
+    let colour = cs.colour;
+    if (look.hsv) {
+      colour = Float32Array.from(cs.colour);
+      hsvAdjust(colour, look.hsv[0], look.hsv[1], look.hsv[2]);
+    }
     smudgeDab(cs.engine, cs.image ?? cs.layer, cs.image ? [cs.layer, cs.image] : [cs.layer], {
-      dst: rect, src, mask, colour: cs.colour, opacity, colourRate: look.colour, smudgeRate: look.smudge, maxSmudgeRate: maxSmudge, radius: look.radius,
+      dst: rect, src, mask, colour, opacity, colourRate: look.colour, smudgeRate: look.smudge, maxSmudgeRate: maxSmudge, radius: look.radius,
     }, this.layer.alphaLock, cs.dulled);
     // (the dab's pixels back on the layer)
     const box = clampBox({ x0: rect.x, y0: rect.y, x1: rect.x + rect.w, y1: rect.y + rect.h }, W, H);

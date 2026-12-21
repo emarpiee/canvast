@@ -52,7 +52,7 @@ export interface BrushOption {
   sensors: readonly Sensor[];
   mix: SensorMix;
 }
-export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius";
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value";
 
 export interface Texture {
   /** The pattern's name among the painting resources ("grain" is the app's own paper grain). */
@@ -388,6 +388,19 @@ export interface DabLook {
   smudge: number;
   colour: number;
   radius: number;
+  /** Hue, Saturation and Value: how far the paint colour is turned, each -1 to 1 (null when none of them is on). */
+  hsv: readonly [h: number, s: number, v: number] | null;
+}
+/** Hue: a rotation-like value, as the original works it out (its strength times the sensors' turn, wrapped to -1 to 1). */
+function hueAt(o: BrushOption, d: DabInput): number {
+  const p = parts(o, d, "hue");
+  const scale = p.hasScaling ? scalingToAdditive(p.scaling) : 0, add = p.hasAdditive ? p.additive : 0;
+  return wrap((p.hasAbsolute ? 2 * p.absolute : 0) + o.value * (scale + add), -1, 1);
+}
+/** Saturation and Value: a size-like value spread round the middle by the strength, as the original's, -1 to 1. */
+function shiftAt(o: BrushOption, d: DabInput, key: string): number {
+  const v = sizeLike(o, d, key) * o.value + (0.5 - o.value * 0.5);
+  return v * 2 - 1;
 }
 export function dabLook(b: Brush, d: DabInput): DabLook {
   const o = b.options;
@@ -410,6 +423,7 @@ export function dabLook(b: Brush, d: DabInput): DabLook {
     smudge: o.smudge ? sizeLike(o.smudge, d, "smudge") : 1,
     colour: o.colour ? sizeLike(o.colour, d, "colour") : 0,
     radius: o.radius ? sizeLike(o.radius, d, "radius", true, 0, b.smudge?.newEngine ? 1 : 3) : 0,
+    hsv: o.hue || o.saturation || o.value ? [o.hue ? hueAt(o.hue, d) : 0, o.saturation ? shiftAt(o.saturation, d, "saturation") : 0, o.value ? shiftAt(o.value, d, "value") : 0] : null,
   };
 }
 

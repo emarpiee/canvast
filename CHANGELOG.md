@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.185 — Painting: Hue, Saturation and Value for the colour smudge brush (2026-12-21)
+
+- **Added:** the colour smudge brush's Hue, Saturation and Value pages: the paint colour turned at each dab as the original turns it, by the pen or by chance; brush files that use them paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** a pixel brush file whose colour options (Darken, Mix, Hue, Saturation, Value) are on says that they are not painted yet ([Brush files](MANUAL.md#brush-files))
+- **Fixed before release:** the brush editor's sign that the brush was changed goes away when it is reloaded ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.184 — Painting: the colour smudge brush, and saving a new preset (2026-12-21)
 
 - **Changed:** colour smudge brushes paint as the original's colour smudge brush: the paint is taken from where the last dab was by the smudge length, smeared or dulled to one colour sampled there (as far as the smudge radius reaches), the paint colour added by the colour rate, in its newer or older way of mixing, worked as exact numbers through the stroke; brush files that use it now paint as they say ([The Painting view](MANUAL.md#the-painting-view))

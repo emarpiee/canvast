@@ -939,6 +939,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .layer-btn:hover, .tree-twist:hover:not(:disabled) { background: var(--hud-hover); }
 .tree-twist:disabled { cursor: default; }
 .layer-btn[aria-pressed="false"] { opacity: 0.6; }
+.layer-btn[hidden] { display: none; }
 .layer:hover .layer-btn[aria-pressed="false"] { opacity: 0.9; }
 .layers-empty, .layers-note { padding: var(--s-6); color: var(--hud-muted); margin: 0; }
 @media (max-width: 640px) { #side-panels { top: 110px; width: min(268px, calc(100vw - 24px)); } }

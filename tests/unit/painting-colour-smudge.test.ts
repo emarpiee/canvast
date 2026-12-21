@@ -91,3 +91,20 @@ describe("colour smudge, as the original's engine", () => {
     expect(copyOp).toBeTypeOf("function");
   });
 });
+
+describe("the paint colour turned by Hue, Saturation and Value, as the original's HSV adjustment", () => {
+  it("turns the hue by half a turn at most each way, scales the chroma and moves the value", async () => {
+    const { hsvAdjust } = await import("../../src/painting/hsv");
+    const c = (rgb: number[], h: number, s: number, v: number): number[] => {
+      const a = [...rgb];
+      hsvAdjust(a, h, s, v);
+      return a.map((x) => Math.round(x * 1000) / 1000);
+    };
+    expect(c([1, 0, 0], 1 / 3, 0, 0)).toEqual([1, 1, 0]);
+    expect(c([1, 0, 0], -1 / 3, 0, 0)).toEqual([1, 0, 1]);
+    expect(c([1, 0, 0], 0, -1, 0)).toEqual([1, 1, 1]);
+    expect(c([1, 0, 0], 0, 0, -1)).toEqual([0, 0, 0]);
+    expect(c([1, 0, 0], 0, 0, -0.5)).toEqual([0.5, 0, 0]);
+    expect(c([0.5, 0.25, 0.25], 0, 0.5, 0)).toEqual([0.5, 0, 0]);
+  });
+});

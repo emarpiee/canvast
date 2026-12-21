@@ -219,6 +219,10 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   }
   if (yes(p.get("AirbrushOption/isAirbrushing")) || yes(p.get("PaintOpSettings/isAirbrushing"))) notes.push("its airbrush (paint while the pen rests) is not painted yet");
   if (yes(p.get("MaskingBrush/Enabled"))) notes.push("its masking brush is not painted yet");
+  if (engine === "paintbrush") {
+    const colour = [["Darken", "Darken"], ["Mix", "Mix"], ["h", "Hue"], ["s", "Saturation"], ["v", "Value"]].filter(([k]) => yes(p.get("Pressure" + k))).map(([, n]) => n);
+    if (colour.length) notes.push(`its ${colour.join(", ")} colour options are not painted yet`);
+  }
   const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
   let kind: Brush["kind"] = "paint", smudge: Brush["smudge"];
   if (engine === "colorsmudge") {
@@ -232,6 +236,10 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
       const max = smudge.newEngine ? 1 : 3;
       put("radius", { ...radius, value: Math.min(max, num(p.get("SmudgeRadiusVersion"), 1) < 2 ? radius.value / 100 : radius.value) });
     }
+    // (the paint colour turned by Hue, Saturation and Value at each dab)
+    put("hue", optionOf(p, "h", false));
+    put("saturation", optionOf(p, "s", false));
+    put("value", optionOf(p, "v", false));
   } else if (engine === "filter") {
     if (!/blur/i.test(p.get("Filter/id") ?? "")) return { brush: null, notes: [`its ${p.get("Filter/id") ?? "filter"} filter is not a brush in this app yet`], missing };
     kind = "blur";

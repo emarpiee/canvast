@@ -75,6 +75,10 @@ const SMUDGE_LENGTH: BrushPage = {
 /** (its strength reaches 3 in the older way of mixing, 1 in the new one) */
 const SMUDGE_RADIUS: BrushPage = { id: "smudgeRadius", label: "Smudge Radius", category: "General", kind: "curve", curve: curve("SmudgeRadius", { max: 3 }) };
 const COLOR_RATE: BrushPage = { id: "colorRate", label: "Colour Rate", category: "General", kind: "curve", curve: curve("ColorRate") };
+// (Hue, Saturation and Value: the paint colour turned at each dab, with the original's labels under their curves)
+const HUE: BrushPage = { id: "hue", label: "Hue", category: "Colour", kind: "curve", curve: curve("h", { lo: "-180° CCW hue", hi: "+180° CW hue" }) };
+const SATURATION: BrushPage = { id: "saturation", label: "Saturation", category: "Colour", kind: "curve", curve: curve("s", { lo: "-100% Less saturation", hi: "+100% More saturation" }) };
+const VALUE: BrushPage = { id: "value", label: "Value", category: "Colour", kind: "curve", curve: curve("v", { lo: "-100% Lower value", hi: "+100% Higher value" }) };
 const OVERLAY: BrushPage = {
   id: "overlay", label: "Overlay Mode", category: "General", kind: "mode", enabledKey: "MergedPaint",
   note: "Paints on the current layer but uses all layers that are currently visible for smudge input. This mode is only able to work correctly with a fully opaque background.",
@@ -83,7 +87,7 @@ const OVERLAY: BrushPage = {
 /** Each engine's pages, in the original's order. */
 export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, MODE, PATTERN, STRENGTH],
-  colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, PATTERN, STRENGTH],
+  colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */

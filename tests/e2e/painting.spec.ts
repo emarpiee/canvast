@@ -810,7 +810,7 @@ test.describe("the Painting view", () => {
     await p.getByRole("button", { name: /^Edit brush settings/ }).click();
     const ed = p.getByTestId("painting-brush-editor");
     await expect(ed.getByText("Colour Smudge Engine")).toBeVisible();
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Size", "Ratio", "Spacing", "Mirror", "Smudge Length", "Smudge Radius", "Colour Rate", "Rotation", "Scatter", "Overlay Mode", "Pattern", "Strength"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Size", "Ratio", "Spacing", "Mirror", "Smudge Length", "Smudge Radius", "Colour Rate", "Rotation", "Scatter", "Overlay Mode", "Hue", "Saturation", "Value", "Pattern", "Strength"]);
     await ed.getByRole("button", { name: "Smudge Length", exact: true }).click();
     await expect(ed.getByRole("checkbox", { name: "Smear alpha" })).toBeChecked();
     await expect(ed.getByRole("checkbox", { name: "Use new smudge algorithm" })).not.toBeChecked();
@@ -1386,7 +1386,7 @@ test.describe("the Painting view", () => {
     const look = async (): Promise<string> => {
       const s = await state(p);
       const px: Array<number[] | null> = [];
-      for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!), s.active ? await pixel(p, x!, y!, s.active) : null);
+      for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [460, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!), s.active ? await pixel(p, x!, y!, s.active) : null);
       return JSON.stringify({ layers: s.layers, active: s.active, sel: s.selection ? Math.round((await selected(p)) * 1000) : -1, px });
     };
     const undoable = async (name: string, change: () => Promise<void>): Promise<void> => {
@@ -1403,8 +1403,9 @@ test.describe("the Painting view", () => {
     await undoable("a stroke", () => stroke(p, [[100, 100, 1], [700, 500, 1]]));
     await undoable("a new layer", () => command(p, "painting.layerNew"));
     await undoable("a stroke on it", () => stroke(p, [[100, 500, 1], [700, 100, 1]], { colour: "#0000ff" }));
-    await undoable("smudge", () => stroke(p, [[300, 300, 1], [420, 300, 1]], { brush: "smear" }));
+    // (the blue line softened, then smeared out to its right)
     await undoable("blur", () => stroke(p, [[380, 280, 1], [420, 320, 1]], { brush: "blur", size: 80 }));
+    await undoable("smudge", () => stroke(p, [[400, 300, 1], [480, 300, 1]], { brush: "smear" }));
     await undoable("erase", () => stroke(p, [[380, 300, 1], [420, 300, 1]], { erase: true, size: 60 }));
     await undoable("fill", () => command(p, "painting.fill", { colour: "#00ff00" }));
     await undoable("clear", () => command(p, "painting.clear"));
