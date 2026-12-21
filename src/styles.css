@@ -4459,13 +4459,22 @@ dialog.pt-filter-dlg:not(:modal), dialog.pt-brush-dlg:not(:modal) { position: fi
 .pt-brush-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-brush-who small { color: var(--hud-muted); }
 /* (the scratchpad beside the options, as the original's; hidden, only its toggle stays) */
-.pt-brush-main { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s-8); align-items: start; }
+.pt-brush-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-8); align-items: start; }
+.pt-brush-presets { align-content: start; justify-items: stretch; }
+dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: 180px; }
+.pt-brush-presets .pt-brush-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 360px; }
+.pt-brush-engine { display: flex; align-items: center; gap: var(--s-4); color: var(--hud-muted); }
+.pt-brush-engine select { flex: 1; min-width: 0; }
+.pt-brush-presets-foot { justify-content: space-between; }
 .pt-brush-side { display: grid; gap: var(--s-4); justify-items: start; }
 .pt-brush-side-head { display: flex; align-items: center; gap: var(--s-4); color: var(--hud-muted); }
 .pt-brush-side [hidden] { display: none; }
 .pt-brush-pad { display: block; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); touch-action: none; cursor: crosshair; }
 .pt-brush-pad-btns { display: flex; gap: var(--s-2); }
-dialog.pt-brush-dlg.has-pad { width: min(calc(var(--dlg-l) + 250px + var(--s-8)), calc(100vw - 2 * var(--edge))); }
+dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
+dialog.pt-brush-dlg.has-pad { --b-pad: calc(250px + var(--s-8)); }
+dialog.pt-brush-dlg.has-presets { --b-presets: calc(180px + var(--s-8)); }
+dialog.pt-brush-dlg.has-pad, dialog.pt-brush-dlg.has-presets { width: min(calc(var(--dlg-l) + var(--b-pad) + var(--b-presets)), calc(100vw - 2 * var(--edge))); }
 /* (renaming: the name field with Save and Cancel where the name stands) */
 .pt-brush-rename { display: flex; align-items: center; gap: var(--s-4); min-width: 0; }
 .pt-brush-rename[hidden] { display: none; }

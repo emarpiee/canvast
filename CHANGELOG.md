@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.194 — Painting: the brush editor's presets (2026-12-21)
+
+- **Added:** the brush editor's **Presets** panel, as the original's: the presets by engine and tag, picked there; **New preset from an engine** (its own preset to start from) and **Delete the brush preset** (out of the lists, its file kept); its arrow hides it ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.193 — Painting: the brush editor's scratchpad (2026-12-21)
 
 - **Added:** the brush editor's **Scratchpad**, as the original's: try the brush there (the middle button moves its view, the right one picks a colour), fill it with the preset's icon, the image, the gradient or the background colour, or reset it to white; its arrow hides it ([The Painting view](MANUAL.md#the-painting-view))

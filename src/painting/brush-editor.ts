@@ -35,6 +35,16 @@ export interface BrushEditorCtx {
   scratchpad(): Scratchpad;
   padStyle(): Parameters<Painting["begin"]>[0];
   padShown(): boolean;
+  /** The presets panel: shown or not, its engine filter (all or an engine's id); the brush tag (shared with the Brushes panel). */
+  panels(): { presets: boolean; engine: string };
+  tag(): string;
+  tags(): string[];
+  /** The presets drawn into a list, as the Brushes panel shows them. */
+  presets(grid: HTMLElement): void;
+  /** A menu by a button (the shared one). */
+  menu(anchor: HTMLElement, title: string, rows: readonly { name: string; icon?: string; hint?: string; checked?: boolean; does: readonly [PaintingAction, Record<string, unknown>?] }[]): void;
+  /** The Brushes panel's list menu (thumbnails or details). */
+  listMenu(anchor: HTMLElement): void;
   /** Patterns a texture can use. */
   patterns(): readonly string[];
   preview(b: Brush, w: number, h: number): Canvas;
@@ -67,6 +77,13 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
         <button type="button" class="layer-btn" data-b-reload hidden aria-label="Reload the brush preset" title="Reload the brush preset">${ctx.icon("refresh")}</button>
       </div>
       <div class="pt-brush-main">
+        <section class="pt-brush-side pt-brush-presets" data-b-presets-side>
+          <div class="pt-brush-side-head"><button type="button" class="layer-btn" data-b-presets-toggle aria-label="Toggle showing presets" title="Toggle showing presets"></button><span data-b-presets-part>Presets</span></div>
+          <label class="pt-brush-engine" data-b-presets-part><span>Engine:</span><select data-b-engine-filter aria-label="Engine"><option value="all">All</option>${Object.entries(ENGINE_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join("")}</select></label>
+          <div class="pt-brush-head" data-b-presets-part><select data-b-tag aria-label="Brush tag"></select><button type="button" class="pt-btn" data-b-list-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${ctx.icon("list")}</button></div>
+          <div class="pt-brush-grid" role="listbox" aria-label="Presets" data-b-presets data-b-presets-part></div>
+          <div class="pt-brush-pad-btns pt-brush-presets-foot" data-b-presets-part><button type="button" class="layer-btn" data-b-new aria-haspopup="menu" aria-label="New preset from an engine" title="New preset from an engine">${ctx.icon("plus")}</button><button type="button" class="layer-btn" data-b-remove aria-label="Delete the brush preset" title="Delete the brush preset">${ctx.icon("trash")}</button></div>
+        </section>
         <div class="pt-filter-body pt-brush-body" data-list-body><div class="choice-list pt-filter-list" data-b-list></div><div class="pt-filter-fields pt-brush-page" data-b-body></div></div>
         <section class="pt-brush-side" data-b-pad-side>
           <div class="pt-brush-side-head"><button type="button" class="layer-btn" data-b-pad-toggle aria-label="Toggle showing scratchpad" title="Toggle showing scratchpad"></button><span data-b-pad-part>Scratchpad</span></div>
@@ -393,6 +410,22 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     q("[data-b-dirty]").hidden = !ctx.dirty();
     q<HTMLButtonElement>("[data-b-overwrite]").disabled = !ctx.dirty();
     q("[data-b-reload]").hidden = !ctx.dirty();
+    // (the presets panel, as the original's: hidden, only its toggle stays; its arrow pointing right while shown)
+    const pp = ctx.panels(), pshown = pp.presets;
+    for (const el of dlg.querySelectorAll<HTMLElement>("[data-b-presets-part]")) el.hidden = !pshown;
+    dlg.classList.toggle("has-presets", pshown);
+    const ptg = q("[data-b-presets-toggle]");
+    if (ptg.dataset["shown"] !== String(pshown)) (ptg.innerHTML = ctx.icon(pshown ? "arrowRight" : "arrowLeft")), (ptg.dataset["shown"] = String(pshown));
+    if (pshown) {
+      q<HTMLSelectElement>("[data-b-engine-filter]").value = pp.engine;
+      const tagSel = q<HTMLSelectElement>("[data-b-tag]"), tags = ctx.tags(), tagKey = JSON.stringify([tags, ctx.tag()]);
+      if (tagSel.dataset["key"] !== tagKey) {
+        tagSel.innerHTML = `<option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === ctx.tag() ? " selected" : ""}>${esc(t)}</option>`).join("")}`;
+        tagSel.dataset["key"] = tagKey;
+      }
+      const grid = q("[data-b-presets]"), gridKey = JSON.stringify([ctx.brush().id, pp.engine, ctx.tag(), tags.length, ctx.brush().name]);
+      if (grid.dataset["key"] !== gridKey) (ctx.presets(grid), (grid.dataset["key"] = gridKey));
+    }
     const shown = ctx.padShown();
     for (const el of dlg.querySelectorAll<HTMLElement>("[data-b-pad-part]")) el.hidden = !shown;
     dlg.classList.toggle("has-pad", shown);
@@ -455,7 +488,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   };
   editCurve(dlg, "[data-b-curve]", curveNow, (c, cur) => drawCurve(c, cur), keepCurve);
 
-  // view-state: (a page picked, a sensor picked, renaming shown or not); commands: painting.brushSettings (a curve's shape), painting.brushReload, painting.brushSave, painting.brushOverwrite, painting.brushRename, painting.brushEditorPanels, painting.scratchpadFill
+  // view-state: (a page picked, a sensor picked, renaming shown or not); commands: painting.brushSettings (a curve's shape), painting.brushReload, painting.brushSave, painting.brushOverwrite, painting.brushRename, painting.brushEditorPanels, painting.scratchpadFill, painting.brush (a preset picked), painting.brushNew, painting.brushRemove
   dlg.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const pb = t.closest<HTMLElement>("[data-b-page]");
@@ -470,6 +503,14 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     }
     const pr = t.closest<HTMLElement>("[data-b-preset]");
     if (pr) return keepCurve(parseCurve(pr.dataset["bPreset"]!)!);
+    if (t.closest("[data-b-presets-toggle]")) return ctx.run("brushEditorPanels", { presets: !ctx.panels().presets });
+    const card = t.closest<HTMLElement>("[data-b-presets] [data-brush]");
+    if (card) return ctx.run("brush", { id: card.dataset["brush"] });
+    const lm = t.closest<HTMLElement>("[data-b-list-menu]");
+    if (lm) return ctx.listMenu(lm);
+    const nb = t.closest<HTMLElement>("[data-b-new]");
+    if (nb) return ctx.menu(nb, "New preset", Object.entries(ENGINE_NAMES).sort((a, b) => a[1].localeCompare(b[1])).map(([k, n]) => ({ name: n, does: ["brushNew", { engine: k }] as const })));
+    if (t.closest("[data-b-remove]")) return ctx.run("brushRemove");
     if (t.closest("[data-b-pad-toggle]")) return ctx.run("brushEditorPanels", { scratchpad: !ctx.padShown() });
     const fb = t.closest<HTMLElement>("[data-b-fill]");
     if (fb) return ctx.run("scratchpadFill", { with: fb.dataset["bFill"] });
@@ -481,9 +522,11 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (t.closest("[data-b-overwrite]")) return ctx.run("brushOverwrite");
     if (t.closest("[data-b-close]")) return close();
   });
-  // commands: painting.brushSettings (an option's tick in the list, a sensor's tick), painting.brushSwitches
+  // commands: painting.brushSettings (an option's tick in the list, a sensor's tick), painting.brushSwitches, painting.brushEditorPanels (the engine filter), painting.brushTag
   dlg.addEventListener("change", (e) => {
     const el = e.target as HTMLInputElement;
+    if (el.matches("[data-b-engine-filter]")) return ctx.run("brushEditorPanels", { engine: (el as unknown as HTMLSelectElement).value });
+    if (el.matches("[data-b-tag]")) return ctx.run("brushTag", { tag: (el as unknown as HTMLSelectElement).value });
     if (el.matches("[data-b-switch]")) return ctx.run("brushSwitches", { [el.dataset["bSwitch"]!]: el.checked });
     if (el.matches("[data-b-on]")) {
       const pg = pages().find((p) => p.id === el.dataset["bOn"])!;

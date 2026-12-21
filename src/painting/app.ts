@@ -1,6 +1,7 @@
 import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
 import { drawCurve as paintCurve, editCurve } from "./curve-view";
-import { STARTER_BRUSHES, allBrushes, brushById, withPressure, type Brush } from "./brushes";
+import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, withPressure, type Brush } from "./brushes";
+import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
 import { BLEND_MODES, BLEND_NAMES, MAX_SIDE, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
@@ -153,7 +154,9 @@ interface Prefs {
   /** Each brush's size and opacity kept for the brush and for the eraser, while the eraser switches are on. */
   eraserSaved: Record<string, { bs?: number; es?: number; bo?: number; eo?: number }>;
   /** The brush editor's side panels shown (the original keeps them shown at first). */
-  editorPanels: { scratchpad: boolean };
+  editorPanels: { scratchpad: boolean; presets: boolean; engine: string };
+  /** Brushes taken out of the lists (Delete preset, as the original's: its file is kept). */
+  removed: string[];
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -161,7 +164,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [] };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -204,7 +207,8 @@ function readPrefs(raw: string): Prefs {
       ) as Record<ShapeTool, ShapeOptions>,
       gradientTool: cleanGradientOptions(o.gradientTool as Partial<Record<keyof GradientOptions, unknown>> | undefined),
       crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
-      editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false },
+      editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false, presets: o.editorPanels?.presets !== false, engine: typeof o.editorPanels?.engine === "string" && (o.editorPanels.engine === "all" || o.editorPanels.engine in ENGINE_NAMES) ? o.editorPanels.engine : "all" },
+      removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
       editorSwitches: { eraserSize: o.editorSwitches?.eraserSize === true, eraserOpacity: o.editorSwitches?.eraserOpacity === true, tweaks: o.editorSwitches?.tweaks !== false },
       eraserSaved: Object.fromEntries(
         Object.entries(typeof o.eraserSaved === "object" && o.eraserSaved ? o.eraserSaved : {})
@@ -695,10 +699,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The brushes panel's search (not kept). */
   let brushFind = "";
   /** Every tag a brush has, in order of first use. */
-  const brushTags = (): string[] => [...new Set(allBrushes().flatMap((x) => x.tags))];
+  /** The brushes the lists show: not an engine's own preset, not one taken out with Delete preset. */
+  const listedBrushes = (): Brush[] => allBrushes().filter((x) => !isEngineDefault(x.id) && !prefs.removed.includes(x.id));
+  const brushTags = (): string[] => [...new Set(listedBrushes().flatMap((x) => x.tags))];
   const shownBrushes = (): Brush[] => {
     const q = brushFind.trim().toLowerCase();
-    return allBrushes().filter((x) => (!prefs.tag || x.tags.includes(prefs.tag)) && (!q || x.name.toLowerCase().includes(q)));
+    return listedBrushes().filter((x) => (!prefs.tag || x.tags.includes(prefs.tag)) && (!q || x.name.toLowerCase().includes(q)));
   };
   /** Brush pictures drawn as they come into sight (a long list of brushes is not painted all at once). */
   const picWatch = typeof IntersectionObserver === "function"
@@ -726,17 +732,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pic.className = "pt-brush-canvas";
     c.append(pic);
   }
-  function drawBrushGrid(): void {
-    const b = brush(), grid = panels.brushes.querySelector<HTMLElement>("[data-brush-grid]");
-    if (!grid) return;
-    const list = shownBrushes();
-    grid.innerHTML = list.length
-      ? list.map((x) => `<button type="button" role="option" class="pt-brush" data-brush="${esc(x.id)}" aria-selected="${x.id === b.id}" title="${esc(x.name)}"><span class="pt-brush-pic" data-pic="${esc(x.id)}"></span><span class="pt-brush-name">${esc(x.name)}</span></button>`).join("")
-      : `<p class="op-note">No brush has that name${prefs.tag ? " in this tag" : ""}.</p>`;
+  /** A list of brushes as the Brushes panel shows them (the brush editor's presets too), their pictures drawn as they come into sight. */
+  const brushCards = (list: readonly Brush[], empty: string): string =>
+    list.length
+      ? list.map((x) => `<button type="button" role="option" class="pt-brush" data-brush="${esc(x.id)}" aria-selected="${x.id === brush().id}" title="${esc(x.name)}"><span class="pt-brush-pic" data-pic="${esc(x.id)}"></span><span class="pt-brush-name">${esc(x.name)}</span></button>`).join("")
+      : `<p class="op-note">${esc(empty)}</p>`;
+  function watchPics(grid: HTMLElement): void {
     for (const c of grid.querySelectorAll<HTMLElement>("[data-pic]")) {
       if (picWatch) picWatch.observe(c);
       else drawPic(c);
     }
+  }
+  function drawBrushGrid(): void {
+    const grid = panels.brushes.querySelector<HTMLElement>("[data-brush-grid]");
+    if (!grid) return;
+    grid.innerHTML = brushCards(shownBrushes(), `No brush has that name${prefs.tag ? " in this tag" : ""}.`);
+    watchPics(grid);
   }
   function drawBrushes(): void {
     const b = brush();
@@ -827,12 +838,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (b) host.runCommand("brush", { id: b.dataset["brush"] });
     if (t.closest("[data-curve-reset]")) host.runCommand("curve", { points: [] });
     const bm = t.closest<HTMLElement>("[data-brush-menu]");
-    if (bm)
+    if (bm) brushListMenu(bm);
+  });
+  /** The brush list's menu (the Brushes panel's and the brush editor's presets'). */
+  function brushListMenu(bm: HTMLElement): void {
       host.menu(bm, "Brush list", [
         { name: "Thumbnails", icon: "layoutGrid", hint: "Each brush by its picture", checked: prefs.brushView === "thumbnails", does: ["brushView", { view: "thumbnails" }] },
         { name: "Details", icon: "list", hint: "Each brush by its picture and name", checked: prefs.brushView === "details", does: ["brushView", { view: "details" }] },
       ]);
-  });
+  }
 
   // colour
   panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}</div><div class="pt-picker" data-picker></div><div class="pt-recent" data-recent aria-label="Colours used lately"></div>`;
@@ -2612,7 +2626,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     catalogue: (kind): QuickItem[] => {
       switch (kind) {
         case "brush":
-          return allBrushes().map((b) => ({ value: b.id, label: b.name, tags: b.tags, pic: () => brushPreview(b, 64, 64) }));
+          return listedBrushes().map((b) => ({ value: b.id, label: b.name, tags: b.tags, pic: () => brushPreview(b, 64, 64) }));
         case "tool":
           return TOOLS.map((t) => ({ value: t.id, label: t.name, icon: t.icon }));
         case "blend":
@@ -3122,7 +3136,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return ok;
       }
       case "presetStep": {
-        const by = num(o["by"]) ?? 1, ids = quick.pies.find((q) => q.id === "pie.brushes")?.values ?? allBrushes().map((b) => b.id);
+        const by = num(o["by"]) ?? 1, ids = quick.pies.find((q) => q.id === "pie.brushes")?.values ?? listedBrushes().map((b) => b.id);
         if (by === 0) return act("brush", { id: prefs.last }, allowPaint);
         const i = ids.indexOf(prefs.brush), next = ids[(i + (by > 0 ? 1 : ids.length - 1) + ids.length) % ids.length] ?? ids[0];
         return next ? act("brush", { id: next }, allowPaint) : fail("There are no favourite brushes.");
@@ -4072,6 +4086,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
             scratchpad,
             padStyle: () => ({ ...styleNow(), zoom: 1, view: 0 }),
             padShown: () => prefs.editorPanels.scratchpad,
+            panels: () => prefs.editorPanels,
+            tag: () => prefs.tag,
+            tags: brushTags,
+            menu: (anchor, title, rows) => host.menu(anchor, title, rows as readonly PaintMenuRow[]),
+            listMenu: (anchor) => brushListMenu(anchor),
+            presets: (grid) => {
+              const eng = prefs.editorPanels.engine;
+              grid.dataset["view"] = prefs.brushView;
+              grid.innerHTML = brushCards(listedBrushes().filter((x) => (!prefs.tag || x.tags.includes(prefs.tag)) && (eng === "all" || settingsOf(x).engine === eng)), "No brush of this engine in this tag.");
+              watchPics(grid);
+            },
             patterns: patternNames,
             preview: (b, w, h) => brushPreview(b, w, h),
             run: (a, x) => host.runCommand(a, x),
@@ -4107,9 +4132,45 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "brushEditorPanels": {
         if (typeof o["scratchpad"] === "boolean") prefs.editorPanels.scratchpad = o["scratchpad"] as boolean;
+        if (typeof o["presets"] === "boolean") prefs.editorPanels.presets = o["presets"] as boolean;
+        const eng = str(o["engine"]);
+        if (eng !== undefined) {
+          if (eng !== "all" && !(eng in ENGINE_NAMES)) return fail(`"engine" is all or one of ${Object.keys(ENGINE_NAMES).join(", ")}.`);
+          prefs.editorPanels.engine = eng;
+        }
         keep();
         refreshEditor();
         return ok;
+      }
+      case "brushNew": {
+        // (as the original's new preset from an engine: that engine's own preset, picked, to change and save by a new name)
+        const eng = str(o["engine"]) ?? "", d = ENGINE_DEFAULTS[eng];
+        if (!d) return fail(`"engine" is one of ${Object.keys(ENGINE_DEFAULTS).join(", ")}.`);
+        const id = `default:${eng}`;
+        if (!brushById(id)) {
+          const settings: PresetSettings = { name: d.name, engine: eng, params: new Map([["paintop", eng], ...Object.entries(d.params)]) };
+          const made = brushFromPreset(settings, d.name, []).brush;
+          if (!made) return fail("That engine's preset could not be made.");
+          addBrushes([{ ...made, id, name: d.name, tags: [], preset: settings }]);
+        }
+        edited.delete(id);
+        return act("brush", { id }, allowPaint);
+      }
+      case "brushRemove": {
+        // (as the original's Delete preset: taken out of the lists; its file is kept)
+        const id = str(o["brush"]) ?? prefs.brush;
+        if (!brushById(id) || isEngineDefault(id)) return fail("There is no such brush in the lists.");
+        if (!prefs.removed.includes(id)) prefs.removed.push(id);
+        edited.delete(id);
+        keep();
+        if (id === prefs.brush) {
+          const next = listedBrushes()[0];
+          if (next) act("brush", { id: next.id }, allowPaint);
+        }
+        refresh();
+        drawBrushGrid();
+        refreshEditor();
+        return { ok: true, what: brushById(id)!.name };
       }
       case "scratchpadFill": {
         // (as the original's scratchpad buttons; the view is the editor's, 250 by 300)
@@ -4158,6 +4219,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         prefs.brushView = v;
         keep();
         panels.brushes.querySelector<HTMLElement>("[data-brush-grid]")?.setAttribute("data-view", v);
+        document.querySelector<HTMLElement>("[data-b-presets]")?.setAttribute("data-view", v);
         return { ok: true, what: v === "thumbnails" ? "Thumbnails" : "Details" };
       }
       case "brushTag": {
@@ -4168,6 +4230,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const sel = panels.brushes.querySelector<HTMLSelectElement>("[data-brush-tag]");
         if (sel) sel.value = tag;
         drawBrushGrid();
+        refreshEditor();
         return { ok: true, what: tag || "All brushes" };
       }
       default:

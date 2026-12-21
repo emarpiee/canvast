@@ -252,6 +252,8 @@ export function addBrushes(list: readonly Brush[], replace = false): void {
 export const extraBrushes = (): Brush[] => [...added.values()];
 export const allBrushes = (): Brush[] => [...STARTER_BRUSHES, ...added.values()];
 export const brushById = (id: string): Brush | undefined => STARTER_BRUSHES.find((b) => b.id === id) ?? added.get(id);
+/** An engine's own preset, as a new preset starts from (not listed among the brushes). */
+export const isEngineDefault = (id: string): boolean => id.startsWith("default:");
 
 // ---- one dab's settings
 

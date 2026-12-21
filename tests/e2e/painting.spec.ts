@@ -939,6 +939,27 @@ test.describe("the Painting view", () => {
     await expect(ed.getByRole("button", { name: "Reset area to white" })).toBeHidden();
     await ed.getByRole("button", { name: "Toggle showing scratchpad" }).click();
     await expect(pad).toBeVisible();
+    // the presets panel: shown at first, filtered by engine, a preset picked there; a new preset from an engine; a preset deleted
+    const presets = ed.getByRole("listbox", { name: "Presets" });
+    await expect(presets).toBeVisible();
+    await ed.getByRole("combobox", { name: "Engine" }).selectOption("colorsmudge");
+    await expect(presets.getByRole("option", { name: "Smear wet" })).toBeVisible();
+    await expect(presets.locator('[data-brush="round-hard"]')).toHaveCount(0);
+    await ed.getByRole("combobox", { name: "Engine" }).selectOption("all");
+    await presets.locator('[data-brush="round-hard"]').click();
+    await expect.poll(async () => (await state(p)).brush).toBe("round-hard");
+    await ed.getByRole("button", { name: "New preset from an engine" }).click();
+    await p.getByRole("menu", { name: "New preset" }).getByRole("menuitem", { name: "Pixel" }).click();
+    await expect.poll(async () => (await state(p)).brush).toBe("default:paintbrush");
+    await expect(ed.getByText("defaultPreset", { exact: true })).toBeVisible();
+    await expect(presets.locator('[data-brush="default:paintbrush"]')).toHaveCount(0);
+    await presets.locator('[data-brush="file:My_smudge.kpp"]').click();
+    await ed.getByRole("button", { name: "Delete the brush preset" }).click();
+    await expect(presets.locator('[data-brush="file:My_smudge.kpp"]')).toHaveCount(0);
+    await expect.poll(async () => (await state(p)).brush).not.toBe("file:My_smudge.kpp");
+    await ed.getByRole("button", { name: "Toggle showing presets" }).click();
+    await expect(presets).toBeHidden();
+    await ed.getByRole("button", { name: "Toggle showing presets" }).click();
     await command(p, "painting.brushSwitches", { eraserSize: false, eraserOpacity: false });
     await expect(ed.getByRole("checkbox", { name: "Eraser switch size" })).not.toBeChecked();
     await ed.getByRole("button", { name: "Close" }).click();

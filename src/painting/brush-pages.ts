@@ -134,6 +134,17 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
 /** The engines' names, as the original shows them (with the app's spelling). */
 export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter" };
 
+/** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
+ * it turns on; every other setting at the option's default). */
+export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Readonly<Record<string, string>> }>> = {
+  paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
+  colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
+  filter: { name: "DFP", params: { CompositeOp: "copy", PressureSize: "true", brush_definition: autoTipXml(5, 0.5) } },
+};
+function autoTipXml(diameter: number, fade: number): string {
+  return `<Brush type="auto_brush" randomness="0" density="1" BrushVersion="2" spacing="0.1" angle="0"><MaskGenerator ratio="1" type="circle" vfade="${fade}" id="default" spikes="2" hfade="${fade}" diameter="${diameter}"/></Brush>`;
+}
+
 /** The original's curve shapes, as its buttons over a curve set them. */
 export const CURVE_PRESETS: ReadonlyArray<{ name: string; curve: string }> = [
   { name: "Linear", curve: "0,0;1,1;" },
