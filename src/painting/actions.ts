@@ -44,6 +44,7 @@ export const PAINTING_ACTIONS = {
   info: { title: "Painting info", hint: "Its size, layers and memory", kind: "read", icon: "info" },
   brushesImport: { title: "Import brushes", hint: "Brush files and bundles into resources", kind: "file", icon: "arrowDownToLine", words: "kpp bundle presets resources load" },
   brushesReload: { title: "Reload resources", hint: "Read the resource folder again", kind: "file", icon: "refresh", words: "brushes patterns bundles resource folder" },
+  brushView: { title: "Brush view", hint: "Brushes as pictures, or with names", kind: "view", icon: "layoutGrid", options: [{ name: "view", type: "choice", doc: "thumbnails or details", choices: ["thumbnails", "details"], required: true }] },
   brushTag: { title: "Brush tag", hint: "The brushes of one tag", kind: "view", icon: "tag", options: [{ name: "tag", type: "text", doc: "a tag's name (empty: all brushes)" }] },
   // strokes
   stroke: {

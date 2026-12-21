@@ -96,6 +96,10 @@ export interface Brush {
   tags: readonly string[];
   /** Where it came from when brought in from a brush file (its file's name). */
   from?: string;
+  /** Its own picture (a brought-in preset's), as a data address. */
+  icon?: string;
+  /** Listed from the resource index but not read yet: read when it is picked. */
+  stub?: boolean;
 }
 
 const opt = (value: number, sensors: Array<[SensorId, Curve] | Sensor> = [], mix: SensorMix = "multiply"): BrushOption => ({

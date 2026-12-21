@@ -20,7 +20,7 @@ import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
-import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type LoadReport, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile } from "../painting";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 
 /**
@@ -139,6 +139,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         keepSetting: (n, v) => setSetting(`painting.${n}` as never, v as never),
         prefs: () => settings.get("painting.prefs"),
         keepPrefs: (json) => setSetting("painting.prefs", json),
+        loadBrush: (id) => loadBrush(id),
         say: d.say,
       });
       section.append(made.root);
@@ -463,37 +464,78 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       return null;
     }
   }
-  /** The brushes of the resource folder, read and shown (the ones read before are replaced). */
-  async function readResources(a: PaintingApp): Promise<LoadReport | null> {
+  // The resource index, as the original keeps one beside its resources: each preset's name, tags and picture, read once when its
+  // file first comes; kept in the resource folder as resourcecache.json and checked at each start. A brush is read from its file
+  // (or its bundle, which stays packed) only when it is picked.
+  const INDEX_FILE = "resourcecache.json";
+  let index: ResourceIndex | null = null;
+  const openBundles = new Map<string, Promise<BundleReader | null>>();
+  type Report = { listed: number; left: Array<{ name: string; why: string }> };
+  async function bytesOf(hash: string): Promise<Uint8Array | null> {
+    const r = await assets.record(hash).catch(() => undefined);
+    return r ? new Uint8Array(await r.blob.arrayBuffer()) : null;
+  }
+  /** A resource's bytes: a library file, or a file inside a library bundle (each bundle opened once while the app runs). */
+  async function readSource(src: ResourceSource): Promise<Uint8Array | null> {
+    if (!src.path) return bytesOf(src.hash);
+    let b = openBundles.get(src.hash);
+    if (!b) openBundles.set(src.hash, (b = bytesOf(src.hash).then((x) => (x ? openBundle(x) : null))));
+    return (await b)?.read(src.path) ?? null;
+  }
+  /** The resource folder's presets listed from the index (read once per new file), each read when it is picked. */
+  async function readResources(a: PaintingApp): Promise<Report | null> {
     const pkg = await import("../painting");
     const where = await resourceFolders(false);
     if (!where) return null;
     const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns").map(([k, id]) => [id, k as ResourceFile["kind"]]));
     const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
     const files: ResourceFile[] = [];
+    let kept: { hash: string } | undefined;
     for (const e of list) {
-      if (!e.present || meta(e).hidden) continue;
+      if (!e.present || meta(e).hidden || e.deletedAt) continue;
+      if (e.name === INDEX_FILE && (e.folderIds ?? []).includes(where.get("")!)) kept = e;
       const kind = (e.folderIds ?? []).map((id) => kindOf.get(id)).find((k) => !!k);
-      if (!kind) continue;
-      files.push({ name: e.name, kind, tags: e.tags ?? [], bytes: async () => {
-        const r = await assets.record(e.hash).catch(() => undefined);
-        return r ? new Uint8Array(await r.blob.arrayBuffer()) : null;
-      } });
+      if (kind) files.push({ hash: e.hash, name: e.name, kind, tags: e.tags ?? [], bytes: () => bytesOf(e.hash) });
     }
-    // (tips and patterns before the presets that use them; bundles bring their own)
-    const order: Record<ResourceFile["kind"], number> = { brushes: 0, patterns: 0, bundles: 1, paintoppresets: 2 };
-    files.sort((x, y) => order[x.kind] - order[y.kind]);
-    const report = await pkg.loadResources(files, openBundle);
-    pkg.addBrushes(report.brushes, true);
+    if (!index && kept) {
+      const raw = await bytesOf(kept.hash);
+      try {
+        const o = raw ? (JSON.parse(new TextDecoder().decode(raw)) as ResourceIndex) : null;
+        if (o?.v === 1 && o.files) index = o;
+      } catch {
+        /* (unreadable: made again) */
+      }
+    }
+    const got = await pkg.indexResources(files, openBundle, index ?? pkg.emptyIndex());
+    index = got.index;
+    if (got.changed) {
+      const file = new File([JSON.stringify(index)], INDEX_FILE, { type: "application/json" });
+      if (kept) await session.saveVersion(kept.hash, file);
+      else {
+        const { record } = await assets.importFileDetailed(file, true);
+        await session.organize((c) => c.updateMeta(record.hash, { addFolders: [where.get("")!] }), "Resource index").catch(() => undefined);
+      }
+    }
+    // (each preset listed by its picture and name; one read already stays as it is)
+    const stubs = pkg.indexedPresets(index).map((p) => pkg.extraBrushes().find((b) => b.id === p.id && !b.stub) ?? pkg.makeBrush({ id: p.id, name: p.name, tags: p.tags, stub: true, ...(p.icon ? { icon: p.icon } : {}) }));
+    pkg.addBrushes(stubs, true);
     a.brushesChanged();
-    return report;
+    return { listed: stubs.length, left: got.left };
+  }
+  /** Read a listed preset now (it was picked); the error, or null. */
+  async function loadBrush(id: string): Promise<string | null> {
+    const pkg = await import("../painting");
+    if (!index) return "The resource folder is not read yet.";
+    const r = await pkg.loadIndexedBrush(id, index, readSource);
+    if (!r.brush) return `That brush could not be read: ${r.why.join("; ")}.`;
+    pkg.addBrushes([r.brush]);
+    if (r.why.length) d.say(`${r.brush.name}: ${r.why.join("; ")}`);
+    return null;
   }
   /** What a reading came to, in words. */
-  const reportWords = (r: LoadReport | null): string => {
+  const reportWords = (r: Report | null): string => {
     if (!r) return `There is no resource folder yet: import brushes, or make the library folder “${settings.get("painting.resources")}”.`;
-    const n = r.brushes.length;
-    const parts = [`${n} ${n === 1 ? "brush" : "brushes"} from the resource folder`];
-    if (r.partly.length) parts.push(`${r.partly.length} painted in part`);
+    const parts = [`${r.listed} ${r.listed === 1 ? "brush" : "brushes"} from the resource folder`];
     if (r.left.length) parts.push(`${r.left.length} left out: ${r.left.slice(0, 3).map((x) => `${x.name} (${x.why})`).join(", ")}${r.left.length > 3 ? "…" : ""}`);
     return parts.join("; ");
   };

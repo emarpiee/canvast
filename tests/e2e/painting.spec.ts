@@ -9,7 +9,7 @@ import type { App } from "./harness";
  */
 
 type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
-type State = { brushes: Array<{ id: string; name: string; tags: string[] }>; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean> };
+type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean> };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -991,6 +991,10 @@ test.describe("the Painting view", () => {
     );
     // (an engine this app does not have is left out, and said)
     expect((await state(p)).brushes.some((b) => b.id === "file:Spray.kpp")).toBe(false);
+    // listed from the resource index by their own pictures, not read yet: each is read when it is picked
+    expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).map((b) => [b.read, b.picture])).toEqual([[false, true], [false, true]]);
+    await expect(panel.locator('.pt-brush[data-brush="file:Test_Square.kpp"] img.pt-brush-icon')).toBeVisible();
+    expect((await state(p)).brushView).toBe("thumbnails");
     // the files are in the library, in the resource folder's own folders
     const filed = await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => {
       const root = l.folders.find((f) => f.name === "Painting resources" && f.parentId === null);
@@ -1007,16 +1011,26 @@ test.describe("the Painting view", () => {
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Test Square"]);
     // the square tip paints its corners (a round one would not reach them)
     await command(p, "painting.brush", { id: "file:Test_Square.kpp" });
+    await expect.poll(async () => (await state(p)).brushes.find((b) => b.id === "file:Test_Square.kpp")?.read).toBe(true);
     await stroke(p, [[200, 200, 1]], { size: 30 });
     expect((await pixel(p, 213, 213))!.slice(0, 4)).toEqual([255, 0, 0, 255]);
     // the picture tip from the bundle: its 12 px square of paint
     await command(p, "painting.brush", { id: "file:Dot_Stamp.kpp" });
+    await expect.poll(async () => (await state(p)).brushes.find((b) => b.id === "file:Dot_Stamp.kpp")?.read).toBe(true);
     await stroke(p, [[400, 200, 1]], { size: 12 });
     expect((await pixel(p, 404, 204))![1]).toBeLessThan(50); // (red: little green)
     expect((await pixel(p, 420, 200))![1]).toBe(255); // (paper)
-    // read again: the same brushes
+    // read again: the same brushes, from the index kept in the resource folder (the files are not read again)
     await command(p, "painting.brushesReload");
     expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).length).toBe(2);
+    expect(await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => {
+      const root = l.folders.find((f) => f.name === "Painting resources" && f.parentId === null);
+      return l.entries.filter((e) => e.name === "resourcecache.json" && !e.deletedAt && e.folderIds?.includes(root!.id)).length;
+    }))).toBe(1);
+    // the list as pictures and names (the original's Details)
+    await panel.getByRole("button", { name: "Brush list settings" }).click();
+    await p.getByRole("menu", { name: "Brush list" }).getByRole("menuitemradio", { name: "Details" }).click();
+    expect((await state(p)).brushView).toBe("details");
   });
   test("the selection bar, as the original's: shown only with a selection, below it; its buttons; pinned at the bottom; moved by its grip; Crop to selection with undo and redo", async ({ app }) => {
     const p = app.page;

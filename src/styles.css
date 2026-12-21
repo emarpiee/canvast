@@ -4324,6 +4324,17 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-brush[aria-selected="true"] { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--ring-w) var(--hud-accent); }
 .pt-brush-pic canvas { display: block; width: 100%; height: auto; }
 .pt-brush-name { font-size: var(--text-xs); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pt-brush-icon { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* the brushes as pictures alone (Thumbnails), or as a list with names (Details) */
+.pt-brush-grid[data-view="thumbnails"] { grid-template-columns: repeat(auto-fill, minmax(calc(var(--ctl) * 1.8), 1fr)); gap: var(--s-1); }
+.pt-brush-grid[data-view="thumbnails"] .pt-brush { padding: var(--s-1); }
+.pt-brush-grid[data-view="thumbnails"] .pt-brush-pic { display: block; aspect-ratio: 1; overflow: hidden; }
+.pt-brush-grid[data-view="thumbnails"] .pt-brush-pic canvas { width: 100%; height: 100%; object-fit: contain; }
+.pt-brush-grid[data-view="thumbnails"] .pt-brush-name { display: none; }
+.pt-brush-grid[data-view="details"] { grid-template-columns: 1fr; }
+.pt-brush-grid[data-view="details"] .pt-brush { grid-template-columns: calc(var(--ctl) * 1.4) 1fr; align-items: center; gap: var(--s-4); }
+.pt-brush-grid[data-view="details"] .pt-brush-pic { aspect-ratio: 1; overflow: hidden; }
+.pt-brush-grid[data-view="details"] .pt-brush-pic canvas { width: 100%; height: 100%; object-fit: contain; }
 .pt-curve-box { display: grid; gap: var(--s-2); }
 .pt-curve-head { display: flex; align-items: center; justify-content: space-between; color: var(--hud-muted); }
 .pt-curve { width: 100%; height: auto; aspect-ratio: 5 / 3; border-radius: var(--r-sm); background: var(--hud-hover); color: var(--hud-accent); cursor: pointer; touch-action: none; --pt-grid: var(--hud-border); }

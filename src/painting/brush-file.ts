@@ -350,24 +350,191 @@ export function resourceKindOf(name: string): ResourceFile["kind"] | null {
   return null;
 }
 
-/** One file of the painting resources: its name, which kind of folder it is in, its bytes, and its tags. */
+/** One file of the painting resources: its library item (`hash`), its name, which kind of folder it is in, its bytes, and its tags. */
 export interface ResourceFile {
+  hash: string;
   name: string;
   kind: "paintoppresets" | "brushes" | "patterns" | "bundles";
   bytes: () => Promise<Uint8Array | null>;
   tags: readonly string[];
 }
-/** A bundle's files by name, and its manifest's tags for each. */
+/** A bundle's files by name. */
 export interface BundleReader {
   names: readonly string[];
   read(name: string): Promise<Uint8Array | null>;
 }
 
-/** What bringing resources in came to: the brushes made, and each preset that was left out or is painted in part, with why. */
-export interface LoadReport {
-  brushes: Brush[];
-  left: Array<{ name: string; why: string }>;
-  partly: Array<{ name: string; why: string }>;
+/** Where a resource is: a library file, or a file inside a library bundle. */
+export interface ResourceSource {
+  hash: string;
+  path?: string;
+}
+/** A preset as the index knows it: enough to list it (its name, tags and picture), and where to read it when it is picked. */
+export interface IndexedPreset {
+  id: string;
+  name: string;
+  file: string;
+  tags: string[];
+  engine: string;
+  src: ResourceSource;
+  /** Its own picture (the preset file is a picture), small, as a data address. */
+  icon?: string;
+  /** Why it cannot be painted (its engine is not in this app yet). */
+  off?: string;
+}
+/** What one library file holds, as the index keeps it. */
+export interface IndexedFile {
+  name: string;
+  kind: ResourceFile["kind"];
+  presets: IndexedPreset[];
+  /** Tip pictures and patterns by name, with their place in a bundle (null: the file itself). */
+  tips: Record<string, string | null>;
+  patterns: Record<string, string | null>;
+}
+/**
+ * The resource index, as the original keeps one: each resource's name, tags and picture, read once when its file first comes, kept
+ * with the resource folder and checked at each start; a brush is read from its file only when it is picked.
+ */
+export interface ResourceIndex {
+  v: 1;
+  files: Record<string, IndexedFile>;
+}
+export const emptyIndex = (): ResourceIndex => ({ v: 1, files: {} });
+const ENGINES = new Set(["paintbrush", "colorsmudge", "filter"]);
+
+/** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
+export async function presetIcon(bytes: Uint8Array): Promise<string | null> {
+  try {
+    if (typeof createImageBitmap !== "function") return null;
+    const bmp = await createImageBitmap(new Blob([bytes as BlobPart], { type: "image/png" }));
+    const k = Math.min(1, 96 / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const x = c.getContext("2d")!;
+    x.imageSmoothingQuality = "high";
+    x.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    return c.toDataURL("image/png");
+  } catch {
+    return null;
+  }
+}
+
+/** A preset's line in the index (its name and engine from its settings), or null when it is no preset. */
+async function indexPreset(bytes: Uint8Array, file: string, tags: string[], src: ResourceSource): Promise<IndexedPreset | null> {
+  const xml = await pngText(bytes, "preset");
+  const t = xml ? readPresetXml(xml) : null;
+  if (!t) return null;
+  const engine = t.engine || t.params.get("paintop") || "";
+  const filter = t.params.get("Filter/id") ?? "";
+  const off = !ENGINES.has(engine) ? `its ${engine || "unknown"} engine is not in this app yet` : engine === "filter" && !/blur/i.test(filter) ? `its ${filter || "filter"} filter is not a brush in this app yet` : undefined;
+  const icon = await presetIcon(bytes);
+  return { id: `file:${file}`, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, file, tags: tags.length ? tags : ["brought in"], engine, src, ...(icon ? { icon } : {}), ...(off ? { off } : {}) };
+}
+
+/**
+ * The index brought up to date with the files of the resource folder: a file already in it is not read again; a new one is read once
+ * (a bundle's list, its presets' names and pictures); a file gone leaves it. `changed` says whether it is to be kept again.
+ */
+export async function indexResources(files: readonly ResourceFile[], openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>, known: ResourceIndex): Promise<{ index: ResourceIndex; changed: boolean; left: Array<{ name: string; why: string }> }> {
+  const index: ResourceIndex = { v: 1, files: {} };
+  const left: Array<{ name: string; why: string }> = [];
+  let changed = false;
+  for (const f of files) {
+    const had = known.files[f.hash];
+    if (had) {
+      // (tags given in the library follow the file without reading it again)
+      index.files[f.hash] = f.kind === "paintoppresets" ? { ...had, presets: had.presets.map((p) => ({ ...p, tags: f.tags.length ? [...f.tags] : p.tags })) } : had;
+      continue;
+    }
+    changed = true;
+    const entry: IndexedFile = { name: f.name, kind: f.kind, presets: [], tips: {}, patterns: {} };
+    if (f.kind === "brushes") entry.tips[f.name] = null;
+    else if (f.kind === "patterns") entry.patterns[f.name] = null;
+    else {
+      const bytes = await f.bytes();
+      if (!bytes) continue;
+      if (f.kind === "paintoppresets") {
+        const p = await indexPreset(bytes, f.name, [...f.tags], { hash: f.hash });
+        if (p) entry.presets.push(p);
+        else left.push({ name: f.name, why: "it is not a brush preset" });
+      } else {
+        const b = await openBundle(bytes);
+        if (!b) {
+          left.push({ name: f.name, why: "the bundle could not be opened" });
+          continue;
+        }
+        const man = b.names.includes("META-INF/manifest.xml") ? await b.read("META-INF/manifest.xml") : null;
+        const tags = man ? manifestTags(new TextDecoder().decode(man)) : new Map<string, string[]>();
+        for (const n of b.names) {
+          const [dir, leaf] = [n.split("/")[0], n.split("/").pop() ?? n];
+          if (!leaf || n.endsWith("/")) continue;
+          if (dir === "brushes") entry.tips[leaf] = n;
+          else if (dir === "patterns") entry.patterns[leaf] = n;
+          else if (dir === "paintoppresets" && /\.kpp$/i.test(leaf)) {
+            const d = await b.read(n);
+            const p = d ? await indexPreset(d, leaf, [...(tags.get(n) ?? []), ...f.tags], { hash: f.hash, path: n }) : null;
+            if (p) entry.presets.push(p);
+          }
+        }
+      }
+    }
+    index.files[f.hash] = entry;
+  }
+  if (Object.keys(known.files).some((h) => !index.files[h])) changed = true;
+  for (const fl of Object.values(index.files)) for (const p of fl.presets) if (p.off) left.push({ name: p.name, why: p.off });
+  return { index, changed, left };
+}
+
+/** Every preset the index lists that can be painted, once each (a name in two places: the first). */
+export function indexedPresets(index: ResourceIndex): IndexedPreset[] {
+  const seen = new Set<string>(), out: IndexedPreset[] = [];
+  for (const f of Object.values(index.files))
+    for (const p of f.presets) {
+      if (p.off || seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push(p);
+    }
+  return out;
+}
+
+/**
+ * A brush read from its preset when it is picked, with the tip pictures and patterns it names (from its own bundle first, then the
+ * others). `read` gives a resource's bytes. Null with why when it cannot be read.
+ */
+export async function loadIndexedBrush(id: string, index: ResourceIndex, read: (src: ResourceSource) => Promise<Uint8Array | null>): Promise<{ brush: Brush | null; why: string[] }> {
+  const pr = indexedPresets(index).find((p) => p.id === id);
+  if (!pr) return { brush: null, why: ["it is not in the resource folder"] };
+  const bytes = await read(pr.src);
+  const xml = bytes ? await pngText(bytes, "preset") : null;
+  const t = xml ? readPresetXml(xml) : null;
+  if (!t) return { brush: null, why: ["its file could not be read"] };
+  await embeddedPattern(t.params);
+  /** Where a tip or pattern by that name is: its own bundle first. */
+  const find = (kind: "tips" | "patterns", name: string): ResourceSource | null => {
+    const own = index.files[pr.src.hash];
+    const order = [...(own ? [[pr.src.hash, own] as const] : []), ...Object.entries(index.files).filter(([h]) => h !== pr.src.hash)];
+    for (const [h, fl] of order) {
+      if (!(name in fl[kind])) continue;
+      const path = fl[kind][name];
+      return path ? { hash: h, path } : { hash: h };
+    }
+    return null;
+  };
+  let r = brushFromPreset(t, pr.file, pr.tags);
+  if (r.missing.length) {
+    for (const m of r.missing) {
+      const isPattern = m.startsWith("pattern:"), name = isPattern ? m.slice(8) : m;
+      const src = find(isPattern ? "patterns" : "tips", name);
+      const d = src ? await read(src) : null;
+      if (d) await (isPattern ? addPatternFile(name, d) : addTipFile(name, d));
+    }
+    r = brushFromPreset(t, pr.file, pr.tags);
+  }
+  if (!r.brush) return { brush: null, why: r.notes };
+  const why = [...r.notes.filter((n) => !/smudged with this app/.test(n)), ...r.missing.map((m) => (m.startsWith("pattern:") ? `its pattern ${m.slice(8)} is missing` : `its tip ${m} is missing (a round tip stands in)`))];
+  return { brush: { ...r.brush, name: pr.name, ...(pr.icon ? { icon: pr.icon } : {}) } as Brush, why };
 }
 
 /** Tags for each file of a bundle, from its manifest. */
@@ -381,59 +548,3 @@ function manifestTags(xml: string): Map<string, string[]> {
   }
   return out;
 }
-
-/**
- * Brushes from resource files: tips and patterns first (loose and in bundles), then the presets that use them. A bundle is opened by
- * `openBundle` (its files by name); its tags come from its list.
- */
-export async function loadResources(files: readonly ResourceFile[], openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>): Promise<LoadReport> {
-  const report: LoadReport = { brushes: [], left: [], partly: [] };
-  const presets: Array<{ name: string; bytes: Uint8Array; tags: readonly string[] }> = [];
-  const side = async (kind: "brushes" | "patterns", name: string, bytes: Uint8Array): Promise<void> => {
-    if (kind === "brushes") await addTipFile(name, bytes);
-    else await addPatternFile(name, bytes);
-  };
-  for (const f of files) {
-    const bytes = await f.bytes();
-    if (!bytes) continue;
-    if (f.kind === "bundles") {
-      const b = await openBundle(bytes);
-      if (!b) {
-        report.left.push({ name: f.name, why: "the bundle could not be opened" });
-        continue;
-      }
-      const man = b.names.includes("META-INF/manifest.xml") ? await b.read("META-INF/manifest.xml") : null;
-      const tags = man ? manifestTags(new TextDecoder().decode(man)) : new Map<string, string[]>();
-      for (const n of b.names) {
-        const [dir, leaf] = [n.split("/")[0], n.split("/").pop() ?? n];
-        if (!leaf || n.endsWith("/")) continue;
-        if (dir === "brushes" || dir === "patterns") {
-          const d = await b.read(n);
-          if (d) await side(dir, leaf, d);
-        } else if (dir === "paintoppresets" && /\.kpp$/i.test(leaf)) {
-          const d = await b.read(n);
-          if (d) presets.push({ name: leaf, bytes: d, tags: [...(tags.get(n) ?? []), ...f.tags] });
-        }
-      }
-    } else if (f.kind === "paintoppresets") presets.push({ name: f.name, bytes, tags: f.tags });
-    else await side(f.kind, f.name, bytes);
-  }
-  for (const pr of presets) {
-    const xml = await pngText(pr.bytes, "preset");
-    const t = xml ? readPresetXml(xml) : null;
-    if (!t) {
-      report.left.push({ name: pr.name, why: "it is not a brush preset" });
-      continue;
-    }
-    await embeddedPattern(t.params);
-    const r = brushFromPreset(t, pr.name, pr.tags);
-    if (!r.brush) report.left.push({ name: t.name || pr.name, why: r.notes.join("; ") });
-    else {
-      report.brushes.push(r.brush);
-      const why = [...r.notes, ...r.missing.map((m) => (m.startsWith("pattern:") ? `its pattern ${m.slice(8)} is missing` : `its tip ${m} is missing (a round tip stands in)`))];
-      if (why.length) report.partly.push({ name: r.brush.name, why: why.join("; ") });
-    }
-  }
-  return report;
-}
-
