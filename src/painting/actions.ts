@@ -142,6 +142,8 @@ export const PAINTING_ACTIONS = {
   rotateReset: { title: "Straighten view", hint: "Back to upright", kind: "view", icon: "straighten", keys: "5" },
   mirror: { title: "Mirror view", hint: "To check the drawing with fresh eyes", kind: "view", icon: "mirrorView", keys: "M" },
   fit: { title: "Fit to window", hint: "The whole painting in view", kind: "view", icon: "maximize", keys: "0" },
+  viewAngle: { title: "View angle", hint: "The view turned to an angle, or flipped", kind: "view", icon: "rotateCcw", options: [{ name: "degrees", type: "number", doc: "-360 to 360, clockwise", min: -360, max: 360 }, { name: "flip", type: "choice", doc: "horizontal, vertical or both: the angle flipped", choices: ["horizontal", "vertical", "both"] }] },
+  viewZoom: { title: "View zoom", hint: "A zoom level, or the painting fitted", kind: "view", icon: "search", options: [{ name: "percent", type: "number", doc: "1 to 3200", min: 1, max: 3200 }, { name: "fit", type: "choice", doc: "page, width or height", choices: ["page", "width", "height"] }] },
   actualSize: { title: "Actual pixels", hint: "100 %: one pixel each", kind: "view", icon: "imageUpscale", keys: "1" },
   zoomIn: { title: "Zoom in", hint: "Closer", kind: "view", icon: "plus", keys: "+" },
   zoomOut: { title: "Zoom out", hint: "Further", kind: "view", icon: "minus", keys: "-" },

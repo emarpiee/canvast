@@ -4389,6 +4389,14 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-under[data-pin="on"] .panel-head h2::after { content: "(pin)"; }
 .pt-under[data-pin="away"] .panel-head h2::after { content: "(pin)*"; }
 /* the touch bar: on small screens and touch screens, under the stage */
+.pt-status { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-1) var(--s-4); border-top: var(--line-w) solid var(--hud-border); background: var(--hud-bg); color: var(--hud-fg); font: var(--font-meta); }
+.pt-status-fill { flex: 1; }
+.pt-status-size { color: var(--hud-muted); white-space: nowrap; }
+.pt-angle, .pt-zoom { display: inline-flex; align-items: center; gap: var(--s-2); }
+.pt-gauge { width: 22px; height: 22px; cursor: grab; touch-action: none; }
+.pt-angle-in { width: 4.5em; }
+.pt-zoom-in { width: 7em; }
+.pt-zoom-slider { width: 120px; }
 .pt-touch { display: none; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-top: var(--line-w) solid var(--hud-border); background: var(--hud-bg); overflow-x: auto; }
 .pt-touch .pt-value input[type="range"] { width: calc(var(--size-slider-w) * 0.8); }
 @media (pointer: coarse) { .pt-touch { display: flex; } }

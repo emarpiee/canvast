@@ -130,6 +130,10 @@ function readPrefs(raw: string): Prefs {
   }
 }
 
+/** The zoom levels the zoom box and its slider step through, in percent. */
+const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
+const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
+
 export type Tool = "brush" | "picker" | "pan" | "move" | "rect" | "ellipse" | "lasso";
 const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string }> = [
   { id: "brush", name: "Freehand brush", icon: "penBrush", key: "B" },
@@ -299,6 +303,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <label class="pt-value"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"></label>
       <label class="pt-value"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"></label>
       <button type="button" class="pt-btn" data-touch-pie aria-label="Brush pie" title="Brush pie: slide to a brush and lift">${I("penBrush")}</button>
+    </div>
+    <div class="pt-status" data-status>
+      <span class="pt-status-size" data-status-size></span>
+      <span class="pt-status-fill"></span>
+      <span class="pt-angle" data-angle title="The view's turn, clockwise. Right-click: reset the angle, flip it">
+        <canvas class="pt-gauge" data-gauge width="44" height="44" aria-label="Turn the view: drag round, double-click to reset" role="slider" aria-valuemin="-360" aria-valuemax="360"></canvas>
+        <input type="number" class="pt-angle-in" data-angle-in min="-360" max="360" step="1" aria-label="View angle"><span aria-hidden="true">°</span>
+      </span>
+      <span class="pt-zoom">
+        <input type="text" class="pt-zoom-in" data-zoom-in list="pt-zoom-levels" aria-label="Zoom level" title="Zoom level">
+        <datalist id="pt-zoom-levels">${["Fit Page", "Fit Page Width", "Fit Page Height", ...ZOOM_LEVELS.map(pct)].map((v) => `<option value="${v}"></option>`).join("")}</datalist>
+        <input type="range" class="pt-zoom-slider" data-zoom-slider min="0" max="${ZOOM_LEVELS.length - 1}" step="1" aria-label="Zoom" title="Zoom">
+      </span>
     </div>`;
   const surface = root.querySelector<HTMLCanvasElement>("[data-surface]")!;
   const stage = root.querySelector<HTMLElement>("[data-stage]")!;
@@ -973,12 +990,117 @@ export function createPainting(host: PaintingHost): PaintingApp {
     host.menu(g, "Selection bar", [{ name: "Turn off", icon: "eyeOff", hint: "Settings > Painting turns it on again", does: ["selectionBar", { on: false }] }]);
   });
 
+  // ---- the status bar: the painting's size, the view's angle (a dial and a box) and its zoom (a box and a slider)
+  const status = root.querySelector<HTMLElement>("[data-status]")!;
+  const gauge = status.querySelector<HTMLCanvasElement>("[data-gauge]")!;
+  const angleIn = status.querySelector<HTMLInputElement>("[data-angle-in]")!;
+  const zoomIn = status.querySelector<HTMLInputElement>("[data-zoom-in]")!;
+  const zoomSlider = status.querySelector<HTMLInputElement>("[data-zoom-slider]")!;
+  /** The view's angle as the box shows it: -180 to 180, clockwise. */
+  const viewAngle = (): number => {
+    const a = ((pose.angle % 360) + 360) % 360;
+    return Math.round((a > 180 ? a - 360 : a) * 100) / 100;
+  };
+  let statusAt = "";
+  function drawStatus(): void {
+    const p = painting, a = viewAngle(), z = pose.zoom * 100;
+    const key = `${p?.width}|${p?.height}|${a}|${z}`;
+    if (key === statusAt) return;
+    statusAt = key;
+    status.querySelector<HTMLElement>("[data-status-size]")!.textContent = p ? `${p.width} × ${p.height} px` : "";
+    if (document.activeElement !== angleIn) angleIn.value = String(a);
+    gauge.setAttribute("aria-valuenow", String(a));
+    if (document.activeElement !== zoomIn) zoomIn.value = pct(z);
+    // (the slider at the level nearest the zoom)
+    let best = 0;
+    ZOOM_LEVELS.forEach((v, i) => Math.abs(Math.log(v / z)) < Math.abs(Math.log(ZOOM_LEVELS[best]! / z)) && (best = i));
+    zoomSlider.value = String(best);
+    const g = gauge.getContext("2d")!, w = gauge.width, r = w / 2 - 3, rad = (a * Math.PI) / 180;
+    g.clearRect(0, 0, w, w);
+    g.lineWidth = 2;
+    g.strokeStyle = getComputedStyle(status).color || "#888";
+    g.beginPath();
+    g.arc(w / 2, w / 2, r, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(w / 2, w / 2);
+    g.lineTo(w / 2 + Math.cos(rad) * r, w / 2 + Math.sin(rad) * r);
+    g.stroke();
+  }
+  /** The angle at a point of the dial (clockwise from the right): near its middle, or with Ctrl, in steps of 15°; Shift: free. */
+  const gaugeAngle = (e: PointerEvent): number => {
+    const b = gauge.getBoundingClientRect(), dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2);
+    let a = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const near = dx * dx + dy * dy < Math.max(40 * 40, (b.width / 2) ** 2 * 4);
+    if (e.ctrlKey && e.shiftKey) a = Math.round(a);
+    else if (!e.shiftKey && (e.ctrlKey || near)) a = Math.round(a / 15) * 15;
+    return a;
+  };
+  let gaugeDrag: number | null = null;
+  // view-state: (the dial turned: the view follows; the angle is kept with painting.viewAngle when it is let go)
+  gauge.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    gauge.setPointerCapture(e.pointerId);
+    gaugeDrag = e.pointerId;
+    pose.angle = gaugeAngle(e);
+    redraw();
+  });
+  // view-state: (the view follows the dial while it is held)
+  gauge.addEventListener("pointermove", (e) => {
+    if (gaugeDrag !== e.pointerId) return;
+    pose.angle = gaugeAngle(e);
+    redraw();
+  });
+  // commands: painting.viewAngle (the dial let go)
+  gauge.addEventListener("pointerup", (e) => {
+    if (gaugeDrag !== e.pointerId) return;
+    gaugeDrag = null;
+    host.runCommand("viewAngle", { degrees: viewAngle() });
+  });
+  // commands: painting.viewAngle (a double-click on the dial: the angle reset)
+  gauge.addEventListener("dblclick", () => host.runCommand("viewAngle", { degrees: 0 }));
+  // commands: painting.viewAngle (the wheel over the dial: a degree, or with Ctrl to the next 15°)
+  gauge.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const a = viewAngle(), up = e.deltaY < 0;
+    host.runCommand("viewAngle", { degrees: e.ctrlKey ? (up ? Math.floor(a / 15 + 1) * 15 : Math.ceil(a / 15 - 1) * 15) : a + (up ? 1 : -1) });
+  }, { passive: false });
+  // commands: painting.viewAngle (the angle typed)
+  angleIn.addEventListener("change", () => {
+    const v = Number(angleIn.value);
+    if (Number.isFinite(v)) host.runCommand("viewAngle", { degrees: v });
+  });
+  // commands: painting.viewAngle (the dial's and the box's menu: flips and the reset)
+  status.querySelector<HTMLElement>("[data-angle]")!.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    host.menu(e.currentTarget as HTMLElement, "View angle", [
+      { name: "Flip the angle horizontally", icon: "flipHorizontal", hint: "Around the up-down line", does: ["viewAngle", { flip: "horizontal" }] },
+      { name: "Flip the angle vertically", icon: "flipVertical", hint: "Around the left-right line", does: ["viewAngle", { flip: "vertical" }] },
+      { name: "Flip horizontally and vertically", icon: "refresh", hint: "Half a turn", does: ["viewAngle", { flip: "both" }] },
+      { name: "Reset angle", icon: "straighten", hint: "Back to upright", sep: true, does: ["viewAngle", { degrees: 0 }] },
+    ]);
+  });
+  // commands: painting.viewZoom (a level typed or chosen: a percentage, or Fit Page, Fit Page Width, Fit Page Height)
+  zoomIn.addEventListener("change", () => {
+    const t = zoomIn.value.trim().toLowerCase();
+    if (t === "fit page") return host.runCommand("viewZoom", { fit: "page" });
+    if (t === "fit page width") return host.runCommand("viewZoom", { fit: "width" });
+    if (t === "fit page height") return host.runCommand("viewZoom", { fit: "height" });
+    const v = parseFloat(t);
+    if (Number.isFinite(v) && v > 0) host.runCommand("viewZoom", { percent: v });
+    else drawStatus();
+  });
+  // commands: painting.viewZoom (the slider: the next level up or down)
+  zoomSlider.addEventListener("input", () => host.runCommand("viewZoom", { percent: ZOOM_LEVELS[Number(zoomSlider.value)] ?? 100 }));
+
   /** The sheet over the painting: the selection's edge, the shape being drawn, the brush outline. */
   function paintOver(): void {
     const dpr = window.devicePixelRatio || 1, p = painting;
     ox.setTransform(1, 0, 0, 1, 0, 0);
     ox.clearRect(0, 0, over.width, over.height);
     placeSelBar();
+    drawStatus();
     if (!p) return;
     ox.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(matrix()));
     if (p.selection) {
@@ -1052,7 +1174,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
   }
   let fitted = false;
-  function fit(): void {
+  function fit(how: "page" | "width" | "height" = "page"): void {
     const p = painting;
     if (!p) return;
     const r = stage.getBoundingClientRect();
@@ -1060,7 +1182,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     fitted = true;
     // (the panels are docked beside the stage, not over it: the painting is fitted to the stage)
     const left = r.left, right = r.right;
-    const k = Math.min((right - left - 48) / p.width, (r.height - 48) / p.height);
+    const kw = (right - left - 48) / p.width, kh = (r.height - 48) / p.height;
+    const k = how === "width" ? kw : how === "height" ? kh : Math.min(kw, kh);
     pose = { ...pose, cx: p.width / 2, cy: p.height / 2, zoom: clamp(Number.isFinite(k) && k > 0 ? k : 1, 0.02, 32) };
     const d = (left + right) / 2 - (r.left + r.width / 2);
     if (Math.abs(d) > 1) [pose.cx, pose.cy] = toPainting(r.left + r.width / 2 - d, r.top + r.height / 2);
@@ -2267,6 +2390,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
         pose.angle = (((pose.angle + (a === "rotateLeft" ? -15 : 15)) % 360) + 360) % 360;
         redraw();
         return ok;
+      case "viewAngle": {
+        const flip = str(o["flip"]), d = num(o["degrees"]);
+        if (flip === undefined && d === undefined) return fail('Give "degrees" or "flip".');
+        let a = d !== undefined ? clamp(d, -360, 360) : viewAngle();
+        if (flip === "horizontal") a = 180 - a;
+        else if (flip === "vertical") a = -a;
+        else if (flip === "both") a = a + 180;
+        pose.angle = ((a % 360) + 360) % 360;
+        redraw();
+        return { ok: true, what: `${viewAngle()}°` };
+      }
+      case "viewZoom": {
+        const f = str(o["fit"]), v = num(o["percent"]);
+        if (f === "page" || f === "width" || f === "height") fit(f);
+        else if (v !== undefined) zoomAt(clamp(v, 1, 3200) / 100 / pose.zoom);
+        else return fail('Give "percent" or "fit".');
+        return { ok: true, what: pct(pose.zoom * 100) };
+      }
       case "rotateReset":
         pose.angle = 0;
         redraw();
@@ -2424,7 +2565,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       fitted = false;
       load(d);
       drawBrushes();
-      requestAnimationFrame(fit);
+      requestAnimationFrame(() => fit());
     },
     get tag() {
       return tag;
@@ -2451,7 +2592,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         cancelStroke();
         quick.close();
       } else {
-        if (!fitted) requestAnimationFrame(fit);
+        if (!fitted) requestAnimationFrame(() => fit());
         redraw();
         surface.focus({ preventScroll: true });
       }

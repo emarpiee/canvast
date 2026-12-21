@@ -1043,6 +1043,49 @@ test.describe("the Painting view", () => {
     await command(p, "painting.selectNone");
     await expect(bar).toBeHidden();
   });
+  test("view controls in the status bar, as the original's: the size; the angle box and its dial (drag, double-click resets, right-click: flips and Reset angle); the zoom box (levels and fits) and its slider", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const status = p.locator("[data-status]");
+    await expect(status).toContainText("800 × 600 px");
+    const box = status.getByRole("spinbutton", { name: "View angle" }), dial = status.getByRole("slider", { name: /Turn the view/ });
+    await command(p, "painting.viewAngle", { degrees: 30 });
+    expect((await state(p)).pose.angle).toBe(30);
+    await expect(box).toHaveValue("30");
+    await expect(dial).toHaveAttribute("aria-valuenow", "30");
+    // right-click: the flips and Reset angle
+    await box.click({ button: "right" });
+    const menu = p.getByRole("menu", { name: "View angle" });
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Flip the angle horizontally", "Flip the angle vertically", "Flip horizontally and vertically", "Reset angle"]);
+    await menu.getByRole("menuitem", { name: "Flip the angle horizontally" }).click();
+    expect((await state(p)).pose.angle).toBe(150);
+    await box.click({ button: "right" });
+    await p.getByRole("menu", { name: "View angle" }).getByRole("menuitem", { name: "Reset angle" }).click();
+    expect((await state(p)).pose.angle).toBe(0);
+    // typed, then the dial: a drag to its bottom turns a quarter (clockwise), a double-click resets
+    await box.fill("-45");
+    await box.press("Enter");
+    await expect.poll(async () => (await state(p)).pose.angle).toBe(315);
+    const d = (await dial.boundingBox())!;
+    await p.mouse.move(d.x + d.width / 2, d.y + d.height / 2 + 6);
+    await p.mouse.down();
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).pose.angle).toBe(90);
+    await dial.dblclick();
+    await expect.poll(async () => (await state(p)).pose.angle).toBe(0);
+    // the zoom box: a level typed; the fits; the slider steps through the levels
+    const zoom = status.getByRole("combobox", { name: "Zoom level" });
+    await zoom.fill("200%");
+    await zoom.press("Enter");
+    await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo(2, 5);
+    await expect(zoom).toHaveValue("200%");
+    await zoom.fill("Fit Page Width");
+    await zoom.press("Enter");
+    const stage = (await p.locator(".pt-stage").boundingBox())!;
+    await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo((stage.width - 48) / 800, 2);
+    await status.getByRole("slider", { name: "Zoom" }).fill("15");
+    await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo(1, 5);
+  });
   test("panels: the toolbox on the left and tabbed groups on the right, as the original starts; a tab dragged onto another group joins it, double-clicked it floats; workspaces save, load and lock the layout", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
