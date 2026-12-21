@@ -222,8 +222,8 @@ export function writeTip(t: TipDef): string {
 
 const MIX_NUM: Record<SensorMix, number> = { multiply: 0, add: 1, max: 2, min: 3, difference: 4 };
 /** The option ids in files, for the options a brush has. */
-const OPTION_KEYS: Partial<Record<OptionId, string>> = { size: "Size", opacity: "Opacity", flow: "Flow", ratio: "Ratio", rotation: "Rotation", spacing: "Spacing", scatter: "Scatter", softness: "Softness", mirror: "Mirror", sharpness: "Sharpness", texture: "Texture/Strength/", smudge: "SmudgeRate", colour: "ColorRate", radius: "SmudgeRadius", hue: "h", saturation: "s", value: "v", darken: "Darken", mix: "Mix" };
-const CHECKABLE: ReadonlySet<string> = new Set(["Size", "Ratio", "Rotation", "Spacing", "Scatter", "Softness", "Mirror", "Sharpness", "Texture/Strength/", "SmudgeRate", "ColorRate", "SmudgeRadius", "h", "s", "v", "Darken", "Mix"]);
+const OPTION_KEYS: Partial<Record<OptionId, string>> = { size: "Size", opacity: "Opacity", flow: "Flow", ratio: "Ratio", rotation: "Rotation", spacing: "Spacing", scatter: "Scatter", softness: "Softness", mirror: "Mirror", sharpness: "Sharpness", texture: "Texture/Strength/", smudge: "SmudgeRate", colour: "ColorRate", radius: "SmudgeRadius", hue: "h", saturation: "s", value: "v", darken: "Darken", mix: "Mix", rate: "Rate" };
+const CHECKABLE: ReadonlySet<string> = new Set(["Size", "Ratio", "Rotation", "Spacing", "Scatter", "Softness", "Mirror", "Sharpness", "Texture/Strength/", "SmudgeRate", "ColorRate", "SmudgeRadius", "h", "s", "v", "Darken", "Mix", "Rate"]);
 
 /** An option of the brush as the original keeps it (sensors from the brush's; the shared curve is the first's when they all match). */
 function optionToState(o: BrushOption | undefined, key: string, strength: number): CurveOption {
@@ -261,7 +261,7 @@ export function presetOf(b: Brush): PresetSettings {
   for (const [id, key] of Object.entries(OPTION_KEYS) as Array<[OptionId, string]>) {
     if ((id === "smudge" || id === "colour" || id === "radius") && engine !== "colorsmudge") continue;
     if ((id === "darken" || id === "mix") && engine !== "paintbrush") continue;
-    if ((id === "hue" || id === "saturation" || id === "value") && engine === "filter") continue;
+    if ((id === "hue" || id === "saturation" || id === "value" || id === "rate") && engine === "filter") continue;
     const o = b.options[id];
     const strength = id === "opacity" ? b.opacity : id === "flow" ? b.flow : id === "smudge" ? (o?.value ?? b.strength) : (o?.value ?? 1);
     writeCurveOption(p, { key, checkable: CHECKABLE.has(key) }, optionToState(o, key, strength));
@@ -287,6 +287,11 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("MergedPaint", bool(m.overlay));
   }
   if (engine === "paintbrush") p.set("ColorSource/Type", b.colourSource ?? "plain");
+  if (engine !== "filter") {
+    p.set("PaintOpSettings/isAirbrushing", bool(!!b.airbrush));
+    p.set("PaintOpSettings/rate", String(b.airbrush?.rate ?? 20));
+    p.set("PaintOpSettings/ignoreSpacing", bool(!!b.airbrush?.ignoreSpacing));
+  }
   if (engine === "filter") p.set("Filter/id", "blur");
   if (b.texture) {
     const t = b.texture;

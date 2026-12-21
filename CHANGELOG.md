@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.188 — Painting: the airbrush (2026-12-21)
+
+- **Added:** the Airbrush and Rate pages, as the original's: an airbrush lays dabs by time as well as by spacing (or by time alone with **Override Spacing**), at its rate a second, also while the pen rests; Rate follows the pen; brush files that use it paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** Overwrite brush preset keeps a brought-in brush's own picture without stopping ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.187 — Painting: overwrite a brush preset (2026-12-21)
 
 - **Added:** **Overwrite brush preset** in the brush editor, as the original's: a changed brush's preset saved again by its name with its picture (a brush with no preset file of its own gets one in your brushes folder); Reload shows only while the brush is changed ([The Painting view](MANUAL.md#the-painting-view))

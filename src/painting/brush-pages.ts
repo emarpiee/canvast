@@ -68,6 +68,15 @@ const SOURCE: BrushPage = {
 };
 const DARKEN: BrushPage = { id: "darken", label: "Darken", category: "Colour", kind: "curve", curve: curve("Darken", { lo: "0.0", hi: "1.0" }) };
 const MIX: BrushPage = { id: "mix", label: "Mix", category: "Colour", kind: "curve", curve: curve("Mix", { lo: "Background", hi: "Foreground" }) };
+// (the airbrush: dabs by time too, at its rate a second; Override Spacing places them by time alone)
+const AIRBRUSH: BrushPage = {
+  id: "airbrush", label: "Airbrush", category: "Colour", kind: "mode", enabledKey: "PaintOpSettings/isAirbrushing",
+  rows: [
+    { k: "PaintOpSettings/rate", t: "range", label: "Rate", min: 1, max: 1000, step: 0.01, def: 20, usual: [1, 200], exp: 2 },
+    { k: "PaintOpSettings/ignoreSpacing", t: "toggle", label: "Override Spacing", def: false },
+  ],
+};
+const RATE: BrushPage = { id: "rate", label: "Rate", category: "Colour", kind: "curve", curve: curve("Rate") };
 const PATTERN: BrushPage = { id: "pattern", label: "Pattern", category: "Texture", kind: "pattern", enabledKey: "Texture/Pattern/Enabled" };
 const STRENGTH: BrushPage = { id: "strength", label: "Strength", category: "Texture", kind: "curve", curve: curve("Texture/Strength/") };
 // (the colour smudge engine's own: its smudge length with its mode and two ticks, its radius, colour rate and overlay mode)
@@ -93,8 +102,8 @@ const OVERLAY: BrushPage = {
 
 /** Each engine's pages, in the original's order. */
 export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
-  paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, MODE, PATTERN, STRENGTH],
-  colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, PATTERN, STRENGTH],
+  paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH],
+  colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */

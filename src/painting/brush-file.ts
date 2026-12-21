@@ -217,7 +217,9 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     };
     put("texture", optionOf(p, "Texture/Strength/", true) ?? { value: num(p.get("Texture/Strength/Value"), 1), mix: "multiply", sensors: [] });
   }
-  if (yes(p.get("AirbrushOption/isAirbrushing")) || yes(p.get("PaintOpSettings/isAirbrushing"))) notes.push("its airbrush (paint while the pen rests) is not painted yet");
+  // (the airbrush: dabs by time as well, at its rate, scaled by its Rate option)
+  const airbrush = yes(p.get("PaintOpSettings/isAirbrushing")) && engine !== "filter" ? { rate: num(p.get("PaintOpSettings/rate"), 20), ignoreSpacing: yes(p.get("PaintOpSettings/ignoreSpacing")) } : undefined;
+  if (airbrush) put("rate", optionOf(p, "Rate", false));
   if (yes(p.get("MaskingBrush/Enabled"))) notes.push("its masking brush is not painted yet");
   let colourSource: Brush["colourSource"];
   if (engine === "paintbrush") {
@@ -262,6 +264,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     // (Sharpness's own two: an older file keeps Soften edge as its factor)
     preset: { name: t.name, engine, params: new Map(p) },
     ...(colourSource ? { colourSource } : {}),
+    ...(airbrush ? { airbrush } : {}),
     sharpAlign: yes(p.get("Sharpness/alignoutline")),
     sharpSoftness: p.has("Sharpness/factor") && !p.has("SharpnessValue") ? Math.trunc(num(p.get("Sharpness/factor"), 0) * 100) : Math.trunc(num(p.get("Sharpness/softness"), 0)),
   });

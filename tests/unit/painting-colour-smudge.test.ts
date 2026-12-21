@@ -131,3 +131,16 @@ describe("pixel brush dabs with their own colours, as the original lays them", (
     expect(px[3]).toBe(255);
   });
 });
+
+describe("the airbrush, as the original places its dabs", () => {
+  it("places dabs by time while the pen rests, and by whichever of time and spacing comes first while it moves", async () => {
+    const { placeDabs } = await import("../../src/painting/stroke");
+    const rest = [[10, 10, 1, 0], [10, 10, 1, 50], [10, 10, 1, 100]] as unknown as Parameters<typeof placeDabs>[0];
+    const r = placeDabs(rest, () => 5, 0, true, 0, undefined, { interval: () => 10, distance: true, carry: 0 });
+    expect(r.dabs.map((d) => Math.round(d.time))).toEqual([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100]);
+    // (moving 100 px in 20 ms with a 30 px spacing: the spacing comes first, each dab starting both again; overriding spacing, only the time)
+    const move = [[0, 0, 1, 0], [100, 0, 1, 20]] as unknown as Parameters<typeof placeDabs>[0];
+    expect(placeDabs(move, () => 30, 0, true, 0, undefined, { interval: () => 10, distance: true, carry: 0 }).dabs.map((d) => Math.round(d.x))).toEqual([0, 30, 60, 90]);
+    expect(placeDabs(move, () => 30, 0, true, 0, undefined, { interval: () => 10, distance: false, carry: 0 }).dabs.map((d) => Math.round(d.x))).toEqual([0, 50, 100]);
+  });
+});

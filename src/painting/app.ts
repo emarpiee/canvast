@@ -1749,7 +1749,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   window.setInterval(() => shown && painting?.selection && !live && redrawOver(), 125);
 
   // ---- painting with the pen
-  let live: { s: StrokeSession; smooth: Smoother; ticker: number; token: string; pointer: number; last: StrokePoint } | null = null;
+  let live: { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; token: string; pointer: number; last: StrokePoint } | null = null;
   /** The stroke just lifted, painted already, until its command keeps it (commands run a moment later). */
   let lifted: { s: StrokeSession; token: string } | null = null;
   let strokeCount = 0;
@@ -2137,7 +2137,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     strokeT0 = e.timeStamp;
     const pt = [x, y, pressureOf(e), ...penRest(e)] as unknown as StrokePoint;
     const ticker = smooth.ticking ? window.setInterval(() => live?.smooth === smooth && live.s.add(smooth.tick(performance.now())), 15) : 0;
-    live = { s, smooth, ticker, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
+    // (an airbrush paints while the pen rests: the pen's last point again, at the time now, twice as often as its rate, as the original)
+    const air = brush().airbrush;
+    const airTimer = air
+      ? window.setInterval(() => {
+          if (live?.smooth !== smooth) return;
+          const q = [...live.last] as unknown as StrokePoint;
+          (q as unknown as number[])[3] = Math.max(0, Math.round(performance.now() - strokeT0));
+          live.s.add(smooth.push(q, performance.now()));
+        }, Math.max(1, Math.floor((1000 / Math.max(1, air.rate)) * 0.5)))
+      : 0;
+    live = { s, smooth, ticker, airTimer, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
     s.add(smooth.start(pt, performance.now()));
     redraw();
   }
@@ -2160,6 +2170,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!live) return;
     const l = live;
     window.clearInterval(l.ticker);
+    window.clearInterval(l.airTimer);
     const [x, y] = e ? toPainting(e.clientX, e.clientY) : [0, 0];
     l.s.add(l.smooth.finish(e ? ([x, y, l.last[2], ...penRest(e)] as unknown as StrokePoint) : null, performance.now()));
     liftAt = performance.now();
@@ -2172,6 +2183,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function cancelStroke(): void {
     if (!live) return;
     window.clearInterval(live.ticker);
+    window.clearInterval(live.airTimer);
     live.s.cancel();
     live = null;
     redraw();

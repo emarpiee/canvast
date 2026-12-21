@@ -721,7 +721,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!folder) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
         // (the picture: kept when overwriting a brush that has one, else its preview)
         let png: Blob | null = null;
-        if (over && now.brush.icon?.startsWith("data:image/png")) png = await (await fetch(now.brush.icon)).blob();
+        if (over && now.brush.icon?.startsWith("data:image/png;base64,")) png = new Blob([Uint8Array.from(atob(now.brush.icon.slice(22)), (ch) => ch.charCodeAt(0))], { type: "image/png" });
         if (!png) {
           const pic = ap.brushPreview(now.brush, 200, 200);
           png = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((res) => pic.toBlob(res, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });

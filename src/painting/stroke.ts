@@ -27,43 +27,67 @@ export interface Dab {
  * drawn in parts, pass its last point again first, `first` false and `carry`: how far past its last dab the line already went, and
  * `gone`: how far the stroke has gone; the result says how far past its last dab it ends, and how far it has gone. `onDab` hears of
  * each dab as it is placed. */
-export function placeDabs(points: readonly StrokePoint[], spacing: (p: number, angle: number) => number, carry = 0, first = true, gone = 0, onDab?: (d: Dab) => void): { dabs: Dab[]; carry: number; gone: number } {
+export function placeDabs(
+  points: readonly StrokePoint[],
+  spacing: (p: number, angle: number) => number,
+  carry = 0,
+  first = true,
+  gone = 0,
+  onDab?: (d: Dab) => void,
+  timing?: Timing,
+): { dabs: Dab[]; carry: number; gone: number; carryTime: number } {
   const dabs: Dab[] = [];
   const push = (d: Dab): void => {
     dabs.push(d);
     onDab?.(d); // (each dab told at once, so the next one's spacing can come from it)
   };
-  if (!points.length) return { dabs, carry, gone };
+  let sinceTime = timing?.carry ?? 0;
+  if (!points.length) return { dabs, carry, gone, carryTime: sinceTime };
   const at = (q: StrokePoint, i: number): number => q[i] ?? 0;
   let prev = points[0]!;
   let angle = 0;
   let since = carry;
   let total = gone;
   if (first) push({ x: prev[0], y: prev[1], p: prev[2], angle, time: at(prev, 3), tiltX: at(prev, 4), tiltY: at(prev, 5), twist: at(prev, 6), tangential: at(prev, 7), distance: total });
+  // (by distance, and with an airbrush by time too: a dab where either comes first, as the original places them; its spacing can be
+  // left out, and then only time places them, also while the pen rests)
+  const byDistance = !timing || timing.distance;
   for (let i = 1; i < points.length; i++) {
     const q = points[i]!;
-    const dx = q[0] - prev[0], dy = q[1] - prev[1], len = Math.hypot(dx, dy);
-    if (len < 1e-6) {
+    const dx = q[0] - prev[0], dy = q[1] - prev[1], len = Math.hypot(dx, dy), dt = timing ? Math.max(0, at(q, 3) - at(prev, 3)) : 0;
+    if (len < 1e-6 && !(dt > 0)) {
       prev = q;
       continue;
     }
-    angle = Math.atan2(dy, dx);
-    let pos = 0;
+    if (len >= 1e-6) angle = Math.atan2(dy, dx);
+    let u = 0;
     for (;;) {
-      const step = Math.max(0.5, spacing(prev[2] + ((q[2] - prev[2]) * pos) / len, angle)) - since;
-      if (pos + step > len) {
-        since += len - pos;
+      const p = prev[2] + (q[2] - prev[2]) * u;
+      const uD = byDistance && len >= 1e-6 ? u + (Math.max(0.5, spacing(p, angle)) - since) / len : Infinity;
+      const interval = timing ? Math.max(1, timing.interval()) : Infinity;
+      const uT = timing && dt > 0 && Number.isFinite(interval) ? u + (interval - sinceTime) / dt : Infinity;
+      const next = Math.max(u, Math.min(uD, uT));
+      if (!(next <= 1)) {
+        since += (1 - u) * len;
+        sinceTime += (1 - u) * dt;
         break;
       }
-      pos += step;
+      u = next;
       since = 0;
-      const t = pos / len, mix = (k: number): number => at(prev, k) + (at(q, k) - at(prev, k)) * t;
-      push({ x: prev[0] + dx * t, y: prev[1] + dy * t, p: mix(2), angle, time: mix(3), tiltX: mix(4), tiltY: mix(5), twist: mix(6), tangential: mix(7), distance: total + pos });
+      sinceTime = 0;
+      const mix = (k: number): number => at(prev, k) + (at(q, k) - at(prev, k)) * u;
+      push({ x: prev[0] + dx * u, y: prev[1] + dy * u, p: mix(2), angle, time: mix(3), tiltX: mix(4), tiltY: mix(5), twist: mix(6), tangential: mix(7), distance: total + u * len });
     }
     total += len;
     prev = q;
   }
-  return { dabs, carry: since, gone: total };
+  return { dabs, carry: since, gone: total, carryTime: sinceTime };
+}
+/** An airbrush's timing: the time between dabs now (ms; Infinity: none), whether spacing places dabs too, and the time carried over. */
+export interface Timing {
+  interval: () => number;
+  distance: boolean;
+  carry: number;
 }
 
 /** Points made safe for a stroke command: a list of [x, y, pressure] (and, when known, ms since the stroke began, the pen's tilt across

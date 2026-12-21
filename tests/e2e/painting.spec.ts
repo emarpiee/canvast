@@ -764,7 +764,7 @@ test.describe("the Painting view", () => {
     const ed = p.getByTestId("painting-brush-editor");
     await expect(ed).toBeVisible();
     await expect(ed.getByText("Pixel Engine")).toBeVisible();
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Ratio", "Spacing", "Mirror", "Softness", "Rotation", "Sharpness", "Scatter", "Source", "Darken", "Mix", "Hue", "Saturation", "Value", "Painting Mode", "Pattern", "Strength"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Ratio", "Spacing", "Mirror", "Softness", "Rotation", "Sharpness", "Scatter", "Source", "Darken", "Mix", "Hue", "Saturation", "Value", "Airbrush", "Rate", "Painting Mode", "Pattern", "Strength"]);
     // the Size page: on, with pen settings and its pressure sensor
     await ed.getByRole("button", { name: "Size", exact: true }).click();
     await expect(ed.getByRole("checkbox", { name: "Enable Pen Settings" })).toBeChecked();
@@ -797,6 +797,12 @@ test.describe("the Painting view", () => {
     expect(dark[3]).toBeGreaterThan(200);
     expect(dark[0]).toBeLessThan(20);
     await command(p, "painting.brushReload");
+    // the airbrush: dabs while the pen rests, at its rate (50 a second for a second, built up at a tenth each)
+    await command(p, "painting.opacity", { value: 0.1 });
+    await command(p, "painting.brushSettings", { set: { PaintOpAction: "1", "PaintOpSettings/isAirbrushing": "true", "PaintOpSettings/rate": "50" } });
+    await stroke(p, [[200, 450, 1, 0], [200, 450, 1, 1000]], { size: 20 });
+    expect((await pixel(p, 200, 450, (await state(p)).active))![3]).toBeGreaterThan(200);
+    await command(p, "painting.brushReload");
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");
@@ -819,7 +825,7 @@ test.describe("the Painting view", () => {
     await p.getByRole("button", { name: /^Edit brush settings/ }).click();
     const ed = p.getByTestId("painting-brush-editor");
     await expect(ed.getByText("Colour Smudge Engine")).toBeVisible();
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Size", "Ratio", "Spacing", "Mirror", "Smudge Length", "Smudge Radius", "Colour Rate", "Rotation", "Scatter", "Overlay Mode", "Hue", "Saturation", "Value", "Pattern", "Strength"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Size", "Ratio", "Spacing", "Mirror", "Smudge Length", "Smudge Radius", "Colour Rate", "Rotation", "Scatter", "Overlay Mode", "Hue", "Saturation", "Value", "Airbrush", "Rate", "Pattern", "Strength"]);
     await ed.getByRole("button", { name: "Smudge Length", exact: true }).click();
     await expect(ed.getByRole("checkbox", { name: "Smear alpha" })).toBeChecked();
     await expect(ed.getByRole("checkbox", { name: "Use new smudge algorithm" })).not.toBeChecked();

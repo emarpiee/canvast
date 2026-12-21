@@ -1,5 +1,5 @@
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
-import { type Brush, type DabInput, type DabLook, SMUDGE_DEFAULTS, dabLook, dabsHaveColour, spacingOf } from "./brushes";
+import { type Brush, type DabInput, type DabLook, SMUDGE_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
@@ -1100,6 +1100,9 @@ export class StrokeSession {
   private readonly shown: Canvas | null;
   private box: Box | null = null;
   private carry = 0;
+  /** An airbrush's time since its last dab, and the time to the next (from the last dab's Rate). */
+  private carryTime = 0;
+  private airInterval = Infinity;
   private gone = 0;
   private last: StrokePoint | null = null;
   private readonly tmp: Canvas;
@@ -1210,8 +1213,11 @@ export class StrokeSession {
     this.points.push(...points);
     this.last = points[points.length - 1]!;
     this.added = null;
-    const r = placeDabs(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d));
+    const air = this.style.brush.airbrush;
+    const timing = air ? { interval: () => this.airInterval, distance: !air.ignoreSpacing, carry: this.carryTime } : undefined;
+    const r = placeDabs(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d), timing);
     this.carry = r.carry;
+    this.carryTime = r.carryTime;
     this.gone = r.gone;
     const box = this.added as Box | null;
     if (!box) return null;
@@ -1229,6 +1235,7 @@ export class StrokeSession {
   /** One dab: its look from the brush's options, then painted (or pushed, for smudge and blur). */
   private dab(d: Dab): void {
     const b = this.style.brush, input = this.input(d), look = dabLook(b, input), ds = this.shapeOf(look);
+    if (b.airbrush) this.airInterval = airbrushInterval(b, input);
     const turn = -ds.angle;
     this.lastScale = look.scale;
     this.lastTurn = ds.angle;

@@ -52,7 +52,7 @@ export interface BrushOption {
   sensors: readonly Sensor[];
   mix: SensorMix;
 }
-export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix";
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate";
 
 export interface Texture {
   /** The pattern's name among the painting resources ("grain" is the app's own paper grain). */
@@ -118,6 +118,8 @@ export interface Brush {
   /** Where a pixel brush's colour comes from (Source): the paint colour (mixed with the second colour by Mix), the gradient, or a
    * colour chosen at random for each dab. Left out: the paint colour. */
   colourSource?: "plain" | "gradient" | "uniform_random";
+  /** Airbrush: dabs also by time, `rate` a second (and only by time when it overrides spacing), also while the pen rests. */
+  airbrush?: { rate: number; ignoreSpacing: boolean };
   /** Its settings as its brush file keeps them (a brush brought in), for the brush editor and to save it again. */
   preset?: PresetSettings;
 }
@@ -433,6 +435,13 @@ export function dabLook(b: Brush, d: DabInput): DabLook {
     mix: o.mix ? sizeLike(o.mix, d, "mix") : 1,
     hsv: o.hue || o.saturation || o.value ? [o.hue ? hueAt(o.hue, d) : 0, o.saturation ? shiftAt(o.saturation, d, "saturation") : 0, o.value ? shiftAt(o.value, d, "value") : 0] : null,
   };
+}
+
+/** An airbrush's time between dabs at a dab, ms, as the original's: its rate, scaled by the Rate option (none when that is 0). */
+export function airbrushInterval(b: Brush, d: DabInput): number {
+  if (!b.airbrush) return Infinity;
+  const k = b.options.rate ? sizeLike(b.options.rate, d, "rate") : 1;
+  return k <= 0 ? Infinity : 1000 / Math.max(1, b.airbrush.rate) / k;
 }
 
 /** Whether the brush gives each dab a colour of its own (its colour options), not one colour for the whole stroke. */
