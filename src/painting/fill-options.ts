@@ -4,6 +4,7 @@
  */
 import { BLEND_MODES, type BlendMode } from "./engine";
 import type { PaintSection, PaintSetting } from "./tool-options";
+import { ENCLOSE_METHODS, TARGET_REGIONS, TARGETS_WITH_CONTOUR, type EncloseMethod, type TargetRegions } from "./enclose";
 
 export type Reference = "current" | "all" | "labeled";
 
@@ -166,4 +167,84 @@ export function selectSections(t: SelectTool): PaintSection[] {
   }
   out.push({ title: "Adjustments", items: adjustRows(true) });
   return out;
+}
+
+// ---- the Enclose and Fill tool: the Fill tool's options for what it fills with and how far, and its own for the area and the regions
+
+/** The Enclose and Fill tool's options. */
+export interface EncloseOptions extends Omit<FillOptions, "mode" | "region" | "boundary" | "drag"> {
+  method: EncloseMethod;
+  target: TargetRegions;
+  /** The region colour, for the targets that look at one. */
+  colour: string;
+  invert: boolean;
+  includeContour: boolean;
+}
+export const ENCLOSE_DEFAULTS: EncloseOptions = { ...cleanEnclosePart(FILL_DEFAULTS), method: "lasso", target: "all", colour: "#000000", invert: false, includeContour: false };
+
+function cleanEnclosePart(f: FillOptions): Omit<FillOptions, "mode" | "region" | "boundary" | "drag"> {
+  const { mode: _m, region: _r, boundary: _b, drag: _d, ...rest } = f;
+  return rest;
+}
+
+/** Enclose and Fill options as kept, each value checked. */
+export function cleanEnclose(o: Partial<Record<keyof EncloseOptions, unknown>> | undefined): EncloseOptions {
+  const v = o ?? {}, d = ENCLOSE_DEFAULTS;
+  return {
+    ...cleanEnclosePart(cleanFill(v)),
+    method: pick(v.method, ENCLOSE_METHODS, d.method),
+    target: pick(v.target, TARGET_REGIONS, d.target),
+    colour: typeof v.colour === "string" && HEX.test(v.colour) ? v.colour.toLowerCase() : d.colour,
+    invert: v.invert === true,
+    includeContour: v.includeContour === true,
+  };
+}
+
+const TARGET_NAMES: Readonly<Record<TargetRegions, string>> = {
+  all: "All",
+  colour: "Specific colour",
+  transparent: "Transparency",
+  colourOrTransparent: "Specific colour or transparency",
+  allExceptColour: "All, excluding a specific colour",
+  allExceptTransparent: "All, excluding transparency",
+  allExceptColourOrTransparent: "All, excluding a specific colour or transparency",
+  surroundedColour: "Any surrounded by a specific colour",
+  surroundedTransparent: "Any surrounded by transparency",
+  surroundedColourOrTransparent: "Any surrounded by a specific colour or transparency",
+};
+
+/** The Enclose and Fill tool's sections, as the original's: Enclosing method, Reference, Target regions, Fill source, Fill extent, Adjustments. */
+export function encloseSections(blendNames: Readonly<Record<BlendMode, string>>): PaintSection[] {
+  const d = ENCLOSE_DEFAULTS;
+  return [
+    { title: "Enclosing method", items: [{ k: "method", t: "choice", label: "Method", opts: [["rect", "Rectangle"], ["ellipse", "Ellipse"], ["path", "Bezier Curve"], ["lasso", "Lasso"], ["brush", "Brush"]], def: d.method }] },
+    { title: "Reference", items: [{ k: "reference", t: "choice", label: "Layers", opts: REFERENCE_NAMES, def: d.reference, tip: "Fill regions found from the active layer, the merging of all layers, or of layers with specific colour labels" }, { k: "useActive", t: "toggle", label: "Use active layer", def: false, tip: "Includes the active layer in regions found from merging of layers with specific colour labels", when: ["reference", "labeled"] }] },
+    {
+      title: "Target regions",
+      items: [
+        { k: "target", t: "choice", label: "Regions", opts: TARGET_REGIONS.map((t) => [t, TARGET_NAMES[t]] as const), def: d.target, dropdown: true },
+        { k: "invert", t: "toggle", label: "Invert", def: false, tip: "Enable to fill opposite regions instead" },
+        { k: "includeContour", t: "toggle", label: "Include contour regions", def: false, tip: "Enable to also fill shapes that touch the contour of the enclosing region", when: ["target", ...TARGETS_WITH_CONTOUR] },
+      ],
+    },
+    {
+      title: "Fill source",
+      items: [
+        { k: "source", t: "choice", label: "Fill with", opts: [["fg", "Foreground colour"], ["bg", "Background colour"]], def: d.source },
+        { k: "customBlend", t: "toggle", label: "Use custom blending options", def: false, tip: "Set custom blending options instead of using the brush ones" },
+        range("opacity", "Opacity", 0, 100, 100, "Set a custom opacity for the fill", ["customBlend", "true"]),
+        { k: "blend", t: "choice", label: "Blending mode", opts: BLEND_MODES.map((b) => [b, blendNames[b]] as const), def: "normal", dropdown: true, tip: "Set a custom blend mode for the fill", when: ["customBlend", "true"] },
+      ],
+    },
+    {
+      title: "Fill extent",
+      items: [
+        range("threshold", "Threshold", 1, 100, d.threshold, "Set the colour similarity tolerance of the fill. Increasing threshold increases the range of similar colours to be filled."),
+        range("spread", "Spread", 0, 100, d.spread, "Set the extent of the opaque portion of the fill. Decreasing spread decreases opacity of fill areas depending on colour similarity."),
+        range("closeGap", "Close gap", 0, 32, 0, "Close gaps in lines up to the set amount"),
+        { k: "selectionBoundary", t: "toggle", label: "Use selection as boundary", def: true, tip: "Set if the contour of the active selection should be treated as a boundary when filling the region" },
+      ],
+    },
+    { title: "Adjustments", items: adjustRows(false) },
+  ];
 }

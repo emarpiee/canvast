@@ -891,6 +891,7 @@ export const ICONS = {
   resetFlip: clean(resetFlipSvg),
   sheetTool: clean(scanFrameSvg),
   sheetSelection: clean(squareDashedSvg),
+  encloseFill: clean(squareDashedSvg),
   releaseSheet: clean(squareDashedXSvg),
   vectorPolygon: clean(vectorPolygonSvg),
   squareRoundCorner: clean(squareRoundCornerSvg),

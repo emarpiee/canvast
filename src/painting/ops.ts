@@ -1,6 +1,7 @@
 import { borderMask, exactBox, featherMask, growMask, shrinkMask, smoothMask, type SelMask } from "./select-filters";
 import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } from "./fill";
-import type { FillOptions, Reference, SelectToolOptions } from "./fill-options";
+import type { EncloseOptions, FillOptions, Reference, SelectToolOptions } from "./fill-options";
+import { brushArea, encloseRegions } from "./enclose";
 import { type BlendMode, BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
 import type { StrokePoint } from "./stroke";
 import { maskRings, paintGradient, splitDisjoint, type Gradient, type GradientPaint } from "./gradient";
@@ -332,6 +333,39 @@ export function floodFill(p: Painting, id: string, x: number, y: number, o: Fill
     0,
     merge,
   );
+  return { ok: true };
+}
+
+/** The enclosing area: a shape, or a brush's discs along its points, each pixel in or out (not smoothed, as the original's). */
+export type EncloseArea = { shape: Shape } | { brush: ReadonlyArray<readonly [number, number, number]>; size: number };
+
+/**
+ * Enclose and fill, as the original's: the regions inside the area that its options pick in `ref`, kept inside the selection when it is a
+ * boundary, grown, shrunk, softened or smoothed, then filled with a colour; one step to undo.
+ */
+export function encloseFill(p: Painting, id: string, area: EncloseArea, o: EncloseOptions, paint: { colour: string; opacity: number; blend: BlendMode }, ref: Pixels): Done {
+  const why = editable(p, id);
+  if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
+  const c = makeCanvas(p.width, p.height), x = ctxOf(c);
+  x.imageSmoothingEnabled = false;
+  if ("shape" in area) drawShape(x, area.shape);
+  else {
+    x.fillStyle = "#fff";
+    brushArea(x, area.brush, area.size);
+  }
+  const enclosing = maskOf(p, c);
+  for (let i = 0; i < enclosing.length; i++) enclosing[i] = enclosing[i]! >= 128 ? 255 : 0;
+  if (!enclosing.some((v) => v)) return no("The enclosing area is empty.");
+  const region = encloseRegions(ref, enclosing, { target: o.target, colour: colourOf(o.colour).slice(0, 3) as [number, number, number], invert: o.invert, includeContour: o.includeContour, threshold: o.threshold, spread: o.spread, closeGap: o.closeGap });
+  const sel = p.selectionAlpha();
+  if (sel && o.selectionBoundary) for (let i = 0; i < region.length; i++) region[i] = Math.min(region[i]!, sel[i]!);
+  adjustRegion({ w: p.width, h: p.height, a: region }, { grow: o.grow, stopAtDarkest: o.stopAtDarkest, feather: o.feather, antiAlias: o.antiAlias }, ref);
+  // (the fill itself paints only inside the selection, as every fill does)
+  if (sel) for (let i = 0; i < region.length; i++) region[i] = Math.min(region[i]!, sel[i]!);
+  p.change("Enclose and Fill", () => {
+    paintMask(p, id, region, paint.colour, paint.opacity, paint.blend);
+    p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
   return { ok: true };
 }
 

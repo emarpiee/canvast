@@ -773,6 +773,57 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "brush" });
   });
 
+  test("the Enclose and Fill tool, as the original's: an area drawn round line art fills the regions inside it that its target picks; its methods and options", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    const rgb = async (x: number, y: number): Promise<number[]> => (await pixel(p, x, y, layer))!.slice(0, 3);
+    // white, with a black frame 10 px wide round a white square
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 200, h: 200 } });
+    await command(p, "painting.fill", { colour: "#000000" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 310, y: 210, w: 180, h: 180 } });
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await command(p, "painting.tool", { tool: "enclose" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts.getByRole("button", { name: "Lasso" })).toHaveAttribute("aria-pressed", "true");
+    // (All: the regions touching the area's edge are left out unless asked for)
+    await expect(opts.getByRole("checkbox", { name: "Include contour regions" })).toBeVisible();
+    await expect(opts.getByRole("button", { name: "Region colour" })).toHaveCount(0);
+    // Rectangle, and the regions a black surrounds: a drag round the frame fills inside it only
+    await opts.getByRole("button", { name: "Rectangle" }).click();
+    await command(p, "painting.encloseOptions", { target: "surroundedColour", colour: "#000000" });
+    await expect(opts.getByRole("button", { name: "Region colour" })).toBeVisible();
+    await expect(opts.getByRole("checkbox", { name: "Include contour regions" })).not.toBeVisible();
+    const a = await screenOf(p, 250, 150), b = await screenOf(p, 550, 450);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).undo).toBe("Enclose and Fill");
+    expect(await rgb(400, 300)).toEqual([255, 0, 0]);
+    expect(await rgb(304, 300)).toEqual([0, 0, 0]);
+    expect(await rgb(260, 160)).toEqual([255, 255, 255]);
+    await command(p, "painting.undo");
+    // All, with the contour regions: the whole area; turned round (without them), the outside regions only
+    await command(p, "painting.encloseFill", { shape: { kind: "rect", x: 250, y: 150, w: 300, h: 300 } });
+    expect(await rgb(400, 300)).toEqual([255, 255, 255]);
+    await command(p, "painting.undo");
+    await command(p, "painting.encloseOptions", { target: "all", invert: true });
+    await command(p, "painting.encloseFill", { shape: { kind: "ellipse", x: 200, y: 100, w: 400, h: 400 } });
+    expect(await rgb(260, 300)).toEqual([255, 0, 0]);
+    expect(await rgb(400, 300)).toEqual([255, 255, 255]);
+    await command(p, "painting.undo");
+    // the Brush method: discs at the brush's size, here inside the frame, filled whatever they touch
+    await command(p, "painting.encloseOptions", { method: "brush", invert: false, includeContour: true });
+    await expect(opts.getByRole("button", { name: "Brush" })).toHaveAttribute("aria-pressed", "true");
+    await command(p, "painting.encloseFill", { brush: [[380, 300, 1], [420, 300, 1]] });
+    expect(await rgb(400, 300)).toEqual([255, 0, 0]);
+    expect(await rgb(400, 320)).toEqual([255, 255, 255]);
+  });
   test("the Magnetic Selection tool, as the original's: clicks join along the picture's edges, a drag lays anchors by itself, a click on the first anchor closes the path and another selects it; Complete, Discard, Shift+Z and Escape", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -2385,7 +2436,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill", "Enclose and fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");

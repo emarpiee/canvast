@@ -47,6 +47,23 @@ export function differencer(ref: readonly [number, number, number, number], thre
   };
 }
 
+/** How different a colour is from the reference or from clear, whichever is nearer (the reference's alpha left out). */
+export function orTransparentDiff(ref: readonly [number, number, number, number], threshold: number): (d: ArrayLike<number>, i: number) => number {
+  const [r0, g0, b0, a0] = ref, lab0 = labOf(r0, g0, b0), cache = new Map<number, number>();
+  return (d, i) => {
+    const r = d[i]!, g = d[i + 1]!, b = d[i + 2]!, a = d[i + 3]!, key = ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
+    let v = cache.get(key);
+    if (v !== undefined) return v;
+    if (threshold === 1) v = a === 0 || (r === r0 && g === g0 && b === b0 && a === a0) ? 0 : 255;
+    else {
+      const lab = labOf(r, g, b);
+      v = Math.min(Math.min(255, Math.floor(Math.sqrt((lab[0] - lab0[0]) ** 2 + (lab[1] - lab0[1]) ** 2 + (lab[2] - lab0[2]) ** 2))), Math.trunc((a * 100) / 255));
+    }
+    cache.set(key, v);
+    return v;
+  };
+}
+
 /**
  * How much of a pixel is taken from its difference: all of it within the threshold (no spread), or less the further it is (spread);
  * `until` turns it round (everything but colours like the boundary colour).
@@ -127,6 +144,8 @@ export interface FloodOptions {
   closeGap?: number;
   /** Every region up to this colour (not the region like the clicked pixel). */
   boundary?: readonly [number, number, number, number] | null;
+  /** With a boundary colour: a clear pixel counts as that colour too. */
+  orTransparent?: boolean;
   /** Only where this is selected can the region reach (the selection as a boundary). */
   within?: Uint8Array | null;
 }
@@ -137,7 +156,7 @@ export function floodRegion(src: Pixels, sx: number, sy: number, o: FloodOptions
   if (sx < 0 || sy < 0 || sx >= w || sy >= h) return out;
   const s = (sy * w + sx) * 4;
   const ref = o.boundary ?? ([d[s]!, d[s + 1]!, d[s + 2]!, d[s + 3]!] as const);
-  const diff = differencer(ref, o.threshold), take = opacityOf(o.threshold, o.spread, !!o.boundary);
+  const diff = o.boundary && o.orTransparent ? orTransparentDiff(ref, o.threshold) : differencer(ref, o.threshold), take = opacityOf(o.threshold, o.spread, !!o.boundary);
   const within = o.within ?? null;
   // (each pixel's share, worked out once)
   const share = new Int16Array(w * h).fill(-1);

@@ -26,8 +26,9 @@ import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
 import { BUILTIN_GRADIENTS, bake, colourAt as gradientColourAt, readGradientFile, type Gradient, type Rgba } from "./gradient";
 import { cleanGradientOptions, GRADIENT_DEFAULTS, type GradientOptions } from "./gradient-options";
+import { brushArea } from "./enclose";
 import { cleanShape, SHAPE_DEFAULTS, SHAPE_TOOLS, type ShapeOptions, type ShapeTool } from "./shape-options";
-import { cleanFill, cleanSelect, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
+import { cleanEnclose, cleanFill, cleanSelect, ENCLOSE_DEFAULTS, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type EncloseOptions, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import { type LayerClip } from "./ops";
 import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
 import { ConstrainedRect, CROP_DEFAULTS, cleanCrop, decorationLines, handleAt, handleCentres, qRound, type CropOptions, type Handle, type IRect } from "./crop";
@@ -168,6 +169,8 @@ interface Prefs {
   multibrush: MultiOptions;
   dyna: DynaOptions;
   magnetic: MagneticOptions;
+  /** The Enclose and Fill tool's options. */
+  enclose: EncloseOptions;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -175,7 +178,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -221,6 +224,7 @@ function readPrefs(raw: string): Prefs {
       editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false, presets: o.editorPanels?.presets !== false, engine: typeof o.editorPanels?.engine === "string" && (o.editorPanels.engine === "all" || o.editorPanels.engine in ENGINE_NAMES) ? o.editorPanels.engine : "all" },
       transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true },
       magnetic: cleanMagnetic(o.magnetic as Partial<Record<keyof MagneticOptions, unknown>> | undefined),
+      enclose: cleanEnclose(o.enclose as Partial<Record<keyof EncloseOptions, unknown>> | undefined),
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -250,7 +254,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -301,6 +305,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
+  { id: "enclose", name: "Enclose and fill", icon: "encloseFill", key: "", section: "fill", place: 15 },
   { id: "zoom", name: "Zoom", icon: "zoomIn", key: "", section: "navigation", place: 0 },
   { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
   { id: "measure", name: "Measure", icon: "rulerIcon", key: "", section: "view", place: 1 },
@@ -943,6 +948,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     smoothing: () => prefs.smoothing,
     selectAction: () => prefs.selectAction,
     fill: () => prefs.fill,
+    enclose: () => prefs.enclose,
     selectOptions: (t) => prefs.selectTools[t],
     shapeOptions: (t) => prefs.shapes[t],
     gradient: () => prefs.gradientTool,
@@ -1317,6 +1323,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let frame = 0;
   let cursor: { x: number; y: number } | null = null;
   let shape: { kind: Tool; pts: Array<[number, number]> } | null = null;
+  /** The Enclose and Fill tool's brush area being drawn: its points, each with its pressure. */
+  let encBrush: Array<[number, number, number]> | null = null;
   /**
    * A shape being drawn, as the original's tools draw one: a line dragged out (its points with the pen's pressure, painted as it goes
    * when Show preview is on), a rectangle or ellipse dragged out (a shape tool's or a selection's), or a polygon's or polyline's points
@@ -1559,7 +1567,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       f.dragStart = q;
       f.snapFrom = [active.p[0], active.p[1]];
     } else {
-      figure = { kind: "bezier", select: tool === "bezierSelect", nodes: [{ p: q }], dragged: false, prevDragged: false, finishAfter: false, dragStart: q, overFirst: false, snapOn: prefs.shapes.bezier.angleSnap, snapFrom: q, lastDown: { t: e.timeStamp, x: e.clientX, y: e.clientY } };
+      figure = { kind: "bezier", select: tool === "bezierSelect" || tool === "enclose", nodes: [{ p: q }], dragged: false, prevDragged: false, finishAfter: false, dragStart: q, overFirst: false, snapOn: prefs.shapes.bezier.angleSnap, snapFrom: q, lastDown: { t: e.timeStamp, x: e.clientX, y: e.clientY } };
     }
     redrawOver();
   }
@@ -1630,7 +1638,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (nodes.length < 2) return;
     const r2 = (v: number): number => Math.round(v * 100) / 100, pt = (q: [number, number]): [number, number] => [r2(q[0]), r2(q[1])];
     const list = nodes.map((n) => ({ p: pt(n.p), ...(n.c1 ? { c1: pt(n.c1) } : {}), ...(n.c2 ? { c2: pt(n.c2) } : {}) }));
-    if (select) {
+    if (tool === "enclose") encloseRun({ shape: { kind: "bezier", nodes: list } });
+    else if (select) {
       // (the Bezier curve selection: always closed, as the original's)
       host.runCommand("select", { shape: { kind: "bezier", nodes: list }, mode: selectMode });
       selectMode = "replace";
@@ -2139,6 +2148,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ox.stroke();
       ox.restore();
     }
+    if (encBrush) {
+      // (the brush area so far, filled, as the original's preview)
+      ox.save();
+      ox.globalAlpha = 0.5;
+      ox.fillStyle = prefs.colour;
+      brushArea(ox, encBrush, sizeOf(brush()));
+      ox.restore();
+    }
     drawCrop();
     drawTransform();
     drawFigure();
@@ -2370,6 +2387,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
     });
   }
   /** A press of a shape tool, or of the rectangle, ellipse or polygonal selection. */
+  /** A press of the Enclose and Fill tool: the area drawn as its Enclosing method says, as the original's. */
+  function enclosePress(e: PointerEvent): void {
+    const why = painting?.whyNotPaint();
+    if (why) return host.say(why);
+    const m = prefs.enclose.method, q = at(e);
+    if (m === "path") return bezierPress(e);
+    if (figure) return;
+    if (m === "rect" || m === "ellipse") figure = { kind: "box", tool: m, drag: new BoxDrag(q, SHAPE_DEFAULTS), held: { shift: false, alt: false, ctrl: false } };
+    else if (m === "lasso") shape = { kind: "lasso", pts: [q] };
+    else encBrush = [[q[0], q[1], pressureOf(e)]];
+    redrawOver();
+  }
+  /** The enclosing area made, filled by its command. */
+  function encloseRun(area: Record<string, unknown>): void {
+    host.runCommand("encloseFill", area);
+  }
   function startFigure(e: PointerEvent): void {
     const q = at(e);
     if (tool === "bezier" || tool === "bezierSelect") return bezierPress(e);
@@ -2544,6 +2577,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const b = f.drag.box(), r2 = (v: number): number => Math.round(v * 100) / 100, box = { x: r2(b.x), y: r2(b.y), w: b.w, h: b.h, angle: Math.round(b.angle * 1e5) / 1e5 };
       if (f.tool === "rectangle" || f.tool === "oval") {
         if (b.w || b.h) host.runCommand("shape", { kind: f.tool, box });
+      } else if (tool === "enclose") {
+        if (b.w > 1 && b.h > 1) encloseRun({ shape: { kind: f.tool, ...box } });
       } else {
         if (b.w > 1 && b.h > 1) host.runCommand("select", { shape: { kind: f.tool, ...box }, mode: selectMode });
         else if (selectMode === "replace" && painting?.selection) host.runCommand("selectNone");
@@ -3106,6 +3141,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return redrawOver();
     }
     if (tool === "crop") return cropPress(e);
+    if (tool === "enclose") return enclosePress(e);
     if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient" || tool === "zoom" || tool === "measure" || tool === "bezier" || tool === "path") return startFigure(e);
     // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
     if (!((tool === "polygonal" || tool === "bezierSelect") && figure) && !(tool === "magnetic" && mag)) selectMode = pressMode(e);
@@ -3282,6 +3318,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       shape.pts.push(toPainting(e.clientX, e.clientY));
       return redrawOver();
     }
+    if (encBrush) {
+      const q = toPainting(e.clientX, e.clientY);
+      encBrush.push([q[0], q[1], pressureOf(e)]);
+      return redrawOver();
+    }
     if (figure) {
       return moveFigure(e);
     }
@@ -3360,6 +3401,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (figure) return upFigure(e);
     if (cropDrag) return cropUp(e);
+    if (encBrush) {
+      const r2 = (v: number): number => Math.round(v * 100) / 100, pts = encBrush.map((q) => [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000]);
+      encBrush = null;
+      redraw();
+      encloseRun({ brush: pts });
+      return;
+    }
+    if (shape && tool === "enclose") {
+      const s = shape;
+      shape = null;
+      redraw();
+      if (s.pts.length > 2) encloseRun({ shape: { kind: "lasso", points: s.pts.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]) } });
+      return;
+    }
     if (shape) {
       const s = shape;
       shape = null;
@@ -3382,6 +3437,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     sizing = null;
     surface.classList.remove("is-sizing");
     shape = null;
+    encBrush = null;
     if (figure && figure.kind !== "points") dropFigure();
     if (cropDrag) {
       cropDrag = null;
@@ -3662,8 +3718,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (k === "escape") {
       // view-state: (Escape closes a pie or a panel under the pointer, and drops a selection being drawn)
       quick.close();
-      if (shape) {
+      if (shape || encBrush) {
         shape = null;
+        encBrush = null;
         redrawOver();
       }
       if (figure) dropFigure();
@@ -4731,6 +4788,51 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         toolOptions.draw();
         return ok;
+      }
+      case "encloseOptions": {
+        if ("blend" in o && !(BLEND_MODES as readonly unknown[]).includes(o["blend"])) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
+        const before = prefs.enclose.method;
+        prefs.enclose = cleanEnclose({ ...prefs.enclose, ...o });
+        // (a new enclosing method lets the area being drawn go, as the original's new subtool)
+        if (prefs.enclose.method !== before && tool === "enclose") {
+          shape = null;
+          encBrush = null;
+          if (figure) dropFigure();
+        }
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "encloseFill": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const e = prefs.enclose, b = brush();
+        let area: ops.EncloseArea;
+        if (o["brush"] !== undefined) {
+          const pts = Array.isArray(o["brush"]) ? (o["brush"] as unknown[]).filter((q): q is [number, number, number?] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 20000) : [];
+          if (!pts.length) return fail('"brush" is [[x, y, pressure], …].');
+          area = { brush: pts.map((q) => [q[0], q[1], typeof q[2] === "number" ? clamp(q[2], 0, 1) : 1] as const), size: sizeOf(b) };
+        } else {
+          const s = o["shape"] as Record<string, unknown> | undefined, kind = str(s?.["kind"]);
+          if (kind === "bezier") {
+            const nodes = cleanNodes(s?.["nodes"]);
+            if (!nodes) return fail('A Bezier curve has "nodes": [x, y] or {"p": [x, y], "c1": [x, y], "c2": [x, y]}, three at least.');
+            area = { shape: { kind: "bezier", points: flatten(nodes, true) } };
+          } else if (kind === "lasso") {
+            const pts = Array.isArray(s?.["points"]) ? (s!["points"] as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 20000) : [];
+            if (pts.length < 3) return fail("A lasso needs at least three points.");
+            area = { shape: { kind: "lasso", points: pts } };
+          } else if (kind === "rect" || kind === "ellipse") {
+            const [x, y, w, h] = ["x", "y", "w", "h"].map((k) => num(s?.[k]));
+            if (x === undefined || y === undefined || w === undefined || h === undefined) return fail('A rectangle or ellipse has "x", "y", "w" and "h".');
+            area = { shape: { kind, x, y, w, h, angle: num(s?.["angle"]) ?? 0 } };
+          } else return fail('Give "shape" (rect, ellipse, lasso or bezier) or "brush".');
+        }
+        const paint = { colour: e.source === "bg" ? prefs.second : prefs.colour, opacity: e.customBlend ? e.opacity / 100 : opacityOf(b), blend: e.customBlend ? e.blend : blendOf(b) };
+        const r = ops.encloseFill(p!, p!.active, area, e, paint, ops.referencePixels(p!, p!.active, e.reference, e.labels, e.useActive));
+        if (r.ok) changed();
+        return r;
       }
       case "selectOptions": {
         const t = str(o["tool"]) as SelectTool | undefined;

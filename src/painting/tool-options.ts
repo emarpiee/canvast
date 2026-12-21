@@ -4,7 +4,8 @@ import type { MultiOptions, MultiType } from "./hands";
 import type { DynaOptions } from "./dyna";
 import type { MagneticOptions } from "./magnetic";
 import { DEFAULT_SMOOTHING, type SmoothingOptions } from "./smoothing";
-import { fillSections, selectSections, SELECT_TOOLS, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
+import { encloseSections, fillSections, selectSections, SELECT_TOOLS, type EncloseOptions, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
+import { TARGETS_WITH_COLOUR } from "./enclose";
 import type { BlendMode } from "./engine";
 import { GRADIENT_ROWS, type GradientOptions } from "./gradient-options";
 import { shapeSections, SHAPE_TOOLS, SIZE_KEYS, type ShapeOptions, type ShapeTool } from "./shape-options";
@@ -48,6 +49,7 @@ export interface ToolOptionsCtx {
   selectAction(): SelectMode;
   /** The Fill tool's options, and a selection tool's own. */
   fill(): FillOptions;
+  enclose(): EncloseOptions;
   selectOptions(t: SelectTool): SelectToolOptions;
   /** A shape tool's options (and the rectangle and ellipse selections' sizes). */
   shapeOptions(t: ShapeTool): ShapeOptions;
@@ -161,6 +163,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "dyna") return [{ title: t.name, items: DYNA_ROWS }];
     if (t.id === "multibrush") return [{ title: t.name, items: [...MULTI_ROWS, ...smoothingRows(c.smoothing())] }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
+    if (t.id === "enclose") return encloseSections(c.blendNames);
     if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
     if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
     if (t.id === "transform") return [{ title: "Free Transform", items: TRANSFORM_ROWS }];
@@ -178,6 +181,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t === "magnetic" && MAGNETIC_KEYS.has(k)) return c.magnetic()[k as keyof MagneticOptions];
     if (t === "multibrush" && (k === "multiType" || k in c.multibrush())) return k === "multiType" ? c.multibrush().type : (c.multibrush()[k as keyof MultiOptions] as number | boolean);
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
+    if (t === "enclose") return c.enclose()[k as keyof EncloseOptions] as number | string | boolean;
     if (t === "gradient") return c.gradient()[k as keyof GradientOptions];
     if (t === "transform") {
       const tr = c.transform();
@@ -219,6 +223,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       if (!Object.keys(rest).length) return;
     }
     if (t === "fill") c.run("fillOptions", rest);
+    else if (t === "enclose") c.run("encloseOptions", rest);
     else if (t === "gradient") c.run("gradientOptions", rest);
     else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
     else if (t === "crop") c.run("cropOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [CROP_NAMES[k] ?? k, v])));
@@ -259,15 +264,17 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       if (s.k === "intervalX" && t === "multibrush") return ` <button type="button" class="layer-btn" data-multi-link aria-pressed="${c.multibrush().intervalLinked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.multibrush().intervalLinked ? "textLink" : "unlink")}</button>`;
       if (s.k === "distanceMin") return `<button type="button" class="layer-btn" data-smooth-link aria-pressed="${c.smoothing().linked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.smoothing().linked ? "textLink" : "unlink")}</button>`;
       // (beside Grow: stop at the darkest pixels, for the tools that look at colours)
-      if (s.k === "grow" && (t === "fill" || t === "contiguous" || t === "similar")) {
+      if (s.k === "grow" && (t === "fill" || t === "enclose" || t === "contiguous" || t === "similar")) {
         const on = value("stopAtDarkest") === true;
         return ` <button type="button" class="layer-btn" data-darkest aria-pressed="${on}" aria-label="Stop growing at the darkest and/or most opaque pixels" title="Stop growing at the darkest and/or most opaque pixels">${c.icon("circleSlash")}</button>`;
       }
       // (the boundary colour, while the region goes up to one)
+      // (the region colour, for the targets that look at one)
+      if (s.k === "target" && (TARGETS_WITH_COLOUR as readonly unknown[]).includes(value("target"))) return ` <button type="button" class="pg-swatch" data-region-colour aria-label="Region colour" title="Region colour" style="background:${String(value("colour"))}"></button>`;
       if (s.k === "region" && value("region") === "boundary") return ` <button type="button" class="pg-swatch" data-boundary aria-label="Boundary colour" title="Boundary colour" style="background:${String(value("boundary"))}"></button>`;
       // (the colour labels, while regions come from labeled layers)
       if (s.k === "reference" && value("reference") === "labeled") {
-        const on = new Set((t === "fill" ? c.fill().labels : isSelectTool(t) ? c.selectOptions(t).labels : []) as number[]);
+        const on = new Set((t === "fill" ? c.fill().labels : t === "enclose" ? c.enclose().labels : isSelectTool(t) ? c.selectOptions(t).labels : []) as number[]);
         return ` <span class="pt-labels" role="group" aria-label="Colour labels">${c.labelColours.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-ref-label="${i}" aria-pressed="${on.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span>`;
       }
       return "";
@@ -301,8 +308,9 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     // (made again when the tool, its kind of smoothing or the link changes; otherwise only the values follow, so a slider in use keeps following the pointer)
     // (and when what goes beside a name changes: the boundary colour, the colour labels, the stop at the darkest pixels)
     const o = t.id === "fill" ? c.fill() : isSelectTool(t.id) ? c.selectOptions(t.id) : null;
+    const en = t.id === "enclose" ? c.enclose() : null;
     const sh = isShapeTool(t.id) ? c.shapeOptions(t.id) : null;
-    const extras = (o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "") + (sh ? JSON.stringify([sh.lockWidth, sh.lockHeight, sh.lockRatio, sh.roundLinked]) : "");
+    const extras = (o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "") + (en ? JSON.stringify([en.target, en.colour, en.reference, en.labels, en.stopAtDarkest]) : "") + (sh ? JSON.stringify([sh.lockWidth, sh.lockHeight, sh.lockRatio, sh.roundLinked]) : "");
     const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
     const cr = t.id === "crop" ? c.crop() : null;
     const what2 = cr ? `${what}|${JSON.stringify(cr.locks)}|${cr.typeOff}` : what;
@@ -342,8 +350,11 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     } else if (el.closest("[data-darkest]")) change({ stopAtDarkest: value("stopAtDarkest") !== true });
     else if (el.closest("[data-ref-label]")) {
       const n = Number(el.closest<HTMLElement>("[data-ref-label]")!.dataset["refLabel"]);
-      const now = (t === "fill" ? c.fill().labels : isSelectTool(t) ? c.selectOptions(t).labels : []) as number[];
+      const now = (t === "fill" ? c.fill().labels : t === "enclose" ? c.enclose().labels : isSelectTool(t) ? c.selectOptions(t).labels : []) as number[];
       change({ labels: now.includes(n) ? now.filter((x) => x !== n) : [...now, n] });
+    } else if (el.closest("[data-region-colour]")) {
+      const b = el.closest<HTMLElement>("[data-region-colour]")!;
+      c.chooseColour(b, "Region colour", String(value("colour")), (hex) => change({ colour: hex }));
     } else if (el.closest("[data-boundary]")) {
       const b = el.closest<HTMLElement>("[data-boundary]")!;
       c.chooseColour(b, "Boundary colour", String(value("boundary")), (hex) => change({ boundary: hex }));
