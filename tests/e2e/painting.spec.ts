@@ -978,7 +978,7 @@ test.describe("the Painting view", () => {
     const dot = presetXml("Dot_Stamp", "paintbrush", '<Brush type="gbr_brush" filename="dot.gbr" scale="1" spacing="0.5" useAutoSpacing="0" angle="0"/>');
     const spray = presetXml("Spray", "spraybrush", '<Brush type="auto_brush" spacing="0.1"><MaskGenerator type="circle" id="default" diameter="10" ratio="1" hfade="1" vfade="1" spikes="2"/></Brush>');
     const manifest = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:media-type="paintoppresets" manifest:full-path="paintoppresets/Dot_Stamp.kpp"><manifest:tags><manifest:tag>Stamps</manifest:tag></manifest:tags></manifest:file-entry><manifest:file-entry manifest:media-type="brushes" manifest:full-path="brushes/dot.gbr"/></manifest:manifest>`;
-    const bundle = zipOf([["mimetype", Buffer.from("application/x-krita-resourcebundle")], ["META-INF/manifest.xml", Buffer.from(manifest)], ["brushes/dot.gbr", gbrFile(12, 12)], ["paintoppresets/Dot_Stamp.kpp", presetFile(dot)]]);
+    const bundle = zipOf([["mimetype", Buffer.from("application/zip")], ["META-INF/manifest.xml", Buffer.from(manifest)], ["brushes/dot.gbr", gbrFile(12, 12)], ["paintoppresets/Dot_Stamp.kpp", presetFile(dot)]]);
     const panel = p.getByTestId("painting-brushes");
     const [chooser] = await Promise.all([p.waitForEvent("filechooser"), panel.getByRole("button", { name: /Import brushes/ }).click()]);
     await chooser.setFiles([
