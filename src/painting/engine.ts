@@ -1387,6 +1387,8 @@ export class StrokeSession {
       this.gpu.end(b);
     }
     if (this.buf && this.box) this.putStroke(ctxOf(this.canvas), this.box);
+    // (the picture was not shown the stroke while the graphics card painted it)
+    if (this.gpu && this.box) this.p.recompose(this.box);
     this.p.standIn(null);
     this.wipe();
     return this.box;

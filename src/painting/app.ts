@@ -241,6 +241,8 @@ export interface PaintingApp {
   pixel(x: number, y: number, layer?: string): number[] | null;
   /** For tests: the view's pixel over a point of the painting, as it is drawn now (through the graphics card or in 2D). */
   shownPixel(x: number, y: number): number[] | null;
+  /** For tests: strokes on the graphics card even where the browser only imitates one. */
+  gpuStrokesOnAnyCard(on: boolean): void;
   selected(): number;
 }
 
@@ -381,15 +383,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
   glCanvas.setAttribute("aria-hidden", "true");
   surface.before(glCanvas);
   let gl: GlView | null = null;
-  /** Strokes painted on the graphics card too, where it keeps float coverage. */
+  /** Strokes painted on the graphics card too, where it keeps float coverage (`anyCard`: on one the browser imitates too, for the tests). */
   let glStrokes: GlStrokes | null = null;
+  let anyCard = false;
   /** Settings › Painting › Canvas graphics acceleration: the graphics card shows the painting, or (off, or when it cannot) the 2D view. */
   const glOn = (): void => {
     const want = host.setting("gpuCanvas") !== false;
     if (want && !gl) {
       if (!glCanvas.isConnected) surface.before(glCanvas);
       gl = GlView.on(glCanvas);
-      glStrokes = gl ? GlStrokes.on(gl.context, gl.layers) : null;
+      glStrokes = gl ? GlStrokes.on(gl.context, gl.layers, anyCard) : null;
       glDirty = "all";
     } else if (!want && gl) (gl = null), (glStrokes = null);
     if (painting && !gl) painting.gpu = null;
@@ -2760,6 +2763,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (brushById(prefs.brush)?.stub) readBrush(prefs.brush);
       drawBrushes();
       syncValues();
+    },
+    gpuStrokesOnAnyCard(on) {
+      anyCard = on;
+      if (gl) glStrokes = GlStrokes.on(gl.context, gl.layers, anyCard);
+      redraw();
     },
     shownPixel(x, y) {
       const p = painting;

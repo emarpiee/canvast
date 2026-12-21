@@ -242,6 +242,7 @@ vec3 blend(vec3 b, vec3 s, int m) {
 /** Where the screen's pixel is on the painting, and the blend of one layer (or group) over what is under it so far. */
 const LAYER_FS = `#version 300 es
 precision highp float;
+precision highp sampler2D;
 uniform sampler2D u_src;
 uniform sampler2D u_back;
 uniform sampler2D u_m0;

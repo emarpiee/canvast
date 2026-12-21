@@ -1478,6 +1478,8 @@ test.describe("the Painting view", () => {
     test.skip(!(await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))), "needs a graphics card");
     type G = { gpuStrokes: boolean; active: string };
     const g = async (): Promise<G> => (await p.evaluate(() => window.__canvastDebug.painting())) as unknown as G;
+    // (the test machines have no graphics card of their own: the browser imitates one, which the app leaves out for strokes)
+    await p.evaluate(() => window.__canvastDebug.paintingGpuStrokesOnAnyCard(true));
     await expect.poll(async () => (await g()).gpuStrokes).toBe(true);
     await command(p, "painting.colour", { hex: "#2a6fb0" });
     const pts = [[120, 140, 0.4], [260, 190, 0.9], [420, 150, 0.7], [520, 260, 1]];
@@ -1499,6 +1501,9 @@ test.describe("the Painting view", () => {
         await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", true));
         await expect.poll(async () => (await g()).gpuStrokes).toBe(true);
         let painted = 0;
+        const seen: string[] = [];
+        for (const [x, y] of probe) seen.push(`${x},${y}: ${(await pixel(p, x!, y!, a))!} / ${(await pixel(p, x!, y!, b))!}`);
+        console.log(`GPU-STROKE ${brush}${sel ? " sel" : ""} ${seen.join(" | ")}`);
         for (const [x, y] of probe) {
           const pa = (await pixel(p, x!, y!, a))!, pb = (await pixel(p, x!, y!, b))!;
           if (pb[3]! > 0) painted++;

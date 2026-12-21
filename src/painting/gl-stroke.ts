@@ -13,6 +13,7 @@ import { BLEND_GLSL, FULL_VS, type GlLayers, type Tex, program } from "./gl-view
 const DAB_FS = `#version 300 es
 precision highp float;
 precision highp int;
+precision highp sampler2D;
 uniform sampler2D u_cov;
 uniform sampler2D u_lut;
 uniform sampler2D u_pic;
@@ -179,6 +180,7 @@ void main() {
 /** The layer as it was under the stroke, with the stroke laid on it as the processor lays it (into the layer's texture, premultiplied). */
 const SHOW_FS = `#version 300 es
 precision highp float;
+precision highp sampler2D;
 uniform sampler2D u_orig;
 uniform sampler2D u_cov;
 uniform sampler2D u_sel;
@@ -244,9 +246,13 @@ export class GlStrokes implements GpuStrokes {
     this.max = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
   }
 
-  /** Strokes on this graphics card, where it can keep float coverage (else null: they stay on the processor). */
-  static on(gl: WebGL2RenderingContext, layers: GlLayers): GlStrokes | null {
+  /**
+   * Strokes on this graphics card, where it can keep float coverage (else null: they stay on the processor). A graphics card the browser
+   * only imitates on the processor paints dabs slower than the processor itself, so it is left out unless `anyCard` (for the tests).
+   */
+  static on(gl: WebGL2RenderingContext, layers: GlLayers, anyCard = false): GlStrokes | null {
     if (!gl.getExtension("EXT_color_buffer_float")) return null;
+    if (!anyCard && imitated(gl)) return null;
     try {
       return new GlStrokes(gl, layers);
     } catch {
@@ -449,4 +455,11 @@ export class GlStrokes implements GpuStrokes {
     for (let i = 0; i < out.length; i++) out[i] = all[i * 4]!;
     return out;
   }
+}
+
+/** Whether the graphics card is one the browser imitates on the processor (its name says so). */
+function imitated(gl: WebGL2RenderingContext): boolean {
+  const info = gl.getExtension("WEBGL_debug_renderer_info");
+  const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "");
+  return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
 }
