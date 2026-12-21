@@ -3167,8 +3167,9 @@ test("names other systems refuse: the Library asks once, in one dialog; Not now 
   put("Refs/keep|me.png", 4);
   put("Art:2024/x.png", 5);
   let { app, page } = await launch(ws, "userdata");
-  const dialog = page.getByTestId("rename-dialog");
-  const preview = page.getByTestId("rename-preview");
+  // (functions: the page is a new one after the restart)
+  const dialog = () => page.getByTestId("rename-dialog");
+  const preview = () => page.getByTestId("rename-preview");
   const card = (name: string) => page.locator(`[data-testid="asset-card"][data-name="${name}"]`);
   await command(page, "go.library");
   for (const n of ["a:b.png", "a?b.png", "a b.png", "keep|me.png", "x.png"]) await expect(card(n)).toBeAttached({ timeout: 15_000 });
@@ -3178,65 +3179,61 @@ test("names other systems refuse: the Library asks once, in one dialog; Not now 
   // The app asks by itself once the Library is listed (off in tests until turned on): every odd name in one dialog, Dash first.
   await page.evaluate(() => window.__canvastDebug.nameCheckTesting({ auto: true }));
   await command(page, "library.reload");
-  await expect(dialog).toBeVisible();
-  await expect(dialog.locator("h2")).toHaveText("Fix 4 names?");
-  await expect(dialog.getByLabel("How to rename:")).toBeHidden();
-  await expect(preview.locator("li")).toHaveCount(4);
+  await expect(dialog()).toBeVisible();
+  await expect(dialog().locator("h2")).toHaveText("Fix 4 names?");
+  await expect(dialog().getByLabel("How to rename:")).toBeHidden();
+  await expect(preview().locator("li")).toHaveCount(4);
   // a:b.png and a?b.png would both be a-b.png: the second is numbered
-  await expect(preview).toContainText("a-b.png");
-  await expect(preview).toContainText("a-b-2.png");
-  await expect(preview).toContainText("Art-2024");
+  await expect(preview()).toContainText("a-b.png");
+  await expect(preview()).toContainText("a-b-2.png");
+  await expect(preview()).toContainText("Art-2024");
   // Underscore, then a character typed (a space counts; one others refuse cannot be used)
-  await dialog.getByLabel("Underscore").check();
-  await expect(preview).toContainText("a_b.png");
-  await dialog.getByLabel("Other character").fill("/");
-  await expect(dialog.getByLabel("Other", { exact: true })).toBeChecked();
+  await dialog().getByLabel("Underscore").check();
+  await expect(preview()).toContainText("a_b.png");
+  await dialog().getByLabel("Other character").fill("/");
+  await expect(dialog().getByLabel("Other", { exact: true })).toBeChecked();
   await expect(page.getByTestId("rename-error")).not.toBeEmpty();
   await expect(page.getByTestId("rename-ok")).toBeDisabled();
-  await dialog.getByLabel("Other character").fill(" ");
-  await expect(preview).toContainText("keep me.png");
+  await dialog().getByLabel("Other character").fill(" ");
+  await expect(preview()).toContainText("keep me.png");
   // Not now: nothing changes, and the app does not ask about these names again
   await page.getByTestId("rename-cancel").click();
-  await expect(dialog).toBeHidden();
+  await expect(dialog()).toBeHidden();
   await page.waitForTimeout(1500);
   expect(files(lib)).toEqual(before);
   await command(page, "library.reload");
   await page.waitForTimeout(1500);
-  await expect(dialog).toBeHidden();
+  await expect(dialog()).toBeHidden();
   // By hand (Check file names) every one is listed again (a pick is kept only once used: Dash still); a space beside a file that has the
   // name: numbered, nothing overwritten; one unticked keeps its name
   await page.evaluate(() => void window.__canvastDebug.runCommand("library.checkNames", {}, "test"));
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel("Dash")).toBeChecked();
-  await dialog.getByLabel("Other character").fill(" ");
-  await expect(preview).toContainText("a b-2.png");
-  await expect(preview).toContainText("a b-3.png");
-  await preview.getByLabel("Rename keep|me.png").uncheck();
+  await expect(dialog()).toBeVisible();
+  await expect(dialog().getByLabel("Dash")).toBeChecked();
+  await dialog().getByLabel("Other character").fill(" ");
+  await expect(preview()).toContainText("a b-2.png");
+  await expect(preview()).toContainText("a b-3.png");
+  await preview().getByLabel("Rename keep|me.png").uncheck();
   await expect(page.locator(".rn-h")).toContainText("3 of 4 change");
   expect(files(lib)).toEqual(before);
   await page.getByTestId("rename-ok").click();
   await expect.poll(() => files(lib), { timeout: 15_000 }).toEqual(["Art 2024/x.png", "Refs/a b-2.png", "Refs/a b-3.png", "Refs/a b.png", "Refs/keep|me.png"]);
   expect(readFileSync(join(lib, "Refs/a b.png"))).toEqual(makePng(6, 4, () => [3, 90, 40, 255])); // (the file that had the name keeps its bytes)
   // After a restart the name left as it was is not asked about again; by hand it still is, and with nothing odd left it says so
-  const leftBefore = JSON.stringify(await page.evaluate(() => window.__canvastDebug.getSetting("library.namesLeft")));
   await app.close();
   ({ app, page } = await launch(ws, "userdata"));
   await page.evaluate(() => window.__canvastDebug.nameCheckTesting({ auto: true }));
   await command(page, "go.library");
   await expect(card("keep|me.png")).toBeAttached({ timeout: 15_000 });
   await page.waitForTimeout(1500);
-  if (await dialog.isVisible()) {
-    const info = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => ({ left: window.__canvastDebug.getSetting("library.namesLeft"), items: l.entries.map((e) => `${e.hash}\n${e.name}`), folders: l.folders.map((f) => `folder:${f.id}\n${f.name}`) })));
-    throw new Error(`asked again: ${await preview.innerText()}\nbefore: ${leftBefore}\nnow: ${JSON.stringify(info)}`);
-  }
+  await expect(dialog()).toBeHidden();
   await page.evaluate(() => void window.__canvastDebug.runCommand("library.checkNames", {}, "test"));
-  await expect(preview.locator("li")).toHaveCount(1);
-  await expect(dialog.getByLabel("Other character")).toHaveValue(" "); // (the pick used last time)
-  await expect(preview).toContainText("keep me.png");
+  await expect(preview().locator("li")).toHaveCount(1);
+  await expect(dialog().getByLabel("Other character")).toHaveValue(" "); // (the pick used last time)
+  await expect(preview()).toContainText("keep me.png");
   await page.getByTestId("rename-ok").click();
   await expect.poll(() => files(lib), { timeout: 15_000 }).toContain("Refs/keep me.png");
   await command(page, "library.checkNames");
-  await expect(dialog).toBeHidden();
+  await expect(dialog()).toBeHidden();
   await app.close();
 });
 
