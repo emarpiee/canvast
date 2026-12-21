@@ -107,6 +107,14 @@ for (const [what, re] of [
 ]) if (!re.test(web)) fail(`its web shell no longer shows: ${what}`);
 // (its preferences moved from the engine crate to engine-core in 0.24; recent files are under its file handling)
 const prefs = src.get("crates/engine-core/src/prefs.rs") ?? src.get("crates/engine/src/prefs.rs") ?? "";
+// (the theme chosen given back at each start: an action canvast adds, played by a key, whose step is prefs.set; prefs.ts `themeKeys`)
+const engine = [...src].filter(([p]) => /^crates\/engine(-core)?\//.test(p)).map(([, t]) => t).join("\n");
+for (const [what, re] of [
+  ["a key that plays an action by its name (actions.play:<name>)", /PLAY_SHORTCUT_PREFIX: &str = "actions\.play:"/],
+  ["its actions in actions.json", /ACTIONS_FILE: &str = "actions\.json"/],
+  ["the prefs.set command", /"prefs\.set"/],
+]) if (!re.test(engine)) fail(`its engine no longer shows: ${what}`);
+if (!/set_theme\(&cc\.egui_ctx, AppTheme::pro\(\)\)/.test(web)) notes.push("its web build no longer sets Pro at each start: canvast's theme action may not be needed any more");
 for (const field of ["pub menus: MenuCustomization", "pub toolbar: ToolbarCustomization", "pub recent_files: Vec<String>"]) if (!prefs.includes(field)) fail(`its preferences no longer have ${field}`);
 
 // 4. the switches

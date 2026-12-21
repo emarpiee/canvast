@@ -1,19 +1,32 @@
 name: Screenshots
 
 # The README's pictures, taken on GitHub's runners (they drive the whole app, which lags a workstation in use). Run by hand; the pictures come as an artifact to look at and commit.
+# By default a run takes again only the pictures whose inputs changed since they were last taken (scripts/shots-plan.mjs, the record in
+# docs/screenshots/shots.json): a small fix retakes a few, a change only to words or tests none. `all` takes every picture (before a release);
+# `grep` takes the pictures named.
 on:
   workflow_dispatch:
     inputs:
       grep:
-        description: Only the pictures whose names match this (a regular expression; empty for all)
+        description: Only the pictures whose names match this (a regular expression; empty for the changed ones, or all with `all`)
         default: ""
+      all:
+        description: Every picture, changed or not (before a release, or to check them all)
+        type: boolean
+        default: false
       only:
         description: Also these older scripts of scripts/showcase, separated by spaces (empty for none)
         default: ""
+      push:
+        description: Also commit the pictures that were taken into docs/screenshots on this branch (never on main)
+        type: boolean
+        default: false
 
 jobs:
   shots:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -22,20 +35,36 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: sudo apt-get update && sudo apt-get install -y xvfb ffmpeg webp zip imagemagick
-      - run: npx playwright install --with-deps chromium
-      - run: npm run build
-      - run: npm run build:desktop
-      - run: npm run build:tools
+      - name: Which pictures
+        id: plan
+        if: inputs.grep == ''
+        run: node scripts/shots-plan.mjs --github ${{ inputs.all && '--all' || '' }}
+      # (nothing changed and nothing named: no picture to take, the run ends here)
+      - id: any
+        run: echo "take=${{ inputs.grep != '' || inputs.only != '' || steps.plan.outputs.count != '0' }}" >> "$GITHUB_OUTPUT"
+      - if: steps.any.outputs.take == 'true'
+        run: sudo apt-get update && sudo apt-get install -y xvfb ffmpeg webp zip imagemagick
+      - if: steps.any.outputs.take == 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.any.outputs.take == 'true'
+        run: npm run build && npm run build:desktop && npm run build:tools
       - name: Draw the showcase
+        # (only for the pictures that open it, the older scripts, or pictures named by grep)
+        if: steps.any.outputs.take == 'true' && (inputs.grep != '' || inputs.only != '' || steps.plan.outputs.showcase == 'true')
         run: xvfb-run -a node scripts/showcase/build.mjs showcase.canvast
       - name: Take the pictures
         # (each picture is a test of tests/shots on its own page: one that fails leaves the others, and its trace)
+        if: steps.any.outputs.take == 'true' && (inputs.grep != '' || steps.plan.outputs.count != '0')
         env:
           CANVAST_BUILD_DIR: dist
           CANVAST_SHOTS_DIR: shots
           ELECTRON_DISABLE_SANDBOX: "1"
-        run: xvfb-run -a npx playwright test -c playwright.shots.config.ts ${{ inputs.grep && format('-g "{0}"', inputs.grep) || '' }} || echo "SOME PICTURES FAILED"
+          PLAYWRIGHT_JSON_OUTPUT_NAME: shots-report.json
+          GREP: ${{ inputs.grep }}
+          TESTS: ${{ steps.plan.outputs.tests }}
+        run: |
+          if [ -n "$GREP" ]; then set -- -g "$GREP"; else set -- $TESTS; fi
+          xvfb-run -a npx playwright test -c playwright.shots.config.ts --reporter=list,github,json "$@" || echo "SOME PICTURES FAILED"
       - name: Older scripts
         if: inputs.only != ''
         env:
@@ -46,16 +75,33 @@ jobs:
             xvfb-run -a node "scripts/showcase/$s.mjs" showcase.canvast shots/ || echo "FAILED $s"
           done
       - name: WebP
+        if: steps.any.outputs.take == 'true'
         run: |
-          for f in shots/*.png; do w=$(identify -format %w "$f"); if [ "$w" -gt 1280 ]; then cwebp -quiet -q 78 -resize 1280 0 "$f" -o "${f%.png}.webp"; else cwebp -quiet -q 78 "$f" -o "${f%.png}.webp"; fi; done
+          mkdir -p shots
+          for f in shots/*.png; do [ -e "$f" ] || continue; w=$(identify -format %w "$f"); if [ "$w" -gt 1280 ]; then cwebp -quiet -q 78 -resize 1280 0 "$f" -o "${f%.png}.webp"; else cwebp -quiet -q 78 "$f" -o "${f%.png}.webp"; fi; done
           # (a picture past about 80 KB is made again at lower quality, then lower still)
-          for f in shots/*.png; do o="${f%.png}.webp"; for q in 66 56 46; do [ "$(stat -c %s "$o")" -le 82000 ] && break; w=$(identify -format %w "$f"); r=""; [ "$w" -gt 1280 ] && r="-resize 1280 0"; cwebp -quiet -q $q $r "$f" -o "$o"; done; done
+          for f in shots/*.png; do [ -e "$f" ] || continue; o="${f%.png}.webp"; for q in 66 56 46; do [ "$(stat -c %s "$o")" -le 82000 ] && break; w=$(identify -format %w "$f"); r=""; [ "$w" -gt 1280 ] && r="-resize 1280 0"; cwebp -quiet -q $q $r "$f" -o "$o"; done; done
           ls -la shots
+      - name: Commit the pictures to this branch
+        # (only the pictures that were taken, as WebP with no metadata; the store screenshots too; and in docs/screenshots/shots.json, that
+        # the tests that passed have their pictures taken for their inputs now; a branch push starts no Tests run)
+        if: always() && inputs.push && github.ref_name != 'main' && steps.any.outputs.take == 'true'
+        run: |
+          cp shots/*.webp docs/screenshots/ 2>/dev/null || true
+          [ -f shots-report.json ] && node scripts/shots-plan.mjs --record shots-report.json
+          if ls shots/store/*.png >/dev/null 2>&1; then mkdir -p docs/screenshots/store && cp shots/store/*.png docs/screenshots/store/; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots
+          git diff --cached --quiet && { echo "no picture changed"; exit 0; }
+          git commit -m "docs(screenshots): the pictures of Screenshots run ${{ github.run_id }}"
+          for i in 1 2 3; do git pull --rebase --autostash origin "${{ github.ref_name }}" && git push origin "HEAD:${{ github.ref_name }}" && break; sleep 5; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: screenshots
           path: shots/*.webp
+          if-no-files-found: ignore
       # (the app's screenshots for app stores, whole and as PNG: docs/screenshots/store/, named by the AppStream file, B32)
       - uses: actions/upload-artifact@v4
         if: always()

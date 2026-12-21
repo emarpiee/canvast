@@ -125,3 +125,10 @@ export function rotateHandleAt(f: SelectionFrame, vp: { width: number; height: n
   }
   return [Math.min(Math.max(hx, 16), vp.width - 16), Math.min(Math.max(hy, TOP_SAFE), vp.height - 16)];
 }
+
+/** Where the rotate handle's stem starts: the middle of the top edge, or of the bottom edge when the handle was moved below the box (a stem from the top would cross the whole box). */
+export function rotateStemFrom(f: SelectionFrame, handle: Pt): Pt {
+  const top: Pt = [(f.corners[0][0] + f.corners[1][0]) / 2, (f.corners[0][1] + f.corners[1][1]) / 2];
+  const bottom: Pt = [(f.corners[2][0] + f.corners[3][0]) / 2, (f.corners[2][1] + f.corners[3][1]) / 2];
+  return Math.hypot(handle[0] - bottom[0], handle[1] - bottom[1]) < Math.hypot(handle[0] - top[0], handle[1] - top[1]) ? bottom : top;
+}

@@ -4,9 +4,9 @@ import type { SettingsStore } from "../../settings/settings";
 import type { Session } from "../../app/session";
 import { fileInLibrary } from "../../app/library-filing";
 import { readZip, writeZip } from "../../storage/zip";
-import { PREFS_KEY, themeKeys } from "./prefs";
+import { FILE_KEYS, PREFS_KEY, THEME_ACTION, themeAction, themeKeys, withThemeAction } from "./prefs";
 import { readPresets, writePresets } from "./presets";
-import type { PresetFile } from "./presets";
+import type { ActionKeys, PresetFile } from "./presets";
 
 /**
  * PhotoCraft's own state kept with the workspace, so it goes into the workspace's folder, its backups and exports, and to other devices:
@@ -45,16 +45,56 @@ export function withThemeOf(text: string, from: string): string {
   }
 }
 
-/** Its preferences without the keys canvast gave its theme commands for a start (prefs.ts `THEME_KEYS`). */
+/** The command that plays canvast's theme action (prefs.ts `themeKeys`): never kept, whatever key it has. */
+const THEME_PLAY = `actions.play:${THEME_ACTION.name}`;
+
+/** Its preferences without the keys canvast gave its theme action for a start (prefs.ts `themeKeys`). */
 export function withoutHelperKeys(text: string, helper: Readonly<Record<string, string>>): string {
   try {
-    const p = JSON.parse(text) as { shortcuts?: Record<string, string> };
-    if (!p.shortcuts) return text;
-    const shortcuts = Object.fromEntries(Object.entries(p.shortcuts).filter(([id, key]) => helper[id] !== key));
-    return JSON.stringify({ ...p, shortcuts });
+    const p = JSON.parse(text) as { shortcuts?: Record<string, string>; alternateShortcuts?: Record<string, unknown> };
+    if (!p.shortcuts && !p.alternateShortcuts) return text;
+    const out = { ...p };
+    const fileKey = (id: string): string | undefined => FILE_KEYS.find((k) => k.command === id)?.key;
+    if (p.shortcuts) out.shortcuts = Object.fromEntries(Object.entries(p.shortcuts).filter(([id, key]) => helper[id] !== key && id !== THEME_PLAY && fileKey(id) !== key));
+    if (p.alternateShortcuts)
+      out.alternateShortcuts = Object.fromEntries(Object.entries(p.alternateShortcuts).filter(([id]) => id !== THEME_PLAY).flatMap(([id, keys]): Array<[string, unknown]> => {
+        if (!fileKey(id) || !Array.isArray(keys)) return [[id, keys]];
+        const left = keys.filter((k) => k !== fileKey(id));
+        return left.length ? [[id, left]] : [];
+      }));
+    return JSON.stringify(out);
   } catch {
     return text;
   }
+}
+
+/**
+ * Its preferences with the keys that play its actions: a newer PhotoCraft keeps those beside its actions (presets.ts `ActionKeys`), an
+ * older one in its preferences. The workspace keeps them in its preferences, which every version reads.
+ */
+export function withActionKeys(text: string, keys: ActionKeys | null): string {
+  if (!keys) return text;
+  try {
+    const p = JSON.parse(text) as { shortcuts?: Record<string, string>; alternateShortcuts?: Record<string, string[]> };
+    const play = (id: string): boolean => id.startsWith("actions.play");
+    const primary = Object.fromEntries(Object.entries(p.shortcuts ?? {}).filter(([id]) => !play(id)));
+    const alternate = Object.fromEntries(Object.entries(p.alternateShortcuts ?? {}).filter(([id]) => !play(id)));
+    return JSON.stringify({ ...p, shortcuts: { ...primary, ...keys[0] }, alternateShortcuts: { ...alternate, ...keys[1] } });
+  } catch {
+    return text;
+  }
+}
+
+/** The preset files with canvast's theme action put in (`action`) or taken out (null); a file it is not in is left as it is. */
+export async function withThemeActionIn(files: readonly PresetFile[], action: Record<string, unknown> | null): Promise<PresetFile[]> {
+  const at = files.findIndex((f) => f.key === "actions.json");
+  const text = at >= 0 ? await files[at]!.blob.text() : null;
+  if (!action && !(text ?? "").includes(THEME_ACTION.name)) return [...files];
+  const next = withThemeAction(text, action);
+  const rest = files.filter((_, i) => i !== at);
+  if (next === null) return rest;
+  const file = { key: "actions.json", blob: new Blob([next], { type: "application/json" }) };
+  return at >= 0 ? [...files.slice(0, at), file, ...files.slice(at + 1)] : [...rest, file];
 }
 
 export function createState(deps: StateDeps): { restore(): Promise<void>; keep(touched?: boolean): Promise<void>; keepPrefs(text: string | null, touched: boolean): void } {
@@ -62,6 +102,8 @@ export function createState(deps: StateDeps): { restore(): Promise<void>; keep(t
   let lastSignature: string | null = null;
   /** The keys given to its theme commands for this start (taken out of what is kept). */
   let helperKeys: Record<string, string> = {};
+  /** The keys that play its actions, as it keeps them beside them (null: it keeps them in its preferences). */
+  let actionKeys: ActionKeys | null = null;
   let keeping: Promise<void> = Promise.resolve();
 
   /** The workspace's state, where PhotoCraft reads it (before it starts). */
@@ -87,8 +129,17 @@ export function createState(deps: StateDeps): { restore(): Promise<void>; keep(t
         });
       }
     }
-    await writePresets(files).catch(() => undefined);
     lastSignature = signature(files);
+    // (the action that shows the theme chosen again, for this start only)
+    let theme: Record<string, unknown> | null = null;
+    try {
+      theme = themeAction(settings.get("photocraft.prefs"));
+    } catch {
+      theme = null;
+    }
+    files = await withThemeActionIn(files, theme).catch(() => files);
+    actionKeys = null;
+    await writePresets(files).catch(() => undefined);
   }
 
   /**
@@ -99,7 +150,7 @@ export function createState(deps: StateDeps): { restore(): Promise<void>; keep(t
   function keepPrefs(text: string | null, touched: boolean): void {
     if (text === null || text.length > 4_000_000) return;
     const was = settings.get("photocraft.prefs");
-    text = withoutHelperKeys(text, helperKeys);
+    text = withoutHelperKeys(withActionKeys(text, actionKeys), helperKeys);
     if (!touched && was) text = withThemeOf(text, was);
     if (text !== was) internal("PhotoCraft's own preferences, kept as its page changes them", () => settings.set("photocraft.prefs", text));
   }
@@ -107,13 +158,15 @@ export function createState(deps: StateDeps): { restore(): Promise<void>; keep(t
   /** What it keeps now, into the workspace (its preferences, and its presets when they changed). */
   function keep(touched = true): Promise<void> {
     keeping = keeping.then(async () => {
+      const read = await readPresets().catch(() => null);
+      if (read?.actionKeys) actionKeys = read.actionKeys;
       try {
         keepPrefs(localStorage.getItem(PREFS_KEY), touched);
       } catch {
         // (no storage)
       }
-      const files = await readPresets().catch(() => null);
-      if (!files) return;
+      if (!read) return;
+      const files = await withThemeActionIn(read.files, null).catch(() => read.files);
       const sig = signature(files);
       if (sig === lastSignature) return;
       const old = settings.get("photocraft.presets");

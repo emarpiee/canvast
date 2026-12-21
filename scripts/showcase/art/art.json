@@ -1,192 +1,253 @@
 [
   {
-    "file": "hokusai-under_the_wave_off_kanagawa.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Under the Wave off Kanagawa (Kanagawa oki nami ura), also known as The Great Wave, from the series Thirty-six Views of Mount Fuji (Fugaku sanjūrokkei)",
-    "date": "ca. 1830–32",
-    "medium": "Woodblock print",
-    "source": "https://www.metmuseum.org/art/collection/search/45434",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 45434
+    "file": "andrew_licout-value_study-20220507.jpg",
+    "artist": "@emarpiee",
+    "title": "Andrew Licout, value study",
+    "date": "2022-05-07",
+    "fanStudyOf": "Andrew Licout",
+    "credit": "By @emarpiee, 2022, a personal study. A fan study of Andrew Licout, who is not connected to it and does not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "hokusai-seaside_village_in_winter_from.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Seaside Village in Winter, from Hokusai’s Album of Realistic Pictures (Hokusai shashin gafu)",
-    "date": "1814",
-    "medium": "Print",
-    "source": "https://www.metmuseum.org/art/collection/search/37193",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 37193
+    "file": "austin_abrams-resident_evil-20261107.jpg",
+    "artist": "@emarpiee",
+    "title": "Austin Abrams, Resident Evil",
+    "date": "2026-11-07",
+    "fanStudyOf": "Austin Abrams and Resident Evil",
+    "credit": "By @emarpiee, 2026, a personal study. A fan study of Austin Abrams and Resident Evil; neither is connected to it or endorses it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "hokusai-basket_of_flowers_with_bamboo.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Basket of Flowers with Bamboo Blind",
-    "date": "ca. 1799–1810",
-    "medium": "Woodblock print",
-    "source": "https://www.metmuseum.org/art/collection/search/54303",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 54303
+    "file": "call_me_by_your_name-signed-20221210.jpg",
+    "artist": "@emarpiee",
+    "title": "Call Me by Your Name, signed",
+    "date": "2022-12-10",
+    "fanStudyOf": "Call Me by Your Name",
+    "credit": "By @emarpiee, 2022, a personal study. A fan study of Call Me by Your Name; it belongs to its owners, who are not connected to it and do not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "hokusai-still_life_double_cherry_blossom.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Still Life: Double Cherry-Blossom Branch, Telescope, Sweet Fish, and Tissue Case",
-    "date": "ca. 1804–13",
-    "medium": "Woodblock print",
-    "source": "https://www.metmuseum.org/art/collection/search/54435",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 54435
+    "file": "holloween_art-20221101.jpg",
+    "artist": "@emarpiee",
+    "title": "Halloween art",
+    "date": "2022-11-01",
+    "credit": "By @emarpiee, 2022, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "hokusai-mystical_bird.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Mystical Bird (Karyōbinga)",
-    "date": "1820–33",
-    "medium": "Print",
-    "source": "https://www.metmuseum.org/art/collection/search/54433",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 54433
+    "file": "johnny_depp-color_study-20240710.jpg",
+    "artist": "@emarpiee",
+    "title": "Johnny Depp, color study",
+    "date": "2024-07-10",
+    "fanStudyOf": "Johnny Depp",
+    "credit": "By @emarpiee, 2024, a personal study. A fan study of Johnny Depp, who is not connected to it and does not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "hokusai-rooster_hen_and_chicken_with.jpg",
-    "artist": "Katsushika Hokusai",
-    "title": "Rooster, Hen and Chicken with Spiderwort",
-    "date": "ca. 1832",
-    "medium": "Print",
-    "source": "https://www.metmuseum.org/art/collection/search/54305",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 54305
+    "file": "jurko_bohun-color_study-20241021.jpg",
+    "artist": "@emarpiee",
+    "title": "Jurko Bohun, color study",
+    "date": "2024-10-21",
+    "fanStudyOf": "Jurko Bohun",
+    "credit": "By @emarpiee, 2024, a personal study. A fan study of Jurko Bohun, who is not connected to it and does not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "degas-dancer_with_a_fan.jpg",
-    "artist": "Edgar Degas",
-    "title": "Dancer with a Fan",
-    "date": "ca. 1880",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/436135",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 436135
+    "file": "kit_harington-20241017.jpg",
+    "artist": "@emarpiee",
+    "title": "Kit Harington",
+    "date": "2024-10-17",
+    "fanStudyOf": "Kit Harington",
+    "credit": "By @emarpiee, 2024, a personal study. A fan study of Kit Harington, who is not connected to it and does not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "degas-dancer_onstage.jpg",
-    "artist": "Edgar Degas",
-    "title": "Dancer Onstage",
-    "date": "ca. 1877",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/436134",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 436134
+    "file": "ms_paint_sketch_3-20230608.jpg",
+    "artist": "@emarpiee",
+    "title": "MS Paint sketch 3",
+    "date": "2023-06-08",
+    "credit": "By @emarpiee, 2023, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "degas-dancer.jpg",
-    "artist": "Edgar Degas",
-    "title": "Dancer",
-    "date": "1880–85",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/438518",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 438518
+    "file": "ms_paint_sketch_4-20230609.jpg",
+    "artist": "@emarpiee",
+    "title": "MS Paint sketch 4",
+    "date": "2023-06-09",
+    "credit": "By @emarpiee, 2023, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "degas-dancer_adjusting_her_slipper.jpg",
-    "artist": "Edgar Degas",
-    "title": "Dancer Adjusting Her Slipper",
-    "date": "1873",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/333942",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 333942
+    "file": "ms_paint_sketch_5-20230613.jpg",
+    "artist": "@emarpiee",
+    "title": "MS Paint sketch 5",
+    "date": "2023-06-13",
+    "credit": "By @emarpiee, 2023, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "delacroix-study_of_a_horse.jpg",
-    "artist": "Eugène Delacroix",
-    "title": "Study of a Horse",
-    "date": "ca. 1824–29",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/747563",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 747563
+    "file": "oscar_isaac-value_study-20220511.jpg",
+    "artist": "@emarpiee",
+    "title": "Oscar Isaac, value study",
+    "date": "2022-05-11",
+    "fanStudyOf": "Oscar Isaac",
+    "credit": "By @emarpiee, 2022, a personal study. A fan study of Oscar Isaac, who is not connected to it and does not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "bonheur-study_for_the_horse_fair.jpg",
-    "artist": "Rosa Bonheur",
-    "title": "Study for \"The Horse Fair\"",
-    "date": "19th century",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/334339",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 334339
+    "file": "random_sketch-20220819.jpg",
+    "artist": "@emarpiee",
+    "title": "Random sketch",
+    "date": "2022-08-19",
+    "credit": "By @emarpiee, 2022, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "degheyn-two_studies_of_a_saddled_horse.jpg",
-    "artist": "Jacques de Gheyn II",
-    "title": "Two studies of a saddled horse and of a horse with a boy astride; verso: Study of a bean plant",
-    "date": "ca. 1602",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/382823",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 382823
+    "file": "random_sketch-20220925.jpg",
+    "artist": "@emarpiee",
+    "title": "Random sketch",
+    "date": "2022-09-25",
+    "credit": "By @emarpiee, 2022, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "waterloo-wooded_landscape.jpg",
-    "artist": "Anthonie Waterloo",
-    "title": "Wooded Landscape",
-    "date": "1630–90",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/459335",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 459335
+    "file": "random_sketch-20220930.jpg",
+    "artist": "@emarpiee",
+    "title": "Random sketch",
+    "date": "2022-09-30",
+    "credit": "By @emarpiee, 2022, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "verhaecht-mountainous_landscape.jpg",
-    "artist": "Tobias Verhaecht",
-    "title": "Mountainous Landscape",
-    "date": "1576–1631",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/343694",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 343694
+    "file": "random_sketch-20240226.jpg",
+    "artist": "@emarpiee",
+    "title": "Random sketch",
+    "date": "2024-02-26",
+    "credit": "By @emarpiee, 2024, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "leprince-landscape_with_peasants_fording.jpg",
-    "artist": "Jean-Baptiste Le Prince",
-    "title": "Landscape with Peasants Fording a Stream",
-    "date": "1756",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/368419",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 368419
+    "file": "random_sketch-20241212.jpg",
+    "artist": "@emarpiee",
+    "title": "Random sketch",
+    "date": "2024-12-12",
+    "credit": "By @emarpiee, 2024, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "delany-botanical_study.jpg",
-    "artist": "Mary Delany",
-    "title": "Botanical Study",
-    "date": "ca. 1772–82",
-    "medium": "Cut paper",
-    "source": "https://www.metmuseum.org/art/collection/search/360446",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 360446
+    "file": "random_sketch-20241213-0001.jpg",
+    "artist": "@emarpiee",
+    "title": "Random sketch",
+    "date": "2024-12-13",
+    "credit": "By @emarpiee, 2024, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "anonymous-botanical_studies.jpg",
-    "artist": "Anonymous, French, 19th century",
-    "title": "Botanical Studies (recto); Botanical Studies (verso)",
-    "date": "ca. 1820",
-    "medium": "Drawing",
-    "source": "https://www.metmuseum.org/art/collection/search/362545",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 362545
+    "file": "random_sketch-color_study-20240707.jpg",
+    "artist": "@emarpiee",
+    "title": "Random sketch, color study",
+    "date": "2024-07-07",
+    "credit": "By @emarpiee, 2024, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   },
   {
-    "file": "vangogh-wheat_field_with_cypresses.jpg",
-    "artist": "Vincent van Gogh",
-    "title": "Wheat Field with Cypresses",
-    "date": "1889",
-    "medium": "Painting",
-    "source": "https://www.metmuseum.org/art/collection/search/436535",
-    "licence": "Public domain (The Met Open Access, CC0)",
-    "metObjectId": 436535
+    "file": "sketch-20250218-0001.jpg",
+    "artist": "@emarpiee",
+    "title": "Sketch",
+    "date": "2025-02-18",
+    "credit": "By @emarpiee, 2025, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "sketch-20250220.jpg",
+    "artist": "@emarpiee",
+    "title": "Sketch",
+    "date": "2025-02-20",
+    "credit": "By @emarpiee, 2025, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "sketch-20250525.jpg",
+    "artist": "@emarpiee",
+    "title": "Sketch",
+    "date": "2025-05-25",
+    "credit": "By @emarpiee, 2025, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "take-me-back-to-november-nft-20211101.jpg",
+    "artist": "@emarpiee",
+    "title": "Take me back to November, NFT",
+    "date": "2021-11-01",
+    "fanStudyOf": "Axie Infinity (NFT art for Axie)",
+    "credit": "By @emarpiee, 2021, NFT art for Axie Infinity. Axie Infinity and its Axies belong to their owners, who are not connected to this showcase and do not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "textire_study_20240608.jpg",
+    "artist": "@emarpiee",
+    "title": "Texture study",
+    "date": "2024-06-08",
+    "credit": "By @emarpiee, 2024, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "texture_study-20240608.jpg",
+    "artist": "@emarpiee",
+    "title": "Texture study",
+    "date": "2024-06-08",
+    "credit": "By @emarpiee, 2024, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "timofei_rudenko-value_study-20220317.jpg",
+    "artist": "@emarpiee",
+    "title": "Timofei Rudenko, value study",
+    "date": "2022-03-17",
+    "fanStudyOf": "Timofei Rudenko",
+    "credit": "By @emarpiee, 2022, a personal study. A fan study of Timofei Rudenko, who is not connected to it and does not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "uncharted_ocean-20230424.jpg",
+    "artist": "@emarpiee",
+    "title": "Uncharted ocean",
+    "date": "2023-04-24",
+    "credit": "By @emarpiee, 2023, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "value_study-20231014.jpg",
+    "artist": "@emarpiee",
+    "title": "Value study",
+    "date": "2023-10-14",
+    "credit": "By @emarpiee, 2023, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "wednesday_addams-and-the_thing-20221214.jpg",
+    "artist": "@emarpiee",
+    "title": "Wednesday Addams and the Thing",
+    "date": "2022-12-14",
+    "fanStudyOf": "Wednesday Addams and the Thing",
+    "credit": "By @emarpiee, 2022, a personal study. A fan study of Wednesday Addams and the Thing; it belongs to its owners, who are not connected to it and do not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "wild_rift-paint_your_poro-event-20241220.jpg",
+    "artist": "@emarpiee",
+    "title": "Wild Rift, Paint Your Poro event",
+    "date": "2024-12-20",
+    "fanStudyOf": "Wild Rift (its Paint Your Poro event)",
+    "credit": "By @emarpiee, 2024, for Wild Rift’s Paint Your Poro event. Wild Rift and its characters belong to their owners, who are not connected to this showcase and do not endorse it.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
+  },
+  {
+    "file": "yellow_fruit-color_study-20240703.jpg",
+    "artist": "@emarpiee",
+    "title": "Yellow fruit, color study",
+    "date": "2024-07-03",
+    "credit": "By @emarpiee, 2024, a personal study.",
+    "licence": "Shown here with the artist’s permission; all rights reserved by the artist"
   }
 ]

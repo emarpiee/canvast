@@ -1,23 +1,23 @@
 # Changelog
 
-## 1.4.157 — The painting tool (2026-12-20)
+## 1.4.164 — The painting tool (2026-12-21)
 
-- **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting (B109) ([Painting](README.md#painting))
-- **Added:** paint layers and groups with sixteen blend modes, opacity, locks and lock transparency, merge down, duplicate and peek ([Painting layers](README.md#painting-layers))
-- **Added:** selections in the Painting view: rectangle, ellipse and freehand, Select opaque from a layer, and adding, taking away and intersecting with Shift and Alt; painting, fill and clear stay inside ([Painting selections](README.md#painting-selections))
-- **Added:** quick keys at the pen: pies held on a key (brushes on Q, tools on W, others on keys you set in Settings › Shortcuts), picked by letting the key go; pies you can rearrange and make yourself; keys that cycle opacity, selection tools or brushes, keys held for a moment (eraser, lock transparency), keys held and dragged (undo, size and opacity, zoom and turn), wheels to turn the view or the brush, and a panel that opens under the pointer and goes when the pointer leaves it. The right button opens a pie too ([Quick keys](README.md#quick-keys))
-- **Added:** the Painting view's keys follow the usual painting defaults ([ and ] size, I and O opacity, E eraser, D and X colours, Insert new layer, Ctrl+J, Ctrl+G and more) and are listed and changed in Settings › Shortcuts; they are kept with the workspace (B111)
-- **Added:** Settings › Painting, in groups (General, Cursor, Tablet, Canvas input, Display, Colour, Quick keys); every painting setting, the panels' places and the pies are kept with the workspace ([Painting settings](README.md#painting-settings))
+- **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting (B125) ([Painting](MANUAL.md#painting))
+- **Added:** paint layers and groups with sixteen blend modes, opacity, locks and lock transparency, merge down, duplicate and peek ([Painting layers](MANUAL.md#painting-layers))
+- **Added:** selections in the Painting view: rectangle, ellipse and freehand, Select opaque from a layer, and adding, taking away and intersecting with Shift and Alt; painting, fill and clear stay inside ([Painting selections](MANUAL.md#painting-selections))
+- **Added:** quick keys at the pen: pies held on a key (brushes on Q, tools on W, others on keys you set in Settings › Shortcuts), picked by letting the key go; pies you can rearrange and make yourself; keys that cycle opacity, selection tools or brushes, keys held for a moment (eraser, lock transparency), keys held and dragged (undo, size and opacity, zoom and turn), wheels to turn the view or the brush, and a panel that opens under the pointer and goes when the pointer leaves it. The right button opens a pie too ([Quick keys](MANUAL.md#quick-keys))
+- **Added:** the Painting view's keys follow the usual painting defaults ([ and ] size, I and O opacity, E eraser, D and X colours, Insert new layer, Ctrl+J, Ctrl+G and more) and are listed and changed in Settings › Shortcuts; they are kept with the workspace (B127)
+- **Added:** Settings › Painting, in groups (General, Cursor, Tablet, Canvas input, Display, Colour, Quick keys); every painting setting, the panels' places and the pies are kept with the workspace ([Painting settings](MANUAL.md#painting-settings))
 - **Added:** 200 undo steps, and every kind of change (strokes, layers, blend, selections, checkpoints) undone and redone in one step each
-- **Added:** checkpoints of a layer to go back to, and a timelapse that keeps a small picture every few strokes, played back, as a GIF or a video ([Checkpoints](README.md#checkpoints), [Timelapse](README.md#timelapse))
-- **Added:** paintings are saved in the Library as OpenRaster files and go on a canvas as pictures that follow the file ([Saving paintings](README.md#saving-paintings))
-- **Added:** several paintings open at once, each in a tab with its own layers and undo; panels in groups of tabs at the sides (drag a tab to join a group or float it) and workspaces that keep, load and lock the layout ([The Painting view](README.md#the-painting-view))
-- **Added:** brushes paint with their own tip shape, spacing, scatter and texture, and follow pressure, speed, tilt and the stroke's direction through curves, as brush files describe them; each brush has its own size and opacity pressure switches ([Painting brushes](README.md#painting-brushes))
-- **Added:** **Import brushes**: brush presets, bundles, tips and patterns go into a resource folder in the Library, each kind in its own folder, and paint at once; brushes found by tag and by name ([Brush files](README.md#brush-files))
-- **Added:** fill, filter, clone and file layers; transparency, filter, colour overlay, transform and local selection masks; the Layers panel's Add and right-click menus, layer properties (F3) and finding layers by name or colour label ([Painting layers](README.md#painting-layers))
-- **Added:** the selection bar, below the selection while there is one, pinned at the bottom or moved by its grip; Crop to selection ([Painting selections](README.md#painting-selections))
+- **Added:** checkpoints of a layer to go back to, and a timelapse that keeps a small picture every few strokes, played back, as a GIF or a video ([Checkpoints](MANUAL.md#checkpoints), [Timelapse](MANUAL.md#timelapse))
+- **Added:** paintings are saved in the Library as OpenRaster files and go on a canvas as pictures that follow the file ([Saving paintings](MANUAL.md#saving-paintings))
+- **Added:** several paintings open at once, each in a tab with its own layers and undo; panels in groups of tabs at the sides (drag a tab to join a group or float it) and workspaces that keep, load and lock the layout ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** brushes paint with their own tip shape, spacing, scatter and texture, and follow pressure, speed, tilt and the stroke's direction through curves, as brush files describe them; each brush has its own size and opacity pressure switches ([Painting brushes](MANUAL.md#painting-brushes))
+- **Added:** **Import brushes**: brush presets, bundles, tips and patterns go into a resource folder in the Library, each kind in its own folder, and paint at once; brushes found by tag and by name ([Brush files](MANUAL.md#brush-files))
+- **Added:** fill, filter, clone and file layers; transparency, filter, colour overlay, transform and local selection masks; the Layers panel's Add and right-click menus, layer properties (F3) and finding layers by name or colour label ([Painting layers](MANUAL.md#painting-layers))
+- **Added:** the selection bar, below the selection while there is one, pinned at the bottom or moved by its grip; Crop to selection ([Painting selections](MANUAL.md#painting-selections))
 - **Added:** a status bar with the painting's size, the view's angle (box, dial, flips, Reset angle) and the zoom (box, fits, slider)
-- **Added:** the Filter menu: Brightness and contrast, Colour balance, Curves, Desaturate, Hue saturation value, Invert, Levels, Threshold, Posterize, Gaussian blur and Unsharp mask, each previewed on the painting in its window, kept as one undo step or as a filter mask; Apply filter again (Ctrl+F) ([Painting filters](README.md#painting-filters))
+- **Added:** the Filter menu: Brightness and contrast, Colour balance, Curves, Desaturate, Hue saturation value, Invert, Levels, Threshold, Posterize, Gaussian blur and Unsharp mask, each previewed on the painting in its window, kept as one undo step or as a filter mask; Apply filter again (Ctrl+F) ([Painting filters](MANUAL.md#painting-filters))
 - **Added:** the Painting view's sliders are the app's own: held with a pen they follow it outside the slider, and a double-click puts back their default (the colour picker's too)
 
 ### For developers
@@ -27,6 +27,84 @@
 - `PanelDock` takes its layers' ids (`ids`), for a dock of another view; `zipEntry` of `assets/art-preview.ts` and `pickerPrefs` of `ui/colour-popover.ts` are shared
 - `src/painting/tip.ts`, `brush-file.ts` and `resources.ts`: brush tips, brush files and patterns; `filter-window.ts` and `curve-view.ts`: the filter window and the curve editor that the pressure curve shares
 - The debug hook's `painting()`, `paintingPixel()` and `paintingSelected()`; `tests/e2e/painting.spec.ts` in a new test group, `painting`; `tests/unit/painting.test.ts`; `tests/shots/painting.shot.ts` for the README's pictures
+## 1.4.163 — Find moved files (2026-12-21)
+
+- **Added:** *Find moved files*, in the Library's Missing view of the desktop app, reconnects missing items to their files moved or renamed outside the app: each is found in `library/` by its content and follows the file where it is now, under its name there. When its file is already a second item (a file copied then deleted, which an older version took in as a new item, and someone then tagged, noted or placed), it asks first, then joins the two into one item with the tags, note, properties and places on canvases of both. No file is moved, renamed or deleted. At start, the app says when such pairs are there (B124) ([Deleting and Trash](MANUAL.md#deleting-and-trash))
+
+### For developers
+
+- `LibraryMirror.findMoved` and `joinCopy` (`FolderSync.findMoved`, `joinCopy`); the command `library.findMoved`; the join moves the second item's places with `Session.followAsset` before it goes
+- `desktop.spec.ts`: the test of moves made of a copy and a delete also joins a missing item with its tagged, placed copy after a restart, and checks that the files on disk are the same before and after
+- Checked by hand with 1.4.149: 42 files with notes and places moved, renamed, copied then deleted and their folder renamed, while it ran and while closed; the new version brought back all of them but those whose copy was worked on (6), which Find moved files joined; two stayed missing as said (a file moved then changed, one moved out of `library/`); no file on disk changed
+## 1.4.162 — PhotoCraft 0.24.6, keeping your theme (2026-12-20)
+
+- **Changed:** PhotoCraft inside canvast is version 0.24.6 (was 0.23.1). The full edition grows to about 55 MB; Lite is unchanged (B66) ([PhotoCraft](MANUAL.md#photocraft))
+- **Fixed:** the theme chosen in PhotoCraft, Pro or any other, light or dark, comes back each time it opens, also after a restart: PhotoCraft switches to Pro as it starts and saves that over your choice, so canvast puts your choice back with a small action of its own (*Your theme (canvast)*, set *canvast*, never kept) (B66) ([PhotoCraft](MANUAL.md#photocraft))
+- **Fixed:** with PhotoCraft 0.24, its actions and the keys that play them would have been lost between starts (it keeps them in a new way), and canvast could not open its presets once it had moved them on: both are kept with the workspace now (B66) ([PhotoCraft](MANUAL.md#photocraft))
+- **Fixed:** with PhotoCraft 0.24.6, a picture sent to it, or pasted in it, would have opened twice (it takes a file dropped on its page twice): canvast hands pictures to its own *File › Open* instead, so each opens once (B66) ([PhotoCraft](MANUAL.md#photocraft))
+- **Fixed:** the PhotoCraft tab could be missing when the app was slow to load (it checked for PhotoCraft before the page was read to its end, which its larger 0.24.6 build made likelier); the app now starts once the page is read (B66) ([PhotoCraft](MANUAL.md#photocraft))
+- **Fixed:** after canvast opened a picture in PhotoCraft, its tool keys (B for the brush and the others) could stop working until a click elsewhere: the keys canvast presses in it are now let go a moment later, as a hand does (B66) ([PhotoCraft](MANUAL.md#photocraft))
+- **Changed:** a picture pasted in PhotoCraft opens as a document of its own, where it was placed as a layer of the document open: 0.24.6 would place it twice, and its web build has no other way to place a picture. It becomes a layer again once a PhotoCraft with its fix is in (B123) ([PhotoCraft](MANUAL.md#photocraft-1))
+
+### For developers
+
+- `prefs.ts`: `themeValues`, `themeAction` and `withThemeAction` (the action played by `actions.play:<name>` on F13, its step `prefs.set`); `state.ts` puts it in before a start and takes it and its key out of what is kept, and keeps a newer PhotoCraft's action keys (`withActionKeys`); `presets.ts` opens its database at whatever version it is and reads its paired actions record (`[revision, actions.json, keys]`)
+- `frame.ts` `handOver`: files go to its `file.open` by a spare key (`FILE_KEYS`, F14, added to its alternate shortcuts in `preparePrefs` and taken out of what is kept), and its file picker is answered with them; when no picker comes within 10 s (a dialog of its up) they are dropped on its page as before, and a picker that comes later is closed. `press` lets a key go three of its frames after it went down (waited for by frame, not by time: a slow frame would hold both) (let go in the same frame, its runtime kept it held and took the next key as a chord). `main.ts` `start` waits for `DOMContentLoaded` (the `photocraft-data` block follows the script) and `photoCraftPayload` does not keep a miss while the page is still loading. Its web build leaves `file.placeEmbedded` off (no `files` service), so a paste opens too. PhotoCraft's fix of the double drop (#24251, after 0.24.6) makes the drop safe again (B123)
+- `scripts/artcraft/photocraft/check.mjs` checks that a release still plays an action by a key (`actions.play:`), keeps `actions.json` and has `prefs.set`, and notes when its web build stops setting Pro at each start
+- `photocraft.spec.ts`: a light theme, a shortcut and the toolbar kept when closed and opened again and after a restart (the frame looks light), and Pro chosen stays Pro; its spare key opens its File › Open and a picture pasted goes through it; unit tests of the theme action, the action keys and the spare key
+
+## 1.4.161 — The folder-writing notice stops coming back (2026-12-20)
+
+- **Fix:** the desktop app's notice *Writing to the workspace folder: N of M files* no longer comes back again and again while you work (panning, using the 3D view, adding a tag). Library items whose file is missing from the workspace folder (deleted or moved outside the app, listed under Missing) were moved again to their place at every change of the library: the move failed quietly each time, and the notice counted them each time. A missing item's file is now left as it is and not counted; it is still found again by its content if it comes back (B121)
+
+### For developers
+
+- `LibraryMirror.write` asks the disk for the sizes of the files it would move, in batches of 500, and leaves out those that are not there before counting and moving
+- `desktop.spec.ts`: the test of a library folder deleted outside the app files an item in that folder and checks that two later changes of the library move no file; `__canvastDebug.folderFilesWritten()` counts the files the folder writes have had to move or write
+
+## 1.4.160 — Two pictures taken again (2026-12-20)
+
+- **Docs:** the picture of the ZIP view shows two studies of the sample pack picked, by their file names, where it showed made-up names from before the samples changed ([ZIPs and comic books](MANUAL.md#zips-and-comic-books))
+
+### For developers
+
+- `zip-view` (`tests/shots/views.shot.ts`) picks two studies that are in the pack it makes; `pen-kinds` (`tests/shots/craft.shot.ts`) has 4 min, as the other pictures drawn item by item: about a minute alone, it went past its 2 min beside the film pictures in a run of every picture. Both taken again and in `docs/screenshots/shots.json` (B120)
+
+## 1.4.159 — Picture runs take only what changed (2026-12-20)
+
+### For developers
+
+- The `Screenshots` workflow takes again only the pictures whose inputs changed since they were last taken: the picture's own test, what every picture shares (the scene helpers, the harness, the sample art, the build) and the parts of the app its file shows (`AREAS` in `scripts/shots-plan.mjs`; a file no rule names counts for every picture). The fingerprints are kept in `docs/screenshots/shots.json`, updated with the pictures when *push* is ticked. A run after a change only to words or tests takes no picture (34 s); one picture's test changed takes it in 1.6 min, where a run by name took about 4 (B119)
+- The showcase is drawn only for the pictures that open it (it took 1.5 min of every run); *all* takes every picture, as before a release, and *grep* still takes the pictures named. The end-to-end tests are not touched: every test still runs every time
+- Found by a run of every picture: `pen-kinds` and `zip-view` fail to be taken now; they are left out of the record, so the next run tries them again (B120)
+
+## 1.4.158 — A short README, the full manual beside it (2026-12-20)
+
+- **Docs:** the README is short now: what canvast is, the animation and a few pictures, how to install it on Linux, and links to the website and to the full manual. The whole manual, every word of the old README, is in [MANUAL.md](MANUAL.md) and on the website; it says "manual" where it said "README", and its project scripts list `npm run check:site`
+
+### For developers
+
+- The manual is `MANUAL.md`: `scripts/pages/build-site.mjs`, `check:shots` and `scripts/write-captions.mjs` read it; `check:site` also fails when a link of `README.md` goes to no file or no heading
+- The release notes send an older bullet's `README.md#section` link to `MANUAL.md#section`; a bullet links its section as `([Move a folder](MANUAL.md#move-a-folder))` (CLAUDE.md)
+- CLAUDE.md: *Manual format* (was *README format*), and the manual is the one place where documentation is written; SECURITY.md links the manual
+
+## 1.4.157 — New README pictures and animation (2026-12-20)
+
+- **Docs:** the README's pictures and its animation show the developer's own studies (pencil, MS Paint and digital, some of them fan studies of real people and characters), credited by @emarpiee in [CREDITS.md](docs/screenshots/CREDITS.md), shown whole and with no file metadata; everything else in them (shapes, patterns, notes, balloons, clips) is made in canvast by the shots. The old masters' prints are gone (B81) ([the README](README.md))
+- **Docs:** the comic, panel, balloon, type, print, film and clip pictures show what the tools do, made in canvast with its own tools and with no story or scene: a page lettered with each kind of balloon, the panel layouts and a cut at an angle, five balloon kinds side by side, a tail and its options, type on a plain card, and the app's own film of a page; caption boxes have no tail, so no picture is made outside the app or looks half finished, and no study is shown as something it was not made for
+- **Docs:** a new picture of a Blender file in the 3D view (B88), and the Export pictures taken again with the simpler Export dialog (B101)
+- **Docs:** 33 new pictures for what came after 1.4.0: the Notes view and its tabs, tasks, kanban, calendar and alarms, the pens, own brushes and symmetry, bending, smudging and perspective, tracing, light and print looks, linked copies, fills made of drawings, styles with modes, the picker's layouts and eyedropper, a turned view, printing and filming a sheet, isolating, surfaces, saved searches, the first minutes and an AI agent drawing (161 pictures in all) (B107)
+- **Fixed:** letting go of a video's or sound's position slider while it was paused kept the new place by a change no command made, which the app's own check of its rules reported; it goes through the player's command now, as its buttons do (B109) ([Video, audio and GIFs](README.md#video-audio-and-gifs))
+- **Fixed:** with a selection near the top of the view, its rotate handle sits below it, and the line joining the two now starts at the bottom edge, no longer drawn from the top edge across the whole box (B118)
+- **Docs:** the animation at the top shows the pens, fills made of drawings, perspective, tasks, kanban and the calendar too, and is much lighter: 640 px wide at 10 frames a second with 96 colours (B108)
+
+### For developers
+
+- `docs/screenshots/captions.json`: every picture's file, section, use and alt text, the animation's, and the studies' credits in one list (written by `scripts/write-captions.mjs`, checked by `check:shots`); the owner's *Flowers and pets* canvas in `scripts/showcase/canvases/` (`tests/shots/patterns.ts` imports it); the comic tools' demonstrations in `tests/shots/comic-demo.ts` (the drawn comic of `comic-art.ts` is gone)
+- `media.control` has a `seek` action (`at`: seconds); the player's position slider runs it when it is let go of; `assets.spec.ts` drags it
+- The `Screenshots` and `Showcase GIF` workflows take a *push* input: ticked, they commit what they made into `docs/screenshots` on their branch (never `main`)
+- `tests/shots/planner.shot.ts` and `tests/shots/craft.shot.ts` (new); `scripts/showcase/motion/`: clips `pens`, `objfill`, `persp`, `tasks`, `kanban`, `calendar`, two rows more in `comp.html` (74 s), and `Rec.ctl` finds a Properties control as the harness's `barControl` does
+- `scripts/showcase/art/`: the 30 studies, at most 900 px, stripped of metadata; their file names are the owner's own; `art.json` keeps each one's title (the words of its file name, nothing invented), date and credit, and for a fan study whom or what it is of
 
 ## 1.4.156 — Shorter links on the website (2026-12-20)
 

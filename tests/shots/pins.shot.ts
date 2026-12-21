@@ -1,18 +1,18 @@
-// README pictures of Pins (ADR 0208): a canvas of gesture studies pinned above the painting it serves, and a folder of the library as a
+// README pictures of Pins (ADR 0208): a canvas of studies pinned above the painting it serves, and a folder of the library as a
 // gallery beside the canvas (manifest.ts).
 import { test, expect } from "./scene";
 
 test("pins", async ({ scene: s }) => {
   await s.look({ theme: "dark", hue: 200 });
-  const [dancer, horse] = await s.art("degas-dancer_with", "delacroix");
+  const [sketch, painting] = await s.art("austin_abrams-resident_evil-20261107", "take-me-back-to-november-nft-20211101");
   // the studies, on a canvas of their own
-  await s.canvas("Gesture studies");
-  const studies = await s.place([dancer!]);
+  await s.canvas("Sketches");
+  const studies = await s.place([sketch!]);
   await s.fit(studies, 0.7);
   const cid = await s.p.evaluate(() => window.__canvastDebug.session().current!.canvasId);
   // the painting being worked on, with the studies pinned above it
   await s.canvas("Painting");
-  const work = await s.place([horse!]);
+  const work = await s.place([painting!]);
   await s.fit(work, 0.6, [0.66, 0.5]);
   await s.p.evaluate((c) => window.__canvastDebug.runCommand("pins.open", { canvas: c }, "test"), cid);
   await expect(s.p.getByTestId("pins").locator(".pins-canvas")).toBeVisible();
@@ -26,10 +26,10 @@ test("pins", async ({ scene: s }) => {
 
 test("pins-gallery", async ({ scene: s }) => {
   await s.look({ theme: "light", hue: 30 });
-  await s.art("hokusai-under", "hokusai-seaside", "hokusai-mystical", "hokusai-basket", "hokusai-still", "hokusai-rooster");
-  const [print] = await s.art("hokusai-under");
-  await s.canvas("Wave study");
-  const placed = await s.place([print!]);
+  await s.art("johnny_depp-color_study-20240710", "random_sketch-color_study-20240707", "wild_rift-paint_your_poro-event-20241220", "sketch-20250220", "sketch-20250525", "jurko_bohun-color_study-20241021", "take-me-back-to-november-nft-20211101", "yellow_fruit-color_study-20240703");
+  const [study] = await s.art("yellow_fruit-color_study-20240703");
+  await s.canvas("Studies");
+  const placed = await s.place([study!]);
   await s.fit(placed, 0.6, [0.68, 0.5]);
   await s.p.evaluate(() => window.__canvastDebug.runCommand("pins.open", { source: "all" }, "test"));
   const pins = s.p.getByTestId("pins");

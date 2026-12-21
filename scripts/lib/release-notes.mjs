@@ -119,12 +119,13 @@ export function notesProblems(section, version) {
   const stop = [];
   if (release && !section.summary) stop.push(`its CHANGELOG section has no summary (one to three sentences under its title)`);
   if (release && (section.highlights.length < 3 || section.highlights.length > 6)) stop.push(`its CHANGELOG section has ${section.highlights.length} highlights under "### Highlights" (3 to 6)`);
-  const warn = section.bullets.filter(shown).filter((b) => !/\]\(README\.md#/.test(b)).map((b) => `no README link: ${b.slice(0, 90)}…`);
+  const warn = section.bullets.filter(shown).filter((b) => !/\]\((README|MANUAL)\.md#/.test(b)).map((b) => `no manual link: ${b.slice(0, 90)}…`);
   return { stop, warn };
 }
 
 /** Links to files of the repository work on GitHub's release page too: made whole, at this release's tag. */
-const wholeLinks = (text, repo, version) => text.replace(/\]\((?!https?:|#|mailto:)([^)\s]+)\)/g, (_, path) => `](https://github.com/${repo}/blob/v${version}/${path})`);
+// (a section's link: the manual moved from README.md to MANUAL.md, so an older bullet's README.md#section goes to the manual)
+const wholeLinks = (text, repo, version) => text.replace(/\]\((?!https?:|#|mailto:)([^)\s]+)\)/g, (_, path) => `](https://github.com/${repo}/blob/v${version}/${path.replace(/^README\.md#/, "MANUAL.md#")})`);
 
 /** The release notes: summary, highlights, before you update, for users, for developers, download, the full list. */
 /** `desktop`: whether the release also gets the desktop app's packages (the Release packages workflow adds them). */

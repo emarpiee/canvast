@@ -12,9 +12,10 @@ export interface PresetFile {
   blob: Blob;
 }
 
+/** Its database at whatever version it is (its own code moves it on: 2 since 0.24); made at the first when there is none yet. */
 function open(): Promise<IDBDatabase> {
   return new Promise((ok, no) => {
-    const req = indexedDB.open(DATABASE, 1);
+    const req = indexedDB.open(DATABASE);
     req.onupgradeneeded = () => {
       if (!req.result.objectStoreNames.contains(FILES)) req.result.createObjectStore(FILES);
     };
@@ -30,24 +31,50 @@ const done = (tx: IDBTransaction): Promise<void> =>
     tx.onerror = tx.onabort = () => no(tx.error ?? new Error("PhotoCraft's presets could not be written"));
   });
 
-/** Every preset file it keeps, in key order. */
-export async function readPresets(): Promise<PresetFile[]> {
+/** The keys its actions are played by (`actions.play:<name>`): its shortcuts and alternate shortcuts. */
+export type ActionKeys = [Record<string, string>, Record<string, string[]>];
+
+/** Its actions file's key, and how its newer versions keep it: `[revision, actions.json or null, keys]` (its `indexed_presets.rs`). */
+const ACTIONS_FILE = "actions.json";
+
+/**
+ * Every preset file it keeps, in key order, each a file of its own. Its actions as a newer version keeps them (their file and the keys
+ * that play them together, in one record) come back as the plain `actions.json` file older versions read, and `actionKeys` (null when
+ * they are kept the older way, with its preferences): a version reads either, and writes them its own way again once they change.
+ */
+export async function readPresets(): Promise<{ files: PresetFile[]; actionKeys: ActionKeys | null }> {
   const db = await open();
   try {
     const tx = db.transaction(FILES, "readonly");
     const store = tx.objectStore(FILES);
     const out: PresetFile[] = [];
+    let paired: [unknown, unknown, unknown] | null = null;
     await new Promise<void>((ok, no) => {
       const req = store.openCursor();
       req.onsuccess = () => {
         const c = req.result;
         if (!c) return ok();
         if (c.value instanceof Blob) out.push({ key: c.key, blob: c.value });
+        else if (c.key === ACTIONS_FILE && Array.isArray(c.value) && c.value.length === 3) paired = c.value as [unknown, unknown, unknown];
         c.continue();
       };
       req.onerror = () => no(req.error);
     });
-    return out;
+    let actionKeys: ActionKeys | null = null;
+    const pair = paired as [unknown, unknown, unknown] | null;
+    if (pair) {
+      if (pair[1] instanceof Blob) out.push({ key: ACTIONS_FILE, blob: pair[1] });
+      if (pair[2] instanceof Blob) {
+        try {
+          const [primary, alternate] = JSON.parse(await pair[2].text()) as ActionKeys;
+          actionKeys = [primary && typeof primary === "object" ? primary : {}, alternate && typeof alternate === "object" ? alternate : {}];
+        } catch {
+          actionKeys = null;
+        }
+      }
+      out.sort((a, b) => (String(a.key) < String(b.key) ? -1 : String(a.key) > String(b.key) ? 1 : 0));
+    }
+    return { files: out, actionKeys };
   } finally {
     db.close();
   }

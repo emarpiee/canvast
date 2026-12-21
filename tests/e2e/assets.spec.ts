@@ -704,6 +704,10 @@ test("a video is placed paused; its player steps, repeats, plays and keeps the p
   await expectSlow(overlay).toBeVisible();
   await expectSlow(overlay, "transparent until it holds the paused picture").toHaveCSS("opacity", "1");
   expectSlow(await overlay.evaluate((v: HTMLVideoElement) => v.currentTime)).toBeCloseTo(paused, 1);
+  // The position slider, let go of: the place is kept by a command (Seek media), as the buttons' are.
+  await p.getByTestId("media-bar").locator(".media-scrub").fill("0.25");
+  await expectSlow.poll(t).not.toBe(paused);
+  paused = await t();
   const bb = (await p.getByTestId("media-bar").boundingBox())!;
   const pb = (await p.evaluate((id) => window.__canvastDebug.objectScreen(id), o!.id))!.box;
   expectSlow(bb.y >= pb.maxY || bb.y + bb.height <= pb.minY, "the player does not cover the picture").toBe(true);

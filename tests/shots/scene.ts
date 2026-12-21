@@ -1,6 +1,6 @@
 // What every README picture shares (ADR 0187 pattern: shots are written like the end-to-end specs). A shot is a Playwright test on the
 // harness's `app` fixture: a fresh page of the built app, input that must land where it says, waits on the app's own state (never on
-// time alone), and a trace when it fails. The scene helpers below build real work (public-domain art, fonts, SVG, text) and take the
+// time alone), and a trace when it fails. The scene helpers below build real work (the developer's studies, fonts, SVG, text) and take the
 // picture of just what the README section is about. Every shot is declared in manifest.ts; `npm run check:shots` matches it to the README.
 import { copyFileSync, readFileSync, mkdirSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
@@ -10,7 +10,7 @@ import { SHOTS } from "./manifest";
 
 export { expect };
 
-/** The artworks (scripts/showcase/art): all public domain, The Met Open Access; art.json says where each comes from. */
+/** The studies (scripts/showcase/art): the developer's own, by @emarpiee; art.json says what each is. */
 export const ART = JSON.parse(readFileSync(resolve("scripts/showcase/art/art.json"), "utf8")) as Array<{ file: string; artist: string; title: string; date: string }>;
 const ART_DIR = resolve("scripts/showcase/art");
 const FONT_DIR = resolve("scripts/showcase/fonts");

@@ -38,6 +38,33 @@ Unverified / Committed / Next bounded task**.
 | 5 | Creative editing, including **arrange selected items in a grid (A–Z, Z–A, by date, size, type), align and distribute** | **done** ([ADR 0036](adr/0036-arrange-align-distribute.md)) |
 | WF | Workspace folder and the desktop app ([ADR 0177](adr/0177-workspace-folder-desktop-app.md)): Electron shell, the workspace as a folder of files, encrypted hidden items, outside changes; Linux packages (AppImage with updates, `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) | **done** (v0.49.0; packages v0.50.33 to 0.50.35) |
 
+## v1.4.164: the painting tool (B125–B133, branch feat/painting, 2026-12-21)
+
+- **Implemented:** `src/painting/`, a package switched on and off in `src/app/packages.ts`, only `src/ui/painting-host.ts` imports it: pixel layers, masks and filter layers, brushes whose tips, spacing, scatter, texture and sensors follow brush files, brush files and a resource folder in the Library, pies and quick keys, panels in tabbed groups, several paintings in tabs, the selection bar, a status bar for the view, the Filter menu with a previewing window, checkpoints, a timelapse, OpenRaster files.
+- **Tested:** `tests/unit/painting.test.ts`; `tests/e2e/painting.spec.ts` on GitHub (29 of 29); `check:painting`; the undo bookkeeping by a simulation of 20 000 random changes, undos and redos.
+- **Known failures:** none known.
+- **Unverified:** pen tilt and twist on a real tablet (sent by the tests as points); brush files beyond a default set and a test bundle.
+- **Committed:** v1.4.164, on feat/painting (not merged).
+- **Next bounded task:** the owner's try of the build; merging is the owner's call.
+
+## v1.4.162: PhotoCraft 0.24.6 keeps the theme chosen (B66, branch fix/photocraft-0.24 into fix/duet, 2026-12-20)
+
+- **Implemented:** release.json on 0.24.6; the theme chosen given back at each start by an action of canvast's own (`prefs.set`, played by F13), taken out of what is kept; its paired actions record (actions and their keys) read and kept; its database opened at its own version; files handed to its File › Open by spare key F14 (0.24.6 opens or places a dropped file twice), the drop kept as fallback; keys pressed in it let go three frames later; the app starts once the page is read (the PhotoCraft tab could be missing on a slow load); a paste opens a document (B123 to place again once PhotoCraft's fix is released).
+- **Tested:** unit tests here; `photocraft.spec.ts` on GitHub (a light theme, a shortcut and the toolbar after closing and after a restart, the frame's brightness; Pro stays Pro; its spare key opens its File › Open, a pasted picture goes through it).
+- **Known failures:** none known.
+- **Unverified:** the action's playback with a document open and a dialog up (it is pressed right after the start, before any document); a theme from a library other than the suite's own.
+- **Committed:** v1.4.162.
+- **Next bounded task:** retake the PhotoCraft pictures (its version shows in Settings).
+
+## v1.4.157: README pictures and animation remade (B81, B107, B108, B109, B118, branch docs/readme-shots into fix/duet, 2026-12-20)
+
+- **Implemented:** the owner's 30 studies in `scripts/showcase/art/` (credits in `docs/screenshots/CREDITS.md`, `art.json`); every shot of `tests/shots/` rewritten for them, 33 new shots (`planner.shot.ts`, `craft.shot.ts`, and in `library` and `workspace`); the motion piece on the studies with six new clips (74 s) and a lighter GIF; *push* inputs on the `Screenshots` and `Showcase GIF` workflows; `media.control` `seek` for the player's position slider (B109); the rotate handle's line starts at the bottom edge when the handle is below the box (`rotateStemFrom`, B118).
+- **Tested:** CI and the full Tests workflow on GitHub (1,903 passed); every picture taken by the `Screenshots` workflow and looked at; `npm run check:shots` (160 and 160).
+- **Known failures:** none known.
+- **Unverified:** how the GIF reads on a phone; the smudge picture shows the result faintly.
+- **Committed:** v1.4.157.
+- **Next bounded task:** the owner looks at the pictures and the GIF; B82, B88, B91 to B96 at the owner's priority.
+
 ## v1.4.155: Export dialog, Blender files, outside changes (B72, B77, B82, B88, B91–B96, B101, B102, branch fix/backlog-pass into fix/duet, 2026-12-20)
 
 - **Implemented:** the Export dialog's simple view and More options (B101); the ask before Keep file names goes off (`LibraryMirror.tidyPreview`, an `ask` in `settings.set` and the toggles, B102); `.blend` reading with a Zstandard decoder (B88); a snoozed alarm of a done task settled (B82); a pen's pan never zooms (B72); a video's speed set while loading kept (B77); renamed saves (B91), copied-in canvases (B92), note tags with *Write note properties* off (B93), three-way merges of items and settings (B94, B96), a note's picture after its embed changes (B95). B66 stays: PhotoCraft 0.24.6 and its main branch still force the Pro theme.
@@ -46,6 +73,15 @@ Unverified / Committed / Next bounded task**.
 - **Unverified:** a `.blend` older than 2.8 (its mesh layout is read but no file of it was tried); B91 only while the app runs.
 - **Committed:** v1.4.155.
 - **Next bounded task:** the open items at the owner's priority (B68, B69 first).
+## v1.4.158: a short README, the full manual in MANUAL.md (branch docs/manual into fix/duet, 2026-12-20)
+
+- **Implemented:** `README.md` moved to `MANUAL.md` (git history kept), with "README" changed to "manual" where it meant itself and a `check:site` row added; a new short `README.md` (banner, animation, what you get, the manual's contents, five pictures, the Linux packages and the browser version, links); the site, `check:shots`, `write-captions` and the release notes read the manual
+- **Tested:** `check:site` (the manual's words all on the site; every README link to a file, a manual heading or its own heading resolves: three broken links made on purpose were each named), `check:shots`, `write-captions --check`, the release-notes and test-groups unit tests; CI on the branch
+- **Known failures:** none known.
+- **Unverified:** how GitHub shows the new README (checked by its links only).
+- **Committed:** v1.4.158.
+- **Next bounded task:** none for the website until the owner's look.
+
 ## v1.4.151: canvast's website (branch docs/site into fix/duet, 2026-12-20)
 
 - **Implemented:** `website/` (layout, front page, features, gallery, help, CSS in the app's dark theme, a little JavaScript for the phone menu and the gallery's full view) and `scripts/pages/build-site.mjs`, which adds the manual: `README.md` split at each `##` into 23 pages, drawn by `src/markdown-editor/render.ts`, with GitHub's heading anchors, links between pages, the repository's files linked on GitHub, and the whole manual on one page. Pictures and credits from `docs/screenshots/captions.json`, placeholders without it. The Pages workflow builds and checks it, and the edition page moves to `try/`
@@ -3421,3 +3457,19 @@ the next lever if needed.
   with the camera serialization?
 - Projecting objects through spatial-index cells: what cell size and how
   many scale bands (Phase 0C)?
+## v1.4.161: the folder-writing notice stops coming back (B121, branch fix/folder-write-loop into fix/duet, 2026-12-20)
+
+- **Implemented:** `LibraryMirror.write` leaves out the moves of items whose file is not on disk (missing): asked once per write, in batches of 500, before counting and moving. Before, each change of the library tried every such move again, failed it quietly (ENOENT) and counted it, so the notice came back with the same count.
+- **Tested:** reproduced with the desktop app on a workspace of 72 files (a folder of 30 deleted outside the app, then four tags: the notice's write of 16 files came back at each tag; after the fix, none). The extended `desktop.spec.ts` test fails without the fix (3 writes counted where 1) and passes with it; 11 desktop tests of the library and outside changes pass here. Idle and panning start no library write; a sync tool's own files (`.stfolder`, `.stversions`, `.syncthing.*.tmp`, files saved again with the same content) start none either.
+- **Known failures:** none known.
+- **Unverified:** the owner's own workspace (its 72 missing items) until they try the build.
+- **Committed:** v1.4.161.
+- **Next bounded task:** none.
+## v1.4.163: Find moved files (B124, branch fix/find-moved into fix/duet, 2026-12-21)
+
+- **Implemented:** `LibraryMirror.findMoved` (missing items found by content among the files no item names, reconnected where they are; pairs with a second item of the same content returned) and `joinCopy` (tags, note, fields and favourite of both, the second item's places moved by `Session.followAsset`, the second item removed); the command `library.findMoved` (a button beside Remove missing items, a confirm before joining); a notice at start when pairs are there.
+- **Tested:** `desktop.spec.ts` (moves made of a copy and a delete: a tagged, placed copy joined after a restart, the files on disk unchanged) and three other outside-change tests pass here. By hand with a 1.4.149 build: 42 files with notes and places moved, renamed, copied then deleted and a folder renamed; 1.4.162 brings all back but two (a file moved then changed, one moved out of `library/`), with no file moved or renamed.
+- **Known failures:** none known.
+- **Unverified:** the owner's own workspace until they run Find moved files.
+- **Committed:** v1.4.163.
+- **Next bounded task:** none.

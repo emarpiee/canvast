@@ -19,6 +19,7 @@ let cached: PhotoCraftPayload | null | undefined;
 export function photoCraftPayload(): PhotoCraftPayload | null {
   if (cached !== undefined) return cached;
   const el = typeof document === "undefined" ? null : document.getElementById("photocraft-data");
+  if (!el && typeof document !== "undefined" && document.readyState === "loading") return null; // (not read yet: asked again later)
   try {
     cached = el?.textContent ? (JSON.parse(el.textContent) as PhotoCraftPayload) : null;
   } catch {

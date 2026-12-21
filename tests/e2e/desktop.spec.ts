@@ -1511,15 +1511,20 @@ test("hidden items and sync tools: a conflict copy of hidden.json is joined, a l
   }
 });
 
-test("a library folder deleted outside the app stays deleted, while it runs and after a restart; one never seen on disk is made", async () => {
+test("a library folder deleted outside the app stays deleted, while it runs and after a restart; one never seen on disk is made; its items' missing files are not moved again at each change", async () => {
   const ws = tempDir("cv-folders-");
   let { app, page } = await launch(ws);
   const names = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.folders.map((f) => f.name).sort()));
   try {
     await page.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f1", "Going"));
     await page.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f2", "Staying"));
+    // (an item filed in the folder: its file goes with it, and it shows as missing)
+    await page.getByTestId("import-input").setInputFiles({ name: "Gone With It.png", mimeType: "image/png", buffer: makePng(3, 2, () => [200, 120, 40, 255]) });
+    await expect.poll(() => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.length))).toBe(1);
+    const goneHash = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries[0]!.hash));
+    await page.evaluate((h) => window.__canvastDebug.libraryOp("file", h, "f1"), goneHash);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
-    await expect.poll(() => existsSync(join(ws, "library/going")), { timeout: 20_000 }).toBe(true);
+    await expect.poll(() => (existsSync(join(ws, "library/going")) ? readdirSync(join(ws, "library/going")) : []), { timeout: 20_000 }).toEqual(["gone_with_it.png"]);
     await page.waitForTimeout(500);
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     // (a save just before: the app made no folder in it, so the deletion is seen as someone else's)
@@ -1533,6 +1538,14 @@ test("a library folder deleted outside the app stays deleted, while it runs and 
       const state = await page.evaluate(() => window.__canvastDebug.libraryState());
       throw new Error(`${(e as Error).message}\nkept: ${JSON.stringify(state)}\nlibrary/: ${JSON.stringify(readdirSync(join(ws, "library")))}`);
     }
+    // A change of the library after: the missing item's file is not moved again (each change tried it, and a notice of a long write came back each time).
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    const written = await page.evaluate(() => window.__canvastDebug.folderFilesWritten());
+    for (const tag of ["one", "two"]) {
+      await page.evaluate(([h, t]) => window.__canvastDebug.libraryOp("tag", h!, t!), [goneHash, tag]);
+      await page.evaluate(() => window.__canvastDebug.flushStorage());
+    }
+    expect(await page.evaluate(() => window.__canvastDebug.folderFilesWritten())).toBe(written);
     await page.evaluate(() => window.__canvastDebug.libraryOp("createFolder", "f3", "Another"));
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     await expect.poll(() => existsSync(join(ws, "library/another")), { timeout: 20_000 }).toBe(true);
@@ -1781,7 +1794,7 @@ test("library files changed outside the app: a renamed or moved file is found by
   }
 });
 
-test("moves outside the app made of a copy and a delete, or of letter case only, or a save under a new name, are moves: nothing shows as missing, no copy is left, no file moves", async () => {
+test("moves outside the app made of a copy and a delete, or of letter case only, or a save under a new name, are moves: nothing shows as missing, no copy is left, no file moves; Find moved files joins a missing item with the copy an older version made", async () => {
   const ws = tempDir("cv-moves-");
   const L = join(ws, "library");
   mkdirSync(join(L, "refs"), { recursive: true });
@@ -1793,6 +1806,7 @@ test("moves outside the app made of a copy and a delete, or of letter case only,
   })));
   const items = (folder: string) => [0, 1, 2].map((i) => `p${i}.png ${folder}`);
   const onDisk = () => files(ws).filter((f) => f.startsWith("library/"));
+  let firstHash = "";
   try {
     await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["refs"], items: items("refs") });
     await page.evaluate(() => window.__canvastDebug.flushStorage());
@@ -1830,6 +1844,41 @@ test("moves outside the app made of a copy and a delete, or of letter case only,
     await expect.poll(state, { timeout: 20_000 }).toEqual({ folders: ["moved"], items: ["p0.png moved", "p1.png moved", "p2-v2.png moved"] });
     await page.evaluate(() => window.__canvastDebug.flushStorage());
     expect(onDisk()).toEqual(["library/moved/p0.png", "library/moved/p1.png", "library/moved/p2-v2.png"]);
+    // As an older version left a copy-then-delete move: the copy a second item someone worked on (a tag, a place on a canvas), the
+    // first item missing, with its note and its own place.
+    const entries = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => ({ hash: e.hash, name: e.name, tags: e.tags ?? [], note: e.note ?? "", present: e.present, instances: e.instances }))));
+    const first = (await entries()).find((e) => e.name === "p0.png")!;
+    firstHash = first.hash;
+    await page.evaluate((h) => window.__canvastDebug.libraryOp("note", h, "kept note"), first.hash);
+    await page.evaluate((h) => window.__canvastDebug.placeFromLibrary(h), first.hash);
+    mkdirSync(join(L, "Copies"));
+    cpSync(join(L, "moved", "p0.png"), join(L, "Copies", "p0 copy.png"));
+    await expect.poll(() => entries().then((l) => l.find((e) => e.hash.startsWith(`${first.hash}~`))?.name), { timeout: 20_000 }).toBe("p0 copy.png");
+    const copy = (await entries()).find((e) => e.hash.startsWith(`${first.hash}~`))!;
+    await page.evaluate((h) => window.__canvastDebug.libraryOp("tag", h, "kept tag"), copy.hash);
+    await page.evaluate((h) => window.__canvastDebug.placeFromLibrary(h), copy.hash);
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    rmSync(join(L, "moved", "p0.png"));
+    await expect.poll(() => entries().then((l) => l.find((e) => e.hash === first.hash)?.present), { timeout: 20_000 }).toBe(false);
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+  } finally {
+    await app.close();
+  }
+  // Opened again: it is said once; Find moved files asks, then joins them on the copy's file, where it is; no file is moved, renamed or deleted.
+  ({ app, page } = await launch(ws, "userdata", true));
+  try {
+    await expect(page.getByText(/in the library as a second item\. Find moved files/)).toBeVisible({ timeout: 30_000 });
+    const before = onDisk();
+    await command(page, "go.library");
+    const ran = page.evaluate(() => window.__canvastDebug.runCommand("library.findMoved", {}, "test"));
+    await page.getByTestId("confirm-ok").click({ timeout: 30_000 });
+    expect(await ran).toMatchObject({ ok: true });
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    const after = await page.evaluate(() => window.__canvastDebug.assetListing().then((l) => ({ entries: l.entries.map((e) => ({ hash: e.hash, name: e.name, tags: e.tags ?? [], note: e.note ?? "", present: e.present, instances: e.instances })), missing: l.missing.length })));
+    const joined = after.entries.filter((e) => e.hash.startsWith(firstHash));
+    expect(joined).toEqual([{ hash: firstHash, name: "p0 copy.png", tags: ["kept-tag"], note: "kept note", present: true, instances: 2 }]);
+    expect(after.missing).toBe(0);
+    expect(onDisk()).toEqual(before);
   } finally {
     await app.close();
   }

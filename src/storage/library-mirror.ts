@@ -674,7 +674,7 @@ export class LibraryMirror {
     const folderOk = new Set(folders.map((f) => f.id));
     // Places kept: every file of an item that is not moved (deleted items stay where they are until they are erased).
     const taken = new Set<string>();
-    const moves: Array<{ hash: string; from: string | null; dir: string; base: string; ext: string }> = [];
+    let moves: Array<{ hash: string; from: string | null; dir: string; base: string; ext: string }> = [];
     const active = entries.filter((e) => e.state === "active").sort((a, b) => a.importedAt - b.importedAt || (a.hash < b.hash ? -1 : 1));
     const activeHashes = new Set(active.map((e) => e.hash));
     for (const r of recs.values()) if (r.ext && r.file && !activeHashes.has(r.hash)) taken.add(r.file.toLowerCase());
@@ -735,6 +735,17 @@ export class LibraryMirror {
       } else moves.push({ hash: e.hash, from: rec.ext ? rec.file! : null, dir, base, ext });
     }
     await this.namesFollowFiles(toName);
+    // An item whose file is not on disk (missing: deleted or moved outside the app) has nothing to move: it is left as it is, and not counted
+    // as a file to write. Its move was tried at every change of the library and failed quietly, and the notice of a long write came back each
+    // time (with the same count, a tag added or a 3D view closed). Its file is found again by its content if it comes back.
+    const froms = moves.filter((m) => m.from);
+    const absent = new Set<string>();
+    for (let at = 0; at < froms.length; at += 500) {
+      const batch = froms.slice(at, at + 500);
+      const sizes = await this.bridge.sizes(batch.map((m) => m.from!));
+      batch.forEach((m, k) => void (sizes[k] === null && absent.add(m.hash)));
+    }
+    if (absent.size) moves = moves.filter((m) => !absent.has(m.hash));
     // A file that moves keeps its old place until it has moved, so no two items ever pass through one name.
     for (const m of moves) if (m.from) taken.add(m.from.toLowerCase());
     const emptied = new Set<string>();
@@ -1183,6 +1194,98 @@ export class LibraryMirror {
       changed = true;
     }
     return changed || followed || tookOver;
+  }
+
+  /**
+   * Find moved files (the Missing list): each item whose file is gone from where the library says (moved or renamed outside the app, while
+   * it ran or before the app followed such moves) is looked for in `library/` by its content. A file no item names is reconnected: the item
+   * points at the file where it is now, under its name there, and is filed in that folder. Nothing on disk is moved, renamed or deleted.
+   * A file that a second item of the same content already has (an older version took the moved file in as a new item) is not taken: the
+   * pairs are returned, for `joinCopy` once the person agrees. Hidden items are left out. `left`: the missing items still not found.
+   */
+  async findMoved(onStep?: (done: number, total: number) => void): Promise<{ relinked: string[]; pairs: Array<{ keep: string; drop: string; name: string; w: number; h: number }>; left: number }> {
+    const wanted = new Map<string, string>(); // (content → the missing item)
+    const sizes = new Set<number>();
+    for (const h of await this.lib.calls.absent(true)) {
+      const e = await this.lib.entry(h);
+      const rec = await this.lib.rec(h);
+      if (!e || e.state !== "active" || meta(e).hidden || !rec?.ext || (rec.file && isHiddenFile(rec.file))) continue;
+      if (rec.file && (await this.bridge.exists(rec.file))) continue; // (there after all: changed, not gone)
+      if (wanted.has(contentOf(h))) continue;
+      wanted.set(contentOf(h), h);
+      sizes.add(e.size);
+    }
+    const missing = wanted.size;
+    const relinked: string[] = [];
+    if (missing) {
+      // Files no item names, of the size of a missing item: read, and taken by the item of their content.
+      const fresh = (await this.lib.calls.unnamed()).filter((f) => usable(f.path) && !externalFolder.claimed(f.path) && sizes.has(f.size));
+      for (const [k, f] of fresh.entries()) {
+        onStep?.(k, fresh.length);
+        const hash = await this.bridge.hash(f.path);
+        const h = hash ? wanted.get(hash) : undefined;
+        if (!h) continue;
+        const rec = await this.lib.rec(h);
+        if (!rec?.ext || !rec.file || (await this.lib.calls.byFile(f.path)) !== null) continue;
+        await this.relink(h, await this.lib.entry(h), rec.file, f.path);
+        relinked.push(h);
+        wanted.delete(hash!);
+      }
+      onStep?.(fresh.length, fresh.length);
+    }
+    // Those whose content another item holds, with its file there: the pairs to join.
+    const pairs: Array<{ keep: string; drop: string; name: string; w: number; h: number }> = [];
+    for (const [content, h] of wanted) {
+      const e = await this.lib.entry(h);
+      if (!e) continue;
+      for (let n = 1; n < 1000; n++) {
+        const key = n === 1 ? content : copyKey(content, n);
+        if (key === h) continue;
+        const c = await this.lib.entry(key);
+        if (!c) {
+          if (n > 1) break;
+          continue;
+        }
+        const cr = await this.lib.rec(key);
+        if (c.state !== "active" || meta(c).hidden || !cr?.ext || !cr.file || isHiddenFile(cr.file) || !(await this.bridge.exists(cr.file))) continue;
+        pairs.push({ keep: h, drop: key, name: e.name, w: e.pixelW, h: e.pixelH });
+        break;
+      }
+    }
+    return { relinked, pairs, left: missing - relinked.length - pairs.length };
+  }
+
+  /**
+   * Join a missing item (`keep`) with the second item of its content (`drop`) whose file is there: `keep` takes that file where it is, under
+   * its name there and in its folder, with the tags, notes, properties and favourite of both (its own first); `drop` leaves the library.
+   * The places on canvases are the caller's to move first (`Session.followAsset`). Nothing on disk is moved, renamed or deleted.
+   */
+  async joinCopy(keep: string, drop: string): Promise<boolean> {
+    const [k, d, kr, dr] = [await this.lib.entry(keep), await this.lib.entry(drop), await this.lib.rec(keep), await this.lib.rec(drop)];
+    if (!k || !d || contentOf(keep) !== contentOf(drop) || !kr?.ext || !kr.file || !dr?.ext || !dr.file || isHiddenFile(dr.file) || !(await this.bridge.exists(dr.file))) return false;
+    if (await this.bridge.exists(kr.file)) return false; // (its own file is there: nothing to join)
+    const mk = meta(k), md = meta(d);
+    const keys = new Set(mk.fields.map((f) => f.key));
+    const joined: CatalogEntry = {
+      ...k,
+      tags: normalizeTags([...mk.tags, ...md.tags]),
+      note: mk.note && md.note && mk.note !== md.note ? `${mk.note}\n\n${md.note}` : mk.note || md.note,
+      fields: [...mk.fields, ...md.fields.filter((f) => !keys.has(f.key))],
+      favorite: mk.favorite || md.favorite,
+      ...(k.thumb ?? d.thumb ? { thumb: (k.thumb ?? d.thumb)! } : {}),
+      ...(k.viewer ?? d.viewer ? { viewer: (k.viewer ?? d.viewer)! } : {}),
+    };
+    const file = dr.file;
+    await this.lib.serial(async () => {
+      // (the second item lets go of the file first: one file, one item)
+      await this.lib.apply([{ t: "entry", hash: keep, v: joined }, { t: "entry", hash: drop, v: null }, { t: "rec", hash: drop, v: null }, { t: "seen", hash: drop, v: null }]);
+    });
+    await this.relink(keep, joined, kr.file, file);
+    const tx = this.db.transaction(["assets", "thumbs"], "readwrite");
+    tx.objectStore("assets").delete(drop);
+    tx.objectStore("thumbs").delete(drop);
+    await done(tx);
+    return true;
   }
 
   /**

@@ -288,6 +288,9 @@ const SAVE_TEXT: Record<SaveState, string> = {
 };
 
 async function start(): Promise<void> {
+  // (the page read to its end first: PhotoCraft's data block comes after this script, and a slow load could reach the PhotoCraft tab's
+  // check before it, leaving the tab out until the next start)
+  if (document.readyState === "loading") await new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));
   installCombobox(); // (every dropdown of the app opens the one list: ui/combobox.ts, ADR 0198)
   installDoubleReset(); // (a double-click on a value's name puts it back: before the tooltips, so a name says so in its tip)
   installRangeDrag(); // (a slider held with a pen follows it outside the slider, as with a mouse)

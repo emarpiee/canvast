@@ -228,6 +228,8 @@ export interface DebugHook {
   backupKeyOpens(keyText: string, password: string): Promise<boolean | string>;
   /** The desktop library mirror's kept state (its folders, the folders seen on disk), for a failing test to say. */
   libraryState(): Promise<unknown>;
+  /** How many files the desktop build's writes into the workspace folder have had to move or write so far (what its notice counts). */
+  folderFilesWritten(): number;
   libraryOp(op: "createFolder" | "file" | "rename" | "note" | "tag" | "renameFolder" | "hide" | "hideFolder" | "showFolder" | "undo" | "redo", ...args: string[]): Promise<void>;
   /** The Hidden password as Settings and the Hidden list use it: set (or remove, with no password), check (which opens the desktop build's key), lock; the result, and the key's state after. */
   hiddenOp(op: "set" | "check" | "lock", password?: string, current?: string): Promise<{ ok: boolean; state: string }>;
@@ -433,6 +435,8 @@ export function installDebugHook(
   const writer = session.persistence;
   const ran: string[] = [];
   commands.onRun((c) => void (ran.push(c.id) > 50 && ran.shift()));
+  let folderFiles = 0;
+  session.storage?.folderWriting?.subscribe((done, total) => void (total && done === 1 && (folderFiles += total)));
   const heapMB = (): number | null => {
     const m = (performance as unknown as { memory?: { usedJSHeapSize: number } }).memory;
     return m ? Math.round((m.usedJSHeapSize / 2 ** 20) * 10) / 10 : null;
@@ -843,6 +847,7 @@ export function installDebugHook(
       }
     },
     libraryState: async () => (await desktopLib()?.calls.meta("libraryMirror")) ?? null,
+    folderFilesWritten: () => folderFiles,
     catalogEntries: () => (desktopLib() ? desktopLib()!.entries() : readAll<CatalogEntry>("assetCatalog")),
     thumbRecords: async () => (await readAll<ThumbRecord>("thumbs")).map((t) => ({ hash: t.hash, type: t.blob.type, bytes: t.blob.size, w: t.w, h: t.h })),
     storedAssetHashes: async () => {

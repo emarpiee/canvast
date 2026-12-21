@@ -81,7 +81,7 @@ html, body { background: #000; overflow: hidden; }
 #lettering .kick { position: absolute; left: 80px; bottom: 70px; font-family: Comic; font-size: 26px; word-spacing: .12em; padding: 8px 16px; background: #f3e3a6; border: 3px solid #111; color: #111; transform: rotate(-2deg); z-index: 4; }
 
 #lib .tile { position: absolute; width: 300px; height: 340px; border-radius: 14px; overflow: hidden; background: #222; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
-#lib .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+#lib .tile img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .br { color: var(--spark); display: inline-block; }
 
 #endless .hud { position: absolute; inset: 0; text-shadow: 0 4px 30px rgba(0,0,0,.7); }
@@ -132,12 +132,13 @@ html, body { background: #000; overflow: hidden; }
   <div id="shp" class="layer scene"></div>
   <div id="vec" class="layer scene"></div>
   <div id="col" class="layer scene"></div>
+  <div id="pen" class="layer scene"></div>
   <svg id="wipe" class="layer" viewBox="0 0 1920 1080"><path id="brush" d="M-300 820 C 300 1100, 700 -60, 1100 300 S 1700 1000, 2300 200" fill="none" stroke="#FFA460" stroke-width="760" stroke-linecap="round"/></svg>
 
   <div id="comic" class="layer scene">
     <div class="layer tone"></div>
     <div class="title"><div class="k">03 — COMICS &amp; STORYBOARDS</div><div class="t bang">PAGES, PANELS<br>&amp; BALLOONS</div></div>
-    <div id="shout"><svg viewBox="0 0 1920 1080"><g id="rays" stroke="#111" stroke-width="7" stroke-linecap="round"></g></svg><div class="word bang">HOLD ON!</div></div>
+    <div id="shout"><svg viewBox="0 0 1920 1080"><g id="rays" stroke="#111" stroke-width="7" stroke-linecap="round"></g></svg><div class="word bang">SHOUT!</div></div>
   </div>
   <div id="lettering" class="layer scene"><div class="kick">LETTERING IN YOUR OWN FONTS</div></div>
   <div id="panels" class="layer"></div>
@@ -146,6 +147,7 @@ html, body { background: #000; overflow: hidden; }
   <div id="vw" class="layer scene"></div>
   <div id="fv" class="layer scene"></div>
   <div id="notes" class="layer scene"></div>
+  <div id="plan" class="layer scene"></div>
   <div id="exp" class="layer scene"></div>
 
   <div id="endless" class="layer scene">
@@ -155,7 +157,7 @@ html, body { background: #000; overflow: hidden; }
       <div class="tag" style="left:300px;top:250px">Reference board</div>
       <div class="tag" style="left:1320px;top:250px">Gesture drawing</div>
       <div class="tag" style="left:300px;top:760px">Comic page</div>
-      <div class="tag" style="left:1320px;top:760px">Botanical studies</div>
+      <div class="tag" style="left:1320px;top:760px">Sketches</div>
       <div class="lvl">0 levels down</div>
       <div class="zoom"><small>ZOOM</small><b>×1</b></div>
       <div class="no"><div><span class="mask">No edges.</span></div><div><span class="mask">No limit.</span></div></div>
@@ -192,15 +194,14 @@ html, body { background: #000; overflow: hidden; }
 </div>
 
 <script>
-// A 70 s motion piece, "An endless canvas for drawing and references", on the app's own footage (footage.spec.ts; ?foot=<dir>, default
+// A 74 s motion piece, "An endless canvas for drawing and references", on the app's own footage (footage.spec.ts; ?foot=<dir>, default
 // docs/media/footage). Everything is a function of time: await seek(t). It also lists its sound cues (window.CUES) for audio.mjs.
 const FOOT = new URLSearchParams(location.search).get('foot') || '../../../docs/media/footage';
 const RING_D = 'M24.2 14.667H39.801A9.533 9.533 0 0 1 49.334 24.2V39.801A9.533 9.533 0 0 1 39.801 49.334H24.2A9.533 9.533 0 0 1 14.667 39.801V24.2A9.533 9.533 0 0 1 24.2 14.667ZM30.093 24.2H38.24A5.893 5.893 0 0 1 44.133 30.093V38.24A5.893 5.893 0 0 1 38.24 44.133H30.093A5.893 5.893 0 0 1 24.2 38.24V30.093A5.893 5.893 0 0 1 30.093 24.2Z';
 document.querySelectorAll('path.ring').forEach((p) => p.setAttribute('d', RING_D));
-const ART = ['delacroix-study_of_a_horse', 'bonheur-study_for_the_horse_fair', 'degheyn-two_studies_of_a_saddled_horse', 'hokusai-under_the_wave_off_kanagawa',
-  'degas-dancer_with_a_fan', 'vangogh-wheat_field_with_cypresses', 'hokusai-mystical_bird', 'delany-botanical_study', 'leprince-landscape_with_peasants_fording',
-  'degas-dancer_onstage', 'hokusai-seaside_village_in_winter_from', 'verhaecht-mountainous_landscape', 'anonymous-botanical_studies', 'hokusai-rooster_hen_and_chicken_with',
-  'waterloo-wooded_landscape', 'degas-dancer_adjusting_her_slipper', 'hokusai-still_life_double_cherry_blossom', 'degas-dancer'].map((n) => `../art/${n}.jpg`);
+const ART = ['yellow_fruit-color_study-20240703', 'value_study-20231014', 'random_sketch-20220819', 'random_sketch-color_study-20240707', 'ms_paint_sketch_5-20230613', 'sketch-20250220',
+  'textire_study_20240608', 'holloween_art-20221101', 'sketch-20250525', 'random_sketch-20241213-0001', 'uncharted_ocean-20230424', 'texture_study-20240608',
+  'ms_paint_sketch_4-20230609', 'random_sketch-20240226', 'random_sketch-20241212', 'take-me-back-to-november-nft-20211101', 'random_sketch-20220925', 'sketch-20250218-0001'].map((n) => `../art/${n}.jpg`);
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, f) => a + (b - a) * f;
 const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -277,8 +278,8 @@ class Zoomer extends Player {
 }
 
 // ---------- the timeline (bars of 2 s: the music runs at 120 bpm) ----------
-const T = { refs: 4, values: 8, cl: 10, draw: 12, shp: 16, vec: 18, col: 20, comic: 22, lett: 26, lib: 28, vw: 30.5, fv: 32, notes: 34, exp: 39,
-  endless: 41, hid: 49, lk: 51, themes: 53, act: 55, pc: 58, slams: 62, end: 66, out: 70 };
+const T = { refs: 4, values: 8, cl: 10, draw: 12, shp: 16, vec: 18, col: 20, pen: 22, comic: 24, lett: 28, lib: 30, vw: 32.5, fv: 34, notes: 36, plan: 41,
+  exp: 43, endless: 45, hid: 53, lk: 55, themes: 57, act: 59, pc: 62, slams: 66, end: 70, out: 74 };
 const tl = gsap.timeline({ paused: true });
 const CUES = []; const cue = (t, k, v = 1) => CUES.push({ t, k, v });
 window.CUES = CUES;
@@ -329,7 +330,7 @@ function cards(scene, names, caps, t0, t1, title, { scale = .39, play: plays = [
 
 let P = {};
 const NAMES = { refs: 'refs', values: 'refs', crop: 'cl', autolayout: 'cl', adjust: 'cl', draw: 'draw', shapes: 'shp', boolean: 'vec', pattern: 'vec', guides: 'vec',
-  mask: 'col', gradient: 'col', picker: 'col', comic: 'comic', title: 'lettering', library: 'lib', viewer: 'vw', pdf: 'fv', model: 'fv', notes: 'notes',
+  mask: 'col', gradient: 'col', picker: 'col', pens: 'pen', objfill: 'pen', persp: 'pen', tasks: 'plan', kanban: 'plan', calendar: 'plan', comic: 'comic', title: 'lettering', library: 'lib', viewer: 'vw', pdf: 'fv', model: 'fv', notes: 'notes',
   export: 'exp', hide: 'hid', lock: 'lk', themes: 'themes', activity: 'act', photocraft: 'pc' };
 function players() {
   for (const [n, scene] of Object.entries(NAMES)) {
@@ -443,9 +444,12 @@ function build() {
   cards($('#vec'), ['boolean', 'pattern', 'guides'], [['Boolean shapes', 'join, cut, flatten'], ['38 patterns', 'made on any shape'], ['55 guides', 'golden spiral, thirds, perspective']], T.vec, T.col, ['02 — VECTORS', 'Then edit every node.'], { play: ['pattern'] });
   const fo = (p, x, y, s) => Object.assign(p, { fx: x, fy: y, S: s });
   fo(P.boolean, 720, 450, 1.35); fo(P.pattern, 720, 445, 1.45); fo(P.guides, P.guides.meta.box ? (P.guides.meta.box.minX + P.guides.meta.box.maxX) / 2 : 605, 450, 1.3);
-  show('#col', T.col - .15, T.comic + .1);
-  cards($('#col'), ['mask', 'gradient', 'picker'], [['Masks', 'any shape clips a picture'], ['Gradients', 'linear, radial, conic'], ['A colour picker', 'for everything, OKLCH inside']], T.col, T.comic, ['02 — COLOUR', 'Masks, gradients, any colour.'], { play: ['mask', 'picker'] });
+  show('#col', T.col - .15, T.pen + .1);
+  cards($('#col'), ['mask', 'gradient', 'picker'], [['Masks', 'any shape clips a picture'], ['Gradients', 'linear, radial, conic'], ['A colour picker', 'for everything, OKLCH inside']], T.col, T.pen, ['02 — COLOUR', 'Masks, gradients, any colour.'], { play: ['mask', 'picker'] });
   fo(P.mask, 720, 450, 1.3); fo(P.gradient, 760, 430, 1.2); fo(P.picker, 820, 450, 1.25);
+  show('#pen', T.pen - .15, T.comic + .1);
+  cards($('#pen'), ['pens', 'objfill', 'persp'], [['Nine pens', 'pencil, ink, brush, crayon, watercolour…'], ['Fills made of drawings', 'your own shapes, repeated'], ['Perspective by hand', 'drag its corners onto a wall']], T.pen, T.comic, ['02 — DRAWING', 'Pens, fills, perspective.'], { play: ['pens', 'objfill', 'persp'] });
+  fo(P.pens, 800, 450, 1.3); fo(P.objfill, 720, 450, 1.2); fo(P.persp, 640, 450, 1.3);
 
   // ---- 3 · comics: panels wipe in, a balloon is lettered, it shouts ----
   const panes = [[-40, -40, 1060, 600, -3], [980, -60, 1000, 640, 2], [-60, 520, 760, 620, 2], [660, 560, 1320, 600, -2]];
@@ -528,25 +532,29 @@ function build() {
   cards($('#fv'), ['pdf', 'model'], [['PDFs', 'read a handout, page by page'], ['3D models', 'turn it, then draw its line art']], T.fv, T.notes, ['04 — FILE VIEWS', 'Not only pictures.'], { scale: .55, play: ['pdf', 'model'] });
 
   // ---- 5 · notes ----
-  show('#notes', T.notes - .05, T.exp + .1);
-  run(P.notes, T.notes - .05, T.exp + .1);
+  show('#notes', T.notes - .05, T.plan + .1);
+  run(P.notes, T.notes - .05, T.plan + .1);
   gsap.set(P.notes.el, SIDE);
   tl.from(P.notes.el, { x: 2200, filter: 'blur(10px)', duration: .45, ease: 'expo.out' }, T.notes - .05);
   cue(T.notes - .05, 'whoosh', .6);
   const nl = label($('#notes'), { num: '05 — NOTES', h: 'Notes that', sub: 'canvast\'s own Markdown editor: write live, then read. Tasks, callouts, links.' });
   const big = el('div', 'big sg', '<span class="br b1">[[</span>link<span class="br b2">]]</span>');
   nl.insertBefore(big, $('.sub', nl));
-  labelIn(nl, T.notes + .1, T.exp - .2);
+  labelIn(nl, T.notes + .1, T.plan - .2);
   tl.from(big, { yPercent: 60, autoAlpha: 0, duration: .5, ease: 'expo.out' }, T.notes + .3)
     .from($('.b1', big), { x: 120, duration: .45, ease: 'back.out(2)' }, T.notes + .4).from($('.b2', big), { x: -120, duration: .45, ease: 'back.out(2)' }, T.notes + .4);
   cue(T.notes + .55, 'click', .8);
-  play(P.notes, T.notes + .1, T.exp - .2);
+  play(P.notes, T.notes + .1, T.plan - .2);
   // (in on the note's panel once it is open: its words readable)
   tl.fromTo(P.notes, { S: 1, fx: 720, fy: 450 }, { S: 1.75, fx: 450, fy: 480, duration: .7, ease: 'power3.inOut', immediateRender: false }, T.notes + .7);
-  tl.to(P.notes.el, { rotationY: 81, duration: .25, ease: 'power2.in' }, T.exp - .25);
-  cue(T.exp - .25, 'flip', .8);
+  tl.to(P.notes.el, { rotationY: 81, duration: .25, ease: 'power2.in' }, T.plan - .25);
+  cue(T.plan - .25, 'flip', .8);
 
   // ---- 6 · export ----
+  show('#plan', T.plan - .15, T.exp + .1);
+  cards($('#plan'), ['tasks', 'kanban', 'calendar'], [['Tasks', 'typed in plain words: day, time, repeat'], ['Kanban', 'a board of your pages, as Markdown'], ['Calendar', 'your tasks and your .ics classes']], T.plan, T.exp, ['05 — PLANNER', 'Plan the work too.'], { play: ['tasks', 'kanban', 'calendar'] });
+  fo(P.tasks, 720, 400, 1.2); fo(P.kanban, 720, 420, 1.15); fo(P.calendar, 720, 450, 1.1);
+
   show('#exp', T.exp - .05, T.endless + .2);
   run(P.export, T.exp - .05, T.endless + .2);
   gsap.set(P.export.el, SIDE);
