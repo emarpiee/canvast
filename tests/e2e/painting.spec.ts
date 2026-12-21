@@ -2546,29 +2546,38 @@ test("speed: how long the pen's moves and its lift take with a small and a large
       for (let i = 1; i <= 300; i++) el.dispatchEvent(ev("pointermove", i));
       return (performance.now() - t0) / 300;
     });
+    // (the lift traced: the browser's own work, by thread and kind, as the timeline records it)
     const prof = await p.context().newCDPSession(p);
-    await prof.send("Profiler.enable");
-    await prof.send("Profiler.setSamplingInterval", { interval: 200 });
-    await prof.send("Profiler.start");
+    const events: Array<{ name: string; ph: string; dur?: number; pid: number; tid: number; args?: { name?: string } }> = [];
+    prof.on("Tracing.dataCollected", (d) => void events.push(...(d.value as unknown as typeof events)));
+    const traced = new Promise<void>((ok) => prof.once("Tracing.tracingComplete", () => ok()));
+    await prof.send("Tracing.start", { traceConfig: { includedCategories: ["devtools.timeline", "disabled-by-default-devtools.timeline", "blink", "gpu", "cc", "v8.execute"] }, transferMode: "ReportEvents" });
     const lifted = await p.evaluate(async () => {
       const el = document.querySelector<HTMLCanvasElement>(".pt-surface")!, b = el.getBoundingClientRect();
       const before = (window as unknown as { __before: number }).__before;
       const t1 = performance.now();
       el.dispatchEvent(new PointerEvent("pointerup", { pointerId: 77, pointerType: "pen", pressure: 0, button: 0, buttons: 0, isPrimary: true, bubbles: true, clientX: b.left + b.width * 0.15 + 600, clientY: b.top + b.height * 0.5 }));
       const t2 = performance.now();
-      while ((window.__canvastDebug.painting() as { strokes: number }).strokes === before && performance.now() - t1 < 10_000) await new Promise((ok) => setTimeout(ok, 5));
-      return { lift: performance.now() - t1, sync: t2 - t1, parts: (window.__canvastDebug.painting() as { lift: Record<string, number> }).lift };
+      // (each look a frame apart, as a person sees it)
+      const gaps: number[] = [];
+      let last = performance.now();
+      while ((window.__canvastDebug.painting() as { strokes: number }).strokes === before && performance.now() - t1 < 10_000) {
+        await new Promise((ok) => setTimeout(ok, 5));
+        const now = performance.now();
+        gaps.push(Math.round(now - last));
+        last = now;
+      }
+      return { lift: performance.now() - t1, sync: t2 - t1, gaps: gaps.slice(0, 12), parts: (window.__canvastDebug.painting() as { lift: Record<string, number> }).lift };
     });
-    const { profile } = (await prof.send("Profiler.stop")) as { profile: { nodes: Array<{ id: number; hitCount?: number; callFrame: { functionName: string; url: string; lineNumber: number; columnNumber: number } }>; samples: number[]; timeDeltas: number[] } };
+    await prof.send("Tracing.end");
+    await traced;
     await prof.detach();
-    // (self time by function, ms: the bundle's line and column, to be looked up in a build of the same commit)
-    const self = new Map<string, number>(), byId = new Map(profile.nodes.map((n) => [n.id, n]));
-    profile.samples.forEach((id, i) => {
-      const f = byId.get(id)!.callFrame, k = `${f.functionName || "?"}@${f.url.split("/").pop()}:${f.lineNumber}:${f.columnNumber}`;
-      self.set(k, (self.get(k) ?? 0) + (profile.timeDeltas[i] ?? 0) / 1000);
-    });
-    const top = [...self].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, v]) => `${k}=${Math.round(v * 10) / 10}`);
-    console.log(`PAINTING-PROFILE ${info.project.name} ${brush} ${size}px lift ${Math.round(lifted.lift)}ms (pointerup handler ${Math.round(lifted.sync)}ms): ${top.join(" | ")}`);
+    const threads = new Map<string, string>();
+    for (const e of events) if (e.ph === "M" && e.name === "thread_name") threads.set(`${e.pid}:${e.tid}`, e.args?.name ?? "?");
+    const sum = new Map<string, number>();
+    for (const e of events) if (e.ph === "X" && e.dur) { const k = `${threads.get(`${e.pid}:${e.tid}`) ?? "?"}/${e.name}`; sum.set(k, (sum.get(k) ?? 0) + e.dur / 1000); }
+    const top = [...sum].sort((a, b) => b[1] - a[1]).slice(0, 22).map(([k, v]) => `${k}=${Math.round(v * 10) / 10}`);
+    console.log(`PAINTING-TRACE ${info.project.name} ${brush} ${size}px lift ${Math.round(lifted.lift)}ms (pointerup handler ${Math.round(lifted.sync)}ms, looks ${lifted.gaps.join(",")}): ${top.join(" | ")}`);
     const r = { move: moved, lift: lifted.lift, parts: lifted.parts };
     out[`${brush} ${size}px: ms per pen move`] = Math.round(r.move * 100) / 100;
     out[`${brush} ${size}px: ms to lift`] = Math.round(r.lift);
