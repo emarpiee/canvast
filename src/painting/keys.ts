@@ -83,6 +83,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("tool.lasso", "Freehand selection tool", G.tools, null, "tool", { tool: "lasso" }),
   k("tool.contiguous", "Contiguous selection tool", G.tools, null, "tool", { tool: "contiguous" }),
   k("tool.similar", "Similar colour selection tool", G.tools, null, "tool", { tool: "similar" }),
+  k("tool.magnetic", "Magnetic selection tool", G.tools, null, "tool", { tool: "magnetic" }),
   k("tool.bezierSelect", "Bezier curve selection tool", G.tools, null, "tool", { tool: "bezierSelect" }),
   k("brushEditor", "Edit brush settings", G.brush, "F5", "brushEditor"),
   k("eraser", "Set eraser mode", G.brush, "E", "eraser"),

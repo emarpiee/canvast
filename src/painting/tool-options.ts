@@ -2,6 +2,7 @@ import type { PaintingAction } from "./actions";
 import type { SelectMode } from "./engine";
 import type { MultiOptions, MultiType } from "./hands";
 import type { DynaOptions } from "./dyna";
+import type { MagneticOptions } from "./magnetic";
 import { DEFAULT_SMOOTHING, type SmoothingOptions } from "./smoothing";
 import { fillSections, selectSections, SELECT_TOOLS, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import type { BlendMode } from "./engine";
@@ -54,6 +55,8 @@ export interface ToolOptionsCtx {
   gradient(): GradientOptions;
   /** The Zoom tool's mode: in or out. */
   zoomMode(): "in" | "out";
+  /** The Magnetic Selection tool's options. */
+  magnetic(): MagneticOptions;
   /** The Dynamic Brush tool's options. */
   dyna(): DynaOptions;
   /** The Multibrush tool's options. */
@@ -100,6 +103,14 @@ const MULTI_ROWS: readonly PaintSetting[] = [
   { k: "intervalX", t: "range", label: "Interval X", min: 0, max: 2000, step: 1, def: 0, usual: [0, 2000], when: ["multiType", "intervals"] },
   { k: "intervalY", t: "range", label: "Interval Y", min: 0, max: 2000, step: 1, def: 0, usual: [0, 2000], when: ["multiType", "intervals"] },
 ];
+/** The Magnetic Selection tool's path rows, as the original's. */
+const MAGNETIC_ROWS: readonly PaintSetting[] = [
+  { k: "filterRadius", t: "range", label: "Filter Radius", min: 2.5, max: 100, step: 0.01, def: 3, usual: [2.5, 100], tip: "Radius of the filter for detecting edges" },
+  { k: "threshold", t: "range", label: "Threshold", min: 1, max: 255, step: 1, def: 100, usual: [1, 255], tip: "Minimum intensity of the edges" },
+  { k: "searchRadius", t: "range", label: "Search Radius", min: 20, max: 200, step: 1, def: 30, usual: [20, 200], tip: "Extra area to be searched" },
+  { k: "anchorGap", t: "range", label: "Anchor Gap", min: 20, max: 200, step: 1, def: 20, usual: [20, 200], tip: "Gap between 2 anchors in interactive mode" },
+];
+const MAGNETIC_KEYS = new Set(MAGNETIC_ROWS.map((r) => r.k));
 /** The Dynamic Brush tool's rows, as the original's. */
 const DYNA_ROWS: readonly PaintSetting[] = [
   { k: "mass", t: "range", label: "Mass", min: 0, max: 1, step: 0.01, def: 0.01, usual: [0, 1] },
@@ -154,7 +165,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
     if (t.id === "transform") return [{ title: "Free Transform", items: TRANSFORM_ROWS }];
     if (t.id === "zoom") return [{ title: t.name, items: [{ k: "zoomMode", t: "choice", label: "Zoom", opts: [["in", "Zoom in"], ["out", "Zoom out"]], def: "in" }] }];
-    if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : [])];
+    if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : []), ...(t.id === "magnetic" ? [{ title: "Path options", items: MAGNETIC_ROWS }] : [])];
     if (isShapeTool(t.id)) return shapeSections(t.id);
     return [];
   };
@@ -164,6 +175,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (k === "selectAction") return c.selectAction();
     if (k === "zoomMode") return c.zoomMode();
     if (t === "dyna") return c.dyna()[k as keyof DynaOptions];
+    if (t === "magnetic" && MAGNETIC_KEYS.has(k)) return c.magnetic()[k as keyof MagneticOptions];
     if (t === "multibrush" && (k === "multiType" || k in c.multibrush())) return k === "multiType" ? c.multibrush().type : (c.multibrush()[k as keyof MultiOptions] as number | boolean);
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
     if (t === "gradient") return c.gradient()[k as keyof GradientOptions];
@@ -201,6 +213,11 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       if (!Object.keys(rest).length) return;
     }
     if (t === "dyna") return c.run("dynaOptions", rest);
+    if (t === "magnetic" && Object.keys(rest).some((k) => MAGNETIC_KEYS.has(k))) {
+      c.run("magneticOptions", Object.fromEntries(Object.entries(rest).filter(([k]) => MAGNETIC_KEYS.has(k))));
+      rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !MAGNETIC_KEYS.has(k)));
+      if (!Object.keys(rest).length) return;
+    }
     if (t === "fill") c.run("fillOptions", rest);
     else if (t === "gradient") c.run("gradientOptions", rest);
     else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));

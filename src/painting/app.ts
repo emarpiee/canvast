@@ -39,6 +39,7 @@ import { Scratchpad } from "./scratchpad";
 import * as tfm from "./transform";
 import { angleSnap, flatten, makeSmooth, cleanNodes, type BezierNode } from "./bezier";
 import { combinePoints, fitCurve } from "./fit";
+import { cleanMagnetic, greyOf, MagneticWorker, MAGNETIC_DEFAULTS, type MagneticOptions } from "./magnetic";
 import { cleanDyna, Dyna, DYNA_DEFAULTS, type DynaOptions } from "./dyna";
 import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type MultiOptions } from "./hands";
 import { patternNames } from "./resources";
@@ -166,6 +167,7 @@ interface Prefs {
   transformTool: { keepAspect: boolean; aroundPivot: boolean };
   multibrush: MultiOptions;
   dyna: DynaOptions;
+  magnetic: MagneticOptions;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -173,7 +175,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -218,6 +220,7 @@ function readPrefs(raw: string): Prefs {
       crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
       editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false, presets: o.editorPanels?.presets !== false, engine: typeof o.editorPanels?.engine === "string" && (o.editorPanels.engine === "all" || o.editorPanels.engine in ENGINE_NAMES) ? o.editorPanels.engine : "all" },
       transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true },
+      magnetic: cleanMagnetic(o.magnetic as Partial<Record<keyof MagneticOptions, unknown>> | undefined),
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -247,7 +250,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -311,6 +314,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "contiguous", name: "Contiguous selection", icon: "wandSparkles", key: "", section: "select", place: 4 },
   { id: "similar", name: "Similar colour selection", icon: "droplets", key: "", section: "select", place: 5 },
   { id: "bezierSelect", name: "Bezier curve selection", icon: "penTool", key: "", section: "select", place: 6 },
+  { id: "magnetic", name: "Magnetic selection", icon: "magnet", key: "", section: "select", place: 7 },
 ];
 /** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
 const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
@@ -945,6 +949,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     zoomMode: () => zoomMode,
     multibrush: () => prefs.multibrush,
     dyna: () => prefs.dyna,
+    magnetic: () => prefs.magnetic,
     measure: () => measured(),
     transform: () => {
       const t = tf, tt = prefs.transformTool;
@@ -1327,6 +1332,198 @@ export function createPainting(host: PaintingHost): PaintingApp {
     | { kind: "bezier"; select: boolean; nodes: BezierNode[]; dragged: boolean; prevDragged: boolean; finishAfter: boolean; dragStart: [number, number]; overFirst: boolean; snapOn: boolean; snapFrom: [number, number]; lastDown: { t: number; x: number; y: number } }
     | { kind: "points"; tool: "polygon" | "polyline" | "polygonal"; pts: Array<[number, number]>; hover: [number, number]; closing: boolean; down: boolean; lastUp: { t: number; x: number; y: number } };
   let figure: Figure | null = null;
+  // ---- the Magnetic Selection tool, as the original's: anchors clicked (and laid every Anchor Gap px while dragging) joined by the
+  // cheapest path along the picture's edges; a click on the first anchor closes it, a second one selects; anchors can be dragged
+  let mag: { worker: MagneticWorker; anchors: Array<[number, number]>; edges: Array<Array<[number, number]>>; complete: boolean; selected: number; press: [number, number]; cursor: [number, number]; lastAnchor: [number, number]; lastCalc: number; timer: number; continued: boolean; down: boolean } | null = null;
+  const magPoints = (): Array<[number, number]> => (mag ? mag.edges.flat() : []);
+  const magEdge = (a: readonly [number, number], b: readonly [number, number]): Array<[number, number]> => {
+    const o = prefs.magnetic;
+    return mag!.worker.edge(o.searchRadius, a, b, o.filterRadius);
+  };
+  /** The side of an anchor's square, in painting px (10 screen px, as the original's). */
+  const magSide = (): number => Math.ceil(10 / pose.zoom);
+  const onAnchor = (q: readonly [number, number], a: readonly [number, number]): boolean => Math.abs(q[0] - a[0]) <= magSide() / 2 && Math.abs(q[1] - a[1]) <= magSide() / 2;
+  function magPress(e: PointerEvent): void {
+    const p = painting;
+    if (!p) return;
+    const q = at(e), qi: [number, number] = [Math.round(q[0]), Math.round(q[1])];
+    if (qi[0] < 0 || qi[1] < 0 || qi[0] >= p.width || qi[1] >= p.height) return;
+    if (!mag) {
+      const px = ctxOf(p.comp).getImageData(0, 0, p.width, p.height).data;
+      mag = { worker: new MagneticWorker(greyOf(px, p.width, p.height), p.width, p.height), anchors: [], edges: [], complete: false, selected: -1, press: q, cursor: q, lastAnchor: qi, lastCalc: 0, timer: 0, continued: false, down: false };
+    }
+    const m = mag;
+    m.press = q;
+    m.cursor = q;
+    m.down = true;
+    m.selected = -1;
+    for (let i = m.anchors.length - 1; i >= 0; i--) if (onAnchor(q, m.anchors[i]!)) (m.selected = i), (i = -1);
+    if (m.complete || m.selected >= 0) return void syncMagBar();
+    if (m.anchors.length) m.edges.push(magEdge(m.anchors[m.anchors.length - 1]!, qi));
+    m.lastAnchor = qi;
+    m.anchors.push(qi);
+    syncMagBar();
+    redrawOver();
+  }
+  function magMove(e: PointerEvent): void {
+    const m = mag!, q = at(e);
+    m.cursor = q;
+    if (e.buttons & 1) {
+      if (m.selected >= 0) m.anchors[m.selected] = [Math.round(q[0]), Math.round(q[1])];
+      else if (!m.complete && Math.hypot(q[0] - m.press[0], q[1] - m.press[1]) >= prefs.magnetic.anchorGap) {
+        // (anchors laid as the pointer moves, at most every 100 ms, as the original's)
+        const wait = 100 - (performance.now() - m.lastCalc);
+        if (wait <= 0) magCalc();
+        else if (!m.timer) m.timer = window.setTimeout(magCalc, wait);
+      }
+    }
+    redrawOver();
+  }
+  /** The path from the last anchor to the pointer, with anchors laid along it where it finds edges. */
+  function magCalc(): void {
+    const m = mag;
+    if (!m) return;
+    window.clearTimeout(m.timer);
+    m.timer = 0;
+    m.lastCalc = performance.now();
+    const c: [number, number] = [Math.round(m.cursor[0]), Math.round(m.cursor[1])];
+    if (c[0] < 0 || c[1] < 0 || c[0] >= m.worker.w || c[1] >= m.worker.h) return;
+    if (Math.hypot(c[0] - m.lastAnchor[0], c[1] - m.lastAnchor[1]) < prefs.magnetic.anchorGap) return;
+    magCheckPoints(magEdge(m.lastAnchor, c));
+    redrawOver();
+  }
+  /** Anchors laid along a path: past twice the gap, at the first strong edge after the gap, else before it, else at the gap. */
+  function magCheckPoints(points: Array<[number, number]>): void {
+    const m = mag!, gap = prefs.magnetic.anchorGap, th = prefs.magnetic.threshold;
+    let total = 0, check = 0, fin = 2, mid = 1, min = 0;
+    const d = (a: readonly [number, number], b: readonly [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    for (; fin < points.length; fin++) {
+      total += d(points[fin]!, points[fin - 1]!);
+      if (total <= gap / 3) min = fin;
+      if (total <= gap) mid = fin;
+      if (total > 2 * gap) break;
+    }
+    if (total > 2 * gap) {
+      const lay = (i: number, run: Array<[number, number]>): void => {
+        m.lastAnchor = [Math.round(points[i]![0]), Math.round(points[i]![1])];
+        m.anchors.push(m.lastAnchor);
+        m.edges.push(run);
+        check = i;
+      };
+      let found = false;
+      for (let i = mid; i < fin && !found; i++) if (m.worker.intensity(points[i]![0], points[i]![1]) >= th) (lay(i, points.slice(0, i + 1)), (found = true));
+      for (let i = mid - 1; i >= min && !found; i--) if (m.worker.intensity(points[i]![0], points[i]![1]) >= th) (lay(i, points.slice(i, mid)), (found = true));
+      if (!found) lay(mid, points.slice(0, mid + 1));
+    }
+    total = 0;
+    for (; fin < points.length; fin++) {
+      total += d(points[fin]!, points[check]!);
+      if (total > 2 * gap) {
+        magCheckPoints(points.slice(check + 1));
+        break;
+      }
+    }
+  }
+  function magUp(e: PointerEvent): void {
+    const m = mag;
+    if (!m || e.button !== 0) return;
+    m.down = false;
+    const q = at(e);
+    if (m.selected >= 0 && (q[0] !== m.press[0] || q[1] !== m.press[1])) {
+      const a = m.anchors[m.selected]!;
+      if (a[0] < 0 || a[1] < 0 || a[0] >= m.worker.w || a[1] >= m.worker.h) magDeleteAnchor(m.selected);
+      else magUpdateAnchor(m.selected);
+    } else if (m.selected >= 0) {
+      // (a click on the first anchor: the path closed; a second click there selects)
+      if (onAnchor(q, m.anchors[0]!) && m.anchors.length > 1) {
+        if (m.complete) return magFinish();
+        m.edges.push(magEdge(m.anchors[m.anchors.length - 1]!, [Math.round(q[0]), Math.round(q[1])]));
+        m.complete = true;
+      }
+    }
+    if (m.timer) magCalc();
+    m.selected = -1;
+    redrawOver();
+  }
+  function magUpdateAnchor(i: number): void {
+    const m = mag!, a = m.anchors, n = a.length;
+    if (n <= 1) return;
+    if (i > 0) m.edges[i - 1] = magEdge(a[i - 1]!, a[i]!);
+    if (i < n - 1) m.edges[i] = magEdge(a[i]!, a[i + 1]!);
+    if (m.complete && (i === 0 || i === n - 1)) m.edges[m.edges.length - 1] = magEdge(a[n - 1]!, a[0]!);
+    if (i === n - 1) m.lastAnchor = a[i]!;
+  }
+  function magDeleteAnchor(i: number): void {
+    const m = mag!, a = m.anchors;
+    if (a.length <= 1) return magCancel();
+    if (i === 0) {
+      a.shift();
+      m.edges.shift();
+    } else if (i === a.length - 1) {
+      a.pop();
+      m.edges.pop();
+    } else {
+      a.splice(i, 1);
+      m.edges.splice(i, 1);
+      m.edges[i - 1] = magEdge(a[i - 1]!, a[i]!);
+    }
+    if (m.complete) m.edges[m.edges.length - 1] = magEdge(a[a.length - 1]!, a[0]!);
+    if (m.complete && a.length < 3) {
+      m.complete = false;
+      m.edges.pop();
+    }
+    m.lastAnchor = a[a.length - 1]!;
+  }
+  /** The path selected (Complete, Enter, or a second click on the first anchor), by its command. */
+  function magFinish(): void {
+    const m = mag;
+    if (!m || m.anchors.length < 2) return;
+    const pts = magPoints();
+    magCancel();
+    if (pts.length > 2) host.runCommand("select", { shape: { kind: "magnetic", points: pts }, mode: selectMode });
+    selectMode = "replace";
+  }
+  function magCancel(): void {
+    if (mag) window.clearTimeout(mag.timer);
+    mag = null;
+    syncMagBar();
+    redrawOver();
+  }
+  /** Complete and Discard at the bottom of Tool Options, there while a path is being made. */
+  function syncMagBar(): void {
+    const bar = bars.toolOptions;
+    if (tool !== "magnetic" || !bar) return;
+    const on = !!mag?.anchors.length, key = `magnetic|${on}`;
+    if (bar.dataset["for"] === key) return;
+    bar.dataset["for"] = key;
+    bar.innerHTML = actBtn("magneticComplete", on ? "" : "disabled") + actBtn("magneticDiscard", on ? "" : "disabled");
+  }
+  /** The path so far (with a line to the pointer while Ctrl is held), and the anchors, lit under the pointer. */
+  function drawMagnetic(): void {
+    const m = mag;
+    if (tool !== "magnetic" || !m || !m.anchors.length) return;
+    const z = pose.zoom, path = new Path2D(), pts = magPoints();
+    pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+    if (m.continued && pts.length) path.lineTo(m.cursor[0], m.cursor[1]);
+    ox.save();
+    ox.lineWidth = 1.5 / z;
+    ox.setLineDash([6 / z, 4 / z]);
+    ox.strokeStyle = "#ffffff";
+    ox.stroke(path);
+    ox.lineDashOffset = 6 / z;
+    ox.strokeStyle = "#1b1b1f";
+    ox.stroke(path);
+    ox.setLineDash([]);
+    ox.lineWidth = 1 / z;
+    const r = 4 / z;
+    for (const a of m.anchors) {
+      ox.fillStyle = onAnchor(m.cursor, a) ? "#f2c14e" : "#ffffff";
+      ox.fillRect(a[0] - r, a[1] - r, 2 * r, 2 * r);
+      ox.strokeRect(a[0] - r, a[1] - r, 2 * r, 2 * r);
+    }
+    ox.restore();
+  }
+
   // ---- the Bezier Curve tool, as the original's: a click adds a corner, a drag pulls its handles (Alt: the one being dragged alone)
   const grabPx = 8;
   /** Where the pointer is, snapped to the angle steps from the last point while angle snap is on. */
@@ -1947,6 +2144,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     drawFigure();
     drawMeasure();
     drawMultibrush();
+    drawMagnetic();
     drawOutline();
   }
   /** The Measure tool's line, its elbow along the base line and the arc between them, as the original draws them. */
@@ -2910,8 +3108,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (tool === "crop") return cropPress(e);
     if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient" || tool === "zoom" || tool === "measure" || tool === "bezier" || tool === "path") return startFigure(e);
     // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
-    if (!((tool === "polygonal" || tool === "bezierSelect") && figure)) selectMode = pressMode(e);
+    if (!((tool === "polygonal" || tool === "bezierSelect") && figure) && !(tool === "magnetic" && mag)) selectMode = pressMode(e);
     if (tool === "rect" || tool === "ellipse" || tool === "polygonal" || tool === "bezierSelect") return startFigure(e);
+    if (tool === "magnetic") {
+      capture(e.pointerId);
+      return magPress(e);
+    }
     if (tool === "fill") {
       // (as the original's: Shift fills similar regions (or, when that is the mode, the selection), Alt a contiguous region (or the selection))
       const m = prefs.fill.mode, mode = e.shiftKey && !e.altKey ? (m === "similar" ? "selection" : "similar") : e.altKey && !e.shiftKey ? (m === "contiguous" ? "selection" : "contiguous") : m;
@@ -3042,6 +3244,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return redraw();
     }
     if (moving) return dragMove(e);
+    if (tool === "magnetic" && mag) return magMove(e);
     if (multi.drag) {
       multi.origin = at(e);
       sayOrigin();
@@ -3115,6 +3318,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (e.button === 2) return;
     }
     if (moving) return endMove();
+    if (tool === "magnetic" && mag && e.button === 0) return magUp(e);
     if (multi.drag) {
       // (let go: the origin kept by its command; Move is done, as the original's)
       multi.drag = false;
@@ -3436,6 +3640,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!ours(e)) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     e.stopPropagation();
+    // view-state: (Ctrl held while a magnetic path is made: a line to the pointer; let go, the path is selected, as the original's)
+    if (k === "control" && tool === "magnetic" && mag && !e.repeat) {
+      mag.continued = true;
+      redrawOver();
+    }
     // (a key held with Space changes what a drag does, and the cursor says so at once)
     if (space && (k === "control" || k === "shift" || k === "alt" || k === "meta")) {
       spaceMode = viewMode(e, true);
@@ -3458,6 +3667,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redrawOver();
       }
       if (figure) dropFigure();
+      // commands: painting.magneticDiscard (Escape lets the path go, as the original's)
+      if (tool === "magnetic" && mag) host.runCommand("magneticDiscard");
       // commands: painting.transformReset (Escape takes the transform back, as the original's)
       if (tool === "transform" && tf) host.runCommand("transformReset");
       if (tool === "crop" && cropHave) {
@@ -3477,6 +3688,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (k === "enter" && tool === "crop" && cropHave) {
       // commands: painting.crop (Enter applies the rectangle, as the original's)
       host.runCommand("crop");
+      e.preventDefault();
+      return;
+    }
+    if (k === "enter" && tool === "magnetic" && mag) {
+      // commands: painting.magneticComplete (Enter selects the path, as the original's)
+      host.runCommand("magneticComplete");
       e.preventDefault();
       return;
     }
@@ -3505,6 +3722,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // commands: painting.quick (a quick key let go: a pie picks, a held key lets go)
   document.addEventListener("keyup", (e) => {
     if (!shown) return;
+    if (tool === "magnetic" && mag?.continued && (e.key === "Control" || !e.ctrlKey)) {
+      mag.continued = false;
+      // commands: painting.magneticComplete (Ctrl let go between clicks: the path selected)
+      if (magPoints().length > 1 && !mag.down) host.runCommand("magneticComplete");
+      else redrawOver();
+    }
     if (e.key === " ") {
       space = false;
       spaceMode = null;
@@ -3632,7 +3855,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let lastActive = "";
   const layerArg = (o: Record<string, unknown>): string => str(o["layer"]) ?? painting?.active ?? "";
   /** A shape selection tool's adjustments (Tool Options): anti-aliasing, grow or shrink, feather. */
-  const shapeAdjust = (t: "rect" | "ellipse" | "polygonal" | "lasso" | "bezierSelect"): { antiAlias: boolean; grow: number; feather: number; stopAtDarkest: boolean } => {
+  const shapeAdjust = (t: "rect" | "ellipse" | "polygonal" | "lasso" | "bezierSelect" | "magnetic"): { antiAlias: boolean; grow: number; feather: number; stopAtDarkest: boolean } => {
     const so = prefs.selectTools[t];
     return { antiAlias: so.antiAlias, grow: so.grow, feather: so.feather, stopAtDarkest: false };
   };
@@ -4001,9 +4224,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (started && !tf) transformStart();
         // (the Crop tool's Crop button, at the bottom of Tool Options)
         if (t !== "multibrush") (multi.picking = false), (multi.adding = false);
-        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush";
+        if (t !== "magnetic" && mag) magCancel();
+        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic";
         const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : "";
         if (t === "multibrush") syncMultiBar();
+        else if (t === "magnetic") syncMagBar();
         else if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
           bars.toolOptions!.innerHTML = barFor === "crop" ? actBtn("crop") : actBtn("transformApply") + actBtn("transformReset");
           bars.toolOptions!.dataset["for"] = barFor;
@@ -4082,15 +4307,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
             const nodes = cleanNodes(s?.["nodes"]);
             if (!nodes) return fail('A Bezier curve selection has "nodes": [x, y] or {"p": [x, y], "c1": [x, y], "c2": [x, y]}, three at least.');
             r = ops.selectShape(p!, { kind: "bezier", points: flatten(nodes, true) }, mode, shapeAdjust("bezierSelect"));
-          } else if (kind === "lasso" || kind === "polygon") {
+          } else if (kind === "lasso" || kind === "polygon" || kind === "magnetic") {
             const pts = Array.isArray(s?.["points"]) ? (s!["points"] as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [];
-            r = ops.selectShape(p!, { kind, points: pts.slice(0, 20000) }, mode, shapeAdjust(kind === "lasso" ? "lasso" : "polygonal"));
+            r = ops.selectShape(p!, { kind, points: pts.slice(0, kind === "magnetic" ? 200000 : 20000) }, mode, shapeAdjust(kind === "lasso" ? "lasso" : kind === "magnetic" ? "magnetic" : "polygonal"));
           } else if (kind === "rect" || kind === "ellipse") {
             const [x, y, w, h] = ["x", "y", "w", "h"].map((k) => num(s?.[k]));
             if (x === undefined || y === undefined || w === undefined || h === undefined) return fail('A rectangle or ellipse has "x", "y", "w" and "h".');
             const angle = num(s?.["angle"]) ?? 0, rx = num(s?.["rx"]) ?? (kind === "rect" ? prefs.shapes.rect.roundX : 0), ry = num(s?.["ry"]) ?? (kind === "rect" ? prefs.shapes.rect.roundY : 0);
             r = ops.selectShape(p!, kind === "rect" ? { kind, x, y, w, h, angle, rx, ry } : { kind, x, y, w, h, angle }, mode, shapeAdjust(kind));
-          } else return fail('"shape" has a "kind": rect, ellipse, polygon, lasso or bezier.');
+          } else return fail('"shape" has a "kind": rect, ellipse, polygon, lasso, bezier or magnetic.');
         } else if (a === "selectOpaque") r = ops.selectOpaque(p!, id, mode);
         else if (a === "selectAll") r = ops.selectAll(p!);
         else if (a === "selectNone") r = ops.selectNone(p!);
@@ -4581,7 +4806,31 @@ export function createPainting(host: PaintingHost): PaintingApp {
         changed();
         return ok;
       }
+      case "magneticComplete":
+        magFinish();
+        return ok;
+      case "magneticDiscard":
+        magCancel();
+        return ok;
+      case "magneticOptions": {
+        prefs.magnetic = cleanMagnetic({ ...prefs.magnetic, ...o });
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
       case "shapeUndoPoint": {
+        // (the Magnetic Selection's last anchor taken back, as the original's, while its path is open)
+        if (tool === "magnetic" && mag) {
+          if (mag.complete) return ok;
+          if (mag.anchors.length <= 1) magCancel();
+          else {
+            mag.anchors.pop();
+            mag.edges.pop();
+            mag.lastAnchor = mag.anchors[mag.anchors.length - 1]!;
+            redrawOver();
+          }
+          return ok;
+        }
         // (the last point of a polygon or polyline being drawn taken back, or, with one left, the shape dropped)
         if (!figure || figure.kind !== "points") return fail("No polygon or polyline is being drawn.");
         if (figure.pts.length > 1) figure.pts.pop();
@@ -5239,6 +5488,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         transform: tf ? { bounds: tf.bounds, args: tf.args, options: prefs.transformTool } : null,
         dyna: prefs.dyna,
         bezier: figure?.kind === "bezier" ? figure.nodes.map((n) => n.p) : null,
+        magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
         multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },
         measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,
         brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),

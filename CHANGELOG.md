@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.204 — Painting: the Magnetic selection (2026-12-21)
+
+- **Added:** the **Magnetic selection** tool, as the original's: anchors joined along the picture's edges, laid by themselves while dragging, moved by dragging, closed on the first anchor; its Filter Radius, Threshold, Search Radius and Anchor Gap in Tool Options, with Complete and Discard ([Painting selections](MANUAL.md#painting-selections))
+
 ## 1.4.203 — Painting: the Bezier curve selection (2026-12-21)
 
 - **Added:** the **Bezier curve selection** tool, as the original's: corners and curves clicked and dragged out, then selected closed, with the selection tools' modes and adjustments ([Painting selections](MANUAL.md#painting-selections))

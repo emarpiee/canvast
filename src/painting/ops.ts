@@ -480,7 +480,7 @@ export function cropLayer(p: Painting, id: string, r: { x: number; y: number; w:
 export type Shape =
   | { kind: "rect"; x: number; y: number; w: number; h: number; /** its turn about its middle, radians */ angle?: number; /** its corners' rounding */ rx?: number; ry?: number }
   | { kind: "ellipse"; x: number; y: number; w: number; h: number; angle?: number }
-  | { kind: "lasso" | "polygon" | "bezier"; points: ReadonlyArray<readonly [number, number]> };
+  | { kind: "lasso" | "polygon" | "bezier" | "magnetic"; points: ReadonlyArray<readonly [number, number]> };
 
 /** Draw the shape filled (what it selects). */
 function drawShape(x: CanvasRenderingContext2D, s: Shape): void {
@@ -562,10 +562,10 @@ function combine(p: Painting, title: string, mode: SelectMode, draw: (x: CanvasR
   return selectMask(p, title, mode, m.a);
 }
 
-const SELECT_TITLE: Record<Shape["kind"], string> = { rect: "Select rectangle", ellipse: "Select ellipse", lasso: "Select freehand", polygon: "Select polygon", bezier: "Select by Bezier Curve" };
+const SELECT_TITLE: Record<Shape["kind"], string> = { rect: "Select rectangle", ellipse: "Select ellipse", lasso: "Select freehand", polygon: "Select polygon", bezier: "Select by Bezier Curve", magnetic: "Magnetic Selection" };
 
 export function selectShape(p: Painting, shape: Shape, mode: SelectMode, adjust?: Adjust): Done {
-  if ((shape.kind === "lasso" || shape.kind === "polygon" || shape.kind === "bezier") && shape.points.length < 3) return no(`A ${shape.kind === "lasso" ? "freehand" : shape.kind === "bezier" ? "Bezier curve" : "polygonal"} selection needs at least three points.`);
+  if ((shape.kind === "lasso" || shape.kind === "polygon" || shape.kind === "bezier" || shape.kind === "magnetic") && shape.points.length < 3) return no(`A ${shape.kind === "lasso" ? "freehand" : shape.kind === "bezier" ? "Bezier curve" : shape.kind === "magnetic" ? "magnetic" : "polygonal"} selection needs at least three points.`);
   if ((shape.kind === "rect" || shape.kind === "ellipse") && (Math.abs(shape.w) < 1 || Math.abs(shape.h) < 1)) return no("The selection is too small.");
   return combine(p, SELECT_TITLE[shape.kind], mode, (x) => drawShape(x, shape), adjust);
 }

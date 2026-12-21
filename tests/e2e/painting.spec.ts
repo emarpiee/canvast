@@ -756,7 +756,9 @@ test.describe("the Painting view", () => {
     await click(400, 200);
     await dbl(400, 400);
     await expect.poll(async () => (await state(p)).undo).toBe("Select by Bezier Curve");
-    const one = await selected(p);
+    // (the part of the painting selected, 800 by 600 px)
+    const px = async (): Promise<number> => (await selected(p)) * 800 * 600;
+    const one = await px();
     expect(one).toBeGreaterThan(19000);
     expect(one).toBeLessThan(21000);
     // Shift held at its first click: another triangle added (Shift later is no shortcut to end it)
@@ -766,8 +768,65 @@ test.describe("the Painting view", () => {
     const r = await screenOf(p, 750, 300);
     await p.mouse.click(r.x, r.y, { button: "right" });
     await dbl(700, 400);
-    await expect.poll(() => selected(p)).toBeGreaterThan(one + 15000);
+    await expect.poll(px).toBeGreaterThan(one + 15000);
     await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "brush" });
+  });
+
+  test("the Magnetic Selection tool, as the original's: clicks join along the picture's edges, a drag lays anchors by itself, a click on the first anchor closes the path and another selects it; Complete, Discard, Shift+Z and Escape", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    // a black square on the white paper
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 200, h: 200 } });
+    await command(p, "painting.fill", { colour: "#000000" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "magnetic" });
+    type Mg = { anchors: Array<[number, number]>; complete: boolean; points: number };
+    const mg = async (): Promise<Mg> => ((await state(p)) as unknown as { magnetic: Mg }).magnetic;
+    const click = async (x: number, y: number): Promise<void> => {
+      const s = await screenOf(p, x, y);
+      await p.mouse.click(s.x, s.y);
+    };
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions"), bar = p.getByTestId("painting-toolOptions-bar");
+    await expect(opts.getByRole("spinbutton", { name: "Threshold value" })).toHaveValue("100");
+    await expect(bar.getByRole("button", { name: "Complete selection" })).toBeDisabled();
+    // four clicks on the square's sides, then the first anchor twice: the square selected, its corners followed
+    await click(300, 300);
+    await click(400, 200);
+    await click(500, 300);
+    await click(400, 400);
+    expect((await mg()).anchors).toHaveLength(4);
+    await expect(bar.getByRole("button", { name: "Complete selection" })).toBeEnabled();
+    await click(300, 300);
+    await expect.poll(async () => (await mg()).complete).toBe(true);
+    await click(300, 300);
+    await expect.poll(async () => (await state(p)).undo).toBe("Magnetic Selection");
+    const n = (await selected(p)) * 800 * 600;
+    expect(n).toBeGreaterThan(34000);
+    expect(n).toBeLessThan(46000);
+    expect((await mg()).anchors).toHaveLength(0);
+    await command(p, "painting.selectNone");
+    // a drag down the left side lays anchors along it as it goes; Shift+Z takes the last back; Escape lets the path go
+    const a = await screenOf(p, 300, 210), b = await screenOf(p, 300, 390);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 12 });
+    await p.waitForTimeout(150);
+    await p.mouse.move(b.x, b.y + 1);
+    await p.mouse.up();
+    await expect.poll(async () => (await mg()).anchors.length).toBeGreaterThan(2);
+    const before = (await mg()).anchors.length;
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Shift+Z");
+    expect((await mg()).anchors).toHaveLength(before - 1);
+    await p.keyboard.press("Escape");
+    expect((await mg()).anchors).toHaveLength(0);
+    // Discard: the same from its button
+    await click(300, 300);
+    await click(400, 200);
+    await bar.getByRole("button", { name: "Discard selection" }).click();
+    expect((await mg()).anchors).toHaveLength(0);
     await command(p, "painting.tool", { tool: "brush" });
   });
 
@@ -2326,7 +2385,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");
