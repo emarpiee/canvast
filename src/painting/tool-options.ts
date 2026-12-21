@@ -7,6 +7,7 @@ import { DEFAULT_SMOOTHING, type SmoothingOptions } from "./smoothing";
 import { encloseSections, fillSections, selectSections, SELECT_TOOLS, type EncloseOptions, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import { TARGETS_WITH_COLOUR } from "./enclose";
 import type { SmartPatchOptions } from "./inpaint";
+import type { ColorizeMeta } from "./colorize";
 import type { BlendMode } from "./engine";
 import { GRADIENT_ROWS, type GradientOptions } from "./gradient-options";
 import { shapeSections, SHAPE_TOOLS, SIZE_KEYS, type ShapeOptions, type ShapeTool } from "./shape-options";
@@ -52,6 +53,8 @@ export interface ToolOptionsCtx {
   fill(): FillOptions;
   enclose(): EncloseOptions;
   smartPatch(): SmartPatchOptions;
+  /** The active colorize mask's options (null: no colorize mask is active), and the foreground colour. */
+  colorize(): { meta: ColorizeMeta | null; colour: string };
   selectOptions(t: SelectTool): SelectToolOptions;
   /** A shape tool's options (and the rectangle and ellipse selections' sizes). */
   shapeOptions(t: ShapeTool): ShapeOptions;
@@ -121,6 +124,15 @@ const SMART_PATCH_ROWS: readonly PaintSetting[] = [
   { k: "accuracy", t: "range", label: "Accuracy", min: 0, max: 99, step: 1, def: 50, usual: [0, 99], tip: "Low is fast, high is slow" },
   { k: "patchRadius", t: "range", label: "Patch Radius", min: 2, max: 8, step: 1, def: 4, usual: [2, 8] },
 ];
+/** The Colorize mask tool's, as the original's (its Update is at the bottom, its key strokes after these). */
+const COLORIZE_ROWS: readonly PaintSetting[] = [
+  { k: "edit", t: "toggle", label: "Edit key strokes", def: true },
+  { k: "showColoring", t: "toggle", label: "Show output", def: true },
+  { k: "limit", t: "toggle", label: "Limit to layer bounds", def: false },
+  { k: "edgeSize", t: "range", label: "Edge detection", min: 0, max: 100, step: 1, def: 4, usual: [0, 100], exp: 2, tip: "Activate for images with vast solid areas: the thinnest lines' width" },
+  { k: "gapClose", t: "range", label: "Gap close hint", min: 0, max: 1000, step: 1, def: 30, usual: [0, 1000], exp: 3, tip: "Closes contours with gaps smaller than this" },
+  { k: "cleanUp", t: "range", label: "Clean up", min: 0, max: 100, step: 1, def: 70, usual: [0, 100], tip: "Removes key strokes outside closed contours" },
+];
 const DYNA_ROWS: readonly PaintSetting[] = [
   { k: "mass", t: "range", label: "Mass", min: 0, max: 1, step: 0.01, def: 0.01, usual: [0, 1] },
   { k: "drag", t: "range", label: "Drag", min: 0, max: 1, step: 0.01, def: 0.98, usual: [0, 1] },
@@ -169,6 +181,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
     if (t.id === "dyna") return [{ title: t.name, items: DYNA_ROWS }];
     if (t.id === "smartPatch") return [{ title: t.name, items: SMART_PATCH_ROWS }];
+    if (t.id === "colorize") return [{ title: t.name, items: COLORIZE_ROWS }];
     if (t.id === "multibrush") return [{ title: t.name, items: [...MULTI_ROWS, ...smoothingRows(c.smoothing())] }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
     if (t.id === "enclose") return encloseSections(c.blendNames);
@@ -187,6 +200,11 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (k === "zoomMode") return c.zoomMode();
     if (t === "dyna") return c.dyna()[k as keyof DynaOptions];
     if (t === "smartPatch") return c.smartPatch()[k as keyof SmartPatchOptions];
+    if (t === "colorize") {
+      const m = c.colorize().meta;
+      if (!m) return COLORIZE_ROWS.find((s) => s.k === k)?.def ?? false;
+      return k === "gapClose" ? Math.round(2 * m.fuzzyRadius) : k === "cleanUp" ? Math.round(m.cleanUp * 100) : (m[k as keyof ColorizeMeta] as number | boolean);
+    }
     if (t === "magnetic" && MAGNETIC_KEYS.has(k)) return c.magnetic()[k as keyof MagneticOptions];
     if (t === "multibrush" && (k === "multiType" || k in c.multibrush())) return k === "multiType" ? c.multibrush().type : (c.multibrush()[k as keyof MultiOptions] as number | boolean);
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
@@ -227,6 +245,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     }
     if (t === "dyna") return c.run("dynaOptions", rest);
     if (t === "smartPatch") return c.run("smartPatchOptions", rest);
+    if (t === "colorize") return c.run("colorizeOptions", rest);
     if (t === "magnetic" && Object.keys(rest).some((k) => MAGNETIC_KEYS.has(k))) {
       c.run("magneticOptions", Object.fromEntries(Object.entries(rest).filter(([k]) => MAGNETIC_KEYS.has(k))));
       rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !MAGNETIC_KEYS.has(k)));
@@ -248,6 +267,12 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     noHeads: !heads,
     // (what the Crop tool applies to, while the layer is made from others: the image only, as the original's)
     bound: (r, s) => {
+      // (the Colorize mask tool's rows work on a colorize mask only; its edge size only while edge detection is on, as the original's)
+      if (c.tool().id === "colorize") {
+        const m = c.colorize().meta;
+        if (!m || (s.k === "edgeSize" && !m.edgeDetection)) for (const b of r.querySelectorAll<HTMLInputElement>("input")) b.disabled = true;
+        for (const b of r.querySelectorAll<HTMLButtonElement>("[data-cz-edge]")) b.disabled = !m;
+      }
       if (s.k === "type" && c.tool().id === "crop" && c.crop().typeOff) for (const b of r.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("button, select")) b.disabled = true;
     },
     get: value,
@@ -273,6 +298,11 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       // (the link that keeps the two intervals in proportion, as the original's)
       if (s.k === "intervalX" && t === "multibrush") return ` <button type="button" class="layer-btn" data-multi-link aria-pressed="${c.multibrush().intervalLinked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.multibrush().intervalLinked ? "textLink" : "unlink")}</button>`;
       if (s.k === "distanceMin") return `<button type="button" class="layer-btn" data-smooth-link aria-pressed="${c.smoothing().linked}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${c.icon(c.smoothing().linked ? "textLink" : "unlink")}</button>`;
+      // (edge detection's switch, beside its size)
+      if (s.k === "edgeSize" && t === "colorize") {
+        const on = c.colorize().meta?.edgeDetection === true;
+        return ` <button type="button" class="layer-btn" data-cz-edge aria-pressed="${on}" aria-label="Use edge detection" title="Use edge detection">${c.icon(on ? "squareCheckBig" : "squareIcon")}</button>`;
+      }
       // (beside Grow: stop at the darkest pixels, for the tools that look at colours)
       if (s.k === "grow" && (t === "fill" || t === "enclose" || t === "contiguous" || t === "similar")) {
         const on = value("stopAtDarkest") === true;
@@ -321,7 +351,8 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const en = t.id === "enclose" ? c.enclose() : null;
     const sh = isShapeTool(t.id) ? c.shapeOptions(t.id) : null;
     const extras = (o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "") + (en ? JSON.stringify([en.target, en.colour, en.reference, en.labels, en.stopAtDarkest]) : "") + (sh ? JSON.stringify([sh.lockWidth, sh.lockHeight, sh.lockRatio, sh.roundLinked]) : "");
-    const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
+    const cz = t.id === "colorize" ? c.colorize().meta : null;
+    const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "colorize" ? `|${!!cz}|${cz?.edgeDetection}` : ""}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
     const cr = t.id === "crop" ? c.crop() : null;
     const what2 = cr ? `${what}|${JSON.stringify(cr.locks)}|${cr.typeOff}` : what;
     const { box, rows } = t.id === "brush" || t.id === "multibrush" || t.id === "dyna" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" || t.id === "transform" ? plain : headed;
@@ -333,12 +364,34 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       c.el.replaceChildren(box);
       rows.build();
     } else rows.sync();
+    if (t.id === "colorize") keyStrokes();
+  }
+  /** The Colorize mask tool's key strokes, as the original's: their colours (a click picks one), Transparent and Remove for the picked one. */
+  function keyStrokes(): void {
+    const { meta, colour } = c.colorize(), list = meta?.strokes ?? [], at = list.findIndex((s) => s.colour === colour.toLowerCase());
+    const html = `<div class="adj-group-head"><h4>Key Strokes</h4></div><div class="adj-row pg-line"><span class="pt-labels" role="group" aria-label="Key strokes">${list.map((s) => `<button type="button" class="pt-label-chip" data-cz-key="${s.colour}" aria-pressed="${s.colour === colour.toLowerCase()}"${s.transparent ? " data-transparent" : ""} aria-label="${s.colour}${s.transparent ? " (transparent)" : ""}" title="${s.colour}${s.transparent ? " (transparent)" : ""}" style="--pt-label:${s.colour}"></button>`).join("")}</span> <button type="button" class="layer-btn" data-cz-transparent aria-pressed="${at >= 0 && list[at]!.transparent}" aria-label="Transparent" title="Transparent"${at < 0 ? " disabled" : ""}>${c.icon("eyeOff")}</button><button type="button" class="layer-btn" data-cz-remove aria-label="Remove" title="Remove"${at < 0 ? " disabled" : ""}>${c.icon("trash")}</button></div>`;
+    let box = c.el.querySelector<HTMLElement>("[data-cz-keys]");
+    if (!box) {
+      box = document.createElement("div");
+      box.className = "adj-group is-names-over";
+      box.dataset["czKeys"] = "";
+      c.el.append(box);
+    }
+    if (box.innerHTML !== html) box.innerHTML = html;
   }
 
   // (the link between the two speed values; stop at the darkest pixels, a colour label, the boundary colour)
-  // commands: painting.smoothing, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.cropOptions
+  // commands: painting.smoothing, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.cropOptions, painting.colour, painting.colorizeOptions, painting.colorizeKeyStroke
   c.el.addEventListener("click", (e) => {
     const el = e.target as HTMLElement, t = c.tool().id;
+    if (t === "colorize") {
+      const key = el.closest<HTMLElement>("[data-cz-key]");
+      if (key) return c.run("colour", { hex: key.dataset["czKey"] });
+      if (el.closest("[data-cz-edge]")) return c.run("colorizeOptions", { edgeDetection: c.colorize().meta?.edgeDetection !== true });
+      const tr = el.closest<HTMLElement>("[data-cz-transparent]");
+      if (tr) return c.run("colorizeKeyStroke", { transparent: tr.getAttribute("aria-pressed") !== "true" });
+      if (el.closest("[data-cz-remove]")) return c.run("colorizeKeyStroke", { remove: true });
+    }
     if (el.closest("[data-multi-link]") && t === "multibrush") {
       c.run("multibrushOptions", { intervalLinked: !c.multibrush().intervalLinked });
       return;

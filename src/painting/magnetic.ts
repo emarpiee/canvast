@@ -17,9 +17,12 @@ export function cleanMagnetic(o: Partial<Record<keyof MagneticOptions, unknown>>
   return { filterRadius: n(o?.filterRadius, 2.5, 100, MAGNETIC_DEFAULTS.filterRadius, 0.01), threshold: n(o?.threshold, 1, 255, MAGNETIC_DEFAULTS.threshold), searchRadius: n(o?.searchRadius, 20, 200, MAGNETIC_DEFAULTS.searchRadius), anchorGap: n(o?.anchorGap, 20, 200, MAGNETIC_DEFAULTS.anchorGap) };
 }
 
-/** The tight Laplacian of Gaussian kernel for a radius, its weights adding to nothing, its positive part to 2 (then times `coeff`). */
-export function logKernel(radius: number, coeff = -1): { size: number; k: Float64Array } {
-  const size = 2 * Math.ceil(radius) + 1, c = size >> 1, k = new Float64Array(size * size);
+/**
+ * The Laplacian of Gaussian kernel for a radius, its positive part adding to 2 (then times `coeff`): tight (twice the radius across), or
+ * `wide` (four times).
+ */
+export function logKernel(radius: number, coeff = -1, wide = false): { size: number; k: Float64Array } {
+  const size = 2 * (wide ? 2 : 1) * Math.ceil(radius) + 1, c = size >> 1, k = new Float64Array(size * size);
   const s2 = radius * radius, mul = -1 / (Math.PI * s2 * s2), em = 1 / (2 * s2);
   let sum = 0;
   for (let y = 0; y < size; y++)

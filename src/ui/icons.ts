@@ -894,6 +894,7 @@ export const ICONS = {
   sheetSelection: clean(squareDashedSvg),
   encloseFill: clean(squareDashedSvg),
   smartPatch: clean(bandageSvg),
+  colorize: clean(paintRollerSvg),
   releaseSheet: clean(squareDashedXSvg),
   vectorPolygon: clean(vectorPolygonSvg),
   squareRoundCorner: clean(squareRoundCornerSvg),

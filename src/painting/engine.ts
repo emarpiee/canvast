@@ -9,6 +9,7 @@ import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, source
 import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resources";
 import { handLook, mapPoint, type Hand } from "./hands";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
+import type { ColorizeMeta } from "./colorize";
 
 /**
  * A painting: layers of pixels, a selection, and the history of what was done. Pixels are drawn with the browser's 2D canvas, which the
@@ -32,13 +33,27 @@ export const gco = (b: BlendMode): GlobalCompositeOperation => (b === "normal" ?
 export const MAX_SIDE = 8192;
 
 /** What a mask does to its layer. */
-export type MaskKind = "transparency" | "filter" | "overlay" | "transform" | "selection";
+export type MaskKind = "transparency" | "filter" | "overlay" | "transform" | "selection" | "colorize";
 /** A filter as a layer or mask keeps it: which, and its values. */
 export interface FilterSettings {
   id: string;
   values: Record<string, number>;
   curve?: ReadonlyArray<readonly [number, number]>;
 }
+
+/** A colorize mask's results: its colouring (and what made it), its prefiltered source shown while editing (and what made that). */
+export interface ColorizeState {
+  coloring: Canvas | null;
+  /** The layer's and the key strokes' versions, and the options, the colouring was made from. */
+  parentRev: number;
+  keyRev: number;
+  sig: string;
+  filtered: Canvas | null;
+  filterRev: number;
+  filterSig: string;
+}
+/** What the prefiltered source depends on among a colorize mask's options. */
+export const filterSig = (c: ColorizeMeta): string => `${c.edgeDetection}|${c.edgeSize}|${c.fuzzyRadius}|${c.limit}`;
 
 export interface LayerMeta {
   id: string;
@@ -62,6 +77,8 @@ export interface LayerMeta {
   masks?: LayerMeta[];
   /** What this mask does (kind mask). */
   mask?: MaskKind;
+  /** A colorize mask's key strokes and options (its key strokes' pixels are its own). */
+  colorize?: ColorizeMeta;
   /** A transform mask's move, scale and turn (degrees), about the painting's centre. */
   transform?: { dx: number; dy: number; sx: number; sy: number; angle: number };
   visible: boolean;
@@ -197,6 +214,7 @@ const cloneMeta = (n: LayerMeta): LayerMeta => ({
   ...(n.masks ? { masks: n.masks.map(cloneMeta) } : {}),
   ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}),
   ...(n.transform ? { transform: { ...n.transform } } : {}),
+  ...(n.colorize ? { colorize: { ...n.colorize, strokes: n.colorize.strokes.map((s) => ({ ...s })) } } : {}),
 });
 /** Whether two layers are the same: their settings, and every pixel layer in them holding the same squares. */
 function sameNode(a: LayerMeta, b: LayerMeta): boolean {
@@ -220,7 +238,7 @@ function* walk(nodes: readonly LayerMeta[]): Generator<LayerMeta> {
 let filterRunner: ((src: Canvas, f: FilterSettings, b: Box) => ImageData) | null = null;
 export const setFilterRunner = (f: typeof filterRunner): void => void (filterRunner = f);
 
-export const maskHasPixels = (m: MaskKind | undefined): boolean => m === "transparency" || m === "selection";
+export const maskHasPixels = (m: MaskKind | undefined): boolean => m === "transparency" || m === "selection" || m === "colorize";
 
 let idCounter = 0;
 export const newId = (prefix: string): string => `${prefix}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -278,6 +296,8 @@ export class Painting {
     return this.revs.get(id) ?? 0;
   }
   private readonly revs = new Map<string, number>();
+  /** Each colorize mask's results, made by its Update (not undone): its colouring, its prefiltered source, and what they were made from. */
+  readonly colorizing = new Map<string, ColorizeState>();
   private bump(id: string): void {
     this.revs.set(id, (this.revs.get(id) ?? 0) + 1);
   }
@@ -421,6 +441,7 @@ export class Painting {
     const f = this.find(id);
     if (!f) return "Pick a layer to paint on.";
     if (f.node.kind === "group") return "A group holds layers; pick a layer in it to paint.";
+    if (f.node.mask === "colorize" && !f.node.colorize?.edit) return `“${f.node.name}” shows no key strokes; turn on Edit key strokes to paint them.`;
     if (f.node.kind === "mask" && !maskHasPixels(f.node.mask)) return `“${f.node.name}” has nothing to paint on; its properties (F3) change it.`;
     if (f.node.kind !== "paint" && f.node.kind !== "mask") return `“${f.node.name}” is not a paint layer; convert it to one to paint on it.`;
     if (f.node.locked) return `“${f.node.name}” is locked.`;
@@ -939,6 +960,26 @@ export class Painting {
         cx.fillRect(b.x0, b.y0, w, h);
         cx.globalAlpha = 1;
         cx.globalCompositeOperation = "source-over";
+      } else if (m.mask === "colorize" && m.colorize) {
+        // (as the original's: while key strokes are edited, the layer shows prefiltered at half strength; the colouring behind or
+        // multiplied; the key strokes over all)
+        const cz = m.colorize, st = this.colorizing.get(m.id);
+        const filtered = cz.edit && st?.filtered && st.filterRev === this.revOf(n.id) && st.filterSig === filterSig(cz) ? st.filtered : null;
+        if (filtered) {
+          cx.clearRect(b.x0, b.y0, w, h);
+          cx.globalAlpha = 0.5;
+          cx.drawImage(filtered, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          cx.globalAlpha = 1;
+        }
+        if (cz.showColoring && st?.coloring) {
+          cx.globalAlpha = m.opacity;
+          cx.globalCompositeOperation = cz.op === "behind" ? "destination-over" : "multiply";
+          cx.drawImage(st.coloring, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          cx.globalAlpha = 1;
+          cx.globalCompositeOperation = "source-over";
+        }
+        const keys = cz.edit ? ((this.stand?.id === m.id ? this.stand.canvas : this.canvases.get(m.id)) ?? null) : null;
+        if (keys) cx.drawImage(keys, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
       } else if (m.mask === "transform" && m.transform) {
         const t = m.transform, [o, ox] = sheet();
         ox.save();

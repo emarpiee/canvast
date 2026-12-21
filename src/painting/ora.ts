@@ -1,4 +1,5 @@
 import { BLEND_MODES, type BlendMode, type LayerMeta } from "./engine";
+import { cleanColorize, type ColorizeMeta } from "./colorize";
 
 /**
  * OpenRaster (.ora), the open layered format that painting apps and PhotoCraft read: a ZIP with `mimetype` first, `stack.xml` (the
@@ -22,7 +23,7 @@ export const layerFile = (id: string): string => `data/${id}.png`;
  * other programs skip; a mask that keeps pixels has its own PNG (`layerFile` of its id).
  */
 const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
-  const masks = n.masks?.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible, opacity: m.opacity, ...(m.fill ? { fill: m.fill } : {}), ...(m.filter ? { filter: m.filter } : {}), ...(m.transform ? { transform: m.transform } : {}), ...(m.tiles ? { src: layerFile(m.id) } : {}) }));
+  const masks = n.masks?.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible, opacity: m.opacity, ...(m.fill ? { fill: m.fill } : {}), ...(m.filter ? { filter: m.filter } : {}), ...(m.transform ? { transform: m.transform } : {}), ...(m.tiles ? { src: layerFile(m.id) } : {}), ...(m.colorize ? { colorize: m.colorize, coloring: layerFile(`${m.id}c`) } : {}) }));
   const e = {
     ...(n.kind !== "paint" && n.kind !== "group" ? { kind: n.kind } : {}),
     ...(n.fill ? { fill: n.fill } : {}),
@@ -154,7 +155,7 @@ export function readStack(xml: string): OraStack | null {
       files.set(node.id, { src: a["src"], x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) });
     } else return null;
     if (Array.isArray(extra["masks"])) {
-      const kinds = ["transparency", "filter", "overlay", "transform", "selection"];
+      const kinds = ["transparency", "filter", "overlay", "transform", "selection", "colorize"];
       node.masks = (extra["masks"] as Array<Record<string, unknown>>).filter((m) => m && kinds.includes(m["mask"] as string)).slice(0, 16).map((m) => {
         const mk: LayerMeta = { id: own("m"), name: str(m["name"], 120) ?? "Mask", kind: "mask", mask: m["mask"] as NonNullable<LayerMeta["mask"]>, visible: m["visible"] !== false, locked: false, alphaLock: false, opacity: Math.max(0, Math.min(1, num(String(m["opacity"] ?? 1), 1))), blend: "normal" };
         if (str(m["fill"], 40)) mk.fill = str(m["fill"], 40)!;
@@ -162,7 +163,11 @@ export function readStack(xml: string): OraStack | null {
         if (f) mk.filter = f;
         const tr = m["transform"] as Record<string, unknown> | undefined;
         if (tr && typeof tr === "object") mk.transform = { dx: num(String(tr["dx"]), 0), dy: num(String(tr["dy"]), 0), sx: num(String(tr["sx"]), 1), sy: num(String(tr["sy"]), 1), angle: num(String(tr["angle"]), 0) };
-        if ((mk.mask === "transparency" || mk.mask === "selection") && str(m["src"])) {
+        if (mk.mask === "colorize") {
+          mk.colorize = cleanColorize(m["colorize"] as Partial<Record<keyof ColorizeMeta, unknown>> | undefined);
+          if (str(m["coloring"])) files.set(`${mk.id}:coloring`, { src: str(m["coloring"])!, x: 0, y: 0 });
+        }
+        if ((mk.mask === "transparency" || mk.mask === "selection" || mk.mask === "colorize") && str(m["src"])) {
           mk.tiles = new Map();
           files.set(mk.id, { src: str(m["src"])!, x: 0, y: 0 });
         }

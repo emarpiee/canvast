@@ -773,6 +773,65 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "brush" });
   });
 
+  test("the Colorize Mask tool and the colorize mask, as the original's: a press makes the mask, key strokes of colour flow over the line art on Update; Edit key strokes, Show output, Transparent and Remove", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    // line art: a black square frame 10 px wide, clear inside and out
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 200, h: 200 } });
+    await command(p, "painting.fill", { colour: "#000000" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 310, y: 210, w: 180, h: 180 } });
+    await command(p, "painting.clear");
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "colorize" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions"), bar = p.getByTestId("painting-toolOptions-bar");
+    type Cz = { strokes: Array<{ colour: string; transparent: boolean }>; edit: boolean; showColoring: boolean; needsUpdate: boolean; coloring: boolean; op: string } | null;
+    const cz = async (): Promise<Cz> => ((await state(p)) as unknown as { colorize: Cz }).colorize;
+    expect(await cz()).toBeNull();
+    // a press on the layer makes its colorize mask (behind the line art: the layer is mostly clear)
+    const at = await screenOf(p, 400, 300);
+    await p.mouse.click(at.x, at.y);
+    await expect.poll(async () => (await state(p)).undo).toBe("New colorize mask");
+    expect((await cz())!.op).toBe("behind");
+    await expect(opts.getByRole("checkbox", { name: "Edit key strokes" })).toBeChecked();
+    await expect(opts.getByRole("spinbutton", { name: "Gap close hint value" })).toHaveValue("30");
+    // a red key stroke inside, a blue one outside: two key strokes, the colouring out of date
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await stroke(p, [[390, 300, 1], [410, 300, 1]]);
+    expect((await state(p)).undo).toBe("Colorize Mask Key Stroke");
+    await command(p, "painting.colour", { hex: "#0000ff" });
+    await stroke(p, [[240, 140, 1], [260, 140, 1]]);
+    expect((await cz())!.strokes.map((s) => s.colour)).toEqual(["#ff0000", "#0000ff"]);
+    expect((await cz())!.needsUpdate).toBe(true);
+    await expect(opts.getByRole("group", { name: "Key strokes" }).getByRole("button")).toHaveCount(2);
+    // Update (Enter): the colours flow up to the frame
+    await expect(bar.getByRole("button", { name: "Update (Enter)" })).toBeEnabled();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => (await cz())!.coloring).toBe(true);
+    expect((await cz())!.needsUpdate).toBe(false);
+    await expect(bar.getByRole("button", { name: "Update (Enter)" })).toBeDisabled();
+    await command(p, "painting.colorizeOptions", { edit: false });
+    const rgb = async (x: number, y: number): Promise<number[]> => (await pixel(p, x, y))!.slice(0, 3);
+    expect(await rgb(450, 350)).toEqual([255, 0, 0]);
+    expect(await rgb(600, 500)).toEqual([0, 0, 255]);
+    expect(await rgb(304, 300)).toEqual([0, 0, 0]);
+    // Show output off: the colouring hidden
+    await command(p, "painting.colorizeOptions", { showColoring: false });
+    expect((await pixel(p, 450, 350))![0]).not.toBe(255);
+    await command(p, "painting.colorizeOptions", { showColoring: true, edit: true });
+    // the blue key stroke made transparent (a click on it picks the colour): outside is left clear after Update
+    await opts.getByRole("button", { name: "#0000ff" }).click();
+    await opts.getByRole("button", { name: "Transparent" }).click();
+    expect((await cz())!.strokes[1]!.transparent).toBe(true);
+    await command(p, "painting.colorizeUpdate");
+    await command(p, "painting.colorizeOptions", { edit: false });
+    expect(await rgb(600, 500)).not.toEqual([0, 0, 255]);
+    expect(await rgb(450, 350)).toEqual([255, 0, 0]);
+    // Remove takes a key stroke away with its pixels
+    await command(p, "painting.colorizeOptions", { edit: true });
+    await command(p, "painting.colorizeKeyStroke", { colour: "#ff0000", remove: true });
+    expect((await cz())!.strokes.map((s) => s.colour)).toEqual(["#0000ff"]);
+  });
   test("the Smart Patch tool, as the original's: what the brush paints over is filled from the picture round it; Accuracy and Patch Radius", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -2465,7 +2524,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Smart patch", "Fill", "Enclose and fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Colorize mask", "Smart patch", "Fill", "Enclose and fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");

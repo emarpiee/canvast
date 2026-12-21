@@ -1,5 +1,6 @@
 import { Painting, ctxOf, makeCanvas, type Canvas, type LayerMeta } from "./engine";
 import { ORA_MIME, layerFile, readStack, stackXml } from "./ora";
+import { colorizeSig } from "./colorize";
 
 /**
  * A painting to and from an OpenRaster file's parts. The host zips and unzips (it has a ZIP writer of its own); here are only the
@@ -21,6 +22,9 @@ export async function oraParts(p: Painting, extras: readonly Part[] = []): Promi
     for (const m of n.masks ?? []) {
       const mc = m.tiles ? p.canvases.get(m.id) : undefined;
       if (mc) parts.push({ name: layerFile(m.id), data: await png(mc) });
+      // (a colorize mask's colouring, so it is there again without an Update)
+      const coloring = m.colorize ? p.colorizing.get(m.id)?.coloring : null;
+      if (coloring) parts.push({ name: layerFile(`${m.id}c`), data: await png(coloring) });
     }
   }
   parts.push({ name: "mergedimage.png", data: await png(p.comp) });
@@ -59,6 +63,13 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
         p.touched(n.id, { x0: f.x, y0: f.y, x1: f.x + b.width, y1: f.y + b.height });
       }
       p.canvases.set(n.id, c);
+    }
+    for (const n of all) {
+      const b = n.colorize ? pics.get(`${n.id}:coloring`) : undefined, layer = b ? all.find((l) => l.masks?.includes(n)) : undefined;
+      if (!b || !layer) continue;
+      const c = makeCanvas(st.w, st.h);
+      ctxOf(c).drawImage(b, 0, 0);
+      p.colorizing.set(n.id, { coloring: c, parentRev: p.revOf(layer.id), keyRev: p.revOf(n.id), sig: colorizeSig(n.colorize!), filtered: null, filterRev: -1, filterSig: "" });
     }
     p.active = st.active || [...all].reverse().find((n) => n.kind === "paint")!.id;
   });

@@ -89,7 +89,7 @@ const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;"
 /** The colour labels' colours, 1 to 8. */
 export const LABEL_COLOURS = ["", "#7aa6d6", "#8fc77a", "#e6cf5c", "#e6a35c", "#a37a5c", "#e67a7a", "#b48ad6", "#9a9a9a"] as const;
 const KIND_ICON: Record<LayerMeta["kind"], string> = { paint: "penBrush", group: "group", fill: "paintSolid", filter: "slidersHorizontal", clone: "copy", file: "fileImage", mask: "squareStack" };
-const MASK_ICON: Record<MaskKind, string> = { transparency: "droplets", filter: "slidersHorizontal", overlay: "paintSolid", transform: "scaling", selection: "boxSelect" };
+const MASK_ICON: Record<MaskKind, string> = { transparency: "droplets", filter: "slidersHorizontal", overlay: "paintSolid", transform: "scaling", selection: "boxSelect", colorize: "colorize" };
 
 export interface LayersPanel {
   draw(): void;
@@ -268,6 +268,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       { name: "File layer…", icon: "fileImage", hint: "A picture of the library, as it is there", does: ["layerKind", { kind: "file", pick: true }] },
       { name: "Transparency mask", icon: "droplets", hint: "Black hides, white shows", does: ["maskNew", { mask: "transparency" }], sep: true },
       { name: "Filter mask…", icon: "slidersHorizontal", hint: "A filter of the layer alone", does: ["maskNew", { mask: "filter", filter: filt("hsv"), props: true }] },
+      { name: "Colorize mask", icon: "colorize", hint: "Colours flowing from key strokes", does: ["maskNew", { mask: "colorize" }] },
       { name: "Colour overlay mask", icon: "paintSolid", hint: "The layer's paint in one colour", does: ["maskNew", { mask: "overlay", props: true }] },
       { name: "Transform mask", icon: "scaling", hint: "Moved, scaled or turned; pixels kept", does: ["maskNew", { mask: "transform", props: true }] },
       { name: "Local selection", icon: "boxSelect", hint: sel ? "Keeps the selection with the layer" : "Select something first", does: ["maskNew", { mask: "selection" }], ...(sel ? {} : { off: "Select something first" }) },

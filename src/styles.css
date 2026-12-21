@@ -4524,3 +4524,5 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
   .pt-values, .pt-file .pt-name { display: none; }
 }
 
+/* the Colorize mask tool's transparent key stroke: its colour crossed out */
+.pt-label-chip[data-transparent] { background: linear-gradient(to top right, var(--pt-label) calc(50% - var(--line-w)), var(--hud-border) 50%, var(--pt-label) calc(50% + var(--line-w))); }

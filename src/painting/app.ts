@@ -4,7 +4,7 @@ import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, wi
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
-import { BLEND_MODES, BLEND_NAMES, MAX_SIDE, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
+import { BLEND_MODES, BLEND_NAMES, MAX_SIDE, Painting, filterSig, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -27,6 +27,7 @@ import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLi
 import { BUILTIN_GRADIENTS, bake, colourAt as gradientColourAt, readGradientFile, type Gradient, type Rgba } from "./gradient";
 import { cleanGradientOptions, GRADIENT_DEFAULTS, type GradientOptions } from "./gradient-options";
 import { brushArea } from "./enclose";
+import type { ColorizeMeta } from "./colorize";
 import { cleanSmartPatch, SMART_PATCH_DEFAULTS, type SmartPatchOptions } from "./inpaint";
 import { cleanShape, SHAPE_DEFAULTS, SHAPE_TOOLS, type ShapeOptions, type ShapeTool } from "./shape-options";
 import { cleanEnclose, cleanFill, cleanSelect, ENCLOSE_DEFAULTS, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type EncloseOptions, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
@@ -257,7 +258,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "colorize" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -307,6 +308,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "multibrush", name: "Multibrush", icon: "snowflake", key: "Q", section: "shape", place: 11 },
   { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
+  { id: "colorize", name: "Colorize mask", icon: "colorize", key: "", section: "fill", place: 3 },
   { id: "smartPatch", name: "Smart patch", icon: "smartPatch", key: "", section: "fill", place: 4 },
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
   { id: "enclose", name: "Enclose and fill", icon: "encloseFill", key: "", section: "fill", place: 15 },
@@ -327,9 +329,9 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
 ];
 /** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
 const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
-const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna", "line", "rectangle", "oval", "smartPatch"]);
+const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna", "line", "rectangle", "oval", "smartPatch", "colorize"]);
 /** The tools that paint freehand strokes with the brush. */
-const freehand = (t: Tool): boolean => t === "brush" || t === "multibrush" || t === "dyna";
+const freehand = (t: Tool): boolean => t === "brush" || t === "multibrush" || t === "dyna" || t === "colorize";
 /** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
 const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
 /** The toolbox's icon size at first, by the screen's width, as the original's. */
@@ -954,6 +956,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     fill: () => prefs.fill,
     enclose: () => prefs.enclose,
     smartPatch: () => prefs.smartPatch,
+    colorize: () => ({ meta: painting?.find(painting.active)?.node.colorize ?? null, colour: prefs.colour }),
     selectOptions: (t) => prefs.selectTools[t],
     shapeOptions: (t) => prefs.shapes[t],
     gradient: () => prefs.gradientTool,
@@ -1505,6 +1508,28 @@ export function createPainting(host: PaintingHost): PaintingApp {
     redrawOver();
   }
   /** Complete and Discard at the bottom of Tool Options, there while a path is being made. */
+  /** The Colorize mask tool's Update at the bottom of Tool Options: on while the colouring is out of date. */
+  function syncColorizeBar(): void {
+    const bar = bars.toolOptions;
+    if (tool !== "colorize" || !bar) return;
+    const p = painting, id = p?.active ?? "", on = !!p && p.find(id)?.node.mask === "colorize" && ops.colorizeNeedsUpdate(p, id), key = `colorize|${on}`;
+    if (bar.dataset["for"] === key) return;
+    bar.dataset["for"] = key;
+    bar.innerHTML = actBtn("colorizeUpdate", on ? "" : "disabled");
+  }
+  /** While key strokes are edited, the prefiltered layer made again a second after its layer or options change, as the original's. */
+  let czTimer = 0;
+  function colorizeSoon(): void {
+    clearTimeout(czTimer);
+    czTimer = window.setTimeout(() => {
+      const p = painting, f = p?.find(p.active), cz = f?.node.colorize;
+      if (!p || !f || !cz?.edit || !f.parent || tool !== "colorize" || live) return;
+      const st = p.colorizing.get(f.node.id);
+      if (st?.filtered && st.filterRev === p.revOf(f.parent.id) && st.filterSig === filterSig(cz)) return;
+      ops.colorizePrefilter(p, f.node.id);
+      redraw();
+    }, 1000);
+  }
   function syncMagBar(): void {
     const bar = bars.toolOptions;
     if (tool !== "magnetic" || !bar) return;
@@ -2243,7 +2268,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (multi.picking ? "crosshair" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -2259,7 +2284,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       x.clearRect(0, 0, outA.width, outA.height);
     }
     placeCursor();
-    if (!cursor || !OUTLINE_TOOLS.has(tool) || !painting) return;
+    if (!cursor || !OUTLINE_TOOLS.has(tool) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return;
     const set = cursorSet(), painting_ = !!live, patch = tool === "smartPatch";
     // (Smart patch always shows its circle, the brush's size across, as the original's)
     if (!patch && !sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return;
@@ -3143,6 +3168,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (e.button !== 0) return;
     capture(e.pointerId);
+    if (tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize") {
+      // (on a layer, as the original's: a press makes its colorize mask, or picks the one it has)
+      host.runCommand("colorizeMask");
+      return;
+    }
     if (tool === "picker" || (freehand(tool) && e.altKey && !e.shiftKey)) {
       const [x, y] = toPainting(e.clientX, e.clientY);
       host.runCommand("pickColour", { x, y });
@@ -3791,6 +3821,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       e.preventDefault();
       return;
     }
+    if (k === "enter" && tool === "colorize" && painting?.find(painting.active)?.node.mask === "colorize") {
+      // commands: painting.colorizeUpdate (Enter updates the colouring, as the original's)
+      host.runCommand("colorizeUpdate");
+      e.preventDefault();
+      return;
+    }
     if (k === "enter" && tool === "magnetic" && mag) {
       // commands: painting.magneticComplete (Enter selects the path, as the original's)
       host.runCommand("magneticComplete");
@@ -3880,6 +3916,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     thumbTimer = window.setTimeout(drawThumbs, 250);
   }
   function refresh(): void {
+    syncColorizeBar();
+    colorizeSoon();
+    if (tool === "colorize") toolOptions.draw();
     syncValues();
     history.draw();
     drawLayers();
@@ -3979,11 +4018,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const t0 = performance.now();
         const hs = o["hands"];
         if (hs !== undefined && (!Array.isArray(hs) || hs.length > 200 || !hs.every((m) => Array.isArray(m) && m.length === 6 && m.every((v) => typeof v === "number" && Number.isFinite(v))))) return fail('"hands" is a list of [a, b, c, d, e, f] transforms.');
-        const hands = hs as Hand[] | undefined, label = hands ? "Multibrush Stroke" : o["dynamic"] === true ? "Dynamic Brush Stroke" : "Stroke";
+        const hands = hs as Hand[] | undefined, onKeys = p!.find(p!.active)?.node.mask === "colorize", label = onKeys ? "Colorize Mask Key Stroke" : hands ? "Multibrush Stroke" : o["dynamic"] === true ? "Dynamic Brush Stroke" : "Stroke";
+        // (a stroke on a colorize mask: its colour a key stroke, in the same step)
+        const keyed = (colour: string, erase: boolean): void => void (onKeys && ops.colorizeAfterStroke(p!, p!.active, colour, erase));
         if (token && lifted?.token === token) {
           const l = lifted;
           lifted = null;
-          p!.change(label, () => l.s.end(), 1);
+          p!.change(label, () => (l.s.end(), keyed(prefs.colour, eraser)), 1);
         } else {
           const b = str(o["brush"]) ? brushById(str(o["brush"])!) : brush();
           if (!b) return fail(`There is no brush “${str(o["brush"])}”. The brushes: ${allBrushes().map((x) => x.id).join(", ")}.`);
@@ -3991,7 +4032,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (colour !== undefined && !HEX.test(colour)) return fail('"colour" is #rrggbb.');
           const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow(), ...(hands ? { hands } : {}) });
           if (typeof s === "string") return fail(s);
-          p!.change(label, () => (s.add(pts), s.end()), 1);
+          p!.change(label, () => (s.add(pts), s.end(), keyed(colour ?? prefs.colour, o["erase"] === undefined ? eraser : o["erase"] === true)), 1);
         }
         const t1 = performance.now();
         if (!eraser) used(prefs.colour);
@@ -4147,6 +4188,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         previews.clear();
         keep();
         drawColours();
+        if (tool === "colorize") toolOptions.draw();
         return ok;
       }
       case "swap": {
@@ -4325,10 +4367,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (the Crop tool's Crop button, at the bottom of Tool Options)
         if (t !== "multibrush") (multi.picking = false), (multi.adding = false);
         if (t !== "magnetic" && mag) magCancel();
-        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic";
+        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic" && t !== "colorize";
         const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : "";
         if (t === "multibrush") syncMultiBar();
         else if (t === "magnetic") syncMagBar();
+        else if (t === "colorize") (syncColorizeBar(), colorizeSoon());
         else if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
           bars.toolOptions!.innerHTML = barFor === "crop" ? actBtn("crop") : actBtn("transformApply") + actBtn("transformReset");
           bars.toolOptions!.dataset["for"] = barFor;
@@ -4463,7 +4506,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         } else if (a === "layerGroupNew") r = ops.addGroup(p!);
         else if (a === "maskNew") {
           const m = str(o["mask"]) as ops.NewMask | undefined;
-          if (!m || !(m in ops.MASK_NAMES)) return fail('"mask" is transparency, filter, overlay, transform or selection.');
+          if (!m || !(m in ops.MASK_NAMES)) return fail('"mask" is transparency, filter, colorize, overlay, transform or selection.');
           r = ops.addMask(p!, m, {
             ...(str(o["name"]) ? { name: str(o["name"])! } : {}),
             ...(m === "overlay" ? { fill: str(o["fill"]) ?? prefs.colour } : {}),
@@ -4831,6 +4874,62 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         toolOptions.draw();
         return ok;
+      }
+      case "colorizeMask": {
+        const n = needs();
+        if (n) return n;
+        const f = p!.find(p!.active);
+        if (!f) return fail("Pick a layer.");
+        if (f.node.mask === "colorize") return ok;
+        const layer = f.node.kind === "mask" ? f.parent! : f.node;
+        const have = layer.masks?.find((m) => m.mask === "colorize" && m.visible && !m.locked);
+        if (have) {
+          p!.active = have.id;
+          refresh();
+          return ok;
+        }
+        const r = ops.addMask(p!, "colorize", {}, layer.id);
+        if (r.ok) changed();
+        return r;
+      }
+      case "colorizeUpdate": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const r = ops.colorizeUpdate(p!, p!.active);
+        if (r.ok) refresh();
+        return r;
+      }
+      case "colorizeOptions": {
+        const n = needs();
+        if (n) return n;
+        const cz = p!.find(p!.active)?.node.colorize;
+        if (!cz) return fail("Pick a colorize mask.");
+        const next: Record<string, unknown> = {};
+        for (const k of ["edit", "showColoring", "limit", "edgeDetection"] as const) if (typeof o[k] === "boolean") next[k] = o[k];
+        if (num(o["edgeSize"]) !== undefined) next["edgeSize"] = num(o["edgeSize"]);
+        if (num(o["gapClose"]) !== undefined) next["fuzzyRadius"] = 0.5 * Math.round(clamp(num(o["gapClose"])!, 0, 1000));
+        if (num(o["cleanUp"]) !== undefined) next["cleanUp"] = Math.round(clamp(num(o["cleanUp"])!, 0, 100)) / 100;
+        const title = "edit" in next ? "Edit Key Strokes" : "showColoring" in next ? "Show Output" : "Colorize Mask Options";
+        const r = ops.colorizeSet(p!, p!.active, title, next as Partial<ColorizeMeta>);
+        if (r.ok) {
+          colorizeSoon();
+          changed();
+          toolOptions.draw();
+        }
+        return r;
+      }
+      case "colorizeKeyStroke": {
+        const n = needs();
+        if (n) return n;
+        const colour = (str(o["colour"]) ?? prefs.colour).toLowerCase();
+        if (!HEX.test(colour)) return fail('"colour" is #rrggbb.');
+        const r = ops.colorizeKeyStroke(p!, p!.active, colour, { ...(typeof o["transparent"] === "boolean" ? { transparent: o["transparent"] } : {}), ...(o["remove"] === true ? { remove: true } : {}) });
+        if (r.ok) {
+          changed();
+          toolOptions.draw();
+        }
+        return r;
       }
       case "smartPatchOptions": {
         prefs.smartPatch = cleanSmartPatch({ ...prefs.smartPatch, ...o });
@@ -5649,6 +5748,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         transform: tf ? { bounds: tf.bounds, args: tf.args, options: prefs.transformTool } : null,
         dyna: prefs.dyna,
         bezier: figure?.kind === "bezier" ? figure.nodes.map((n) => n.p) : null,
+        colorize: ((): Record<string, unknown> | null => {
+          const f = painting?.find(painting.active), cz = f?.node.colorize;
+          return cz ? { ...cz, needsUpdate: ops.colorizeNeedsUpdate(painting!, f.node.id), coloring: !!painting!.colorizing.get(f.node.id)?.coloring } : null;
+        })(),
         magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
         multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },
         measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,

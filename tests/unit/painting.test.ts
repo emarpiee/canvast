@@ -280,6 +280,15 @@ describe("OpenRaster", () => {
     expect(g).toMatchObject({ kind: "group", passThrough: true });
     expect(g!.children![0]).toMatchObject({ kind: "filter", filter: { id: "hsv", values: { hue: 30 } } });
   });
+  test("a colorize mask reads back with its key strokes, options and colouring", () => {
+    const colorize = { strokes: [{ colour: "#ff0000", transparent: false }, { colour: "#0000ff", transparent: true }], edit: false, showColoring: true, edgeDetection: true, edgeSize: 6, fuzzyRadius: 10, cleanUp: 0.5, limit: true, op: "multiply" as const };
+    const nodes: LayerMeta[] = [layer("p", "Ink", { masks: [{ id: "c1", name: "Colorize mask", kind: "mask", mask: "colorize", colorize, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() }] })];
+    const st = readStack(stackXml(64, 64, nodes, "p"))!;
+    const m = st.nodes[0]!.masks![0]!;
+    expect(m.mask).toBe("colorize");
+    expect(m.colorize).toEqual(colorize);
+    expect([...st.files.values()].map((f) => f.src)).toEqual(expect.arrayContaining([expect.stringContaining("c1c")]));
+  });
   test("what is not a stack is refused", () => {
     expect(readStack("<html></html>")).toBeNull();
     expect(readStack("<image w='0' h='4'><stack/></image>")).toBeNull();

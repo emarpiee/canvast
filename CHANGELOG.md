@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.207 — Painting: the colorize mask (2026-12-21)
+
+- **Added:** the **Colorize mask** tool and colorize masks, as the original's: key strokes of colour flow out over the line art to its lines on **Update**, with Edit key strokes, Show output, edge detection, gap close hint, clean up, limit to layer bounds, and Transparent and Remove for each key stroke ([Painting brushes](MANUAL.md#painting-brushes))
+
 ## 1.4.206 — Painting: the Smart patch tool (2026-12-21)
 
 - **Added:** the **Smart patch** tool, as the original's: what the brush paints over is filled from the picture round it, with **Accuracy** and **Patch Radius** in Tool Options ([Painting brushes](MANUAL.md#painting-brushes))

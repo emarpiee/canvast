@@ -3,7 +3,8 @@ import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } fr
 import type { EncloseOptions, FillOptions, Reference, SelectToolOptions } from "./fill-options";
 import { brushArea, encloseRegions } from "./enclose";
 import { inpaint } from "./inpaint";
-import { type BlendMode, BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
+import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershed, type ColorizeMeta } from "./colorize";
+import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
 import type { StrokePoint } from "./stroke";
 import { maskRings, paintGradient, splitDisjoint, type Gradient, type GradientPaint } from "./gradient";
 
@@ -1109,8 +1110,8 @@ export function addGroup(p: Painting): Done {
   return { ok: true, id };
 }
 
-export type NewMask = "transparency" | "filter" | "overlay" | "transform" | "selection";
-export const MASK_NAMES: Record<NewMask, string> = { transparency: "Transparency mask", filter: "Filter mask", overlay: "Colour overlay mask", transform: "Transform mask", selection: "Local selection" };
+export type NewMask = "transparency" | "filter" | "overlay" | "transform" | "selection" | "colorize";
+export const MASK_NAMES: Record<NewMask, string> = { transparency: "Transparency mask", filter: "Filter mask", colorize: "Colorize mask", overlay: "Colour overlay mask", transform: "Transform mask", selection: "Local selection" };
 
 /**
  * A mask on the active layer (on the layer of an active mask). A transparency mask starts from the selection (all of it shows when
@@ -1126,6 +1127,14 @@ export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMet
     if (kind === "overlay") m.fill = props.fill ?? "#ff0000";
     if (kind === "filter") m.filter = props.filter!;
     if (kind === "transform") m.transform = props.transform ?? { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 };
+    if (kind === "colorize") {
+      // (behind the line art when much of the layer is clear, else multiplied with it, as the original chooses)
+      const src = sourceOfLayer(p, layer), px = ctxOf(src).getImageData(0, 0, p.width, p.height).data;
+      let clear = 0, n = 0;
+      for (let i = 3; i < px.length; i += 4 * 7, n++) if (px[i] === 0) clear++;
+      m.colorize = { ...COLORIZE_DEFAULTS, strokes: [], op: n && clear / n > 0.3 ? "behind" : "multiply" };
+      p.givePixels(m);
+    }
     if (kind === "transparency" || kind === "selection") {
       const c = p.givePixels(m, p.selection ? undefined : "#ffffff");
       if (p.selection) {
@@ -1314,6 +1323,158 @@ export function reselect(p: Painting): Done {
     ctxOf(c).drawImage(sel, 0, 0);
     p.selection = c;
     p.keepSelection();
+  });
+  return { ok: true };
+}
+
+// ---- the colorize mask
+
+/** The pixels a colorize mask works from: its paint layer's own, or what another kind of layer shows. */
+function sourceOfLayer(p: Painting, layer: LayerMeta): Canvas {
+  return layer.kind === "paint" ? (p.canvases.get(layer.id) ?? makeCanvas(p.width, p.height)) : p.layerPicture(layer.id);
+}
+const rgbOfHex = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+/** For each pixel with paint in the key strokes' picture, which key stroke's colour it is nearest to (−1: none). */
+function keyIndex(d: Uint8ClampedArray, colours: readonly string[]): Int16Array {
+  const rgb = colours.map(rgbOfHex), out = new Int16Array(d.length / 4).fill(-1);
+  if (!rgb.length) return out;
+  for (let i = 0; i < out.length; i++) {
+    if (!d[i * 4 + 3]) continue;
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < rgb.length; k++) {
+      const c = rgb[k]!, e = (d[i * 4]! - c[0]) ** 2 + (d[i * 4 + 1]! - c[1]) ** 2 + (d[i * 4 + 2]! - c[2]) ** 2;
+      if (e < bd) (bd = e), (best = k);
+    }
+    out[i] = best;
+  }
+  return out;
+}
+
+/** Whether a colorize mask's colouring is out of date (its layer, its key strokes or its options changed since its Update). */
+export function colorizeNeedsUpdate(p: Painting, id: string): boolean {
+  const f = p.find(id), cz = f?.node.colorize;
+  if (!f || !cz || !f.parent) return false;
+  const st = p.colorizing.get(id);
+  return !st?.coloring || st.parentRev !== p.revOf(f.parent.id) || st.keyRev !== p.revOf(id) || st.sig !== colorizeSig(cz);
+}
+
+/** The box it fills: the whole painting, or (Limit to layer bounds) where the layer and the key strokes have paint. */
+function colorizeBounds(p: Painting, cz: ColorizeMeta, alpha: Uint8Array, keys: Uint8ClampedArray): { x0: number; y0: number; x1: number; y1: number } | null {
+  if (!cz.limit) return FULL(p);
+  const k = new Uint8Array(alpha.length);
+  for (let i = 0; i < k.length; i++) k[i] = alpha[i]! || keys[i * 4 + 3]!;
+  return exactBox({ w: p.width, h: p.height, a: k });
+}
+
+/** The prefiltered source of a colorize mask's layer, made again if its layer or its options changed; kept to be shown while editing. */
+export function colorizePrefilter(p: Painting, id: string): Uint8Array | null {
+  const f = p.find(id), cz = f?.node.colorize;
+  if (!f || !cz || !f.parent) return null;
+  const W = p.width, H = p.height, src = ctxOf(sourceOfLayer(p, f.parent)).getImageData(0, 0, W, H).data, keys = ctxOf(p.canvases.get(id) ?? makeCanvas(W, H)).getImageData(0, 0, W, H).data;
+  const alpha = new Uint8Array(W * H);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = src[i * 4 + 3]!;
+  const box = colorizeBounds(p, cz, alpha, keys);
+  if (!box) return null;
+  const filtered = prefilter(alpha, W, box, cz);
+  const c = makeCanvas(W, H), x = ctxOf(c), img = x.createImageData(W, H), d = img.data;
+  for (let y = box.y0; y < box.y1; y++)
+    for (let xx = box.x0; xx < box.x1; xx++) {
+      const i = y * W + xx, v = filtered[i]!;
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+      d[i * 4 + 3] = 255;
+    }
+  x.putImageData(img, 0, 0);
+  const st = p.colorizing.get(id) ?? { coloring: null, parentRev: -1, keyRev: -1, sig: "", filtered: null, filterRev: -1, filterSig: "" };
+  st.filtered = c;
+  st.filterRev = p.revOf(f.parent.id);
+  st.filterSig = filterSig(cz);
+  p.colorizing.set(id, st);
+  p.recompose(null);
+  return filtered;
+}
+
+/**
+ * Update, as the original's: the colours flow from the key strokes over the layer's height map (made from its prefiltered source), then
+ * the leaks are cleaned up; the colouring is kept on the mask (it is not a step to undo).
+ */
+export function colorizeUpdate(p: Painting, id: string): Done {
+  const f = p.find(id), cz = f?.node.colorize;
+  if (!f || !cz || !f.parent) return no("Pick a colorize mask.");
+  const W = p.width, H = p.height;
+  const keys = ctxOf(p.canvases.get(id) ?? makeCanvas(W, H)).getImageData(0, 0, W, H).data;
+  const src = ctxOf(sourceOfLayer(p, f.parent)).getImageData(0, 0, W, H).data, alpha = new Uint8Array(W * H);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = src[i * 4 + 3]!;
+  const box = colorizeBounds(p, cz, alpha, keys);
+  const coloring = makeCanvas(W, H);
+  if (box && cz.strokes.length) {
+    const filtered = colorizePrefilter(p, id) ?? prefilter(alpha, W, box, cz);
+    const height = new Uint8Array(W * H);
+    for (let i = 0; i < height.length; i++) height[i] = 255 - filtered[i]!;
+    const which = keyIndex(keys, cz.strokes.map((s) => s.colour)), strokes = cz.strokes.map(() => new Uint8Array(W * H));
+    for (let i = 0; i < which.length; i++) if (which[i]! >= 0) strokes[which[i]!]![i] = keys[i * 4 + 3]!;
+    const out = watershed(height, W, H, box, strokes, cz.cleanUp);
+    const x = ctxOf(coloring), img = x.createImageData(W, H), d = img.data, rgb = cz.strokes.map((s) => rgbOfHex(s.colour));
+    for (let i = 0; i < out.length; i++) {
+      const k = out[i]!;
+      if (k < 0 || cz.strokes[k]!.transparent) continue;
+      d[i * 4] = rgb[k]![0];
+      d[i * 4 + 1] = rgb[k]![1];
+      d[i * 4 + 2] = rgb[k]![2];
+      d[i * 4 + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+  }
+  const st = p.colorizing.get(id) ?? { coloring: null, parentRev: -1, keyRev: -1, sig: "", filtered: null, filterRev: -1, filterSig: "" };
+  st.coloring = coloring;
+  st.parentRev = p.revOf(f.parent.id);
+  st.keyRev = p.revOf(id);
+  st.sig = colorizeSig(cz);
+  p.colorizing.set(id, st);
+  p.recompose(null);
+  return { ok: true };
+}
+
+/** A colorize mask's options changed, as one step to undo. */
+export function colorizeSet(p: Painting, id: string, title: string, o: Partial<ColorizeMeta>): Done {
+  const f = p.find(id);
+  if (!f?.node.colorize) return no("Pick a colorize mask.");
+  p.change(title, () => {
+    f.node.colorize = cleanColorize({ ...f.node.colorize, ...o });
+  });
+  return { ok: true };
+}
+
+/** After a stroke on a colorize mask: its colour a new key stroke if it is not one; after erasing, the key strokes left with no pixels go. */
+export function colorizeAfterStroke(p: Painting, id: string, colour: string, erase: boolean): void {
+  const n = p.find(id)?.node, cz = n?.colorize;
+  if (!n || !cz) return;
+  const c = colour.toLowerCase();
+  if (!erase && !cz.strokes.some((s) => s.colour === c)) cz.strokes.push({ colour: c, transparent: false });
+  if (erase && cz.strokes.length) {
+    const keys = ctxOf(p.canvases.get(id)!).getImageData(0, 0, p.width, p.height).data, which = keyIndex(keys, cz.strokes.map((s) => s.colour)), used = new Set<number>();
+    for (const k of which) if (k >= 0) used.add(k);
+    cz.strokes = cz.strokes.filter((_, i) => used.has(i));
+  }
+}
+
+/** A key stroke made the transparent one (or not), or taken away with its pixels, as the original's Transparent and Remove. */
+export function colorizeKeyStroke(p: Painting, id: string, colour: string, o: { transparent?: boolean; remove?: boolean }): Done {
+  const n = p.find(id)?.node, cz = n?.colorize, c = colour.toLowerCase();
+  if (!n || !cz) return no("Pick a colorize mask.");
+  const at = cz.strokes.findIndex((s) => s.colour === c);
+  if (at < 0) return no("That colour is not one of the key strokes.");
+  if (o.remove) {
+    p.change("Remove Key Stroke", () => {
+      const k = ctxOf(p.canvases.get(id)!), img = k.getImageData(0, 0, p.width, p.height), which = keyIndex(img.data, cz.strokes.map((s) => s.colour));
+      for (let i = 0; i < which.length; i++) if (which[i] === at) img.data[i * 4 + 3] = 0;
+      k.putImageData(img, 0, 0);
+      p.touched(id, FULL(p));
+      n.colorize = { ...cz, strokes: cz.strokes.filter((_, i) => i !== at) };
+    });
+    return { ok: true };
+  }
+  p.change("Change Key Stroke Color", () => {
+    n.colorize = { ...cz, strokes: cz.strokes.map((s, i) => ({ colour: s.colour, transparent: i === at ? o.transparent === true : o.transparent === true ? false : s.transparent })) };
   });
   return { ok: true };
 }
