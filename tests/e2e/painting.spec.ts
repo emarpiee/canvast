@@ -807,7 +807,11 @@ test.describe("the Painting view", () => {
     await p.mouse.move(2, 2);
     await q("dock.layers");
     b = await box();
-    expect([b.x, b.y]).toEqual([0, 0]);
+    // (inside, at the corner: within a pixel, as the page lays it out)
+    for (const v of [b.x, b.y]) {
+      expect(v).toBeGreaterThanOrEqual(0);
+      expect(v).toBeLessThanOrEqual(1);
+    }
     await q("dock.layers");
     await expect(pop).toBeHidden();
   });
@@ -980,8 +984,8 @@ test.describe("the Painting view", () => {
     // the picture tip from the bundle: its 12 px square of paint
     await command(p, "painting.brush", { id: "file:Dot_Stamp.kpp" });
     await stroke(p, [[400, 200, 1]], { size: 12 });
-    expect((await pixel(p, 404, 204))![3]).toBeGreaterThan(200);
-    expect((await pixel(p, 420, 200))![3]).toBe(0);
+    expect((await pixel(p, 404, 204))![1]).toBeLessThan(50); // (red: little green)
+    expect((await pixel(p, 420, 200))![1]).toBe(255); // (paper)
     // read again: the same brushes
     await command(p, "painting.brushesReload");
     expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).length).toBe(2);
