@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.192 — Painting: rename a brush preset (2026-12-21)
+
+- **Added:** **Rename the brush preset** in the brush editor, as the original's: a name field with Save and Cancel where the name stands; the preset saved by its new name, its changes kept ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.191 — Painting: the brush editor's switches (2026-12-21)
 
 - **Added:** the brush editor's switches, as the original's: **Eraser switch size** and **Eraser switch opacity** (the eraser keeps a size and an opacity of its own) and **Temporarily Save Tweaks To Presets** (off: a brush's changes go when another brush is picked); kept for the whole workspace ([The Painting view](MANUAL.md#the-painting-view))

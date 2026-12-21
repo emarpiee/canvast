@@ -55,7 +55,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     html: `<h2 id="pt-brush-title">Brush Editor</h2>
       <div class="pt-brush-head">
         <span class="pt-brush-pic" data-b-pic></span>
-        <span class="pt-brush-who"><strong data-b-name></strong><small data-b-engine></small></span>
+        <span class="pt-brush-who"><strong data-b-name></strong><span class="pt-brush-rename" data-b-renaming hidden><input type="text" class="prompt-input" data-b-new-name aria-label="Brush name" maxlength="120" autocomplete="off" spellcheck="false"><button type="button" data-b-name-save>Save</button><button type="button" data-b-name-cancel>Cancel</button></span><small data-b-engine></small></span>
+        <button type="button" class="layer-btn" data-b-rename aria-label="Rename the brush preset" title="Rename the brush preset">${ctx.icon("pencil")}</button>
         <button type="button" class="layer-btn" data-b-dirty hidden aria-label="Changed" title="The settings for this preset have changed from their default.">${ctx.icon("circleAlert")}</button>
         <button type="button" class="layer-btn" data-b-reload hidden aria-label="Reload the brush preset" title="Reload the brush preset">${ctx.icon("refresh")}</button>
       </div>
@@ -67,6 +68,28 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       </div><button type="button" data-b-save title="Save New Brush Preset: the brush as it is now, by a new name">Save new preset…</button><button type="button" data-b-overwrite disabled title="Overwrite Brush Preset: its preset saved as it is now">Overwrite brush preset</button><button type="button" class="is-primary" data-b-close>Close</button></div>`,
   });
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
+  /** Renaming (as the original's: the name field with Save and Cancel in place of the name, the save buttons hidden meanwhile). */
+  let renaming = false, renamingId = "";
+  const showRename = (on: boolean): void => {
+    renaming = on;
+    renamingId = ctx.brush().id;
+    q("[data-b-renaming]").hidden = !on;
+    q("[data-b-name]").hidden = on;
+    q("[data-b-rename]").hidden = on;
+    q("[data-b-save]").hidden = on;
+    q("[data-b-overwrite]").hidden = on;
+    if (on) {
+      const f = q<HTMLInputElement>("[data-b-new-name]");
+      f.value = ctx.brush().name;
+      f.focus();
+      f.select();
+    }
+  };
+  const saveName = (): void => {
+    const v = q<HTMLInputElement>("[data-b-new-name]").value.trim();
+    showRename(false);
+    if (v) ctx.run("brushRename", { name: v });
+  };
   const pages = (): readonly BrushPage[] => ENGINE_PAGES[ctx.settings().engine] ?? ENGINE_PAGES["paintbrush"]!;
   const page = (): BrushPage => pages().find((p) => p.id === lastPage) ?? pages()[0]!;
   const params = (): Map<string, string> => ctx.settings().params;
@@ -357,6 +380,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       return;
     }
     shapeNow = shape;
+    // (another brush picked: renaming stops, as the original's)
+    if (renaming && b.id !== renamingId) showRename(false);
     q("[data-b-name]").textContent = b.name;
     q("[data-b-engine]").textContent = `${ENGINE_NAMES[s.engine] ?? s.engine} Engine`;
     q("[data-b-list]").innerHTML = list();
@@ -395,7 +420,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   };
   editCurve(dlg, "[data-b-curve]", curveNow, (c, cur) => drawCurve(c, cur), keepCurve);
 
-  // view-state: (a page picked, a sensor picked); commands: painting.brushSettings (a curve's shape), painting.brushReload, painting.brushSave, painting.brushOverwrite
+  // view-state: (a page picked, a sensor picked, renaming shown or not); commands: painting.brushSettings (a curve's shape), painting.brushReload, painting.brushSave, painting.brushOverwrite, painting.brushRename
   dlg.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const pb = t.closest<HTMLElement>("[data-b-page]");
@@ -410,6 +435,9 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     }
     const pr = t.closest<HTMLElement>("[data-b-preset]");
     if (pr) return keepCurve(parseCurve(pr.dataset["bPreset"]!)!);
+    if (t.closest("[data-b-rename]")) return showRename(true);
+    if (t.closest("[data-b-name-cancel]")) return showRename(false);
+    if (t.closest("[data-b-name-save]")) return saveName();
     if (t.closest("[data-b-reload]")) return ctx.run("brushReload");
     if (t.closest("[data-b-save]")) return ctx.run("brushSave");
     if (t.closest("[data-b-overwrite]")) return ctx.run("brushOverwrite");
@@ -440,8 +468,14 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       putOption(pg, o);
     }
   });
-  // typing: (Escape closes it)
+  // typing: (Escape closes it; in the name field Enter keeps the new name with painting.brushRename, Escape leaves it as it was)
   dlg.addEventListener("keydown", (e) => {
+    // (in the name field: Enter saves the new name, Escape leaves it as it was)
+    if (renaming && (e.target as HTMLElement).matches("[data-b-new-name]") && (e.key === "Enter" || e.key === "Escape")) {
+      e.preventDefault();
+      e.stopPropagation();
+      return e.key === "Enter" ? saveName() : showRename(false);
+    }
     if (e.key !== "Escape") return;
     e.preventDefault();
     e.stopPropagation();

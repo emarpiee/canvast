@@ -822,7 +822,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .pt-brush-dlg .confirm-start { flex-wrap: wrap; }
 .pc-size-row { display: flex; align-items: center; gap: var(--s-4); }
 .pc-size-row input { width: calc(var(--ctl) * 3); }
-.confirm-actions button {
+.confirm-actions button, .pt-brush-rename button {
   font: var(--weight-medium) var(--text-md) var(--font-ui);
   padding: var(--s-4) var(--s-6);
   color: inherit;
@@ -4458,6 +4458,10 @@ dialog.pt-filter-dlg:not(:modal), dialog.pt-brush-dlg:not(:modal) { position: fi
 .pt-brush-who { flex: 1; display: grid; min-width: 0; }
 .pt-brush-who strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-brush-who small { color: var(--hud-muted); }
+/* (renaming: the name field with Save and Cancel where the name stands) */
+.pt-brush-rename { display: flex; align-items: center; gap: var(--s-4); min-width: 0; }
+.pt-brush-rename[hidden] { display: none; }
+dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 .pt-brush-opt { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: start; cursor: pointer; }
 .pt-brush-opt[aria-pressed="true"] { color: var(--hud-accent); }
 .pt-brush-page.is-off { opacity: var(--disabled-opacity); }

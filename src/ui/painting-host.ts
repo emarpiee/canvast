@@ -748,6 +748,43 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         d.say(`Brush preset “${name}” saved in ${settings.get("painting.resources")}`);
         return { ok: true, what: name };
       }
+      case "brushRename": {
+        // (as the original's Rename the brush preset: its preset as read, saved again by the new name; its changes kept; a brush with
+        // no file of its own in the presets folder gets one there, as the original keeps a new version among the user's own presets)
+        const pkg = await import("../painting");
+        const name = typeof o["name"] === "string" ? o["name"].trim() : "";
+        if (!name) return { ok: false, error: '"name" is the preset\'s new name.' };
+        const clean = ap.presetClean();
+        if (name === clean.brush.name) return { ok: true, what: "Not changed" };
+        const where = await resourceFolders(true);
+        const folder = where?.get("paintoppresets");
+        if (!folder) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
+        let png: Blob | null = null;
+        if (clean.brush.icon?.startsWith("data:image/png;base64,")) png = new Blob([Uint8Array.from(atob(clean.brush.icon.slice(22)), (ch) => ch.charCodeAt(0))], { type: "image/png" });
+        if (!png) {
+          const pic = ap.brushPreview(clean.brush, 200, 200);
+          png = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((res) => pic.toBlob(res, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
+        }
+        if (!png) return { ok: false, error: "The preset's picture could not be made." };
+        const params = new Map(clean.settings.params);
+        params.set("paintop", clean.settings.engine);
+        const bytes = pkg.pngWithText(new Uint8Array(await png.arrayBuffer()), [["version", "5.0"], ["preset", pkg.presetXml({ ...clean.settings, name, params })]]);
+        const own = clean.brush.from ? ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).find((e) => e.present && !e.deletedAt && e.name === clean.brush.from && (e.folderIds ?? []).includes(folder)) : undefined;
+        const file = own?.name ?? `${name.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, "_")}.kpp`;
+        const blob = new File([bytes as BlobPart], file, { type: "image/png" });
+        if (own) await session.saveVersion(own.hash, blob);
+        else {
+          const { record } = await assets.importFileDetailed(blob, false);
+          await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Rename brush preset");
+        }
+        await readResources(ap);
+        const to = own ? clean.brush.id : `file:${file}`;
+        if (own) await loadBrush(to);
+        ap.renamed(clean.brush.id, to, name);
+        if (!own) ap.act("brush", { id: to }, allowPaint);
+        d.say(`Brush preset renamed “${name}”`);
+        return { ok: true, what: name };
+      }
       case "brushesReload": {
         const words = reportWords(await readResources(ap));
         d.say(words);

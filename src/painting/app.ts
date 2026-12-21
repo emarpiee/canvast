@@ -362,6 +362,10 @@ export interface PaintingApp {
   brushPreview(b: Brush, w: number, h: number): Canvas;
   /** The brush in use as the brush editor shows it (as changed), and its settings as a preset file would keep them. */
   presetNow(): { brush: Brush; settings: PresetSettings };
+  /** The brush in use as its file has it, without its changes. */
+  presetClean(): { brush: Brush; settings: PresetSettings };
+  /** A brush's changes carried over to it under its new name (from one id to another where its file is a new one). */
+  renamed(from: string, to: string, name: string): void;
   /** Brushes were brought in or taken away: the panels list them again. */
   brushesChanged(): void;
   readonly name: string;
@@ -4212,6 +4216,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     brushPreview,
     presetNow: () => ({ brush: baseBrush(), settings: settingsOf(baseBrush()) }),
+    presetClean: () => {
+      const b = brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
+      return { brush: b, settings: b.preset ?? presetOf(b) };
+    },
+    renamed: (from, to, name) => {
+      const e = edited.get(from);
+      if (e) {
+        edited.delete(from);
+        edited.set(to, { brush: { ...e.brush, id: to, name }, settings: { ...e.settings, name } });
+      }
+      for (const k of [...previews.keys()]) if (k.startsWith(`${from}|`) || k.startsWith(`${to}|`)) previews.delete(k);
+      refresh();
+      refreshEditor();
+    },
     brushesChanged() {
       // (a brush kept as chosen that has just been listed is read; previews of brushes gone are dropped)
       previews.clear();

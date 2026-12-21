@@ -899,6 +899,17 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brush", { id: "file:My_smudge.kpp" });
     expect((await state(p)).brushEdited).toBe(false);
     await tweaks.check();
+    // renamed: the name field with Save and Cancel; the same preset file, its changes kept
+    await command(p, "painting.brushSettings", { set: { SmudgeRateMode: "1" } });
+    await ed.getByRole("button", { name: "Rename the brush preset" }).click();
+    await expect(ed.getByRole("button", { name: "Save new preset…" })).toBeHidden();
+    await ed.getByRole("textbox", { name: "Brush name" }).fill("Smear wet");
+    await ed.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(ed.getByText("Smear wet", { exact: true })).toBeVisible();
+    expect((await state(p)).brush).toBe("file:My_smudge.kpp");
+    expect((await state(p)).brushEdited).toBe(true);
+    expect((await state(p)).brushes.find((b) => b.id === "file:My_smudge.kpp")?.name).toBe("Smear wet");
+    await expect(ed.getByRole("button", { name: "Save new preset…" })).toBeVisible();
     await command(p, "painting.brushSwitches", { eraserSize: false, eraserOpacity: false });
     await expect(ed.getByRole("checkbox", { name: "Eraser switch size" })).not.toBeChecked();
     await ed.getByRole("button", { name: "Close" }).click();
