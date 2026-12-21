@@ -198,6 +198,8 @@ export async function openDesktopStorage(raw: DesktopBridge, opts: OpenHooks): P
   const folderSync: FolderSync = {
     checkFiles: (onStep, quick) => mirror.checkFiles(onStep, quick),
     trashList: (hidden) => mirror.trashList(hidden),
+    findMoved: (onStep) => mirror.findMoved(onStep),
+    joinCopy: (keep, drop) => mirror.joinCopy(keep, drop),
     trashRead: (path) => mirror.trashRead(path),
     trashRestore: (path) => mirror.trashRestore(path, () => folderOn?.libraryChanged()),
     trashErase: (path) => mirror.trashErase(path),
@@ -219,7 +221,15 @@ export async function openDesktopStorage(raw: DesktopBridge, opts: OpenHooks): P
         .libraryChanges()
         .catch(() => null)
         .then((changed) => mirror.rescan(() => on.libraryChanged(), false, changed ?? undefined))
-        .then(() => raw.libraryLookDone().catch(() => undefined));
+        .then(() => raw.libraryLookDone().catch(() => undefined))
+        // (missing items whose moved file a second item holds, from before such moves were followed: said once, joined only when asked)
+        .then(() => mirror.findMoved())
+        .then((found) => {
+          if (found.relinked.length) on.libraryChanged();
+          const n = found.pairs.length;
+          if (n) opts.onNotice?.(`${n === 1 ? "A missing item's file is" : `${n} missing items' files are`} in the library as a second item. Find moved files, on the Missing list of the Library, joins ${n === 1 ? "it" : "them"} into one, keeping the tags, notes and places of both.`);
+        })
+        .catch(() => undefined);
       const check = (): void =>
         void on.beforeCheck().then(async () => {
           const r = await mirror.recheck();

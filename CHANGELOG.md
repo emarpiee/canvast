@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.163 — Find moved files (2026-12-21)
+
+- **Added:** *Find moved files*, in the Library's Missing view of the desktop app, reconnects missing items to their files moved or renamed outside the app: each is found in `library/` by its content and follows the file where it is now, under its name there. When its file is already a second item (a file copied then deleted, which an older version took in as a new item, and someone then tagged, noted or placed), it asks first, then joins the two into one item with the tags, note, properties and places on canvases of both. No file is moved, renamed or deleted. At start, the app says when such pairs are there (B124) ([Deleting and Trash](MANUAL.md#deleting-and-trash))
+
+### For developers
+
+- `LibraryMirror.findMoved` and `joinCopy` (`FolderSync.findMoved`, `joinCopy`); the command `library.findMoved`; the join moves the second item's places with `Session.followAsset` before it goes
+- `desktop.spec.ts`: the test of moves made of a copy and a delete also joins a missing item with its tagged, placed copy after a restart, and checks that the files on disk are the same before and after
+- Checked by hand with 1.4.149: 42 files with notes and places moved, renamed, copied then deleted and their folder renamed, while it ran and while closed; the new version brought back all of them but those whose copy was worked on (6), which Find moved files joined; two stayed missing as said (a file moved then changed, one moved out of `library/`); no file on disk changed
 ## 1.4.162 — PhotoCraft 0.24.6, keeping your theme (2026-12-20)
 
 - **Changed:** PhotoCraft inside canvast is version 0.24.6 (was 0.23.1). The full edition grows to about 55 MB; Lite is unchanged (B66) ([PhotoCraft](MANUAL.md#photocraft))

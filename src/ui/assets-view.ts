@@ -415,7 +415,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       <div class="assets-main">
         <div class="assets-scroll"><div class="assets-list-head"><span></span>${COLUMNS.map(headCell).join("")}</div><div class="assets-grid" role="list" data-testid="assets-grid"></div></div><div class="assets-trash" data-testid="assets-trash" hidden></div>
         <div class="assets-floats">
-        <div class="assets-filtered" data-testid="assets-filtered" role="status" hidden>${ICONS.funnelX}<span class="assets-filtered-text"></span><button type="button" data-action="show-all" data-testid="assets-show-all">Show all items</button><button type="button" data-testid="assets-remove-missing" data-command="library.removeMissing" title="Remove items whose file is gone" hidden>Remove missing items</button></div>
+        <div class="assets-filtered" data-testid="assets-filtered" role="status" hidden>${ICONS.funnelX}<span class="assets-filtered-text"></span><button type="button" data-action="show-all" data-testid="assets-show-all">Show all items</button><button type="button" data-testid="assets-find-moved" data-command="library.findMoved" title="Reconnect items to files moved outside the app" hidden>Find moved files</button><button type="button" data-testid="assets-remove-missing" data-command="library.removeMissing" title="Remove items whose file is gone" hidden>Remove missing items</button></div>
         <button type="button" class="assets-to-top" data-action="to-top" data-testid="assets-to-top" title="Back to top (Home)" hidden>${ICONS.arrowUpToLine}Back to top</button>
         </div>
         <div class="viewer" data-testid="slide-view" role="region" aria-label="Viewer" tabindex="-1" hidden>
@@ -614,6 +614,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const filteredChip = root.querySelector<HTMLElement>('[data-testid="assets-filtered"]')!;
   const filteredText = filteredChip.querySelector<HTMLElement>(".assets-filtered-text")!;
   const removeMissingBtn = filteredChip.querySelector<HTMLButtonElement>('[data-testid="assets-remove-missing"]')!;
+  const findMovedBtn = filteredChip.querySelector<HTMLButtonElement>('[data-testid="assets-find-moved"]')!;
   /** Sort order reversed from its usual one (newest, A to Z, largest and most used first). */
   let reversed = false;
   const SORT_LABEL: Record<Exclude<SortKey, PropColumn>, [usual: string, reversed: string]> = {
@@ -2025,6 +2026,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const why = [usageSel.value !== "all" ? usageSel.selectedOptions[0]?.text ?? "" : "", scope !== "all" ? scopeNameOf() : "", hushHere ? "concealed: listed only here" : "", search.value.trim() ? `“${search.value.trim()}”` : ""].filter(Boolean);
     filteredChip.hidden = !why.length || (rows.length >= all && !hushHere);
     removeMissingBtn.hidden = scope !== "missing" || !rows.length || session.readOnly;
+    findMovedBtn.hidden = removeMissingBtn.hidden || !session.storage?.folderSync;
     if (!filteredChip.hidden) filteredText.textContent = hushHere ? `Showing ${plural(rows.length, "item")}: ${why.join(" · ")}` : `Showing ${rows.length} of ${plural(all, "item")}: ${why.join(" · ")}`;
     showPicked();
     const timed = (name: string, at: number): void => void (laps.length < 40 && laps.push([name, performance.now() - at])); // (a redraw after the opening adds its own, a few)
@@ -5095,6 +5097,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   // (Show all items over the grid and the reset button are one action: the search goes too)
   filteredChip.querySelector("button")!.addEventListener("click", () => resetFiltersBtn.click()); // view-state: (the filters)
   removeMissingBtn.addEventListener("click", () => pressCommand("library.removeMissing"));
+  findMovedBtn.addEventListener("click", () => pressCommand("library.findMoved"));
   // view-state: (the filters)
   resetFiltersBtn.addEventListener("click", () => {
     search.value = "";
@@ -5353,6 +5356,44 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       await session.removeMissing();
       await refresh();
     }, () => inLibrary() ?? (session.readOnly ? REASON.readOnly : null), { asks: true }),
+    lib("library.findMoved", "Find moved files", "Reconnect items to their moved files", "confirm", async () => {
+      const sync = session.storage?.folderSync;
+      if (!sync) return { ok: false, error: "Only the desktop app finds moved files." };
+      const p = beginProgress(session.editor, "library-files", "Looking for moved files");
+      try {
+        const found = await sync.findMoved((done, total) => p.update(total ? done / total : 0, `${done} of ${plural(total, "file")}`));
+        let joined = 0;
+        if (found.pairs.length) {
+          p.done();
+          const n = found.pairs.length;
+          const sure = await confirmDialog({
+            title: `Join ${plural(n, "missing item")} with ${n === 1 ? "its copy" : "their copies"}?`,
+            lines: [
+              `${n === 1 ? "Its file is" : "Their files are"} in the library as a second item already: when the file was moved, an older version took it in as a new item.`,
+              "Joining keeps one item per file, with the tags, notes, properties and places on canvases of both. No file is moved, renamed or deleted.",
+              ...found.pairs.slice(0, 3).map((x) => `• ${x.name}`),
+            ],
+            confirmLabel: "Join them",
+          });
+          if (sure) {
+            for (const x of found.pairs) {
+              await session.followAsset(x.drop, x.keep, { w: x.w, h: x.h });
+              if (await sync.joinCopy(x.keep, x.drop)) joined++;
+            }
+          }
+        }
+        await refresh();
+        const left = found.left + (found.pairs.length - joined);
+        const parts = [found.relinked.length ? `${plural(found.relinked.length, "item")} reconnected to ${found.relinked.length === 1 ? "its file" : "their files"} where ${found.relinked.length === 1 ? "it is" : "they are"} now` : "", joined ? `${plural(joined, "item")} joined with ${joined === 1 ? "its copy" : "their copies"}` : ""].filter(Boolean);
+        const text = `${parts.length ? `${parts.join(", ")}.` : "No moved file was found."}${left ? ` ${plural(left, "item")} still ${left === 1 ? "has" : "have"} no file in the workspace folder.` : ""}`;
+        if (found.pairs.length) session.tell(text);
+        else p.done(text);
+        return { ok: true };
+      } catch (e) {
+        p.fail(`It stopped: ${(e as Error).message}`);
+        return { ok: false, error: (e as Error).message };
+      }
+    }, () => inLibrary() ?? (session.readOnly ? REASON.readOnly : !session.storage?.folderSync ? "Only the desktop app finds moved files." : null), { asks: true }),
     lib("library.selectSeveral", "Select several", "Tap to add or remove", "edit", () => {
       selecting = severalOn = true;
       markPicked();

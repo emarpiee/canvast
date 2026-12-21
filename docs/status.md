@@ -3456,3 +3456,11 @@ the next lever if needed.
 - **Unverified:** the owner's own workspace (its 72 missing items) until they try the build.
 - **Committed:** v1.4.161.
 - **Next bounded task:** none.
+## v1.4.163: Find moved files (B124, branch fix/find-moved into fix/duet, 2026-12-21)
+
+- **Implemented:** `LibraryMirror.findMoved` (missing items found by content among the files no item names, reconnected where they are; pairs with a second item of the same content returned) and `joinCopy` (tags, note, fields and favourite of both, the second item's places moved by `Session.followAsset`, the second item removed); the command `library.findMoved` (a button beside Remove missing items, a confirm before joining); a notice at start when pairs are there.
+- **Tested:** `desktop.spec.ts` (moves made of a copy and a delete: a tagged, placed copy joined after a restart, the files on disk unchanged) and three other outside-change tests pass here. By hand with a 1.4.149 build: 42 files with notes and places moved, renamed, copied then deleted and a folder renamed; 1.4.162 brings all back but two (a file moved then changed, one moved out of `library/`), with no file moved or renamed.
+- **Known failures:** none known.
+- **Unverified:** the owner's own workspace until they run Find moved files.
+- **Committed:** v1.4.163.
+- **Next bounded task:** none.

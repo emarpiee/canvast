@@ -710,6 +710,26 @@ export class WorkspaceMirror {
       .catch((e: unknown) => this.onError?.(`The workspace folder could not be looked through: ${(e as Error).message}.`));
     return this.running;
   }
+  /** See LibraryMirror.findMoved (on the write queue); what it reconnected is written to the folder's index. */
+  findMoved(onStep?: (done: number, total: number) => void): ReturnType<LibraryMirror["findMoved"]> {
+    const r = Promise.all([this.running, this.ready]).then(async () => {
+      const found = await this.lib.findMoved(onStep);
+      if (found.relinked.length) this.library(found.relinked);
+      return found;
+    });
+    this.running = r.then(() => undefined, () => undefined);
+    return r;
+  }
+  /** See LibraryMirror.joinCopy (on the write queue). */
+  joinCopy(keep: string, drop: string): Promise<boolean> {
+    const r = Promise.all([this.running, this.ready]).then(async () => {
+      const ok = await this.lib.joinCopy(keep, drop);
+      if (ok) this.library([keep, drop]);
+      return ok;
+    });
+    this.running = r.then(() => undefined, () => undefined);
+    return r;
+  }
   /** Library folders deleted outside the app leave the library (on the write queue): looked at even when the change seemed the app's own. */
   foldersCheck(onChange: () => void): Promise<void> {
     this.running = Promise.all([this.running, this.ready])
