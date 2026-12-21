@@ -1,12 +1,12 @@
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
-import { type Brush, type DabInput, type DabLook, SMUDGE_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, spacingOf } from "./brushes";
+import { type Brush, type DabInput, type DabLook, type Texture, SMUDGE_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
-import { type Mask, maskOf, textureFn } from "./resources";
+import { type Mask, gpuTexture, maskOf, textureFn } from "./resources";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 
 /**
@@ -1131,13 +1131,15 @@ export class StrokeSession {
     this.erase = style.erase || style.brush.blend === "erase";
     this.onLayer = style.brush.kind !== "paint" && !this.erase;
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
+    const bt = style.brush.texture;
+    this.tex = bt && this.erase && bt.invertOnErase ? { ...bt, invert: !bt.invert } : bt;
     const [buf, shown] = this.onLayer ? [null, null] : p.scratch();
     this.buf = buf;
     this.shown = shown;
     this.tmp = makeCanvas(4, 4);
     const tip = style.brush.tip;
     // (a brush whose dabs each have their own colour is painted on the processor, which keeps each pixel's colour)
-    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || tipPicture(tip.file)) && !dabsHaveColour(style.brush)) {
+    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || tipPicture(tip.file)) && !dabsHaveColour(style.brush) && (!style.brush.texture || gpuTexture(style.brush.texture))) {
       const blend = this.erase ? 0 : Math.max(0, BLEND_MODES.indexOf(style.blend ?? "normal"));
       this.gpu = p.gpu.begin(p, layer.id, { colour: rgbOf(this.erase ? "#000000" : style.colour), erase: this.erase, blend, alphaLock: layer.alphaLock, opacity: style.brush.wash ? style.opacity : 1, selection: p.selectionAlpha() });
     }
@@ -1285,18 +1287,20 @@ export class StrokeSession {
     this.average = this.average < cap ? cap : 0.1 * cap + 0.9 * this.average;
     const stamp: StampLook = {
       angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: look.flow, wash: b.wash, cap, average: this.average,
-      threshold: look.sharpness, soften: b.sharpSoftness, texture: b.texture && look.texture > 0 ? textureFn(b.texture, look.texture, this.texOffset[0], this.texOffset[1]) : null,
+      threshold: look.sharpness, soften: b.sharpSoftness, texture: this.tex && look.texture > 0 ? textureFn(this.tex, look.texture, this.texOffset[0], this.texOffset[1]) : null,
       density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand,
     };
     if (this.dabColours) stamp.colour = this.dabColour(look);
     if (this.gpu && ds.shape.gpu) {
-      const t = b.texture && look.texture > 0 ? maskOf(b.texture) : null;
+      const t = this.tex && look.texture > 0 ? maskOf(this.tex) : null;
       const rough = stamp.randomness > 0 || stamp.density < 1;
-      this.gpu.stamp(x, y, ds.shape, stamp, t ? { mask: t, mode: b.texture!.mode === "subtract" ? "subtract" : "multiply", strength: look.texture, ox: this.texOffset[0], oy: this.texOffset[1] } : null, rough ? Math.floor(this.rand() * 0x7fffffff) : 0);
+      this.gpu.stamp(x, y, ds.shape, stamp, t ? { mask: t, mode: this.tex!.mode === "subtract" ? "subtract" : "multiply", strength: look.texture, ox: this.texOffset[0], oy: this.texOffset[1] } : null, rough ? Math.floor(this.rand() * 0x7fffffff) : 0);
     } else cov.stamp(x, y, ds.shape, stamp);
   }
   private cover: Coverage | null = null;
   private readonly dabColours: boolean;
+  /** The brush's texture as this stroke uses it (inverted while erasing when it says so). */
+  private readonly tex: Texture | undefined;
   /** A dab's colour, as the original's pixel brush picks it: from its source (mixed with the second colour), darkened, then turned. */
   private dabColour(look: DabLook): [number, number, number] {
     const b = this.style.brush, fg = rgbOf(this.style.colour);
@@ -1393,7 +1397,7 @@ export class StrokeSession {
     if (first) return null;
     const mask = new Float32Array(rect.w * rect.h), sh = ds.shape, n = sh.samples, step = 1 / n, k8 = 1 / (n * n);
     const cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1, mx = rect.x + ox, my = rect.y + oy;
-    const tex = b.texture && look.texture > 0 ? textureFn(b.texture, look.texture, this.texOffset[0], this.texOffset[1]) : null;
+    const tex = this.tex && look.texture > 0 ? textureFn(this.tex, look.texture, this.texOffset[0], this.texOffset[1]) : null;
     const sel = this.p.selectionAlpha();
     for (let y = 0; y < rect.h; y++)
       for (let x = 0; x < rect.w; x++) {

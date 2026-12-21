@@ -2,7 +2,7 @@
  * Patterns for brush textures: pictures repeated over the painting, whose lightness lets paint through or holds it back. "grain" is the
  * app's own paper grain; others come with brush files or from the painting resource folder.
  */
-import type { Texture } from "./brushes";
+import type { Texture, TextureMode } from "./brushes";
 import { grainAt } from "./raster";
 
 interface Pattern {
@@ -65,15 +65,63 @@ export function maskOf(t: Texture): Mask | null {
   return out;
 }
 
+/** A union of two opacities (a + b − ab), as the original's. */
+const union = (a: number, b: number): number => a + b - a * b;
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+const dodge = (s: number, d: number): number => (s >= 1 ? (d <= 0 ? 0 : 1) : clamp01(d / (1 - s)));
+const burn = (s: number, d: number): number => (d >= 1 ? 1 : s <= 0 ? 0 : 1 - Math.min(1, (1 - d) / s));
+const overlay = (s: number, d: number): number => (d > 0.5 ? union(2 * d - 1, s) : 2 * d * s);
+const hardMixSofter = (s: number, d: number): number => clamp01(3 * d - 2 * (1 - s));
 /**
- * The texture for one dab: a dab's coverage at a painting pixel made less by the pattern there. Multiply: coverage × pattern ×
- * strength; subtract: coverage less the pattern, more of it as the strength falls. `ox`, `oy`: the pattern's offset for this stroke.
+ * How the pattern (`s`, 0 to 1) changes a dab's coverage (`d`) in each texturing mode, at strength `k`, as the original's masking
+ * modes do (with soft texturing: less texture as the strength falls).
  */
+export function textureMode(mode: TextureMode, soft: boolean, k: number): (s: number, d: number) => number {
+  const ik = 1 - k, h = 0.99 * k, ih = 1 - h;
+  switch (mode) {
+    case "subtract": return soft ? (s, d) => Math.max(0, d - s * k) : (s, d) => Math.max(0, d - (s + ik));
+    case "darken": return soft ? (s, d) => Math.min(union(s, ik), d) : (s, d) => Math.min(s, d * k);
+    case "overlay": return soft ? (s, d) => overlay(union(s, ik), d) : (s, d) => overlay(s, d * k);
+    case "color-dodge": return soft ? (s, d) => dodge(s * k, d) : (s, d) => dodge(s, d * k);
+    case "color-burn": return soft ? (s, d) => burn(union(s, ik), d) : (s, d) => burn(s, d * k);
+    case "linear-dodge": return soft ? (s, d) => (d <= 0 ? 0 : Math.min(1, s * k + d)) : (s, d) => (d <= 0 ? 0 : Math.min(1, s + d * k));
+    case "linear-burn": return soft ? (s, d) => Math.max(0, union(s, ik) + d - 1) : (s, d) => Math.max(0, s + d * k - 1);
+    case "hard-mix": return soft ? (s, d) => (union(s, ik) + d > 1 ? 1 : 0) * union(d, k) : (s, d) => (s + d * k > 1 ? 1 : 0);
+    case "hard-mix-softer": return soft ? (s, d) => hardMixSofter(s * k, d) : (s, d) => hardMixSofter(s, d * k);
+    case "height": return soft ? (s, d) => clamp01(d / ih - s * h) : (s, d) => clamp01(d / ih - (s + ih));
+    case "linear-height":
+      return soft
+        ? (s, d) => {
+            const md = d / ih, st = s * h;
+            return clamp01(Math.max(md * (1 - st), md - st));
+          }
+        : (s, d) => {
+            const md = d / ih - ih;
+            return clamp01(Math.max(md * (1 - s), md - s));
+          };
+    case "height-photoshop": return soft ? (s, d) => clamp01(d + d * 9 * k - s * k) : (s, d) => clamp01(d * 10 * k - s);
+    case "linear-height-photoshop":
+      return soft
+        ? (s, d) => {
+            const md = d + d * 9 * k, st = s * k;
+            return clamp01(Math.max(md * (1 - st), md - st));
+          }
+        : (s, d) => {
+            const md = d * 10 * k;
+            return clamp01(Math.max((1 - s) * md, md - s));
+          };
+    default: return soft ? (s, d) => union(s, ik) * d : (s, d) => s * d * k;
+  }
+}
+
+/** The texture for one dab: a dab's coverage at a painting pixel changed by the pattern there, by its mode. `ox`, `oy`: the pattern's
+ * offset for this stroke. */
 export function textureFn(t: Texture, strength: number, ox: number, oy: number): ((x: number, y: number, a: number) => number) | null {
   const m = maskOf(t);
   if (!m) return null;
   const { w, h, v } = m;
-  const at = (x: number, y: number): number => v[((((y - oy) % h) + h) % h) * w + ((((x - ox) % w) + w) % w)]!;
-  if (t.mode === "subtract") return (x, y, a) => Math.max(0, a - (at(x, y) + 1 - strength));
-  return (x, y, a) => a * at(x, y) * strength;
+  const f = textureMode(t.mode, !!t.soft, strength);
+  return (x, y, a) => f(v[((((y - oy) % h) + h) % h) * w + ((((x - ox) % w) + w) % w)]!, a);
 }
+/** Whether the graphics card paints this texture (its two plainest modes). */
+export const gpuTexture = (t: Texture): boolean => !t.soft && (t.mode === "multiply" || t.mode === "subtract");

@@ -9,7 +9,7 @@
  * one curve (`<Id>UseSameCurve`, `<Id>commonCurve`), how several are put together (`<Id>curveMode`), and its strength (`<Id>Value`).
  */
 import { type Curve, LINEAR } from "./curve";
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, SMUDGE_DEFAULTS } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, SMUDGE_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import type { AutoTip, ImageTip } from "./tip";
 
 export type Params = Map<string, string>;
@@ -301,7 +301,9 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("Texture/Pattern/Brightness", String(t.brightness));
     p.set("Texture/Pattern/Contrast", String(t.contrast));
     p.set("Texture/Pattern/Invert", bool(t.invert));
-    p.set("Texture/Pattern/TexturingMode", t.mode === "subtract" ? "1" : "0");
+    p.set("Texture/Pattern/TexturingMode", String(Math.max(0, TEXTURE_MODES.indexOf(t.mode))));
+    p.set("Texture/Pattern/UseSoftTexturing", bool(!!t.soft));
+    p.set("Texture/Pattern/AutoInvertOnErase", bool(!!t.invertOnErase));
     p.set("Texture/Pattern/CutoffLeft", String(t.cutoff[0]));
     p.set("Texture/Pattern/CutoffRight", String(t.cutoff[1]));
     p.set("Texture/Pattern/CutoffPolicy", String(t.cutoff[2]));

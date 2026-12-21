@@ -252,9 +252,14 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       { k: "Texture/Pattern/isRandomOffsetX", t: "toggle", label: "Random Offset", def: false },
       { k: "Texture/Pattern/OffsetY", t: "range", label: "Vertical Offset", min: 0, max: 1000, step: 1, def: 0, usual: [0, 512] },
       { k: "Texture/Pattern/isRandomOffsetY", t: "toggle", label: "Random Offset", def: false },
-      { k: "Texture/Pattern/TexturingMode", t: "choice", label: "Texturing Mode", def: "0", opts: [["0", "Multiply"], ["1", "Subtract"]], dropdown: true },
+      {
+        k: "Texture/Pattern/TexturingMode", t: "choice", label: "Texturing Mode", def: "0", dropdown: true,
+        opts: [["0", "Multiply"], ["1", "Subtract"], ["4", "Darken"], ["5", "Overlay"], ["6", "Colour Dodge"], ["7", "Colour Burn"], ["8", "Linear Dodge"], ["9", "Linear Burn"], ["10", "Hard Mix (Photoshop)"], ["11", "Hard Mix Softer (Photoshop)"], ["12", "Height"], ["13", "Linear Height"], ["14", "Height (Photoshop)"], ["15", "Linear Height (Photoshop)"]],
+      },
+      { k: "Texture/Pattern/UseSoftTexturing", t: "toggle", label: "Soft texturing", def: false, tip: "Apply less texture when the strength is lower" },
       { k: "Texture/Pattern/CutoffPolicy", t: "choice", label: "Cutoff Policy", def: "0", opts: [["0", "Cut Off Disabled"], ["1", "Cut Off Brush"], ["2", "Cut Off Pattern"]], dropdown: true },
       { k: "Texture/Pattern/Invert", t: "toggle", label: "Invert Pattern", def: false },
+      { k: "Texture/Pattern/AutoInvertOnErase", t: "toggle", label: "Auto Invert For Eraser", def: false },
     ];
   };
 

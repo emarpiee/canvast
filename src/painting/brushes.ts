@@ -54,6 +54,9 @@ export interface BrushOption {
 }
 export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate";
 
+/** The texturing modes, in the original's order of its own numbers (lightness and gradient maps are painted as multiply). */
+export const TEXTURE_MODES = ["multiply", "subtract", "lightness", "gradient", "darken", "overlay", "color-dodge", "color-burn", "linear-dodge", "linear-burn", "hard-mix", "hard-mix-softer", "height", "linear-height", "height-photoshop", "linear-height-photoshop"] as const;
+export type TextureMode = (typeof TEXTURE_MODES)[number];
 export interface Texture {
   /** The pattern's name among the painting resources ("grain" is the app's own paper grain). */
   pattern: string;
@@ -63,7 +66,11 @@ export interface Texture {
   contrast: number;
   invert: boolean;
   /** multiply: dark parts of the pattern hold the paint back; subtract: light parts take it away. */
-  mode: "multiply" | "subtract";
+  mode: TextureMode;
+  /** Soft texturing: less texture when the strength is lower. */
+  soft?: boolean;
+  /** Auto Invert For Eraser: the pattern inverted while erasing. */
+  invertOnErase?: boolean;
   /** 0 to 255: outside it the pattern is cut (1: no paint, 2: full paint). */
   cutoff: readonly [left: number, right: number, policy: 0 | 1 | 2];
   offset: readonly [x: number, y: number];

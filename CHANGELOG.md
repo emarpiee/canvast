@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.189 — Painting: every texturing mode (2026-12-21)
+
+- **Added:** the Pattern page's texturing modes, as the original's: Multiply, Subtract, Darken, Overlay, Colour Dodge, Colour Burn, Linear Dodge, Linear Burn, Hard Mix and Hard Mix Softer (Photoshop), Height, Linear Height and their Photoshop kinds, with **Soft texturing** and **Auto Invert For Eraser**; brush files that use them paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.188 — Painting: the airbrush (2026-12-21)
 
 - **Added:** the Airbrush and Rate pages, as the original's: an airbrush lays dabs by time as well as by spacing (or by time alone with **Override Spacing**), at its rate a second, also while the pen rests; Rate follows the pen; brush files that use it paint as they say ([The Painting view](MANUAL.md#the-painting-view))

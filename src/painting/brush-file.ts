@@ -3,7 +3,7 @@
  * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, SENSOR_IDS, makeBrush } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, SENSOR_IDS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
@@ -205,11 +205,12 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   if (yes(p.get("Texture/Pattern/Enabled"))) {
     const name = p.get("Texture/Pattern/Name") || p.get("Texture/Pattern/PatternFileName")?.split(/[\\/]/).pop() || "";
     if (name && !hasPattern(name)) missing.push(`pattern:${name}`);
-    const mode = num(p.get("Texture/Pattern/TexturingMode"), 0);
-    if (mode > 1) notes.push("its texture mode is painted as multiply");
+    const mode = TEXTURE_MODES[Math.round(num(p.get("Texture/Pattern/TexturingMode"), 0))] ?? "multiply";
+    if (mode === "lightness" || mode === "gradient") notes.push(`its texture's ${mode === "lightness" ? "Lightness Map" : "Gradient Map"} mode is painted as multiply`);
     texture = {
       pattern: name, scale: num(p.get("Texture/Pattern/Scale"), 1), brightness: num(p.get("Texture/Pattern/Brightness"), 0), contrast: num(p.get("Texture/Pattern/Contrast"), 1),
-      invert: yes(p.get("Texture/Pattern/Invert")), mode: mode === 1 ? "subtract" : "multiply",
+      invert: yes(p.get("Texture/Pattern/Invert")), mode: mode === "lightness" || mode === "gradient" ? "multiply" : mode,
+      ...(yes(p.get("Texture/Pattern/UseSoftTexturing")) ? { soft: true } : {}), ...(yes(p.get("Texture/Pattern/AutoInvertOnErase")) ? { invertOnErase: true } : {}),
       cutoff: [num(p.get("Texture/Pattern/CutoffLeft"), 0), num(p.get("Texture/Pattern/CutoffRight"), 255), (Math.round(num(p.get("Texture/Pattern/CutoffPolicy"), 0)) as 0 | 1 | 2)],
       offset: [num(p.get("Texture/Pattern/OffsetX"), 0), num(p.get("Texture/Pattern/OffsetY"), 0)],
       random: [yes(p.get("Texture/Pattern/isRandomOffsetX")), yes(p.get("Texture/Pattern/isRandomOffsetY"))],

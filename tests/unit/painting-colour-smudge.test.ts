@@ -144,3 +144,20 @@ describe("the airbrush, as the original places its dabs", () => {
     expect(placeDabs(move, () => 30, 0, true, 0, undefined, { interval: () => 10, distance: false, carry: 0 }).dabs.map((d) => Math.round(d.x))).toEqual([0, 50, 100]);
   });
 });
+
+describe("texturing modes, as the original's masking modes", () => {
+  it("changes the dab's coverage by the pattern in each mode, with and without soft texturing", async () => {
+    const { textureMode } = await import("../../src/painting/resources");
+    const r = (v: number): number => Math.round(v * 1000) / 1000;
+    expect(r(textureMode("multiply", false, 0.5)(0.5, 1))).toBe(0.25);
+    expect(r(textureMode("multiply", true, 0.5)(0.5, 1))).toBe(0.75);
+    expect(r(textureMode("subtract", false, 1)(0.25, 1))).toBe(0.75);
+    expect(r(textureMode("subtract", true, 0.5)(0.5, 1))).toBe(0.75);
+    expect(r(textureMode("darken", false, 1)(0.3, 0.8))).toBe(0.3);
+    expect(r(textureMode("linear-burn", false, 1)(0.5, 0.75))).toBe(0.25);
+    expect(textureMode("hard-mix", false, 1)(0.6, 0.5)).toBe(1);
+    expect(textureMode("hard-mix", false, 1)(0.4, 0.5)).toBe(0);
+    expect(r(textureMode("height-photoshop", false, 0.1)(0.5, 1))).toBe(0.5);
+    expect(textureMode("linear-dodge", false, 1)(0.5, 0)).toBe(0);
+  });
+});
