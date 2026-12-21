@@ -11,7 +11,7 @@ import { writeZip } from "../storage/zip";
 import { fileInLibrary } from "../app/library-filing";
 import { splitName } from "../doc/file-names";
 import { ICONS } from "./icons";
-import { promptDialog } from "./confirm";
+import { chooseDialog, promptDialog } from "./confirm";
 import { panelHtml } from "./panel";
 import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
@@ -85,7 +85,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   let app: PaintingApp | null = null;
   let loading: Promise<PaintingApp> | null = null;
   let dock: Dock | null = null;
-  let hash: string | null = null;
   let section: HTMLElement | null = null;
   let autoTimer = 0;
 
@@ -321,7 +320,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = Math.round(w ?? (settings.get("painting.width") || Math.min(4096, screen.width * dpr)));
     const H = Math.round(h ?? (settings.get("painting.height") || Math.min(4096, screen.height * dpr)));
-    hash = null;
     a.show(pkg.Painting.blank(W, H, settings.get("painting.paper")), `Painting ${stamp()}.ora`);
     a.recorder.clear();
   }
@@ -340,8 +338,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       d.say(`“${rec.name}” could not be opened: ${p}`);
       return false;
     }
-    hash = h;
     a.show(p, rec.name);
+    a.tag = h;
     a.recorder.clear();
     // its timelapse, kept beside its layers
     const list = await zipEntry(rec.blob, ["canvast/timelapse.json"]);
@@ -390,6 +388,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const blob = await writeZip(parts.map((x) => ({ name: x.name, data: x.data })));
     const file = new File([blob], a.name, { type: pkg.ORA_MIME });
     let h: string | null;
+    const hash = a.tag;
     const had = hash ? await session.catalog?.entry(hash).catch(() => undefined) : undefined;
     if (hash && had && !had.deletedAt) h = await session.saveVersion(hash, file);
     else {
@@ -399,8 +398,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       d.say(`“${a.name}” saved to ${where}`);
     }
     if (!h) return null;
-    hash = h;
-    a.saved(a.name);
+    if (a.painting === p) {
+      a.tag = h;
+      a.saved(a.name);
+    }
     setSetting("painting.last", h);
     return h;
   }
@@ -430,7 +431,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
     switch (a) {
       case "new": {
-        if (ap.unsaved && ap.painting && ap.painting.strokes > 0) await save(ap);
+        // (a new painting opens in a tab of its own; the others stay open as they are)
         await blank(ap, typeof o["width"] === "number" ? o["width"] : undefined, typeof o["height"] === "number" ? o["height"] : undefined);
         return { ok: true, what: ap.name };
       }
@@ -443,8 +444,26 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           h = await openLibraryPicker(null, items, { noun: ["painting", "paintings"] });
           if (!h) return { ok: true, unseen: true };
         }
-        if (ap.unsaved && ap.painting && ap.painting.strokes > 0) await save(ap);
+        if (ap.showTag(h)) return { ok: true, what: ap.name };
         return (await load(ap, h)) ? { ok: true, what: ap.name } : { ok: false, error: "That item is not a painting this can open (OpenRaster, .ora)." };
+      }
+      case "docClose": {
+        // (changes not saved: asked, as the original asks: save them, throw them away, or keep the painting open)
+        const i = typeof o["index"] === "number" ? o["index"] : -1;
+        if (o["discard"] !== true && i >= 0) {
+          // (its tab picked first: it is the painting asked about)
+          const picked = ap.act("docPick", { index: i }, allowPaint);
+          if (!picked.ok) return { ok: false, error: picked.error };
+        }
+        if (o["discard"] !== true && ap.unsaved) {
+          if (ctx.caller === "agent") return { ok: false, error: `“${ap.name}” has changes not saved: save it first, or close it with "discard".` };
+          const how = await chooseDialog({ title: `Close “${ap.name}”?`, lines: ["It has changes that are not saved."], choices: [{ value: "save", label: "Save", help: "Saved into the library, then closed" }, { value: "discard", label: "Discard", help: "Closed without its changes" }], confirmLabel: "Close" });
+          if (!how) return { ok: true, unseen: true };
+          if (how === "save" && !(await save(ap))) return { ok: false, error: "The painting was not saved, so it stays open." };
+        }
+        const r = ap.act("docClose", { ...(i >= 0 && o["discard"] === true ? { index: i } : {}), discard: true }, allowPaint);
+        if (r.ok && !ap.painting) await blank(ap);
+        return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
       }
       case "save": {
         const h = await save(ap);
@@ -582,7 +601,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       app?.visible(false);
       void saveIfChanged();
     },
-    state: () => (app ? { ...app.state(), hash, panels: Object.fromEntries(PANEL_IDS.map((id) => [id, !!dock?.isShown(id)])), dock: Object.fromEntries(PANEL_IDS.map((id) => [id, dock?.where(id) ?? ""])) } : null),
+    state: () => (app ? { ...app.state(), hash: app.tag, panels: Object.fromEntries(PANEL_IDS.map((id) => [id, !!dock?.isShown(id)])), dock: Object.fromEntries(PANEL_IDS.map((id) => [id, dock?.where(id) ?? ""])) } : null),
     saveIfChanged,
     pixel: (x, y, layer) => app?.pixel(x, y, layer) ?? null,
     selected: () => app?.selected() ?? 0,

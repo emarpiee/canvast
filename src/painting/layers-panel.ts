@@ -124,7 +124,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     el.innerHTML = `
       <div class="pt-layer-props">
         <label class="pt-row"><span>Blend</span><select data-blend aria-label="Blend mode"${act?.kind === "mask" ? " disabled" : ""}>${BLEND_MODES.map((b) => `<option value="${b}"${act?.blend === b ? " selected" : ""}>${BLEND_NAMES[b]}</option>`).join("")}</select></label>
-        <label class="pt-row"><span>Opacity</span><input type="range" data-layer-opacity min="0" max="100" step="1" value="${Math.round((act?.opacity ?? 1) * 100)}" aria-label="Layer opacity"><output>${Math.round((act?.opacity ?? 1) * 100)} %</output></label>
+        <label class="pt-row"><span>Opacity</span><input type="range" data-layer-opacity min="0" max="100" step="1" data-default="100" value="${Math.round((act?.opacity ?? 1) * 100)}" aria-label="Layer opacity"><output>${Math.round((act?.opacity ?? 1) * 100)} %</output></label>
         <button type="button" class="pt-btn" data-layer-filter aria-pressed="${showFilter || !!find || labels.size > 0}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button>
       </div>
       ${showFilter || find || labels.size ? `<div class="pt-layer-find"><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}"><span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span></div>` : ""}
@@ -407,7 +407,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       const fl = draft.filter!;
       const spec = FILTERS[fl.id as FilterId];
       return `<label class="pt-row"><span>Filter</span><select data-p-filter>${FILTER_IDS.filter((x) => !FILTERS[x].curve).map((x) => `<option value="${x}"${x === fl.id ? " selected" : ""}>${esc(FILTERS[x].title)}</option>`).join("")}</select></label>
-        ${spec ? spec.params.map((q) => `<label class="pt-row"><span>${esc(q.label)}</span><input type="range" data-p-param="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" value="${fl.values[q.key] ?? q.def}"><output>${fl.values[q.key] ?? q.def}${q.unit ?? ""}</output></label>`).join("") : ""}`;
+        ${spec ? spec.params.map((q) => `<label class="pt-row"><span>${esc(q.label)}</span><input type="range" data-p-param="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" data-default="${q.def}" value="${fl.values[q.key] ?? q.def}"><output>${fl.values[q.key] ?? q.def}${q.unit ?? ""}</output></label>`).join("") : ""}`;
     };
     const t = draft.transform;
     const render = (): void => {
@@ -415,7 +415,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         <label class="pt-row"><span>Name</span><input type="text" data-p-name maxlength="120" value="${esc(draft.name)}"></label>
         ${n.kind === "mask" ? "" : `<label class="pt-row"><span>Colour label</span><select data-p-label>${LABEL_COLOURS.map((_x, i) => `<option value="${i}"${(draft.label ?? 0) === i ? " selected" : ""}>${i ? `Label ${i}` : "None"}</option>`).join("")}</select></label>
         <label class="pt-row"><span>Blend</span><select data-p-blend>${BLEND_MODES.map((b) => `<option value="${b}"${draft.blend === b ? " selected" : ""}>${BLEND_NAMES[b]}</option>`).join("")}</select></label>`}
-        <label class="pt-row"><span>Opacity</span><input type="range" data-p-opacity min="0" max="100" step="1" value="${Math.round(draft.opacity * 100)}"><output>${Math.round(draft.opacity * 100)} %</output></label>
+        <label class="pt-row"><span>Opacity</span><input type="range" data-p-opacity min="0" max="100" step="1" data-default="100" value="${Math.round(draft.opacity * 100)}"><output>${Math.round(draft.opacity * 100)} %</output></label>
         ${n.kind === "fill" || n.mask === "overlay" ? `<div class="pt-row"><span>Colour</span><button type="button" class="pt-pie-colour" data-p-fill aria-label="Colour" style="--pt-swatch:${esc(draft.fill ?? "#000000")}"></button></div>` : ""}
         ${draft.filter ? filterRows() : ""}
         ${n.kind === "clone" ? `<label class="pt-row"><span>Shows</span><select data-p-source>${others.map((x) => `<option value="${x.id}"${x.id === draft.source ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}

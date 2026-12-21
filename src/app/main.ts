@@ -7,6 +7,7 @@ import { withStyleLinks } from "../doc/style-links";
 import type { PenStyle } from "../assets/styles";
 import type { Taper } from "../doc/pen-line";
 import { installDoubleReset } from "../ui/double-reset";
+import { installRangeDrag } from "../ui/range-drag";
 import { typingIn } from "../ui/typing";
 import { calmly } from "../ui/redraw";
 import { finishReset } from "../storage/reset";
@@ -289,6 +290,7 @@ const SAVE_TEXT: Record<SaveState, string> = {
 async function start(): Promise<void> {
   installCombobox(); // (every dropdown of the app opens the one list: ui/combobox.ts, ADR 0198)
   installDoubleReset(); // (a double-click on a value's name puts it back: before the tooltips, so a name says so in its tip)
+  installRangeDrag(); // (a slider held with a pen follows it outside the slider, as with a mouse)
   installTooltips(() => settings.get("ui.hints") === "all"); // (every title shows as the app's own tip, whole inside the window: ui/tooltip.ts, B45)
   const host = document.getElementById("canvas-host")!;
   const canvas = document.getElementById("canvas") as HTMLCanvasElement;

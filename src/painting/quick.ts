@@ -469,13 +469,13 @@ export function createQuick(h: QuickHost): Quick {
            <p class="pt-hint">${pie.tag ? "The pie shows the brushes with this tag: drag them round it to change their order." : "Drag a value into the pie; drag one out of it to take it away."}</p>`
         : tab === "prefs"
         ? `${pie.made ? row("Name", `<input type="text" data-pie-name maxlength="60" value="${esc(pie.name)}">`) : `<p class="pt-pie-name">${esc(pie.name)}</p>`}
-           ${row("Pie scale", `<input type="range" data-pie-scale min="0.5" max="2" step="0.05" value="${pie.scale}">`)}
-           ${row("Icon scale", `<input type="range" data-pie-icons min="0.5" max="2" step="0.05" value="${pie.iconScale}">`)}
+           ${row("Pie scale", `<input type="range" data-pie-scale min="0.5" max="2" step="0.05" data-default="${defaultPies().find((d) => d.id === pie.id)?.scale ?? 1}" value="${pie.scale}">`)}
+           ${row("Icon scale", `<input type="range" data-pie-icons min="0.5" max="2" step="0.05" data-default="1" value="${pie.iconScale}">`)}
            ${row("Middle", `<select data-pie-dead aria-label="What letting go in the middle does"><option value="nothing"${pie.deadzone === "nothing" ? " selected" : ""}>Do nothing</option><option value="top"${pie.deadzone === "top" ? " selected" : ""}>Pick the top value</option><option value="previous"${pie.deadzone === "previous" ? " selected" : ""}>Pick the one before</option></select>`)}
            ${row("Own colours", `<input type="checkbox" data-pie-own${pie.override ? " checked" : ""}>`)}
            ${row("Background", `<button type="button" class="pt-pie-colour" data-pie-colour="bg" aria-label="Background colour" style="--pt-swatch:${esc(toHex(pie.bg) ?? "#4a4a4c")}"${pie.override ? "" : " disabled"}></button>`)}
            ${row("Highlight", `<button type="button" class="pt-pie-colour" data-pie-colour="active" aria-label="Highlight colour" style="--pt-swatch:${esc(toHex(pie.active) ?? "#6496e6")}"${pie.override ? "" : " disabled"}></button>`)}
-           ${row("Pie opacity", `<input type="range" data-pie-opacity min="10" max="100" step="1" value="${pie.opacity ?? num("pieOpacity", 75)}">`)}
+           ${row("Pie opacity", `<input type="range" data-pie-opacity min="10" max="100" step="1" data-default="${num("pieOpacity", 75)}" value="${pie.opacity ?? num("pieOpacity", 75)}">`)}
            ${row("Text lines", `<input type="number" data-pie-lines min="1" max="4" step="1" value="${pie.lines}">`)}
            ${row("Letters a line", `<input type="number" data-pie-signs min="1" max="20" step="1" value="${pie.signs}">`)}
            ${row("Cut with dot", `<input type="checkbox" data-pie-dot${pie.dot ? " checked" : ""}>`)}
@@ -816,6 +816,12 @@ export function createQuick(h: QuickHost): Quick {
     }
     f.el.style.left = `${Math.round(left)}px`;
     f.el.style.top = `${Math.round(top)}px`;
+    // (where it shows can differ from where it was put, by its own box's edges: put right, so its corner is where it was asked to be)
+    const at = f.el.getBoundingClientRect(), dx = at.left - Math.round(left), dy = at.top - Math.round(top);
+    if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
+      f.el.style.left = `${Math.round(left - dx)}px`;
+      f.el.style.top = `${Math.round(top - dy)}px`;
+    }
   };
   const toPointer = (f: Floating, x: number, y: number): void => {
     const off = offsets.get(f.id);

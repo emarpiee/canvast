@@ -178,6 +178,8 @@ export class Dock {
   }
   /** Panels lent out for a while (floating at the pointer): drawn by whoever has them, their place in the layout kept. */
   private readonly away = new Set<string>();
+  /** The tab in front on a small screen's one sheet. */
+  private narrowActive = "";
   private on(id: string): boolean {
     return this.isShown(id) && !this.away.has(id);
   }
@@ -238,7 +240,7 @@ export class Dock {
     if (narrow) {
       // (a small screen: every shown panel a tab of one sheet under the painting)
       const ids = [...this.byId.keys()].filter((id) => this.on(id) && !this.byId.get(id)!.slim);
-      const keep = this.layout.areas.bottom.groups[0]?.active;
+      const keep = this.narrowActive;
       if (ids.length) this.o.bottom.append(this.groupEl({ panels: ids, active: ids.includes(keep ?? "") ? keep! : ids[0]!, size: 0 }, null));
       for (const a of AREAS) this.areaEl(a).hidden = a !== "bottom" || !ids.length;
       return;
@@ -465,10 +467,8 @@ export class Dock {
       const g = pressed.group ? this.groupAt(this.layout, pressed.group) : this.layout.areas.bottom.groups[0];
       const narrow = this.o.narrow();
       if (narrow) {
-        // (the small screen's sheet: the tab picked is the one kept in front)
-        const b = this.layout.areas.bottom;
-        if (!b.groups[0]) b.groups.unshift({ panels: [], active: pressed.tab, size: 0 });
-        b.groups[0]!.active = pressed.tab;
+        // (the small screen's sheet: the tab picked is the one in front)
+        this.narrowActive = pressed.tab;
       } else if (g) {
         // (the tab in front already: nothing to draw again, so a second click of a double-click finds the same tab)
         if (g.active === pressed.tab) return true;
@@ -489,7 +489,9 @@ export class Dock {
     if (!gEl || !(e.target as HTMLElement).closest("[data-drag-group]")) return false;
     const ref = this.refOf(gEl.dataset["g"]!), g = this.groupAt(this.layout, ref);
     if (!g) return false;
-    const ids = g.panels.slice();
+    // (a tab: that panel alone; the bar beside the tabs: the whole group)
+    const tab = (e.target as HTMLElement).closest<HTMLElement>("[data-tab]")?.dataset["tab"];
+    const ids = tab ? [tab] : g.panels.slice();
     if ("float" in ref) this.apply(ids, { kind: "area", area: "right" });
     else {
       const r = gEl.getBoundingClientRect(), root = this.o.root.getBoundingClientRect();

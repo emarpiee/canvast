@@ -175,13 +175,17 @@ export interface PaintingApp {
   readonly panels: Readonly<Record<PanelId, HTMLElement>>;
   readonly painting: Painting | null;
   readonly recorder: Recorder;
+  /** The host's note on the painting shown (its library item), kept with it while other paintings are open beside it. */
+  tag: string | null;
+  /** Whether a painting is open with this tag (its tab is then shown). */
+  showTag(tag: string): boolean;
   /** Whether it has changes not saved. */
   readonly unsaved: boolean;
   /** The pies' values kept with this painting (its own pies: pie id → values). */
   localPies: Record<string, string[]>;
   /** Run an action (the command's `exec`). File actions are the host's: this answers false for them. */
   act(action: PaintingAction, options: Record<string, unknown>, allowPaint: boolean): Done;
-  /** Show this painting (it takes the place of the one shown, which is let go). */
+  /** Show this painting in a tab of its own, beside the paintings open (the tab picked). */
   show(p: Painting, name: string): void;
   /** The painting was saved (as `name`). */
   saved(name: string): void;
@@ -208,14 +212,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
     host.keepPrefs(json);
   };
   const I = (n: string): string => host.icon(n);
-  const recorder = new Recorder();
-  recorder.every = prefs.every;
+  /** Each open painting's own timelapse. */
+  const newRecorder = (): Recorder => {
+    const r = new Recorder();
+    r.every = prefs.every;
+    r.onFrames = () => {
+      if (r === recorder && !playTimer) drawRecorder();
+    };
+    return r;
+  };
+  let recorder = newRecorder();
 
   let painting: Painting | null = null;
   let name = "";
   let unsaved = false;
   /** The pies whose values are kept with this painting (pie id → values): read from its file, written with it. */
   let localPies: Record<string, string[]> = {};
+  /** The paintings open, each in a tab above the painting: the one shown is `painting`; the others wait as they were left. */
+  interface Doc { p: Painting; name: string; unsaved: boolean; localPies: Record<string, string[]>; recorder: Recorder; pose: ViewPose; tag: string | null }
+  const docs: Doc[] = [];
+  let tag: string | null = null;
   let tool: Tool = "brush";
   let eraser = false;
   let selectMode: SelectMode = "replace";
@@ -255,6 +271,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       </div>
       <span class="pt-bar-fill"></span>
     </div>
+    <div class="pt-docs" role="tablist" aria-label="Open paintings" data-docs></div>
     <div class="pt-stage" data-stage>
       <canvas class="pt-surface" data-surface tabindex="0" aria-label="Painting. Paint with the pen or the mouse; Space and drag to move, the wheel to zoom, right-click for a pie."></canvas>
       <canvas class="pt-over" data-over aria-hidden="true"></canvas>
@@ -623,9 +640,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }, 100);
     drawRecorder();
   });
-  recorder.onFrames = () => {
-    if (!playTimer) drawRecorder();
-  };
+
 
   // ---- the bar and the touch bar
   // commands: painting.<action> (every button of the bars and panels that names one), painting.tool
@@ -676,9 +691,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   function syncValues(): void {
     const b = brush();
+    const own = brushById(b.id) ?? b;
     for (const i of valueInputs()) {
-      if (i.matches("[data-size]")) i.value = String(toSlider(sizeOf(b)));
-      if (i.matches("[data-opacity]")) i.value = String(Math.round(opacityOf(b) * 100));
+      // (a double-click on a slider or its name puts back the brush's own value: the app's shared reset reads data-default)
+      if (i.matches("[data-size]")) {
+        i.value = String(toSlider(sizeOf(b)));
+        i.dataset["default"] = String(toSlider(own.size));
+      }
+      if (i.matches("[data-opacity]")) {
+        i.value = String(Math.round(opacityOf(b) * 100));
+        i.dataset["default"] = String(Math.round(own.opacity * 100));
+      }
+      if (i.matches("[data-stab]")) i.dataset["default"] = "0";
       const out = i.parentElement?.querySelector("output");
       if (out) out.textContent = i.matches("[data-size]") ? `${sizeOf(b)} px` : i.matches("[data-opacity]") ? `${Math.round(opacityOf(b) * 100)} %` : `${i.value} %`;
     }
@@ -688,6 +712,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       panels.brushes.querySelector(`[data-press="${w}"]`)?.setAttribute("aria-pressed", String(part !== null));
       const m = panels.brushes.querySelector<HTMLInputElement>(`[data-press-min="${w}"]`);
       if (m) {
+        m.dataset["default"] = String(Math.round(((w === "size" ? own.sizePressure : own.opacityPressure) ?? 0) * 100));
         m.disabled = part === null;
         m.value = String(Math.round((part ?? 0) * 100));
         const out = m.parentElement?.querySelector("output");
@@ -1528,6 +1553,50 @@ export function createPainting(host: PaintingHost): PaintingApp {
     redraw();
   }
 
+  // ---- the paintings open, as tabs
+  /** The painting shown, kept as it is in its tab (to come back to it as it was left). */
+  function stash(): void {
+    const d = docs.find((x) => x.p === painting);
+    if (d) Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
+  }
+  /** Show an open painting as it was left. */
+  function load(d: Doc): void {
+    cancelStroke();
+    lifted = null;
+    painting = d.p;
+    name = d.name;
+    unsaved = d.unsaved;
+    localPies = d.localPies;
+    recorder = d.recorder;
+    tag = d.tag;
+    pose = { ...d.pose };
+    thumbs.clear();
+    ants = null;
+    isolated = null;
+    d.p.peek = new Set();
+    d.p.onChange = onPainting;
+    drawRecorder();
+    refresh();
+    loadFiles();
+    drawDocs();
+  }
+  function drawDocs(): void {
+    const el = root.querySelector<HTMLElement>("[data-docs]")!;
+    el.hidden = docs.length < 2;
+    el.innerHTML = docs.map((d, i) => {
+      const on = d.p === painting, n = on ? name : d.name, dirty = on ? unsaved : d.unsaved;
+      return `<span class="pt-doc${on ? " is-on" : ""}"><button type="button" role="tab" class="pt-doc-tab" data-doc="${i}" aria-selected="${on}" title="${esc(n)}">${esc(n.replace(/\.ora$/i, ""))}${dirty ? " *" : ""}</button><button type="button" class="pt-btn pt-doc-x" data-doc-close="${i}" aria-label="Close ${esc(n)}" title="Close ${esc(n)}">${I("x")}</button></span>`;
+    }).join("");
+  }
+  // commands: painting.docPick, painting.docClose (a painting's tab picked or closed)
+  root.querySelector<HTMLElement>("[data-docs]")!.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    const x = t.closest<HTMLElement>("[data-doc-close]");
+    if (x) return host.runCommand("docClose", { index: Number(x.dataset["docClose"]) });
+    const b = t.closest<HTMLElement>("[data-doc]");
+    if (b) host.runCommand("docPick", { index: Number(b.dataset["doc"]) });
+  });
+
   // ---- actions
   const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
   const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
@@ -1974,6 +2043,39 @@ export function createPainting(host: PaintingHost): PaintingApp {
         drawLayers();
         return ok;
       }
+      case "docPick": {
+        const i = num(o["index"]);
+        const d = i === undefined ? undefined : docs[Math.round(i)];
+        if (!d) return fail(`"index" is 0 to ${docs.length - 1}: the open paintings, left to right.`);
+        if (d.p === painting) return ok;
+        stash();
+        load(d);
+        requestAnimationFrame(() => (fitted ? redraw() : fit()));
+        return { ok: true, what: d.name };
+      }
+      case "docClose": {
+        const i = num(o["index"]) ?? docs.findIndex((d) => d.p === painting);
+        const d = docs[Math.round(i)];
+        if (!d) return fail(`"index" is 0 to ${docs.length - 1}: the open paintings, left to right.`);
+        stash();
+        if ((d.p === painting ? unsaved : d.unsaved) && o["discard"] !== true) return fail(`“${d.name}” has changes not saved: save it first, or close it with "discard".`);
+        const was = d.p === painting;
+        docs.splice(docs.indexOf(d), 1);
+        d.p.dispose();
+        if (was) {
+          painting = null;
+          const next = docs[Math.min(Math.round(i), docs.length - 1)];
+          if (next) load(next);
+          else {
+            name = "";
+            unsaved = false;
+            tag = null;
+            refresh();
+            drawDocs();
+          }
+        } else drawDocs();
+        return { ok: true, what: `Closed “${d.name}”` };
+      }
       case "layerStep": {
         const n = needs();
         if (n) return n;
@@ -2086,7 +2188,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   return {
     root,
     panels,
-    recorder,
+    get recorder() {
+      return recorder;
+    },
     get painting() {
       return painting;
     },
@@ -2104,32 +2208,40 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     act,
     show(p, n) {
-      cancelStroke();
-      lifted = null;
-      painting?.dispose();
-      painting = p;
-      name = n;
-      unsaved = false;
-      localPies = {};
-      thumbs.clear();
-      ants = null;
-      isolated = null;
-      layerClip = null;
-      p.onChange = onPainting;
+      stash();
+      // (an empty painting not changed, as the view starts with, gives its tab to the one opened)
+      const blank = docs.find((d) => d.p === painting && !unsaved && d.p.strokes === 0 && !tag);
+      if (blank) {
+        docs.splice(docs.indexOf(blank), 1);
+        blank.p.dispose();
+      }
       p.undoKept = Number(host.setting("undoSteps") ?? 200) || 200;
+      const d: Doc = { p, name: n, unsaved: false, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };
+      d.recorder.reset(p);
+      docs.push(d);
       fitted = false;
-      recorder.reset(p);
+      load(d);
       drawBrushes();
-      drawRecorder();
-      refresh();
-      loadFiles();
       requestAnimationFrame(fit);
+    },
+    get tag() {
+      return tag;
+    },
+    set tag(t: string | null) {
+      tag = t;
+    },
+    showTag(t) {
+      const i = docs.findIndex((d) => (d.p === painting ? tag : d.tag) === t);
+      if (i < 0) return false;
+      act("docPick", { index: i }, false);
+      return true;
     },
     saved(n) {
       name = n;
       unsaved = false;
       localPies = {};
       syncValues();
+      drawDocs();
     },
     visible(on) {
       shown = on;

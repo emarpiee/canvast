@@ -130,7 +130,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).layers.length).toBe(3);
     await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
     const add = p.getByRole("menu", { name: "Add" });
-    await expect.poll(() => namesOf(add.getByRole("menuitem"))).toEqual(["Paint layer", "Group layer", "Clone layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colour overlay mask", "Transform mask", "Local selection"]);
+    await expect.poll(() => namesOf(add.locator('[role^="menuitem"]'))).toEqual(["Paint layer", "Group layer", "Clone layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colour overlay mask", "Transform mask", "Local selection"]);
     await expect(add.getByRole("menuitem", { name: "Local selection" })).toBeDisabled(); // (only with a selection)
     // a fill layer opens its properties; OK keeps it, and it covers what is under it in its colour
     await add.getByRole("menuitem", { name: "Fill layer…" }).click();
@@ -180,7 +180,7 @@ test.describe("the Painting view", () => {
     // the right-click menu, as in the original
     await panel.locator(`[data-layer="${src}"] .pt-layer-name`).click({ button: "right" });
     const op = p.getByRole("menu", { name: "Layer" });
-    await expect.poll(() => namesOf(op.getByRole("menuitem"))).toEqual(["Properties…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
+    await expect.poll(() => namesOf(op.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
     await p.keyboard.press("Escape");
     // several picked: Ctrl+click picks one more, the quick group holds both, Remove takes both away
     const names = (await state(p)).layers.map((l) => l.name);
@@ -317,6 +317,29 @@ test.describe("the Painting view", () => {
     await expect(tools.getByRole("slider", { name: /Lightest opacity/ })).toHaveValue("20");
   });
 
+  test("sliders are the app's own: held with a pen they follow it outside the slider until it is lifted; a double-click puts back the brush's own value", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const op = p.getByTestId("painting-brushes").getByRole("slider", { name: "Brush opacity" });
+    const b = (await op.boundingBox())!;
+    const cdp = await p.context().newCDPSession(p);
+    const pen = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number): Promise<unknown> => cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "pen", force: 0.5 });
+    await pen("mousePressed", b.x + b.width * 0.8, b.y + b.height / 2);
+    await pen("mouseMoved", b.x + b.width * 0.5, b.y + b.height / 2);
+    // (far below and to the left of it: still held, at its least)
+    await pen("mouseMoved", b.x - 200, b.y + 300);
+    await expect(op).toHaveValue("1");
+    await pen("mouseMoved", b.x + b.width * 0.5, b.y + 300);
+    await pen("mouseReleased", b.x + b.width * 0.5, b.y + 300);
+    await expect.poll(async () => Number(await op.inputValue())).toBeGreaterThan(40);
+    await expect.poll(async () => Number(await op.inputValue())).toBeLessThan(60);
+    // the opacity kept as the brush's, by its command
+    await expect.poll(() => p.evaluate(() => (JSON.parse(window.__canvastDebug.getSetting("painting.prefs") as string) as { opacities: Record<string, number> }).opacities["round-hard"])).toBeLessThan(0.6);
+    // a double-click on its name: the hard round's own 100 %
+    await p.getByTestId("painting-brushes").locator(".pt-row", { has: op }).locator("span").first().dblclick();
+    await expect(op).toHaveValue("100");
+  });
+
   test("smudge pushes paint along and blur softens its edge", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -359,6 +382,32 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.objects())).length).toBe(before + 1);
   });
 
+  test("several paintings open, each in a tab: each keeps its layers and undo; closing one with changes asks first", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await stroke(p, [[100, 100, 1], [300, 100, 1]]);
+    const first = await state(p);
+    await command(p, "painting.new", { width: 300, height: 200 });
+    const tabs = p.locator(".pt-docs [role=tab]");
+    await expect(tabs).toHaveCount(2);
+    expect((await state(p)).width).toBe(300);
+    expect((await state(p)).strokes).toBe(0);
+    // back to the first: as it was left, its stroke and its undo with it
+    await tabs.first().click();
+    await expect.poll(async () => (await state(p)).width).toBe(800);
+    expect((await state(p)).strokes).toBe(first.strokes);
+    expect((await state(p)).undo).toBe("Stroke");
+    await expect(tabs.first()).toHaveText(/\*$/); // (changes not saved)
+    // closing it asks: Discard closes it without its changes, and the other painting shows
+    await p.locator(".pt-docs [data-doc-close]").first().click();
+    const ask = p.getByTestId("choose-dialog");
+    await expect(ask).toBeVisible();
+    await ask.getByText("Discard").click();
+    await ask.getByRole("button", { name: "Close" }).click();
+    await expect.poll(async () => (await state(p)).width).toBe(300);
+    await expect(p.locator(".pt-docs")).toBeHidden(); // (one painting: no tabs)
+  });
+
   test("a checkpoint brings the layer back as it was, and undo brings it back again", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -369,6 +418,7 @@ test.describe("the Painting view", () => {
     expect(cp.name).toBe("Lines");
     await stroke(p, [[500, 300, 1], [700, 300, 1]]);
     expect((await pixel(p, 600, 300, layer))![3]).toBe(255);
+    await command(p, "painting.showPanel", { panel: "versions", on: true }); // (a tab beside Layers: its tab in front)
     await p.locator(`[data-cp="${cp.id}"] [data-cp-back]`).click();
     await expect.poll(async () => (await pixel(p, 600, 300, layer))![3]).toBe(0);
     expect((await pixel(p, 200, 300, layer))![3]).toBe(255);
@@ -844,7 +894,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.dockPanel", { panel: "layers", area: "left" });
     expect((await where())["layers"]).toMatch(/^left/);
     await command(p, "painting.workspace", { load: "Mine" });
-    expect((await where())["layers"]).toBe("right 2");
+    expect((await where())["layers"]).toBe("right 1"); // (brushes, then the layers' group: the colour floats)
+    expect((await where())["brushes"]).toBe("right 0");
     expect((await where())["colour"]).toMatch(/^float/);
     // kept with the workspace, and Default puts it back as it started
     expect(await p.evaluate(() => Object.keys(JSON.parse(window.__canvastDebug.getSetting("painting.workspaces") as string) as object))).toEqual(["Mine"]);
