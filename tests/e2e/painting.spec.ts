@@ -914,6 +914,13 @@ test.describe("the Painting view", () => {
     const pad = ed.locator("[data-b-pad]");
     await expect(pad).toBeVisible();
     const padPx = (x: number, y: number): Promise<number[]> => pad.evaluate((c, [px, py]) => [...(c as HTMLCanvasElement).getContext("2d")!.getImageData(px!, py!, 1, 1).data], [x, y]);
+    // (the background colour first: the colour picked with the right button below reaches the colour panel a moment later)
+    await command(p, "painting.colour", { hex: "#00ff00" });
+    await command(p, "painting.swap");
+    await ed.getByRole("button", { name: "Fill area with background colour" }).click();
+    await expect.poll(async () => (await padPx(80, 260)).slice(0, 3)).toEqual([0, 255, 0]);
+    await command(p, "painting.swap");
+    await ed.getByRole("button", { name: "Reset area to white" }).click();
     await command(p, "painting.brush", { id: "round-hard" });
     await command(p, "painting.colour", { hex: "#0000ff" });
     await command(p, "painting.size", { px: 20 });
@@ -927,11 +934,6 @@ test.describe("the Painting view", () => {
     await command(p, "painting.colour", { hex: "#ff0000" });
     await pad.click({ button: "right", position: { x: 80, y: 260 } });
     await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
-    await command(p, "painting.colour", { hex: "#00ff00" });
-    await command(p, "painting.swap");
-    await ed.getByRole("button", { name: "Fill area with background colour" }).click();
-    await expect.poll(async () => (await padPx(80, 260)).slice(0, 3)).toEqual([0, 255, 0]);
-    await command(p, "painting.swap");
     await ed.getByRole("button", { name: "Reset area to white" }).click();
     await expect.poll(async () => (await padPx(80, 260)).slice(0, 3)).toEqual([255, 255, 255]);
     await ed.getByRole("button", { name: "Toggle showing scratchpad" }).click();
