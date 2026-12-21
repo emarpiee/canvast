@@ -454,14 +454,22 @@ export class GlStrokes implements GpuStrokes {
     lt.mipsStale = true;
   }
 
+  /** Whether the coverage can be read as its one channel (asked once, of the coverage sheet). */
+  private redRead: boolean | undefined;
   private read(b: Box): Float32Array | null {
     const gl = this.gl, cov = this.cov;
     if (!cov || gl.isContextLost()) return null;
-    const w = b.x1 - b.x0, h = b.y1 - b.y0, all = new Float32Array(w * h * 4), out = new Float32Array(w * h);
+    const w = b.x1 - b.x0, h = b.y1 - b.y0, out = new Float32Array(w * h);
     gl.bindFramebuffer(gl.FRAMEBUFFER, cov.fb);
-    gl.readPixels(b.x0, b.y0, w, h, gl.RGBA, gl.FLOAT, all);
+    // (the one channel alone where the card allows it: a quarter of what crosses back)
+    this.redRead ??= gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_FORMAT) === gl.RED && gl.getParameter(gl.IMPLEMENTATION_COLOR_READ_TYPE) === gl.FLOAT;
+    if (this.redRead) gl.readPixels(b.x0, b.y0, w, h, gl.RED, gl.FLOAT, out);
+    else {
+      const all = new Float32Array(w * h * 4);
+      gl.readPixels(b.x0, b.y0, w, h, gl.RGBA, gl.FLOAT, all);
+      for (let i = 0; i < out.length; i++) out[i] = all[i * 4]!;
+    }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    for (let i = 0; i < out.length; i++) out[i] = all[i * 4]!;
     return out;
   }
 }

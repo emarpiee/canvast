@@ -25,8 +25,11 @@ export class Scratchpad {
   private layer(): Canvas {
     return this.p.canvases.get(this.p.active)!;
   }
+  /** The layer changed outside a stroke: its tiles marked and the picture put together again. */
   private touched(): void {
-    this.p.touched(this.p.active, { x0: 0, y0: 0, x1: this.width, y1: this.height });
+    const all = { x0: 0, y0: 0, x1: this.width, y1: this.height };
+    this.p.touched(this.p.active, all);
+    this.p.recompose(all);
   }
   /** The pad cleared to one colour (white: Reset area to white; the background colour: Fill area with background color). */
   fillColour(hex: string): void {

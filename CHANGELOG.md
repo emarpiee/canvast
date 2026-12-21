@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.195 — Painting: the scratchpad's fills; less sent back at the pen's lift (2026-12-21)
+
+- **Fixed before release:** the scratchpad starts white and shows its fills at once (they showed only where a stroke was painted afterwards) ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** when the pen is lifted, a stroke painted on the graphics card comes back as one channel where the card allows it, a quarter of what crossed back before ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.194 — Painting: the brush editor's presets (2026-12-21)
 
 - **Added:** the brush editor's **Presets** panel, as the original's: the presets by engine and tag, picked there; **New preset from an engine** (its own preset to start from) and **Delete the brush preset** (out of the lists, its file kept); its arrow hides it ([The Painting view](MANUAL.md#the-painting-view))
