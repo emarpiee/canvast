@@ -322,7 +322,7 @@ const FULL_VS = `#version 300 es
 layout(location = 0) in vec2 a_pos;
 void main() { gl_Position = vec4(a_pos * 2.0 - 1.0, 0.0, 1.0); }`;
 
-interface Tex { tex: WebGLTexture; w: number; h: number; from: Canvas | null; mipsStale: boolean }
+interface Tex { tex: WebGLTexture; w: number; h: number; from: Canvas | null; rev: number; mipsStale: boolean }
 interface Sheet { tex: WebGLTexture; fb: WebGLFramebuffer }
 
 /**
@@ -423,15 +423,19 @@ export class GlLayers {
       const fresh = !t || t.w !== w || t.h !== h;
       if (fresh) {
         if (t) gl.deleteTexture(t.tex);
-        t = { tex: gl.createTexture()!, w, h, from: null, mipsStale: true };
+        t = { tex: gl.createTexture()!, w, h, from: null, rev: -1, mipsStale: true };
         gl.bindTexture(gl.TEXTURE_2D, t.tex);
         gl.texStorage2D(gl.TEXTURE_2D, 1 + Math.floor(Math.log2(Math.max(w, h))), gl.RGBA8, w, h);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
         this.texs.set(id, t);
       }
-      const all = fresh || t!.from !== src || d === "all";
-      if (!all && !d) return;
+      // (a stroke's sheet holds the layer only where the stroke went, and the layer gets just that at its end: the box is enough)
+      const all = fresh || d === "all" || (t!.from !== src && !p.isScratch(src) && !p.isScratch(t!.from));
+      const rev = p.revOf(id);
+      t!.from = src;
+      if (!all && (!d || t!.rev === rev)) return;
+      t!.rev = rev;
       gl.bindTexture(gl.TEXTURE_2D, t!.tex);
       // (sent premultiplied, so the graphics card's smoothing does not bleed colour from see-through pixels)
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);

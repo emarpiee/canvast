@@ -236,6 +236,18 @@ export class Painting {
   sourceOf(id: string): Canvas | null {
     return (this.stand?.id === id ? this.stand.canvas : this.canvases.get(id)) ?? null;
   }
+  /** How many times a layer's or mask's pixels changed (a view that keeps its own copy sends only what moved on). */
+  revOf(id: string): number {
+    return this.revs.get(id) ?? 0;
+  }
+  private readonly revs = new Map<string, number>();
+  private bump(id: string): void {
+    this.revs.set(id, (this.revs.get(id) ?? 0) + 1);
+  }
+  /** A sheet a stroke is shown on (it holds the layer's pixels only where the stroke went). */
+  isScratch(c: Canvas | null): boolean {
+    return !!c && !!this.scratchPair && (this.scratchPair[0] === c || this.scratchPair[1] === c);
+  }
   /** Whether a layer is left out for now (a peek at another). */
   peeked(id: string): boolean {
     return this.peek.has(id);
@@ -393,6 +405,7 @@ export class Painting {
 
   /** Mark where a change painted on a layer (its squares become new versions when the change ends). */
   touched(id: string, box: Box): void {
+    this.bump(id);
     const set = this.dirty.get(id) ?? new Set<string>();
     for (const k of tilesIn(box.x0, box.y0, box.x1, box.y1, this.width, this.height)) set.add(k);
     this.dirty.set(id, set);
@@ -501,6 +514,7 @@ export class Painting {
       const from = c ? (was.get(n.id) ?? new Map()) : new Map<string, number>();
       if (!c) this.canvases.set(n.id, (c = makeCanvas(this.width, this.height)));
       const diff = tileDiff(from, n.tiles);
+      if (diff.length) this.bump(n.id);
       this.drawTiles(c, diff);
       for (const d of diff) {
         const [tx, ty] = tileOf(d.key);

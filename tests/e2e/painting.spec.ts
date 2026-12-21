@@ -1444,7 +1444,16 @@ test.describe("the Painting view", () => {
     await command(p, "painting.viewZoom", { percent: 100 });
     const s0 = await state(p), x = Math.round(s0.width / 2), y = Math.round(s0.height / 2);
     const same = async (what: string): Promise<void> => {
-      const want = (await pixel(p, x, y))!, got = (await p.evaluate(([a, b]) => window.__canvastDebug.paintingShownPixel(a!, b!), [x, y]))!;
+      const shown = (): Promise<number[]> => p.evaluate(([a, b]) => window.__canvastDebug.paintingShownPixel(a!, b!)!, [x, y]);
+      let want = (await pixel(p, x, y))!;
+      const got = await shown();
+      if (want[3]! < 255) {
+        // (see-through: the 2D view shows it over the same squares)
+        await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", false));
+        await expect.poll(async () => ((await state(p)) as unknown as { view: string }).view).toBe("2d");
+        want = await shown();
+        await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", true));
+      }
       for (let i = 0; i < 3; i++) expect(Math.abs(got[i]! - want[i]!), `${what}: shown ${got} but the painting is ${want}`).toBeLessThanOrEqual(4);
     };
     await command(p, "painting.layerKind", { kind: "fill", fill: "#3080c0" });
