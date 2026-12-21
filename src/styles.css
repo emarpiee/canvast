@@ -4366,8 +4366,6 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-history-step.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pt-history-step.is-undone { opacity: var(--disabled-opacity); }
 /* a brush's pressure switch: the switch, its name, and the part left at the lightest pressure */
-.pt-press { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s-2); }
-.pt-press .pt-btn[aria-pressed="false"] { opacity: var(--mark-opacity, 0.5); }
 .pt-empty { margin: 0; color: var(--hud-muted); }
 /* the brushes: a grid of each brush's own stroke */
 .pt-brush-head { display: flex; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
@@ -4418,11 +4416,6 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-rename { flex: 1; min-width: 0; padding: var(--s-1) var(--s-2); }
 .pt-layer-marks { display: flex; gap: var(--s-1); }
 .pt-mark { font-size: var(--text-2xs); opacity: 0.75; }
-.pt-layer-props { display: grid; gap: var(--s-2); }
-.pt-layer-props { grid-template-columns: 1fr auto; }
-.pt-layer-props .pt-row { grid-column: 1; }
-.pt-layer-props [data-layer-filter] { grid-column: 2; grid-row: 1; }
-.pt-layer-props [data-config-menu] { grid-column: 2; grid-row: 2; }
 .pt-layer.is-picked:not(.is-active) { background: var(--hud-hover); }
 .pt-layer.is-mask .pt-layer-name { font-style: italic; }
 .pt-layer.has-label { box-shadow: inset var(--state-w) 0 0 var(--pt-label); }
@@ -4439,10 +4432,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-labels { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .pt-label-chip { width: var(--chip-btn, var(--row-btn)); height: var(--chip-btn, var(--row-btn)); padding: 0; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-xs); background: var(--pt-label); cursor: pointer; }
 .pt-label-chip[aria-pressed="true"] { outline: var(--state-w) solid var(--hud-accent); outline-offset: var(--line-w); }
-/* a layer's properties: a small window over the painting, changes shown as they are made */
-.pt-props { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: var(--z-pop); display: grid; gap: var(--s-2); width: min(calc(var(--ctl) * 13), calc(100vw - var(--sp-8))); max-height: calc(100dvh - var(--sp-8)); overflow: auto; padding: var(--s-6); background: var(--paper); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); }
-.pt-props-title { margin: 0; font-size: var(--text-md, inherit); }
-.pt-props-btns { display: flex; justify-content: flex-end; gap: var(--s-2); }
+/* a layer's properties: the app's dialog, shown without holding the window (the painting shows its changes as they are made) */
+dialog.pt-props-dlg:not(:modal) { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100dvh - 2 * var(--edge)); overflow: auto; z-index: var(--z-float); }
+.pt-props-name .prompt-input { width: 100%; box-sizing: border-box; }
 /* the filter window: the list of filters beside the filter's settings; Preview and the buttons below */
 /* The filter window: the app's dialog, as wide as a large one, shown without holding the window (centred, the painting usable around it);
    the list of filters (the tree chooser's look) beside the filter's rows of settings, both scrolling under the title and above the buttons */
@@ -4454,6 +4446,7 @@ dialog.pt-filter-dlg:not(:modal) { position: fixed; inset: 0; margin: auto; heig
 .pt-filter-fields { display: grid; gap: var(--s-6); min-width: 0; }
 .pt-filter-curve { width: 100%; aspect-ratio: 1; }
 /* versions and the timelapse */
+.pt-layer-rest { display: grid; gap: var(--s-4); min-width: 0; }
 .pt-ver-head { margin: 0; color: var(--hud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
 .pt-version { display: flex; align-items: center; gap: var(--s-4); }

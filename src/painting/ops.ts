@@ -164,6 +164,8 @@ export function setLayer(p: Painting, id: string, props: LayerProps): Done {
   if (props.source !== undefined && (props.source === id || !p.find(props.source))) return no("A clone shows another layer of the painting.");
   if (props.fill !== undefined && !/^#[0-9a-f]{6}$/i.test(props.fill)) return no('A colour is "#rrggbb".');
   const what = props.fill !== undefined ? "Colour" : props.filter !== undefined ? "Filter settings" : props.source !== undefined ? "Clone of" : props.file !== undefined ? "Picture of the file layer" : props.passThrough !== undefined ? "Pass through" : props.transform !== undefined ? "Transform" : props.label !== undefined ? "Colour label" : props.inherit !== undefined ? (props.inherit ? "Inherit alpha" : "Stop inheriting alpha") : name !== undefined ? "Rename layer" : props.visible !== undefined ? (props.visible ? "Show layer" : "Hide layer") : props.opacity !== undefined ? "Layer opacity" : props.blend !== undefined ? "Blend mode" : props.locked !== undefined ? (props.locked ? "Lock layer" : "Unlock layer") : props.alphaLock ? "Lock transparency" : "Unlock transparency";
+  // (the opacity alone, changed again and again as its slider moves: one step, as the original's)
+  const merge = props.opacity !== undefined && Object.keys(props).length === 1 ? `opacity:${id}` : undefined;
   p.change(what, () => {
     const n = f.node;
     if (name !== undefined) n.name = name;
@@ -180,7 +182,7 @@ export function setLayer(p: Painting, id: string, props: LayerProps): Done {
     if (props.file !== undefined) n.file = props.file;
     if (props.passThrough !== undefined && n.kind === "group") n.passThrough = props.passThrough;
     if (props.transform !== undefined) n.transform = props.transform;
-  });
+  }, 0, merge);
   return { ok: true };
 }
 

@@ -90,6 +90,8 @@ interface Step {
   after: Snapshot;
   /** Strokes it painted (the recorder counts them). */
   strokes: number;
+  /** The next change with this key is merged into it. */
+  merge?: string;
 }
 
 export interface Checkpoint {
@@ -461,15 +463,22 @@ export class Painting {
    * One change, as one undo step: `fn` changes the layers, their pixels (with `touched`) or the selection; afterwards what it touched is
    * kept. Returns what `fn` returned.
    */
-  change<T>(title: string, fn: () => T, strokes = 0): T {
+  change<T>(title: string, fn: () => T, strokes = 0, /** Merged into the last step when that step has the same key (a slider dragged), as the original's. */ merge?: string): T {
     const was = this.look();
     const out = fn();
     const box = this.dirtyBox();
     for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
     for (const id of this.dirty.keys()) this.dirty.delete(id);
-    const after = this.snapshot();
-    this.undoSteps.push({ title, before: this.head, after, strokes });
-    after.refs++;
+    const after = this.snapshot(), last = this.undoSteps.at(-1);
+    if (merge && last && last.merge === merge && last.after === this.head && !this.redoSteps.length) {
+      // (the step keeps what was before the first of them, and now ends here)
+      after.refs++;
+      this.drop(last.after);
+      last.after = after;
+    } else {
+      this.undoSteps.push({ title, before: this.head, after, strokes, ...(merge ? { merge } : {}) });
+      after.refs++;
+    }
     this.head = after;
     for (const s of this.redoSteps.splice(0)) this.dropStep(s);
     while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);

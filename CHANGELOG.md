@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.173 — Painting: panels and windows on the app's own rows (2026-12-21)
+
+- **Changed:** the Layers panel's blending mode and opacity, the Brushes panel's size, opacity and pressure switches, and the Timelapse panel's settings are drawn with the app's own rows of settings, as Tool Options and the filter window are: each name beside its slider and its number, a double-click on a name or a slider puts the value back; a pressure switch off hides the value it sets ([Painting layers](MANUAL.md#painting-layers))
+- **Changed:** a layer's properties open in the app's own dialog, with the same rows; `Enter` keeps them, `Esc` cancels
+- **Changed:** the layer opacity moved again and again is one undo step, as the original's
+
+### For developers
+
+- `Painting.change(…, merge)`: a change merged into the last step with the same key; `LayersCtx.rows` and `dialog`; `SettingRowsOptions.bound`
+
 ## 1.4.172 — Painting: zooming and turning as the original's (2026-12-21)
 
 - **Changed:** `+`, `=` and `-` zoom where the pointer is, not at the middle of the view, and they and the wheel go a level at a time through the original's levels (50 %, 66.7 %, 100 %, 133 %, 200 % …), from where the painting's shorter side is 100 px to 9000 % ([The Painting view](MANUAL.md#the-painting-view))

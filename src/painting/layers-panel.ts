@@ -2,8 +2,9 @@ import { type PaintingAction } from "./actions";
 import { BLEND_MODES, BLEND_NAMES, maskHasPixels, type LayerMeta, type Painting, type MaskKind } from "./engine";
 import { FILTERS, FILTER_IDS, type FilterId, defaultValues } from "./filters";
 import { DEFAULT_CURVE, type Curve } from "./curve";
-import { bindFilterFields, drawFilterCurves, filterFields } from "./filter-window";
+import { bindFilterFields, curveField, drawFilterCurves } from "./filter-window";
 import { MASK_NAMES } from "./ops";
+import type { PaintSetting, SettingRowsOptions } from "./tool-options";
 
 /**
  * The Layers panel: the blend mode and opacity of the active layer at the top, a filter (by name and colour label), the tree of layers
@@ -78,6 +79,10 @@ export interface LayersCtx {
   /** A layer's small picture (its pixels, or what it shows), drawn into `slot`. */
   thumb(slot: HTMLElement, id: string, size: number): void;
   isolated(): boolean;
+  /** The app's own rows of settings (the blending mode and the opacity). */
+  rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
+  /** The app's own dialog (a layer's properties). */
+  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
 }
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -124,6 +129,16 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     }
     return `${pct}% ${blend}`;
   };
+  // (over the list, as the original's: the blending mode with the filter button, then the opacity with the panel's settings, on the app's
+  // own rows; they stay while the list is drawn again, so a slider being dragged keeps its place)
+  const propsEl = document.createElement("div"), restEl = document.createElement("div");
+  propsEl.className = "pt-layer-props";
+  restEl.className = "pt-layer-rest";
+  let propRows: { build(): void; sync(): void } | null = null, rowsKey = "";
+  const ROWS: readonly PaintSetting[] = [
+    { k: "blend", t: "choice", label: "Blending Mode", opts: BLEND_MODES.map((b) => [b, BLEND_NAMES[b]] as const), def: "normal", dropdown: true },
+    { k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] },
+  ];
   /** A group's indent, px: the share the settings give of a row's picture and its margins (8 px at least). */
   const indentPx = (): number => Math.max(8, Math.round((look.indent * (look.thumb + 8)) / 100));
 
@@ -148,7 +163,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   function draw(): void {
     const el = c.el, p = c.painting();
     if (!p) {
-      el.innerHTML = "";
+      el.replaceChildren();
       c.bar.innerHTML = "";
       c.bar.hidden = true;
       return;
@@ -177,13 +192,36 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         ${n.kind === "paint" ? `<button type="button" class="pt-btn" data-alpha aria-pressed="${n.alphaLock}" aria-label="Lock alpha of ${esc(n.name)}" title="Alpha lock: paint only where it has paint">${I("droplet")}</button>` : ""}
       </li>`;
     };
-    el.innerHTML = `
-      <div class="pt-layer-props">
-        <label class="pt-row"><span>Blend</span><select data-blend aria-label="Blend mode"${act?.kind === "mask" ? " disabled" : ""}>${BLEND_MODES.map((b) => `<option value="${b}"${act?.blend === b ? " selected" : ""}>${BLEND_NAMES[b]}</option>`).join("")}</select></label>
-        <button type="button" class="pt-btn" data-layer-filter aria-pressed="${showFilter || !!find || labels.size > 0}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button>
-        <label class="pt-row"><span>Opacity</span><input type="range" data-layer-opacity min="0" max="100" step="1" data-default="100" value="${Math.round((act?.opacity ?? 1) * 100)}" aria-label="Layer opacity"><output>${Math.round((act?.opacity ?? 1) * 100)} %</output></label>
-        <button type="button" class="pt-btn" data-arrow-only data-config-menu aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>
-      </div>
+    if (el.firstElementChild !== propsEl) el.replaceChildren(propsEl, restEl);
+    const filtering = showFilter || !!find || labels.size > 0, key = `${act?.kind === "mask"}|${filtering}`;
+    if (!propRows || key !== rowsKey) {
+      rowsKey = key;
+      propRows = c.rows(propsEl, {
+        sections: () => [{ title: "", items: ROWS }],
+        get: (k) => {
+          const a = c.painting()?.find(c.painting()!.active)?.node;
+          return k === "blend" ? (a?.blend ?? "normal") : Math.round((a?.opacity ?? 1) * 100);
+        },
+        set: (k, v) => {
+          const q = c.painting();
+          if (q) c.run("layerSet", k === "blend" ? { layer: q.active, blend: v } : { layer: q.active, opacity: Number(v) / 100 });
+        },
+        reset: (keys) => {
+          const q = c.painting();
+          if (q) for (const s0 of keys) c.run("layerSet", s0.k === "blend" ? { layer: q.active, blend: "normal" } : { layer: q.active, opacity: 1 });
+        },
+        extra: (s0) => s0.k === "blend"
+          ? `<button type="button" class="layer-btn" data-layer-filter aria-pressed="${filtering}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button>`
+          : `<button type="button" class="layer-btn" data-config-menu aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>`,
+        // (a mask has no blending mode of its own: its list is off, as the original's)
+        bound: (r, s0) => {
+          if (s0.k === "blend" && act?.kind === "mask") r.querySelector("select")!.disabled = true;
+        },
+        noHeads: true,
+      });
+      propRows.build();
+    } else propRows.sync();
+    restEl.innerHTML = `
       ${showFilter || find || labels.size ? `<div class="pt-layer-find"><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}"><span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span></div>` : ""}
       <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${rows(p).map(row).join("")}</ul>`;
     // (the action bar, as the original's bottom row: Add with its menu, Duplicate, Move down, Move up, Properties with its menu, and Delete at the far end)
@@ -461,43 +499,101 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     return { row, id, where: isGroup && k > 0.3 && k < 0.7 ? "into" : k < 0.5 ? "above" : "below" };
   }
 
-  // ---- the properties of a layer or mask (F3): what it is, and its kind's own settings; previewed as they change, kept with OK
+  // ---- the properties of a layer or mask (F3): what it is, and its kind's own settings, in the app's own dialog and rows; previewed as they
+  // change, kept with OK
   function properties(id: string, made = false): void {
     const p = c.painting();
     const f = p?.find(id);
     if (!p || !f) return;
-    c.root.querySelector(".pt-props")?.remove();
+    document.querySelector<HTMLDialogElement>("dialog.pt-props-dlg")?.close();
     const n = f.node, was = JSON.stringify({ fill: n.fill, filter: n.filter, transform: n.transform, opacity: n.opacity, blend: n.blend, source: n.source });
     const draft: LayerMeta = { ...n, ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}), ...(n.transform ? { transform: { ...n.transform } } : {}) };
-    const box = document.createElement("div");
-    box.className = "pt-props";
-    box.dataset["testid"] = "painting-layer-props";
-    box.setAttribute("role", "dialog");
-    box.setAttribute("aria-label", `Properties of ${n.name}`);
     const others = p.all().filter((x) => x.id !== n.id && x.kind !== "group");
-    const filterRows = (): string => {
-      const fl = draft.filter!;
-      return `<label class="pt-row"><span>Filter</span><select data-p-filter>${FILTER_IDS.map((x) => `<option value="${x}"${x === fl.id ? " selected" : ""}>${esc(FILTERS[x].title)}</option>`).join("")}</select></label>
-        ${FILTERS[fl.id as FilterId] ? filterFields(fl.id as FilterId, fl.values, fl.curve) : ""}`;
+    const dlg = c.dialog({
+      className: "confirm pt-props-dlg",
+      testid: "painting-layer-props",
+      titleId: "pt-props-title",
+      html: `<h2 id="pt-props-title">${esc(kindTitle(n))}</h2>
+        <div class="adj-row pt-props-name"><label class="adj-label" for="pt-p-name">Name</label><input type="text" id="pt-p-name" class="prompt-input" data-p-name maxlength="120" autocomplete="off" spellcheck="false" value="${esc(draft.name)}"></div>
+        <div data-p-rows></div>
+        ${n.kind === "file" ? `<div class="adj-row pg-line"><span class="adj-label">Picture</span><button type="button" data-p-file>Choose…</button></div>` : ""}
+        <div data-p-curve></div>
+        <div class="confirm-actions"><button type="button" value="cancel" data-p-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-p-ok>OK</button></div>`,
+    });
+    dlg.setAttribute("aria-label", `Properties of ${n.name}`);
+    const T_NAMES = { dx: "Move right", dy: "Move down", sx: "Scale across", sy: "Scale up and down", angle: "Turn" } as const;
+    /** Its rows: its colour label, blending and opacity (a mask has neither label nor blending), then its kind's own. */
+    const items = (): PaintSetting[] => {
+      const out: PaintSetting[] = [];
+      if (n.kind !== "mask") {
+        out.push({ k: "label", t: "choice", label: "Colour label", opts: LABEL_COLOURS.map((_x, i) => [String(i), i ? `Label ${i}` : "None"] as const), def: "0", dropdown: true });
+        out.push({ k: "blend", t: "choice", label: "Blending Mode", opts: BLEND_MODES.map((b) => [b, BLEND_NAMES[b]] as const), def: "normal", dropdown: true });
+      }
+      out.push({ k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] });
+      if (n.kind === "group") out.push({ k: "pass", t: "toggle", label: "Pass through", def: false });
+      if (n.kind === "clone" && others.length) out.push({ k: "source", t: "choice", label: "Shows", opts: others.map((x) => [x.id, x.name] as const), def: others[0]!.id, dropdown: true });
+      if (draft.filter) {
+        const fl = draft.filter;
+        out.push({ k: "filter", t: "choice", label: "Filter", opts: FILTER_IDS.map((x) => [x, FILTERS[x].title] as const), def: "hsv", dropdown: true });
+        for (const q of FILTERS[fl.id as FilterId]?.params ?? []) out.push({ k: `f:${q.key}`, t: "range", label: q.label, min: q.min, max: q.max, step: q.step, def: q.def, usual: [q.min, q.max] });
+      }
+      if (draft.transform)
+        for (const k of ["dx", "dy", "sx", "sy", "angle"] as const)
+          out.push(k === "sx" || k === "sy" ? { k: `t:${k}`, t: "range", label: T_NAMES[k], min: 0.05, max: 10, step: 0.05, def: 1, usual: [0.05, 10] } : k === "angle" ? { k: "t:angle", t: "range", label: T_NAMES[k], min: -360, max: 360, step: 1, def: 0, usual: [-360, 360] } : { k: `t:${k}`, t: "range", label: T_NAMES[k], min: -4000, max: 4000, step: 1, def: 0, usual: [-4000, 4000] });
+      return out;
     };
-    const t = draft.transform;
-    const render = (): void => {
-      box.innerHTML = `<h3 class="pt-props-title">${esc(kindTitle(n))}</h3>
-        <label class="pt-row"><span>Name</span><input type="text" data-p-name maxlength="120" value="${esc(draft.name)}"></label>
-        ${n.kind === "mask" ? "" : `<label class="pt-row"><span>Colour label</span><select data-p-label>${LABEL_COLOURS.map((_x, i) => `<option value="${i}"${(draft.label ?? 0) === i ? " selected" : ""}>${i ? `Label ${i}` : "None"}</option>`).join("")}</select></label>
-        <label class="pt-row"><span>Blend</span><select data-p-blend>${BLEND_MODES.map((b) => `<option value="${b}"${draft.blend === b ? " selected" : ""}>${BLEND_NAMES[b]}</option>`).join("")}</select></label>`}
-        <label class="pt-row"><span>Opacity</span><input type="range" data-p-opacity min="0" max="100" step="1" data-default="100" value="${Math.round(draft.opacity * 100)}"><output>${Math.round(draft.opacity * 100)} %</output></label>
-        ${n.kind === "fill" || n.mask === "overlay" ? `<div class="pt-row"><span>Colour</span><button type="button" class="pt-pie-colour" data-p-fill aria-label="Colour" style="--pt-swatch:${esc(draft.fill ?? "#000000")}"></button></div>` : ""}
-        ${draft.filter ? filterRows() : ""}
-        ${n.kind === "clone" ? `<label class="pt-row"><span>Shows</span><select data-p-source>${others.map((x) => `<option value="${x.id}"${x.id === draft.source ? " selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>` : ""}
-        ${n.kind === "file" ? `<div class="pt-row"><span>Picture</span><button type="button" data-p-file>Choose…</button></div>` : ""}
-        ${n.kind === "group" ? `<label class="pt-row"><span>Pass through</span><input type="checkbox" data-p-pass${draft.passThrough ? " checked" : ""}></label>` : ""}
-        ${t ? (["dx", "dy", "sx", "sy", "angle"] as const).map((k) => `<label class="pt-row"><span>${{ dx: "Move right", dy: "Move down", sx: "Scale across", sy: "Scale up and down", angle: "Turn" }[k]}</span><input type="number" data-p-t="${k}" step="${k === "sx" || k === "sy" ? 0.05 : 1}" value="${t[k]}"></label>`).join("") : ""}
-        <div class="pt-props-btns"><button type="button" class="is-primary" data-p-ok>OK</button><button type="button" data-p-cancel>Cancel</button></div>`;
+    const rows = c.rows(dlg.querySelector<HTMLElement>("[data-p-rows]")!, {
+      sections: () => [{ title: kindTitle(n), items: items() }],
+      noHeads: true,
+      get: (k) => {
+        if (k === "label") return String(draft.label ?? 0);
+        if (k === "blend") return draft.blend;
+        if (k === "opacity") return Math.round(draft.opacity * 100);
+        if (k === "pass") return !!draft.passThrough;
+        if (k === "source") return draft.source ?? others[0]?.id ?? "";
+        if (k === "filter") return draft.filter?.id ?? "hsv";
+        if (k.startsWith("f:")) return draft.filter?.values[k.slice(2)] ?? 0;
+        if (k.startsWith("t:")) return draft.transform?.[k.slice(2) as "dx"] ?? 0;
+        return 0;
+      },
+      // (the draft follows its rows; the painting previews it)
+      set: (k, v) => {
+        if (k === "label") draft.label = Number(v);
+        else if (k === "blend") draft.blend = v as LayerMeta["blend"];
+        else if (k === "opacity") draft.opacity = Number(v) / 100;
+        else if (k === "pass") draft.passThrough = v === true;
+        else if (k === "source") draft.source = String(v);
+        else if (k === "filter") {
+          const fid = v as FilterId;
+          draft.filter = { id: fid, values: defaultValues(fid), ...(FILTERS[fid].curve ? { curve: DEFAULT_CURVE } : {}) };
+          rows.build();
+          drawCurveBox();
+        } else if (k.startsWith("f:") && draft.filter) draft.filter.values[k.slice(2)] = Number(v);
+        else if (k.startsWith("t:") && draft.transform) draft.transform[k.slice(2) as "dx"] = Number(v);
+        preview();
+      },
+      reset: (keys) => {
+        for (const st of keys) if (st.k !== "filter") rowsSet(st.k, st.def);
+        preview();
+      },
+      // (a fill layer's or an overlay mask's colour: the app's swatch beside its name)
+      extra: (st) => (st.k === "opacity" && (n.kind === "fill" || n.mask === "overlay") ? ` <button type="button" class="pg-swatch" data-p-fill aria-label="Colour" style="background:${esc(draft.fill ?? "#000000")}"></button>` : ""),
+    });
+    const rowsSet = (k: string, v: number | string | boolean): void => {
+      if (k === "label") draft.label = Number(v);
+      else if (k === "blend") draft.blend = v as LayerMeta["blend"];
+      else if (k === "opacity") draft.opacity = Number(v) / 100;
+      else if (k === "pass") draft.passThrough = v === true;
+      else if (k.startsWith("f:") && draft.filter) draft.filter.values[k.slice(2)] = Number(v);
+      else if (k.startsWith("t:") && draft.transform) draft.transform[k.slice(2) as "dx"] = Number(v);
     };
-    render();
-    c.root.append(box);
-    drawFilterCurves(box);
+    const drawCurveBox = (): void => {
+      const box = dlg.querySelector<HTMLElement>("[data-p-curve]")!;
+      box.innerHTML = draft.filter && FILTERS[draft.filter.id as FilterId]?.curve ? curveField(draft.filter.curve) : "";
+      drawFilterCurves(box);
+    };
+    rows.build();
+    drawCurveBox();
     // (the painting shows the draft: its pixels are not changed until OK)
     const preview = (): void => {
       Object.assign(n, { fill: draft.fill, filter: draft.filter, transform: draft.transform, opacity: draft.opacity, blend: draft.blend, source: draft.source });
@@ -514,70 +610,67 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       n.blend = w.blend ?? n.blend;
       p.recompose(null);
     };
-    const close = (): void => box.remove();
-    bindFilterFields(box, () => draft.filter as { values: Record<string, number>; curve?: Curve } | null ?? null, preview);
-    // view-state: (the draft follows its fields; the painting previews it)
-    box.addEventListener("input", (e) => {
-      const el = e.target as HTMLInputElement;
-      if (el.matches("[data-p-name]")) draft.name = el.value;
-      else if (el.matches("[data-p-opacity]")) {
-        draft.opacity = Number(el.value) / 100;
-        el.parentElement!.querySelector("output")!.textContent = `${el.value} %`;
-      } else if (el.matches("[data-p-t]") && draft.transform && el.value !== "") draft.transform[el.dataset["pT"] as "dx"] = Number(el.value);
-      else return;
-      preview();
-    });
-    // view-state: (choices of the draft)
-    box.addEventListener("change", (e) => {
-      const el = e.target as HTMLSelectElement;
-      if (el.matches("[data-p-label]")) draft.label = Number(el.value);
-      else if (el.matches("[data-p-blend]")) draft.blend = el.value as LayerMeta["blend"];
-      else if (el.matches("[data-p-source]")) draft.source = el.value;
-      else if (el.matches("[data-p-pass]")) draft.passThrough = (el as unknown as HTMLInputElement).checked;
-      else if (el.matches("[data-p-filter]")) {
-        const id = el.value as FilterId;
-        draft.filter = { id, values: defaultValues(id), ...(FILTERS[id].curve ? { curve: DEFAULT_CURVE } : {}) };
-        render();
-        drawFilterCurves(box);
-      }
-      preview();
-    });
+    let settled = false;
+    const close = (): void => {
+      settled = true;
+      dlg.close();
+    };
+    bindFilterFields(dlg, () => draft.filter as { values: Record<string, number>; curve?: Curve } | null ?? null, preview);
+    // view-state: (the name of the draft, as it is typed)
+    dlg.querySelector("[data-p-name]")!.addEventListener("input", (e) => void (draft.name = (e.target as HTMLInputElement).value));
+    const cancel = (): void => {
+      restore();
+      close();
+      if (made) c.run("undo");
+    };
+    const ok = (): void => {
+      restore();
+      close();
+      const set: Record<string, unknown> = { layer: id };
+      if (draft.name.trim() && draft.name !== n.name) set["name"] = draft.name;
+      if ((draft.label ?? 0) !== (n.label ?? 0)) set["label"] = draft.label ?? 0;
+      if (draft.blend !== n.blend) set["blend"] = draft.blend;
+      if (draft.opacity !== n.opacity) set["opacity"] = draft.opacity;
+      if (draft.fill !== n.fill && draft.fill) set["fill"] = draft.fill;
+      if (draft.filter && JSON.stringify(draft.filter) !== JSON.stringify(n.filter)) set["filter"] = draft.filter;
+      if (draft.source && draft.source !== n.source) set["source"] = draft.source;
+      if (draft.file && draft.file !== n.file) set["file"] = draft.file;
+      if (!!draft.passThrough !== !!n.passThrough) set["passThrough"] = !!draft.passThrough;
+      if (draft.transform && JSON.stringify(draft.transform) !== JSON.stringify(n.transform)) set["transform"] = draft.transform;
+      if (Object.keys(set).length > 1) c.run("layerSet", set);
+    };
     // commands: painting.layerSet (OK keeps the draft as one step), painting.undo (Cancel on a layer just made takes it away)
-    box.addEventListener("click", (e) => {
+    dlg.addEventListener("click", (e) => {
       const el = e.target as HTMLElement;
       if (el.closest("[data-p-fill]")) {
         const b = el.closest<HTMLElement>("[data-p-fill]")!;
         c.chooseColour(b, "Colour", draft.fill ?? "#000000", (hex) => {
           draft.fill = hex;
-          b.style.setProperty("--pt-swatch", hex);
+          b.style.background = hex;
           preview();
         });
       } else if (el.closest("[data-p-file]")) {
         void c.pickPicture(el.closest<HTMLElement>("[data-p-file]")!).then((pic) => {
           if (pic) draft.file = pic.hash;
         });
-      } else if (el.closest("[data-p-cancel]")) {
-        restore();
-        close();
-        if (made) c.run("undo");
-      } else if (el.closest("[data-p-ok]")) {
-        restore();
-        close();
-        const set: Record<string, unknown> = { layer: id };
-        if (draft.name.trim() && draft.name !== n.name) set["name"] = draft.name;
-        if ((draft.label ?? 0) !== (n.label ?? 0)) set["label"] = draft.label ?? 0;
-        if (draft.blend !== n.blend) set["blend"] = draft.blend;
-        if (draft.opacity !== n.opacity) set["opacity"] = draft.opacity;
-        if (draft.fill !== n.fill && draft.fill) set["fill"] = draft.fill;
-        if (draft.filter && JSON.stringify(draft.filter) !== JSON.stringify(n.filter)) set["filter"] = draft.filter;
-        if (draft.source && draft.source !== n.source) set["source"] = draft.source;
-        if (draft.file && draft.file !== n.file) set["file"] = draft.file;
-        if (!!draft.passThrough !== !!n.passThrough) set["passThrough"] = !!draft.passThrough;
-        if (draft.transform && JSON.stringify(draft.transform) !== JSON.stringify(n.transform)) set["transform"] = draft.transform;
-        if (Object.keys(set).length > 1) c.run("layerSet", set);
+      } else if (el.closest("[data-p-cancel]")) cancel();
+      else if (el.closest("[data-p-ok]")) ok();
+    });
+    // commands: (as the buttons: Escape cancels, Enter keeps)
+    dlg.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cancel();
+      } else if (e.key === "Enter" && !(e.target as HTMLElement).closest("select, button")) {
+        e.preventDefault();
+        ok();
       }
     });
-    box.querySelector<HTMLInputElement>("[data-p-name]")?.focus();
+    // view-state: (closed by other means: as Cancel)
+    dlg.addEventListener("close", () => {
+      if (!settled) cancel();
+    });
+    dlg.querySelector<HTMLInputElement>("[data-p-name]")?.focus();
   }
 
   return {

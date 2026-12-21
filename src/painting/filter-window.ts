@@ -13,15 +13,6 @@ import type { SettingRowsOptions } from "./tool-options";
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
-/** The settings of a filter, as rows of sliders (with their defaults for a double-click) and, for Curves, the curve to bend. */
-export function filterFields(id: FilterId, values: Record<string, number>, curve?: Curve): string {
-  const spec = FILTERS[id];
-  return (
-    spec.params.map((q) => `<label class="pt-row"><span>${esc(q.label)}</span><input type="range" data-f-param="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" data-default="${q.def}" value="${values[q.key] ?? q.def}"><output data-unit="${q.unit ?? ""}">${values[q.key] ?? q.def}${q.unit ?? ""}</output></label>`).join("") +
-    (spec.curve ? `<canvas class="pt-curve pt-filter-curve" data-f-curve width="240" height="240" aria-label="Curve: drag a point. Dark values on the left, light on the right; up makes them lighter." data-points="${esc(JSON.stringify(curve ?? DEFAULT_CURVE))}"></canvas>` : "")
-  );
-}
-
 /**
  * Make the filter fields in `box` work: a slider's value changes the draft's values; the curve is bent by dragging its points. `changed`
  * runs after each change.

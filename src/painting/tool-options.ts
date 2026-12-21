@@ -25,6 +25,8 @@ export interface SettingRowsOptions {
   set(k: string, v: number | string | boolean): void;
   reset(keys: readonly PaintSetting[]): void;
   extra?(s: PaintSetting): string;
+  /** After a row is made (to turn a control off). */
+  bound?(r: HTMLElement, s: PaintSetting): void;
   namesOver?: boolean;
   noHeads?: boolean;
 }

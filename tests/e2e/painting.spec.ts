@@ -204,6 +204,20 @@ test.describe("the Painting view", () => {
       return { under: Math.round(br.top - dr.bottom), bottom: Math.round(group.bottom - edge - br.bottom), left: Math.round(br.left - group.left - edge), right: Math.round(group.right - edge - br.right), inside: body.contains(b) };
     });
     expect(shape).toEqual({ under: 0, bottom: 0, left: 0, right: 0, inside: false });
+    // over the list, the app's own rows: the blending mode and the opacity; the opacity moved again and again is one undo step, as the
+    // original's
+    const activeLayer = async (): Promise<Layer> => { const s = await state(p); return s.layers.find((l) => l.id === s.active)!; };
+    const undoBefore = (await state(p)).undo;
+    await panel.getByRole("slider", { name: "Opacity" }).fill("40");
+    await panel.getByRole("slider", { name: "Opacity" }).fill("60");
+    await expect.poll(async () => (await activeLayer()).opacity).toBeCloseTo(0.6, 5);
+    await expect(panel.getByRole("spinbutton", { name: "Opacity value" })).toHaveValue("60");
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await activeLayer()).opacity).toBe(1);
+    expect((await state(p)).undo).toBe(undoBefore);
+    await panel.getByRole("combobox", { name: "Blending Mode" }).selectOption("multiply");
+    await expect.poll(async () => (await activeLayer()).blend).toBe("multiply");
+    await command(p, "painting.undo");
     await bar.getByRole("button", { name: "Add new layer or mask" }).click();
     await expect.poll(async () => (await state(p)).layers.length).toBe(3);
     await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
@@ -362,14 +376,16 @@ test.describe("the Painting view", () => {
     expect(await selected(p)).toBeLessThan(0.75);
   });
 
-  test("pressure for size and for opacity: each brush's own switches in Tool options, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
+  test("pressure for size and for opacity: each brush's own switches in the Brushes panel, on the app's own rows, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
     const tools = p.getByTestId("painting-brushes");
-    const sizeSw = tools.getByRole("button", { name: "Pressure for size" }), opSw = tools.getByRole("button", { name: "Pressure for opacity" });
-    await expect(sizeSw).toHaveAttribute("aria-pressed", "true"); // (the hard round's own: size follows pressure, opacity not)
-    await expect(opSw).toHaveAttribute("aria-pressed", "false");
-    await expect(tools.getByRole("slider", { name: /Lightest opacity/ })).toBeDisabled();
+    const sizeSw = tools.getByRole("checkbox", { name: "Pressure for size" }), opSw = tools.getByRole("checkbox", { name: "Pressure for opacity" });
+    await expect(sizeSw).toBeChecked(); // (the hard round's own: size follows pressure, opacity not)
+    await expect(opSw).not.toBeChecked();
+    // (a switch off: its value is not shown)
+    await expect(tools.getByRole("slider", { name: "Lightest opacity" })).toHaveCount(0);
+    await expect(tools.getByRole("slider", { name: "Smallest size" })).toBeVisible();
     // half pressure with the switches as they are: thin (its curve keeps it small until firmer), but full colour
     await stroke(p, [[100, 100.5, 0.5], [300, 100.5, 0.5]]);
     expect((await pixel(p, 200, 100))!.slice(0, 4)).toEqual([255, 0, 0, 255]);
@@ -377,10 +393,9 @@ test.describe("the Painting view", () => {
     // size off, opacity on at 20 %: as wide as the brush at any pressure, and light where it was pressed lightly
     await sizeSw.click();
     await opSw.click();
-    await expect(opSw).toHaveAttribute("aria-pressed", "true");
-    const min = tools.getByRole("slider", { name: /Lightest opacity/ });
+    await expect(opSw).toBeChecked();
+    const min = tools.getByRole("slider", { name: "Lightest opacity" });
     await min.fill("20");
-    await min.dispatchEvent("change");
     await stroke(p, [[100, 300, 0.1], [300, 300, 0.1]]);
     const light = (await pixel(p, 200, 300))!;
     expect(light[1]).toBeGreaterThan(150); // (mostly paper showing through)
@@ -390,18 +405,18 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 200, 400))!.slice(0, 3)).toEqual([255, 0, 0]);
     // kept per brush: another brush has its own; back on the hard round, its switches are as set
     await command(p, "painting.brush", { id: "smear" });
-    await expect(sizeSw).toHaveAttribute("aria-pressed", "false");
-    await expect(opSw).toHaveAttribute("aria-pressed", "false");
+    await expect(sizeSw).not.toBeChecked();
+    await expect(opSw).not.toBeChecked();
     await command(p, "painting.brush", { id: "round-hard" });
-    await expect(sizeSw).toHaveAttribute("aria-pressed", "false");
-    await expect(opSw).toHaveAttribute("aria-pressed", "true");
-    await expect(tools.getByRole("slider", { name: /Lightest opacity/ })).toHaveValue("20");
+    await expect(sizeSw).not.toBeChecked();
+    await expect(opSw).toBeChecked();
+    await expect(tools.getByRole("slider", { name: "Lightest opacity" })).toHaveValue("20");
   });
 
   test("sliders are the app's own: held with a pen they follow it outside the slider until it is lifted; a double-click puts back the brush's own value", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
-    const op = p.getByTestId("painting-brushes").getByRole("slider", { name: "Brush opacity" });
+    const op = p.getByTestId("painting-brushes").getByRole("slider", { name: "Opacity" });
     await op.scrollIntoViewIfNeeded();
     const b = (await op.boundingBox())!;
     const cdp = await p.context().newCDPSession(p);
@@ -418,7 +433,7 @@ test.describe("the Painting view", () => {
     // the opacity kept as the brush's, by its command
     await expect.poll(() => p.evaluate(() => (JSON.parse(window.__canvastDebug.getSetting("painting.prefs") as string) as { opacities: Record<string, number> }).opacities["round-hard"])).toBeLessThan(0.6);
     // a double-click on its name: the hard round's own 100 %
-    await op.locator("xpath=..").locator("span").first().dblclick();
+    await op.locator("xpath=..").locator(".adj-label").dblclick();
     await expect(op).toHaveValue("100");
   });
 

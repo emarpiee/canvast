@@ -8,7 +8,7 @@ import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
-import { createToolOptions, type SettingRowsOptions } from "./tool-options";
+import { createToolOptions, type PaintSetting, type SettingRowsOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
 import { GlLayers, GlView } from "./gl-view";
@@ -598,22 +598,61 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.innerHTML = `
       <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
       <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}"></div>
-      <div class="pt-rows">
-        <label class="pt-row"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
-        <label class="pt-row"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
-        ${(["size", "opacity"] as const).map((w) => {
-          const part = w === "size" ? b.sizePressure : b.opacityPressure, on = part !== null, name = w === "size" ? "size" : "opacity";
-          return `<div class="pt-row pt-press"><button type="button" class="pt-btn" data-press="${w}" aria-pressed="${on}" aria-label="Pressure for ${name}" title="Pressure for ${name}: pen pressure changes the ${name}">${I(w === "size" ? "rulerDimension" : "windowOpacity")}</button><span>Pressure for ${name}</span><input type="range" data-press-min="${w}" min="0" max="100" step="1" value="${Math.round((part ?? 0) * 100)}" aria-label="${w === "size" ? "Smallest size" : "Lightest opacity"}, at the lightest pressure"${on ? "" : " disabled"}><output>${Math.round((part ?? 0) * 100)} %</output></div>`;
-        }).join("")}
-      </div>
+      <div class="pt-brush-rows" data-brush-rows role="group" aria-label="Brush values"></div>
       <div class="pt-curve-box"><div class="pt-curve-head"><span>Pressure</span><button type="button" class="pt-btn" data-curve-reset aria-label="Reset the pressure curve" title="Reset the pressure curve">${I("rotateCcw")}</button></div>
         <canvas class="pt-curve" data-curve width="200" height="120" aria-label="Pressure curve: drag a point. Light pressure on the left, full on the right; up is more size and paint."></canvas></div>`;
     // (the action bar: the search, as the original's under its list; drawn once, so a search being typed keeps its place)
     if (!bars.brushes!.firstChild) bars.brushes!.innerHTML = `<input type="search" class="pt-brush-find" data-brush-find placeholder="Search" aria-label="Find brushes by name">`;
     bars.brushes!.querySelector<HTMLInputElement>("[data-brush-find]")!.value = brushFind;
+    brushRowsKey = "";
     drawBrushGrid();
     drawCurve();
     syncValues();
+  }
+  // (the brush's size and opacity, and its pressure switches each with the part left at the lightest pressure: the app's own rows; made
+  // again when a switch shows or hides its value, otherwise only their values follow, so a slider being dragged keeps its place)
+  let brushRows: { build(): void; sync(): void } | null = null, brushRowsKey = "";
+  const BRUSH_ROWS = (): PaintSetting[] => {
+    const own = brushById(brush().id) ?? brush();
+    return [
+      { k: "size", t: "range", label: "Size", min: 1, max: 1000, step: 0.1, def: own.size, usual: [1, 1000], exp: 3, tip: "Brush size ([ and ], or Shift and drag)" },
+      { k: "opacity", t: "range", label: "Opacity", min: 1, max: 100, step: 1, def: Math.round(own.opacity * 100), usual: [1, 100], tip: "Brush opacity (O and I)" },
+      { k: "sizePressure", t: "toggle", label: "Pressure for size", def: own.sizePressure !== null, tip: "Pen pressure changes the size" },
+      { k: "sizeMin", t: "range", label: "Smallest size", min: 0, max: 100, step: 1, def: Math.round((own.sizePressure ?? 0) * 100), usual: [0, 100], tip: "The part of the size left at the lightest pressure, %", when: ["sizePressure", "true"] },
+      { k: "opacityPressure", t: "toggle", label: "Pressure for opacity", def: own.opacityPressure !== null, tip: "Pen pressure changes the opacity" },
+      { k: "opacityMin", t: "range", label: "Lightest opacity", min: 0, max: 100, step: 1, def: Math.round((own.opacityPressure ?? 0) * 100), usual: [0, 100], tip: "The part of the opacity left at the lightest pressure, %", when: ["opacityPressure", "true"] },
+    ];
+  };
+  function syncBrushRows(): void {
+    const el = panels.brushes.querySelector<HTMLElement>("[data-brush-rows]"), b = brush();
+    if (!el) return;
+    const key = `${b.id}|${b.sizePressure !== null}|${b.opacityPressure !== null}`;
+    if (brushRows && key === brushRowsKey && el.firstChild) return brushRows.sync();
+    brushRowsKey = key;
+    brushRows = host.settingRows(el, {
+      sections: () => [{ title: "", items: BRUSH_ROWS() }],
+      get: (k) => {
+        const x = brush();
+        return k === "size" ? sizeOf(x) : k === "opacity" ? Math.round(opacityOf(x) * 100) : k === "sizePressure" ? x.sizePressure !== null : k === "opacityPressure" ? x.opacityPressure !== null : k === "sizeMin" ? Math.round((x.sizePressure ?? 0) * 100) : Math.round((x.opacityPressure ?? 0) * 100);
+      },
+      // commands: painting.size, painting.opacity, painting.brushPressure (a row changed)
+      set: (k, v) => {
+        if (k === "size") host.runCommand("size", { px: Number(v) });
+        else if (k === "opacity") host.runCommand("opacity", { value: Number(v) / 100 });
+        else if (k === "sizePressure" || k === "opacityPressure") host.runCommand("brushPressure", { what: k === "sizePressure" ? "size" : "opacity", on: v === true });
+        else host.runCommand("brushPressure", { what: k === "sizeMin" ? "size" : "opacity", on: true, min: Number(v) / 100 });
+      },
+      reset: (keys) => {
+        for (const st of keys) {
+          if (st.k === "size") host.runCommand("size", { px: Number(st.def) });
+          else if (st.k === "opacity") host.runCommand("opacity", { value: Number(st.def) / 100 });
+          else if (st.t === "toggle") host.runCommand("brushPressure", { what: st.k === "sizePressure" ? "size" : "opacity", on: st.def });
+          else host.runCommand("brushPressure", { what: st.k === "sizeMin" ? "size" : "opacity", on: true, min: Number(st.def) / 100 });
+        }
+      },
+      noHeads: true,
+    });
+    brushRows.build();
   }
   // view-state: (the brushes found by name as it is typed)
   bars.brushes!.addEventListener("input", (e) => {
@@ -639,8 +678,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const t = e.target as HTMLElement;
     const b = t.closest<HTMLElement>("[data-brush]");
     if (b) host.runCommand("brush", { id: b.dataset["brush"] });
-    const press = t.closest<HTMLElement>("[data-press]");
-    if (press) host.runCommand("brushPressure", { what: press.dataset["press"], on: press.getAttribute("aria-pressed") !== "true" });
     if (t.closest("[data-curve-reset]")) host.runCommand("curve", { points: [] });
     const bm = t.closest<HTMLElement>("[data-brush-menu]");
     if (bm)
@@ -688,6 +725,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     chooseColour: (anchor, n, v, pick) => host.chooseColour(anchor, n, v, pick),
     pickPicture: (anchor) => host.pickPicture(anchor),
     isolated: () => !!isolated,
+    rows: (el, o) => host.settingRows(el, o),
+    dialog: (o) => host.dialog(o),
     thumb: (slot, id, size) => {
       const p = painting;
       const n = p?.find(id)?.node;
@@ -780,26 +819,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     p.peek = new Set(p.all().filter((n) => !keep.has(n.id)).map((n) => n.id));
     p.recompose(null);
   }
-  // commands: painting.layerSet (blend mode, opacity once let go)
-  panels.layers.addEventListener("change", (e) => {
-    const t = e.target as HTMLInputElement;
-    if (!painting) return;
-    if (t.matches("[data-blend]")) host.runCommand("layerSet", { layer: painting.active, blend: t.value });
-    if (t.matches("[data-layer-opacity]")) host.runCommand("layerSet", { layer: painting.active, opacity: Number(t.value) / 100 });
-  });
-  // view-state: (the layer's opacity shown as it is dragged; kept on change)
-  panels.layers.addEventListener("input", (e) => {
-    const t = e.target as HTMLInputElement;
-    if (!t.matches("[data-layer-opacity]") || !painting) return;
-    const out = t.parentElement?.querySelector("output");
-    if (out) out.textContent = `${t.value} %`;
-    const n = painting.find(painting.active)?.node;
-    if (n) {
-      n.opacity = Number(t.value) / 100;
-      painting.recompose(null);
-      n.opacity = Number(t.defaultValue) / 100;
-    }
-  });
   /** File layers' pictures, read from the library once each (drawn the painting's size, from the top left). */
   function loadFiles(): void {
     const p = painting;
@@ -845,14 +864,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let playTimer = 0, playAt = 0;
   function drawRecorder(): void {
     const el = panels.recorder, n = recorder.count;
-    el.innerHTML = `<div class="pt-rows">
-        <label class="pt-row"><span>Record</span><input type="checkbox" data-rec ${recorder.on ? "checked" : ""} aria-label="Record a timelapse"></label>
-        <label class="pt-row"><span>Every</span><select data-every aria-label="Strokes between pictures">${[1, 2, 4, 8, 16].map((k) => `<option value="${k}"${recorder.every === k ? " selected" : ""}>${k === 1 ? "Stroke" : `${k} strokes`}</option>`).join("")}</select></label>
-      </div>
+    el.innerHTML = `<div class="pt-rec-rows" data-rec-rows role="group" aria-label="Timelapse settings"></div>
       <div class="pt-film"><canvas data-film width="240" height="150" aria-label="The timelapse"></canvas>
         <p class="pt-film-line" data-film-line>${n ? `${n} ${n === 1 ? "picture" : "pictures"}, ${(n / 10).toFixed(1)} s` : recorder.on ? "Paint: a picture is taken every few strokes." : "Off. Turn it on to keep a picture every few strokes."}</p></div>
 `;
     bars.recorder!.innerHTML = `<button type="button" class="pt-btn" data-play aria-label="Play the timelapse" title="Play">${I(playTimer ? "pause" : "play")}</button>${actBtn("exportGif", n ? "" : "disabled")}${actBtn("exportVideo", n ? "" : "disabled")}${actBtn("recordClear", n ? "" : "disabled")}`;
+    // (its settings on the app's own rows: recording, and how many strokes between two pictures)
+    host.settingRows(el.querySelector<HTMLElement>("[data-rec-rows]")!, {
+      sections: () => [{ title: "", items: [
+        { k: "on", t: "toggle", label: "Record", def: false, tip: "Record a timelapse" },
+        { k: "every", t: "choice", label: "Every", opts: [1, 2, 4, 8, 16].map((k) => [String(k), k === 1 ? "Stroke" : `${k} strokes`] as const), def: "4", dropdown: true, tip: "Strokes between pictures" },
+      ] }],
+      get: (k) => (k === "on" ? recorder.on : String(recorder.every)),
+      // commands: painting.record (on and off, how often)
+      set: (k, v) => host.runCommand("record", k === "on" ? { on: v === true } : { every: Number(v) }),
+      reset: (keys) => keys.forEach((st) => host.runCommand("record", st.k === "on" ? { on: false } : { every: 4 })),
+      noHeads: true,
+    }).build();
     void showFilm(Math.max(0, n - 1));
   }
   async function showFilm(i: number): Promise<void> {
@@ -865,12 +893,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const w = (pic as ImageBitmap).width, h = (pic as ImageBitmap).height, k = Math.min(c.width / w, c.height / h);
     x.drawImage(pic, (c.width - w * k) / 2, (c.height - h * k) / 2, w * k, h * k);
   }
-  // commands: painting.record (on and off, how often)
-  panels.recorder.addEventListener("change", (e) => {
-    const t = e.target as HTMLInputElement;
-    if (t.matches("[data-rec]")) host.runCommand("record", { on: t.checked });
-    if (t.matches("[data-every]")) host.runCommand("record", { every: Number(t.value) });
-  });
   // view-state: (Play shows the timelapse in its panel)
   bars.recorder!.addEventListener("click", (e) => {
     if (!(e.target as HTMLElement).closest("[data-play]")) return;
@@ -964,7 +986,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand(act, act === "selectOpaque" ? { mode: modeOf(e) } : {});
     });
   }
-  const valueInputs = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity]"), ...panels.brushes.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity], [data-press-min]")];
+  const valueInputs = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity]")].filter((i) => !panels.brushes.contains(i));
   const onValueInput = (e: Event): void => {
     const t = e.target as HTMLInputElement;
     const out = t.parentElement?.querySelector("output");
@@ -975,9 +997,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const t = e.target as HTMLInputElement;
     if (t.matches("[data-size]")) host.runCommand("size", { px: fromSlider(Number(t.value)) });
     else if (t.matches("[data-opacity]")) host.runCommand("opacity", { value: Number(t.value) / 100 });
-    else if (t.matches("[data-press-min]")) host.runCommand("brushPressure", { what: t.dataset["pressMin"], on: true, min: Number(t.value) / 100 });
   };
-  for (const box of [root, panels.brushes]) {
+  for (const box of [root]) {
     // view-state: (a value shown as it is dragged; it is kept on change)
     box.addEventListener("input", onValueInput);
     // commands: painting.size, painting.opacity, painting.stabilizer (onValueChange)
@@ -1000,18 +1021,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (out) out.textContent = i.matches("[data-size]") ? `${sizeOf(b)} px` : i.matches("[data-opacity]") ? `${Math.round(opacityOf(b) * 100)} %` : `${i.value} %`;
     }
     for (const x of [...root.querySelectorAll<HTMLElement>("[data-tool]"), ...panels.tools.querySelectorAll<HTMLElement>("[data-tool]")]) x.setAttribute("aria-pressed", String(x.dataset["tool"] === tool));
-    for (const w of ["size", "opacity"] as const) {
-      const part = w === "size" ? b.sizePressure : b.opacityPressure;
-      panels.brushes.querySelector(`[data-press="${w}"]`)?.setAttribute("aria-pressed", String(part !== null));
-      const m = panels.brushes.querySelector<HTMLInputElement>(`[data-press-min="${w}"]`);
-      if (m) {
-        m.dataset["default"] = String(Math.round(((w === "size" ? own.sizePressure : own.opacityPressure) ?? 0) * 100));
-        m.disabled = part === null;
-        m.value = String(Math.round((part ?? 0) * 100));
-        const out = m.parentElement?.querySelector("output");
-        if (out) out.textContent = `${m.value} %`;
-      }
-    }
+    syncBrushRows();
     const bb = root.querySelector<HTMLSelectElement>("[data-brush-blend]");
     if (bb) bb.value = blendOf(b);
     root.querySelector("[data-eraser]")?.setAttribute("aria-pressed", String(eraser));
@@ -2494,7 +2504,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (Object.keys(kept).length) prefs.pressure[b.id] = kept;
         else delete prefs.pressure[b.id];
         keep();
-        drawBrushes();
+        // (its rows follow; a slider being dragged keeps its place)
+        syncValues();
         return ok;
       }
       case "smoothing": {
