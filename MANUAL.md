@@ -1264,6 +1264,7 @@ Pin the folder you work from most, nest tags by subject and keep the searches yo
 | **Conceal a folder** | **Conceal folder** in a folder's ⋯ menu: a view filter. Its items, and its subfolders', are listed only when that folder (or one in it) is opened: not in All items, a search, a file type, a tag, another folder, Similar pictures, the pickers of the Library and of notes, or a note's link and tag suggestions. Nothing of the folder or its items changes, and they stay on the canvases they are placed on, in exports and on the disk. The folder shows a fog mark; **Reveal folder** lists its items everywhere again. Kept in the workspace, for every device; Settings > Privacy counts them and lists them |
 | **Quick filters** | A file type or a tag in the sidebar lists only those items; `Ctrl`+click (`⌘` on a Mac) adds another type or tag to the filter, or takes it out: any of the types chosen and any of the tags chosen |
 | **File by dragging** | Drop items onto a folder to move them into it, onto *Unfiled* to take them out of their folders, onto a tag to tag them, onto *Favourites* to mark them; a selected item carries the whole selection |
+| **Tidy a folder's names** | **Tidy names…** in its ⋯ menu: the [Rename](#rename) dialog for its items and its subfolders', on *Tidy names*, with a preview to untick |
 | **Move a folder** | **Move to…** in its ⋯ menu, or a drag onto another folder (see [Move a folder](#move-a-folder)): a new folder can be typed there, and the folder itself and those inside it are not offered. A shown folder cannot go into a hidden one, and a folder that was hidden by the one it leaves stays hidden |
 | **Progress** | A rename or a move shows a notice with a bar until it is done; in the desktop app, until the files are in their new places |
 
@@ -1510,7 +1511,7 @@ Changing it can be undone. In hidden mode an uploaded one is a hidden thumbnail:
 
 #### Rename
 
-Rename one item or many at once, with a preview: number them, replace text, add text or change the extension. Renaming one item edits only the name before the extension (it stays, so it cannot change by accident); *Change the extension too* opens the whole name.
+Rename one item or many at once, with a preview: number them, replace text, add text, change the extension or tidy the names. Each name that changes has a tick in the preview: untick it and that one keeps its name. Renaming one item edits only the name before the extension (it stays, so it cannot change by accident); *Change the extension too* opens the whole name.
 
 Give a reference a name you will search for.
 
@@ -1524,6 +1525,8 @@ Numbering several items (*Enumerate*) uses a name pattern, the same as Export's 
 | `{name}` | The item's old name |
 | `{date}`, `{date:FORMAT}` | A date, 2026-11-11, or in a format of `YYYY` `YY` `MM` `DD` `HH` `mm` `ss`: `{date:YYYYMMDD}` → 20261111, `{date:DD.MM.YY}` → 11.11.26; any other character stays as written |
 | Which date | *Today*, *This date* (a day you set), or *Date added* (each item's own). The Date row shows while the pattern holds a date |
+
+*Tidy names* writes each name in lowercase, `_` between words and `-` between parts: `Hand Study (Side).PNG` becomes `hand_study-side.png`; the ending stays as it is, in lowercase. It works on the items you picked, or on every item of a folder and its subfolders with **Tidy names…** in the folder's ⋯ menu. Nothing changes until you press Rename, and only the names you left ticked: in the desktop app their files are renamed with them.
 
 Number the studies of one series with the day they were filed:
 

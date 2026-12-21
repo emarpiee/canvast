@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.166 — Tidy names, when you ask (2026-12-21)
+
+- **Added:** *Tidy names* in the Rename dialog: the names of the items you picked in lowercase, `_` between words and `-` between parts (`Hand Study (Side).PNG` becomes `hand_study-side.png`), the ending kept in lowercase. **Tidy names…** in a library folder's ⋯ menu opens it for every item of the folder and its subfolders. The preview lists each name with a tick: untick one and it keeps its name. Nothing changes until you press Rename; in the desktop app the files are renamed with their items. It runs only when you ask (B141) ([Rename](MANUAL.md#rename))
+- **Added:** every way to rename several items has the tick on each name that changes, to leave some as they are (B141)
+
+### For developers
+
+- `RenameRule` `{ mode: "tidy" }` (`applyRule`), `RenameOptions.mode`, the command `folder.tidy`; `files.spec.ts` renames three items with one unticked; `rename-rules.test.ts`
+
 ## 1.4.165 — Your files stay as they are (2026-12-21)
 
 - **Fixed:** the desktop app moved or renamed files in the workspace folder by itself. An empty `WIP.txt` added beside a folder of pictures while the app ran was moved into a new lowercase copy of that folder (`my_art_works/wip.txt`), as the notes' *Rename on save* in its *Clean* style overrode *Keep file names* for every text file; and a file named with `? : | * < >`, which Linux allows, was renamed with dashes (`what?.png` to `what-.png`), beside an empty second copy of its folder. A file is now moved or renamed only when you do it to its item in the app (renaming it, filing it in another library folder, renaming or moving its folder, hiding or deleting it); a file you add, whatever its name holds, keeps its name and place (B138) ([Names on disk](MANUAL.md#names-on-disk))

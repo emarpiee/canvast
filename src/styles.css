@@ -2663,6 +2663,10 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 .rn-new { overflow-wrap: anywhere; font-weight: var(--weight-semibold); }
 .rn-arrow { color: var(--hud-muted); font-weight: var(--weight-regular); }
 .rn-preview .is-same .rn-new { font-weight: var(--weight-regular); color: var(--hud-muted); }
+.rn-preview li.has-tick { grid-template-columns: auto 1fr; column-gap: var(--s-4); }
+.rn-preview li.has-tick .rn-tick { grid-row: span 2; align-self: start; }
+.rn-preview li.has-tick > span { grid-column: 2; }
+.rn-help { margin: 0; font-size: var(--text-sm); color: var(--hud-muted); }
 .rn-error { min-height: 1.2em; margin: var(--s-4) 0 0; color: var(--hud-danger); font-size: var(--text-sm); }
 
 /* ---- The asset details panel, redesigned (ADR 0087): quiet cards, one rhythm, every size and colour from the tokens ---- */

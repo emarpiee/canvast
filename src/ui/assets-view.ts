@@ -17,6 +17,7 @@ import type { MetaRow } from "../assets/metadata";
 import type { Session, AssetPlace } from "../app/session";
 import { plural } from "../doc/plural";
 import { openBatchRename } from "./batch-rename";
+import type { RenameMode } from "../doc/rename-rules";
 import { askHiddenPassword, readyForHidden, setHiddenMode } from "./hidden-access";
 import { renamedTag, tagFormatNote, tagIsOrUnder } from "../doc/tags";
 import { mountSuggest } from "./search-suggest";
@@ -2291,6 +2292,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
                   ? { attr: "data-folder-action", value: "show", label: "Unhide folder", hint: "And everything in it", icon: ICONS.eye, aria: `Unhide folder ${f.name} and everything in it` }
                   : { attr: "data-folder-action", value: "hide", label: "Hide folder", hint: "And everything in it", icon: ICONS.eyeClosed, aria: `Hide folder ${f.name} and everything in it` },
                 // (the other kind's files are exported from the Library, in their own mode: hidden ones only in hidden mode)
+                ...(other || ro ? [] : [{ attr: "data-folder-action", value: "tidy", label: "Tidy names…", hint: "Its items' names, with a preview", icon: ICONS.textCursorInput, aria: `Tidy the names in folder ${f.name}` }]),
                 ...(other ? [] : [{ attr: "data-folder-action", value: "export", label: EXPORT_WORDS.folderFiles.label, hint: EXPORT_WORDS.folderFiles.hint, icon: ICONS.fileArchive, aria: `Export the files of folder ${f.name}` }]),
                 { attr: "data-folder-action", value: "delete", label: "Delete", hint: "The items stay in the library", icon: ICONS.trash2, aria: `Delete folder ${f.name}`, danger: true },
               ]),
@@ -4536,6 +4538,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       case "export":
         if (f) return folderHashes(f.id).then((hashes) => runExportFolder(session, f, hashes, hiddenMode));
         break;
+      case "tidy":
+        // (its items' names, those of its subfolders too, tidied as the person ticks them in the preview: nothing changes before Rename)
+        if (f) return folderHashes(f.id).then((hashes) => renameAssetsDialog(hashes, "tidy"));
+        break;
       case "show":
         if (!f) break;
         return confirmDialog({
@@ -4580,6 +4586,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     hide: ["folder.hide", "Hide the folder", "It and all in it, into the hidden items", "confirm"],
     show: ["folder.unhide", "Unhide the folder", "It and everything in it, shown again", "confirm"],
     export: ["folder.export", EXPORT_WORDS.folderFiles.title, EXPORT_WORDS.folderFiles.hint, "confirm"],
+    tidy: ["folder.tidy", "Tidy the names", "Its items' names, with a preview first", "edit"],
     delete: ["folder.delete", "Delete the folder", "Its items stay in the library", "confirm"],
   };
   provideLibraryCommands(root, "library-folders", () => Object.entries(FOLDER_COMMANDS).map(([action, [id, title, hint, risk]]): Command => ({
@@ -4672,14 +4679,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     session.editor.changed();
     await refresh(true);
   };
-  const renameAssetsDialog = async (hashes: readonly string[]): Promise<void> => {
+  const renameAssetsDialog = async (hashes: readonly string[], mode?: RenameMode): Promise<void> => {
     if (session.readOnly) return;
     const items = hashes.flatMap((h) => {
       const en = entryOf(h);
       return en ? [{ id: h, name: en.name, date: en.importedAt }] : [];
     });
     if (!items.length) return;
-    const result = await openBatchRename(items, { noun: items.length === 1 ? "item" : "items" });
+    const result = await openBatchRename(items, { noun: items.length === 1 ? "item" : "items", ...(mode ? { mode } : {}) });
     if (!result) return;
     const n = await withFileProgress(`Renaming ${plural(result.length, "item")}`, () => session.renameAssets(result.map((r) => ({ hash: r.id, name: r.name }))), (k) => (k ? (k === 1 ? `Renamed to “${result[0]!.name}”.` : `Renamed ${k} items.`) : undefined));
     if (n) for (const r of result.slice(0, 1)) warnName(r.name);

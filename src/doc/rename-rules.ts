@@ -2,7 +2,7 @@
  * Batch rename rules (ADR 0085): how a list of names becomes a list of new names. Pure, so any list of named things can use it (assets today;
  * layers, bookmarks or boards later) through the dialog in `ui/batch-rename.ts`.
  */
-import { MAX_NAME, cleanItemName, splitName } from "./file-names";
+import { MAX_NAME, cleanItemName, cleanName, splitName } from "./file-names";
 import { dateOf, fillPattern, hasNumber } from "./name-pattern";
 import type { DateSource } from "./name-pattern";
 
@@ -16,7 +16,9 @@ export type RenameRule =
   | { mode: "replace"; find: string; with: string; matchCase: boolean; regex: boolean; keepExt: boolean }
   | { mode: "add"; text: string; where: "before" | "after"; keepExt: boolean }
   /** Set the extension (without the dot); empty removes it. */
-  | { mode: "extension"; ext: string };
+  | { mode: "extension"; ext: string }
+  /** Tidy names: lowercase, `_` between the words of a part, `-` between parts (`Hand Study (Side).PNG` to `hand_study-side.png`). */
+  | { mode: "tidy"; keepExt: boolean };
 
 export type RenameMode = RenameRule["mode"];
 
@@ -74,6 +76,12 @@ export function applyRule(names: readonly string[], rule: RenameRule, dates?: re
         const e = rule.ext.trim().replace(/^\.+/, "");
         next = `${stem}${e ? `.${e}` : ""}`;
         return cleanFileName(next) || old;
+      }
+      case "tidy": {
+        // (the ending is kept as it is but in lowercase: never made up or changed, `art.kra~` stays `art.kra~`)
+        const own = rule.keepExt && !tail ? /\.[^.\s/]{1,16}$/.exec(old)?.[0] ?? "" : tail;
+        const part = own && !tail ? old.slice(0, -own.length) : body;
+        return part.trim() ? cleanFileName(`${cleanName(part, "clean")}${own.toLowerCase()}`) || old : old;
       }
     }
     if (!next.trim()) return old; // the rule would leave nothing of the name

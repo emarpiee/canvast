@@ -316,6 +316,15 @@ test("rename assets: one (a new name, even a new extension) and many (enumerate,
   await expect(p.getByTestId("rename-preview")).toContainText(".dat");
   await p.getByTestId("rename-ok").click();
   await expect.poll(async () => (await names()).every((n) => n.endsWith(".dat"))).toBe(true);
+  // Tidy names, a tick on each name that changes: one unticked keeps its name; nothing changes before Rename.
+  await p.keyboard.press("F2");
+  await dialog.getByLabel("How to rename:").selectOption("tidy");
+  await expect(p.getByTestId("rename-preview")).toContainText("old-shot_05.dat");
+  await p.getByTestId("rename-preview").getByLabel("Rename old-Shot 06.dat").uncheck();
+  await expect(p.locator(".rn-h")).toContainText("2 of 3 change");
+  expect((await names()).sort()).toEqual(["old-Shot 05.dat", "old-Shot 06.dat", "old-Shot 07.dat"]);
+  await p.getByTestId("rename-ok").click();
+  await expect.poll(async () => (await names()).sort()).toEqual(["old-Shot 06.dat", "old-shot_05.dat", "old-shot_07.dat"]);
   // Cancel changes nothing; an unreadable pattern says so and cannot be applied.
   await p.keyboard.press("F2");
   await dialog.getByLabel("How to rename:").selectOption("replace");

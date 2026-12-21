@@ -23,6 +23,8 @@ export interface RenameOptions {
   noun?: string;
   /** Names have file extensions (the default): offers "Keep the file extension" and "Change the extension". */
   extensions?: boolean;
+  /** The way to rename it opens with (one name too: then it shows the ways, not one name to edit). */
+  mode?: RenameMode;
 }
 
 const MODES: ReadonlyArray<[RenameMode, string]> = [
@@ -30,6 +32,7 @@ const MODES: ReadonlyArray<[RenameMode, string]> = [
   ["replace", "Replace text"],
   ["add", "Add text"],
   ["extension", "Change the extension"],
+  ["tidy", "Tidy names"],
 ];
 
 let lastMode: RenameMode = "enumerate";
@@ -39,7 +42,7 @@ const lastDate: DateChoice = { source: "today", fixed: "" };
 /** Resolves with the items whose name changed (id and new name), or null when cancelled or nothing changed. */
 export function openBatchRename(items: readonly RenameItem[], opts: RenameOptions = {}): Promise<RenameItem[] | null> {
   const ext = opts.extensions !== false;
-  const one = items.length === 1;
+  const one = items.length === 1 && !opts.mode;
   const noun = opts.noun ?? "items";
     // One name: only the part before the extension is edited (the extension stays, so it cannot be changed by accident); "Change extension" opens the whole name.
   const one0 = one ? splitName(items[0]!.name) : { stem: "", ext: "" };
@@ -73,6 +76,9 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
              <label class="rn-field"><span>Text to add</span><input type="text" class="rn-input" data-rn="text" aria-label="Text to add" autocomplete="off" spellcheck="false"></label>
              <div class="rn-checks"><label><input type="radio" name="rn-where" value="before" data-rn="where"> Before the name</label><label><input type="radio" name="rn-where" value="after" data-rn="where" checked> After the name</label></div>
            </div>
+           <div class="rn-fields" data-for="tidy" hidden>
+             <p class="rn-help">Lowercase, _ between words, - between parts: Hand Study (Side).png becomes hand_study-side.png.</p>
+           </div>
            <div class="rn-fields" data-for="extension" hidden>
              <label class="rn-field"><span>New extension (empty removes it)</span><input type="text" class="rn-input" data-rn="ext" aria-label="New extension" maxlength="8" autocomplete="off" spellcheck="false" placeholder="png"></label>
            </div>
@@ -91,7 +97,7 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
   const field = (k: string): HTMLInputElement => q<HTMLInputElement>(`[data-rn="${k}"]`);
   const modeSel = one ? null : q<HTMLSelectElement>('[data-rn="mode"]');
-  if (modeSel) modeSel.value = modes.some(([m]) => m === lastMode) ? lastMode : "enumerate";
+  if (modeSel) modeSel.value = opts.mode ?? (modes.some(([m]) => m === lastMode) ? lastMode : "enumerate");
   const ok = q<HTMLButtonElement>('[value="ok"]');
   const err = q<HTMLElement>(".rn-error");
 
@@ -101,15 +107,20 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
     if (mode === "enumerate") return { mode, pattern: field("pattern").value, start: Math.floor(Number(field("start").value)), keepExt, dateSource: lastDate.source, fixedDate: lastDate.fixed };
     if (mode === "replace") return { mode, find: field("find").value, with: field("with").value, matchCase: field("case").checked, regex: field("regex").checked, keepExt };
     if (mode === "add") return { mode, text: field("text").value, where: (dlg.querySelector<HTMLInputElement>('[data-rn="where"]:checked')?.value ?? "after") as "before" | "after", keepExt };
+    if (mode === "tidy") return { mode, keepExt };
     return { mode: "extension", ext: field("ext").value };
   };
+  /** The names unticked in the preview: they keep their names. */
+  const kept = new Set<number>();
   const newNames = (): string[] => {
     if (one) {
       const v = field("one").value.trim();
       return [v ? (whole ? v : v + one0.ext) : items[0]!.name];
     }
-    return applyRule(items.map((i) => i.name), rule(), items.map((i) => i.date ?? Number.NaN));
+    return applyRule(items.map((i) => i.name), rule(), items.map((i) => i.date ?? Number.NaN)).map((n, i) => (kept.has(i) ? items[i]!.name : n));
   };
+  /** What the rule gives each name, unticked ones too (the preview shows them, struck through). */
+  const ruled = (): string[] => (one ? newNames() : applyRule(items.map((i) => i.name), rule(), items.map((i) => i.date ?? Number.NaN)));
   const showDate = one ? () => undefined : wireDateRow(dlg, lastDate, () => refresh());
   if (!one) wirePatternChips(dlg, field("pattern"));
   const refresh = (): void => {
@@ -125,11 +136,14 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
     const changed = next.filter((n, i) => n !== items[i]!.name).length;
     ok.disabled = !!problem || changed === 0;
     if (!one) {
-      // Every name, whole: the old one, then the new one under it (long names wrap); the list scrolls.
+      // Every name, whole: the old one, then the new one under it (long names wrap); the list scrolls. A name that changes has a tick:
+      // untick it to keep that one as it is.
+      const would = ruled();
       q<HTMLElement>(".rn-preview").innerHTML = items
         .map((it, i) => {
-          const same = next[i] === it.name;
-          return `<li class="${same ? "is-same" : ""}"><span class="rn-old">${esc(it.name)}</span><span class="rn-new"><span class="rn-arrow" aria-hidden="true">→</span> ${esc(next[i]!)}</span></li>`;
+          const moves = would[i] !== it.name;
+          const tick = moves ? `<input type="checkbox" class="rn-tick" data-rn-item="${i}"${kept.has(i) ? "" : " checked"} aria-label="Rename ${esc(it.name)}">` : "";
+          return `<li class="${moves && !kept.has(i) ? "" : "is-same"}${moves ? " has-tick" : ""}">${tick}<span class="rn-old">${esc(it.name)}</span><span class="rn-new"><span class="rn-arrow" aria-hidden="true">→</span> ${esc(kept.has(i) ? it.name : would[i]!)}</span></li>`;
         })
         .join("");
       q<HTMLElement>(".rn-h").textContent = `Preview (${changed === items.length ? `all ${items.length} change` : `${changed} of ${items.length} change`})`;
@@ -145,16 +159,20 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
     refresh();
   });
   // view-state: (a dialog's own control: what it gives goes to the command that opened it)
-  dlg.addEventListener("input", refresh);
+  dlg.addEventListener("input", (e) => void (!(e.target as HTMLElement).closest("[data-rn-item]") && refresh())); // (a tick: its change, below)
   // view-state: (a dialog's own control: what it gives goes to the command that opened it)
-  dlg.addEventListener("change", refresh);
+  dlg.addEventListener("change", (e) => {
+    const tick = (e.target as HTMLElement).closest<HTMLInputElement>("[data-rn-item]");
+    if (tick) (tick.checked ? kept.delete(Number(tick.dataset["rnItem"])) : kept.add(Number(tick.dataset["rnItem"])));
+    refresh();
+  });
 
   return new Promise((resolve) => {
     let answer: RenameItem[] | null = null;
     const finish = (): void => {
       const next = newNames();
       const out = items.flatMap((it, i) => (next[i] && next[i] !== it.name ? [{ id: it.id, name: next[i]! }] : []));
-      if (modeSel) lastMode = modeSel.value as RenameMode;
+      if (modeSel && !opts.mode) lastMode = modeSel.value as RenameMode;
       answer = out.length ? out : null;
       dlg.close();
     };

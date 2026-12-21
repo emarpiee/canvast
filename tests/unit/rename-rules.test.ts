@@ -32,6 +32,12 @@ describe("batch rename rules (ADR 0085)", () => {
     expect(applyRule(["a.png", "notes"], { mode: "add", text: "_v2", where: "after", keepExt: true })).toEqual(["a_v2.png", "notes_v2"]);
     expect(applyRule(["a.png"], { mode: "add", text: "_v2", where: "after", keepExt: false })).toEqual(["a.png_v2"]);
   });
+  it("tidy names: lowercase, _ between words, - between parts; the ending kept in lowercase, never made up", () => {
+    expect(applyRule(["Hand Study (Side).PNG", "what?.png", "README", "art.kra~", "já está.txt"], { mode: "tidy", keepExt: true })).toEqual(["hand_study-side.png", "what.png", "readme", "art.kra~", "já_está.txt"]);
+    expect(applyRule(["hand_study.png"], { mode: "tidy", keepExt: true }), "already tidy: the same").toEqual(["hand_study.png"]);
+    expect(applyRule(["old-Shot 05.dat"], { mode: "tidy", keepExt: true })).toEqual(["old-shot_05.dat"]);
+    expect(applyRule(["???.png"], { mode: "tidy", keepExt: true }), "nothing left of it").toEqual(["file.png"]);
+  });
   it("set, change or remove the extension", () => {
     expect(applyRule(["a.png", "notes"], { mode: "extension", ext: "jpg" })).toEqual(["a.jpg", "notes.jpg"]);
     expect(applyRule(["a.png"], { mode: "extension", ext: ".webp" })).toEqual(["a.webp"]);
