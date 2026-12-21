@@ -451,11 +451,14 @@ export class AssetLibrary {
     this.evict();
   }
 
-  /** Release the least recently used decoded images, not those in use, until the rest fits the budget. */
-  evict(now = performance.now()): void {
+  /**
+   * Release the least recently used decoded images, not those in use, until the rest fits the budget. True when it is still over the
+   * budget with images in use a moment ago, which may be let go once they are idle (the caller looks again then).
+   */
+  evict(now = performance.now()): boolean {
     this.lastEvictCheck = now;
     let bytes = this.stats().bytes;
-    if (bytes <= this.budget) return;
+    if (bytes <= this.budget) return false;
     const idle = [...this.decoded.entries()].filter(([, d]) => now - d.lastUsed > IN_USE_MS).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
     for (const [hash, d] of idle) {
       if (bytes <= this.budget) break;
@@ -463,6 +466,7 @@ export class AssetLibrary {
       d.release();
       bytes -= d.bytes;
     }
+    return bytes > this.budget && [...this.decoded.values()].some((d) => now - d.lastUsed <= IN_USE_MS);
   }
 
   /** Put a picture under a decoded key: what a player showed when it paused, so the canvas draws exactly that. */

@@ -804,8 +804,12 @@ async function start(): Promise<void> {
   const atRest = (): void => {
     if (appView === "canvas") assets.releaseExcept(engine.shownAssets());
   };
+  const evictSoon = (): void => {
+    // (looked at again while it is over the budget with pictures just used, until they are idle and can go)
+    evictTimer ||= window.setTimeout(() => ((evictTimer = 0), assets.evict() && evictSoon()), 2000);
+  };
   stats.onDrawn(() => {
-    evictTimer ||= window.setTimeout(() => ((evictTimer = 0), assets.evict()), 2000);
+    evictSoon();
     window.clearTimeout(restTimer);
     restTimer = window.setTimeout(atRest, REST_RELEASE_MS);
   });
