@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.169 — Painting: the filter window as the app's own dialog (2026-12-21)
+
+- **Fixed before release:** with the graphics card showing the painting, a filter's preview did not show on the canvas while its window was open ([Painting filters](MANUAL.md#painting-filters))
+- **Changed:** a filter's window is the app's own dialog, the size of its other list dialogs: its title names the filter, the list of every filter is the app's own folding list beside the settings, and the settings are the app's own rows (a name over its slider and number); at its bottom, the list button and **Preview** on the left, **Create filter mask**, **Cancel** and **OK** on the right ([Painting filters](MANUAL.md#painting-filters))
+
+### For developers
+
+- `PaintingHost.dialog`, `treeGuides` and `treeSlot`; `curveField` in `src/painting/filter-window.ts`; a stand-in sheet shown in place of a layer counts as a change for the graphics card's copy
+
 ## 1.4.168 — Painting: panels shown whole, in the app's own rows (2026-12-21)
 
 - **Fixed before release:** the Colour panel's selector ran past the panel's bottom when the panel was wide; it is now as large as the panel lets it be shown whole, the smaller of its width and height, as the original's ([The Painting view](MANUAL.md#the-painting-view))

@@ -952,7 +952,12 @@ export class Painting {
 
   /** The stroke shows its layer in place of the layer's own pixels (null: stop). */
   standIn(s: { id: string; canvas: Canvas } | null): void {
+    // (a preview's own sheet, as a filter's, counts as a change of the layer each time it is shown, and once more when it goes: a view
+    // that keeps its own copy sends it again; a stroke's sheet is sent by the boxes it changed)
+    const was = this.stand;
     this.stand = s;
+    if (s && !this.isScratch(s.canvas)) this.bump(s.id);
+    if (was && !this.isScratch(was.canvas) && was.id !== s?.id) this.bump(was.id);
   }
 
   /** Free what is not needed after closing. */

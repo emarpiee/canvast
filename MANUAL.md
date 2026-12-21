@@ -1158,7 +1158,7 @@ Change the colours of a layer, blur or sharpen it, and see the change on the pai
 | | |
 | --- | --- |
 | The menu | **Filter** on the bar: Adjust (Brightness and contrast, Colour balance, Curves, Desaturate, Hue, saturation, value, Invert, Levels, Threshold), Artistic (Posterize), Blur (Gaussian blur) and Enhance (Unsharp mask) |
-| Its window | A filter with settings opens a window, and the painting shows the filter as you change them (**Preview**). **OK** changes the layer, one undo step; **Cancel** leaves it as it was. Its list button shows every filter, to switch to another |
+| Its window | A filter opens a window titled with its name that leaves the canvas free to move and zoom, and the painting shows the filter as you change its settings (**Preview**, on at first). The button at its bottom left shows or hides the list of every filter, in folding groups, to switch to another; a filter with no settings says so. **OK** (or `Enter`) changes the layer, one undo step; **Cancel** (or `Esc`) leaves it as it was |
 | A filter mask | **Create filter mask** in its window keeps the filter as a mask of the layer instead, to change or hide later without touching its pixels |
 | Inside a selection | Only what is selected changes, its soft edge blended in |
 | Keys | `Ctrl`+`I` Invert, `Ctrl`+`Shift`+`U` Desaturate, `Ctrl`+`U` Hue, saturation, value, `Ctrl`+`L` Levels, `Ctrl`+`M` Curves, `Ctrl`+`B` Colour balance; `Ctrl`+`F` the last filter again, `Ctrl`+`Alt`+`F` again with its window |

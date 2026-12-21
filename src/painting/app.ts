@@ -37,6 +37,11 @@ export interface PaintingHost {
   icon(name: string): string;
   /** The app's own rows of settings in `el` (a range and its number, a tick, a choice), as its other panels of settings draw them. */
   settingRows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
+  /** The app's own dialog with this markup, shown without holding the rest of the window, gone from the page once closed. */
+  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  /** The app's tree: a row's guide lines, and the arrow of a row that folds (or its room). */
+  treeGuides(depth: number, last: boolean, conts: readonly boolean[]): string;
+  treeSlot(at: { hasKids: boolean; open: boolean }, attrs: string): string;
   /** The CSS cursor of a tool, by its icon's name, as the app's canvas tools have theirs (the brush's Tool icon cursor). */
   toolCursor(icon: string): string;
   /** The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Gives back a way to show another colour in it. */
@@ -681,7 +686,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The last filter run (Apply filter again), and what the filter window needs. */
   let lastFilter: FilterRun | null = null;
   const filterCtx: FilterWindowCtx = {
-    root,
     painting: () => painting,
     run: (a, o) => host.runCommand(a, o),
     listShown: () => prefs.filterList,
@@ -691,6 +695,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       keep();
     },
     icon: I,
+    dialog: (o) => host.dialog(o),
+    rows: (el, o) => host.settingRows(el, o),
+    treeGuides: (d, l, c) => host.treeGuides(d, l, c),
+    treeSlot: (at, attrs) => host.treeSlot(at, attrs),
   };
   const drawLayers = (): void => layersPanel.draw();
   const drawThumbs = (): void => (layersPanel.thumbs(), history.capture());

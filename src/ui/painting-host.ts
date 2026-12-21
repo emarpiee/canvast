@@ -16,6 +16,8 @@ import { splitName } from "../doc/file-names";
 import { ICONS } from "./icons";
 import { toolCursor } from "./tool-cursor";
 import { mountSettings } from "./setting-rows";
+import { makeModal } from "./modal";
+import { treeGuides, treeSlot } from "./tree";
 import { chooseDialog, promptDialog } from "./confirm";
 import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
@@ -118,6 +120,14 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         toolCursor: (n) => toolCursor((ICONS as Record<string, string>)[n] ?? ""),
         settingRows: (el, o) => mountSettings(el, { ...o, idPrefix: "pt-n-" }),
+        dialog: (o) => {
+          const dlg = makeModal(o);
+          dlg.addEventListener("close", () => dlg.remove());
+          dlg.show();
+          return dlg;
+        },
+        treeGuides: (d, l, c) => treeGuides(d, l, c),
+        treeSlot: (at, attrs) => treeSlot(at, attrs),
         chooseColour: (anchor, name, value, pick) => openColourPopover(anchor, { name, value, onInput: pick }),
         colourPicker: (el, value, pick) => {
           const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false });

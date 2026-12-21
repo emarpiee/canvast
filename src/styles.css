@@ -815,6 +815,8 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .secret-reveal:hover, .secret-reveal[aria-pressed="true"] { color: var(--hud-fg); background: var(--hud-hover); }
 .secret-reveal svg { width: var(--icon-md); height: var(--icon-md); }
 .confirm-actions { display: flex; justify-content: flex-end; gap: var(--s-4); margin-top: var(--s-6); }
+/* (what stands at the start of a dialog's buttons, before them: a switch or a toggle of the dialog's own) */
+.confirm-actions > .confirm-start { display: flex; align-items: center; gap: var(--s-4); margin-right: auto; }
 .pc-size-row { display: flex; align-items: center; gap: var(--s-4); }
 .pc-size-row input { width: calc(var(--ctl) * 3); }
 .confirm-actions button {
@@ -4428,19 +4430,15 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-props-title { margin: 0; font-size: var(--text-md, inherit); }
 .pt-props-btns { display: flex; justify-content: flex-end; gap: var(--s-2); }
 /* the filter window: the list of filters beside the filter's settings; Preview and the buttons below */
-.pt-filter-win { width: min(calc(var(--ctl) * 20), calc(100vw - var(--sp-8))); }
-.pt-filter-body { display: flex; gap: var(--s-6); align-items: flex-start; }
-.pt-filter-list { display: grid; gap: var(--s-4); flex: 0 0 auto; max-height: calc(var(--ctl) * 10); overflow: auto; padding-right: var(--s-2); }
-.pt-filter-group { display: grid; gap: var(--s-1); }
-.pt-filter-group-name { color: var(--hud-muted); font-size: var(--text-sm, inherit); }
-.pt-filter-pick { text-align: left; padding: var(--s-1) var(--s-4); border: 0; border-radius: var(--r-xs); background: transparent; color: inherit; cursor: pointer; }
-.pt-filter-pick:hover { background: var(--hud-hover); }
-.pt-filter-pick[aria-pressed="true"] { background: var(--hud-hover); color: var(--hud-accent); }
-.pt-filter-fields { flex: 1; display: grid; gap: var(--s-2); min-width: 0; }
-.pt-filter-curve { aspect-ratio: 1; }
-.pt-filter-preview { display: inline-flex; align-items: center; gap: var(--s-2); }
-.pt-filter-gap { flex: 1; }
-.pt-filter-win .pt-props-btns { align-items: center; }
+/* The filter window: the app's dialog, as wide as a large one, shown without holding the window (centred, the painting usable around it);
+   the list of filters (the tree chooser's look) beside the filter's rows of settings, both scrolling under the title and above the buttons */
+dialog.pt-filter-dlg { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); max-width: none; }
+dialog.pt-filter-dlg:not(:modal) { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: var(--z-float); }
+.pt-filter-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-8); align-items: start; }
+.pt-filter-body.is-list-hidden { grid-template-columns: minmax(0, 1fr); }
+.pt-filter-list { height: auto; max-height: none; }
+.pt-filter-fields { display: grid; gap: var(--s-6); min-width: 0; }
+.pt-filter-curve { width: 100%; aspect-ratio: 1; }
 /* versions and the timelapse */
 .pt-ver-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
 .pt-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }

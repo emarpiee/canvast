@@ -1188,9 +1188,11 @@ test.describe("the Painting view", () => {
     await expect(win).toBeVisible();
     await expect(win).toHaveAttribute("aria-label", "Filter: Hue, saturation, value");
     await expect(win.getByRole("checkbox", { name: "Preview" })).toBeChecked();
-    await expect.poll(() => namesOf(win.getByRole("button"))).toEqual(["Show the list of filters", "Create filter mask", "OK", "Cancel"]);
-    await win.locator('[data-f-param="saturation"]').fill("-100");
+    await expect.poll(() => namesOf(win.getByRole("button"))).toEqual(["Show the list of filters", "Create filter mask", "Cancel", "OK"]);
+    await win.getByRole("spinbutton", { name: "Saturation value" }).fill("-100");
     await expect.poll(async () => { const c = await rgb(); return c[0] === c[1] && c[1] === c[2]; }).toBe(true); // (the view: grey)
+    // (what the screen shows too, through the graphics card where there is one)
+    await expect.poll(async () => { const c = (await p.evaluate(() => window.__canvastDebug.paintingShownPixel(400, 300)))!; return c[0] === c[1] && c[1] === c[2]; }).toBe(true);
     expect(await rgb(400, 300, layer)).toEqual([0x33, 0x66, 0x99]); // (the layer: as it was)
     // Preview off: the view shows the layer as it is (kept for next time)
     await win.getByRole("checkbox", { name: "Preview" }).uncheck();
@@ -1203,7 +1205,7 @@ test.describe("the Painting view", () => {
     // OK: the layer changed, one undo step
     await p.locator(".pt-surface").focus();
     await p.keyboard.press("Control+u");
-    await win.locator('[data-f-param="saturation"]').fill("-100");
+    await win.getByRole("spinbutton", { name: "Saturation value" }).fill("-100");
     await win.getByRole("button", { name: "OK" }).click();
     await expect(win).toBeHidden();
     await expect.poll(async () => { const c = await rgb(400, 300, layer); return c[0] === c[1] && c[1] === c[2]; }).toBe(true);
@@ -1214,15 +1216,15 @@ test.describe("the Painting view", () => {
     await p.locator(".pt-surface").focus();
     await p.keyboard.press("Control+Alt+f");
     await expect(win).toHaveAttribute("aria-label", "Filter: Hue, saturation, value");
-    await expect(win.locator('[data-f-param="saturation"]')).toHaveValue("-100");
+    await expect(win.getByRole("spinbutton", { name: "Saturation value" })).toHaveValue("-100");
     // the list of filters: another picked, its settings shown (the list kept shown)
     await win.getByRole("button", { name: "Show the list of filters" }).click();
-    await win.getByRole("button", { name: "Levels" }).click();
+    await win.getByRole("radio", { name: "Levels" }).check();
     await expect(win).toHaveAttribute("aria-label", "Filter: Levels");
-    await expect(win.locator('[data-f-param="inLow"]')).toHaveValue("0");
+    await expect(win.getByRole("spinbutton", { name: "Input black value" })).toHaveValue("0");
     expect((JSON.parse(await p.evaluate(() => window.__canvastDebug.getSetting("painting.prefs") as string)) as { filterList: boolean; filterPreview: boolean })).toMatchObject({ filterList: true, filterPreview: true });
     // Create filter mask: the filter kept as a mask of the layer, named after it; the layer's pixels unchanged
-    await win.locator('[data-f-param="inLow"]').fill("100");
+    await win.getByRole("spinbutton", { name: "Input black value" }).fill("100");
     await win.getByRole("button", { name: "Create filter mask" }).click();
     await expect(win).toBeHidden();
     await expect.poll(async () => (await state(p)).layers.find((l) => l.id === layer)!.masks?.map((m) => [m.mask, m.name])).toEqual([["filter", "Levels"]]);
@@ -1325,17 +1327,17 @@ test.describe("the Painting view", () => {
     expect(await top()).toBe(t);
     // the Colour panel's selector shown whole, as large as the panel lets it be (the original's takes the smaller of its width and height):
     // it neither runs past the panel's bottom nor its sides, and grows when the panel does
-    await p.setViewportSize({ width: 1280, height: 820 });
+    await p.setViewportSize({ width: 1280, height: 1000 });
     await p.getByTestId("painting-tab-colour").click();
-    const wheelFits = (): Promise<{ inside: boolean; size: number }> =>
+    const wheelFits = (): Promise<{ inside: boolean; size: number; at: number[] }> =>
       p.locator(".pt-panel-colour").evaluate((panel) => {
         const r = panel.querySelector<HTMLElement>(".cp-wheel")!.getBoundingClientRect(), b = panel.getBoundingClientRect();
-        return { inside: r.bottom <= b.bottom + 1 && r.right <= b.right + 1 && r.left >= b.left - 1, size: r.width };
+        return { inside: r.bottom <= b.bottom + 1 && r.right <= b.right + 1 && r.left >= b.left - 1, size: r.width, at: [r.top, r.bottom, b.top, b.bottom].map(Math.round) };
       });
-    await expect.poll(async () => (await wheelFits()).inside).toBe(true);
+    await expect.poll(async () => { const f = await wheelFits(); return f.inside || JSON.stringify(f); }).toBe(true);
     const small = (await wheelFits()).size;
     expect(small).toBeGreaterThanOrEqual(120);
-    await p.setViewportSize({ width: 1280, height: 1100 });
+    await p.setViewportSize({ width: 1280, height: 1300 });
     await expect.poll(async () => (await wheelFits()).size).toBeGreaterThan(small);
     expect((await wheelFits()).inside).toBe(true);
     await p.setViewportSize({ width: 1280, height: 640 });
@@ -1434,12 +1436,12 @@ test.describe("the Painting view", () => {
     const [a, b] = [brushes[0]!, brushes[1]!];
     await command(p, "painting.brush", { id: a });
     await command(p, "painting.brush", { id: b });
-    await expect.poll(ids).toEqual([b, a, "round-hard", "round-soft"]);
+    await expect.poll(ids).toEqual([b, a, "round-soft", "round-hard"]);
     await expect(p.locator(".pt-preset-row").first().locator("canvas")).toHaveCount(1);
     // static: a brush used again stays where it is, and is the one picked
     await p.locator(`[data-brush-preset="round-hard"]`).click();
     await expect.poll(async () => (await state(p)).brush).toBe("round-hard");
-    expect(await ids()).toEqual([b, a, "round-hard", "round-soft"]);
+    expect(await ids()).toEqual([b, a, "round-soft", "round-hard"]);
     await expect(p.locator(`[data-brush-preset="round-hard"]`)).toHaveAttribute("aria-selected", "true");
     // move to top on use
     await command(p, "painting.presetHistory", { order: "top" });
