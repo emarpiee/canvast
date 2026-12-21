@@ -42,6 +42,16 @@ const LINK_MARKS = /[#^[\]]+/g;
 /** Endings of files on their way somewhere: never taken into the library from its folder. */
 export const UNFINISHED_FILE = /\.tmp-|\.(tmp|part|partial|crdownload|download|!sync|sync-conflict)$/i;
 
+/** What a Linux disk takes in a name but other systems refuse (`/` and control characters no disk takes at all). */
+const REFUSED_ELSEWHERE = /[\\:*?"<>|]+/g;
+/** Whether a name holds a character other systems refuse (the Library's name check). */
+export const refusedElsewhere = (name: string): boolean => /[\\:*?"<>|]/.test(name);
+/** Each run of the characters other systems refuse as `swap`. */
+export const swapRefused = (name: string, swap: string): string => name.replace(REFUSED_ELSEWHERE, swap);
+/** Whether `swap` can stand in for them: one character every system takes in a name (a space too). */
+// eslint-disable-next-line no-control-regex
+export const fitsSwap = (swap: string): boolean => [...swap].length === 1 && !/[<>:"/\\|?*\u0000-\u001f\u007f]/.test(swap) && !new RegExp(INVISIBLE.source).test(swap);
+
 /** What a system refuses, as `-`, and what no one sees, gone. */
 export const replaceInvalid = (s: string): string => s.normalize("NFC").replace(INVISIBLE, "").replace(INVALID, "-");
 

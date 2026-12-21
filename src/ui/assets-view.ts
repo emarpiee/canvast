@@ -16,7 +16,7 @@ import { readMetadata } from "../assets/metadata";
 import type { MetaRow } from "../assets/metadata";
 import type { Session, AssetPlace } from "../app/session";
 import { plural } from "../doc/plural";
-import { openBatchRename } from "./batch-rename";
+import { openBatchRename, type RenameItem } from "./batch-rename";
 import type { RenameMode } from "../doc/rename-rules";
 import { askHiddenPassword, readyForHidden, setHiddenMode } from "./hidden-access";
 import { renamedTag, tagFormatNote, tagIsOrUnder } from "../doc/tags";
@@ -81,7 +81,7 @@ import { noteKindOf, newNoteFile } from "../notes/note-file";
 /** The Notes view's sidebar: a choice of the other kind's notes (hidden ones out of hidden mode, the others in it). */
 const OTHER = "other:";
 import { forgetNotePages, noteFaceKey } from "../notes/note-preview";
-import { nameWarnings } from "../doc/file-names";
+import { nameWarnings, refusedElsewhere } from "../doc/file-names";
 import { AUTO_NOTE_SETTINGS, autoDates, formatNoteDate, isAutoDate, isAutoKey } from "../notes/note-dates";
 import { asWritten, hasPropType, pickerShows, PROP_TYPES, propType, typeWarning, withPropType, type PropType } from "../notes/prop-types";
 import { hasAlpha } from "./alpha";
@@ -357,6 +357,26 @@ const libraryInUse = (root: HTMLElement): boolean => (libraryRoots.has(root) ? !
  * The Library's commands (ADR 0205), by name: each Library (the Library view, and each Pins window's) gives its own, and the registry has those
  * of the Library in use, under the same ids. So a command acts with the state of the Library it was given from, whichever is in use.
  */
+/** Whether the Library asks about names other systems refuse by itself (tests turn it on where they check it: `#debug` starts with it off). */
+export const nameCheckTesting = { auto: typeof location === "undefined" || !location.hash.includes("debug") };
+const SKIPPED_KEY = "canvast.nameCheck.skipped";
+/** The names left as they are in the name check (`id\nname`), on this device: the app does not ask about them again (the command lists them). */
+function namesSkipped(): string[] {
+  try {
+    const v = JSON.parse(localStorage.getItem(SKIPPED_KEY) ?? "[]") as unknown;
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+  } catch {
+    return [];
+  }
+}
+function skipNames(keys: readonly string[]): void {
+  if (!keys.length) return;
+  // shortcut: the newest 5000 kept, enough for any one library's odd names
+  const all = [...new Set([...namesSkipped(), ...keys])].slice(-5000);
+  try {
+    localStorage.setItem(SKIPPED_KEY, JSON.stringify(all));
+  } catch { /* (no storage: asked again next time) */ }
+}
 const libraryProviders = new Map<string, Map<HTMLElement, () => Command[]>>();
 function provideLibraryCommands(root: HTMLElement, name: string, make: () => Command[]): void {
   let byRoot = libraryProviders.get(name);
@@ -1583,6 +1603,14 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     if (!visible) return void renderSide();
     render();
     lap("drawn");
+    // (the name check asks about new names once the Library is listed: never in a second Library, nor over another dialog)
+    if (nameCheckTesting.auto && !opts.embedded && !pages && !hiddenMode && !session.readOnly && !checking && !document.querySelector("dialog[open]")) {
+      const odd = [...visibleFolders(l.folders).filter((f) => refusedElsewhere(f.name)).map((f) => `folder:${f.id}\n${f.name}`), ...l.entries.filter((e) => !meta(e).hidden && refusedElsewhere(e.name)).map((e) => `${e.hash}\n${e.name}`)];
+      if (odd.length) {
+        const skipped = new Set(namesSkipped());
+        if (odd.some((k) => !skipped.has(k))) pressCommand("library.checkNames", { auto: true });
+      }
+    }
     laps.push(["filtered", filterMs]);
     lapTotal = performance.now() - lapStart;
     startStep("library shown");
@@ -4695,6 +4723,63 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     // Keep the keyboard where it was: on the first renamed card (F2 works again).
     mounted.get(items[0]!.id)?.el.querySelector<HTMLElement>(".asset-card")?.focus({ preventScroll: true });
   };
+  /**
+   * The name check: items and folders whose names hold characters other systems refuse (`\\ : * ? " < > |`, which a Linux disk takes),
+   * in one dialog with a tick on each and a choice of what stands in for them. Nothing is renamed until Rename, and then through the
+   * same renames as any other (undo, note links, files on disk). `auto`: opened by the app when the Library is listed, about names not
+   * offered before; by hand, every one. A name left as it is (Not now, or unticked) is not asked about again by the app.
+   */
+  let checking = false;
+  const checkNames = async (auto: boolean): Promise<Result> => {
+    if (checking || session.readOnly || !session.catalog) return { ok: false, error: session.readOnly ? REASON.readOnly : "The name check is open already." };
+    const l = listing && !pagesNow() ? listing : await session.catalog.list().catch(() => null);
+    if (!l) return { ok: false, error: REASON.noWorkspace };
+    const skipped = new Set(namesSkipped());
+    const key = (id: string, name: string): string => `${id}\n${name}`;
+    const folders = visibleFolders(l.folders);
+    const files = l.entries.filter((e) => !meta(e).hidden);
+    const items: RenameItem[] = [
+      ...folders.filter((f) => refusedElsewhere(f.name)).map((f) => ({ id: `folder:${f.id}`, name: f.name, place: `in:${f.parentId ?? ""}`, whole: true })),
+      ...files.filter((e) => refusedElsewhere(e.name)).map((e) => ({ id: e.hash, name: e.name, date: e.importedAt, place: `at:${e.folderIds?.[0] ?? ""}` })),
+    ].filter((it) => !auto || !skipped.has(key(it.id, it.name)));
+    if (!items.length) {
+      if (!auto) session.tell("No name holds a character other systems refuse.");
+      return { ok: true };
+    }
+    const listed = new Set(items.map((it) => it.id));
+    const taken = new Map<string, string[]>();
+    const add = (place: string, name: string): void => void (taken.get(place) ?? taken.set(place, []).get(place)!).push(name);
+    for (const f of folders) if (!listed.has(`folder:${f.id}`)) add(`in:${f.parentId ?? ""}`, f.name);
+    for (const e of files) if (!listed.has(e.hash)) add(`at:${e.folderIds?.[0] ?? ""}`, e.name);
+    checking = true;
+    try {
+      const result = await openBatchRename(items, {
+        mode: "safe",
+        noun: "names",
+        taken,
+        title: items.length === 1 ? "Fix this name?" : `Fix ${items.length} names?`,
+        intro: `${items.length === 1 ? "This name holds" : "These names hold"} \\ : * ? " < > |, which other systems refuse. Nothing changes until you press Rename.`,
+        cancel: "Not now",
+      });
+      // (every name offered is not asked about again by the app: the unticked ones kept, and a rename that did not take never asks in a loop)
+      skipNames(items.map((it) => key(it.id, it.name)));
+      if (!result) {
+        if (auto) {
+          session.editor.message = "Nothing renamed. Check file names, in the commands, lists them again.";
+          session.editor.changed();
+        }
+        return { ok: true };
+      }
+      const toFolders = result.filter((r) => r.id.startsWith("folder:"));
+      const toItems = result.filter((r) => !r.id.startsWith("folder:"));
+      if (toFolders.length) await session.organize(async (c) => { for (const r of toFolders) await c.renameFolder(r.id.slice("folder:".length), r.name); }, toFolders.length === 1 ? "Renamed a folder" : "Renamed folders");
+      if (toItems.length) await withFileProgress(`Renaming ${plural(toItems.length, "item")}`, () => session.renameAssets(toItems.map((r) => ({ hash: r.id, name: r.name }))), (k) => (k ? `Renamed ${plural(k, "item")}.` : undefined));
+      await refresh(true);
+      return { ok: true };
+    } finally {
+      checking = false;
+    }
+  };
   root.addEventListener("keydown", (e) => {
     // (Escape in the viewer is the viewer's: it closes, and what is selected stays selected)
     if (e.key === "Escape" && (selected || picked.size) && viewer.hidden) {
@@ -5402,6 +5487,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         return { ok: false, error: (e as Error).message };
       }
     }, () => inLibrary() ?? (session.readOnly ? REASON.readOnly : !session.storage?.folderSync ? "Only the desktop app finds moved files." : null), { asks: true }),
+    lib("library.checkNames", "Check file names", "Names other systems refuse, to fix", "edit", (o) => checkNames(o["auto"] === true), writable,
+      { options: [{ name: "auto", type: "boolean", doc: "only names not offered before (as the Library asks by itself)" }] }),
     lib("library.selectSeveral", "Select several", "Tap to add or remove", "edit", () => {
       selecting = severalOn = true;
       markPicked();

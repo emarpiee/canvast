@@ -3154,6 +3154,83 @@ test("files keep their names and places: names, places and folders stay, notes f
   await app.close();
 });
 
+test("names other systems refuse: the Library asks once, in one dialog; Not now and an unticked name change nothing on disk, Rename renames only the ticked ones with a clash numbered, and Check file names lists them again", async () => {
+  const ws = tempDir("cv-name-check-");
+  const lib = join(ws, "library");
+  const put = (path: string, seed: number): void => {
+    mkdirSync(join(lib, path, ".."), { recursive: true });
+    writeFileSync(join(lib, path), makePng(6, 4, () => [seed, 90, 40, 255]));
+  };
+  put("Refs/a:b.png", 1);
+  put("Refs/a?b.png", 2);
+  put("Refs/a-b.png", 3);
+  put("Refs/keep|me.png", 4);
+  put("Art: 2024/x.png", 5);
+  let { app, page } = await launch(ws, "userdata");
+  const dialog = page.getByTestId("rename-dialog");
+  const preview = page.getByTestId("rename-preview");
+  const card = (name: string) => page.locator(`[data-testid="asset-card"][data-name="${name}"]`);
+  await command(page, "go.library");
+  for (const n of ["a:b.png", "a?b.png", "a-b.png", "keep|me.png", "x.png"]) await expect(card(n)).toBeAttached({ timeout: 15_000 });
+  await page.evaluate(() => window.__canvastDebug.flushStorage());
+  const before = files(lib);
+  expect(before).toEqual(["Art: 2024/x.png", "Refs/a-b.png", "Refs/a:b.png", "Refs/a?b.png", "Refs/keep|me.png"]);
+  // The app asks by itself once the Library is listed (off in tests until turned on): every odd name in one dialog, Dash first.
+  await page.evaluate(() => window.__canvastDebug.nameCheckTesting({ auto: true }));
+  await command(page, "library.reload");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("h2")).toHaveText("Fix 4 names?");
+  await expect(dialog.getByLabel("How to rename:")).toBeHidden();
+  await expect(preview.locator("li")).toHaveCount(4);
+  // a:b.png and a?b.png would both be a-b.png, which a third file has: numbered, nothing overwritten
+  await expect(preview).toContainText("a-b-2.png");
+  await expect(preview).toContainText("a-b-3.png");
+  await expect(preview).toContainText("Art- 2024");
+  // Underscore, then a character typed (a space counts; one others refuse cannot be used)
+  await dialog.getByLabel("Underscore").check();
+  await expect(preview).toContainText("a_b.png");
+  await dialog.getByLabel("Other character").fill("/");
+  await expect(dialog.getByLabel("Other", { exact: true })).toBeChecked();
+  await expect(page.getByTestId("rename-error")).not.toBeEmpty();
+  await expect(page.getByTestId("rename-ok")).toBeDisabled();
+  await dialog.getByLabel("Other character").fill(" ");
+  await expect(preview).toContainText("keep me.png");
+  // Not now: nothing changes, and the app does not ask about these names again
+  await page.getByTestId("rename-cancel").click();
+  await expect(dialog).toBeHidden();
+  await page.waitForTimeout(1500);
+  expect(files(lib)).toEqual(before);
+  await command(page, "library.reload");
+  await page.waitForTimeout(1500);
+  await expect(dialog).toBeHidden();
+  // By hand (Check file names) every one is listed again, with the last pick kept; one unticked keeps its name
+  await page.evaluate(() => void window.__canvastDebug.runCommand("library.checkNames", {}, "test"));
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Other character")).toHaveValue(" ");
+  await dialog.getByLabel("Dash").check();
+  await preview.getByLabel("Rename keep|me.png").uncheck();
+  await expect(page.locator(".rn-h")).toContainText("3 of 4 change");
+  expect(files(lib)).toEqual(before);
+  await page.getByTestId("rename-ok").click();
+  await expect.poll(() => files(lib), { timeout: 15_000 }).toEqual(["Art- 2024/x.png", "Refs/a-b-2.png", "Refs/a-b-3.png", "Refs/a-b.png", "Refs/keep|me.png"]);
+  expect(readFileSync(join(lib, "Refs/a-b.png"))).toEqual(makePng(6, 4, () => [3, 90, 40, 255])); // (the file that had the name keeps its bytes)
+  // After a restart the name left as it was is not asked about again; by hand it still is, and with nothing odd left it says so
+  await app.close();
+  ({ app, page } = await launch(ws, "userdata"));
+  await page.evaluate(() => window.__canvastDebug.nameCheckTesting({ auto: true }));
+  await command(page, "go.library");
+  await expect(card("keep|me.png")).toBeAttached({ timeout: 15_000 });
+  await page.waitForTimeout(1500);
+  await expect(dialog).toBeHidden();
+  await page.evaluate(() => void window.__canvastDebug.runCommand("library.checkNames", {}, "test"));
+  await expect(preview.locator("li")).toHaveCount(1);
+  await page.getByTestId("rename-ok").click();
+  await expect.poll(() => files(lib), { timeout: 15_000 }).toContain("Refs/keep-me.png");
+  await command(page, "library.checkNames");
+  await expect(dialog).toBeHidden();
+  await app.close();
+});
+
 test("cut, a pan with the middle button (a paste on Linux) places nothing; the paste lands under the pointer", async () => {
   const ws = tempDir("cv-middle-");
   const { app, page } = await launch(ws);

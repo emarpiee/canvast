@@ -2638,7 +2638,9 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
 .rn-row { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: var(--s-6); margin-bottom: var(--s-6); }
 .rn-row select { justify-self: end; min-width: 220px; height: var(--list-h); color: inherit; }
 .rn-fields { display: grid; gap: var(--s-4); margin-bottom: var(--s-4); }
-.rn-fields[hidden], .rn-keep[hidden] { display: none; }
+.rn-fields[hidden], .rn-keep[hidden], .rn-row[hidden] { display: none; }
+.rn-intro { margin-bottom: var(--s-6); }
+.rn-swap { width: calc(var(--ctl) * 2); text-align: center; }
 .rn-field { display: grid; gap: var(--s-2); }
 .rn-name { display: flex; align-items: center; gap: var(--s-4); color: var(--hud-fg); }
 .rn-name .rn-input { flex: 1; min-width: 0; }

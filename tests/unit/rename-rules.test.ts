@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyRule, cleanFileName, ruleProblem, splitName } from "../../src/doc/rename-rules";
+import { refusedElsewhere } from "../../src/doc/file-names";
 
 const names = ["a.png", "b.png", "My Photo.JPG", "notes"];
 
@@ -49,6 +50,19 @@ describe("batch rename rules (ADR 0085)", () => {
     expect(applyRule(["a.png"], { mode: "replace", find: "(", with: "", matchCase: true, regex: true, keepExt: true })).toEqual(["a.png"]);
     expect(applyRule(["a.png"], { mode: "replace", find: "a", with: "", matchCase: true, regex: false, keepExt: true })).toEqual(["a.png"]);
     expect(ruleProblem({ mode: "enumerate", pattern: "#", start: -1, keepExt: true })).not.toBeNull();
+  });
+});
+
+describe("the characters other systems refuse (the Library's name check)", () => {
+  it("each run becomes the character picked; one that is refused itself cannot be picked", () => {
+    expect(applyRule(['a:b?.png', 'x "y" <z>|w', "plain.png"], { mode: "safe", with: "-" })).toEqual(["a-b-.png", "x -y- -z-w", "plain.png"]);
+    expect(applyRule(["Art: 2024?"], { mode: "safe", with: "_" })).toEqual(["Art_ 2024_"]);
+    expect(applyRule(["a:b.png"], { mode: "safe", with: " " })).toEqual(["a b.png"]);
+    expect(applyRule(["a\\b*c.png"], { mode: "safe", with: "+" })).toEqual(["a+b+c.png"]);
+    for (const bad of ["", "/", ":", "\\", "ab", "\u0007"]) expect(ruleProblem({ mode: "safe", with: bad })).not.toBeNull();
+    for (const ok of ["-", "_", " ", "+", "~"]) expect(ruleProblem({ mode: "safe", with: ok })).toBeNull();
+    expect(refusedElsewhere("a:b.png")).toBe(true);
+    expect(refusedElsewhere("a-b (1).png")).toBe(false);
   });
 });
 

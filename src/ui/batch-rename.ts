@@ -1,6 +1,7 @@
 import { makeModal, showModal } from "./modal";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { MAX_NAME, applyRule, ruleProblem, splitName } from "../doc/rename-rules";
+import { numberedName, sameOnDisk } from "../doc/file-names";
 import type { RenameMode, RenameRule } from "../doc/rename-rules";
 import { esc } from "./format";
 import { dateRowHtml, patternChipsHtml, wireDateRow, wirePatternChips, type DateChoice } from "./name-pattern-ui";
@@ -16,6 +17,10 @@ export interface RenameItem {
   name: string;
   /** Its own date (ms; a library item's date added), for `{date}` as each one's own. */
   date?: number;
+  /** Where its name must be its own (a folder's things, with `RenameOptions.taken`): a new name another has there is numbered. */
+  place?: string;
+  /** A name with no extension (a folder's), compared as folders on a disk are. */
+  whole?: boolean;
 }
 
 export interface RenameOptions {
@@ -25,6 +30,12 @@ export interface RenameOptions {
   extensions?: boolean;
   /** The way to rename it opens with (one name too: then it shows the ways, not one name to edit). */
   mode?: RenameMode;
+  /** The names others not in the list have in each `place`: a new name that one has (or another new one) gets `-2`, `-3`… in the preview. */
+  taken?: ReadonlyMap<string, readonly string[]>;
+  /** The title, a line under it and the Cancel button's words (the Library's name check: "Not now"). */
+  title?: string;
+  intro?: string;
+  cancel?: string;
 }
 
 const MODES: ReadonlyArray<[RenameMode, string]> = [
@@ -33,9 +44,20 @@ const MODES: ReadonlyArray<[RenameMode, string]> = [
   ["add", "Add text"],
   ["extension", "Change the extension"],
   ["tidy", "Tidy names"],
+  ["safe", "Characters others refuse"],
 ];
 
 let lastMode: RenameMode = "enumerate";
+const SWAP_KEY = "canvast.rename.swap";
+/** What stands in for the characters other systems refuse, kept from one time to the next on this device (as a file dialog keeps its folder). */
+function lastSwap(): { pick: string; other: string } {
+  try {
+    const v = JSON.parse(localStorage.getItem(SWAP_KEY) ?? "{}") as { pick?: unknown; other?: unknown };
+    return { pick: v.pick === "_" || v.pick === "other" ? v.pick : "-", other: typeof v.other === "string" ? v.other.slice(0, 2) : "" };
+  } catch {
+    return { pick: "-", other: "" };
+  }
+}
 /** Which date `{date}` is, kept from one rename to the next. */
 const lastDate: DateChoice = { source: "today", fixed: "" };
 
@@ -48,18 +70,22 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
   const one0 = one ? splitName(items[0]!.name) : { stem: "", ext: "" };
   const oneExt = one && ext && one0.ext !== "";
   let whole = !oneExt;
-  const modes = MODES.filter(([m]) => ext || m !== "extension");
+  // (Characters others refuse is the Library's name check's own way: only it opens the dialog with it, and nothing else is offered then)
+  const safe = opts.mode === "safe";
+  const modes = MODES.filter(([m]) => (ext || m !== "extension") && (m !== "safe" || safe));
+  const swap = lastSwap();
   const dlg = makeModal({
     className: "confirm rename-dialog",
     testid: "rename-dialog",
     titleId: "rn-title",
     html: `
-    <h2 id="rn-title">${one ? "Rename" : `Rename ${items.length} ${esc(noun)}`}</h2>
+    <h2 id="rn-title">${opts.title ? esc(opts.title) : one ? "Rename" : `Rename ${items.length} ${esc(noun)}`}</h2>
+    ${opts.intro ? `<p class="rn-help rn-intro">${esc(opts.intro)}</p>` : ""}
     ${
       one
         ? `<label class="rn-field"><span>New name</span><span class="rn-name"><input type="text" class="rn-input" data-rn="one" value="${esc(oneExt ? one0.stem : items[0]!.name)}" aria-label="New name" maxlength="${MAX_NAME}" autocomplete="off" spellcheck="false">${oneExt ? `<span class="rn-ext" data-rn="ext-fixed">${esc(one0.ext)}</span>` : ""}</span></label>
            ${oneExt ? `<button type="button" class="rn-link" data-rn="full" title="The extension can be edited too">Change extension</button>` : ""}`
-        : `<div class="rn-row"><label for="rn-mode">How to rename:</label>
+        : `<div class="rn-row"${safe ? " hidden" : ""}><label for="rn-mode">How to rename:</label>
              <select id="rn-mode" data-rn="mode">${modes.map(([m, l]) => `<option value="${m}">${esc(l)}</option>`).join("")}</select></div>
            <div class="rn-fields" data-for="enumerate">
              <label class="rn-field"><span>Rename the ${items.length} selected ${esc(noun)} to</span><input type="text" class="rn-input" data-rn="pattern" value="New name #" aria-label="Name pattern" maxlength="${MAX_NAME}" autocomplete="off" spellcheck="false"></label>
@@ -79,6 +105,14 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
            <div class="rn-fields" data-for="tidy" hidden>
              <p class="rn-help">Lowercase, _ between words, - between parts: Hand Study (Side).png becomes hand_study-side.png.</p>
            </div>
+           <div class="rn-fields" data-for="safe" hidden>
+             <div class="rn-checks" role="radiogroup" aria-label="Use instead"><span>Use instead:</span>
+               <label><input type="radio" name="rn-swap" value="-" data-rn="swap"${swap.pick === "-" ? " checked" : ""}> Dash</label>
+               <label><input type="radio" name="rn-swap" value="_" data-rn="swap"${swap.pick === "_" ? " checked" : ""}> Underscore</label>
+               <label><input type="radio" name="rn-swap" value="other" data-rn="swap"${swap.pick === "other" ? " checked" : ""}> Other</label>
+               <input type="text" class="rn-input rn-swap" data-rn="other" value="${esc(swap.other)}" aria-label="Other character" title="One character; a space counts" maxlength="2" autocomplete="off" spellcheck="false">
+             </div>
+           </div>
            <div class="rn-fields" data-for="extension" hidden>
              <label class="rn-field"><span>New extension (empty removes it)</span><input type="text" class="rn-input" data-rn="ext" aria-label="New extension" maxlength="8" autocomplete="off" spellcheck="false" placeholder="png"></label>
            </div>
@@ -88,7 +122,7 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
     }
     <p class="rn-error" role="alert" data-testid="rename-error"></p>
     <div class="confirm-actions">
-      <button type="button" value="cancel" data-testid="rename-cancel">Cancel</button>
+      <button type="button" value="cancel" data-testid="rename-cancel">${esc(opts.cancel ?? "Cancel")}</button>
       <button type="button" class="is-primary" value="ok" data-testid="rename-ok">Rename</button>
     </div>`,
   });
@@ -108,6 +142,10 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
     if (mode === "replace") return { mode, find: field("find").value, with: field("with").value, matchCase: field("case").checked, regex: field("regex").checked, keepExt };
     if (mode === "add") return { mode, text: field("text").value, where: (dlg.querySelector<HTMLInputElement>('[data-rn="where"]:checked')?.value ?? "after") as "before" | "after", keepExt };
     if (mode === "tidy") return { mode, keepExt };
+    if (mode === "safe") {
+      const pick = dlg.querySelector<HTMLInputElement>('[data-rn="swap"]:checked')?.value ?? "-";
+      return { mode, with: pick === "other" ? field("other").value : pick };
+    }
     return { mode: "extension", ext: field("ext").value };
   };
   /** The names unticked in the preview: they keep their names. */
@@ -117,7 +155,25 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
       const v = field("one").value.trim();
       return [v ? (whole ? v : v + one0.ext) : items[0]!.name];
     }
-    return applyRule(items.map((i) => i.name), rule(), items.map((i) => i.date ?? Number.NaN)).map((n, i) => (kept.has(i) ? items[i]!.name : n));
+    return ownNames(applyRule(items.map((i) => i.name), rule(), items.map((i) => i.date ?? Number.NaN)).map((n, i) => (kept.has(i) ? items[i]!.name : n)));
+  };
+  /** With `taken`: a new name another has in its place (one not renamed, or a new one before it) numbered, as the files on a disk are. */
+  const ownNames = (next: string[]): string[] => {
+    if (!opts.taken) return next;
+    const used = new Map<string, string[]>();
+    const at = (place: string): string[] => used.get(place) ?? used.set(place, [...(opts.taken!.get(place) ?? [])]).get(place)!;
+    items.forEach((it, i) => void (next[i] === it.name && at(it.place ?? "").push(it.name)));
+    return next.map((n, i) => {
+      const it = items[i]!;
+      if (n === it.name) return n;
+      const names = at(it.place ?? "");
+      const same = (a: string, b: string): boolean => (it.whole ? sameOnDisk(a, b) : a.toLowerCase() === b.toLowerCase());
+      const { stem, ext: e } = it.whole ? { stem: n, ext: "" } : splitName(n);
+      let c = n;
+      for (let k = 2; names.some((x) => same(x, c)); k++) c = numberedName(stem, k, e);
+      names.push(c);
+      return c;
+    });
   };
   /** What the rule gives each name, unticked ones too (the preview shows them, struck through). */
   const ruled = (): string[] => (one ? newNames() : applyRule(items.map((i) => i.name), rule(), items.map((i) => i.date ?? Number.NaN)));
@@ -128,7 +184,7 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
     if (modeSel) {
       for (const f of dlg.querySelectorAll<HTMLElement>(".rn-fields")) f.hidden = f.dataset["for"] !== modeSel.value;
       const keep = dlg.querySelector<HTMLElement>(".rn-keep");
-      if (keep) keep.hidden = modeSel.value === "extension";
+      if (keep) keep.hidden = modeSel.value === "extension" || modeSel.value === "safe";
     }
     const problem = one ? null : ruleProblem(rule());
     err.textContent = problem ?? "";
@@ -143,7 +199,7 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
         .map((it, i) => {
           const moves = would[i] !== it.name;
           const tick = moves ? `<input type="checkbox" class="rn-tick" data-rn-item="${i}"${kept.has(i) ? "" : " checked"} aria-label="Rename ${esc(it.name)}">` : "";
-          return `<li class="${moves && !kept.has(i) ? "" : "is-same"}${moves ? " has-tick" : ""}">${tick}<span class="rn-old">${esc(it.name)}</span><span class="rn-new"><span class="rn-arrow" aria-hidden="true">→</span> ${esc(kept.has(i) ? it.name : would[i]!)}</span></li>`;
+          return `<li class="${moves && !kept.has(i) ? "" : "is-same"}${moves ? " has-tick" : ""}">${tick}<span class="rn-old">${esc(it.name)}</span><span class="rn-new"><span class="rn-arrow" aria-hidden="true">→</span> ${esc(kept.has(i) ? it.name : next[i]!)}</span></li>`;
         })
         .join("");
       q<HTMLElement>(".rn-h").textContent = `Preview (${changed === items.length ? `all ${items.length} change` : `${changed} of ${items.length} change`})`;
@@ -159,7 +215,12 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
     refresh();
   });
   // view-state: (a dialog's own control: what it gives goes to the command that opened it)
-  dlg.addEventListener("input", (e) => void (!(e.target as HTMLElement).closest("[data-rn-item]") && refresh())); // (a tick: its change, below)
+  dlg.addEventListener("input", (e) => {
+    if ((e.target as HTMLElement).closest("[data-rn-item]")) return; // (a tick: its change, below)
+    // (typing the other character picks Other)
+    if ((e.target as HTMLElement).dataset["rn"] === "other") dlg.querySelector<HTMLInputElement>('[data-rn="swap"][value="other"]')!.checked = true;
+    refresh();
+  });
   // view-state: (a dialog's own control: what it gives goes to the command that opened it)
   dlg.addEventListener("change", (e) => {
     const tick = (e.target as HTMLElement).closest<HTMLInputElement>("[data-rn-item]");
@@ -173,6 +234,13 @@ export function openBatchRename(items: readonly RenameItem[], opts: RenameOption
       const next = newNames();
       const out = items.flatMap((it, i) => (next[i] && next[i] !== it.name ? [{ id: it.id, name: next[i]! }] : []));
       if (modeSel && !opts.mode) lastMode = modeSel.value as RenameMode;
+      if (safe) {
+        const r = rule() as { with: string };
+        const pick = dlg.querySelector<HTMLInputElement>('[data-rn="swap"]:checked')?.value ?? "-";
+        try {
+          localStorage.setItem(SWAP_KEY, JSON.stringify({ pick, other: pick === "other" ? r.with : field("other").value }));
+        } catch { /* (no storage: Dash next time) */ }
+      }
       answer = out.length ? out : null;
       dlg.close();
     };

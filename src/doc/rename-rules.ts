@@ -2,7 +2,7 @@
  * Batch rename rules (ADR 0085): how a list of names becomes a list of new names. Pure, so any list of named things can use it (assets today;
  * layers, bookmarks or boards later) through the dialog in `ui/batch-rename.ts`.
  */
-import { MAX_NAME, cleanItemName, cleanName, splitName } from "./file-names";
+import { MAX_NAME, cleanItemName, cleanName, fitsSwap, splitName, swapRefused } from "./file-names";
 import { dateOf, fillPattern, hasNumber } from "./name-pattern";
 import type { DateSource } from "./name-pattern";
 
@@ -18,7 +18,9 @@ export type RenameRule =
   /** Set the extension (without the dot); empty removes it. */
   | { mode: "extension"; ext: string }
   /** Tidy names: lowercase, `_` between the words of a part, `-` between parts (`Hand Study (Side).PNG` to `hand_study-side.png`). */
-  | { mode: "tidy"; keepExt: boolean };
+  | { mode: "tidy"; keepExt: boolean }
+  /** The characters other systems refuse (`\\ : * ? " < > |`), each run as `with`: one character every system takes. */
+  | { mode: "safe"; with: string };
 
 export type RenameMode = RenameRule["mode"];
 
@@ -37,6 +39,7 @@ export function ruleProblem(rule: RenameRule): string | null {
       return "That pattern is not a valid regular expression.";
     }
   }
+  if (rule.mode === "safe" && !fitsSwap(rule.with)) return rule.with ? "Use one character other systems allow: not \\ / : * ? \" < > |" : "Type the character to use instead.";
   if (rule.mode === "enumerate" && !(Number.isInteger(rule.start) && rule.start >= 0 && rule.start <= 1e9)) return "The first number must be a whole number from 0.";
   return null;
 }
@@ -48,6 +51,7 @@ export function ruleProblem(rule: RenameRule): string | null {
 export function applyRule(names: readonly string[], rule: RenameRule, dates?: readonly number[]): string[] {
   if (ruleProblem(rule)) return [...names];
   return names.map((old, i) => {
+    if (rule.mode === "safe") return cleanFileName(swapRefused(old, rule.with)) || old;
     const { stem, ext } = splitName(old);
     const keep = rule.mode === "extension" ? true : rule.keepExt;
     const body = keep ? stem : old;
