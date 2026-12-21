@@ -206,14 +206,22 @@ export const SETTINGS = {
   "painting.undoSteps": { scope: "workspace", default: 200, validate: range(10, 1000), effect: "immediate" } as Def<number>,
   /** The painting open last (its library item), opened again when the view is. */
   "painting.last": { scope: "workspace", default: "", validate: text(200), effect: "immediate" } as Def<string>,
-  // cursor
-  "painting.cursorShape": { scope: "workspace", default: "none", validate: oneOf("none", "arrow", "circle", "crosshair", "triangleRight", "triangleLeft", "blackPixel", "whitePixel"), effect: "immediate" } as Def<"none" | "arrow" | "circle" | "crosshair" | "triangleRight" | "triangleLeft" | "blackPixel" | "whitePixel">,
-  "painting.outlineShape": { scope: "workspace", default: "preview", validate: oneOf("none", "circle", "preview"), effect: "immediate" } as Def<"none" | "circle" | "preview">,
-  "painting.outlineWhilePainting": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   /** The selection's bar of actions, shown while there is a selection; pinned: at the bottom of the view. */
   "painting.selectionBar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.selectionBarPin": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  // cursor (the cursor icon the system draws over the painting, the brush outline the view draws; the eraser's when separate)
+  "painting.cursorShape": { scope: "workspace", default: "none", validate: oneOf("none", "tool", "arrow", "circle", "crosshair", "triangleRight", "triangleLeft", "blackPixel", "whitePixel"), effect: "immediate" } as Def<"none" | "tool" | "arrow" | "circle" | "crosshair" | "triangleRight" | "triangleLeft" | "blackPixel" | "whitePixel">,
+  "painting.outlineShape": { scope: "workspace", default: "preview", validate: oneOf("none", "circle", "preview", "tilt"), effect: "immediate" } as Def<"none" | "circle" | "preview" | "tilt">,
+  "painting.outlineWhilePainting": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** The outline follows the size the pen's pressure gives each dab while painting (off: always the brush's full size). */
+  "painting.outlineEffectiveSize": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.cursorColour": { scope: "workspace", default: "#ff00ff", validate: colour, effect: "immediate" } as Def<string>,
+  "painting.eraserSeparate": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.eraserCursorShape": { scope: "workspace", default: "eraser", validate: oneOf("none", "tool", "arrow", "circle", "crosshair", "triangleRight", "triangleLeft", "blackPixel", "whitePixel", "eraser"), effect: "immediate" } as Def<"none" | "tool" | "arrow" | "circle" | "crosshair" | "triangleRight" | "triangleLeft" | "blackPixel" | "whitePixel" | "eraser">,
+  "painting.eraserOutlineShape": { scope: "workspace", default: "preview", validate: oneOf("none", "circle", "preview", "tilt"), effect: "immediate" } as Def<"none" | "circle" | "preview" | "tilt">,
+  "painting.eraserOutlineWhilePainting": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.eraserOutlineEffectiveSize": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.eraserCursorColour": { scope: "workspace", default: "#80ff80", validate: colour, effect: "immediate" } as Def<string>,
   // tablet
   /** The pressure curve every brush goes through: a preset, or the one drawn in Tool options (custom). */
   "painting.curvePreset": { scope: "workspace", default: "linear", validate: oneOf("linear", "soft", "firm", "custom"), effect: "immediate" } as Def<"linear" | "soft" | "firm" | "custom">,

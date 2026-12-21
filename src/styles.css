@@ -4209,10 +4209,14 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-value { display: flex; align-items: center; gap: var(--s-2); color: var(--hud-muted); }
 .pt-value input[type="range"] { width: var(--size-slider-w); }
 .pt-value output { min-width: 4.5em; color: var(--hud-fg); font-variant-numeric: tabular-nums; }
-.pt-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--canvas-bg); }
-.pt-surface { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: crosshair; outline: none; }
+.pt-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--canvas-bg); isolation: isolate; }
+.pt-surface { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: var(--pt-cursor, crosshair); outline: none; }
 .pt-surface.is-sizing { cursor: none; }
 .pt-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+/* the brush outline: white taken away from the painting, then times its colour (the original's outline over any colour) */
+.pt-outline { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.pt-outline.is-inverse { mix-blend-mode: difference; }
+.pt-outline.is-tint { mix-blend-mode: multiply; }
 /* (the painting through the graphics card, under the sheet the pointer works on) */
 .pt-gl { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* pies: a ring under the pointer, its values as round tiles on its outer edge; the part the pointer is toward lights up */

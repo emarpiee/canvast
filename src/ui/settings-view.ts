@@ -124,6 +124,13 @@ function pageRulesWith(part: string): string {
 /** Cards drawn after a tab's own cards (its Links in notes too): the long list of how notes look, at the bottom of Notes. */
 const LAST_CARDS = new Set(["Note styles"]);
 
+/** The painting cursor's icons and outline shapes, named as Settings › Cursor names them in the original (src/painting/cursor.ts draws them). */
+const CURSOR_ICONS: [string, string][] = [["none", "No cursor"], ["tool", "Tool icon"], ["arrow", "Arrow"], ["circle", "Small circle"], ["crosshair", "Crosshair"], ["triangleRight", "Triangle righthanded"], ["triangleLeft", "Triangle lefthanded"], ["blackPixel", "Black pixel"], ["whitePixel", "White pixel"]];
+const ERASER_ICONS: [string, string][] = [...CURSOR_ICONS, ["eraser", "Eraser"]];
+const OUTLINE_SHAPES: [string, string][] = [["none", "No outline"], ["circle", "Circle outline"], ["preview", "Preview outline"], ["tilt", "Tilt outline"]];
+const EFFECTIVE_SIZE = "Dynamically adjust outline to match the effective size of the brush. (For example, as brush size changes due to pen pressure.)";
+const ERASER_OFF = { key: "painting.eraserSeparate", is: false, why: "Use separate settings for eraser is off" } as const;
+
 /** Where a card of rows begins: a row named here starts a new card, titled so, and the rows after it stay in that card. A tab with none is one card. */
 const CARD_STARTS: Partial<Record<SettingKey, string>> = {
   "painting.folder": "General",
@@ -246,12 +253,19 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.paper", label: "Paper colour", help: "The bottom layer of a new painting.", control: { kind: "colour" } },
       { key: "painting.autosave", label: "Save every", help: "Minutes between saves while a painting has changes. 0: when you save, leave or close.", control: { kind: "range", min: 0, max: 60, step: 1, unit: "min" } },
       { key: "painting.undoSteps", label: "Undo steps", help: "How many steps back Ctrl+Z can go.", control: { kind: "range", min: 10, max: 1000, step: 10 } },
-      { key: "painting.cursorShape", label: "Cursor shape", help: "What marks the pointer over the painting, beside the outline.", control: { kind: "select", options: [["none", "No cursor"], ["arrow", "Arrow"], ["circle", "Small circle"], ["crosshair", "Crosshair"], ["triangleRight", "Triangle, right-handed"], ["triangleLeft", "Triangle, left-handed"], ["blackPixel", "Black pixel"], ["whitePixel", "White pixel"]] } },
-      { key: "painting.outlineShape", label: "Outline shape", help: "The brush's outline: its tip's own shape, a circle, or none.", control: { kind: "select", options: [["preview", "Preview outline"], ["circle", "Circle outline"], ["none", "No outline"]] } },
-      { key: "painting.outlineWhilePainting", label: "Outline while painting", help: "Off: the outline hides while the pen is down.", control: { kind: "toggle" } },
       { key: "painting.selectionBar", label: "Selection bar", help: "Its buttons by the selection while there is one.", control: { kind: "toggle" } },
       { key: "painting.selectionBarPin", label: "Pinned selection bar", help: "At the bottom of the view instead of by the selection.", control: { kind: "toggle" } },
-      { key: "painting.cursorColour", label: "Cursor colour", help: "The colour of the small cursors.", control: { kind: "colour" } },
+      { key: "painting.cursorShape", label: "Brush cursor icon", control: { kind: "select", options: CURSOR_ICONS } },
+      { key: "painting.outlineShape", label: "Brush outline shape", control: { kind: "select", options: OUTLINE_SHAPES } },
+      { key: "painting.outlineWhilePainting", label: "Show outline while painting", control: { kind: "toggle" } },
+      { key: "painting.outlineEffectiveSize", label: "Effective outline size", help: EFFECTIVE_SIZE, control: { kind: "toggle" } },
+      { key: "painting.cursorColour", label: "Brush outline colour", control: { kind: "colour" } },
+      { key: "painting.eraserSeparate", label: "Use separate settings for eraser", control: { kind: "toggle" } },
+      { key: "painting.eraserCursorShape", offWhen: ERASER_OFF, label: "Eraser cursor icon", control: { kind: "select", options: ERASER_ICONS } },
+      { key: "painting.eraserOutlineShape", offWhen: ERASER_OFF, label: "Eraser outline shape", control: { kind: "select", options: OUTLINE_SHAPES } },
+      { key: "painting.eraserOutlineWhilePainting", offWhen: ERASER_OFF, label: "Show outline while painting with an eraser", control: { kind: "toggle" } },
+      { key: "painting.eraserOutlineEffectiveSize", offWhen: ERASER_OFF, label: "Effective outline size", help: EFFECTIVE_SIZE, control: { kind: "toggle" } },
+      { key: "painting.eraserCursorColour", offWhen: ERASER_OFF, label: "Eraser outline colour", control: { kind: "colour" } },
       { key: "painting.curvePreset", label: "Pressure curve", help: "How pen pressure becomes size and opacity, for every brush. Custom: the curve drawn in Tool options.", control: { kind: "select", options: [["linear", "Straight"], ["soft", "Soft (light pressure counts more)"], ["firm", "Firm (needs more pressure)"], ["custom", "Custom"]] } },
       { key: "painting.wheel", label: "Mouse wheel", help: "Zoom at the pointer, or move the painting (Ctrl+wheel then zooms).", control: { kind: "select", options: [["zoom", "Zoom"], ["pan", "Move"]] } },
       { key: "painting.rotateStep", label: "Turn step", help: "Degrees the canvas turns for each press of 4 or 6.", control: { kind: "range", min: 1, max: 90, step: 1, unit: "°" } },

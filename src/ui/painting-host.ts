@@ -14,6 +14,7 @@ import { listedFolders } from "../assets/asset-catalog";
 import { newObjectId } from "../doc/model";
 import { splitName } from "../doc/file-names";
 import { ICONS } from "./icons";
+import { toolCursor } from "./tool-cursor";
 import { chooseDialog, promptDialog } from "./confirm";
 import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
@@ -114,6 +115,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const made = pkg.createPainting({
         runCommand: (a, o) => void commands.press(`painting.${a}`, { ...o }),
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
+        toolCursor: (n) => toolCursor((ICONS as Record<string, string>)[n] ?? ""),
         chooseColour: (anchor, name, value, pick) => openColourPopover(anchor, { name, value, onInput: pick }),
         colourPicker: (el, value, pick) => {
           const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false });

@@ -12,6 +12,7 @@ import { createToolOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { GlLayers, GlView } from "./gl-view";
 import { GlStrokes } from "./gl-stroke";
+import { cursorCss, tiltMark, tipEdge, type CursorIcon, type OutlineShape } from "./cursor";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, type LayersLook, type PaintMenuRow } from "./layers-panel";
@@ -33,6 +34,8 @@ export interface PaintingHost {
   runCommand(action: PaintingAction, options?: Record<string, unknown>): void;
   /** An icon's markup, by its name. */
   icon(name: string): string;
+  /** The CSS cursor of a tool, by its icon's name, as the app's canvas tools have theirs (the brush's Tool icon cursor). */
+  toolCursor(icon: string): string;
   /** The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Gives back a way to show another colour in it. */
   colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void): (hex: string) => void;
   /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
@@ -377,6 +380,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
    *  own over it, so a move of the pointer never draws the painting again. */
   const over = root.querySelector<HTMLCanvasElement>("[data-over]")!;
   const ox = over.getContext("2d")!;
+  /** The brush outline, on two sheets of its own: the first takes what is under it away from white, the second multiplies that by the
+   *  outline's colour, so each pixel of the line is the colour times the inverse of the painting there (magenta: black on white, magenta
+   *  on black), as the original draws it. */
+  const outA = document.createElement("canvas"), outB = document.createElement("canvas");
+  outA.className = "pt-outline is-inverse";
+  outB.className = "pt-outline is-tint";
+  for (const c of [outA, outB]) c.setAttribute("aria-hidden", "true");
+  over.after(outA, outB);
+  const oa = outA.getContext("2d")!, ob = outB.getContext("2d")!;
   /** The painting shown through the graphics card when it can (WebGL2): the 2D sheet under the pointer then stays clear. */
   const glCanvas = document.createElement("canvas");
   glCanvas.className = "pt-gl";
@@ -930,10 +942,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       surface.height = h;
       need.base = "all";
     }
-    if (over.width !== w || over.height !== h) {
-      over.width = w;
-      over.height = h;
-    }
+    for (const c of [over, outA, outB])
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
   };
   /** Painting px → the stage's CSS px. */
   const matrix = (): DOMMatrix => {
@@ -1232,18 +1245,72 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ox.stroke();
       ox.restore();
     }
-    ox.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (cursor && tool === "brush") {
-      const d = Math.max(4, sizeOf(brush()) * pose.zoom);
-      ox.lineWidth = 1;
-      ox.strokeStyle = "rgba(255,255,255,.9)";
-      ox.beginPath();
-      ox.arc(cursor.x, cursor.y, d / 2, 0, Math.PI * 2);
-      ox.stroke();
-      ox.strokeStyle = "rgba(0,0,0,.7)";
-      ox.beginPath();
-      ox.arc(cursor.x, cursor.y, d / 2 + 1, 0, Math.PI * 2);
-      ox.stroke();
+    drawOutline();
+  }
+  /** Settings › Painting › Cursor for the brush, or for the eraser when it has its own and the brush erases. */
+  const cursorSet = (): { icon: CursorIcon; shape: OutlineShape; whilePainting: boolean; effective: boolean; colour: string } => {
+    const er = host.setting("eraserSeparate") === true && (eraser || brush().blend === "erase");
+    const get = (n: string): unknown => host.setting(er ? `eraser${n[0]!.toUpperCase()}${n.slice(1)}` : n);
+    return {
+      icon: String(get("cursorShape") ?? (er ? "eraser" : "none")) as CursorIcon,
+      shape: String(get("outlineShape") ?? "preview") as OutlineShape,
+      whilePainting: get("outlineWhilePainting") !== false,
+      effective: get("outlineEffectiveSize") !== false,
+      colour: String(get("cursorColour") ?? (er ? "#80ff80" : "#ff00ff")),
+    };
+  };
+  /** The pen's lean at the pointer, for the tilt outline (a mouse: none). */
+  let cursorTilt: [number, number] = [0, 0];
+  let cursorWas = "";
+  /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
+  const placeCursor = (): void => {
+    const v = tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : "";
+    if (v === cursorWas) return;
+    cursorWas = v;
+    if (v) surface.style.setProperty("--pt-cursor", v);
+    else surface.style.removeProperty("--pt-cursor");
+  };
+  /** The brush outline at the pointer, as the original's: shown while the pen hovers, and while it paints if Show outline is on (always
+   *  while Shift and a drag change the size); its tip's shape, a circle round it, or that circle with the pen's lean; at the size each
+   *  dab paints while painting (Use effective outline size), else the brush's own. */
+  function drawOutline(): void {
+    const dpr = window.devicePixelRatio || 1;
+    for (const x of [oa, ob]) {
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.clearRect(0, 0, outA.width, outA.height);
+    }
+    placeCursor();
+    if (!cursor || tool !== "brush" || !painting) return;
+    const set = cursorSet(), painting_ = !!live;
+    if (!sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return;
+    const b = brush(), full = sizeOf(b), size = painting_ && set.effective && !sizing ? full * live!.s.lastScale : full;
+    const turn = painting_ && !sizing ? live!.s.lastTurn : -(((b.tip.type === "auto" ? b.tip.angle : 0) + (angleOf(b) * Math.PI) / 180));
+    const edge = tipEdge(b.tip, size, pose.zoom >= 2);
+    let path = edge.path;
+    if (set.shape === "circle" || set.shape === "tilt") {
+      // (the circle round the tip's own box: its bounding ellipse)
+      path = new Path2D();
+      path.ellipse(0, 0, edge.w / 2, edge.h / 2, 0, 0, Math.PI * 2);
+    }
+    const m = matrix(), at = m.inverse().transformPoint(new DOMPoint(cursor.x, cursor.y));
+    const toView = new DOMMatrix().multiply(m).translate(at.x, at.y).rotate((turn * 180) / Math.PI);
+    const shown = new Path2D();
+    const across = (edge.w + edge.h) * pose.zoom, r = stage.getBoundingClientRect();
+    if (across < 1) shown.ellipse(cursor.x, cursor.y, 0.5, 0.5, 0, 0, Math.PI * 2); // (smaller than a screen pixel: a dot of one)
+    else shown.addPath(path, toView);
+    if (set.shape === "tilt") shown.addPath(tiltMark(cursorTilt[0], cursorTilt[1], edge.w), new DOMMatrix().multiply(m).translate(at.x, at.y));
+    if (across > r.width + r.height) {
+      // (bigger than the view, where its edge may not show: a cross at its middle)
+      shown.moveTo(cursor.x, cursor.y - 7);
+      shown.lineTo(cursor.x, cursor.y + 7);
+      shown.moveTo(cursor.x - 7, cursor.y);
+      shown.lineTo(cursor.x + 7, cursor.y);
+    }
+    for (const [x, colour] of [[oa, "#ffffff"], [ob, set.colour]] as const) {
+      x.setTransform(dpr, 0, 0, dpr, 0, 0);
+      x.lineWidth = 1;
+      x.strokeStyle = colour;
+      x.stroke(shown);
     }
   }
   let checks: CanvasPattern | null = null;
@@ -1507,6 +1574,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const r = stage.getBoundingClientRect();
     // (while Shift and a drag change the size, the brush outline stays where the drag began and grows or shrinks there)
     if (!sizing) cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
+    cursorTilt = e.pointerType === "pen" ? [e.tiltX || 0, e.tiltY || 0] : [0, 0];
     if (e.pointerType === "touch" && touches.has(e.pointerId)) {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch) return movePinch();
@@ -1807,6 +1875,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   host.onSetting((n) => n === "quick" && tableKeys());
   host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());
   host.onSetting((n) => n === "gpuCanvas" && (glOn(), redraw()));
+  host.onSetting((n) => /^(eraser)?(cursorShape|outlineShape|outlineWhilePainting|outlineEffectiveSize|cursorColour|eraserSeparate|CursorShape|OutlineShape|OutlineWhilePainting|OutlineEffectiveSize|CursorColour)$/.test(n) && redrawOver());
   /** A key event as the keymap writes it ("Ctrl+Shift+A", "PageUp", "+"), so that a key it sends on is found in the table. */
   const comboOf = (e: KeyboardEvent): string => {
     const k = e.key;
@@ -2184,6 +2253,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         eraser = typeof o["on"] === "boolean" ? o["on"] : !eraser;
         if (tool !== "brush") tool = "brush";
         syncValues();
+        redrawOver(); // (the eraser may have a cursor of its own)
         return ok;
       }
       case "curve": {

@@ -1296,7 +1296,8 @@ test.describe("the Painting view", () => {
     const brushes = p.getByTestId("painting-brushes");
     const top = (): Promise<number> => brushes.evaluate((e) => e.scrollTop);
     const scrollDown = async (): Promise<number> => {
-      await brushes.evaluate((e) => (e.scrollTop = e.scrollHeight));
+      // part way down, not to the end: hiding the title bars makes the panel taller, and a taller panel can't be scrolled as far
+      await brushes.evaluate((e) => (e.scrollTop = Math.round((e.scrollHeight - e.clientHeight) / 3)));
       const t = await top();
       expect(t, "the Brushes panel can scroll").toBeGreaterThan(20);
       return t;
@@ -1339,6 +1340,72 @@ test.describe("the Painting view", () => {
     await p.locator("[data-panels]").click();
     await expect(menuRows().filter({ hasText: "Undo History" })).toHaveAttribute("aria-checked", "true");
     await p.keyboard.press("Escape");
+  });
+  test("the cursor, as Settings › Cursor sets it, the same for the mouse and the pen: its icon, the brush outline's shape and colour, while painting, and the eraser's own", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const set = (k: string, v: unknown): Promise<void> => p.evaluate(([key, value]) => window.__canvastDebug.setSetting(key as never, value as never), [k, v] as const);
+    const cursor = (): Promise<string> => p.locator(".pt-surface").evaluate((e) => getComputedStyle(e).cursor);
+    // the outline's sheet: how many pixels it draws, and the colour it draws them in
+    const lines = (): Promise<{ n: number; rgb: string }> =>
+      p.locator(".pt-outline.is-tint").evaluate((c: HTMLCanvasElement) => {
+        const d = c.getContext("2d")!.getImageData(0, 0, c.width, c.height).data;
+        let n = 0, rgb = "";
+        for (let i = 3; i < d.length; i += 4) if (d[i]! > 0) (n++, (rgb ||= `${d[i - 3]},${d[i - 2]},${d[i - 1]}`));
+        return { n, rgb };
+      });
+    const at = await screenOf(p, 400, 300);
+    await p.mouse.move(at.x, at.y);
+    // the original's defaults: no cursor icon, the tip's own outline in magenta
+    expect(await cursor()).toBe("none");
+    await expect.poll(async () => (await lines()).n).toBeGreaterThan(20);
+    expect((await lines()).rgb).toBe("255,0,255");
+    const round = (await lines()).n;
+    // the icons: an arrow, the tool's own icon, and the small ones drawn here
+    await set("painting.cursorShape", "arrow");
+    await expect.poll(cursor).toBe("default");
+    for (const icon of ["tool", "circle", "crosshair", "triangleRight", "triangleLeft", "blackPixel", "whitePixel"]) {
+      await set("painting.cursorShape", icon);
+      await expect.poll(cursor).toContain("url(");
+    }
+    // a pen moved over the painting gets the same cursor and the same outline as the mouse
+    const asPen = (tiltX: number): Promise<void> =>
+      p.locator(".pt-surface").evaluate((e, [x, y, t]) => void e.dispatchEvent(new PointerEvent("pointermove", { pointerType: "pen", clientX: x, clientY: y, tiltX: t, tiltY: 0, pressure: 0, bubbles: true })), [at.x, at.y, tiltX] as const);
+    const mouseCursor = await cursor();
+    await asPen(0);
+    expect(await cursor()).toBe(mouseCursor);
+    await expect.poll(async () => (await lines()).n).toBe(round);
+    // the shapes: none, a circle, and the circle with the pen's lean (a wedge toward it, longer the more it leans)
+    await set("painting.outlineShape", "none");
+    await expect.poll(async () => (await lines()).n).toBe(0);
+    await set("painting.outlineShape", "circle");
+    await expect.poll(async () => (await lines()).n).toBeGreaterThan(20);
+    const circle = (await lines()).n;
+    await set("painting.outlineShape", "tilt");
+    await asPen(50);
+    await expect.poll(async () => (await lines()).n).toBeGreaterThan(circle + 20);
+    // the colour
+    await set("painting.outlineShape", "preview");
+    await set("painting.cursorColour", "#00ffff");
+    await expect.poll(async () => (await lines()).rgb).toBe("0,255,255");
+    // while painting: hidden when Show outline is off
+    await set("painting.outlineWhilePainting", false);
+    await p.mouse.move(at.x, at.y);
+    await p.mouse.down();
+    await p.mouse.move(at.x + 30, at.y + 10, { steps: 4 });
+    await expect.poll(async () => (await lines()).n).toBe(0);
+    await p.mouse.up();
+    await expect.poll(async () => (await lines()).n).toBeGreaterThan(20);
+    // the eraser's own settings, once on: its icon, its outline colour
+    await set("painting.eraserSeparate", true);
+    await command(p, "painting.eraser", { on: true });
+    await expect.poll(cursor).toContain("url(");
+    await p.mouse.move(at.x + 1, at.y);
+    await expect.poll(async () => (await lines()).rgb).toBe("128,255,128");
+    await set("painting.eraserCursorShape", "none");
+    await expect.poll(cursor).toBe("none");
+    await command(p, "painting.eraser", { on: false });
+    await expect.poll(async () => (await lines()).rgb).toBe("0,255,255");
   });
   test("dockers, as the original's: each panel's title bar names it, with its lock, float and close; tabs reorder when dragged along them; a floating window moves by its title and sizes from its edges; its float button docks it where it was; a locked panel stays; title bars can be hidden", async ({ app }) => {
     const p = app.page;

@@ -1046,6 +1046,9 @@ interface DabShape {
  * layer itself, dab by dab, as wet paint is pushed.
  */
 export class StrokeSession {
+  /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
+  lastScale = 1;
+  lastTurn = 0;
   private readonly buf: Canvas | null;
   private readonly shown: Canvas | null;
   private box: Box | null = null;
@@ -1182,6 +1185,8 @@ export class StrokeSession {
   private dab(d: Dab): void {
     const b = this.style.brush, input = this.input(d), look = dabLook(b, input), ds = this.shapeOf(look);
     const turn = -ds.angle;
+    this.lastScale = look.scale;
+    this.lastTurn = ds.angle;
     this.space = (() => {
       const [sx, sy] = spacingOf(b, ds.w, ds.h, look.spacing);
       return [sx, sy, b.isotropic ? 0 : turn] as const;
