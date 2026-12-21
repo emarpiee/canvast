@@ -9,7 +9,7 @@ import type { App } from "./harness";
  */
 
 type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
-type State = { open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean> };
+type State = { brushes: Array<{ id: string; name: string; tags: string[] }>; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean> };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -17,6 +17,74 @@ const selected = (p: Page): Promise<number> => p.evaluate(() => window.__canvast
 /** The accessible names of what a locator finds, in order. */
 const namesOf = (l: import("@playwright/test").Locator): Promise<string[]> => l.evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim() ?? ""));
 const stroke = (p: Page, points: number[][], o: Record<string, unknown> = {}): Promise<void> => command(p, "painting.stroke", { points, ...o });
+
+
+// ---- brush files made here (this app's own small examples of the formats): a preset is a PNG with its settings in a text chunk
+const CRC = Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+const crc32 = (b: Buffer): number => {
+  let c = 0xffffffff;
+  for (const x of b) c = CRC[(c ^ x) & 255]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+};
+const be = (n: number): Buffer => {
+  const b = Buffer.alloc(4);
+  b.writeUInt32BE(n >>> 0);
+  return b;
+};
+const chunk = (type: string, data: Buffer): Buffer => Buffer.concat([be(data.length), Buffer.from(type, "latin1"), data, be(crc32(Buffer.concat([Buffer.from(type, "latin1"), data])))]);
+/** A 1 × 1 PNG with `text` kept under "preset". */
+function presetFile(xml: string): Buffer {
+  const ihdr = Buffer.from([0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0]);
+  // (one row: filter byte 0, then one transparent pixel, stored without compression)
+  const raw = Buffer.from([0, 0, 0, 0, 0]), z = Buffer.concat([Buffer.from([0x78, 0x01, 1, 5, 0, 0xfa, 0xff]), raw, be((5 << 16) | 1)]);
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk("IHDR", ihdr), chunk("IDAT", z), chunk("tEXt", Buffer.from(`preset\0${xml}`, "utf8")), chunk("IEND", Buffer.alloc(0))]);
+}
+const param = (name: string, value: string): string => `<param name="${name}" type="string"><![CDATA[${value}]]></param>`;
+const presetXml = (name: string, engine: string, tip: string, more = ""): string =>
+  `<Preset name="${name}" paintopid="${engine}">${param("brush_definition", tip)}${param("OpacityValue", "1")}${param("OpacityUseCurve", "false")}${param("FlowValue", "1")}${param("FlowUseCurve", "false")}${param("PaintOpAction", "2")}${param("CompositeOp", "normal")}${more}</Preset>`;
+/** A GIMP brush: `w` × `h`, all of it paint. */
+function gbrFile(w: number, h: number): Buffer {
+  const name = Buffer.from("dot\0", "latin1"), head = Buffer.concat([be(28 + name.length), be(2), be(w), be(h), be(1), Buffer.from("GIMP", "latin1"), be(10), name]);
+  return Buffer.concat([head, Buffer.alloc(w * h, 255)]);
+}
+/** A zip of files, stored as they are. */
+function zipOf(files: Array<[string, Buffer]>): Buffer {
+  const locals: Buffer[] = [], central: Buffer[] = [];
+  let at = 0;
+  for (const [name, data] of files) {
+    const n = Buffer.from(name, "utf8"), crc = crc32(data);
+    const h = Buffer.alloc(30);
+    h.writeUInt32LE(0x04034b50, 0);
+    h.writeUInt16LE(20, 4);
+    h.writeUInt32LE(crc, 14);
+    h.writeUInt32LE(data.length, 18);
+    h.writeUInt32LE(data.length, 22);
+    h.writeUInt16LE(n.length, 26);
+    locals.push(h, n, data);
+    const c = Buffer.alloc(46);
+    c.writeUInt32LE(0x02014b50, 0);
+    c.writeUInt16LE(20, 4);
+    c.writeUInt16LE(20, 6);
+    c.writeUInt32LE(crc, 16);
+    c.writeUInt32LE(data.length, 20);
+    c.writeUInt32LE(data.length, 24);
+    c.writeUInt16LE(n.length, 28);
+    c.writeUInt32LE(at, 42);
+    central.push(c, n);
+    at += 30 + n.length + data.length;
+  }
+  const cd = Buffer.concat(central), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 8);
+  end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(at, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
 
 /** The Painting view, by its tab, with a new painting of 800 × 600 in view. */
 async function openPainting(app: App): Promise<void> {
@@ -871,6 +939,53 @@ test.describe("the Painting view", () => {
     await expect(sheet.getByTestId("painting-layers")).toBeVisible();
   });
 
+  test("brush files: presets and a bundle brought in from the Brushes panel go into the resource folder's own folders; their brushes paint as their settings say, by tag and by name", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const square = presetXml("t)_Test_Square", "paintbrush", '<Brush type="auto_brush" spacing="0.1" useAutoSpacing="0" angle="0"><MaskGenerator type="rect" id="default" diameter="30" ratio="1" hfade="1" vfade="1" spikes="2" antialiasEdges="1"/></Brush>');
+    const dot = presetXml("Dot_Stamp", "paintbrush", '<Brush type="gbr_brush" filename="dot.gbr" scale="1" spacing="0.5" useAutoSpacing="0" angle="0"/>');
+    const spray = presetXml("Spray", "spraybrush", '<Brush type="auto_brush" spacing="0.1"><MaskGenerator type="circle" id="default" diameter="10" ratio="1" hfade="1" vfade="1" spikes="2"/></Brush>');
+    const manifest = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:media-type="paintoppresets" manifest:full-path="paintoppresets/Dot_Stamp.kpp"><manifest:tags><manifest:tag>Stamps</manifest:tag></manifest:tags></manifest:file-entry><manifest:file-entry manifest:media-type="brushes" manifest:full-path="brushes/dot.gbr"/></manifest:manifest>`;
+    const bundle = zipOf([["mimetype", Buffer.from("application/x-krita-resourcebundle")], ["META-INF/manifest.xml", Buffer.from(manifest)], ["brushes/dot.gbr", gbrFile(12, 12)], ["paintoppresets/Dot_Stamp.kpp", presetFile(dot)]]);
+    const panel = p.getByTestId("painting-brushes");
+    const [chooser] = await Promise.all([p.waitForEvent("filechooser"), panel.getByRole("button", { name: /Import brushes/ }).click()]);
+    await chooser.setFiles([
+      { name: "Test_Square.kpp", mimeType: "image/png", buffer: presetFile(square) },
+      { name: "Spray.kpp", mimeType: "image/png", buffer: presetFile(spray) },
+      { name: "Mine.bundle", mimeType: "application/zip", buffer: bundle },
+    ]);
+    await expect.poll(async () => (await state(p)).brushes.filter((b) => b.id.startsWith("file:")).map((b) => [b.id, b.name, b.tags.includes("Stamps")])).toEqual(
+      expect.arrayContaining([["file:Test_Square.kpp", "Test Square", false], ["file:Dot_Stamp.kpp", "Dot Stamp", true]]),
+    );
+    // (an engine this app does not have is left out, and said)
+    expect((await state(p)).brushes.some((b) => b.id === "file:Spray.kpp")).toBe(false);
+    // the files are in the library, in the resource folder's own folders
+    const filed = await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => {
+      const root = l.folders.find((f) => f.name === "Painting resources" && f.parentId === null);
+      const subs = l.folders.filter((f) => f.parentId === root?.id).map((f) => f.name).sort();
+      const where = (name: string): string => l.folders.find((f) => f.id === l.entries.find((e) => e.name === name)?.folderIds?.[0])?.name ?? "";
+      return { subs, kpp: where("Test_Square.kpp"), bundle: where("Mine.bundle") };
+    }));
+    expect(filed).toEqual({ subs: ["brushes", "bundles", "gradients", "paintoppresets", "palettes", "patterns", "tags", "workspaces"], kpp: "paintoppresets", bundle: "bundles" });
+    // by tag, and by name
+    await panel.getByRole("combobox", { name: "Brush tag" }).selectOption("Stamps");
+    await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Dot Stamp"]);
+    await command(p, "painting.brushTag", { tag: "" });
+    await panel.getByRole("searchbox", { name: "Find brushes by name" }).fill("square");
+    await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Test Square"]);
+    // the square tip paints its corners (a round one would not reach them)
+    await command(p, "painting.brush", { id: "file:Test_Square.kpp" });
+    await stroke(p, [[200, 200, 1]], { size: 30 });
+    expect((await pixel(p, 213, 213))!.slice(0, 4)).toEqual([255, 0, 0, 255]);
+    // the picture tip from the bundle: its 12 px square of paint
+    await command(p, "painting.brush", { id: "file:Dot_Stamp.kpp" });
+    await stroke(p, [[400, 200, 1]], { size: 12 });
+    expect((await pixel(p, 404, 204))![3]).toBeGreaterThan(200);
+    expect((await pixel(p, 420, 200))![3]).toBe(0);
+    // read again: the same brushes
+    await command(p, "painting.brushesReload");
+    expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).length).toBe(2);
+  });
   test("panels: the toolbox on the left and tabbed groups on the right, as the original starts; a tab dragged onto another group joins it, double-clicked it floats; workspaces save, load and lock the layout", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

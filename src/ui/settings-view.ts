@@ -240,6 +240,7 @@ const ALL_TABS: readonly Tab[] = [
     package: "painting",
     rows: [
       { key: "painting.folder", label: "Paintings folder", help: "Where new paintings and timelapses are filed. Empty: in no folder.", control: { kind: "text", max: 60, placeholder: "Paintings", folders: true } },
+      { key: "painting.resources", label: "Resource folder", help: "A library folder for brushes, bundles and patterns, each in a folder of its own inside it.", control: { kind: "text", max: 60, placeholder: "Painting resources", folders: true } },
       { key: "painting.width", label: "New painting width", help: "In px. 0: as wide as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
       { key: "painting.height", label: "New painting height", help: "In px. 0: as tall as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
       { key: "painting.paper", label: "Paper colour", help: "The bottom layer of a new painting.", control: { kind: "colour" } },

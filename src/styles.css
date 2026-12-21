@@ -4309,7 +4309,11 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-press .pt-btn[aria-pressed="false"] { opacity: var(--mark-opacity, 0.5); }
 .pt-empty { margin: 0; color: var(--hud-muted); }
 /* the brushes: a grid of each brush's own stroke */
-.pt-brush-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); }
+.pt-brush-head { display: flex; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
+.pt-brush-head select { flex: 1; min-width: 0; }
+.pt-brush-find { display: block; width: 100%; margin: var(--s-2) 0; }
+.pt-brush-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); max-height: 280px; overflow-y: auto; }
+.pt-brush-grid > .op-note { grid-column: 1 / -1; }
 .pt-brush { display: grid; gap: var(--s-1); padding: var(--s-2); border: var(--line-w) solid transparent; border-radius: var(--r-sm); background: var(--white); color: var(--ink-on-light); cursor: pointer; text-align: left; }
 .pt-brush:hover { border-color: var(--hud-border); }
 .pt-brush[aria-selected="true"] { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--ring-w) var(--hud-accent); }

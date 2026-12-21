@@ -194,6 +194,8 @@ export const SETTINGS = {
   /** The painting shortcuts the person changed, as JSON: command id → keys (settings/keymap.ts keeps the app's in keys.custom). */
   "painting.keys": { scope: "workspace", default: "{}", validate: (v: unknown) => { try { return typeof v === "string" && typeof JSON.parse(v) === "object" ? v : undefined; } catch { return undefined; } }, effect: "immediate" } as Def<string>,
   "painting.folder": { scope: "workspace", default: "Paintings", validate: text(60), effect: "immediate" } as Def<string>,
+  /** The library folder that holds brush presets, bundles, tip pictures and patterns, in folders of their own (bundles, brushes…). */
+  "painting.resources": { scope: "workspace", default: "Painting resources", validate: text(60), effect: "immediate" } as Def<string>,
   /** A new painting's size in px; 0: the screen's. */
   "painting.width": { scope: "workspace", default: 0, validate: (v: unknown) => (v === 0 ? 0 : range(16, 8192)(v)), effect: "immediate" } as Def<number>,
   "painting.height": { scope: "workspace", default: 0, validate: (v: unknown) => (v === 0 ? 0 : range(16, 8192)(v)), effect: "immediate" } as Def<number>,

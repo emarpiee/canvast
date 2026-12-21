@@ -204,7 +204,8 @@ export const STARTER_BRUSHES: readonly Brush[] = [
 
 /** Brushes brought in (from brush files), kept beside the starter brushes. */
 const added = new Map<string, Brush>();
-export function addBrushes(list: readonly Brush[]): void {
+export function addBrushes(list: readonly Brush[], replace = false): void {
+  if (replace) added.clear();
   for (const b of list) added.set(b.id, b);
 }
 export const extraBrushes = (): Brush[] => [...added.values()];

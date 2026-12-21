@@ -1,5 +1,5 @@
 import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
-import { STARTER_BRUSHES, brushById, withPressure, type Brush } from "./brushes";
+import { STARTER_BRUSHES, allBrushes, brushById, withPressure, type Brush } from "./brushes";
 import { edgePath, outline } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, movePoint, type Curve } from "./curve";
 import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession } from "./engine";
@@ -77,6 +77,8 @@ interface Prefs {
   last: string;
   /** Each brush's pressure switches, when changed: at no pressure, the part of the size or opacity left (null: off). */
   pressure: Record<string, { size?: number | null; opacity?: number | null }>;
+  /** The brushes panel's tag ("": all). */
+  tag: string;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -84,17 +86,20 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {} };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "" };
 const HEX = /^#[0-9a-f]{6}$/i;
+
+/** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
+const knownBrush = (id: string): boolean => !!brushById(id) || id.startsWith("file:");
 
 function readPrefs(raw: string): Prefs {
   try {
     const o = JSON.parse(raw || "{}") as Partial<Prefs>;
-    const nums = (r: unknown, lo: number, hi: number): Record<string, number> => Object.fromEntries(Object.entries(typeof r === "object" && r ? r : {}).filter(([k, v]) => brushById(k) && typeof v === "number" && v >= lo && v <= hi)) as Record<string, number>;
+    const nums = (r: unknown, lo: number, hi: number): Record<string, number> => Object.fromEntries(Object.entries(typeof r === "object" && r ? r : {}).filter(([k, v]) => knownBrush(k) && typeof v === "number" && v >= lo && v <= hi)) as Record<string, number>;
     const old = o.v !== 2; // (kept by the first version: its stabilizer and curve made short strokes late and light ones thin)
     return {
       v: 2,
-      brush: typeof o.brush === "string" && brushById(o.brush) ? o.brush : DEFAULT_PREFS.brush,
+      brush: typeof o.brush === "string" && knownBrush(o.brush) ? o.brush : DEFAULT_PREFS.brush,
       sizes: nums(o.sizes, 1, 1000),
       opacities: nums(o.opacities, 0.01, 1),
       colour: typeof o.colour === "string" && HEX.test(o.colour) ? o.colour : DEFAULT_PREFS.colour,
@@ -103,12 +108,13 @@ function readPrefs(raw: string): Prefs {
       curve: (old ? null : cleanCurve(o.curve)) ?? DEFAULT_CURVE,
       stabilizer: !old && typeof o.stabilizer === "number" && o.stabilizer >= 0 && o.stabilizer <= 1 ? o.stabilizer : DEFAULT_PREFS.stabilizer,
       every: typeof o.every === "number" && o.every >= 1 && o.every <= 64 ? Math.round(o.every) : DEFAULT_PREFS.every,
-      blends: Object.fromEntries(Object.entries(typeof o.blends === "object" && o.blends ? o.blends : {}).filter(([k, v]) => brushById(k) && (BLEND_MODES as readonly string[]).includes(v as string))) as Record<string, BlendMode>,
+      blends: Object.fromEntries(Object.entries(typeof o.blends === "object" && o.blends ? o.blends : {}).filter(([k, v]) => knownBrush(k) && (BLEND_MODES as readonly string[]).includes(v as string))) as Record<string, BlendMode>,
       angles: nums(o.angles, 0, 360),
-      last: typeof o.last === "string" && brushById(o.last) ? o.last : DEFAULT_PREFS.last,
+      last: typeof o.last === "string" && knownBrush(o.last) ? o.last : DEFAULT_PREFS.last,
+      tag: typeof o.tag === "string" ? o.tag.slice(0, 80) : "",
       pressure: Object.fromEntries(
         Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
-          .filter(([k, v]) => brushById(k) && typeof v === "object" && v)
+          .filter(([k, v]) => knownBrush(k) && typeof v === "object" && v)
           .map(([k, v]) => {
             const part = (x: unknown): number | null | undefined => (x === null ? null : typeof x === "number" && x >= 0 && x <= 1 ? x : undefined);
             const s = part((v as Record<string, unknown>)["size"]), op = part((v as Record<string, unknown>)["opacity"]);
@@ -195,6 +201,8 @@ export interface PaintingApp {
   state(): Record<string, unknown>;
   /** A small picture of a brush's stroke. */
   brushPreview(b: Brush, w: number, h: number): Canvas;
+  /** Brushes were brought in or taken away: the panels list them again. */
+  brushesChanged(): void;
   readonly name: string;
   /** For tests: the RGBA of a pixel of a layer (or of the whole picture), and how much of the painting is selected (0 to 1). */
   pixel(x: number, y: number, layer?: string): number[] | null;
@@ -349,11 +357,51 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return out;
   }
 
+  /** The brushes panel's search (not kept). */
+  let brushFind = "";
+  /** Every tag a brush has, in order of first use. */
+  const brushTags = (): string[] => [...new Set(allBrushes().flatMap((x) => x.tags))];
+  const shownBrushes = (): Brush[] => {
+    const q = brushFind.trim().toLowerCase();
+    return allBrushes().filter((x) => (!prefs.tag || x.tags.includes(prefs.tag)) && (!q || x.name.toLowerCase().includes(q)));
+  };
+  /** Brush pictures drawn as they come into sight (a long list of brushes is not painted all at once). */
+  const picWatch = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const e of seen) {
+          if (!e.isIntersecting) continue;
+          picWatch!.unobserve(e.target);
+          drawPic(e.target as HTMLElement);
+        }
+      })
+    : null;
+  function drawPic(c: HTMLElement): void {
+    const x = brushById(c.dataset["pic"]!);
+    if (!x || c.firstChild) return;
+    const pic = brushPreview(x, 120, 40);
+    pic.className = "pt-brush-canvas";
+    c.append(pic);
+  }
+  function drawBrushGrid(): void {
+    const b = brush(), grid = panels.brushes.querySelector<HTMLElement>("[data-brush-grid]");
+    if (!grid) return;
+    const list = shownBrushes();
+    grid.innerHTML = list.length
+      ? list.map((x) => `<button type="button" role="option" class="pt-brush" data-brush="${esc(x.id)}" aria-selected="${x.id === b.id}" title="${esc(x.name)}"><span class="pt-brush-pic" data-pic="${esc(x.id)}"></span><span class="pt-brush-name">${esc(x.name)}</span></button>`).join("")
+      : `<p class="op-note">No brush has that name${prefs.tag ? " in this tag" : ""}.</p>`;
+    for (const c of grid.querySelectorAll<HTMLElement>("[data-pic]")) {
+      if (picWatch) picWatch.observe(c);
+      else drawPic(c);
+    }
+  }
   function drawBrushes(): void {
     const b = brush();
     const el = panels.brushes;
+    const tags = brushTags();
     el.innerHTML = `
-      <div class="pt-brush-grid" role="listbox" aria-label="Brushes">${STARTER_BRUSHES.map((x) => `<button type="button" role="option" class="pt-brush" data-brush="${x.id}" aria-selected="${x.id === b.id}" title="${esc(x.name)}"><span class="pt-brush-pic" data-pic="${x.id}"></span><span class="pt-brush-name">${esc(x.name)}</span></button>`).join("")}</div>
+      <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select>${actBtn("brushesImport")}</div>
+      <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid></div>
+      <input type="search" class="pt-brush-find" data-brush-find placeholder="Search" aria-label="Find brushes by name" value="${esc(brushFind)}">
       <div class="pt-rows">
         <label class="pt-row"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
         <label class="pt-row"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
@@ -365,15 +413,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
       </div>
       <div class="pt-curve-box"><div class="pt-curve-head"><span>Pressure</span><button type="button" class="pt-btn" data-curve-reset aria-label="Reset the pressure curve" title="Reset the pressure curve">${I("rotateCcw")}</button></div>
         <canvas class="pt-curve" data-curve width="200" height="120" aria-label="Pressure curve: drag a point. Light pressure on the left, full on the right; up is more size and paint."></canvas></div>`;
-    for (const c of el.querySelectorAll<HTMLElement>("[data-pic]")) {
-      const x = brushById(c.dataset["pic"]!)!;
-      const pic = brushPreview(x, 120, 40);
-      pic.className = "pt-brush-canvas";
-      c.append(pic);
-    }
+    drawBrushGrid();
     drawCurve();
     syncValues();
   }
+  // view-state: (the brushes found by name as it is typed)
+  panels.brushes.addEventListener("input", (e) => {
+    const t = e.target as HTMLElement;
+    if (!t.matches("[data-brush-find]")) return;
+    brushFind = (t as HTMLInputElement).value;
+    drawBrushGrid();
+  });
+  // commands: painting.brushTag (the brushes of one tag)
+  panels.brushes.addEventListener("change", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.matches("[data-brush-tag]")) host.runCommand("brushTag", { tag: (t as HTMLSelectElement).value });
+  });
 
   // the pressure curve's editor
   let dragPoint = -1;
@@ -1313,7 +1368,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     catalogue: (kind): QuickItem[] => {
       switch (kind) {
         case "brush":
-          return STARTER_BRUSHES.map((b) => ({ value: b.id, label: b.name, tags: b.tags, pic: () => brushPreview(b, 64, 64) }));
+          return allBrushes().map((b) => ({ value: b.id, label: b.name, tags: b.tags, pic: () => brushPreview(b, 64, 64) }));
         case "tool":
           return TOOLS.map((t) => ({ value: t.id, label: t.name, icon: t.icon }));
         case "blend":
@@ -1635,7 +1690,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           p!.change("Stroke", () => l.s.end(), 1);
         } else {
           const b = str(o["brush"]) ? brushById(str(o["brush"])!) : brush();
-          if (!b) return fail(`There is no brush “${str(o["brush"])}”. The brushes: ${STARTER_BRUSHES.map((x) => x.id).join(", ")}.`);
+          if (!b) return fail(`There is no brush “${str(o["brush"])}”. The brushes: ${allBrushes().map((x) => x.id).join(", ")}.`);
           const colour = str(o["colour"]);
           if (colour !== undefined && !HEX.test(colour)) return fail('"colour" is #rrggbb.');
           const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow() });
@@ -1674,7 +1729,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "brush": {
         const b = brushById(str(o["id"]) ?? "");
-        if (!b) return fail(`There is no such brush. The brushes: ${STARTER_BRUSHES.map((x) => x.id).join(", ")}.`);
+        if (!b) return fail(`There is no such brush. The brushes: ${allBrushes().map((x) => x.id).join(", ")}.`);
         prefs.brush = b.id;
         if (tool !== "brush") tool = "brush";
         keep();
@@ -1740,7 +1795,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return ok;
       }
       case "presetStep": {
-        const by = num(o["by"]) ?? 1, ids = quick.pies.find((q) => q.id === "pie.brushes")?.values ?? STARTER_BRUSHES.map((b) => b.id);
+        const by = num(o["by"]) ?? 1, ids = quick.pies.find((q) => q.id === "pie.brushes")?.values ?? allBrushes().map((b) => b.id);
         if (by === 0) return act("brush", { id: prefs.last }, allowPaint);
         const i = ids.indexOf(prefs.brush), next = ids[(i + (by > 0 ? 1 : ids.length - 1) + ids.length) % ids.length] ?? ids[0];
         return next ? act("brush", { id: next }, allowPaint) : fail("There are no favourite brushes.");
@@ -2188,6 +2243,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const mb = Math.round(((layers.filter((l) => l.kind === "paint").length + 2) * p!.width * p!.height * 4 + p!.kept * 256 * 256 * 4) / 1e6);
         return { ok: true, what: `${p!.width} × ${p!.height} px, ${layers.length} ${layers.length === 1 ? "layer" : "layers"}, about ${mb} MB in memory` };
       }
+      case "brushTag": {
+        const tag = str(o["tag"]) ?? "";
+        if (tag && !allBrushes().some((x) => x.tags.includes(tag))) return fail(`No brush has the tag “${tag}”. The tags: ${brushTags().join(", ") || "none"}.`);
+        prefs.tag = tag;
+        keep();
+        const sel = panels.brushes.querySelector<HTMLSelectElement>("[data-brush-tag]");
+        if (sel) sel.value = tag;
+        drawBrushGrid();
+        return { ok: true, what: tag || "All brushes" };
+      }
       default:
         return fail("That is done by the app.");
     }
@@ -2263,6 +2328,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
     },
     brushPreview,
+    brushesChanged() {
+      // (a brush kept as chosen that has just been read is picked again; previews of brushes gone are dropped)
+      previews.clear();
+      drawBrushes();
+      syncValues();
+    },
     pixel(x, y, layer) {
       const p = painting, c = layer ? p?.canvases.get(layer) : p?.comp;
       if (!p || !c || x < 0 || y < 0 || x >= p.width || y >= p.height) return null;
@@ -2300,6 +2371,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         strokes: p?.strokes ?? 0,
         lift,
         brush: prefs.brush,
+        brushes: allBrushes().map((x) => ({ id: x.id, name: x.name, tags: [...x.tags] })),
+        brushTag: prefs.tag,
         size: sizeOf(brush()),
         opacity: opacityOf(brush()),
         colour: prefs.colour,

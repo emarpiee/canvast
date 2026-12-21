@@ -42,6 +42,9 @@ export const PAINTING_ACTIONS = {
   place: { title: "Place on canvas", hint: "Saved, then on the open canvas", kind: "file", icon: "imagePlus" },
   photocraft: { title: "Open in PhotoCraft", hint: "Saved, then in the photo editor", kind: "file", icon: "photoCraft" },
   info: { title: "Painting info", hint: "Its size, layers and memory", kind: "read", icon: "info" },
+  brushesImport: { title: "Import brushes", hint: "Brush files and bundles into resources", kind: "file", icon: "arrowDownToLine", words: "kpp bundle presets resources load" },
+  brushesReload: { title: "Reload resources", hint: "Read the resource folder again", kind: "file", icon: "refresh", words: "brushes patterns bundles resource folder" },
+  brushTag: { title: "Brush tag", hint: "The brushes of one tag", kind: "view", icon: "tag", options: [{ name: "tag", type: "text", doc: "a tag's name (empty: all brushes)" }] },
   // strokes
   stroke: {
     title: "Paint stroke", hint: "A brush stroke along points", kind: "paint", icon: "penBrush",

@@ -9,6 +9,9 @@ import { meta } from "../assets/asset-catalog";
 import { zipEntry } from "../assets/art-preview";
 import { writeZip } from "../storage/zip";
 import { fileInLibrary } from "../app/library-filing";
+import { openArchive } from "../assets/archive";
+import { listedFolders } from "../assets/asset-catalog";
+import { newObjectId } from "../doc/model";
 import { splitName } from "../doc/file-names";
 import { ICONS } from "./icons";
 import { chooseDialog, promptDialog } from "./confirm";
@@ -17,7 +20,7 @@ import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
-import { PAINTING_ACTIONS, ACTION_IDS, keyList, type Dock, type Layout, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow } from "../painting";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type LoadReport, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 
 /**
@@ -194,6 +197,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       addPanelsButton(made);
       app = made;
       await openFirst(made);
+      // (the resource folder's brushes, read a moment later, and again when the folder named in Settings changes)
+      void readResources(made).catch(() => null);
+      settings.subscribe((k) => k === "painting.resources" && void readResources(made).catch(() => null));
       return made;
     })();
     return loading;
@@ -414,6 +420,97 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   }
   const baseName = (a: PaintingApp): string => splitName(a.name).stem;
 
+  // ---- the painting resource folder: a library folder with a folder of its own for each kind (bundles, brushes, paintoppresets…)
+  /** The resource folder's own folders by kind ("" the folder itself), made when missing if `make`; null when there is none. */
+  async function resourceFolders(make: boolean): Promise<Map<string, string> | null> {
+    const catalog = session.catalog;
+    const name = settings.get("painting.resources").trim();
+    if (!catalog || !name) return null;
+    const pkg = await import("../painting");
+    const folders = listedFolders(await catalog.allFolders()).folders;
+    let root = folders.find((f) => f.parentId === null && f.name.toLowerCase() === name.toLowerCase());
+    if (!root) {
+      if (!make) return null;
+      const id = newObjectId();
+      await session.organize((c) => c.createFolder(name, null, id), "New folder");
+      root = { id, name, parentId: null };
+    }
+    const out = new Map<string, string>([["", root.id]]);
+    for (const k of pkg.RESOURCE_KINDS) {
+      let f = folders.find((x) => x.parentId === root.id && x.name.toLowerCase() === k);
+      if (!f && make) {
+        const id = newObjectId();
+        await session.organize((c) => c.createFolder(k, root.id, id), "New folder");
+        f = { id, name: k, parentId: root.id };
+      }
+      if (f) out.set(k, f.id);
+    }
+    return out;
+  }
+  /** A bundle's files, read from its zip. */
+  async function openBundle(bytes: Uint8Array): Promise<BundleReader | null> {
+    try {
+      const ar = await openArchive(new Blob([bytes as BlobPart]));
+      const files = ar.entries.filter((e) => !e.dir && !e.locked && !e.unsupported);
+      return {
+        names: files.map((e) => e.path),
+        read: async (n) => {
+          const e = files.find((x) => x.path === n);
+          return e ? new Uint8Array(await (await ar.read(e)).arrayBuffer()) : null;
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+  /** The brushes of the resource folder, read and shown (the ones read before are replaced). */
+  async function readResources(a: PaintingApp): Promise<LoadReport | null> {
+    const pkg = await import("../painting");
+    const where = await resourceFolders(false);
+    if (!where) return null;
+    const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns").map(([k, id]) => [id, k as ResourceFile["kind"]]));
+    const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+    const files: ResourceFile[] = [];
+    for (const e of list) {
+      if (!e.present || meta(e).hidden) continue;
+      const kind = (e.folderIds ?? []).map((id) => kindOf.get(id)).find((k) => !!k);
+      if (!kind) continue;
+      files.push({ name: e.name, kind, tags: e.tags ?? [], bytes: async () => {
+        const r = await assets.record(e.hash).catch(() => undefined);
+        return r ? new Uint8Array(await r.blob.arrayBuffer()) : null;
+      } });
+    }
+    // (tips and patterns before the presets that use them; bundles bring their own)
+    const order: Record<ResourceFile["kind"], number> = { brushes: 0, patterns: 0, bundles: 1, paintoppresets: 2 };
+    files.sort((x, y) => order[x.kind] - order[y.kind]);
+    const report = await pkg.loadResources(files, openBundle);
+    pkg.addBrushes(report.brushes, true);
+    a.brushesChanged();
+    return report;
+  }
+  /** What a reading came to, in words. */
+  const reportWords = (r: LoadReport | null): string => {
+    if (!r) return `There is no resource folder yet: import brushes, or make the library folder “${settings.get("painting.resources")}”.`;
+    const n = r.brushes.length;
+    const parts = [`${n} ${n === 1 ? "brush" : "brushes"} from the resource folder`];
+    if (r.partly.length) parts.push(`${r.partly.length} painted in part`);
+    if (r.left.length) parts.push(`${r.left.length} left out: ${r.left.slice(0, 3).map((x) => `${x.name} (${x.why})`).join(", ")}${r.left.length > 3 ? "…" : ""}`);
+    return parts.join("; ");
+  };
+  /** Files chosen on this device (none when the chooser is closed). */
+  const chooseFiles = (accept: string): Promise<File[]> =>
+    new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.multiple = true;
+      input.accept = accept;
+      input.addEventListener("cancel", () => resolve([]));
+      // view-state: (the chooser's own control: what it gives goes back to the command that opened it)
+      input.addEventListener("change", () => resolve([...(input.files ?? [])]));
+      input.click();
+    });
+
+
   // ---- autosave: while it has changes, every few minutes; never while a stroke is painted
   settings.subscribe((k) => k === "painting.autosave" && arm());
   function arm(): void {
@@ -482,6 +579,33 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!h) return { ok: false, error: "The painting was not saved." };
         d.photoCraft(h);
         return { ok: true };
+      }
+      case "brushesImport": {
+        const pkg = await import("../painting");
+        if (ctx.caller === "agent") return { ok: false, error: "Brush files are chosen on the device in the Painting view; or put them in the resource folder in the library and reload." };
+        const files = await chooseFiles(".kpp,.bundle,.gbr,.gih,.png,.pat");
+        if (!files.length) return { ok: true, unseen: true };
+        const where = await resourceFolders(true);
+        if (!where) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
+        const skipped: string[] = [];
+        for (const f of files) {
+          const kind = pkg.resourceKindOf(f.name);
+          const folder = kind ? where.get(kind) : undefined;
+          if (!folder) {
+            skipped.push(f.name);
+            continue;
+          }
+          const { record } = await assets.importFileDetailed(f, false);
+          await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Import brushes");
+        }
+        const words = reportWords(await readResources(ap)) + (skipped.length ? `; not brush files: ${skipped.join(", ")}` : "");
+        d.say(words);
+        return { ok: true, what: words };
+      }
+      case "brushesReload": {
+        const words = reportWords(await readResources(ap));
+        d.say(words);
+        return { ok: true, what: words };
       }
       case "exportGif":
         d.say("Making the GIF…");
