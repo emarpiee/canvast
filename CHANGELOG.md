@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.164 — Quiet at rest (2026-12-21)
+
+- **Fixed:** with *Information shown* on More or Technical, the app asked the screen for a new frame 60 times a second or more for ever, only to count them, which kept the page and the graphics process busy and a computer's fans loud with nothing changing (about 12% of the processor at rest, measured on a 21 GB workspace): frames are now counted only while the canvas draws, and at rest the readout says *At rest* (B125) ([The interface, settings and keys](MANUAL.md#the-interface-settings-and-keys))
+- **Fixed:** a canvas left open held every picture it had shown since it opened, up to the memory for pictures: after 30 seconds at rest, those not on the screen are let go and made again when they come back into view. On a 21 GB workspace after panning across 150 photos, the page took 972 MB at rest before and about 480 MB after; the whole app about 1.4 GB before and 0.9 GB after (B125, B68) ([How it works](MANUAL.md#how-it-works))
+- **Fixed:** two timers woke the page at rest for nothing, 20 times a second (the end of a video's range, now looked at only while one plays) and every 2 seconds (the memory for pictures, now a moment after the canvas draws) (B125)
+- **Fixed:** past Linux's limit on watched folders, the desktop app looked at every file of every folder it could not watch every 30 seconds (twice), which kept its main process busy at rest in a large workspace: each folder's own date is looked at, and its files only when it changed, or every 5 minutes for a file saved again under the same name (B125) ([Limitations](MANUAL.md#limitations))
+
+### For developers
+
+- `FrameStats.onDrawn`; the HUD's frame meter runs from the canvas's frames and rests 1 s after the last; `AssetLibrary.releaseExcept`, the canvas engine's `shownAssets()` and the debug hook's `restNow()`
+- The desktop app's folder watching is its own module, `desktop/watch-tree.ts`, with what it uses to watch and look given to it (`tests/unit/watch-tree.test.ts`: at rest past the limit, 6,070 file looks in 0.4 s before, fewer than 48 after)
+- `frames.spec.ts`: a new test counts every frame asked for and every timer fired at rest with the Technical readout on (no frame, at most two timers); the readout test counts frames while the view moves and sees *At rest* after; the decoded pictures test lets go of those off the screen at rest and keeps those on it
+- Measured with the packaged desktop app under xvfb on a 21 GB workspace (8,300 items, 72 missing, 150 photos of 12 megapixels and 4 videos placed, a 3D model, sync-app files, 4 GB of new files, 40 folders deep), CPU of each process from `/proc` and memory from Electron's own list: at rest under 1% in every view once the Library's thumbnails are made, no call from the page to the main process at rest
+
 ## 1.4.163 — Find moved files (2026-12-21)
 
 - **Added:** *Find moved files*, in the Library's Missing view of the desktop app, reconnects missing items to their files moved or renamed outside the app: each is found in `library/` by its content and follows the file where it is now, under its name there. When its file is already a second item (a file copied then deleted, which an older version took in as a new item, and someone then tagged, noted or placed), it asks first, then joins the two into one item with the tags, note, properties and places on canvases of both. No file is moved, renamed or deleted. At start, the app says when such pairs are there (B124) ([Deleting and Trash](MANUAL.md#deleting-and-trash))

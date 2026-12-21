@@ -124,6 +124,8 @@ export interface DebugHook {
   agentRun(id: string, options?: Options, canvas?: string, /** Which connection, to be several agents. */ session?: string): Promise<unknown>;
   /** The AI agent button shown as connected (true) or waiting (Settings > AI agents on). */
   agentShown(connected: boolean): void;
+  /** What the canvas does once it has rested a while (B125), now: the decoded pictures not on the screen are let go. */
+  restNow(): void;
   /** The commands that do not follow the rule yet, each with what it lacks (the live audit). */
   commandRuleProblems(): Array<{ id: string; source: string; missing: string[] }>;
   camera(): SerializedCamera;
@@ -365,6 +367,7 @@ export interface DebugDeps {
   agentRun?: (id: string, options: Options, canvas?: string, session?: string) => Promise<unknown>;
   /** Show the AI agent button as connected or waiting (Settings > AI agents must be on). */
   agentShown?: (connected: boolean) => void;
+  restNow?: () => void;
   doc: DocumentStore;
   editor: EditorState;
   session: Session;
@@ -462,6 +465,7 @@ export function installDebugHook(
     editsOutsideCommands: () => commandGuard.outside(),
     agentRun: (id, options = {}, canvas, session) => deps.agentRun?.(id, options, canvas, session) ?? Promise.resolve(null),
     agentShown: (connected) => deps.agentShown?.(connected),
+    restNow: () => deps.restNow?.(),
     commandRuleProblems: () => ruleProblems(commands.all()),
     camera: () => serializeCamera(view.worldCamera()),
     selectionBox: () => menuAvoid(),

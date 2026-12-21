@@ -437,6 +437,15 @@ export class AssetLibrary {
     }
   }
 
+  /** At rest: let go of every decoded picture but those of `keep` (the files on the screen) and those used a moment ago; any other is decoded again when drawn (B125). */
+  releaseExcept(keep: ReadonlySet<string>, now = performance.now()): void {
+    for (const [key, d] of [...this.decoded.entries()]) {
+      if (now - d.lastUsed <= IN_USE_MS || keep.has(key.split("#")[0]!)) continue;
+      this.decoded.delete(key);
+      d.release();
+    }
+  }
+
   setBudget(bytes: number): void {
     this.budget = bytes;
     this.evict();
