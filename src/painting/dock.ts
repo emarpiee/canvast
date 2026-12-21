@@ -2,7 +2,7 @@
  * Where the Painting view's panels sit: in areas left, right and below the painting, each a column of groups; a group holds one or
  * more panels as tabs. A tab dragged onto a group joins it; dragged to the top or bottom of a group, it makes a new group there; dragged
  * to an edge of the view, it docks on that side; dropped anywhere else, it floats in a window of its own. A preview shows where it will
- * go while it is dragged. The splitters between groups and beside an area change their sizes. The layout can be locked, saved as a
+ * go while it is dragged. The splitters between groups and beside an area change their sizes. The layout can be saved as a
  * workspace and loaded again, and is kept between sessions (as text, by the view, through a command). On a small screen every shown
  * panel is a tab of one sheet under the painting.
  */
@@ -36,7 +36,6 @@ export interface Layout {
   areas: Record<Area, { size: number; groups: Group[] }>;
   floats: FloatGroup[];
   hidden: string[];
-  locked: boolean;
   /** Panels locked in place by their own title bar's lock: they do not move, float or close. */
   fixed?: string[];
   /** Each panel's title bar shown (false: only the tabs, as the menu's "Docker title bars" off). */
@@ -127,7 +126,7 @@ export class Dock {
     }).filter((g): g is FloatGroup => !!g);
     const hidden = (Array.isArray(r.hidden) ? r.hidden : []).filter((id): id is string => typeof id === "string" && this.byId.has(id));
     const fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter((id): id is string => typeof id === "string" && this.byId.has(id));
-    const out: Layout = { v: 1, areas, floats, hidden, locked: r.locked === true, ...(fixed.length ? { fixed } : {}), ...(r.titles === false ? { titles: false } : {}) };
+    const out: Layout = { v: 1, areas, floats, hidden, ...(fixed.length ? { fixed } : {}), ...(r.titles === false ? { titles: false } : {}) };
     // (a panel the saved layout does not know, a new one, goes where the default puts it)
     for (const id of this.byId.keys()) {
       if (seen.has(id)) continue;
@@ -176,9 +175,6 @@ export class Dock {
   get json(): string {
     return JSON.stringify(this.layout);
   }
-  get locked(): boolean {
-    return this.layout.locked;
-  }
   /** Show a layout (a workspace, an agent's). False when it is not one. */
   setLayout(json: string): boolean {
     const l = this.clean(json);
@@ -189,10 +185,6 @@ export class Dock {
   }
   reset(): void {
     this.layout = structuredClone(this.o.defaults);
-    this.render();
-  }
-  lock(on: boolean): void {
-    this.layout.locked = on;
     this.render();
   }
   isShown(id: string): boolean {
@@ -315,7 +307,6 @@ export class Dock {
     this.prune();
     const narrow = this.o.narrow();
     for (const p of this.byId.values()) if (!this.away.has(p.id)) this.holder.append(p.el);
-    this.o.root.classList.toggle("is-dock-locked", this.layout.locked);
     for (const a of AREAS) this.areaEl(a).replaceChildren();
     this.floatLayer.replaceChildren();
     if (narrow) {
@@ -371,7 +362,7 @@ export class Dock {
       place();
       win.append(this.groupEl(g, { float: f }));
       // (every side and corner sizes it, as a window's)
-      if (!this.layout.locked) this.o.edges?.(win, { get: () => ({ x: g.x, y: g.y, w: g.w, h: g.h }), set: (r) => ((g.x = Math.round(r.x)), (g.y = Math.round(r.y)), (g.w = Math.round(Math.min(r.w, 1600))), (g.h = Math.round(Math.min(r.h, 1600))), place()), min: { w: MIN_W, h: MIN_H }, end: () => this.changed() });
+      this.o.edges?.(win, { get: () => ({ x: g.x, y: g.y, w: g.w, h: g.h }), set: (r) => ((g.x = Math.round(r.x)), (g.y = Math.round(r.y)), (g.w = Math.round(Math.min(r.w, 1600))), (g.h = Math.round(Math.min(r.h, 1600))), place()), min: { w: MIN_W, h: MIN_H }, end: () => this.changed() });
       this.floatLayer.append(win);
     });
   }
@@ -398,7 +389,6 @@ export class Dock {
       b.setAttribute("aria-selected", String(id === active));
       b.dataset["tab"] = id;
       b.dataset["testid"] = `painting-tab-${id}`;
-      b.title = this.layout.locked || this.isFixed(id) ? p.title : `${p.title}: drag along the tabs to reorder, or away to move it; double-click to float or dock it`;
       if (grip) b.innerHTML = `<span class="pt-dgrip" aria-hidden="true">${this.o.icon("gripHorizontal")}</span>`;
       else b.textContent = p.title;
       b.setAttribute("aria-label", p.title);
@@ -432,18 +422,18 @@ export class Dock {
   }
   /** A panel's title bar: dragged, it moves the panel (a floating window, the window); its lock keeps it in place. */
   private titleEl(id: string, floating: boolean): HTMLElement {
-    const p = this.byId.get(id)!, fixed = this.isFixed(id), narrow = this.o.narrow(), all = this.layout.locked;
+    const p = this.byId.get(id)!, fixed = this.isFixed(id), narrow = this.o.narrow();
     const h = document.createElement("header");
     h.className = "panel-head pt-dtitle";
     h.dataset["dragGroup"] = "";
     h.dataset["title"] = id;
     h.dataset["testid"] = `painting-title-${id}`;
-    if (!fixed && !all) h.title = `${p.title}: drag to move it; double-click to ${floating ? "dock" : "float"} it`;
-    const btn = (attr: string, icon: string, label: string, off = false): string => `<button type="button" class="layer-btn" ${attr} aria-label="${label}" title="${label}"${off ? " disabled" : ""}>${this.o.icon(icon)}</button>`;
+    // (the buttons' tooltips are the original's own; their names say which panel)
+    const btn = (attr: string, icon: string, label: string, tip: string, off = false): string => `<button type="button" class="layer-btn" ${attr} aria-label="${label}" title="${tip}"${off ? " disabled" : ""}>${this.o.icon(icon)}</button>`;
     // (as the original: no lock on a floating window, and a locked panel's float button gone and its close button off)
-    const lock = floating || narrow ? "" : btn(`data-dock-lock="${id}" aria-pressed="${fixed}"`, fixed ? "lockKeyhole" : "lockKeyholeOpen", fixed ? `Unlock ${p.title}` : `Lock ${p.title} in place`);
-    const float = narrow || fixed ? "" : btn(`data-dock-float="${id}"`, "pictureInPicture", floating ? `Dock ${p.title}` : `Float ${p.title}`, all);
-    h.innerHTML = `${lock ? `<span class="panel-lead">${lock}</span>` : ""}<h2></h2><span class="layers-tools">${float}${btn(`data-close-tab="${id}"`, "x", `Close ${p.title}`, fixed)}</span>`;
+    const lock = floating || narrow ? "" : btn(`data-dock-lock="${id}" aria-pressed="${fixed}"`, fixed ? "lockKeyhole" : "lockKeyholeOpen", fixed ? `Unlock ${p.title}` : `Lock ${p.title} in place`, "Lock Docker");
+    const float = narrow || fixed ? "" : btn(`data-dock-float="${id}"`, "pictureInPicture", floating ? `Dock ${p.title}` : `Float ${p.title}`, "Float Docker");
+    h.innerHTML = `${lock ? `<span class="panel-lead">${lock}</span>` : ""}<h2></h2><span class="layers-tools">${float}${btn(`data-close-tab="${id}"`, "x", `Close ${p.title}`, "Close Docker", fixed)}</span>`;
     h.querySelector("h2")!.textContent = p.title;
     return h;
   }
@@ -479,7 +469,7 @@ export class Dock {
     if (e.button !== 0) return false;
     if (t.closest("[data-close-tab], [data-dock-float], [data-dock-lock]")) return false;
     const split = t.closest<HTMLElement>("[data-split]");
-    if (split && !this.layout.locked) {
+    if (split) {
       const [a, above, below] = split.dataset["split"]!.split(":") as [Area, string, string];
       const els = [...this.areaEl(a).querySelectorAll<HTMLElement>(".pt-dgroup")];
       const ea = els.find((x) => x.dataset["g"] === `${a}:${above}`), eb = els.find((x) => x.dataset["g"] === `${a}:${below}`);
@@ -488,7 +478,7 @@ export class Dock {
       return true;
     }
     const aSplit = t.closest<HTMLElement>("[data-area-split]");
-    if (aSplit && !this.layout.locked) {
+    if (aSplit) {
       const a = aSplit.dataset["areaSplit"] as Area;
       this.resize = { kind: "area", area: a, start: a === "bottom" ? e.clientY : e.clientX, size: this.layout.areas[a].size };
       return true;
@@ -501,7 +491,7 @@ export class Dock {
     const g = ref ? this.groupAt(this.layout, ref) : null;
     if (tab) this.pressed = { tab, group: ref };
     const id = tab ?? title;
-    if (this.layout.locked || !g || (id && this.isFixed(id))) return !!id;
+    if (!g || (id && this.isFixed(id))) return !!id;
     const shown = g.panels.filter((x) => this.on(x));
     const floating = !!ref && "float" in ref, win = floating ? bar.closest<HTMLElement>(".pt-float") : null;
     // (a floating window's title bar moves the window and all it holds; a tab of several reorders first)
@@ -640,7 +630,6 @@ export class Dock {
   }
   /** A double-click on a tab, a title bar or a group's bar: a docked panel floats; a floating one docks where it was. */
   dblclick(e: MouseEvent): boolean {
-    if (this.layout.locked) return false;
     const t = e.target as HTMLElement, gEl = t.closest<HTMLElement>("[data-g]"), bar = t.closest<HTMLElement>("[data-drag-group]");
     if (!gEl || !bar || t.closest("button:not([data-tab])")) return false;
     const ref = this.refOf(gEl.dataset["g"]!), g = this.groupAt(this.layout, ref);

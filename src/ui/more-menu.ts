@@ -204,11 +204,14 @@ export function placeMenu(menu: HTMLElement, anchor: HTMLElement): void {
   menu.style.top = `${Math.round(top - origin.top)}px`;
 }
 
-export interface MenuOptions {
-  /** A menu that groups tools (Align): choosing an item does not close it; it closes on Escape or a press outside, and is placed again after each choice so it stays off what is picked. */
-  keepOpen?: boolean;
-  /** The items again, after a choice, when it changes what the menu shows (a ticked item moves). */
-  refresh?(): readonly MenuItem[];
+/**
+ * A menu that groups tools (Align): choosing an item does not close it; it closes on Escape or a press outside, and is placed again after
+ * each choice so it stays off what is picked. It must say how to read its items again (`refresh`), so what it shows (a tick, a hint) is
+ * never left as it was before the choice.
+ */
+type StaysOpen = { keepOpen: true; refresh(): readonly MenuItem[] } | { keepOpen?: false; refresh?: undefined };
+export type MenuOptions = StaysOpen & MenuMore;
+interface MenuMore {
   /** The item under the finger or the focus (null: none), e.g. to outline it on the canvas. */
   onActive?(index: number | null): void;
   /** The menu closed, by whatever means. */
@@ -371,11 +374,12 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
       }
       requestAnimationFrame(() => {
         if (open?.menu !== menu) return;
-        // (a command that finishes a moment later: what it changed shows once it has)
-        if (opts.refresh && !opts.keepFocus) {
+        // (a command that finishes a moment later: what it changed shows once it has, whether or not the menu takes the focus)
+        if (opts.refresh) {
           current = opts.refresh();
+          if (!current.length) return closeMoreMenu();
           render();
-          (menu.querySelector<HTMLElement>(`[data-i="${index}"]:not(:disabled)`) ?? menu.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
+          if (!opts.keepFocus) (menu.querySelector<HTMLElement>(`[data-i="${index}"]:not(:disabled)`) ?? menu.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
         }
         placeMenu(menu, anchor); // (the selection may have moved)
       });

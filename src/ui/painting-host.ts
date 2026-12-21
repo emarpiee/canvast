@@ -82,7 +82,6 @@ const DEFAULT_LAYOUT: Layout = {
   },
   floats: [],
   hidden: ["history"],
-  locked: false,
 };
 
 export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
@@ -119,6 +118,14 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         colourPicker: (el, value, pick) => {
           const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false });
           el.append(p.el);
+          // (as the original's colour selector, the wheel takes the panel's width: laid out again as the panel is sized)
+          const fit = (): void => {
+            const w = el.clientWidth;
+            if (!w || !p.el.isConnected) return;
+            const ring = [...p.el.querySelectorAll<HTMLElement>(".cp-wheel, .cp-disc, .cp-plane")].find((r) => r.getBoundingClientRect().width > 0);
+            if (ring) p.setSize(w - (p.el.getBoundingClientRect().width - ring.getBoundingClientRect().width));
+          };
+          new ResizeObserver(fit).observe(el);
           return (hex) => p.setValue(hex);
         },
         menu: (anchor, title, rows, again) => openMoreMenu(anchor, menuItems(rows), title, again ? { keepOpen: true, refresh: () => menuItems(again()) } : {}),
@@ -228,7 +235,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     }
   };
 
-  /** The bar's Panels and Workspaces buttons: which panels show; the layouts saved, a new one, docks locked. */
+  /** The bar's Panels and Workspaces buttons: which panels show; the layouts saved, a new one, the title bars. */
   function addPanelsButton(a: PaintingApp): void {
     const bar = a.root.querySelector(".pt-bar");
     if (!bar) return;
@@ -241,7 +248,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const t = e.target as HTMLElement;
       const btn = t.closest<HTMLElement>("[data-panels]");
       if (btn) {
-        openMoreMenu(btn, ids().map((id) => ({ label: titleOf(id), icon: ICONS.panelRight, hint: dock?.isShown(id) ? "Hide it" : "Show it", checked: !!dock?.isShown(id), command: "painting.showPanel", run: () => void commands.press("painting.showPanel", { panel: id }) })), "Panels", { keepOpen: true });
+        // (as the original's Settings › Dockers: every panel by its name, in the order of the alphabet, ticked when shown; a press shows or
+        // hides it and the menu closes)
+        const rows = ids().map((id) => ({ id, title: titleOf(id) })).sort((x, y) => x.title.localeCompare(y.title));
+        openMoreMenu(btn, rows.map(({ id, title }) => ({ label: title, icon: ICONS.panelRight, hint: "", checked: !!dock?.isShown(id), disabled: !!dock?.isFixed(id), command: "painting.showPanel", run: () => void commands.press("painting.showPanel", { panel: id }) })), "Panels");
         return;
       }
       const ws = t.closest<HTMLElement>("[data-workspaces]");
@@ -252,7 +262,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         ...saved.map((n) => ({ label: n, icon: ICONS.panelRight, hint: "A layout you saved", command: "painting.workspace", run: () => void commands.press("painting.workspace", { load: n }) })),
         { label: "Save workspace…", icon: ICONS.save, hint: "The panels as they are now, by a name", sep: true, command: "painting.workspace", run: () => void saveWorkspace() },
         ...(saved.length ? [{ label: "Delete workspace", icon: ICONS.trash, hint: "A layout you saved", command: "painting.workspace", sub: saved.map((n) => ({ label: n, icon: ICONS.trash, hint: "Deleted", command: "painting.workspace", run: () => void commands.press("painting.workspace", { delete: n }) })), run: () => undefined }] : []),
-        { label: "Lock docks", icon: ICONS.lock, hint: "Panels stay where they are", checked: !!dock?.locked, command: "painting.workspace", run: () => void commands.press("painting.workspace", { lock: !dock?.locked }) },
         { label: "Docker title bars", icon: ICONS.panelTop, hint: "Each panel's name, lock, float and close", checked: dock?.titles !== false, command: "painting.workspace", run: () => void commands.press("painting.workspace", { titles: !dock?.titles }) },
       ], "Workspaces");
     });
@@ -703,6 +712,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!dock || !PANEL_IDS.includes(id)) return { ok: false, error: `"panel" is one of ${PANEL_IDS.join(", ")}.` };
         putBack(id); // (one floating at the pointer goes back first)
         const on = typeof o["on"] === "boolean" ? o["on"] : !dock.isShown(id);
+        // (as the original: a panel locked by its own lock cannot be closed; its row in the Panels menu is off)
+        if (!on && dock.isFixed(id)) return { ok: false, error: `${titleOf(id)} is locked in place (the lock on its title bar).` };
         dock.show(id, on);
         setSetting("painting.dock", dock.json);
         return { ok: true, what: on ? "shown" : "hidden" };
@@ -720,7 +731,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           setSetting("painting.dock", dock.json);
           return { ok: true, what: o["lock"] ? `${titleOf(id)} locked in place` : `${titleOf(id)} unlocked` };
         }
-        if (dock.locked) return { ok: false, error: "The docks are locked (Workspaces > Lock docks)." };
         if (dock.isFixed(id)) return { ok: false, error: `${titleOf(id)} is locked in place (the lock on its title bar).` };
         putBack(id);
         const area = o["area"] as "left" | "right" | "bottom" | undefined;
@@ -731,7 +741,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     },
     {
       id: "painting.workspace", group: "Painting", kind: "painting", title: "Painting workspace", hint: "Layouts of the panels; docks locked", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
-      options: [{ name: "load", type: "text", doc: "a saved layout's name, or Default" }, { name: "save", type: "text", doc: "the name to save the layout as it is now" }, { name: "delete", type: "text", doc: "a saved layout's name" }, { name: "lock", type: "boolean", doc: "the docks locked (panels stay where they are)" }, { name: "titles", type: "boolean", doc: "each panel's title bar shown" }],
+      options: [{ name: "load", type: "text", doc: "a saved layout's name, or Default" }, { name: "save", type: "text", doc: "the name to save the layout as it is now" }, { name: "delete", type: "text", doc: "a saved layout's name" }, { name: "titles", type: "boolean", doc: "each panel's title bar shown" }],
       exec: async (o) => {
         await ensure();
         if (!dock) return { ok: false, error: "The Painting view is not ready." };
@@ -755,17 +765,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           setSetting("painting.dock", dock.json);
           return { ok: true, what: `Workspace “${o["load"]}”` };
         }
-        if (typeof o["lock"] === "boolean") {
-          dock.lock(o["lock"]);
-          setSetting("painting.dock", dock.json);
-          return { ok: true, what: o["lock"] ? "Docks locked" : "Docks unlocked" };
-        }
         if (typeof o["titles"] === "boolean") {
           dock.showTitles(o["titles"]);
           setSetting("painting.dock", dock.json);
           return { ok: true, what: o["titles"] ? "Title bars shown" : "Title bars hidden" };
         }
-        return { ok: false, error: 'Give "load", "save", "delete", "lock" or "titles".' };
+        return { ok: false, error: 'Give "load", "save", "delete" or "titles".' };
       },
     },
   ]));

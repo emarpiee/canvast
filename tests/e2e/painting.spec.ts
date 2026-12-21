@@ -1288,11 +1288,6 @@ test.describe("the Painting view", () => {
     expect(await p.evaluate(() => Object.keys(JSON.parse(window.__canvastDebug.getSetting("painting.workspaces") as string) as object))).toEqual(["Mine"]);
     await command(p, "painting.workspace", { load: "Default" });
     expect((await where())["colour"]).toBe("right 0");
-    // locked: no panel moves
-    await command(p, "painting.workspace", { lock: true });
-    const bad = (await p.evaluate(() => window.__canvastDebug.runCommand("painting.dockPanel", { panel: "layers", area: "left" }, "test"))) as { ok: boolean };
-    expect(bad.ok).toBe(false);
-    await command(p, "painting.workspace", { lock: false });
   });
   test("dockers keep their place: a panel scrolled down stays there when a tab of its own or another group is pressed, when it is shown again, and when the panels are drawn again", async ({ app }) => {
     const p = app.page;
@@ -1327,6 +1322,23 @@ test.describe("the Painting view", () => {
     await command(p, "painting.workspace", { titles: false });
     await command(p, "painting.workspace", { titles: true });
     expect(await top()).toBe(t);
+    // the Colour panel's wheel takes the panel's width (as the original's colour selector), however wide the panel is
+    await p.getByTestId("painting-tab-colour").click();
+    const fill = (): Promise<number> => p.locator("[data-picker]").evaluate((el) => el.clientWidth - (el.querySelector(".cp") as HTMLElement).getBoundingClientRect().width);
+    await expect.poll(fill).toBeLessThanOrEqual(2);
+    await expect.poll(async () => p.locator(".pt-panel-colour .cp-wheel").evaluate((w) => w.getBoundingClientRect().width)).toBeGreaterThan(150);
+    // the Panels menu, as the original's Settings › Dockers: every panel by name in the order of the alphabet, ticked when shown; a
+    // press shows or hides it and the menu closes, and the tick has changed when it opens again
+    const menuRows = () => p.getByRole("menu", { name: "Panels" }).locator("[data-i]");
+    await p.locator("[data-panels]").click();
+    const names = await menuRows().evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+    expect(names).toEqual([...names].sort((x, y) => x.localeCompare(y)));
+    await menuRows().filter({ hasText: "Undo History" }).click();
+    await expect(p.getByRole("menu", { name: "Panels" })).toHaveCount(0);
+    await expect.poll(async () => (await state(p)).panels.history).toBe(true);
+    await p.locator("[data-panels]").click();
+    await expect(menuRows().filter({ hasText: "Undo History" })).toHaveAttribute("aria-checked", "true");
+    await p.keyboard.press("Escape");
   });
   test("dockers, as the original's: each panel's title bar names it, with its lock, float and close; tabs reorder when dragged along them; a floating window moves by its title and sizes from its edges; its float button docks it where it was; a locked panel stays; title bars can be hidden", async ({ app }) => {
     const p = app.page;
@@ -1475,6 +1487,9 @@ test.describe("the Painting view", () => {
     await expect(hist.getByRole("option")).toHaveCount(4);
     await expect(hist.getByRole("option").first()).toHaveText("<empty>");
     await expect(hist.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
+    // (the newest step shows the painting as it was after it, 32 px, as the original's)
+    await expect(hist.getByRole("option").last().locator(".pt-history-pic canvas")).toHaveCount(1);
+    await expect(hist.getByRole("option").first().locator("canvas")).toHaveCount(0);
     await hist.getByRole("option").first().click();
     await expect.poll(async () => (await pixel(p, 400, 300, s0.active))![3]).toBe(0);
     await expect(hist.getByRole("option").first()).toHaveAttribute("aria-selected", "true");

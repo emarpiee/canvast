@@ -627,7 +627,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
     run: (a, o) => host.runCommand(a, o),
     icon: (n) => I(n),
   });
-  const history = createHistoryPanel({ el: panels.history, steps: () => painting?.history ?? null, run: (a, o) => host.runCommand(a, o) });
+  const history = createHistoryPanel({
+    el: panels.history,
+    steps: () => painting?.history ?? null,
+    run: (a, o) => host.runCommand(a, o),
+    picture: () => {
+      const p = painting;
+      if (!p) return null;
+      const k = Math.min(32 / p.width, 32 / p.height), c = makeCanvas(Math.max(1, Math.round(p.width * k)), Math.max(1, Math.round(p.height * k)));
+      ctxOf(c).drawImage(p.comp, 0, 0, c.width, c.height);
+      return c;
+    },
+  });
   /** The last filter run (Apply filter again), and what the filter window needs. */
   let lastFilter: FilterRun | null = null;
   const filterCtx: FilterWindowCtx = {
@@ -643,7 +654,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     icon: I,
   };
   const drawLayers = (): void => layersPanel.draw();
-  const drawThumbs = (): void => layersPanel.thumbs();
+  const drawThumbs = (): void => (layersPanel.thumbs(), history.capture());
   /** The layers isolation hides, from the active layer (its group's layers too, with `group`). */
   function isolateNow(): void {
     const p = painting;

@@ -500,8 +500,9 @@ export class Painting {
   }
 
   /** Every step that undo and redo reach, oldest first, and how many are done (the rest can be redone): the Undo History panel. */
-  get history(): { titles: string[]; done: number } {
-    return { titles: [...this.undoSteps.map((s) => s.title), ...this.redoSteps.map((s) => s.title).reverse()], done: this.undoSteps.length };
+  get history(): { titles: string[]; done: number; steps: readonly object[] } {
+    const steps = [...this.undoSteps, ...this.redoSteps.slice().reverse()];
+    return { titles: steps.map((s) => s.title), done: this.undoSteps.length, steps };
   }
   get canUndo(): string | null {
     return this.undoSteps.at(-1)?.title ?? null;

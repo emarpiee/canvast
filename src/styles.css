@@ -4289,13 +4289,10 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* (the tabs of a group of panels, along its top: the app's own row of choices) */
 .pt-dtabs.seg { display: flex; flex: none; margin: var(--s-2) var(--s-2) 0; overflow-x: auto; scrollbar-width: none; user-select: none; touch-action: none; }
 .pt-dtabs.seg .pt-dtab { flex: 1 0 auto; white-space: nowrap; cursor: grab; }
-.is-dock-locked .pt-dtabs.seg .pt-dtab { cursor: pointer; }
 /* (a panel's title bar: its name, and what it moves by) */
 .pt-dtitle { flex: none; cursor: grab; user-select: none; touch-action: none; }
 .pt-dtitle h2 { flex: 1 1 auto; }
-.is-dock-locked .pt-dtitle { cursor: default; }
 .pt-dtabs.is-grip { display: flex; align-items: center; justify-content: center; padding: var(--s-1); cursor: grab; user-select: none; touch-action: none; }
-.is-dock-locked .pt-dtabs.is-grip { cursor: default; }
 .pt-dtabs.is-grip .pt-dtab { padding: var(--s-1) var(--s-4); border: 0; background: none; color: var(--hud-muted); cursor: inherit; }
 .pt-dgrip svg { width: var(--s-6); height: var(--s-6); opacity: 0.6; }
 .pt-dbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; padding: var(--s-4); }
@@ -4307,7 +4304,6 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-dsplit.is-across { width: var(--s-2); height: auto; cursor: col-resize; }
 .pt-area.is-bottom > .pt-dsplit.is-area { width: auto; height: var(--s-2); cursor: row-resize; }
 .pt-area.is-bottom { flex-direction: column; }
-.is-dock-locked .pt-dsplit { cursor: default; }
 .pt-floats { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-edge); }
 .pt-float { position: absolute; display: flex; flex-direction: column; pointer-events: auto; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); overflow: hidden; }
 .pt-float > .pt-dgroup { flex: 1; }
@@ -4338,6 +4334,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* (Undo History: the step the painting is at picked; the ones redo brings back faint) */
 .pt-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .pt-history-step { padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt-history-step { display: flex; align-items: center; gap: var(--s-4); }
+.pt-history-pic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; }
+.pt-history-pic canvas { display: block; max-width: 32px; max-height: 32px; }
 .pt-history-step:hover { background: var(--hud-hover); }
 .pt-history-step.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pt-history-step.is-undone { opacity: var(--disabled-opacity); }
@@ -4467,3 +4466,4 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
   .pt-bar { flex-wrap: nowrap; overflow-x: auto; }
   .pt-values, .pt-file .pt-name { display: none; }
 }
+

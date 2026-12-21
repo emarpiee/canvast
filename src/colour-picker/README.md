@@ -77,7 +77,7 @@ The full reference, with types and every option, is [docs/api.md](docs/api.md). 
 | `onInput`, `onChange` | none | The hex on every step; once when a gesture ends (not when the value did not change). |
 | `onModel`, `onView`, `onFormat`, `onCopy` | none | The user switched; a swatch was copied. Keep the switches to reopen the same way. |
 
-Members of the picker: `el`, `value`, `setValue(text, asOriginal?)` (fires nothing), `setModel`, `setView`, `setFormat`, `setGroups`, `destroy`. Events never fire for what you set from outside.
+Members of the picker: `el`, `value`, `setValue(text, asOriginal?)` (fires nothing), `setModel`, `setView`, `setFormat`, `setGroups`, `setSize(px)` (the hue ring's side, laid out again), `destroy`. Events never fire for what you set from outside.
 
 ## The colour models
 
