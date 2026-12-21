@@ -353,10 +353,6 @@ let lastPress: Element | null = null;
 if (typeof window !== "undefined") window.addEventListener("pointerdown", (e) => { const t = e.target as Element | null; if (!t?.closest?.(".pop-menu, dialog")) lastPress = t; }, { capture: true });
 /** The Library in use: an embedded one the last press was in, else the main one. */
 const libraryInUse = (root: HTMLElement): boolean => (libraryRoots.has(root) ? !!lastPress && root.contains(lastPress) : ![...libraryRoots].some((r) => !!lastPress && r.contains(lastPress)));
-/**
- * The Library's commands (ADR 0205), by name: each Library (the Library view, and each Pins window's) gives its own, and the registry has those
- * of the Library in use, under the same ids. So a command acts with the state of the Library it was given from, whichever is in use.
- */
 /** Whether the Library asks about names other systems refuse by itself (tests turn it on where they check it: `#debug` starts with it off). */
 export const nameCheckTesting = { auto: typeof location === "undefined" || !location.hash.includes("debug") };
 /** The names left as they are in the name check (`id\nname`): the app does not ask about them again (the command lists them). */
@@ -368,6 +364,10 @@ function namesLeft(settings: SettingsStore): string[] {
     return [];
   }
 }
+/**
+ * The Library's commands (ADR 0205), by name: each Library (the Library view, and each Pins window's) gives its own, and the registry has those
+ * of the Library in use, under the same ids. So a command acts with the state of the Library it was given from, whichever is in use.
+ */
 const libraryProviders = new Map<string, Map<HTMLElement, () => Command[]>>();
 function provideLibraryCommands(root: HTMLElement, name: string, make: () => Command[]): void {
   let byRoot = libraryProviders.get(name);
@@ -4755,8 +4755,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         onSwap: (v) => void settings.set("library.nameSwap", v),
       });
       // (every name offered is not asked about again by the app: the unticked ones kept, and a rename that did not take never asks in a loop)
-      // shortcut: the newest 2000 kept (the setting's limit), enough for any one library's odd names
-      settings.set("library.namesLeft", JSON.stringify([...new Set([...namesLeft(settings), ...items.map((it) => key(it.id, it.name))])].slice(-2000)));
+      // shortcut: the newest kept within the setting's limits (2000 names, 200,000 characters), enough for any one library's odd names
+      const left = [...new Set([...namesLeft(settings), ...items.map((it) => key(it.id, it.name))])].slice(-2000);
+      while (left.length && JSON.stringify(left).length > 200_000) left.shift();
+      settings.set("library.namesLeft", JSON.stringify(left));
       if (!result) {
         if (auto) {
           session.editor.message = "Nothing renamed. Check file names, in the commands, lists them again.";
