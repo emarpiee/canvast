@@ -210,6 +210,9 @@ export const SETTINGS = {
   "painting.cursorShape": { scope: "workspace", default: "none", validate: oneOf("none", "arrow", "circle", "crosshair", "triangleRight", "triangleLeft", "blackPixel", "whitePixel"), effect: "immediate" } as Def<"none" | "arrow" | "circle" | "crosshair" | "triangleRight" | "triangleLeft" | "blackPixel" | "whitePixel">,
   "painting.outlineShape": { scope: "workspace", default: "preview", validate: oneOf("none", "circle", "preview"), effect: "immediate" } as Def<"none" | "circle" | "preview">,
   "painting.outlineWhilePainting": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** The selection's bar of actions, shown while there is a selection; pinned: at the bottom of the view. */
+  "painting.selectionBar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.selectionBarPin": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.cursorColour": { scope: "workspace", default: "#ff00ff", validate: colour, effect: "immediate" } as Def<string>,
   // tablet
   /** The pressure curve every brush goes through: a preset, or the one drawn in Tool options (custom). */

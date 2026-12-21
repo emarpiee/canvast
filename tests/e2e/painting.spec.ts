@@ -986,6 +986,59 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushesReload");
     expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).length).toBe(2);
   });
+  test("the selection bar, as the original's: shown only with a selection, below it; its buttons; pinned at the bottom; moved by its grip; Crop to selection with undo and redo", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const bar = p.getByRole("toolbar", { name: "Selection actions" });
+    await expect(bar).toBeHidden();
+    await command(p, "painting.select", { shape: { kind: "rect", x: 200, y: 150, w: 300, h: 200 } });
+    await expect(bar).toBeVisible();
+    expect(await namesOf(bar.locator("button, [role=button]"))).toEqual(["Select all (Ctrl+A)", "Invert selection (Ctrl+Shift+I)", "Deselect (Ctrl+Shift+A)", "Fill (Shift+Backspace)", "Clear (Delete)", "Selection to layer (Ctrl+Alt+J, Ctrl+Shift+J)", "Crop to selection", "Pin the selection bar", "Drag to move the selection bar"]);
+    // below the selection: under the middle of its lowest edge
+    const stage = (await p.locator(".pt-stage").boundingBox())!;
+    let b = (await bar.boundingBox())!;
+    expect(b.y).toBeGreaterThan(stage.y + stage.height / 2); // (the painting is centred: the box's bottom is below the middle)
+    // a button runs its command: Fill fills the selection
+    await bar.getByRole("button", { name: "Fill (Shift+Backspace)" }).click();
+    expect((await pixel(p, 300, 250))!.slice(0, 3)).toEqual([255, 0, 0]);
+    expect((await pixel(p, 100, 100))!.slice(0, 3)).toEqual([255, 255, 255]);
+    // pinned: at the bottom of the view
+    await bar.getByRole("button", { name: "Pin the selection bar" }).click();
+    await expect(bar.getByRole("button", { name: "Pin the selection bar" })).toHaveAttribute("aria-pressed", "true");
+    await expect.poll(async () => Math.round(stage.y + stage.height - ((await bar.boundingBox())!.y + (await bar.boundingBox())!.height))).toBe(5);
+    await bar.getByRole("button", { name: "Pin the selection bar" }).click();
+    // its grip moves it, and the place is kept
+    b = (await bar.boundingBox())!;
+    const grip = bar.getByRole("button", { name: "Drag to move the selection bar" });
+    const g = (await grip.boundingBox())!;
+    await p.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(g.x + g.width / 2 - 60, g.y + g.height / 2 + 20, { steps: 4 });
+    await p.mouse.up();
+    await expect.poll(async () => Math.round((await bar.boundingBox())!.x - b.x)).toBe(-60);
+    expect((JSON.parse(await p.evaluate(() => window.__canvastDebug.getSetting("painting.prefs") as string)) as { barAt: { dx: number; dy: number } }).barAt).toEqual({ dx: -60, dy: 20 });
+    // Crop to selection: the painting is the selection's box; undo brings the whole one back, redo the crop again
+    await bar.getByRole("button", { name: "Crop to selection" }).click();
+    let s = await state(p);
+    expect([s.width, s.height]).toEqual([300, 200]);
+    expect((await pixel(p, 10, 10))!.slice(0, 3)).toEqual([255, 0, 0]);
+    await expect(bar).toBeHidden(); // (the crop has no selection)
+    await command(p, "painting.undo");
+    s = await state(p);
+    expect([s.width, s.height]).toEqual([800, 600]);
+    await command(p, "painting.redo");
+    s = await state(p);
+    expect([s.width, s.height]).toEqual([300, 200]);
+    await command(p, "painting.undo");
+    // turned off: not shown even with a selection
+    await command(p, "painting.selectionBar", { on: false });
+    await command(p, "painting.selectAll");
+    await expect(bar).toBeHidden();
+    await command(p, "painting.selectionBar", { on: true });
+    await expect(bar).toBeVisible();
+    await command(p, "painting.selectNone");
+    await expect(bar).toBeHidden();
+  });
   test("panels: the toolbox on the left and tabbed groups on the right, as the original starts; a tab dragged onto another group joins it, double-clicked it floats; workspaces save, load and lock the layout", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

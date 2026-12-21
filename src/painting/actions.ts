@@ -133,6 +133,8 @@ export const PAINTING_ACTIONS = {
   selectAll: { title: "Select all", hint: "The whole painting", kind: "edit", icon: "selectAll", keys: "Ctrl+A" },
   selectNone: { title: "Deselect", hint: "Paint anywhere again", kind: "edit", icon: "circleSlash", keys: "Ctrl+Shift+A" },
   selectInvert: { title: "Invert selection", hint: "What was not selected", kind: "edit", icon: "arrowLeftRight", keys: "Ctrl+Shift+I" },
+  cropToSelection: { title: "Crop to selection", hint: "The painting cut to the selection's box", kind: "edit", icon: "crop" },
+  selectionBar: { title: "Selection bar", hint: "Buttons by the selection, or at the bottom", kind: "view", icon: "boxSelect", options: [{ name: "on", type: "boolean", doc: "shown while there is a selection" }, { name: "pin", type: "boolean", doc: "kept at the bottom of the view" }, { name: "dx", type: "number", doc: "moved right of its place, px" }, { name: "dy", type: "number", doc: "moved down from its place, px" }] },
   reselect: { title: "Reselect", hint: "The selection let go last", kind: "edit", icon: "boxSelect", keys: "Ctrl+Shift+D" },
   // the view
   rotateLeft: { title: "Turn view left", hint: "15° (the painting is not changed)", kind: "view", icon: "rotateCcw", keys: "4" },

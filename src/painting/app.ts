@@ -79,6 +79,8 @@ interface Prefs {
   pressure: Record<string, { size?: number | null; opacity?: number | null }>;
   /** The brushes panel's tag ("": all). */
   tag: string;
+  /** How far the selection bar was dragged from its place, px. */
+  barAt: { dx: number; dy: number };
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -86,7 +88,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "" };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -112,6 +114,7 @@ function readPrefs(raw: string): Prefs {
       angles: nums(o.angles, 0, 360),
       last: typeof o.last === "string" && knownBrush(o.last) ? o.last : DEFAULT_PREFS.last,
       tag: typeof o.tag === "string" ? o.tag.slice(0, 80) : "",
+      barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
       pressure: Object.fromEntries(
         Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
           .filter(([k, v]) => knownBrush(k) && typeof v === "object" && v)
@@ -284,6 +287,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <canvas class="pt-surface" data-surface tabindex="0" aria-label="Painting. Paint with the pen or the mouse; Space and drag to move, the wheel to zoom, right-click for a pie."></canvas>
       <canvas class="pt-over" data-over aria-hidden="true"></canvas>
       <div class="pt-mode" data-mode hidden></div>
+      <div class="pt-selbar" role="toolbar" aria-label="Selection actions" data-selbar hidden>
+        ${actBtn("selectAll")}${actBtn("selectInvert")}${actBtn("selectNone")}${actBtn("fill")}${actBtn("clear")}${actBtn("layerFromSelection")}${actBtn("cropToSelection")}
+        <button type="button" class="pt-btn" data-selbar-pin aria-pressed="false" aria-label="Pin the selection bar" title="Pin the selection bar">${I("pin")}</button>
+        <span class="pt-selbar-grip" data-selbar-grip role="button" tabindex="-1" aria-label="Drag to move the selection bar" title="Drag to move; right-click for more">${I("gripVertical")}</span>
+      </div>
     </div>
     <div class="pt-touch" role="toolbar" aria-label="Touch controls">
       ${actBtn("undo")}${actBtn("redo")}
@@ -900,11 +908,77 @@ export function createPainting(host: PaintingHost): PaintingApp {
     sx.restore();
     drawnAt = at;
   }
+  // ---- the selection bar: by the selection (below it, inside the view), or pinned at the view's bottom; only while there is one
+  const selBar = stage.querySelector<HTMLElement>("[data-selbar]")!;
+  /** While its grip is dragged: where the drag began and the offset then. */
+  let barDrag: { x: number; y: number; dx: number; dy: number; pointer: number } | null = null;
+  function placeSelBar(): void {
+    const p = painting, box = p?.selectionBox() ?? null;
+    const on = host.setting("selectionBar") !== false && !!box && !live;
+    selBar.hidden = !on;
+    if (!on || !box) return;
+    const pinned = host.setting("selectionBarPin") === true;
+    selBar.querySelector("[data-selbar-pin]")?.setAttribute("aria-pressed", String(pinned));
+    const r = stage.getBoundingClientRect(), w = selBar.offsetWidth, h = selBar.offsetHeight, m = matrix();
+    const off = barDrag ? { dx: barDrag.dx, dy: barDrag.dy } : prefs.barAt;
+    let x: number, y: number;
+    if (pinned) {
+      x = (r.width - w) / 2;
+      y = r.height - h - 5;
+    } else {
+      // (the box's corners on the screen, the view turned as it is: the bar under the middle of their lowest edge, 30 px below)
+      const pts = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]].map(([a, b]) => m.transformPoint(new DOMPoint(a, b)));
+      const left = Math.min(...pts.map((q) => q.x)), right = Math.max(...pts.map((q) => q.x)), bottom = Math.max(...pts.map((q) => q.y));
+      x = (left + right) / 2 - w / 2;
+      y = bottom + 30;
+    }
+    x = Math.max(5, Math.min(r.width - w - 5, x + off.dx));
+    y = Math.max(5, Math.min(r.height - h - 5, y + off.dy));
+    selBar.style.left = `${Math.round(x)}px`;
+    selBar.style.top = `${Math.round(y)}px`;
+  }
+  // commands: painting.selectionBar (the pin; the grip's drag, kept when let go; its menu)
+  selBar.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-selbar-pin]")) host.runCommand("selectionBar", { pin: host.setting("selectionBarPin") !== true });
+  });
+  // view-state: (the grip held: the bar follows until let go, then painting.selectionBar keeps its place)
+  selBar.addEventListener("pointerdown", (e) => {
+    const g = (e.target as HTMLElement).closest("[data-selbar-grip]");
+    if (!g || e.button !== 0) return;
+    e.preventDefault();
+    (g as HTMLElement).setPointerCapture(e.pointerId);
+    barDrag = { x: e.clientX, y: e.clientY, dx: prefs.barAt.dx, dy: prefs.barAt.dy, pointer: e.pointerId };
+  });
+  // view-state: (the bar follows the grip while it is held)
+  selBar.addEventListener("pointermove", (e) => {
+    if (!barDrag || e.pointerId !== barDrag.pointer) return;
+    barDrag = { ...barDrag, dx: prefs.barAt.dx + e.clientX - barDrag.x, dy: prefs.barAt.dy + e.clientY - barDrag.y, x: barDrag.x, y: barDrag.y };
+    placeSelBar();
+  });
+  const endBarDrag = (e: PointerEvent): void => {
+    if (!barDrag || e.pointerId !== barDrag.pointer) return;
+    const { dx, dy } = barDrag;
+    barDrag = null;
+    host.runCommand("selectionBar", { dx: Math.round(dx), dy: Math.round(dy) });
+  };
+  // commands: painting.selectionBar (the place it was let go at)
+  selBar.addEventListener("pointerup", endBarDrag);
+  // commands: painting.selectionBar (the place it was at when the pointer was lost)
+  selBar.addEventListener("pointercancel", endBarDrag);
+  // commands: painting.selectionBar (its grip's menu: turn it off)
+  selBar.addEventListener("contextmenu", (e) => {
+    const g = (e.target as HTMLElement).closest<HTMLElement>("[data-selbar-grip]");
+    if (!g) return;
+    e.preventDefault();
+    host.menu(g, "Selection bar", [{ name: "Turn off", icon: "eyeOff", hint: "Settings > Painting turns it on again", does: ["selectionBar", { on: false }] }]);
+  });
+
   /** The sheet over the painting: the selection's edge, the shape being drawn, the brush outline. */
   function paintOver(): void {
     const dpr = window.devicePixelRatio || 1, p = painting;
     ox.setTransform(1, 0, 0, 1, 0, 0);
     ox.clearRect(0, 0, over.width, over.height);
+    placeSelBar();
     if (!p) return;
     ox.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(matrix()));
     if (p.selection) {
@@ -1504,6 +1578,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const tableKeys = (): void => void (keyTable = new Map(allKeys().map((k) => [k.key, k] as const)));
   tableKeys();
   host.onSetting((n) => n === "quick" && tableKeys());
+  host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());
   /** A key event as the keymap writes it ("Ctrl+Shift+A", "PageUp", "+"), so that a key it sends on is found in the table. */
   const comboOf = (e: KeyboardEvent): string => {
     const k = e.key;
@@ -1622,6 +1697,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const d = docs.find((x) => x.p === painting);
     if (d) Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
   }
+  /** Paintings a crop made, and the paintings before and after them (to undo and redo the crop). */
+  const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null }>();
+  /** The painting shown, swapped for another in its tab (a crop, or a crop undone), seen whole. */
+  function replacePainting(next: Painting): void {
+    stash();
+    const d = docs.find((x) => x.p === painting);
+    if (!d) return;
+    d.p.onChange = () => undefined;
+    d.p = next;
+    load(d);
+    fit();
+  }
   /** Show an open painting as it was left. */
   function load(d: Doc): void {
     cancelStroke();
@@ -1721,8 +1808,25 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         if (live) return fail("Lift the pen first.");
+        // (a crop is undone and redone by the painting before or after it, when this one has nothing of its own to undo or redo)
+        const crop = crops.get(p!);
+        if (a === "undo" && p!.canUndo === null && crop?.before) {
+          const before = crop.before;
+          crops.set(before, { ...(crops.get(before) ?? { before: null }), after: p! });
+          replacePainting(before);
+          unsaved = true;
+          return { ok: true, what: "Crop to selection" };
+        }
+        if (a === "redo" && p!.canRedo === null && crop?.after) {
+          const after = crop.after;
+          replacePainting(after);
+          unsaved = true;
+          return { ok: true, what: "Crop to selection" };
+        }
         const t = a === "undo" ? p!.undo() : p!.redo();
         if (!t) return fail(a === "undo" ? "Nothing to undo." : "Nothing to redo.");
+        // (a change after an undone crop: the crop can no longer be redone)
+        if (a === "undo" && crop) crops.set(p!, { ...crop, after: null });
         unsaved = true;
         refresh();
         return { ok: true, what: t };
@@ -2242,6 +2346,31 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const layers = p!.all();
         const mb = Math.round(((layers.filter((l) => l.kind === "paint").length + 2) * p!.width * p!.height * 4 + p!.kept * 256 * 256 * 4) / 1e6);
         return { ok: true, what: `${p!.width} × ${p!.height} px, ${layers.length} ${layers.length === 1 ? "layer" : "layers"}, about ${mb} MB in memory` };
+      }
+      case "selectionBar": {
+        if (typeof o["on"] === "boolean") host.keepSetting("selectionBar", o["on"]);
+        if (typeof o["pin"] === "boolean") host.keepSetting("selectionBarPin", o["pin"]);
+        const dx = num(o["dx"]), dy = num(o["dy"]);
+        if (dx !== undefined || dy !== undefined) {
+          prefs.barAt = { dx: clamp(dx ?? prefs.barAt.dx, -4000, 4000), dy: clamp(dy ?? prefs.barAt.dy, -4000, 4000) };
+          keep();
+        }
+        placeSelBar();
+        return { ok: true, what: host.setting("selectionBar") === false ? "Selection bar off" : host.setting("selectionBarPin") === true ? "Pinned at the bottom" : "By the selection" };
+      }
+      case "cropToSelection": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const box = p!.selectionBox();
+        if (!box) return fail("Select what to keep first.");
+        const next = p!.cropped(box);
+        if (!next) return fail("The selection holds nothing of the painting.");
+        // (the painting before is kept to go back to: Undo brings it back while the cropped one has no changes of its own)
+        crops.set(next, { before: p!, after: null });
+        replacePainting(next);
+        unsaved = true;
+        return { ok: true, what: `${next.width} × ${next.height} px` };
       }
       case "brushTag": {
         const tag = str(o["tag"]) ?? "";

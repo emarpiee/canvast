@@ -228,6 +228,27 @@ export class Painting {
     this.selAlphaCache = { canvas: s, version: this.selVersion, data };
     return data;
   }
+  private selBoxCache: { of: Uint8Array; box: Box | null } | null = null;
+  /** The box round what is selected (null: no selection, or nothing in it). */
+  selectionBox(): Box | null {
+    const a = this.selectionAlpha();
+    if (!a) return null;
+    if (this.selBoxCache?.of === a) return this.selBoxCache.box;
+    let x0 = this.width, y0 = this.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < this.height; y++) {
+      const row = y * this.width;
+      for (let x = 0; x < this.width; x++) {
+        if (a[row + x]! < 128) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        y1 = y;
+      }
+    }
+    const box = x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+    this.selBoxCache = { of: a, box };
+    return box;
+  }
   /** Two sheets of the painting's size a stroke paints on (made once, cleared where a stroke used them). */
   scratch(): [Canvas, Canvas] {
     return (this.scratchPair ??= [makeCanvas(this.width, this.height), makeCanvas(this.width, this.height)]);
@@ -545,6 +566,34 @@ export class Painting {
       }
     }
     return out;
+  }
+
+  /**
+   * The painting cut to `box` (a new painting, its layers, masks and groups as they are, moved so the box's corner is the new corner),
+   * or null when the box holds nothing of it. The selection goes; history starts again (the app keeps this one to go back to).
+   */
+  cropped(box: Box): Painting | null {
+    const b = clampBox(box, this.width, this.height);
+    if (!b) return null;
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    return new Painting(w, h, (p) => {
+      p.nodes = this.nodes.map((n) => {
+        const out = { ...cloneMeta(n) };
+        for (const m of walk([out])) {
+          if (!m.tiles) continue;
+          m.tiles = new Map();
+          const c = makeCanvas(w, h), from = this.canvases.get(m.id);
+          if (from) {
+            ctxOf(c).drawImage(from, b.x0, b.y0, w, h, 0, 0, w, h);
+            p.touched(m.id, { x0: 0, y0: 0, x1: w, y1: h });
+          }
+          p.canvases.set(m.id, c);
+          if (m.transform) m.transform = { ...m.transform };
+        }
+        return out;
+      });
+      p.active = this.active;
+    });
   }
 
   // ---- checkpoints
