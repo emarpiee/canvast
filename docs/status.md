@@ -3489,3 +3489,12 @@ the next lever if needed.
 - **Unverified:** a folder renamed back after the app restarted between the two (the spelling is kept in the saved state, so it should hold).
 - **Committed:** v1.4.167.
 - **Next bounded task:** B140 (backslash names).
+
+## v1.4.195: names other systems refuse, fixed when you say so (B142, fix/duet, 2026-12-21)
+
+- **Implemented:** the Library's name check (`checkNames` in `ui/assets-view.ts`, the command `library.checkNames`): items and folders whose names hold `\ : * ? " < > |` in one Rename dialog on its own way, *Characters others refuse* (`RenameRule` `safe`), Dash, Underscore or Other; a new name another has in its place numbered (`RenameOptions.taken`). Opened by the app when the Library is listed (names not offered before), or by hand. Names left as they are kept in `localStorage`. The version skips to 1.4.195, past the painting branch's numbers.
+- **Tested:** `rename-rules.test.ts`; `desktop.spec.ts` (the dialog by itself, Underscore, a refused character, Not now and nothing on disk, not asked again, by hand with one unticked, two names becoming one beside a third, a restart).
+- **Known failures:** none.
+- **Unverified:** the browser edition with a workspace folder (the same code; tested in the desktop app only); a library listed a page at a time (very large) is not checked by itself, only by hand.
+- **Committed:** v1.4.195.
+- **Next bounded task:** B140 (backslash names), then they can be offered too.
