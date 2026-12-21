@@ -99,7 +99,7 @@ async function openPainting(app: App): Promise<void> {
   await command(p, "painting.brush", { id: "round-hard" });
   await command(p, "painting.size", { px: 20 });
   await command(p, "painting.opacity", { value: 1 });
-  await command(p, "painting.stabilizer", { value: 0 });
+  await command(p, "painting.smoothing", { type: "none" });
   await expect.poll(async () => (await state(p)).width).toBe(800);
 }
 
@@ -806,12 +806,9 @@ test.describe("the Painting view", () => {
     await p.evaluate(() => (window.__canvastDebug.setSetting("painting.panelRemember", false), window.__canvastDebug.setSetting("painting.panelKeepInside", true)));
     await p.mouse.move(2, 2);
     await q("dock.layers");
+    // (inside, at the corner: within a pixel, as the page lays it out once it has come in)
+    await expect.poll(async () => { const r = await box(); return Math.max(r.x, r.y) <= 1 && Math.min(r.x, r.y) >= 0; }).toBe(true);
     b = await box();
-    // (inside, at the corner: within a pixel, as the page lays it out)
-    for (const v of [b.x, b.y]) {
-      expect(v).toBeGreaterThanOrEqual(0);
-      expect(v).toBeLessThanOrEqual(1);
-    }
     await q("dock.layers");
     await expect(pop).toBeHidden();
   });
@@ -1230,9 +1227,10 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2" });
     const right = p.getByTestId("painting-area-right");
-    await expect(right.getByRole("tab")).toHaveText(["Colour", "Brushes", "Layers", "Versions", "Timelapse"]);
+    // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
+    await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);
     // the toolbox's tools pick the tool
     await p.getByTestId("painting-area-left").getByRole("button", { name: /^Colour sampler/ }).click();
     await expect.poll(async () => (await state(p)).tool).toBe("picker");
@@ -1240,11 +1238,11 @@ test.describe("the Painting view", () => {
     await right.getByRole("tab", { name: "Versions" }).click();
     await expect(right.getByTestId("painting-versions")).toBeVisible();
     await expect(right.getByTestId("painting-layers")).toBeHidden();
-    // the Colour tab dragged onto the Brushes group: one group with both
-    const from = (await right.getByRole("tab", { name: "Colour" }).boundingBox())!, to = (await right.getByRole("tab", { name: "Brushes" }).boundingBox())!;
+    // the Colour tab dragged onto the Brushes panel's title bar: one group with both
+    const from = (await right.getByRole("tab", { name: "Colour" }).boundingBox())!, to = (await right.getByTestId("painting-title-brushes").boundingBox())!;
     await p.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await p.mouse.down();
-    await p.mouse.move(to.x + to.width + 20, to.y + to.height / 2, { steps: 10 });
+    await p.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
     await p.mouse.up();
     await expect.poll(async () => (await where())["colour"]).toBe((await where())["brushes"]);
     // double-clicked: it floats in a window of its own; again: docked on the right
@@ -1255,8 +1253,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.dockPanel", { panel: "layers", area: "left" });
     expect((await where())["layers"]).toMatch(/^left/);
     await command(p, "painting.workspace", { load: "Mine" });
-    expect((await where())["layers"]).toBe("right 1"); // (brushes, then the layers' group: the colour floats)
-    expect((await where())["brushes"]).toBe("right 0");
+    expect((await where())["layers"]).toBe("right 2"); // (tool options, brushes, then the layers' group: the colour floats)
+    expect((await where())["brushes"]).toBe("right 1");
     expect((await where())["colour"]).toMatch(/^float/);
     // kept with the workspace, and Default puts it back as it started
     expect(await p.evaluate(() => Object.keys(JSON.parse(window.__canvastDebug.getSetting("painting.workspaces") as string) as object))).toEqual(["Mine"]);
@@ -1284,9 +1282,9 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions"]);
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history"]); // (the hidden one keeps its place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
-    await expect(right.getByRole("tab")).toHaveText(["Timelapse", "Layers", "Versions"]);
+    await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own
     await right.getByTestId("painting-title-recorder").getByRole("button", { name: "Float Timelapse" }).click();
     await expect.poll(async () => (await dk()).dock["recorder"]).toMatch(/^float/);
@@ -1295,9 +1293,9 @@ test.describe("the Painting view", () => {
     const w0 = (await win.boundingBox())!, t = (await p.getByTestId("painting-title-recorder").getByRole("heading").boundingBox())!;
     await p.mouse.move(t.x + 10, t.y + t.height / 2);
     await p.mouse.down();
-    await p.mouse.move(t.x - 140, t.y + t.height / 2 + 40, { steps: 8 });
+    await p.mouse.move(t.x + 160, t.y + t.height / 2 + 40, { steps: 8 });
     await p.mouse.up();
-    await expect.poll(async () => Math.round((await win.boundingBox())!.x - w0.x)).toBe(-150);
+    await expect.poll(async () => Math.round((await win.boundingBox())!.x - w0.x)).toBe(150);
     expect(Math.round((await win.boundingBox())!.y - w0.y)).toBe(40);
     expect((await dk()).dock["recorder"]).toMatch(/^float/);
     // sized from its right side and its bottom right corner, as a window
@@ -1341,6 +1339,63 @@ test.describe("the Painting view", () => {
     await expect(p.locator(".pt-dtitle")).toHaveCount(0);
     await command(p, "painting.workspace", { titles: true });
     await expect(right.getByTestId("painting-title-colour")).toBeVisible();
+  });
+  test("Tool Options, as the original's: the freehand brush's smoothing (None, Basic, Weighted, Stabilizer) and each kind's settings; the selection tools' action; Undo History lists the steps and goes back to one", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type Sm = { smoothing: { type: string; samples: number; delay: boolean }; selectAction: string };
+    const sm = (): Promise<Sm> => p.evaluate(() => window.__canvastDebug.painting() as unknown as Sm);
+    const opts = p.getByTestId("painting-toolOptions");
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    // the brush: Brush smoothing, None here (the tests' start); Stabilizer shows its own settings
+    await expect(opts.getByRole("combobox", { name: "Brush smoothing" })).toHaveValue("none");
+    await opts.getByRole("combobox", { name: "Brush smoothing" }).selectOption("stabilizer");
+    await expect.poll(async () => (await sm()).smoothing.type).toBe("stabilizer");
+    await expect(opts.getByRole("slider", { name: "Sample count" })).toHaveValue("50");
+    await expect(opts.getByRole("slider", { name: "Delay distance" })).toBeEnabled();
+    await opts.getByRole("checkbox", { name: "Delay" }).uncheck();
+    await expect.poll(async () => (await sm()).smoothing.delay).toBe(false);
+    await expect(opts.getByRole("slider", { name: "Delay distance" })).toBeDisabled();
+    // a stroke with the stabilizer: painted, and its finish line reaches where the pen lifted
+    const s0 = await state(p);
+    const a = await screenOf(p, 150, 300), b = await screenOf(p, 650, 300);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 20 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).strokes).toBe(1);
+    expect((await pixel(p, 400, 300, s0.active))![3]).toBe(255);
+    expect((await pixel(p, 645, 300, s0.active))![3]).toBe(255);
+    // Weighted: its own settings
+    await opts.getByRole("combobox", { name: "Brush smoothing" }).selectOption("weighted");
+    await expect(opts.getByRole("slider", { name: "Distance at max speed" })).toBeVisible();
+    await expect(opts.getByRole("slider", { name: "Sample count" })).toHaveCount(0);
+    // a selection tool: its action; Add keeps the selection there and adds the new one
+    await command(p, "painting.tool", { tool: "rect" });
+    await opts.getByRole("radio", { name: "Add" }).click();
+    await expect.poll(async () => (await sm()).selectAction).toBe("add");
+    for (const [x0, x1] of [[100, 200], [500, 600]] as const) {
+      const c = await screenOf(p, x0, 100), d = await screenOf(p, x1, 200);
+      await p.mouse.move(c.x, c.y);
+      await p.mouse.down();
+      await p.mouse.move(d.x, d.y, { steps: 5 });
+      await p.mouse.up();
+    }
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.paintingSelected())).toBeGreaterThan(15000); // (both 100 × 100 squares)
+    await command(p, "painting.tool", { tool: "move" });
+    await expect(opts).toContainText("Move has no options.");
+    // Undo History: every step, the painting as it was opened first; a step pressed goes back to it
+    await command(p, "painting.showPanel", { panel: "history", on: true });
+    const hist = p.getByTestId("painting-history");
+    await expect(hist.getByRole("option")).toHaveCount(4);
+    await expect(hist.getByRole("option").first()).toHaveText("<empty>");
+    await expect(hist.getByRole("option").last()).toHaveAttribute("aria-selected", "true");
+    await hist.getByRole("option").first().click();
+    await expect.poll(async () => (await pixel(p, 400, 300, s0.active))![3]).toBe(0);
+    await expect(hist.getByRole("option").first()).toHaveAttribute("aria-selected", "true");
+    await hist.getByRole("option").nth(1).click();
+    await expect.poll(async () => (await pixel(p, 400, 300, s0.active))![3]).toBe(255);
+    expect((await state(p)).redo).not.toBeNull();
   });
   test("the Layers panel's settings, as the original's: the pictures' size and the indent as sliders, the blending info and its opacity, inline, and the boxes that pick layers; kept with the workspace", async ({ app }) => {
     const p = app.page;

@@ -129,7 +129,11 @@ export class Dock {
     const fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter((id): id is string => typeof id === "string" && this.byId.has(id));
     const out: Layout = { v: 1, areas, floats, hidden, locked: r.locked === true, ...(fixed.length ? { fixed } : {}), ...(r.titles === false ? { titles: false } : {}) };
     // (a panel the saved layout does not know, a new one, goes where the default puts it)
-    for (const id of this.byId.keys()) if (!seen.has(id)) this.place(out, id, this.defaultPlace(id));
+    for (const id of this.byId.keys()) {
+      if (seen.has(id)) continue;
+      this.place(out, id, this.defaultPlace(id));
+      if (this.o.defaults.hidden.includes(id)) out.hidden.push(id);
+    }
     return out;
   }
   private defaultPlace(id: string): GroupRef {

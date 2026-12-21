@@ -4320,6 +4320,17 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-row { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; align-items: center; gap: var(--s-4); }
 .pt-row output { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--hud-muted); }
 .pt-row input[type="range"], .pt-row select { width: 100%; min-width: 0; }
+/* (Tool Options: longer names, as the original's) */
+.pt-rows.is-wide .pt-row { grid-template-columns: minmax(7em, 45%) minmax(0, 1fr) auto; }
+.pt-row.is-check input { justify-self: start; margin: 0; }
+.pt-seg { display: flex; flex-wrap: wrap; }
+.pt-seg button { flex: 1 0 auto; }
+/* (Undo History: the step the painting is at picked; the ones redo brings back faint) */
+.pt-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+.pt-history-step { padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pt-history-step:hover { background: var(--hud-hover); }
+.pt-history-step.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }
+.pt-history-step.is-undone { opacity: var(--disabled-opacity); }
 /* a brush's pressure switch: the switch, its name, and the part left at the lightest pressure */
 .pt-press { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr) auto; gap: var(--s-2); }
 .pt-press .pt-btn[aria-pressed="false"] { opacity: var(--mark-opacity, 0.5); }

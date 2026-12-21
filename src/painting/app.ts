@@ -3,10 +3,13 @@ import { drawCurve as paintCurve, editCurve } from "./curve-view";
 import { STARTER_BRUSHES, allBrushes, brushById, withPressure, type Brush } from "./brushes";
 import { edgePath, outline } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
-import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession } from "./engine";
+import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
-import { Stabilizer, cleanPoints, type StrokePoint } from "./stroke";
+import { cleanPoints, type StrokePoint } from "./stroke";
+import { Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
+import { createToolOptions } from "./tool-options";
+import { createHistoryPanel } from "./history-panel";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, type LayersLook, type PaintMenuRow } from "./layers-panel";
@@ -74,7 +77,10 @@ interface Prefs {
   second: string;
   recent: string[];
   curve: Curve;
-  stabilizer: number;
+  /** The freehand brush's smoothing (Tool Options). */
+  smoothing: SmoothingOptions;
+  /** What a new selection does to the one there, when no key changes it (Tool Options of the selection tools). */
+  selectAction: SelectMode;
   every: number;
   /** Each brush's blending mode and tip turn, when not the default. */
   blends: Record<string, BlendMode>;
@@ -101,7 +107,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined) };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined) };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -121,7 +127,8 @@ function readPrefs(raw: string): Prefs {
       second: typeof o.second === "string" && HEX.test(o.second) ? o.second : DEFAULT_PREFS.second,
       recent: Array.isArray(o.recent) ? o.recent.filter((c): c is string => typeof c === "string" && HEX.test(c)).slice(0, 40) : [],
       curve: (old ? null : cleanCurve(o.curve)) ?? DEFAULT_CURVE,
-      stabilizer: !old && typeof o.stabilizer === "number" && o.stabilizer >= 0 && o.stabilizer <= 1 ? o.stabilizer : DEFAULT_PREFS.stabilizer,
+      smoothing: cleanSmoothing(o.smoothing as Partial<Record<keyof SmoothingOptions, unknown>> | undefined),
+      selectAction: (SELECT_MODES as readonly unknown[]).includes(o.selectAction) ? (o.selectAction as SelectMode) : "replace",
       every: typeof o.every === "number" && o.every >= 1 && o.every <= 64 ? Math.round(o.every) : DEFAULT_PREFS.every,
       blends: Object.fromEntries(Object.entries(typeof o.blends === "object" && o.blends ? o.blends : {}).filter(([k, v]) => knownBrush(k) && (BLEND_MODES as readonly string[]).includes(v as string))) as Record<string, BlendMode>,
       angles: nums(o.angles, 0, 360),
@@ -376,7 +383,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history") };
 
   // brushes
   const previews = new Map<string, Canvas>();
@@ -482,7 +489,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
           const part = w === "size" ? b.sizePressure : b.opacityPressure, on = part !== null, name = w === "size" ? "size" : "opacity";
           return `<div class="pt-row pt-press"><button type="button" class="pt-btn" data-press="${w}" aria-pressed="${on}" aria-label="Pressure for ${name}" title="Pressure for ${name}: pen pressure changes the ${name}">${I(w === "size" ? "rulerDimension" : "windowOpacity")}</button><span>Pressure for ${name}</span><input type="range" data-press-min="${w}" min="0" max="100" step="1" value="${Math.round((part ?? 0) * 100)}" aria-label="${w === "size" ? "Smallest size" : "Lightest opacity"}, at the lightest pressure"${on ? "" : " disabled"}><output>${Math.round((part ?? 0) * 100)} %</output></div>`;
         }).join("")}
-        <label class="pt-row"><span>Stabilizer</span><input type="range" data-stab min="0" max="100" step="1" aria-label="Stabilizer" value="${Math.round(prefs.stabilizer * 100)}"><output>${Math.round(prefs.stabilizer * 100)} %</output></label>
       </div>
       <div class="pt-curve-box"><div class="pt-curve-head"><span>Pressure</span><button type="button" class="pt-btn" data-curve-reset aria-label="Reset the pressure curve" title="Reset the pressure curve">${I("rotateCcw")}</button></div>
         <canvas class="pt-curve" data-curve width="200" height="120" aria-label="Pressure curve: drag a point. Light pressure on the left, full on the right; up is more size and paint."></canvas></div>`;
@@ -578,6 +584,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
   });
   layersPanel.setLook(prefs.layers);
+  const toolOptions = createToolOptions({
+    el: panels.toolOptions,
+    tool: () => ({ id: tool, name: TOOLS.find((t) => t.id === tool)!.name }),
+    smoothing: () => prefs.smoothing,
+    selectAction: () => prefs.selectAction,
+    run: (a, o) => host.runCommand(a, o),
+  });
+  const history = createHistoryPanel({ el: panels.history, steps: () => painting?.history ?? null, run: (a, o) => host.runCommand(a, o) });
   /** The last filter run (Apply filter again), and what the filter window needs. */
   let lastFilter: FilterRun | null = null;
   const filterCtx: FilterWindowCtx = {
@@ -751,7 +765,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand(act, act === "selectOpaque" ? { mode: modeOf(e) } : {});
     });
   }
-  const valueInputs = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity]"), ...panels.brushes.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity], [data-stab], [data-press-min]")];
+  const valueInputs = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity]"), ...panels.brushes.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity], [data-press-min]")];
   const onValueInput = (e: Event): void => {
     const t = e.target as HTMLInputElement;
     const out = t.parentElement?.querySelector("output");
@@ -762,7 +776,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const t = e.target as HTMLInputElement;
     if (t.matches("[data-size]")) host.runCommand("size", { px: fromSlider(Number(t.value)) });
     else if (t.matches("[data-opacity]")) host.runCommand("opacity", { value: Number(t.value) / 100 });
-    else if (t.matches("[data-stab]")) host.runCommand("stabilizer", { value: Number(t.value) / 100 });
     else if (t.matches("[data-press-min]")) host.runCommand("brushPressure", { what: t.dataset["pressMin"], on: true, min: Number(t.value) / 100 });
   };
   for (const box of [root, panels.brushes]) {
@@ -784,7 +797,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
         i.value = String(Math.round(opacityOf(b) * 100));
         i.dataset["default"] = String(Math.round(own.opacity * 100));
       }
-      if (i.matches("[data-stab]")) i.dataset["default"] = "0";
       const out = i.parentElement?.querySelector("output");
       if (out) out.textContent = i.matches("[data-size]") ? `${sizeOf(b)} px` : i.matches("[data-opacity]") ? `${Math.round(opacityOf(b) * 100)} %` : `${i.value} %`;
     }
@@ -1206,7 +1218,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   window.setInterval(() => shown && painting?.selection && !live && redrawOver(), 125);
 
   // ---- painting with the pen
-  let live: { s: StrokeSession; stab: Stabilizer; token: string; pointer: number; last: StrokePoint } | null = null;
+  let live: { s: StrokeSession; smooth: Smoother; ticker: number; token: string; pointer: number; last: StrokePoint } | null = null;
   /** The stroke just lifted, painted already, until its command keeps it (commands run a moment later). */
   let lifted: { s: StrokeSession; token: string } | null = null;
   let strokeCount = 0;
@@ -1234,23 +1246,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.say(s);
       return;
     }
-    const stab = new Stabilizer(prefs.stabilizer, 1.5);
+    // (the line calmed as Tool Options say; the stabilizer samples on a clock while the pen is down, so the line catches up when it rests)
+    const smooth = new Smoother(prefs.smoothing, pose.zoom);
     const [x, y] = toPainting(e.clientX, e.clientY);
     strokeT0 = e.timeStamp;
-    const pt = stab.push(x, y, pressureOf(e), penRest(e));
-    live = { s, stab, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
-    s.add([pt]);
+    const pt = [x, y, pressureOf(e), ...penRest(e)] as unknown as StrokePoint;
+    const ticker = smooth.ticking ? window.setInterval(() => live?.smooth === smooth && live.s.add(smooth.tick(performance.now())), 15) : 0;
+    live = { s, smooth, ticker, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
+    s.add(smooth.start(pt, performance.now()));
     redraw();
   }
   function moveStroke(e: PointerEvent): void {
     if (!live || e.pointerId !== live.pointer) return;
     const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
-    const pts: StrokePoint[] = [];
+    const pts: StrokePoint[] = [], now = performance.now();
     for (const ev of evs.length ? evs : [e]) {
       const [x, y] = toPainting(ev.clientX, ev.clientY);
-      pts.push(live.stab.push(x, y, pressureOf(ev), penRest(ev)));
+      const q = [x, y, pressureOf(ev), ...penRest(ev)] as unknown as StrokePoint;
+      live.last = q;
+      pts.push(...live.smooth.push(q, now));
     }
-    live.last = pts[pts.length - 1] ?? live.last;
     live.s.add(pts); // (its box is drawn again when the painting says it changed)
   }
   /** How long the last lift took, in ms: the command reaching the view, the stroke kept, the preferences, the panels (for the speed test). */
@@ -1259,10 +1274,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function endStroke(e: PointerEvent | null): void {
     if (!live) return;
     const l = live;
-    if (e) {
-      const [x, y] = toPainting(e.clientX, e.clientY);
-      l.s.add(l.stab.finish(x, y, l.last[2], penRest(e)));
-    }
+    window.clearInterval(l.ticker);
+    const [x, y] = e ? toPainting(e.clientX, e.clientY) : [0, 0];
+    l.s.add(l.smooth.finish(e ? ([x, y, l.last[2], ...penRest(e)] as unknown as StrokePoint) : null, performance.now()));
     liftAt = performance.now();
     // the stroke is kept by its command: its points, and the token that says this view painted it already
     live = null;
@@ -1272,6 +1286,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   function cancelStroke(): void {
     if (!live) return;
+    window.clearInterval(live.ticker);
     live.s.cancel();
     live = null;
     redraw();
@@ -1335,7 +1350,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "brush") return startStroke(e);
     if (tool === "move") return startMove(e);
-    selectMode = e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace";
+    selectMode = e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : prefs.selectAction;
     if (tool !== "rect" && tool !== "ellipse" && tool !== "lasso") return;
     shape = { kind: tool, pts: [toPainting(e.clientX, e.clientY)] };
     syncValues();
@@ -1810,6 +1825,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   function refresh(): void {
     syncValues();
+    history.draw();
     drawLayers();
     drawVersions();
     drawColours();
@@ -2109,18 +2125,42 @@ export function createPainting(host: PaintingHost): PaintingApp {
         drawBrushes();
         return ok;
       }
-      case "stabilizer": {
-        const v = num(o["value"]);
-        if (v === undefined) return fail('"value" is from 0 to 1.');
-        prefs.stabilizer = clamp(v, 0, 1);
+      case "smoothing": {
+        const keys = ["type", "distanceMin", "distanceMax", "tail", "smoothPressure", "scalable", "samples", "delay", "delayDistance", "finish", "sensors"] as const;
+        const given = Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+        if (!Object.keys(given).length) return fail(`Give one of ${keys.join(", ")}.`);
+        if (given["type"] !== undefined && !["none", "basic", "weighted", "stabilizer"].includes(String(given["type"]))) return fail('"type" is none, basic, weighted or stabilizer.');
+        prefs.smoothing = cleanSmoothing({ ...prefs.smoothing, ...given });
         keep();
-        drawBrushes();
+        toolOptions.draw();
+        return { ok: true, what: prefs.smoothing.type };
+      }
+      case "selectAction": {
+        const m = str(o["mode"]) as SelectMode | undefined;
+        if (!m || !SELECT_MODES.includes(m)) return fail('"mode" is replace, add, subtract or intersect.');
+        prefs.selectAction = m;
+        keep();
+        toolOptions.draw();
         return ok;
+      }
+      case "historyStep": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const step = num(o["step"]), h = p!.history;
+        if (step === undefined || step < 0 || step > h.titles.length) return fail(`"step" is 0 to ${h.titles.length}.`);
+        const to = Math.round(step);
+        while (p!.history.done > to && p!.undo());
+        while (p!.history.done < to && p!.redo());
+        unsaved = true;
+        refresh();
+        return { ok: true, what: to === 0 ? "<empty>" : h.titles[to - 1]! };
       }
       case "tool": {
         const t = str(o["tool"]) as Tool | undefined;
         if (!t || !TOOLS.some((x) => x.id === t)) return fail('"tool" is brush, rect, ellipse or lasso.');
         tool = t;
+        toolOptions.draw();
         syncValues();
         redraw();
         return ok;
@@ -2688,6 +2728,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         brushes: allBrushes().map((x) => ({ id: x.id, name: x.name, tags: [...x.tags], ...(x.from || x.stub ? { read: !x.stub, picture: !!x.icon } : {}) })),
         brushView: prefs.brushView,
         layersView: prefs.layers,
+        smoothing: prefs.smoothing,
+        selectAction: prefs.selectAction,
         brushTag: prefs.tag,
         size: sizeOf(brush()),
         opacity: opacityOf(brush()),

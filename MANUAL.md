@@ -1077,6 +1077,8 @@ Paint a study with pixels, your references beside it in a Pins window.
 | Floating windows | Moved by their title bar (let go over a side or another panel to dock there); every side and corner sizes them |
 | Sizes | Drag the line between two panels, or the line beside a side |
 | Lock | A panel's own lock keeps it where it is: it does not move, float or close until unlocked. Workspaces keep a layout, load it, and lock every panel at once |
+| Tool Options | The options of the tool in use: the freehand brush's smoothing (see [Painting brushes](#painting-brushes)); the selection tools' **Action**, what a new selection does to the one there (Replace, Add, Subtract, Intersect; `Shift` and `Alt` change it for one drag). It shares a place with Colour at first |
+| Undo History | Panels › *Undo History*: every step that undo and redo reach, under *&lt;empty&gt;*, the painting as it was opened; the step the painting is at is picked and the ones redo brings back are faint. Press a step to go back or forward to it |
 | Small screens | Below 640 px wide the panels are one stack at the bottom, and a touch bar under the painting holds Undo, Redo, hold to erase, size, opacity and the brush pie (press, slide to a brush, lift). There the top row has no room for the Painting tab: open it with **Painting** in the command palette, or open a painting from the Library |
 | A pen | A pen paints while a palm on the screen is left out |
 | Undo | `Ctrl`+`Z` and `Ctrl`+`Shift`+`Z`; every stroke and change is one step, the last 200 are kept (Settings › Painting) |
@@ -1097,7 +1099,7 @@ Choose a brush by the stroke it makes, and set how pressure changes it.
 | Eraser | `E` makes any brush erase with its tip |
 | Next brush | `,` and `.` step through the brushes of the brush pie, `/` goes back to the brush before |
 | Colour | The Colour panel: the colour picker, a second colour (`X` swaps them, `D` makes them black and white) and the colours used lately. `K` and `L` make the colour darker and lighter. `Alt`+click, or the Colour sampler (`P`), takes a colour from the painting |
-| Stabilizer | The line follows the pen on a string, so a shaky hand draws a calm line and corners stay sharp |
+| Smoothing | In the Tool Options panel, as the freehand brush's options: **None** (the pen's points as they are), **Basic** (a curve through them, the default), **Weighted** (each point pulled toward the ones before it, further when the pen is slow; *Stroke ending* keeps a lifting pen's tail; *Smooth pressure*) and **Stabilizer** (the line is the average of the pen's last places, so it goes on catching up while the pen rests; *Delay* holds it until the pen is that far away; *Finish line* takes it to where the pen lifted; *Stabilize sensors* averages pressure and tilt too). *Scalable distance* keeps the distances on the screen at any zoom |
 | Pressure curve | How pressure becomes size and paint, for every brush: Straight, Soft or Firm in Settings › Painting, or drawn in the panel (drag a point, press the line to add one, up to eight), which makes it Custom |
 | Opacity | A stroke never covers more than its opacity, however often it crosses itself |
 | Sliders | The app's own: hold one with the pen or the mouse and it follows you outside it until you lift; a double-click puts back its default |

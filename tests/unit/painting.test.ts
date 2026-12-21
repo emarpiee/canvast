@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { DEFAULT_CURVE, cleanCurve, curveAt, movePoint } from "../../src/painting/curve";
-import { Stabilizer, cleanPoints, dabBox, placeDabs } from "../../src/painting/stroke";
+import { cleanPoints, dabBox, placeDabs, type StrokePoint } from "../../src/painting/stroke";
+import { DEFAULT_SMOOTHING, Smoother, cleanSmoothing } from "../../src/painting/smoothing";
 import { TileBank, tileDiff, tilesIn, TILE } from "../../src/painting/tiles";
 import { encodeGif, makePalette } from "../../src/painting/gif";
 import { readStack, stackXml, parseXml } from "../../src/painting/ora";
@@ -65,23 +66,63 @@ describe("dabs along a stroke", () => {
   });
 });
 
-describe("the stabilizer", () => {
-  test("off, it follows the pen", () => {
-    const s = new Stabilizer(0);
-    expect(s.push(5, 5, 1)).toEqual([5, 5, 1]);
-    expect(s.push(50, 5, 1)).toEqual([50, 5, 1]);
+describe("brush smoothing (Tool Options)", () => {
+  const P = (x: number, y: number, t: number, p = 1): StrokePoint => [x, y, p, t] as unknown as StrokePoint;
+  const run = (type: "none" | "basic" | "weighted" | "stabilizer", pts: StrokePoint[], more = {}): StrokePoint[] => {
+    const s = new Smoother(cleanSmoothing({ ...DEFAULT_SMOOTHING, type, ...more }), 1);
+    const out = [...s.start(pts[0]!, 0)];
+    pts.slice(1).forEach((q, i) => out.push(...s.push(q, (i + 1) * 8)));
+    out.push(...s.finish(null, pts.length * 8));
+    return out;
+  };
+  test("the original's defaults: Basic, 50 px, stabilizer of 50 samples and a 50 px delay", () => {
+    expect(cleanSmoothing(undefined)).toEqual({ type: "basic", distanceMin: 50, distanceMax: 50, tail: 0.15, smoothPressure: false, scalable: true, samples: 50, delay: true, delayDistance: 50, finish: true, sensors: true });
+    expect(cleanSmoothing({ type: "nope", samples: 1, delayDistance: 9999 })).toMatchObject({ type: "basic", samples: 3, delayDistance: 500 });
   });
-  test("on, the line trails the pen on its string and catches up when lifted", () => {
-    const s = new Stabilizer(0.5);
-    s.push(0, 0, 1);
-    const [x] = s.push(100, 0, 1);
-    expect(x).toBeCloseTo(100 - s.length);
-    expect(s.finish(100, 0, 1)).toEqual([[100, 0, 1]]);
+  test("none: the pen's points as they are", () => {
+    expect(run("none", [P(0, 0, 0), P(10, 0, 8), P(20, 5, 16)]).map((q) => [q[0], q[1]])).toEqual([[0, 0], [10, 0], [20, 5]]);
   });
-  test("a small wobble inside the string does not move the line", () => {
-    const s = new Stabilizer(0.5);
-    s.push(0, 0, 1);
-    expect(s.push(3, 2, 1)).toEqual([0, 0, 1]);
+  test("basic: a straight line stays straight, a curve goes through the pen's points and ends at the last", () => {
+    const line = run("basic", Array.from({ length: 10 }, (_, i) => P(i * 10, 0, i * 8)));
+    expect(line.every((q) => Math.abs(q[1]) < 1e-9)).toBe(true);
+    expect(line.at(-1)!.slice(0, 2)).toEqual([90, 0]);
+    const arc = Array.from({ length: 12 }, (_, i) => P(100 * Math.cos(i / 6), 100 * Math.sin(i / 6), i * 8));
+    const out = run("basic", arc);
+    expect(out.length).toBeGreaterThan(arc.length); // (points in between, along the curve)
+    for (const q of out) expect(Math.hypot(q[0], q[1])).toBeGreaterThan(97);
+    expect(out.at(-1)![0]).toBeCloseTo(arc.at(-1)![0]);
+  });
+  test("weighted: a zigzag is pulled toward a calm line", () => {
+    const zig = Array.from({ length: 30 }, (_, i) => P(i * 4, i % 2 ? 6 : -6, i * 8));
+    const out = run("weighted", zig, { distanceMin: 40, distanceMax: 40 });
+    const late = out.filter((q) => q[0] > 40 && q[0] < 100);
+    expect(Math.max(...late.map((q) => Math.abs(q[1])))).toBeLessThan(4);
+  });
+  test("stabilizer: the line waits while the pen is inside the delay, follows the average of its places, catches up while the pen rests, and the finish line reaches it", () => {
+    const s = new Smoother(cleanSmoothing({ type: "stabilizer", samples: 10, delayDistance: 20 }), 1);
+    s.start(P(0, 0, 0), 0);
+    expect(s.push(P(10, 0, 5), 5)).toEqual([]); // (10 px: inside the 20 px delay)
+    const went = s.push(P(100, 0, 10), 10);
+    expect(went.length).toBeGreaterThan(0);
+    const first = went.at(-1)![0];
+    expect(first).toBeLessThan(100); // (an average of the places before)
+    const rested = s.tick(40); // (the pen rests: the clock goes on sampling it, until the line is the delay away from it)
+    expect(rested.at(-1)![0]).toBeGreaterThan(first);
+    expect(rested.at(-1)![0]).toBeCloseTo(80, 0);
+    // without the delay, the finish line reaches the pen
+    const f = new Smoother(cleanSmoothing({ type: "stabilizer", samples: 10, delay: false }), 1);
+    f.start(P(0, 0, 0), 0);
+    f.push(P(100, 0, 5), 5);
+    expect(f.finish(null, 6).at(-1)![0]).toBeCloseTo(100, 0);
+  });
+  test("distances on the screen follow the zoom when scalable", () => {
+    const at = (zoom: number): number => {
+      const s = new Smoother(cleanSmoothing({ type: "stabilizer", samples: 3, delayDistance: 20 }), zoom);
+      s.start(P(0, 0, 0), 0);
+      return s.push(P(15, 0, 5), 5).length;
+    };
+    expect(at(1)).toBe(0); // (15 px is inside 20 px)
+    expect(at(2)).toBeGreaterThan(0); // (at 200 %, 20 screen px are 10 painting px)
   });
 });
 

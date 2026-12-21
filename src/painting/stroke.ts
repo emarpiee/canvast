@@ -66,45 +66,6 @@ export function placeDabs(points: readonly StrokePoint[], spacing: (p: number, a
   return { dabs, carry: since, gone: total };
 }
 
-/**
- * The stabilizer: the line follows the pen at a distance, as on a string (a lazy line), so a shaky hand draws a calm line and sharp
- * corners stay sharp once the pen is past them. `strength` 0 is off, 1 the longest string. `dead` is a small radius in which the pen can
- * wobble without moving the line at all.
- */
-export class Stabilizer {
-  private x = 0;
-  private y = 0;
-  private started = false;
-  constructor(private readonly strength: number, private readonly dead = 0) {}
-  /** The string's length in px for this strength. */
-  get length(): number {
-    return Math.max(0, Math.min(1, this.strength)) * 60;
-  }
-  /** Where the line is, after the pen moved to (x, y). */
-  push(x: number, y: number, p: number, rest: readonly number[] = []): StrokePoint {
-    if (!this.started || this.length === 0) {
-      this.started = true;
-      this.x = x;
-      this.y = y;
-      return [x, y, p, ...rest] as unknown as StrokePoint;
-    }
-    const dx = x - this.x, dy = y - this.y, d = Math.hypot(dx, dy), reach = this.length + this.dead;
-    if (d > reach) {
-      const k = (d - reach) / d;
-      this.x += dx * k;
-      this.y += dy * k;
-    }
-    return [this.x, this.y, p, ...rest] as unknown as StrokePoint;
-  }
-  /** The pen lifted: the line goes the rest of the way to where it is. */
-  finish(x: number, y: number, p: number, rest: readonly number[] = []): StrokePoint[] {
-    if (!this.started || (this.x === x && this.y === y)) return [];
-    this.x = x;
-    this.y = y;
-    return [[x, y, p, ...rest] as unknown as StrokePoint];
-  }
-}
-
 /** Points made safe for a stroke command: a list of [x, y, pressure] (and, when known, ms since the stroke began, the pen's tilt across
  * and down in degrees, its twist in degrees and its wheel), numbers only, pressure in 0 to 1, at most 100 000. Null when not. */
 export function cleanPoints(raw: unknown): StrokePoint[] | null {
