@@ -5,8 +5,8 @@
  */
 import type { PaintSection, PaintSetting } from "./tool-options";
 
-export type ShapeTool = "line" | "rectangle" | "oval" | "polygon" | "polyline" | "bezier" | "rect" | "ellipse";
-export const SHAPE_TOOLS: readonly ShapeTool[] = ["line", "rectangle", "oval", "polygon", "polyline", "bezier", "rect", "ellipse"];
+export type ShapeTool = "line" | "rectangle" | "oval" | "polygon" | "polyline" | "bezier" | "path" | "rect" | "ellipse";
+export const SHAPE_TOOLS: readonly ShapeTool[] = ["line", "rectangle", "oval", "polygon", "polyline", "bezier", "path", "rect", "ellipse"];
 
 export interface ShapeOptions {
   fill: "none" | "fg" | "bg";
@@ -29,9 +29,15 @@ export interface ShapeOptions {
   autosmooth: boolean;
   angleSnap: boolean;
   angleDelta: number;
+  /** The Freehand Path tool: the line kept as drawn, fitted with curves within `exactness` px, or straight runs joined within `combineAngle`°. */
+  precision: "raw" | "curve" | "straight";
+  optimizeRaw: boolean;
+  optimizeCurve: boolean;
+  exactness: number;
+  combineAngle: number;
 }
 
-export const SHAPE_DEFAULTS: ShapeOptions = { fill: "none", outline: "brush", lockRatio: false, ratio: 0, lockWidth: false, width: 0, lockHeight: false, height: 0, roundX: 0, roundY: 0, roundLinked: true, sensors: true, preview: true, guideline: true, autosmooth: false, angleSnap: false, angleDelta: 15 };
+export const SHAPE_DEFAULTS: ShapeOptions = { fill: "none", outline: "brush", lockRatio: false, ratio: 0, lockWidth: false, width: 0, lockHeight: false, height: 0, roundX: 0, roundY: 0, roundLinked: true, sensors: true, preview: true, guideline: true, autosmooth: false, angleSnap: false, angleDelta: 15, precision: "curve", optimizeRaw: false, optimizeCurve: false, exactness: 5, combineAngle: 15 };
 
 const num = (v: unknown, lo: number, hi: number, def: number, step = 1): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v / step) * step)) : def);
 const pick = <T extends string>(v: unknown, of: readonly T[], def: T): T => ((of as readonly unknown[]).includes(v) ? (v as T) : def);
@@ -60,6 +66,11 @@ export function cleanShape(o: Partial<Record<keyof ShapeOptions, unknown>> | und
     autosmooth: v.autosmooth === true,
     angleSnap: v.angleSnap === true,
     angleDelta: num(v.angleDelta, 1, 360, d.angleDelta),
+    precision: pick(v.precision, ["raw", "curve", "straight"], d.precision),
+    optimizeRaw: v.optimizeRaw === true,
+    optimizeCurve: v.optimizeCurve === true,
+    exactness: num(v.exactness, 0, 400, d.exactness, 0.5),
+    combineAngle: num(v.combineAngle, 0, 360, d.combineAngle, 0.5),
   };
 }
 
@@ -77,6 +88,17 @@ export function shapeSections(t: ShapeTool): PaintSection[] {
     items.push({ k: "outline", t: "choice", label: "Outline", opts: [["none", "No outline"], ["brush", "Brush"], ["bg", "Brush (background colour)"]], def: "brush", dropdown: true });
     out.push({ title: "Geometry options", items });
   }
+  if (t === "path")
+    out.push({
+      title: "Pencil",
+      items: [
+        { k: "precision", t: "choice", label: "Precision", opts: [["raw", "Raw"], ["curve", "Curve"], ["straight", "Straight"]], def: "curve", dropdown: true },
+        { k: "optimizeRaw", t: "toggle", label: "Optimize", def: false, when: ["precision", "raw"] },
+        { k: "optimizeCurve", t: "toggle", label: "Optimize", def: false, when: ["precision", "curve"] },
+        { ...range("exactness", "Exactness", 0, 400, 0.5, 5, "Exactness", [0, 50]), when: ["precision", "curve"] },
+        { ...range("combineAngle", "Combine angle", 0, 360, 0.5, 15, undefined, [0, 90]), when: ["precision", "straight"] },
+      ],
+    });
   if (t === "bezier") out.push({ title: "Path options", items: [{ k: "autosmooth", t: "toggle", label: "Autosmooth curve", def: false }, { k: "angleSnap", t: "toggle", label: "Activate angle snap", def: false }, range("angleDelta", "Angle", 1, 360, 1, 15, undefined, [1, 360])] });
   if (t === "rectangle" || t === "oval" || t === "rect" || t === "ellipse") {
     // (typing a size fixes it, as the original's; while a shape is dragged the sizes not fixed follow it)

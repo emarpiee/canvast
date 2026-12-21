@@ -38,6 +38,7 @@ import { openBrushEditor } from "./brush-editor";
 import { Scratchpad } from "./scratchpad";
 import * as tfm from "./transform";
 import { angleSnap, flatten, makeSmooth, cleanNodes, type BezierNode } from "./bezier";
+import { combinePoints, fitCurve } from "./fit";
 import { cleanDyna, Dyna, DYNA_DEFAULTS, type DynaOptions } from "./dyna";
 import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type MultiOptions } from "./hands";
 import { patternNames } from "./resources";
@@ -246,7 +247,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "multibrush" | "dyna" | "bezier" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -291,6 +292,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "polygon", name: "Polygon", icon: "polygonShape", key: "", section: "shape", place: 4 },
   { id: "polyline", name: "Polyline", icon: "activity", key: "", section: "shape", place: 5 },
   { id: "bezier", name: "Bezier curve", icon: "spline", key: "", section: "shape", place: 6 },
+  { id: "path", name: "Freehand path", icon: "pencilLine", key: "", section: "shape", place: 7 },
   { id: "dyna", name: "Dynamic brush", icon: "penLine", key: "", section: "shape", place: 10 },
   { id: "multibrush", name: "Multibrush", icon: "snowflake", key: "Q", section: "shape", place: 11 },
   { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
@@ -1320,6 +1322,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     | { kind: "gradient"; start: [number, number]; end: [number, number] }
     | { kind: "zoom"; start: [number, number]; end: [number, number]; out: boolean }
     | { kind: "measure"; choosing: boolean }
+    | { kind: "freepath"; pts: Array<[number, number]> }
     | { kind: "bezier"; nodes: BezierNode[]; dragged: boolean; prevDragged: boolean; finishAfter: boolean; dragStart: [number, number]; overFirst: boolean; snapOn: boolean; snapFrom: [number, number]; lastDown: { t: number; x: number; y: number } }
     | { kind: "points"; tool: "polygon" | "polyline" | "polygonal"; pts: Array<[number, number]>; hover: [number, number]; closing: boolean; down: boolean; lastUp: { t: number; x: number; y: number } };
   let figure: Figure | null = null;
@@ -1413,6 +1416,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const f = figure as Extract<Figure, { kind: "bezier" }>;
     if (f.nodes.length > 2) f.nodes.splice(f.nodes.length - 2, 1);
     redrawOver();
+  }
+  /** The Freehand Path tool's points made into its path, as its Precision says, and painted by its command. */
+  function freePathPaint(raw: Array<[number, number]>, closed: boolean): void {
+    if (raw.length < 2) return;
+    const o = prefs.shapes.path;
+    const pts = o.precision === "straight" || (o.precision === "raw" ? o.optimizeRaw : o.optimizeCurve) ? combinePoints(raw, o.precision === "straight" ? o.combineAngle : 0.5) : raw;
+    const nodes: BezierNode[] = o.precision === "curve" ? fitCurve(pts, o.exactness) : pts.map((p) => ({ p }));
+    const r2 = (v: number): number => Math.round(v * 100) / 100, pt = (q: [number, number]): [number, number] => [r2(q[0]), r2(q[1])];
+    host.runCommand("shape", { kind: "path", closed, nodes: nodes.map((n) => ({ p: pt(n.p), ...(n.c1 ? { c1: pt(n.c1) } : {}), ...(n.c2 ? { c2: pt(n.c2) } : {}) })) });
   }
   /** The path painted by its command, as Tool Options say. */
   function bezierPaint(nodes: BezierNode[], closed: boolean): void {
@@ -2156,6 +2168,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function startFigure(e: PointerEvent): void {
     const q = at(e);
     if (tool === "bezier") return bezierPress(e);
+    if (tool === "path") {
+      figure = { kind: "freepath", pts: [q] };
+      return redrawOver();
+    }
     if (tool === "measure") {
       // (a new line each press; across is the base line until Ctrl picks one, as the original's)
       mline = { start: q, end: q, base: [1, 0] };
@@ -2227,6 +2243,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       f.end = q;
     } else if (f.kind === "bezier") {
       return bezierMove(e);
+    } else if (f.kind === "freepath") {
+      const l = f.pts[f.pts.length - 1]!;
+      if (e.buttons & 1 && (q[0] !== l[0] || q[1] !== l[1])) f.pts.push(q);
     } else if (f.kind === "measure") {
       // (Alt moves the whole line; Shift keeps it to steps of 15°; Ctrl held makes the line as it is now the base, as the original's)
       if (!mline) return;
@@ -2266,6 +2285,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (Ctrl held when it is let go swaps it once more, as the original's)
     if (f.kind === "zoom" && (e.ctrlKey || e.metaKey)) f.out = !f.out;
     if (f.kind === "bezier") return bezierUp(e);
+    if (f.kind === "freepath") {
+      // (let go: the point there added; Shift held closes the path, as the original's)
+      const q = at(e), l = f.pts[f.pts.length - 1]!;
+      if (q[0] !== l[0] || q[1] !== l[1]) f.pts.push(q);
+      figure = null;
+      redraw();
+      return freePathPaint(f.pts, e.shiftKey);
+    }
     if (f.kind === "points") {
       if (f.down) {
         f.pts.push(at(e));
@@ -2317,6 +2344,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else if (selectMode === "replace" && painting?.selection) host.runCommand("selectNone");
         selectMode = "replace";
       }
+    } else if (f.kind === "freepath") {
+      redraw();
+      freePathPaint(f.pts, false);
     } else {
       redraw();
       if (f.pts.length < 2) return;
@@ -2332,6 +2362,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const f = figure;
     if (!f || f.kind === "measure") return;
     if (f.kind === "bezier") return drawBezier(f);
+    if (f.kind === "freepath") {
+      const path = new Path2D(), z = pose.zoom;
+      f.pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      ox.save();
+      ox.lineWidth = 1.5 / z;
+      ox.setLineDash([6 / z, 4 / z]);
+      ox.strokeStyle = "#ffffff";
+      ox.stroke(path);
+      ox.lineDashOffset = 6 / z;
+      ox.strokeStyle = "#1b1b1f";
+      ox.stroke(path);
+      ox.restore();
+      return;
+    }
     const z = pose.zoom, path = new Path2D();
     if (f.kind === "line" || f.kind === "gradient") {
       if (f.kind === "line" && !prefs.shapes.line.guideline) return;
@@ -2857,7 +2901,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return redrawOver();
     }
     if (tool === "crop") return cropPress(e);
-    if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient" || tool === "zoom" || tool === "measure" || tool === "bezier") return startFigure(e);
+    if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient" || tool === "zoom" || tool === "measure" || tool === "bezier" || tool === "path") return startFigure(e);
     // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
     if (!(tool === "polygonal" && figure)) selectMode = pressMode(e);
     if (tool === "rect" || tool === "ellipse" || tool === "polygonal") return startFigure(e);
@@ -4539,11 +4583,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         if (live) return fail("Lift the pen first.");
-        const kind = str(o["kind"]) as "line" | "rectangle" | "oval" | "polygon" | "polyline" | "bezier" | undefined;
-        if (!kind || !["line", "rectangle", "oval", "polygon", "polyline", "bezier"].includes(kind)) return fail('"kind" is line, rectangle, oval, polygon, polyline or bezier.');
+        const kind = str(o["kind"]) as "line" | "rectangle" | "oval" | "polygon" | "polyline" | "bezier" | "path" | undefined;
+        if (!kind || !["line", "rectangle", "oval", "polygon", "polyline", "bezier", "path"].includes(kind)) return fail('"kind" is line, rectangle, oval, polygon, polyline, bezier or path.');
         const so = prefs.shapes[kind];
         let pts: Array<[number, number, number?]>;
-        if (kind === "bezier") {
+        if (kind === "bezier" || kind === "path") {
           const nodes = cleanNodes(o["nodes"]);
           if (!nodes) return fail('"nodes" is a list of two points at least: [x, y] or {"p": [x, y], "c1": [x, y], "c2": [x, y]}.');
           pts = flatten(nodes, o["closed"] === true);
@@ -4561,11 +4605,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         // (the outline the brush in the foreground colour, or the background's (when it is the fill's colours swap), as the original's)
         // (a Bezier curve is filled open or closed, as the original fills its path)
-        const closed = kind === "bezier" ? o["closed"] === true : kind !== "line" && kind !== "polyline";
+        const curve = kind === "bezier" || kind === "path";
+        const closed = curve ? o["closed"] === true : kind !== "line" && kind !== "polyline";
         const swap = kind !== "line" && so.outline === "bg", fg = swap ? prefs.second : prefs.colour, bg = swap ? prefs.colour : prefs.second;
-        const fillWith = (closed || kind === "bezier") && so.fill !== "none" ? (so.fill === "fg" ? fg : bg) : null;
+        const fillWith = (closed || curve) && so.fill !== "none" ? (so.fill === "fg" ? fg : bg) : null;
         const style = kind === "line" || so.outline !== "none" ? { ...styleNow(), colour: fg } : null;
-        const title = { line: "Draw line", rectangle: "Draw rectangle", oval: "Draw ellipse", polygon: "Draw polygon", polyline: "Draw polyline", bezier: "Draw Bezier Curve" }[kind];
+        const title = { line: "Draw line", rectangle: "Draw rectangle", oval: "Draw ellipse", polygon: "Draw polygon", polyline: "Draw polyline", bezier: "Draw Bezier Curve", path: "Draw Freehand Path" }[kind];
         const r = ops.drawFigure(p!, title, pts, closed, fillWith ? { colour: fillWith, opacity: opacityOf(brush()), blend: eraser ? "erase" : blendOf(brush()) } : null, style);
         if (!r.ok) return r;
         if (!eraser) used(fg);

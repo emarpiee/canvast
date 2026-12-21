@@ -737,6 +737,49 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "brush" });
   });
 
+  test("the Freehand Path tool, as the original's: a line drawn freehand made into curves (or kept as drawn), painted as Tool Options say; Shift when let go closes it", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    const alpha = async (x: number, y: number): Promise<number> => (await pixel(p, x, y, layer))![3]!;
+    const draw = async (pts: Array<[number, number]>, shift = false): Promise<void> => {
+      const s0 = await screenOf(p, pts[0]![0], pts[0]![1]);
+      await p.mouse.move(s0.x, s0.y);
+      await p.mouse.down();
+      for (const q of pts.slice(1)) {
+        const s1 = await screenOf(p, q[0], q[1]);
+        await p.mouse.move(s1.x, s1.y, { steps: 8 });
+      }
+      if (shift) await p.keyboard.down("Shift");
+      await p.mouse.up();
+      if (shift) await p.keyboard.up("Shift");
+    };
+    await command(p, "painting.tool", { tool: "path" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts.locator(".adj-group-head h4")).toHaveText(["Geometry options", "Pencil"]);
+    await expect(opts.getByRole("combobox", { name: "Precision" })).toHaveValue("curve");
+    await expect(opts.getByRole("slider", { name: "Exactness" })).toBeVisible();
+    // Curve: an L drawn, painted along it as one step
+    await draw([[200, 200], [400, 200], [400, 400]]);
+    await expect.poll(async () => (await state(p)).undo).toBe("Draw Freehand Path");
+    expect(await alpha(300, 200)).toBeGreaterThan(150);
+    expect(await alpha(400, 300)).toBeGreaterThan(150);
+    expect(await alpha(300, 300)).toBe(0);
+    await command(p, "painting.undo");
+    // Straight: its own row; filled and closed with Shift
+    await opts.getByRole("combobox", { name: "Precision" }).selectOption("straight");
+    await expect(opts.getByRole("slider", { name: "Combine angle" })).toBeVisible();
+    await expect(opts.getByRole("slider", { name: "Exactness" })).toHaveCount(0);
+    await command(p, "painting.shapeOptions", { tool: "path", fill: "fg" });
+    await draw([[200, 200], [400, 200], [400, 400]], true);
+    await expect.poll(async () => (await state(p)).undo).toBe("Draw Freehand Path");
+    expect(await alpha(340, 260)).toBeGreaterThan(200);
+    expect(await alpha(250, 350)).toBe(0);
+    await command(p, "painting.shapeOptions", { tool: "path", fill: "none", precision: "curve" });
+    await command(p, "painting.tool", { tool: "brush" });
+  });
+
   test("the Dynamic Brush tool, as the original's: the stroke follows a weight pulled by the pointer, slower the heavier it is; its own undo step", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -2249,7 +2292,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.202 — Painting: the Freehand path tool (2026-12-21)
+
+- **Added:** the **Freehand path** tool, as the original's: a line drawn freehand made into curves, kept as drawn or straightened, then painted with its fill and outline; `Shift` closes it ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.201 — Painting: the Bezier curve tool (2026-12-21)
 
 - **Added:** the **Bezier curve** tool, as the original's: corners and curves clicked and dragged out, ended open or closed, painted with its fill and outline; Autosmooth curve and angle snap in Tool Options ([The Painting view](MANUAL.md#the-painting-view))
