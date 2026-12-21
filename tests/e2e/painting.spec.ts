@@ -459,6 +459,7 @@ test.describe("the Painting view", () => {
     // a click inside the frame fills the white inside it and nothing past the black
     await command(p, "painting.tool", { tool: "fill" });
     const opts = p.getByTestId("painting-toolOptions");
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
     await expect(opts.locator(".adj-group-head h4")).toHaveText(["Fill mode", "Fill source", "Reference", "Fill extent", "Adjustments", "Drag-fill mode"]);
     const at = await screenOf(p, 200, 200);
     await p.mouse.click(at.x, at.y);
@@ -530,6 +531,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.fill", { colour: "#ffffff" });
     await command(p, "painting.size", { px: 4 });
     const opts = p.getByTestId("painting-toolOptions");
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
     // the Line tool: its three options; a drag paints a line with the brush, one undo step
     await command(p, "painting.tool", { tool: "line" });
     await expect(opts.getByRole("checkbox", { name: "Use sensors" })).toBeChecked();
@@ -902,12 +904,16 @@ test.describe("the Painting view", () => {
     const mid = await screenOf(p, 400, 300);
     await p.mouse.move(mid.x, mid.y);
     const q = (id: string, down: boolean): Promise<void> => command(p, "painting.quick", { id, down });
+    // (a short press: pressed and let go at once, in one go, so a slow machine does not make it a long one)
+    const tap = (id: string): Promise<void> => p.evaluate((i) => {
+      const d = window.__canvastDebug;
+      d.runCommand("painting.quick", { id: i, down: true }, "test");
+      d.runCommand("painting.quick", { id: i, down: false }, "test");
+    }, id);
     const op = async (): Promise<number> => Math.round(((await state(p)) as unknown as { opacity: number }).opacity * 100);
-    await q("cycle.opacity", true);
-    await q("cycle.opacity", false);
+    await tap("cycle.opacity");
     expect(await op()).toBe(70);
-    await q("cycle.opacity", true);
-    await q("cycle.opacity", false);
+    await tap("cycle.opacity");
     expect(await op()).toBe(50);
     await q("cycle.opacity", true);
     await p.waitForTimeout(450);
@@ -919,8 +925,7 @@ test.describe("the Painting view", () => {
     await p.waitForTimeout(450);
     await q("temp.eraser", false);
     expect((await state(p)).eraser).toBe(false);
-    await q("temp.eraser", true);
-    await q("temp.eraser", false);
+    await tap("temp.eraser");
     expect((await state(p)).eraser).toBe(true);
     await command(p, "painting.eraser", { on: false });
     // the size tracker: held, the pointer moved right, the size grows; let go, it stays
@@ -1988,7 +1993,7 @@ test.describe("the Painting view", () => {
     await expect(opts.getByRole("slider", { name: "Distance at max speed" })).toHaveCount(0);
     // a selection tool: its action; Add keeps the selection there and adds the new one
     await command(p, "painting.tool", { tool: "rect" });
-    await opts.getByRole("button", { name: "Add", exact: true }).click();
+    await opts.getByRole("combobox", { name: "Action" }).selectOption("add");
     await expect.poll(async () => (await sm()).selectAction).toBe("add");
     for (const [x0, x1] of [[100, 200], [500, 600]] as const) {
       const c = await screenOf(p, x0, 100), d = await screenOf(p, x1, 200);

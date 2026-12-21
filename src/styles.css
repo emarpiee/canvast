@@ -4433,7 +4433,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-label-chip { width: var(--chip-btn, var(--row-btn)); height: var(--chip-btn, var(--row-btn)); padding: 0; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-xs); background: var(--pt-label); cursor: pointer; }
 .pt-label-chip[aria-pressed="true"] { outline: var(--state-w) solid var(--hud-accent); outline-offset: var(--line-w); }
 /* a layer's properties: the app's dialog, shown without holding the window (the painting shows its changes as they are made) */
-dialog.pt-props-dlg:not(:modal) { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100dvh - 2 * var(--edge)); overflow: auto; z-index: var(--z-float); }
+dialog.pt-props-dlg:not(:modal), dialog.pt-selop-dlg:not(:modal) { position: fixed; inset: 0; margin: auto; height: fit-content; max-height: calc(100dvh - 2 * var(--edge)); overflow: auto; z-index: var(--z-float); }
 .pt-props-name .prompt-input { width: 100%; box-sizing: border-box; }
 /* the filter window: the list of filters beside the filter's settings; Preview and the buttons below */
 /* The filter window: the app's dialog, as wide as a large one, shown without holding the window (centred, the painting usable around it);

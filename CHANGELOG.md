@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.178 — Painting: the Select menu's windows in front (2026-12-21)
+
+- **Fixed before release:** the Select menu's windows (Feather, Grow, Shrink, Border) opened behind the painting's bar, where their OK could not be pressed: they open in the middle of the view, in front, as a layer's properties do ([Painting selections](MANUAL.md#painting-selections))
+
 ## 1.4.177 — Painting: the shape tools (2026-12-21)
 
 - **Added:** the shape tools, as the original's: **Line** (`Shift` in steps of 15°, `Alt` moves it, the pen's pressure along it, painted as you drag, a guide), **Rectangle** and **Ellipse** (`Shift` square, `Ctrl` from the middle, `Alt` moves, `Ctrl`+`Alt` turns; a fixed width, height or ratio; rounded corners), **Polygon** and **Polyline** (clicked point by point), each filled with the foreground or background colour and outlined with the brush as Tool Options say, each one undo step ([Painting brushes](MANUAL.md#painting-brushes))
