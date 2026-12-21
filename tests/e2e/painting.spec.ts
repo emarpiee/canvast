@@ -905,7 +905,7 @@ test.describe("the Painting view", () => {
     await expect(ed.getByRole("button", { name: "Save new preset…" })).toBeHidden();
     await ed.getByRole("textbox", { name: "Brush name" }).fill("Smear wet");
     await ed.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(ed.getByText("Smear wet", { exact: true })).toBeVisible();
+    await expect(ed.locator("[data-b-name]")).toHaveText("Smear wet");
     expect((await state(p)).brush).toBe("file:My_smudge.kpp");
     expect((await state(p)).brushEdited).toBe(true);
     expect((await state(p)).brushes.find((b) => b.id === "file:My_smudge.kpp")?.name).toBe("Smear wet");
@@ -951,7 +951,7 @@ test.describe("the Painting view", () => {
     await ed.getByRole("button", { name: "New preset from an engine" }).click();
     await p.getByRole("menu", { name: "New preset" }).getByRole("menuitem", { name: "Pixel" }).click();
     await expect.poll(async () => (await state(p)).brush).toBe("default:paintbrush");
-    await expect(ed.getByText("defaultPreset", { exact: true })).toBeVisible();
+    await expect(ed.locator("[data-b-name]")).toHaveText("defaultPreset");
     await expect(presets.locator('[data-brush="default:paintbrush"]')).toHaveCount(0);
     await presets.locator('[data-brush="file:My_smudge.kpp"]').click();
     await ed.getByRole("button", { name: "Delete the brush preset" }).click();
