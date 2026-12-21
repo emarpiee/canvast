@@ -816,15 +816,10 @@ export function createQuick(h: QuickHost): Quick {
     }
     f.el.style.left = `${Math.round(left)}px`;
     f.el.style.top = `${Math.round(top)}px`;
-    // (where it shows can differ from where it was put, by its own box's edges: put right, so its corner is where it was asked to be)
-    const at = f.el.getBoundingClientRect(), dx = at.left - Math.round(left), dy = at.top - Math.round(top);
-    if (Math.abs(dx) >= 1 || Math.abs(dy) >= 1) {
-      f.el.style.left = `${Math.round(left - dx)}px`;
-      f.el.style.top = `${Math.round(top - dy)}px`;
-    }
   };
   const toPointer = (f: Floating, x: number, y: number): void => {
-    const off = offsets.get(f.id);
+    // (a place remembered is used only while Remember pointer place is on)
+    const off = on("panelRemember") ? offsets.get(f.id) : undefined;
     const r = f.el.getBoundingClientRect();
     place(f, off ? x - off.x : x - r.width / 2, off ? y - off.y : y - r.height / 2);
   };

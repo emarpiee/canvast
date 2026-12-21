@@ -150,7 +150,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerDelete");
     // a clone layer shows its layer as it changes
     await command(p, "painting.layerPick", { layer: (await state(p)).layers[1]!.id });
-    const src = (await state(p)).active;
+    let src = (await state(p)).active;
+    const srcName = (await state(p)).layers.find((l) => l.id === src)!.name;
     await stroke(p, [[100, 100, 1], [300, 100, 1]]);
     await command(p, "painting.layerKind", { kind: "clone", source: src });
     s = await state(p);
@@ -200,6 +201,7 @@ test.describe("the Painting view", () => {
     expect((await state(p)).layers.some((l) => l.id === two[0])).toBe(false);
     await command(p, "painting.layerClipPaste");
     expect((await state(p)).layers.map((l) => l.name).sort()).toEqual([...names].sort());
+    src = (await state(p)).layers.find((l) => l.name === srcName)!.id; // (a pasted layer is a new one)
     // the quick clipping group: the layer and a new layer that paints only on it, in a group
     await p.keyboard.press("Control+Shift+g");
     s = await state(p);
@@ -321,6 +323,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const op = p.getByTestId("painting-brushes").getByRole("slider", { name: "Brush opacity" });
+    await op.scrollIntoViewIfNeeded();
     const b = (await op.boundingBox())!;
     const cdp = await p.context().newCDPSession(p);
     const pen = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number): Promise<unknown> => cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "pen", force: 0.5 });
