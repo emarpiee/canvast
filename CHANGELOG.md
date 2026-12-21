@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.206 — Painting: the Smart patch tool (2026-12-21)
+
+- **Added:** the **Smart patch** tool, as the original's: what the brush paints over is filled from the picture round it, with **Accuracy** and **Patch Radius** in Tool Options ([Painting brushes](MANUAL.md#painting-brushes))
+
 ## 1.4.205 — Painting: the Enclose and fill tool (2026-12-21)
 
 - **Added:** the **Enclose and fill** tool, as the original's: an area drawn round line art (rectangle, ellipse, Bezier curve, lasso or brush) fills the regions inside it that its target picks, regions on the area's edge left out unless included, with the Fill tool's other options ([Painting brushes](MANUAL.md#painting-brushes))

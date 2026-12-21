@@ -6,6 +6,7 @@ import type { MagneticOptions } from "./magnetic";
 import { DEFAULT_SMOOTHING, type SmoothingOptions } from "./smoothing";
 import { encloseSections, fillSections, selectSections, SELECT_TOOLS, type EncloseOptions, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import { TARGETS_WITH_COLOUR } from "./enclose";
+import type { SmartPatchOptions } from "./inpaint";
 import type { BlendMode } from "./engine";
 import { GRADIENT_ROWS, type GradientOptions } from "./gradient-options";
 import { shapeSections, SHAPE_TOOLS, SIZE_KEYS, type ShapeOptions, type ShapeTool } from "./shape-options";
@@ -50,6 +51,7 @@ export interface ToolOptionsCtx {
   /** The Fill tool's options, and a selection tool's own. */
   fill(): FillOptions;
   enclose(): EncloseOptions;
+  smartPatch(): SmartPatchOptions;
   selectOptions(t: SelectTool): SelectToolOptions;
   /** A shape tool's options (and the rectangle and ellipse selections' sizes). */
   shapeOptions(t: ShapeTool): ShapeOptions;
@@ -114,6 +116,11 @@ const MAGNETIC_ROWS: readonly PaintSetting[] = [
 ];
 const MAGNETIC_KEYS = new Set(MAGNETIC_ROWS.map((r) => r.k));
 /** The Dynamic Brush tool's rows, as the original's. */
+/** The Smart Patch tool's, as the original's: Accuracy from low (fast) to high (slow), and the patches' radius. */
+const SMART_PATCH_ROWS: readonly PaintSetting[] = [
+  { k: "accuracy", t: "range", label: "Accuracy", min: 0, max: 99, step: 1, def: 50, usual: [0, 99], tip: "Low is fast, high is slow" },
+  { k: "patchRadius", t: "range", label: "Patch Radius", min: 2, max: 8, step: 1, def: 4, usual: [2, 8] },
+];
 const DYNA_ROWS: readonly PaintSetting[] = [
   { k: "mass", t: "range", label: "Mass", min: 0, max: 1, step: 0.01, def: 0.01, usual: [0, 1] },
   { k: "drag", t: "range", label: "Drag", min: 0, max: 1, step: 0.01, def: 0.98, usual: [0, 1] },
@@ -161,6 +168,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool();
     if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
     if (t.id === "dyna") return [{ title: t.name, items: DYNA_ROWS }];
+    if (t.id === "smartPatch") return [{ title: t.name, items: SMART_PATCH_ROWS }];
     if (t.id === "multibrush") return [{ title: t.name, items: [...MULTI_ROWS, ...smoothingRows(c.smoothing())] }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
     if (t.id === "enclose") return encloseSections(c.blendNames);
@@ -178,6 +186,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (k === "selectAction") return c.selectAction();
     if (k === "zoomMode") return c.zoomMode();
     if (t === "dyna") return c.dyna()[k as keyof DynaOptions];
+    if (t === "smartPatch") return c.smartPatch()[k as keyof SmartPatchOptions];
     if (t === "magnetic" && MAGNETIC_KEYS.has(k)) return c.magnetic()[k as keyof MagneticOptions];
     if (t === "multibrush" && (k === "multiType" || k in c.multibrush())) return k === "multiType" ? c.multibrush().type : (c.multibrush()[k as keyof MultiOptions] as number | boolean);
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
@@ -217,6 +226,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       if (!Object.keys(rest).length) return;
     }
     if (t === "dyna") return c.run("dynaOptions", rest);
+    if (t === "smartPatch") return c.run("smartPatchOptions", rest);
     if (t === "magnetic" && Object.keys(rest).some((k) => MAGNETIC_KEYS.has(k))) {
       c.run("magneticOptions", Object.fromEntries(Object.entries(rest).filter(([k]) => MAGNETIC_KEYS.has(k))));
       rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !MAGNETIC_KEYS.has(k)));

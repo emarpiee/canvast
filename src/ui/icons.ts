@@ -89,6 +89,7 @@ import flipVerticalSvg from "lucide-static/icons/flip-vertical-2.svg";
 import resetFlipSvg from "lucide-static/icons/refresh-ccw-dot.svg";
 import scanFrameSvg from "lucide-static/icons/scan.svg";
 import squareDashedSvg from "lucide-static/icons/square-dashed.svg";
+import bandageSvg from "lucide-static/icons/bandage.svg";
 import squareDashedXSvg from "lucide-static/icons/square-dashed-x.svg";
 import vectorPolygonSvg from "lucide-static/icons/vector-polygon.svg";
 import squareRoundCornerSvg from "lucide-static/icons/square-round-corner.svg";
@@ -892,6 +893,7 @@ export const ICONS = {
   sheetTool: clean(scanFrameSvg),
   sheetSelection: clean(squareDashedSvg),
   encloseFill: clean(squareDashedSvg),
+  smartPatch: clean(bandageSvg),
   releaseSheet: clean(squareDashedXSvg),
   vectorPolygon: clean(vectorPolygonSvg),
   squareRoundCorner: clean(squareRoundCornerSvg),

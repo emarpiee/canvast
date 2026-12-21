@@ -773,6 +773,35 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "brush" });
   });
 
+  test("the Smart Patch tool, as the original's: what the brush paints over is filled from the picture round it; Accuracy and Patch Radius", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    const rgb = async (x: number, y: number): Promise<number[]> => (await pixel(p, x, y, layer))!.slice(0, 3);
+    // white, with a small black blot to take away
+    await command(p, "painting.fill", { colour: "#ffffff" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 390, y: 290, w: 16, h: 16 } });
+    await command(p, "painting.fill", { colour: "#000000" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "smartPatch" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts.getByRole("spinbutton", { name: "Accuracy value" })).toHaveValue("50");
+    await expect(opts.getByRole("spinbutton", { name: "Patch Radius value" })).toHaveValue("4");
+    // a drag over the blot (the brush is 20 px across): it is gone, the white round it as it was
+    const a = await screenOf(p, 392, 298), b = await screenOf(p, 404, 298);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).undo, { timeout: 20000 }).toBe("Smart Patch");
+    for (const [x, y] of [[398, 298], [392, 292], [404, 304]] as const) for (const v of await rgb(x, y)) expect(v).toBeGreaterThan(200);
+    expect(await rgb(300, 200)).toEqual([255, 255, 255]);
+    // its options are kept
+    await command(p, "painting.smartPatchOptions", { accuracy: 75, patchRadius: 6 });
+    await expect(opts.getByRole("spinbutton", { name: "Accuracy value" })).toHaveValue("75");
+    await expect(opts.getByRole("spinbutton", { name: "Patch Radius value" })).toHaveValue("6");
+  });
   test("the Enclose and Fill tool, as the original's: an area drawn round line art fills the regions inside it that its target picks; its methods and options", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -2436,7 +2465,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Fill", "Enclose and fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Smart patch", "Fill", "Enclose and fill"], ["Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");

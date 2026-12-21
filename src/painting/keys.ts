@@ -73,6 +73,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("tool.zoom", "Zoom tool", G.tools, null, "tool", { tool: "zoom" }),
   k("tool.fill", "Fill tool", G.tools, "F", "tool", { tool: "fill" }),
   k("tool.enclose", "Enclose and fill tool", G.tools, null, "tool", { tool: "enclose" }),
+  k("tool.smartPatch", "Smart patch tool", G.tools, null, "tool", { tool: "smartPatch" }),
   k("tool.pan", "Pan tool", G.tools, null, "tool", { tool: "pan" }),
   k("tool.measure", "Measure tool", G.tools, null, "tool", { tool: "measure" }),
   k("tool.transform", "Transform tool", G.tools, "Ctrl+T", "tool", { tool: "transform" }),

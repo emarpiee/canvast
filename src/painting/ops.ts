@@ -2,6 +2,7 @@ import { borderMask, exactBox, featherMask, growMask, shrinkMask, smoothMask, ty
 import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } from "./fill";
 import type { EncloseOptions, FillOptions, Reference, SelectToolOptions } from "./fill-options";
 import { brushArea, encloseRegions } from "./enclose";
+import { inpaint } from "./inpaint";
 import { type BlendMode, BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
 import type { StrokePoint } from "./stroke";
 import { maskRings, paintGradient, splitDisjoint, type Gradient, type GradientPaint } from "./gradient";
@@ -333,6 +334,49 @@ export function floodFill(p: Painting, id: string, x: number, y: number, o: Fill
     0,
     merge,
   );
+  return { ok: true };
+}
+
+/**
+ * Smart patch, as the original's: where the discs along `pts` (each `size` px across) cover the layer is filled from the picture round it,
+ * looking as far round as Accuracy says (from 1 to 5 times the painted-over part's size each way), inside the selection; one step to undo.
+ */
+export function smartPatch(p: Painting, id: string, pts: ReadonlyArray<readonly [number, number]>, size: number, accuracy: number, patchRadius: number): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind !== "paint" || editable(p, id)) return no(f && f.node.kind === "paint" ? editable(p, id)! : "Select a paint layer to use this tool");
+  const W = p.width, H = p.height, c = makeCanvas(W, H), x = ctxOf(c);
+  x.fillStyle = "#fff";
+  x.beginPath();
+  for (const q of pts) {
+    x.moveTo(q[0] + size / 2, q[1]);
+    x.arc(q[0], q[1], size / 2, 0, Math.PI * 2);
+  }
+  x.fill();
+  const mask = maskOf(p, c), box = exactBox({ w: W, h: H, a: mask });
+  if (!box) return no("Nothing is painted over.");
+  // (the layer's painted part, as far round the painted-over part as Accuracy reaches)
+  const layer = p.canvases.get(id)!, lx = ctxOf(layer), all = lx.getImageData(0, 0, W, H).data, alpha = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) alpha[i] = all[i * 4 + 3]!;
+  const painted = exactBox({ w: W, h: H, a: alpha });
+  if (!painted) return no("The layer is empty.");
+  const scale = 1 + accuracy / 25, bw = box.x1 - box.x0, bh = box.y1 - box.y0, dx = Math.trunc(bw * scale), dy = Math.trunc(bh * scale);
+  const x0 = Math.max(box.x0 - dx, painted.x0), y0 = Math.max(box.y0 - dy, painted.y0), x1 = Math.min(box.x1 + dx, painted.x1), y1 = Math.min(box.y1 + dy, painted.y1);
+  if (x1 <= x0 || y1 <= y0) return no("Nothing is painted over.");
+  const w = x1 - x0, h = y1 - y0, region = lx.getImageData(x0, y0, w, h), m = new Uint8Array(w * h);
+  for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) m[yy * w + xx] = mask[(y0 + yy) * W + x0 + xx]!;
+  const out = inpaint({ w, h, d: region.data }, m, patchRadius);
+  const sel = p.selectionAlpha();
+  p.change("Smart Patch", () => {
+    const img = lx.getImageData(x0, y0, w, h), d = img.data;
+    for (let yy = 0; yy < h; yy++)
+      for (let xx = 0; xx < w; xx++) {
+        const i = (yy * w + xx) * 4, s = sel ? sel[(y0 + yy) * W + x0 + xx]! / 255 : 1;
+        if (s <= 0) continue;
+        for (let k = 0; k < 4; k++) d[i + k] = s >= 1 ? out[i + k]! : d[i + k]! + (out[i + k]! - d[i + k]!) * s;
+      }
+    lx.putImageData(img, x0, y0);
+    p.touched(id, { x0, y0, x1, y1 });
+  });
   return { ok: true };
 }
 

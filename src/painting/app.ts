@@ -27,6 +27,7 @@ import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLi
 import { BUILTIN_GRADIENTS, bake, colourAt as gradientColourAt, readGradientFile, type Gradient, type Rgba } from "./gradient";
 import { cleanGradientOptions, GRADIENT_DEFAULTS, type GradientOptions } from "./gradient-options";
 import { brushArea } from "./enclose";
+import { cleanSmartPatch, SMART_PATCH_DEFAULTS, type SmartPatchOptions } from "./inpaint";
 import { cleanShape, SHAPE_DEFAULTS, SHAPE_TOOLS, type ShapeOptions, type ShapeTool } from "./shape-options";
 import { cleanEnclose, cleanFill, cleanSelect, ENCLOSE_DEFAULTS, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type EncloseOptions, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import { type LayerClip } from "./ops";
@@ -171,6 +172,7 @@ interface Prefs {
   magnetic: MagneticOptions;
   /** The Enclose and Fill tool's options. */
   enclose: EncloseOptions;
+  smartPatch: SmartPatchOptions;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -178,7 +180,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -225,6 +227,7 @@ function readPrefs(raw: string): Prefs {
       transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true },
       magnetic: cleanMagnetic(o.magnetic as Partial<Record<keyof MagneticOptions, unknown>> | undefined),
       enclose: cleanEnclose(o.enclose as Partial<Record<keyof EncloseOptions, unknown>> | undefined),
+      smartPatch: cleanSmartPatch(o.smartPatch as Partial<Record<keyof SmartPatchOptions, unknown>> | undefined),
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -254,7 +257,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -304,6 +307,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "multibrush", name: "Multibrush", icon: "snowflake", key: "Q", section: "shape", place: 11 },
   { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
+  { id: "smartPatch", name: "Smart patch", icon: "smartPatch", key: "", section: "fill", place: 4 },
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
   { id: "enclose", name: "Enclose and fill", icon: "encloseFill", key: "", section: "fill", place: 15 },
   { id: "zoom", name: "Zoom", icon: "zoomIn", key: "", section: "navigation", place: 0 },
@@ -323,7 +327,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
 ];
 /** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
 const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
-const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna", "line", "rectangle", "oval"]);
+const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna", "line", "rectangle", "oval", "smartPatch"]);
 /** The tools that paint freehand strokes with the brush. */
 const freehand = (t: Tool): boolean => t === "brush" || t === "multibrush" || t === "dyna";
 /** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
@@ -949,6 +953,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     selectAction: () => prefs.selectAction,
     fill: () => prefs.fill,
     enclose: () => prefs.enclose,
+    smartPatch: () => prefs.smartPatch,
     selectOptions: (t) => prefs.selectTools[t],
     shapeOptions: (t) => prefs.shapes[t],
     gradient: () => prefs.gradientTool,
@@ -1325,6 +1330,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let shape: { kind: Tool; pts: Array<[number, number]> } | null = null;
   /** The Enclose and Fill tool's brush area being drawn: its points, each with its pressure. */
   let encBrush: Array<[number, number, number]> | null = null;
+  /** The Smart Patch tool's painted-over part being drawn: a disc at each place the pointer reports, as the original's. */
+  let patchPts: Array<[number, number]> | null = null;
   /**
    * A shape being drawn, as the original's tools draw one: a line dragged out (its points with the pen's pressure, painted as it goes
    * when Show preview is on), a rectangle or ellipse dragged out (a shape tool's or a selection's), or a polygon's or polyline's points
@@ -2148,6 +2155,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ox.stroke();
       ox.restore();
     }
+    if (patchPts) {
+      // (the painted-over part so far, in magenta, as the original shows it)
+      const r = sizeOf(brush()) / 2;
+      ox.save();
+      ox.fillStyle = "#ff00ff";
+      ox.beginPath();
+      for (const q of patchPts) {
+        ox.moveTo(q[0] + r, q[1]);
+        ox.arc(q[0], q[1], r, 0, Math.PI * 2);
+      }
+      ox.fill();
+      ox.restore();
+    }
     if (encBrush) {
       // (the brush area so far, filled, as the original's preview)
       ox.save();
@@ -2223,7 +2243,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (multi.picking ? "crosshair" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "measure" ? "crosshair" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (multi.picking ? "crosshair" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -2240,13 +2260,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     placeCursor();
     if (!cursor || !OUTLINE_TOOLS.has(tool) || !painting) return;
-    const set = cursorSet(), painting_ = !!live;
-    if (!sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return;
+    const set = cursorSet(), painting_ = !!live, patch = tool === "smartPatch";
+    // (Smart patch always shows its circle, the brush's size across, as the original's)
+    if (!patch && !sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return;
     const b = brush(), full = sizeOf(b), size = painting_ && set.effective && !sizing ? full * live!.s.lastScale : full;
     const turn = painting_ && !sizing ? live!.s.lastTurn : -(((b.tip.type === "auto" ? b.tip.angle : 0) + (angleOf(b) * Math.PI) / 180));
     const edge = tipEdge(b.tip, size, pose.zoom >= 2);
     let path = edge.path;
-    if (set.shape === "circle" || set.shape === "tilt") {
+    if (patch) {
+      path = new Path2D();
+      path.ellipse(0, 0, full / 2, full / 2, 0, 0, Math.PI * 2);
+    } else if (set.shape === "circle" || set.shape === "tilt") {
       // (the circle round the tip's own box: its bounding ellipse)
       path = new Path2D();
       path.ellipse(0, 0, edge.w / 2, edge.h / 2, 0, 0, Math.PI * 2);
@@ -2257,7 +2281,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const across = (edge.w + edge.h) * pose.zoom, r = stage.getBoundingClientRect();
     if (across < 1) shown.ellipse(cursor.x, cursor.y, 0.5, 0.5, 0, 0, Math.PI * 2); // (smaller than a screen pixel: a dot of one)
     else shown.addPath(path, toView);
-    if (set.shape === "tilt") shown.addPath(tiltMark(cursorTilt[0], cursorTilt[1], edge.w), new DOMMatrix().multiply(m).translate(at.x, at.y));
+    if (set.shape === "tilt" && !patch) shown.addPath(tiltMark(cursorTilt[0], cursorTilt[1], edge.w), new DOMMatrix().multiply(m).translate(at.x, at.y));
     if (across > r.width + r.height) {
       // (bigger than the view, where its edge may not show: a cross at its middle)
       shown.moveTo(cursor.x, cursor.y - 7);
@@ -3142,6 +3166,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "crop") return cropPress(e);
     if (tool === "enclose") return enclosePress(e);
+    if (tool === "smartPatch") {
+      const why = painting?.whyNotPaint();
+      if (why) return host.say(why);
+      patchPts = [at(e)];
+      return redrawOver();
+    }
     if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient" || tool === "zoom" || tool === "measure" || tool === "bezier" || tool === "path") return startFigure(e);
     // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
     if (!((tool === "polygonal" || tool === "bezierSelect") && figure) && !(tool === "magnetic" && mag)) selectMode = pressMode(e);
@@ -3318,6 +3348,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       shape.pts.push(toPainting(e.clientX, e.clientY));
       return redrawOver();
     }
+    if (patchPts) {
+      patchPts.push(toPainting(e.clientX, e.clientY));
+      return redrawOver();
+    }
     if (encBrush) {
       const q = toPainting(e.clientX, e.clientY);
       encBrush.push([q[0], q[1], pressureOf(e)]);
@@ -3401,6 +3435,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (figure) return upFigure(e);
     if (cropDrag) return cropUp(e);
+    if (patchPts) {
+      const q = toPainting(e.clientX, e.clientY), pts = [...patchPts, q].map((v) => [Math.round(v[0] * 100) / 100, Math.round(v[1] * 100) / 100]);
+      patchPts = null;
+      redraw();
+      host.runCommand("smartPatch", { points: pts });
+      return;
+    }
     if (encBrush) {
       const r2 = (v: number): number => Math.round(v * 100) / 100, pts = encBrush.map((q) => [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000]);
       encBrush = null;
@@ -3438,6 +3479,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     surface.classList.remove("is-sizing");
     shape = null;
     encBrush = null;
+    patchPts = null;
     if (figure && figure.kind !== "points") dropFigure();
     if (cropDrag) {
       cropDrag = null;
@@ -3718,9 +3760,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (k === "escape") {
       // view-state: (Escape closes a pie or a panel under the pointer, and drops a selection being drawn)
       quick.close();
-      if (shape || encBrush) {
+      if (shape || encBrush || patchPts) {
         shape = null;
         encBrush = null;
+        patchPts = null;
         redrawOver();
       }
       if (figure) dropFigure();
@@ -4788,6 +4831,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         toolOptions.draw();
         return ok;
+      }
+      case "smartPatchOptions": {
+        prefs.smartPatch = cleanSmartPatch({ ...prefs.smartPatch, ...o });
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "smartPatch": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const pts = Array.isArray(o["points"]) ? (o["points"] as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 20000) : [];
+        if (!pts.length) return fail('"points" is [[x, y], …]: where the brush painted over.');
+        const sp = prefs.smartPatch, r = ops.smartPatch(p!, p!.active, pts, num(o["size"]) ?? sizeOf(brush()), sp.accuracy, sp.patchRadius);
+        if (r.ok) changed();
+        return r;
       }
       case "encloseOptions": {
         if ("blend" in o && !(BLEND_MODES as readonly unknown[]).includes(o["blend"])) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
