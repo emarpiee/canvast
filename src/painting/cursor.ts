@@ -36,6 +36,25 @@ export function cursorCss(icon: CursorIcon, tool: string): string {
   return s ? `url("data:image/svg+xml;utf8,${encodeURIComponent(s.svg)}") ${s.hot[0]} ${s.hot[1]}, crosshair` : "crosshair";
 }
 
+/** The view's own modes while a key or a button is held: moving it, zooming it (smoothly or a level at a time), turning it (smoothly or
+ *  15 degrees at a time). Each has its own cursor, as the original's: the hand open while only held, closed while it drags. */
+export type ViewMode = "pan" | "zoom" | "zoomStep" | "turn" | "turnStep";
+const BOLD = (d: string): string => `<path d='${d}' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/><path d='${d}' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>`;
+const HEAD = (d: string): string => `<path d='${d}' fill='black' stroke='white' stroke-linejoin='round'/>`;
+const VIEW_SVG: Record<Exclude<ViewMode, "pan">, string> = {
+  // (a lens: round to zoom smoothly, a diamond to zoom a level at a time; its handle down to the right)
+  zoom: SVG(`${BOLD("M15.5 15.5l9 9")}<circle cx='11' cy='11' r='7' fill='white' stroke='black' stroke-width='2'/>`, 31),
+  zoomStep: SVG(`${BOLD("M15.5 15.5l9 9")}<path d='M11 3l8 8-8 8-8-8z' fill='white' stroke='black' stroke-width='2' stroke-linejoin='round'/>`, 31),
+  // (two arrows going round: curved to turn smoothly, square-cornered to turn in steps)
+  turn: SVG(`${BOLD("M7 12a9 9 0 0 1 14-6")}${HEAD("M24 3l-1 7-6-3z")}${BOLD("M24 19a9 9 0 0 1-14 6")}${HEAD("M7 28l1-7 6 3z")}`, 31),
+  turnStep: SVG(`${BOLD("M6 13V6h17")}${HEAD("M27 6l-5 4V2z")}${BOLD("M25 18v7H8")}${HEAD("M4 25l5-4v8z")}`, 31),
+};
+/** The CSS cursor of a view mode; `dragging`: the hand closed. */
+export function viewCursorCss(mode: ViewMode, dragging: boolean): string {
+  if (mode === "pan") return dragging ? "grabbing" : "grab";
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(VIEW_SVG[mode])}") 15 15, ${mode.startsWith("zoom") ? "zoom-in" : "move"}`;
+}
+
 /** The edges of a tip `w` × `h` px (painting px, centred on 0, before its turn), as lines. */
 export interface TipEdge {
   path: Path2D;

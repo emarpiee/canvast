@@ -1165,6 +1165,82 @@ test.describe("the Painting view", () => {
     await status.getByRole("slider", { name: "Zoom" }).fill("15");
     await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo(1, 5);
   });
+  test("zooming and turning the view, as the original's: + = and - and the wheel a level at a time at the pointer; Space held moves the view, with Ctrl zooms, with Shift turns, with Alt a step at a time, each with its cursor", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const surface = p.locator(".pt-surface"), stage = (await p.locator(".pt-stage").boundingBox())!;
+    const mid = { x: stage.x + stage.width / 2, y: stage.y + stage.height / 2 };
+    await command(p, "painting.viewZoom", { percent: 100 });
+    await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo(1, 5);
+    // the point of the painting under the pointer, before and after: kept where it is
+    const at = { x: mid.x + 120, y: mid.y - 60 };
+    const under = async (): Promise<[number, number]> => {
+      const s = (await state(p)).pose;
+      return [s.cx + (at.x - mid.x) / s.zoom, s.cy + (at.y - mid.y) / s.zoom];
+    };
+    await p.mouse.move(at.x, at.y);
+    await surface.focus();
+    const before = await under();
+    const zoomAfter = async (key: string, z: number): Promise<void> => {
+      await p.keyboard.press(key);
+      await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo(z, 4);
+      const u = await under();
+      expect(Math.abs(u[0] - before[0])).toBeLessThan(0.6);
+      expect(Math.abs(u[1] - before[1])).toBeLessThan(0.6);
+    };
+    // (the original's levels: two to each doubling, the thirds among them)
+    await zoomAfter("+", 4 / 3);
+    await zoomAfter("=", 2);
+    await zoomAfter("-", 4 / 3);
+    await zoomAfter("-", 1);
+    await zoomAfter("-", 2 / 3);
+    // the wheel: a level a notch, at the pointer
+    await p.mouse.wheel(0, -100);
+    await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo(1, 4);
+    await p.mouse.wheel(0, -100);
+    await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo(4 / 3, 4);
+    await command(p, "painting.viewZoom", { percent: 100 });
+    // Space held: the hand, closed while it drags; with Ctrl a lens, with Shift two arrows going round; Alt: their stepped kinds
+    const cursor = (): Promise<string> => surface.evaluate((el) => getComputedStyle(el).cursor);
+    await p.keyboard.down("Space");
+    await expect.poll(cursor).toBe("grab");
+    await p.mouse.down();
+    await expect.poll(cursor).toBe("grabbing");
+    await p.mouse.up();
+    await p.keyboard.down("Control");
+    await expect.poll(cursor).toMatch(/svg.*zoom-in$/);
+    const smooth = await cursor();
+    await p.keyboard.down("Alt");
+    await expect.poll(cursor).toMatch(/svg.*zoom-in$/);
+    expect(await cursor()).not.toBe(smooth);
+    await p.keyboard.up("Alt");
+    // Ctrl and Space, dragged up 100 px: twice as close, at the point pressed
+    await p.mouse.move(at.x, at.y);
+    const pressed = await under();
+    await p.mouse.down();
+    await p.mouse.move(at.x, at.y - 100, { steps: 5 });
+    await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo(2, 2);
+    await p.mouse.up();
+    const u = await under();
+    expect(Math.abs(u[0] - pressed[0])).toBeLessThan(1);
+    await p.keyboard.up("Control");
+    await expect.poll(cursor).toBe("grab");
+    // Shift and Alt and Space: the turn goes 15 degrees at a time
+    await p.keyboard.down("Shift");
+    await expect.poll(cursor).toMatch(/svg.*move$/);
+    await p.keyboard.down("Alt");
+    await p.mouse.move(mid.x + 200, mid.y);
+    await p.mouse.down();
+    await p.mouse.move(mid.x + 200 * Math.cos(0.5), mid.y + 200 * Math.sin(0.5), { steps: 6 });
+    await p.mouse.up();
+    const angle = (await state(p)).pose.angle;
+    expect(angle % 15).toBe(0);
+    expect(angle).toBe(30);
+    await p.keyboard.up("Alt");
+    await p.keyboard.up("Shift");
+    await p.keyboard.up("Space");
+    await expect.poll(cursor).not.toBe("grab");
+  });
   test("filters, as the original's Filter menu: its groups; Invert at once (Ctrl+I); a window with a live preview for those with settings (Ctrl+U, Ctrl+M); OK is one undo step, Cancel leaves it; Apply filter again (Ctrl+F, Ctrl+Alt+F); the list of filters; Create filter mask; inside a selection", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1281,7 +1357,8 @@ test.describe("the Painting view", () => {
     const rects = (): Promise<Array<{ x: number; y: number; w: number }>> => sel.evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y), w: Math.round(r.width) }; }));
     let r = await rects();
     expect(r[0]!.w).toBe(icon + 10);
-    expect(r[1]!.y).toBe(r[0]!.y);
+    const widths = await p.evaluate(() => { const el = document.querySelector<HTMLElement>(".pt-panel-tools")!, col = el.closest(".pt-dcol")!; return { col: Math.round(col.getBoundingClientRect().width), panel: el.clientWidth, pad: getComputedStyle(el).paddingLeft }; });
+    expect({ two: r[1]!.y === r[0]!.y, ...widths }).toMatchObject({ two: true });
     expect(r[2]!.y).toBeGreaterThan(r[0]!.y);
     // its side made wider: all three on one row
     const split = p.locator('[data-area-split="left"]'), sb = (await split.boundingBox())!;

@@ -141,8 +141,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
             if (!w || !h || !p.el.isConnected) return;
             const ring = [...p.el.querySelectorAll<HTMLElement>(".cp-wheel, .cp-disc, .cp-plane")].find((r) => r.getBoundingClientRect().width > 0);
             if (!ring) return;
-            const r = ring.getBoundingClientRect();
-            const across = w - (p.el.getBoundingClientRect().width - r.width), down = h - (box.scrollHeight - r.height);
+            // (what the panel holds, top to bottom, measured from its parts: its scroll height cannot say how much room is left)
+            const r = ring.getBoundingClientRect(), kids = [...box.children].map((k) => k.getBoundingClientRect()).filter((k) => k.height > 0);
+            const held = kids.length ? Math.max(...kids.map((k) => k.bottom)) - Math.min(...kids.map((k) => k.top)) : r.height, cs = getComputedStyle(box);
+            const across = w - (p.el.getBoundingClientRect().width - r.width), down = h - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - (held - r.height);
             p.setSize(Math.floor(Math.min(across, down)));
           };
           const seen = new ResizeObserver(fit);

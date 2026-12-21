@@ -4332,7 +4332,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-dbody > .pt-panel-tools { padding: var(--s-2); overflow: auto; scrollbar-gutter: auto; }
 .pt-toolbox { display: flex; flex-direction: column; }
 .pt-toolbox.is-across { flex-direction: row; }
-.pt-tsec { display: grid; grid-template-columns: repeat(var(--pt-tn, 2), var(--pt-tbtn, var(--ctl))); grid-auto-rows: var(--pt-tbtn, var(--ctl)); }
+/* (as many columns as its width holds: the original's buttons per row) */
+.pt-tsec { display: grid; grid-template-columns: repeat(auto-fill, var(--pt-tbtn, var(--ctl))); grid-auto-rows: var(--pt-tbtn, var(--ctl)); }
 .pt-toolbox.is-across .pt-tsec { grid-template-columns: none; grid-template-rows: repeat(var(--pt-tn, 1), var(--pt-tbtn, var(--ctl))); grid-auto-flow: column; grid-auto-columns: var(--pt-tbtn, var(--ctl)); }
 .pt-tsec + .pt-tsec { margin-top: var(--s-2); padding-top: var(--s-2); border-top: var(--line-w) solid var(--hud-border); }
 .pt-toolbox.is-across .pt-tsec + .pt-tsec { margin: 0; margin-inline-start: var(--s-2); padding: 0; padding-inline-start: var(--s-2); border-top: 0; border-inline-start: var(--line-w) solid var(--hud-border); }

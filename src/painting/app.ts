@@ -13,7 +13,7 @@ import { createHistoryPanel } from "./history-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
 import { GlLayers, GlView } from "./gl-view";
 import { GlStrokes } from "./gl-stroke";
-import { cursorCss, tiltMark, tipEdge, type CursorIcon, type OutlineShape } from "./cursor";
+import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, type LayersLook, type PaintMenuRow } from "./layers-panel";
@@ -180,6 +180,39 @@ const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
 export type Tool = "brush" | "picker" | "pan" | "move" | "rect" | "ellipse" | "lasso";
+/**
+ * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
+ * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
+ */
+export function zoomLevels(lo: number, hi: number, steps = 2): number[] {
+  let k = steps / Math.LN2;
+  const first = Math.ceil(Math.log(lo) * k), size = Math.floor(Math.log(hi) * k) - first + 1;
+  if (size < 1) return [lo];
+  const levels = new Array<number>(size).fill(0), snap = new Array<number>(steps).fill(0);
+  if (steps > 1) {
+    const third = Math.log(4 / 3) * k, i = Math.round(third);
+    snap[(((i - first) % steps) + steps) % steps] = third - i;
+  }
+  k = 1 / k;
+  for (let i = 0; i < steps; i++) {
+    let f = Math.exp((i + first + snap[i]!) * k);
+    f = Math.floor(f * 2 ** 48 + 0.5) / 2 ** 48;
+    for (let j = i; j < size; j += steps, f *= 2) levels[j] = f;
+  }
+  return levels;
+}
+/** The next level up from `z` (`z` itself past the last), and the next one down. */
+export const nextZoom = (z: number, levels: readonly number[]): number => {
+  let i = 0;
+  while (i < levels.length - 1 && z > levels[i]! - 1e-5) i++;
+  return Math.max(z, levels[i]!);
+};
+export const prevZoom = (z: number, levels: readonly number[]): number => {
+  let i = levels.length - 1;
+  while (i > 0 && z < levels[i]! + 1e-5) i--;
+  return Math.min(z, levels[i]!);
+};
+
 /** The toolbox's sections, in the original's order: each starts a new row, a line between two. */
 const TOOL_SECTIONS = ["shape", "transform", "fill", "view", "select", "navigation"] as const;
 /** The tools: each in its section of the toolbox, in the order of its place there (as the original's). */
@@ -1366,12 +1399,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
       colour: String(get("cursorColour") ?? (er ? "#80ff80" : "#ff00ff")),
     };
   };
+  /** A drag of the view: where it began, the view then, and what it does (`steps`: the zoom levels taken; `snapped`: a stepped turn
+   *  past its first half step). */
+  let pan: { x: number; y: number; cx: number; cy: number; mode: ViewMode; zoom: number; steps: number; a0: number; angle: number; snapped: boolean } | null = null;
+  /** What a held Space or middle button does with these keys (Pan with neither, as the Pan tool). */
+  const viewMode = (e: { ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey?: boolean }, held: boolean): ViewMode => {
+    if (!held) return "pan";
+    const ctrl = e.ctrlKey || !!e.metaKey;
+    return ctrl ? (e.altKey ? "zoomStep" : "zoom") : e.shiftKey ? (e.altKey ? "turnStep" : "turn") : "pan";
+  };
+  /** Space held now, with the keys held with it: the view's mode, shown by the cursor before the drag begins. */
+  let spaceMode: ViewMode | null = null;
   /** The pen's lean at the pointer, for the tilt outline (a mouse: none). */
   let cursorTilt: [number, number] = [0, 0];
   let cursorWas = "";
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
-    const v = tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : "";
+    const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
+    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -1464,15 +1509,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (Math.abs(d) > 1) [pose.cx, pose.cy] = toPainting(r.left + r.width / 2 - d, r.top + r.height / 2);
     redraw();
   }
+  /** How far the view zooms, as the original's: out until the painting's shorter side is 100 px (10 % at least), in to 9000 %. */
+  const zoomLimits = (): [number, number] => [Math.min(100 / Math.max(1, Math.min(painting?.width ?? 1000, painting?.height ?? 1000)), 0.1), 90];
   const zoomAt = (k: number, clientX?: number, clientY?: number): void => {
     const r = stage.getBoundingClientRect();
     const cx = clientX ?? r.left + r.width / 2, cy = clientY ?? r.top + r.height / 2;
-    const [bx, by] = toPainting(cx, cy);
-    pose.zoom = clamp(pose.zoom * k, 0.02, 32);
+    const [bx, by] = toPainting(cx, cy), [lo, hi] = zoomLimits();
+    pose.zoom = clamp(pose.zoom * k, lo, hi);
     const [ax, ay] = toPainting(cx, cy);
     pose.cx += bx - ax;
     pose.cy += by - ay;
     redraw();
+  };
+  /** A level of the original's zoom levels in (1) or out (-1), at a point of the screen (the view's middle when none). */
+  const zoomStep = (dir: 1 | -1, at?: { x: number; y: number }): void => {
+    const [lo, hi] = zoomLimits(), levels = zoomLevels(lo, hi), z = dir > 0 ? nextZoom(pose.zoom, levels) : prevZoom(pose.zoom, levels);
+    if (Math.abs(z - pose.zoom) < 1e-9) return;
+    zoomAt(z / pose.zoom, at?.x, at?.y);
   };
   new ResizeObserver(() => (fitted ? redraw() : fit())).observe(stage);
   // view-state: (the marching ants march while there is a selection, as long as nothing is being drawn)
@@ -1554,7 +1607,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
 
   // ---- pointers
-  let pan: { x: number; y: number; cx: number; cy: number; rotate?: { a0: number; start: number } } | null = null;
   let sizing: { x: number; size: number } | null = null;
   let space = false;
   const touches = new Map<number, { x: number; y: number }>();
@@ -1591,9 +1643,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (e.button === 1 || space || (tool === "pan" && e.button === 0)) {
-      const r = space && e.shiftKey ? { a0: Math.atan2(e.clientY - stageMid().y, e.clientX - stageMid().x), start: pose.angle } : undefined;
-      pan = { x: e.clientX, y: e.clientY, cx: pose.cx, cy: pose.cy, ...(r ? { rotate: r } : {}) };
+      // (the original's: Space or the middle button moves the view; with Ctrl it zooms at the press, Ctrl and Alt a level at a time;
+      // with Shift it turns, Shift and Alt 15 degrees at a time)
+      const mode = viewMode(e, e.button === 1 || space);
+      const m = stageMid();
+      pan = { x: e.clientX, y: e.clientY, cx: pose.cx, cy: pose.cy, mode, zoom: pose.zoom, steps: 0, a0: Math.atan2(e.clientY - m.y, e.clientX - m.x), angle: pose.angle, snapped: false };
       capture(e.pointerId);
+      placeCursor();
       e.preventDefault();
       return;
     }
@@ -1688,11 +1744,31 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (live && Math.hypot(e.movementX, e.movementY) > 2) clearTimeout(hold);
     }
     if (pan) {
-      if (pan.rotate) {
+      if (pan.mode === "turn" || pan.mode === "turnStep") {
         const m = stageMid(), a = Math.atan2(e.clientY - m.y, e.clientX - m.x);
-        let deg = pan.rotate.start + ((a - pan.rotate.a0) * 180) / Math.PI;
-        if (e.ctrlKey) deg = Math.round(deg / 15) * 15;
-        pose.angle = ((deg % 360) + 360) % 360;
+        let turn = ((a - pan.a0) * 180) / Math.PI;
+        if (pan.mode === "turnStep") {
+          // (as the original's: no step until half of one is turned; the steps fall on multiples of 15 degrees from the angle it began at)
+          const snap = pan.angle - Math.trunc(pan.angle / 15) * 15;
+          if (Math.abs(turn) > 7.5 || pan.snapped) {
+            pan.snapped = true;
+            turn = Math.round((turn + snap) / 15) * 15 - snap;
+          } else turn = 0;
+        }
+        pose.angle = (((pan.angle + turn) % 360) + 360) % 360;
+      } else if (pan.mode === "zoom") {
+        // (up zooms in, twice as much every 100 px, at the point pressed)
+        zoomAt((pan.zoom * 2 ** ((pan.y - e.clientY) / 100)) / pose.zoom, pan.x, pan.y);
+        return;
+      } else if (pan.mode === "zoomStep") {
+        // (a level every 50 px)
+        const want = Math.trunc((pan.y - e.clientY) / 50);
+        while (pan.steps !== want) {
+          const d = want > pan.steps ? 1 : -1;
+          zoomStep(d, { x: pan.x, y: pan.y });
+          pan.steps += d;
+        }
+        return;
       } else {
         const k = new DOMMatrix().rotate(pose.angle).scale(pose.zoom * (pose.mirror ? -1 : 1), pose.zoom).inverse();
         const d = k.transformPoint(new DOMPoint(e.clientX - pan.x, e.clientY - pan.y));
@@ -1740,6 +1816,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (pan) {
       pan = null;
+      placeCursor();
       return;
     }
     if (sizing) {
@@ -1804,13 +1881,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pose.cy += py - qy;
     redraw();
   }
-  // view-state: (the wheel zooms the view at the pointer, or moves it (Settings > Painting); Ctrl+wheel zooms; Shift turns it)
+  // (the wheel, as the original's: a level in or out at the pointer each notch; a touchpad's small moves add up to one; a pinch, which comes
+  // as the wheel with Ctrl, zooms smoothly)
+  let wheelSum = 0;
+  // view-state: (the wheel zooms the view at the pointer, or moves it (Settings > Painting); Ctrl+wheel zooms smoothly)
   surface.addEventListener("wheel", (e) => {
     e.preventDefault();
-    if (e.shiftKey && !e.ctrlKey) {
-      pose.angle = (((pose.angle + Math.sign(e.deltaY || e.deltaX) * 5) % 360) + 360) % 360;
-      return redraw();
-    }
     if (host.setting("wheel") === "pan" && !e.ctrlKey) {
       const k = new DOMMatrix().rotate(pose.angle).scale(pose.zoom * (pose.mirror ? -1 : 1), pose.zoom).inverse();
       const d = k.transformPoint(new DOMPoint(e.deltaX, e.deltaY)), o = k.transformPoint(new DOMPoint(0, 0));
@@ -1818,7 +1894,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
       pose.cy += d.y - o.y;
       return redraw();
     }
-    zoomAt(Math.exp(-clamp(e.deltaY, -120, 120) * (e.ctrlKey ? 0.01 : 0.0025)), e.clientX, e.clientY);
+    if (e.ctrlKey) return zoomAt(Math.exp(-clamp(e.deltaY, -120, 120) * 0.01), e.clientX, e.clientY);
+    const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    if (!dy) return;
+    if (Math.abs(dy) >= 50) {
+      wheelSum = 0;
+      return zoomStep(dy < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
+    }
+    wheelSum += dy;
+    if (Math.abs(wheelSum) < 100) return;
+    zoomStep(wheelSum < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
+    wheelSum = 0;
   }, { passive: false });
   // view-state: (the right button opens a pie instead of the browser's menu)
   surface.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -2013,8 +2099,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!ours(e)) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     e.stopPropagation();
-    if (k === " " && !mod) {
+    // (a key held with Space changes what a drag does, and the cursor says so at once)
+    if (space && (k === "control" || k === "shift" || k === "alt" || k === "meta")) {
+      spaceMode = viewMode(e, true);
+      placeCursor();
+      e.preventDefault();
+      return;
+    }
+    if (k === " ") {
       space = true;
+      spaceMode = viewMode(e, true);
+      placeCursor();
       e.preventDefault();
       return;
     }
@@ -2046,7 +2141,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // commands: painting.quick (a quick key let go: a pie picks, a held key lets go)
   document.addEventListener("keyup", (e) => {
     if (!shown) return;
-    if (e.key === " ") space = false;
+    if (e.key === " ") {
+      space = false;
+      spaceMode = null;
+      placeCursor();
+    } else if (space && ["Control", "Shift", "Alt", "Meta"].includes(e.key)) {
+      spaceMode = viewMode(e, true);
+      placeCursor();
+    }
     // (a key let go is found by its key alone: the modifiers may have come up first)
     const c = comboOf(e);
     const pk = keyTable.get(c) ?? [...keyTable.values()].find((x) => !x.action && x.key.split("+").pop() === c.split("+").pop() && (quick.showing() !== "" || held.has(x.id)));
@@ -2060,6 +2162,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // view-state: (keys held when the window loses focus are let go)
   window.addEventListener("blur", () => {
     space = false;
+    spaceMode = null;
     held.clear();
   });
 
@@ -2772,7 +2875,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "viewZoom": {
         const f = str(o["fit"]), v = num(o["percent"]);
         if (f === "page" || f === "width" || f === "height") fit(f);
-        else if (v !== undefined) zoomAt(clamp(v, 1, 3200) / 100 / pose.zoom);
+        else if (v !== undefined) zoomAt(clamp(v, 1, 9000) / 100 / pose.zoom);
         else return fail('Give "percent" or "fit".');
         return { ok: true, what: pct(pose.zoom * 100) };
       }
@@ -2793,7 +2896,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return ok;
       case "zoomIn":
       case "zoomOut":
-        zoomAt(a === "zoomIn" ? 1.25 : 0.8);
+        // (as the original's keys: a level in or out, the point under the pointer kept where it is)
+        zoomStep(a === "zoomIn" ? 1 : -1, lastPointer.x || lastPointer.y ? lastPointer : undefined);
         return ok;
       case "quick": {
         const id = str(o["id"]) ?? "";

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.172 — Painting: zooming and turning as the original's (2026-12-21)
+
+- **Changed:** `+`, `=` and `-` zoom where the pointer is, not at the middle of the view, and they and the wheel go a level at a time through the original's levels (50 %, 66.7 %, 100 %, 133 %, 200 % …), from where the painting's shorter side is 100 px to 9000 % ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** `Ctrl`+`Space` (or `Ctrl` and the middle button) and a drag up or down zooms at the point pressed, and with `Alt` a level at a time; `Shift`+`Alt`+`Space` and a drag turns the view 15° at a time (it was `Ctrl`)
+- **Fixed before release:** the Colour panel's selector stayed small in a tall panel: it grows to the room the panel has
+- **Fixed before release:** the toolbox showed one tool to a row where two fit
+- **Fixed before release:** holding `Space` showed the brush's cursor: it shows an open hand, closed while it drags, and holding `Ctrl` or `Shift` with it shows a lens or two turning arrows, as the original's
+
+### For developers
+
+- `zoomLevels`, `nextZoom` and `prevZoom` in `src/painting/app.ts`; `viewCursorCss` in `src/painting/cursor.ts`
+
 ## 1.4.171 — Painting: the toolbox as a panel (2026-12-21)
 
 - **Changed:** the Toolbox is a panel as the others, as the original's: a thin strip in place of a title bar moves it to any side, into a group as a tab or into a window of its own; its side can be made wider or narrower, and Panels hides it. Its tools come in the original's sections, a line between two, as many on a row as its width holds; docked below or in a window wider than tall, it is laid across. Its right-click menu sets the icons' size (12 to 64 px; **Default** by the screen's width) and which side its rows fill from ([The Painting view](MANUAL.md#the-painting-view))
