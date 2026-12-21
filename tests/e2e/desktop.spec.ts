@@ -499,7 +499,7 @@ test("library folders are real folders: filing or renaming an item moves its fil
     await lib("file", r, "f2");
     await lib("rename", b, "Hand Study.png");
     await flush();
-    expect(libraryFiles()).toEqual(["library/images/Hand Study.png", "library/Refs- Hands-/Sub/Hand Study.png"]);
+    expect(libraryFiles()).toEqual(["library/Refs- Hands-/Sub/Hand Study.png", "library/images/Hand Study.png"]);
     expect(readFileSync(join(ws, "library/Refs- Hands-/Sub/Hand Study.png")).equals(red)).toBe(true);
     expect(readFileSync(join(ws, "library/images/Hand Study.png")).equals(blue)).toBe(true);
 
@@ -1782,10 +1782,10 @@ test("library files changed outside the app: a renamed or moved file is found by
   try {
     await expect.poll(listing, { timeout: 15_000 }).toEqual([
       ["Hand Copy.png", "poses", true, 0], // (the copy stays an item of its own)
-      ["huge_art.kra", "poses", false, 0], // (their files removed above: missing)
-      ["huge_scan.tif", "poses", false, 0],
       ["Loomis Hands.png", "anatomy", true, 1],
       ["Pose One.png", "poses", true, 0],
+      ["huge_art.kra", "poses", false, 0], // (their files removed above: missing)
+      ["huge_scan.tif", "poses", false, 0],
       ["while_closed.png", "poses", true, 0],
     ]);
     expect(readdirSync(join(`${ws}-userdata`, "library-looks"))).toHaveLength(1);
@@ -3631,7 +3631,7 @@ test("New kanban clicked four times fast: four at once in the list, never more o
   expect(seen.slice(seen.indexOf(four)), seen.join(" | ")).toEqual([four]);
   expect(inFolder(/^kanban/i).every((f) => /^kanban-\d{8}-\d{6}(-\d)?\.md$/.test(basename(f))), inFolder(/^kanban/i).join(", ")).toBe(true);
   expect(inFolder(/^kanban/i).filter((f) => readFileSync(join(ws, f), "utf8").includes("- [ ] Ink cover"))).toHaveLength(1);
-  // Two notes at once: the folder writes "Untitled 2.md" as untitled_2.md, and each stays one note.
+  // Two notes at once: "Untitled.md" and "Untitled 2.md", and each stays one note.
   await page.evaluate(() => Promise.all([1, 2].map(() => window.__canvastDebug.runCommand("planner.newNote", {}, "test"))));
   const most = await page.evaluate(async () => {
     let n = 0;
@@ -3641,7 +3641,7 @@ test("New kanban clicked four times fast: four at once in the list, never more o
     }
     return n;
   });
-  await expect.poll(() => inFolder(/^untitled_2\.md$/).length, { timeout: 20_000 }).toBe(1);
+  await expect.poll(() => inFolder(/^Untitled 2\.md$/).length, { timeout: 20_000 }).toBe(1);
   expect(most, "never listed twice").toBe(2);
   await app.close();
 });

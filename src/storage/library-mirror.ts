@@ -709,7 +709,13 @@ export class LibraryMirror {
         taken.add(rec.file!.toLowerCase());
         // (looked at in this name first: a full pass of a big library asks the library nothing for an item that fits)
         if (!sealed && rec.file!.slice(rec.file!.lastIndexOf("/") + 1) !== e.name) toName.push({ hash: e.hash, file: rec.file! });
-      } else moves.push({ hash: e.hash, from: rec.ext ? rec.file! : null, dir, base: kept.base, ext: kept.ext });
+      } else {
+        // (a file named exactly as its item moves under that name: its folder renamed or filed elsewhere renames nothing of the file itself)
+        const own = !sealed && rec.file ? rec.file.slice(rec.file.lastIndexOf("/") + 1) : "";
+        const same = !!own && own.normalize("NFC") === e.name.normalize("NFC");
+        const ownExt = same ? extOfPath(own) : "";
+        moves.push({ hash: e.hash, from: rec.ext ? rec.file! : null, dir, base: same ? (ownExt ? own.slice(0, -ownExt.length - 1) : own) : kept.base, ext: same ? ownExt : kept.ext });
+      }
     }
     await this.namesFollowFiles(toName);
     // An item whose file is not on disk (missing: deleted or moved outside the app) has nothing to move: it is left as it is, and not counted
