@@ -763,7 +763,7 @@ test.describe("the Painting view", () => {
     const ed = p.getByTestId("painting-brush-editor");
     await expect(ed).toBeVisible();
     await expect(ed.getByText("Pixel Engine")).toBeVisible();
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Ratio", "Spacing", "Mirror", "Softness", "Rotation", "Sharpness", "Scatter", "Painting Mode", "Pattern", "Strength"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Ratio", "Spacing", "Mirror", "Softness", "Rotation", "Sharpness", "Scatter", "Source", "Darken", "Mix", "Hue", "Saturation", "Value", "Painting Mode", "Pattern", "Strength"]);
     // the Size page: on, with pen settings and its pressure sensor
     await ed.getByRole("button", { name: "Size", exact: true }).click();
     await expect(ed.getByRole("checkbox", { name: "Enable Pen Settings" })).toBeChecked();
@@ -787,6 +787,14 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).brushEdited).toBe(true);
     await ed.getByRole("button", { name: "Brush Tip" }).click();
     await expect(ed.getByRole("slider", { name: "Ratio" })).toBeVisible();
+    await command(p, "painting.brushReload");
+    // a colour option: Darken at full paints each dab black, whatever the paint colour
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await command(p, "painting.brushSettings", { set: { PressureDarken: "true", DarkenValue: "1", DarkenUseCurve: "false" } });
+    await stroke(p, [[600, 500, 1], [700, 500, 1]], { size: 30 });
+    const dark = (await pixel(p, 650, 500, (await state(p)).active))!;
+    expect(dark[3]).toBeGreaterThan(200);
+    expect(dark[0]).toBeLessThan(20);
     await command(p, "painting.brushReload");
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();

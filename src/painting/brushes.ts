@@ -52,7 +52,7 @@ export interface BrushOption {
   sensors: readonly Sensor[];
   mix: SensorMix;
 }
-export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value";
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix";
 
 export interface Texture {
   /** The pattern's name among the painting resources ("grain" is the app's own paper grain). */
@@ -115,6 +115,9 @@ export interface Brush {
   icon?: string;
   /** Listed from the resource index but not read yet: read when it is picked. */
   stub?: boolean;
+  /** Where a pixel brush's colour comes from (Source): the paint colour (mixed with the second colour by Mix), the gradient, or a
+   * colour chosen at random for each dab. Left out: the paint colour. */
+  colourSource?: "plain" | "gradient" | "uniform_random";
   /** Its settings as its brush file keeps them (a brush brought in), for the brush editor and to save it again. */
   preset?: PresetSettings;
 }
@@ -390,6 +393,9 @@ export interface DabLook {
   radius: number;
   /** Hue, Saturation and Value: how far the paint colour is turned, each -1 to 1 (null when none of them is on). */
   hsv: readonly [h: number, s: number, v: number] | null;
+  /** Darken: how dark the colour is made (null: off). Mix: the part of the paint colour against the second colour (1 when off). */
+  darken: number | null;
+  mix: number;
 }
 /** Hue: a rotation-like value, as the original works it out (its strength times the sensors' turn, wrapped to -1 to 1). */
 function hueAt(o: BrushOption, d: DabInput): number {
@@ -423,9 +429,15 @@ export function dabLook(b: Brush, d: DabInput): DabLook {
     smudge: o.smudge ? sizeLike(o.smudge, d, "smudge") : 1,
     colour: o.colour ? sizeLike(o.colour, d, "colour") : 0,
     radius: o.radius ? sizeLike(o.radius, d, "radius", true, 0, b.smudge?.newEngine ? 1 : 3) : 0,
+    darken: o.darken ? sizeLike(o.darken, d, "darken") : null,
+    mix: o.mix ? sizeLike(o.mix, d, "mix") : 1,
     hsv: o.hue || o.saturation || o.value ? [o.hue ? hueAt(o.hue, d) : 0, o.saturation ? shiftAt(o.saturation, d, "saturation") : 0, o.value ? shiftAt(o.value, d, "value") : 0] : null,
   };
 }
+
+/** Whether the brush gives each dab a colour of its own (its colour options), not one colour for the whole stroke. */
+export const dabsHaveColour = (b: Brush): boolean =>
+  b.kind === "paint" && (!!(b.options.darken || b.options.mix || b.options.hue || b.options.saturation || b.options.value) || (b.colourSource ?? "plain") !== "plain");
 
 /** A dab's width and height at `scale`, for spacing: the tip's own size (a picture's), times the brush size's part of it. */
 export function spacingOf(b: Brush, w: number, h: number, extra: number): readonly [number, number] {

@@ -1,5 +1,6 @@
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
-import { type Brush, type DabInput, type DabLook, SMUDGE_DEFAULTS, dabLook, spacingOf } from "./brushes";
+import { type Brush, type DabInput, type DabLook, SMUDGE_DEFAULTS, dabLook, dabsHaveColour, spacingOf } from "./brushes";
+import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
@@ -125,6 +126,9 @@ export interface StrokeStyle {
   /** The view's zoom (for the pen's speed, measured on the screen) and turn in degrees (brushes keep their angle to the screen). */
   zoom?: number;
   view?: number;
+  /** The second colour (for the brush's Mix) and the gradient in use with its colours put in (for its Source). */
+  second?: string;
+  gradient?: Gradient | null;
 }
 
 /** A brush texture as the graphics card reads it: its mask, how it acts, how strongly, and where it starts. */
@@ -1123,12 +1127,14 @@ export class StrokeSession {
   constructor(private readonly p: Painting, private readonly layer: LayerMeta, private readonly canvas: Canvas, private readonly style: StrokeStyle) {
     this.erase = style.erase || style.brush.blend === "erase";
     this.onLayer = style.brush.kind !== "paint" && !this.erase;
+    this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const [buf, shown] = this.onLayer ? [null, null] : p.scratch();
     this.buf = buf;
     this.shown = shown;
     this.tmp = makeCanvas(4, 4);
     const tip = style.brush.tip;
-    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || tipPicture(tip.file))) {
+    // (a brush whose dabs each have their own colour is painted on the processor, which keeps each pixel's colour)
+    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || tipPicture(tip.file)) && !dabsHaveColour(style.brush)) {
       const blend = this.erase ? 0 : Math.max(0, BLEND_MODES.indexOf(style.blend ?? "normal"));
       this.gpu = p.gpu.begin(p, layer.id, { colour: rgbOf(this.erase ? "#000000" : style.colour), erase: this.erase, blend, alphaLock: layer.alphaLock, opacity: style.brush.wash ? style.opacity : 1, selection: p.selectionAlpha() });
     }
@@ -1275,6 +1281,7 @@ export class StrokeSession {
       threshold: look.sharpness, soften: b.sharpSoftness, texture: b.texture && look.texture > 0 ? textureFn(b.texture, look.texture, this.texOffset[0], this.texOffset[1]) : null,
       density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand,
     };
+    if (this.dabColours) stamp.colour = this.dabColour(look);
     if (this.gpu && ds.shape.gpu) {
       const t = b.texture && look.texture > 0 ? maskOf(b.texture) : null;
       const rough = stamp.randomness > 0 || stamp.density < 1;
@@ -1282,6 +1289,31 @@ export class StrokeSession {
     } else cov.stamp(x, y, ds.shape, stamp);
   }
   private cover: Coverage | null = null;
+  private readonly dabColours: boolean;
+  /** A dab's colour, as the original's pixel brush picks it: from its source (mixed with the second colour), darkened, then turned. */
+  private dabColour(look: DabLook): [number, number, number] {
+    const b = this.style.brush, fg = rgbOf(this.style.colour);
+    let c: number[];
+    if (b.colourSource === "uniform_random") c = [0, 1, 2].map(() => Math.floor(this.rand() * 256));
+    else if (b.colourSource === "gradient" && this.style.gradient) {
+      const g = colourAt(this.style.gradient, look.mix) ?? [0, 0, 0, 0];
+      c = [g[0] * 255, g[1] * 255, g[2] * 255];
+    } else {
+      // (the paint colour against the second, weighted in 255ths as the original weights them)
+      const bg = rgbOf(this.style.second ?? "#ffffff"), w = look.mix >= 1 ? 255 : Math.trunc(look.mix * 256);
+      c = fg.map((v, i) => Math.round((bg[i]! * (255 - w) + v * w) / 255));
+    }
+    if (look.darken !== null) {
+      const shade = Math.trunc(255 - 255 * look.darken);
+      c = c.map((v) => Math.trunc((Math.round(v) * shade) / 255));
+    }
+    if (look.hsv) {
+      const f = c.map((v) => v / 255);
+      hsvAdjust(f, look.hsv[0], look.hsv[1], look.hsv[2]);
+      c = f.map((v) => v * 255);
+    }
+    return [c[0]!, c[1]!, c[2]!];
+  }
   private locked: Canvas | null = null;
 
   /** The layer with the stroke on it, in the box (what is shown, and what the layer becomes). */

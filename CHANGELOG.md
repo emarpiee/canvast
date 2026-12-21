@@ -1,9 +1,12 @@
 # Changelog
 
+## 1.4.186 — Painting: the pixel brush's colour options (2026-12-21)
+
+- **Added:** the pixel brush's colour pages, as the original's: Source (the paint colour, the gradient in use, or a colour at random for each dab), Mix (between the paint colour and the second colour), Darken, Hue, Saturation and Value; each dab keeps its own colour where dabs overlap, as the original lays them; brush files that use them paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.185 — Painting: Hue, Saturation and Value for the colour smudge brush (2026-12-21)
 
 - **Added:** the colour smudge brush's Hue, Saturation and Value pages: the paint colour turned at each dab as the original turns it, by the pen or by chance; brush files that use them paint as they say ([The Painting view](MANUAL.md#the-painting-view))
-- **Changed:** a pixel brush file whose colour options (Darken, Mix, Hue, Saturation, Value) are on says that they are not painted yet ([Brush files](MANUAL.md#brush-files))
 - **Fixed before release:** the brush editor's sign that the brush was changed goes away when it is reloaded ([The Painting view](MANUAL.md#the-painting-view))
 
 ## 1.4.184 — Painting: the colour smudge brush, and saving a new preset (2026-12-21)

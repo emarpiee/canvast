@@ -219,9 +219,17 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   }
   if (yes(p.get("AirbrushOption/isAirbrushing")) || yes(p.get("PaintOpSettings/isAirbrushing"))) notes.push("its airbrush (paint while the pen rests) is not painted yet");
   if (yes(p.get("MaskingBrush/Enabled"))) notes.push("its masking brush is not painted yet");
+  let colourSource: Brush["colourSource"];
   if (engine === "paintbrush") {
-    const colour = [["Darken", "Darken"], ["Mix", "Mix"], ["h", "Hue"], ["s", "Saturation"], ["v", "Value"]].filter(([k]) => yes(p.get("Pressure" + k))).map(([, n]) => n);
-    if (colour.length) notes.push(`its ${colour.join(", ")} colour options are not painted yet`);
+    // (its colour options: the colour of each dab from its source, mixed, darkened and turned, as the original's)
+    put("darken", optionOf(p, "Darken", false));
+    put("mix", optionOf(p, "Mix", false));
+    put("hue", optionOf(p, "h", false));
+    put("saturation", optionOf(p, "s", false));
+    put("value", optionOf(p, "v", false));
+    const src = p.get("ColorSource/Type") ?? "plain";
+    if (src === "gradient" || src === "uniform_random") colourSource = src;
+    else if (src !== "plain") notes.push(`its ${src === "total_random" ? "Total random" : "pattern"} colour source is painted as the plain colour`);
   }
   const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
   let kind: Brush["kind"] = "paint", smudge: Brush["smudge"];
@@ -253,6 +261,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     blend: blend === "erase" || yes(p.get("EraserMode")) ? "erase" : blend, ...(texture ? { texture } : {}), strength: num(p.get("SmudgeRateValue"), engine === "colorsmudge" ? 1 : 0.6), tags: tags.length ? tags : ["brought in"], from: file,
     // (Sharpness's own two: an older file keeps Soften edge as its factor)
     preset: { name: t.name, engine, params: new Map(p) },
+    ...(colourSource ? { colourSource } : {}),
     sharpAlign: yes(p.get("Sharpness/alignoutline")),
     sharpSoftness: p.has("Sharpness/factor") && !p.has("SharpnessValue") ? Math.trunc(num(p.get("Sharpness/factor"), 0) * 100) : Math.trunc(num(p.get("Sharpness/softness"), 0)),
   });

@@ -108,3 +108,26 @@ describe("the paint colour turned by Hue, Saturation and Value, as the original'
     expect(c([0.5, 0.25, 0.25], 0, 0.5, 0)).toEqual([0.5, 0, 0]);
   });
 });
+
+describe("pixel brush dabs with their own colours, as the original lays them", () => {
+  it("mixes each dab's colour in by its coverage times its opacity when washing (alpha darken)", async () => {
+    const { Coverage, plainLook } = await import("../../src/painting/raster");
+    const { autoShape, autoTip } = await import("../../src/painting/tip");
+    const g = globalThis as unknown as { ImageData?: unknown };
+    g.ImageData ??= class {
+      data: Uint8ClampedArray;
+      constructor(readonly width: number, readonly height: number) {
+        this.data = new Uint8ClampedArray(width * height * 4);
+      }
+    };
+    const c = new Coverage(8, 8), shape = autoShape(autoTip(), 8, 1);
+    c.stamp(4, 4, shape, { ...plainLook(1, 1), colour: [255, 0, 0] });
+    c.stamp(4, 4, shape, { ...plainLook(1, 0.5), colour: [0, 0, 255] });
+    const px = c.pixels({ x0: 4, y0: 4, x1: 5, y1: 5 }, [0, 255, 0], null).data;
+    // (the centre: fully covered, so half of the blue over the red; the stroke's own colour not used)
+    expect(Math.round(px[0]!)).toBe(128);
+    expect(px[1]).toBe(0);
+    expect(Math.round(px[2]!)).toBe(128);
+    expect(px[3]).toBe(255);
+  });
+});

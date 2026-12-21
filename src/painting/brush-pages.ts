@@ -61,6 +61,13 @@ const MODE: BrushPage = {
   id: "mode", label: "Painting Mode", category: "Colour", kind: "mode",
   rows: [{ k: "PaintOpAction", t: "choice", label: "Painting mode", def: "2", opts: [["1", "Build up"], ["2", "Wash"]] }],
 };
+// (the pixel brush's colour options: where each dab's colour comes from, then mixed, darkened and turned)
+const SOURCE: BrushPage = {
+  id: "source", label: "Source", category: "Colour", kind: "mode",
+  rows: [{ k: "ColorSource/Type", t: "choice", label: "Source", def: "plain", opts: [["plain", "Plain colour"], ["gradient", "Gradient"], ["uniform_random", "Uniform random"]] }],
+};
+const DARKEN: BrushPage = { id: "darken", label: "Darken", category: "Colour", kind: "curve", curve: curve("Darken", { lo: "0.0", hi: "1.0" }) };
+const MIX: BrushPage = { id: "mix", label: "Mix", category: "Colour", kind: "curve", curve: curve("Mix", { lo: "Background", hi: "Foreground" }) };
 const PATTERN: BrushPage = { id: "pattern", label: "Pattern", category: "Texture", kind: "pattern", enabledKey: "Texture/Pattern/Enabled" };
 const STRENGTH: BrushPage = { id: "strength", label: "Strength", category: "Texture", kind: "curve", curve: curve("Texture/Strength/") };
 // (the colour smudge engine's own: its smudge length with its mode and two ticks, its radius, colour rate and overlay mode)
@@ -86,7 +93,7 @@ const OVERLAY: BrushPage = {
 
 /** Each engine's pages, in the original's order. */
 export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
-  paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, MODE, PATTERN, STRENGTH],
+  paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, MODE, PATTERN, STRENGTH],
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
 };

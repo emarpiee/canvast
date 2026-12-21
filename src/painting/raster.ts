@@ -29,6 +29,8 @@ export interface StampLook {
   density: number;
   randomness: number;
   random: () => number;
+  /** The dab's own colour (0 to 255), when the brush changes it dab by dab (its colour options); left out, the stroke's colour. */
+  colour?: readonly [number, number, number];
 }
 /**
  * A pixel's coverage through Sharpness, as the original's: above the threshold it is full, below the soft range under it none, and in
@@ -73,6 +75,8 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => 
  */
 export class Coverage {
   private readonly tiles = new Map<number, Float32Array>();
+  /** Each pixel's colour (r, g, b, 0 to 255), only for strokes whose dabs each have their own. */
+  private readonly colours = new Map<number, Float32Array>();
   private readonly cols: number;
   constructor(readonly width: number, readonly height: number) {
     this.cols = Math.ceil(width / TILE);
@@ -101,6 +105,9 @@ export class Coverage {
       for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x1 - 1) / TILE); tx++) {
         const t = this.tile(tx, ty), bx = tx * TILE, by = ty * TILE;
         const ya = Math.max(y0, by), yb = Math.min(y1, by + TILE), xa = Math.max(x0, bx), xb = Math.min(x1, bx + TILE);
+        const ck = ty * this.cols + tx, col = look.colour;
+        let ct = col ? this.colours.get(ck) : undefined;
+        if (col && !ct) this.colours.set(ck, (ct = new Float32Array(TILE * TILE * 3)));
         for (let y = ya; y < yb; y++) {
           const row = (y - by) * TILE - bx;
           for (let x = xa; x < xb; x++) {
@@ -122,6 +129,13 @@ export class Coverage {
             if (texture) a = texture(x, y, a);
             if (a <= 0) continue;
             const k = row + x, dst = t[k]!;
+            if (ct) {
+              // (its colour: the original's alpha darken when washing (mixed in by the dab's coverage times its opacity), over when building up)
+              const c = k * 3, f = dst <= 0 ? 1 : wash ? a * cap : (a * cap * flow) / (dst + (1 - dst) * a * cap * flow);
+              ct[c] = ct[c]! + (col![0] - ct[c]!) * f;
+              ct[c + 1] = ct[c + 1]! + (col![1] - ct[c + 1]!) * f;
+              ct[c + 2] = ct[c + 2]! + (col![2] - ct[c + 2]!) * f;
+            }
             if (!wash) t[k] = dst + (1 - dst) * a * cap * flow;
             else {
               let full: number;
@@ -154,16 +168,23 @@ export class Coverage {
           x = end;
           continue;
         }
-        const row = (y - by) * TILE - bx;
+        const row = (y - by) * TILE - bx, ct = this.colours.get(ty * this.cols + tx);
         for (; x < end; x++, o += 4) {
           let a = t[row + x]!;
           if (a <= 0) continue;
           if (sel) a *= sel[y * this.width + x]! / 255;
           const v = Math.floor(a * 255 + BAYER[brow + (x & 3)]!);
           if (v <= 0) continue;
-          out[o] = R;
-          out[o + 1] = G;
-          out[o + 2] = B;
+          if (ct) {
+            const c = (row + x) * 3;
+            out[o] = ct[c]!;
+            out[o + 1] = ct[c + 1]!;
+            out[o + 2] = ct[c + 2]!;
+          } else {
+            out[o] = R;
+            out[o + 1] = G;
+            out[o + 2] = B;
+          }
           out[o + 3] = v > 255 ? 255 : v;
         }
       }
@@ -197,6 +218,7 @@ export class Coverage {
   /** Let every square go (the stroke ended). */
   clear(): void {
     this.tiles.clear();
+    this.colours.clear();
   }
   get squares(): number {
     return this.tiles.size;

@@ -1756,7 +1756,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let penSeen = 0;
   const pressureOf = (e: PointerEvent): number => (e.pointerType === "pen" ? clamp(e.pressure, 0, 1) : 1);
   const curveNow = (): Curve => CURVES[String(host.setting("curvePreset") ?? "linear")] ?? prefs.curve;
-  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, erase: eraser, curve: curveNow(), blend: blendOf(brush()), angle: angleOf(brush()), zoom: pose.zoom, view: pose.angle });
+  /** The gradient in use with the colours of the moment, for a brush whose colour comes from it. */
+  const brushGradient = (b: Brush): Gradient | null => {
+    if (b.colourSource !== "gradient") return null;
+    const g = gradientNow();
+    return g ? gradientBaked(g) : null;
+  };
+  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, second: prefs.second, gradient: brushGradient(brush()), erase: eraser, curve: curveNow(), blend: blendOf(brush()), angle: angleOf(brush()), zoom: pose.zoom, view: pose.angle });
   /** What a pen says besides its place and pressure: ms since the stroke began, its tilt, twist and wheel (a mouse: the time alone). */
   let strokeT0 = 0;
   const penRest = (e: PointerEvent): number[] => {
@@ -2958,7 +2964,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (!b) return fail(`There is no brush “${str(o["brush"])}”. The brushes: ${allBrushes().map((x) => x.id).join(", ")}.`);
           const colour = str(o["colour"]);
           if (colour !== undefined && !HEX.test(colour)) return fail('"colour" is #rrggbb.');
-          const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow() });
+          const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow() });
           if (typeof s === "string") return fail(s);
           p!.change("Stroke", () => (s.add(pts), s.end()), 1);
         }
