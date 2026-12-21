@@ -1373,7 +1373,7 @@ test.describe("the Painting view", () => {
     let r = await rects();
     expect(r[0]!.w).toBe(icon + 10);
     const widths = await p.evaluate(() => { const el = document.querySelector<HTMLElement>(".pt-panel-tools")!, col = el.closest(".pt-dcol")!; return { col: Math.round(col.getBoundingClientRect().width), panel: el.clientWidth, pad: getComputedStyle(el).paddingLeft }; });
-    expect({ two: r[1]!.y === r[0]!.y, ...widths }).toMatchObject({ two: true });
+    expect(r[1]!.y === r[0]!.y, JSON.stringify(widths)).toBe(true);
     expect(r[2]!.y).toBeGreaterThan(r[0]!.y);
     // its side made wider: all three on one row
     const split = p.locator('[data-area-split="left"]'), sb = (await split.boundingBox())!;
@@ -1493,17 +1493,21 @@ test.describe("the Painting view", () => {
     for (const panel of others) await command(p, "painting.showPanel", { panel, on: false });
     await p.setViewportSize({ width: 1280, height: 1000 });
     await p.getByTestId("painting-tab-colour").click();
-    const wheelFits = (): Promise<{ inside: boolean; size: number; at: number[] }> =>
+    // (`full`: as wide as the panel lets it be, or as tall: the smaller of the two, as the original's)
+    const wheelFits = (): Promise<{ inside: boolean; size: number; full: boolean; at: number[] }> =>
       p.locator(".pt-panel-colour").evaluate((panel) => {
         const r = panel.querySelector<HTMLElement>(".cp-wheel")!.getBoundingClientRect(), b = panel.getBoundingClientRect();
-        return { inside: r.bottom <= b.bottom + 1 && r.right <= b.right + 1 && r.left >= b.left - 1, size: r.width, at: [r.top, r.bottom, b.top, b.bottom].map(Math.round) };
+        const pick = panel.querySelector<HTMLElement>(".pt-picker")!, root = pick.firstElementChild!.getBoundingClientRect();
+        const across = pick.clientWidth - (root.width - r.width), low = Math.max(...[...panel.children].map((k) => k.getBoundingClientRect().bottom));
+        const pad = parseFloat(getComputedStyle(panel).paddingBottom) || 0;
+        return { inside: r.bottom <= b.bottom + 1 && r.right <= b.right + 1 && r.left >= b.left - 1, size: r.width, full: r.width >= across - 2 || low >= b.bottom - pad - 2, at: [r.top, r.bottom, b.top, b.bottom].map(Math.round) };
       });
-    await expect.poll(async () => { const f = await wheelFits(); return f.inside || JSON.stringify(f); }).toBe(true);
+    await expect.poll(async () => { const f = await wheelFits(); return (f.inside && f.full) || JSON.stringify(f); }).toBe(true);
     const small = (await wheelFits()).size;
     expect(small).toBeGreaterThanOrEqual(120);
     await p.setViewportSize({ width: 1280, height: 1300 });
-    await expect.poll(async () => (await wheelFits()).size).toBeGreaterThan(small);
-    expect((await wheelFits()).inside).toBe(true);
+    await expect.poll(async () => { const f = await wheelFits(); return (f.inside && f.full) || JSON.stringify(f); }).toBe(true);
+    expect((await wheelFits()).size).toBeGreaterThanOrEqual(small);
     for (const panel of others) await command(p, "painting.showPanel", { panel, on: true });
     await p.setViewportSize({ width: 1280, height: 640 });
     // the Panels menu, as the original's Settings › Dockers: every panel by name in the order of the alphabet, ticked when shown; a
