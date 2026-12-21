@@ -897,10 +897,13 @@ test.describe("the Painting view", () => {
     expect(await rgb(260, 160)).toEqual([255, 255, 255]);
     await command(p, "painting.undo");
     // All, with the contour regions: the whole area; turned round (without them), the outside regions only
+    await command(p, "painting.encloseOptions", { target: "all", includeContour: true });
     await command(p, "painting.encloseFill", { shape: { kind: "rect", x: 250, y: 150, w: 300, h: 300 } });
-    expect(await rgb(400, 300)).toEqual([255, 255, 255]);
+    expect(await rgb(400, 300)).toEqual([255, 0, 0]);
+    expect(await rgb(260, 160)).toEqual([255, 0, 0]);
+    expect(await rgb(240, 140)).toEqual([255, 255, 255]);
     await command(p, "painting.undo");
-    await command(p, "painting.encloseOptions", { target: "all", invert: true });
+    await command(p, "painting.encloseOptions", { target: "all", includeContour: false, invert: true });
     await command(p, "painting.encloseFill", { shape: { kind: "ellipse", x: 200, y: 100, w: 400, h: 400 } });
     expect(await rgb(260, 300)).toEqual([255, 0, 0]);
     expect(await rgb(400, 300)).toEqual([255, 255, 255]);
