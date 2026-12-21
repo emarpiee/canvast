@@ -3,13 +3,14 @@ import type { SelectMode } from "./engine";
 import { DEFAULT_SMOOTHING, type SmoothingOptions } from "./smoothing";
 import { fillSections, selectSections, SELECT_TOOLS, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import type { BlendMode } from "./engine";
+import { GRADIENT_ROWS, type GradientOptions } from "./gradient-options";
 import { shapeSections, SHAPE_TOOLS, SIZE_KEYS, type ShapeOptions, type ShapeTool } from "./shape-options";
 
 /**
  * The Tool Options panel: the options of the tool in use, as the original shows them, in the app's own rows of settings. The freehand
  * brush: its smoothing (None, Basic, Weighted, Stabilizer, Pixel) and each kind's own settings. The selection tools: what a new selection
  * does to the one there (replace, add, subtract, intersect, symmetric difference; Shift and Alt still change it for one drag), and their
- * adjustments; the colour selections and the Fill tool: the original's sections. The shape tools: what fills and outlines a shape, a rectangle's or ellipse's fixed sizes; the Line tool: its sensors, preview and guideline. The other tools have none.
+ * adjustments; the colour selections and the Fill tool: the original's sections. The shape tools: what fills and outlines a shape, a rectangle's or ellipse's fixed sizes; the Line tool: its sensors, preview and guideline; the Gradient tool: its shape, repeat, anti-alias threshold, reverse and dither. The other tools have none.
  */
 
 /** A row of settings as the app's rows draw them (a range, a tick, a choice), and their groups. */
@@ -46,6 +47,8 @@ export interface ToolOptionsCtx {
   selectOptions(t: SelectTool): SelectToolOptions;
   /** A shape tool's options (and the rectangle and ellipse selections' sizes). */
   shapeOptions(t: ShapeTool): ShapeOptions;
+  /** The Gradient tool's options. */
+  gradient(): GradientOptions;
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -95,6 +98,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool();
     if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
+    if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
     if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : [])];
     if (isShapeTool(t.id)) return shapeSections(t.id);
     return [];
@@ -104,6 +108,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool().id;
     if (k === "selectAction") return c.selectAction();
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
+    if (t === "gradient") return c.gradient()[k as keyof GradientOptions];
     if (shapeKey(t, k)) return c.shapeOptions(t)[k as keyof ShapeOptions];
     if (isSelectTool(t)) return c.selectOptions(t)[k as keyof SelectToolOptions] as number | string | boolean;
     return c.smoothing()[k as keyof SmoothingOptions] as number | string | boolean;
@@ -120,6 +125,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     }
     if (!Object.keys(rest).length) return;
     if (t === "fill") c.run("fillOptions", rest);
+    else if (t === "gradient") c.run("gradientOptions", rest);
     else if (isSelectTool(t)) c.run("selectOptions", { tool: t, ...rest });
     else c.run("smoothing", rest);
   };
@@ -130,7 +136,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     namesOver: true,
     noHeads: !heads,
     get: value,
-    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions, painting.shapeOptions (a row changed)
+    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.gradientOptions (a row changed)
     set: (k, v) => change({ [k]: v }),
     reset: (keys) => change(Object.fromEntries(keys.map((s) => [s.k, s.def]))),
     extra: (s) => {
@@ -161,7 +167,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   });
   return { box, rows };
   };
-  // (the brush's rows have no heads; the other tools' sections have the original's heads, each with its Reset)
+  // (the brush's and the gradient's rows have no heads; the other tools' sections have the original's heads, each with its Reset)
   const plain = make(false), headed = make(true);
 
   function draw(): void {
@@ -177,7 +183,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const sh = isShapeTool(t.id) ? c.shapeOptions(t.id) : null;
     const extras = (o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "") + (sh ? JSON.stringify([sh.lockWidth, sh.lockHeight, sh.lockRatio, sh.roundLinked]) : "");
     const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}`;
-    const { box, rows } = t.id === "brush" ? plain : headed;
+    const { box, rows } = t.id === "brush" || t.id === "gradient" ? plain : headed;
     if (!box.isConnected || what !== showing) {
       showing = what;
       box.className = "pt-rows";

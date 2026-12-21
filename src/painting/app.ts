@@ -1,7 +1,7 @@
 import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
 import { drawCurve as paintCurve, editCurve } from "./curve-view";
 import { STARTER_BRUSHES, allBrushes, brushById, withPressure, type Brush } from "./brushes";
-import { edgePath, outline } from "./raster";
+import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
 import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
@@ -23,6 +23,8 @@ import { filterMenuRows, openFilterWindow, type FilterWindowCtx } from "./filter
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
+import { BUILTIN_GRADIENTS, bake, colourAt as gradientColourAt, readGradientFile, type Gradient, type Rgba } from "./gradient";
+import { cleanGradientOptions, GRADIENT_DEFAULTS, type GradientOptions } from "./gradient-options";
 import { cleanShape, SHAPE_DEFAULTS, SHAPE_TOOLS, type ShapeOptions, type ShapeTool } from "./shape-options";
 import { cleanFill, cleanSelect, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
 import { type LayerClip } from "./ops";
@@ -81,6 +83,10 @@ export interface PaintingHost {
   keepPrefs(json: string): void;
   /** Read a brought-in brush listed from the resource index, when it is picked (the error, or null once it can be used). */
   loadBrush(id: string): Promise<string | null>;
+  /** The gradients of the resource folder (and its bundles): each one's id, name, file name, and its bytes when wanted. */
+  gradientFiles(): Promise<Array<{ id: string; name: string; file: string; bytes: () => Promise<Uint8Array | null> }>>;
+  /** One of these chosen in the app's picker of library items, by its picture and name; null when it is closed. */
+  pickResource(anchor: HTMLElement, items: ReadonlyArray<{ id: string; name: string; thumb: () => Promise<Blob | undefined> }>, noun: [string, string]): Promise<string | null>;
   /** A whole number asked for in a small window (`title`, the line `label`), from `min` to `max`; null when it is closed. */
   askNumber(title: string, label: string, value: number, min: number, max: number): Promise<number | null>;
   /** A line for the person (a notice). */
@@ -130,6 +136,8 @@ interface Prefs {
   selectTools: Record<SelectTool, SelectToolOptions>;
   /** Each shape tool's options, and the rectangle and ellipse selections' sizes (their locks and sizes are not kept, as the original's). */
   shapes: Record<ShapeTool, ShapeOptions>;
+  /** The Gradient tool's options, and the gradient in use. */
+  gradientTool: GradientOptions;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -137,7 +145,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions> };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -178,6 +186,7 @@ function readPrefs(raw: string): Prefs {
           return [t, cleanShape(kept)];
         }),
       ) as Record<ShapeTool, ShapeOptions>,
+      gradientTool: cleanGradientOptions(o.gradientTool as Partial<Record<keyof GradientOptions, unknown>> | undefined),
       barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
       pressure: Object.fromEntries(
         Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
@@ -198,7 +207,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "fill" | "picker" | "pan" | "move" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "pan" | "move" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -242,6 +251,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "oval", name: "Ellipse", icon: "ellipseShape", key: "", section: "shape", place: 3 },
   { id: "polygon", name: "Polygon", icon: "polygonShape", key: "", section: "shape", place: 4 },
   { id: "polyline", name: "Polyline", icon: "activity", key: "", section: "shape", place: 5 },
+  { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
   { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
   { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
@@ -254,7 +264,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "similar", name: "Similar colour selection", icon: "droplets", key: "", section: "select", place: 5 },
 ];
 /** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
-const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
+const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
 const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "line", "rectangle", "oval"]);
 /** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
 const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
@@ -351,6 +361,55 @@ export function createPainting(host: PaintingHost): PaintingApp {
     host.keepPrefs(json);
   };
   const I = (n: string): string => host.icon(n);
+  // ---- gradients: the two the app always has, and those of the resource folder, each read when it is first chosen
+  const gradientsRead = new Map<string, Gradient>(BUILTIN_GRADIENTS.map((g, i) => [`builtin:${i}`, g]));
+  /** The gradient in use (null while it is being read, or when it cannot be). */
+  const gradientNow = (): Gradient | null => gradientsRead.get(prefs.gradientTool.gradient) ?? null;
+  const rgbaOf = (hex: string): Rgba => {
+    const [r, g, b] = rgbOf(hex);
+    return [r / 255, g / 255, b / 255, 1];
+  };
+  /** The gradient with the colours of the moment. */
+  const gradientBaked = (g: Gradient): Gradient => bake(g, rgbaOf(prefs.colour), rgbaOf(prefs.second));
+  /** Read a gradient of the resource folder (once): the error, or null. */
+  async function readGradient(id: string): Promise<string | null> {
+    if (gradientsRead.has(id)) return null;
+    const f = (await host.gradientFiles()).find((x) => x.id === id);
+    if (!f) return "That gradient is not in the resource folder.";
+    const bytes = await f.bytes(), g = bytes ? readGradientFile(f.file, bytes) : null;
+    if (!g) return `The gradient “${f.name}” could not be read.`;
+    gradientsRead.set(id, { ...g, name: f.name });
+    return null;
+  }
+  /** A gradient as CSS, `n` colours along it. */
+  const gradientCss = (g: Gradient, n = 16): string => {
+    const b = gradientBaked(g);
+    return `linear-gradient(90deg, ${Array.from({ length: n }, (_, i) => {
+      const c = gradientColourAt(b, i / (n - 1)) ?? [0, 0, 0, 0];
+      return `rgba(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)}, ${Math.round(c[3] * 1000) / 1000}) ${Math.round((i / (n - 1)) * 1000) / 10}%`;
+    }).join(", ")})`;
+  };
+  let gradientShown = "";
+  /** The bar's gradient button shows the gradient in use, in the colours now. */
+  function showGradient(): void {
+    const b = root.querySelector<HTMLElement>("[data-gradient-btn]"), g = gradientNow();
+    const css = g ? gradientCss(g) : "";
+    if (!b || css === gradientShown) return;
+    gradientShown = css;
+    b.style.background = css;
+    b.title = `Gradient: ${g?.name.replace(/^\d+\. /, "") ?? "being read"}`;
+  }
+  /** A gradient's picture for the list it is chosen from. */
+  const gradientThumb = (g: Gradient): Promise<Blob | undefined> => {
+    const c = makeCanvas(96, 24), x = ctxOf(c), b = gradientBaked(g);
+    for (let i = 0; i < 96; i++) {
+      const k = gradientColourAt(b, i / 95) ?? [0, 0, 0, 0];
+      x.fillStyle = `rgba(${Math.round(k[0] * 255)}, ${Math.round(k[1] * 255)}, ${Math.round(k[2] * 255)}, ${k[3]})`;
+      x.fillRect(i, 0, 1, 24);
+    }
+    return new Promise((res) => c.toBlob((blob) => res(blob ?? undefined)));
+  };
+
   /** Each open painting's own timelapse. */
   const newRecorder = (): Recorder => {
     const r = new Recorder();
@@ -423,6 +482,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
       <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
+        <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
         <label class="pt-value"><span>Blending</span><select data-brush-blend aria-label="Blending mode of the brush">${BLEND_MODES.map((m) => `<option value="${m}">${BLEND_NAMES[m]}</option>`).join("")}</select></label>
         ${actBtn("eraser", 'data-eraser aria-pressed="false"')}
       </div>
@@ -787,6 +847,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     fill: () => prefs.fill,
     selectOptions: (t) => prefs.selectTools[t],
     shapeOptions: (t) => prefs.shapes[t],
+    gradient: () => prefs.gradientTool,
     blendNames: BLEND_NAMES,
     labelColours: LABEL_COLOURS,
     chooseColour: (anchor, name, value, pick) => host.chooseColour(anchor, name, value, pick),
@@ -988,13 +1049,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
 
   // ---- the bar and the touch bar
-  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu)
+  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.gradientPick
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
     const sm = t.closest<HTMLElement>("[data-select-menu]");
     if (sm) host.menu(sm, "Select", selectMenuRows());
+    if (t.closest("[data-gradient-btn]")) host.runCommand("gradientPick", { pick: true });
     const a = t.closest<HTMLElement>("[data-act]");
     if (a && !a.closest(".pt-panel, .pt-actionbar")) host.runCommand(a.dataset["act"] as PaintingAction);
     const tl = t.closest<HTMLElement>("[data-tool]");
@@ -1082,6 +1144,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     box.addEventListener("change", onValueChange);
   }
   function syncValues(): void {
+    showGradient();
     const b = brush();
     const own = brushById(b.id) ?? b;
     for (const i of valueInputs()) {
@@ -1129,6 +1192,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   type Figure =
     | { kind: "line"; start: [number, number]; end: [number, number]; pts: LinePoint[]; altHeld: boolean; preview: StrokeSession | null; shownAt: [number, number]; frame: number }
     | { kind: "box"; tool: "rectangle" | "oval" | "rect" | "ellipse"; drag: BoxDrag; held: { shift: boolean; alt: boolean; ctrl: boolean } }
+    | { kind: "gradient"; start: [number, number]; end: [number, number] }
     | { kind: "points"; tool: "polygon" | "polyline" | "polygonal"; pts: Array<[number, number]>; hover: [number, number]; closing: boolean; down: boolean; lastUp: { t: number; x: number; y: number } };
   let figure: Figure | null = null;
   let ants: { of: Uint8Array; path: Path2D } | null = null;
@@ -1674,7 +1738,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** A press of a shape tool, or of the rectangle, ellipse or polygonal selection. */
   function startFigure(e: PointerEvent): void {
     const q = at(e);
-    if (tool === "line") {
+    if (tool === "gradient") {
+      figure = { kind: "gradient", start: q, end: q };
+    } else if (tool === "line") {
       const why = painting?.whyNotPaint();
       if (why) return host.say(why);
       const pressure = prefs.shapes.line.sensors ? pressureOf(e) : 1;
@@ -1730,6 +1796,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       // (painted again once it has moved a screen pixel)
       if (Math.abs(f.end[0] - f.shownAt[0]) + Math.abs(f.end[1] - f.shownAt[1]) > 1 / pose.zoom) previewLine();
+    } else if (f.kind === "gradient") {
+      // (Shift: in steps of 15°, as the original's)
+      f.end = e.shiftKey ? straightLine(f.start, q) : q;
     } else if (f.kind === "box") {
       f.drag.move(q, f.tool === "rect" || f.tool === "ellipse" ? boxKeys(f, e) : { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
       // (the sizes not fixed follow the shape, as the original's Size rows do)
@@ -1770,6 +1839,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (f.start[0] === f.end[0] && f.start[1] === f.end[1]) return;
       const r2 = (v: number): number => Math.round(v * 100) / 100;
       host.runCommand("shape", { kind: "line", points: f.pts.map((q) => [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000]) });
+    } else if (f.kind === "gradient") {
+      redraw();
+      if (f.start[0] !== f.end[0] || f.start[1] !== f.end[1]) {
+        const r2 = (v: number): number => Math.round(v * 100) / 100;
+        host.runCommand("gradient", { x0: r2(f.start[0]), y0: r2(f.start[1]), x1: r2(f.end[0]), y1: r2(f.end[1]) });
+      }
     } else if (f.kind === "box") {
       redraw();
       const b = f.drag.box(), r2 = (v: number): number => Math.round(v * 100) / 100, box = { x: r2(b.x), y: r2(b.y), w: b.w, h: b.h, angle: Math.round(b.angle * 1e5) / 1e5 };
@@ -1795,8 +1870,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const f = figure;
     if (!f) return;
     const z = pose.zoom, path = new Path2D();
-    if (f.kind === "line") {
-      if (!prefs.shapes.line.guideline) return;
+    if (f.kind === "line" || f.kind === "gradient") {
+      if (f.kind === "line" && !prefs.shapes.line.guideline) return;
       path.moveTo(f.start[0], f.start[1]);
       path.lineTo(f.end[0], f.end[1]);
     } else if (f.kind === "box") {
@@ -1957,7 +2032,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "brush") return startStroke(e);
     if (tool === "move") return startMove(e);
-    if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline") return startFigure(e);
+    if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient") return startFigure(e);
     // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
     if (!(tool === "polygonal" && figure)) selectMode = pressMode(e);
     if (tool === "rect" || tool === "ellipse" || tool === "polygonal") return startFigure(e);
@@ -2926,6 +3001,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const t = str(o["tool"]) as Tool | undefined;
         if (!t || !TOOLS.some((x) => x.id === t)) return fail(`"tool" is one of ${TOOLS.map((x) => x.id).join(", ")}.`);
         if (t !== tool) dropFigure();
+        if (t === "gradient") void readGradient(prefs.gradientTool.gradient).then(() => showGradient());
         tool = t;
         toolOptions.draw();
         syncValues();
@@ -3341,6 +3417,58 @@ export function createPainting(host: PaintingHost): PaintingApp {
         prefs.shapes = { ...prefs.shapes, [t]: cleanShape({ ...was, ...rest }) };
         keep();
         toolOptions.draw();
+        return ok;
+      }
+      case "gradientOptions": {
+        const { gradient: _g, ...rest } = o;
+        if ("shape" in rest && !["linear", "bilinear", "radial", "square", "conical", "conicalSymmetric", "spiral", "reverseSpiral", "shaped"].includes(str(rest["shape"]) ?? "")) return fail('"shape" is linear, bilinear, radial, square, conical, conicalSymmetric, spiral, reverseSpiral or shaped.');
+        prefs.gradientTool = cleanGradientOptions({ ...prefs.gradientTool, ...rest });
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "gradientPick": {
+        if (o["pick"] === true) {
+          const anchor = root.querySelector<HTMLElement>("[data-gradient-btn]")!;
+          void (async () => {
+            const files = await host.gradientFiles();
+            const items = [
+              ...BUILTIN_GRADIENTS.map((g, i) => ({ id: `builtin:${i}`, name: g.name, thumb: () => gradientThumb(g) })),
+              ...files.map((f) => ({ id: f.id, name: f.name, thumb: async () => ((await readGradient(f.id)) ? undefined : gradientThumb(gradientsRead.get(f.id)!)) })),
+            ];
+            const id = await host.pickResource(anchor, items, ["gradient", "gradients"]);
+            if (id) host.runCommand("gradientPick", { id });
+          })();
+          return { ok: true, what: "Choose the gradient" };
+        }
+        const id = str(o["id"]);
+        if (!id) return fail('"id" is builtin:0 (foreground to background), builtin:1 (foreground to transparent) or a gradient\'s id from the resource folder.');
+        if (!gradientsRead.has(id)) {
+          void readGradient(id).then((err) => (err ? host.say(err) : host.runCommand("gradientPick", { id })));
+          return { ok: true, what: "Reading the gradient" };
+        }
+        prefs.gradientTool = { ...prefs.gradientTool, gradient: id };
+        keep();
+        showGradient();
+        return { ok: true, what: gradientsRead.get(id)!.name };
+      }
+      case "gradient": {
+        if (!allowPaint) return fail("Gradients are for people; AI agents may paint only in a test setup.");
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const [x0, y0, x1, y1] = ["x0", "y0", "x1", "y1"].map((k) => num(o[k]));
+        if (x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined) return fail('A gradient has "x0", "y0", "x1" and "y1".');
+        if (x0 === x1 && y0 === y1) return fail("The gradient's start and end are the same point.");
+        const g = gradientNow();
+        if (!g) {
+          void readGradient(prefs.gradientTool.gradient).then((err) => (err ? host.say(err) : showGradient()));
+          return fail("The gradient is still being read: try again in a moment.");
+        }
+        const gt = prefs.gradientTool;
+        const r = ops.drawGradient(p!, gradientBaked(g), { shape: gt.shape, repeat: gt.repeat, antiAlias: gt.antiAlias, reverse: gt.reverse, dither: gt.dither }, [x0, y0], [x1, y1], { opacity: opacityOf(brush()), blend: eraser ? "erase" : blendOf(brush()) });
+        if (!r.ok) return r;
+        changed();
         return ok;
       }
       case "shapeUndoPoint": {

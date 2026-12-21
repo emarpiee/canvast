@@ -601,6 +601,58 @@ test.describe("the Painting view", () => {
     await expect.poll(() => selected(p)).toBeCloseTo((50 * 100) / area, 3);
   });
 
+  test("the Gradient tool, as the original's: a drag paints the gradient over the layer, or inside the selection; its shapes, repeat, reverse and dither in Tool Options; the gradient chosen from the bar, foreground to background or to transparent", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    const px = async (x: number, y: number): Promise<number[]> => (await pixel(p, x, y, layer))!;
+    await command(p, "painting.resetColours");
+    await command(p, "painting.tool", { tool: "gradient" });
+    const opts = p.getByTestId("painting-toolOptions");
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await expect(opts.getByRole("combobox", { name: "Shape" })).toHaveValue("linear");
+    await expect(opts.getByRole("button", { name: "Alternating" })).toBeVisible();
+    await expect(opts.getByRole("checkbox", { name: "Reverse" })).not.toBeChecked();
+    await expect(opts.getByRole("checkbox", { name: "Dither" })).not.toBeChecked();
+    // a drag across: black at its start, white at its end, grey between; one undo step
+    const a = await screenOf(p, 0, 300), b = await screenOf(p, 800, 300);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await px(400, 10))[3]).toBe(255);
+    expect((await px(2, 10))[0]).toBeLessThan(10);
+    expect((await px(797, 10))[0]).toBeGreaterThan(245);
+    expect(Math.abs((await px(400, 10))[0]! - 128)).toBeLessThan(6);
+    expect((await state(p)).undo).toBe("Gradient");
+    // Radial from the middle, reversed: white at the middle, black from 100 px out
+    await opts.getByRole("combobox", { name: "Shape" }).selectOption("radial");
+    await command(p, "painting.gradientOptions", { reverse: true });
+    await command(p, "painting.gradient", { x0: 400, y0: 300, x1: 500, y1: 300 });
+    expect((await px(400, 300))[0]).toBeGreaterThan(245);
+    expect((await px(400, 450))[0]).toBeLessThan(10);
+    // inside a selection only
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 100, h: 100 } });
+    await command(p, "painting.gradientOptions", { shape: "linear", reverse: false });
+    const before = await px(400, 450);
+    await command(p, "painting.gradient", { x0: 0, y0: 0, x1: 100, y1: 0 });
+    expect(await px(400, 450)).toEqual(before);
+    expect((await px(90, 50))[0]).toBeGreaterThan(200);
+    await command(p, "painting.selectNone");
+    // the bar's gradient button: the gradients to choose from, by their pictures
+    await p.locator("[data-gradient-btn]").click();
+    const pick = p.getByRole("dialog", { name: "Choose a gradient from the library" });
+    await expect(pick.getByRole("button", { name: "0. Foreground to Background" })).toBeVisible();
+    await pick.getByRole("button", { name: "1. Foreground to Transparent" }).click();
+    await expect(p.locator("[data-gradient-btn]")).toHaveAttribute("title", "Gradient: Foreground to Transparent");
+    // to transparent: the colour at the start, nothing at the end, on a clear layer
+    await command(p, "painting.layerNew");
+    const clear = (await state(p)).active;
+    await command(p, "painting.gradient", { x0: 0, y0: 0, x1: 800, y1: 0 });
+    expect((await pixel(p, 2, 10, clear))![3]).toBeGreaterThan(245);
+    expect((await pixel(p, 797, 10, clear))![3]).toBeLessThan(10);
+  });
+
   test("pressure for size and for opacity: each brush's own switches in the Brushes panel, on the app's own rows, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1593,7 +1645,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Move"], ["Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline"], ["Move"], ["Gradient", "Colour sampler", "Fill"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection"], ["Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(3).getByRole("button");

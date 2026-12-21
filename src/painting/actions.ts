@@ -97,7 +97,7 @@ export const PAINTING_ACTIONS = {
   toolbox: { title: "Toolbox layout", hint: "The toolbox's icon size and layout", kind: "view", icon: "panelLeft", options: [{ name: "icon", type: "number", doc: "the icons' size, px: 12, 14, 16, 22, 32, 48 or 64; 0 picks the one the screen's width gives", min: 0, max: 64 }, { name: "dir", type: "choice", doc: "how its rows fill: auto (from the side it is docked on), ltr (from the left) or rtl (from the right)", choices: ["auto", "ltr", "rtl"] }] },
   presetHistory: { title: "Preset history", hint: "Pick, forget or order the brushes used last", kind: "view", icon: "history", options: [{ name: "pick", type: "text", doc: "a brush's id: picked, the list ordered as its behaviour says" }, { name: "forget", type: "text", doc: "a brush's id: taken off the list" }, { name: "clear", type: "boolean", doc: "true: the list emptied" }, { name: "order", type: "choice", doc: "static (stays), top (to the top on use) or bubble (up on repeated use)", choices: ["static", "top", "bubble"] }, { name: "limit", type: "number", doc: "how many brushes it keeps, 1 to 100", min: 1, max: 100 }, { name: "askLimit", type: "boolean", doc: "true: asks how many brushes it keeps" }] },
   historyStep: { title: "Go to step", hint: "Undo or redo to a step of the history", kind: "edit", icon: "history", options: [{ name: "step", type: "number", doc: "0 the painting as it was opened, 1 the first step…", min: 0, required: true }] },
-  tool: { title: "Painting tool", hint: "Brush, shape, fill, sampler, move, selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, line, rectangle, oval, polygon, polyline, fill, picker, pan, move, rect, ellipse, polygonal, lasso, contiguous or similar", choices: ["brush", "line", "rectangle", "oval", "polygon", "polyline", "fill", "picker", "pan", "move", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar"], required: true }] },
+  tool: { title: "Painting tool", hint: "Brush, shape, fill, sampler, move, selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, line, rectangle, oval, polygon, polyline, gradient, fill, picker, pan, move, rect, ellipse, polygonal, lasso, contiguous or similar", choices: ["brush", "line", "rectangle", "oval", "polygon", "polyline", "gradient", "fill", "picker", "pan", "move", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar"], required: true }] },
   shape: {
     title: "Draw shape", hint: "Line, rectangle, ellipse, polygon, polyline", kind: "paint", icon: "shapeTool",
     options: [
@@ -105,6 +105,18 @@ export const PAINTING_ACTIONS = {
       { name: "points", type: "json", doc: "line, polygon, polyline: [[x,y],…] (a line: [x,y,pressure])" },
       { name: "box", type: "json", doc: 'rectangle, oval: {"x","y","w","h","angle"} (angle in radians)' },
     ],
+  },
+  gradient: {
+    title: "Gradient tool", hint: "A gradient from one point to another", kind: "paint", icon: "paintLinear",
+    options: [{ name: "x0", type: "number", doc: "where it starts, px from the left", required: true }, { name: "y0", type: "number", doc: "where it starts, px from the top", required: true }, { name: "x1", type: "number", doc: "where it ends", required: true }, { name: "y1", type: "number", doc: "where it ends", required: true }],
+  },
+  gradientOptions: {
+    title: "Gradient options", hint: "Shape, repeat, reverse, dither", kind: "view", icon: "slidersHorizontal",
+    options: [{ name: "shape", type: "choice", doc: "the gradient's shape", choices: ["linear", "bilinear", "radial", "square", "conical", "conicalSymmetric", "spiral", "reverseSpiral", "shaped"] }, { name: "repeat", type: "choice", doc: "none, forwards or alternate", choices: ["none", "forwards", "alternate"] }, { name: "antiAlias", type: "number", doc: "a repeat's hard edge softened, 0 to 1 px", min: 0, max: 1 }, { name: "reverse", type: "boolean", doc: "its colours the other way round" }, { name: "dither", type: "boolean", doc: "dithered, so it shows no bands" }],
+  },
+  gradientPick: {
+    title: "Choose gradient", hint: "The gradient the Gradient tool paints", kind: "view", icon: "paintLinear",
+    options: [{ name: "id", type: "text", doc: "builtin:0 (foreground to background), builtin:1 (to transparent), or a gradient's id from the resource folder" }, { name: "pick", type: "boolean", doc: "choose it from the list, by its picture" }],
   },
   shapeUndoPoint: { title: "Undo last point", hint: "A polygon's or polyline's last point", kind: "view", icon: "undo", keys: "Shift+Z" },
   shapeOptions: {

@@ -3,6 +3,7 @@ import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } fr
 import type { FillOptions, Reference, SelectToolOptions } from "./fill-options";
 import { type BlendMode, BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
 import type { StrokePoint } from "./stroke";
+import { maskRings, paintGradient, splitDisjoint, type Gradient, type GradientPaint } from "./gradient";
 
 /**
  * What can be done to a painting besides painting strokes: layers, the selection, fill and clear. Each is one undo step and answers
@@ -372,6 +373,39 @@ export function drawFigure(p: Painting, title: string, points: ReadonlyArray<rea
     outline ? 1 : 0,
   );
   return err ? no(err) : { ok: true };
+}
+
+/**
+ * The Gradient tool's painting, as the original's: the gradient painted from one point to another over the layer, or over the selection's
+ * box and only inside it, at the brush's opacity and blending mode; one step to undo.
+ */
+export function drawGradient(p: Painting, g: Gradient, o: GradientPaint, start: readonly [number, number], end: readonly [number, number], paint: { opacity: number; blend: BlendMode }): Done {
+  const id = p.active, why = editable(p, id);
+  if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
+  const sel = p.selectionAlpha();
+  const box = sel ? exactBox({ w: p.width, h: p.height, a: sel }) : { x0: 0, y0: 0, x1: p.width, y1: p.height };
+  if (!box) return { ok: true };
+  // (Shaped follows the outline of each part of the selection, or the painting's edge)
+  const regions = o.shape === "shaped" ? splitDisjoint(sel ? maskRings(sel, p.width, p.height) : [[[0, 0], [p.width, 0], [p.width, p.height], [0, p.height]]]) : undefined;
+  const px = paintGradient(g, o, start, end, box, regions), w = box.x1 - box.x0, h = box.y1 - box.y0;
+  if (sel)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const k = sel[(box.y0 + y) * p.width + box.x0 + x]!;
+        if (k < 255) px[(y * w + x) * 4 + 3] = Math.round((px[(y * w + x) * 4 + 3]! * k) / 255);
+      }
+  p.change("Gradient", () => {
+    const src = makeCanvas(w, h);
+    ctxOf(src).putImageData(new ImageData(px as unknown as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0);
+    const n = p.find(id)!.node, x = ctxOf(p.canvases.get(id)!);
+    x.globalAlpha = paint.opacity;
+    x.globalCompositeOperation = n.alphaLock ? "source-atop" : gco(paint.blend);
+    x.drawImage(src, box.x0, box.y0);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = "source-over";
+    p.touched(id, box);
+  });
+  return { ok: true };
 }
 
 /** The colour a drag of the Fill tool starts on, in the reference pixels. */

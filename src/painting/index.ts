@@ -7,7 +7,7 @@ export type { PaintKey } from "./keys";
 export type { PaintingApp, PaintingHost, PanelId, Tool } from "./app";
 export { Painting, BLEND_MODES, MAX_SIDE } from "./engine";
 export { STARTER_BRUSHES, addBrushes, extraBrushes, makeBrush } from "./brushes";
-export { RESOURCE_KINDS, resourceKindOf, indexResources, indexedPresets, loadIndexedBrush, emptyIndex } from "./brush-file";
+export { RESOURCE_KINDS, resourceKindOf, indexResources, indexedPresets, indexedGradients, loadIndexedBrush, emptyIndex } from "./brush-file";
 export type { BundleReader, ResourceFile, ResourceIndex, ResourceSource } from "./brush-file";
 export type { Brush } from "./brushes";
 export { oraParts, fromOra } from "./file";

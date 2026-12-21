@@ -6,6 +6,7 @@
 import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, SENSOR_IDS, makeBrush } from "./brushes";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
+import { readGradientFile } from "./gradient";
 import { type AutoTip, type ImageTip, addTipPicture, autoTip, hasTipPicture, pictureCoverage, tipPicture } from "./tip";
 
 // ---- the PNG's text
@@ -343,6 +344,7 @@ export const RESOURCE_KINDS = ["bundles", "brushes", "paintoppresets", "patterns
 /** Which of them a file goes into, by its kind (null: none reads it). */
 export function resourceKindOf(name: string): ResourceFile["kind"] | null {
   if (/\.bundle$/i.test(name)) return "bundles";
+  if (/\.ggr$/i.test(name)) return "gradients";
   if (/\.kpp$/i.test(name)) return "paintoppresets";
   if (/\.(gbr|gih|abr|svg)$/i.test(name)) return "brushes";
   if (/\.pat$/i.test(name)) return "patterns";
@@ -354,7 +356,7 @@ export function resourceKindOf(name: string): ResourceFile["kind"] | null {
 export interface ResourceFile {
   hash: string;
   name: string;
-  kind: "paintoppresets" | "brushes" | "patterns" | "bundles";
+  kind: "paintoppresets" | "brushes" | "patterns" | "bundles" | "gradients";
   bytes: () => Promise<Uint8Array | null>;
   tags: readonly string[];
 }
@@ -390,16 +392,18 @@ export interface IndexedFile {
   /** Tip pictures and patterns by name, with their place in a bundle (null: the file itself). */
   tips: Record<string, string | null>;
   patterns: Record<string, string | null>;
+  /** Gradients by file name: the name each gives itself, and its place in a bundle (null: the file itself). */
+  gradients: Record<string, { name: string; path: string | null }>;
 }
 /**
  * The resource index, as the original keeps one: each resource's name, tags and picture, read once when its file first comes, kept
  * with the resource folder and checked at each start; a brush is read from its file only when it is picked.
  */
 export interface ResourceIndex {
-  v: 1;
+  v: 2;
   files: Record<string, IndexedFile>;
 }
-export const emptyIndex = (): ResourceIndex => ({ v: 1, files: {} });
+export const emptyIndex = (): ResourceIndex => ({ v: 2, files: {} });
 const ENGINES = new Set(["paintbrush", "colorsmudge", "filter"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
@@ -438,7 +442,7 @@ async function indexPreset(bytes: Uint8Array, file: string, tags: string[], src:
  * (a bundle's list, its presets' names and pictures); a file gone leaves it. `changed` says whether it is to be kept again.
  */
 export async function indexResources(files: readonly ResourceFile[], openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>, known: ResourceIndex): Promise<{ index: ResourceIndex; changed: boolean; left: Array<{ name: string; why: string }> }> {
-  const index: ResourceIndex = { v: 1, files: {} };
+  const index: ResourceIndex = { v: 2, files: {} };
   const left: Array<{ name: string; why: string }> = [];
   let changed = false;
   for (const f of files) {
@@ -449,10 +453,15 @@ export async function indexResources(files: readonly ResourceFile[], openBundle:
       continue;
     }
     changed = true;
-    const entry: IndexedFile = { name: f.name, kind: f.kind, presets: [], tips: {}, patterns: {} };
+    const entry: IndexedFile = { name: f.name, kind: f.kind, presets: [], tips: {}, patterns: {}, gradients: {} };
     if (f.kind === "brushes") entry.tips[f.name] = null;
     else if (f.kind === "patterns") entry.patterns[f.name] = null;
-    else {
+    else if (f.kind === "gradients") {
+      const bytes = await f.bytes();
+      const g = bytes ? readGradientFile(f.name, bytes) : null;
+      if (g) entry.gradients[f.name] = { name: g.name || f.name.replace(/\.[^.]+$/, ""), path: null };
+      else left.push({ name: f.name, why: "it is not a gradient" });
+    } else {
       const bytes = await f.bytes();
       if (!bytes) continue;
       if (f.kind === "paintoppresets") {
@@ -472,6 +481,10 @@ export async function indexResources(files: readonly ResourceFile[], openBundle:
           if (!leaf || n.endsWith("/")) continue;
           if (dir === "brushes") entry.tips[leaf] = n;
           else if (dir === "patterns") entry.patterns[leaf] = n;
+          else if (dir === "gradients" && /\.(ggr|svg)$/i.test(leaf)) {
+            const d = await b.read(n), g = d ? readGradientFile(leaf, d) : null;
+            if (g) entry.gradients[leaf] = { name: g.name || leaf.replace(/\.[^.]+$/, ""), path: n };
+          }
           else if (dir === "paintoppresets" && /\.kpp$/i.test(leaf)) {
             const d = await b.read(n);
             const p = d ? await indexPreset(d, leaf, [...(tags.get(n) ?? []), ...f.tags], { hash: f.hash, path: n }) : null;
@@ -485,6 +498,14 @@ export async function indexResources(files: readonly ResourceFile[], openBundle:
   if (Object.keys(known.files).some((h) => !index.files[h])) changed = true;
   for (const fl of Object.values(index.files)) for (const p of fl.presets) if (p.off) left.push({ name: p.name, why: p.off });
   return { index, changed, left };
+}
+
+/** Every gradient the index lists: an id for it, its name, and where to read it. */
+export function indexedGradients(index: ResourceIndex): Array<{ id: string; name: string; file: string; src: ResourceSource }> {
+  const out: Array<{ id: string; name: string; file: string; src: ResourceSource }> = [];
+  for (const [hash, f] of Object.entries(index.files))
+    for (const [file, g] of Object.entries(f.gradients ?? {})) out.push({ id: `gradient:${hash}:${g.path ?? ""}`, name: g.name, file, src: g.path ? { hash, path: g.path } : { hash } });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 /** Every preset the index lists that can be painted, once each (a name in two places: the first). */

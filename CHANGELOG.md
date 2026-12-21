@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.179 — Painting: the Gradient tool (2026-12-21)
+
+- **Added:** the Gradient tool (`G`), as the original's: a drag paints a gradient over the layer or the selection, in nine shapes (Linear, Bi-linear, Radial, Square, Conical, Conical symmetric, Spiral, Reverse spiral, and Shaped, which follows the selection's outline), repeated forwards or alternating, reversed, its repeats' hard edges softened, dithered; one undo step ([Painting brushes](MANUAL.md#painting-brushes))
+- **Added:** the gradient button on the bar: foreground to background, foreground to transparent, and the gradients of the resource folder and its bundles (GIMP and SVG gradients), each with its picture ([Brush files](MANUAL.md#brush-files))
+
+### For developers
+
+- `painting.gradient`, `gradientOptions`, `gradientPick`; `src/painting/gradient.ts` (gradient files, the shapes, the repeats, the shaped gradient's outline weights and spline), `src/painting/gradient-options.ts`; `ops.drawGradient`; the resource index is version 2 and lists gradients (`indexedGradients`); `PaintingHost.gradientFiles`, `pickResource`
+
 ## 1.4.178 — Painting: the Select menu's windows in front (2026-12-21)
 
 - **Fixed before release:** the Select menu's windows (Feather, Grow, Shrink, Border) opened behind the painting's bar, where their OK could not be pressed: they open in the middle of the view, in front, as a layer's properties do ([Painting selections](MANUAL.md#painting-selections))
