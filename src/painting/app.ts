@@ -8,7 +8,7 @@ import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
-import { createToolOptions } from "./tool-options";
+import { createToolOptions, type SettingRowsOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
 import { GlLayers, GlView } from "./gl-view";
@@ -35,6 +35,8 @@ export interface PaintingHost {
   runCommand(action: PaintingAction, options?: Record<string, unknown>): void;
   /** An icon's markup, by its name. */
   icon(name: string): string;
+  /** The app's own rows of settings in `el` (a range and its number, a tick, a choice), as its other panels of settings draw them. */
+  settingRows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   /** The CSS cursor of a tool, by its icon's name, as the app's canvas tools have theirs (the brush's Tool icon cursor). */
   toolCursor(icon: string): string;
   /** The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Gives back a way to show another colour in it. */
@@ -644,6 +646,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     selectAction: () => prefs.selectAction,
     run: (a, o) => host.runCommand(a, o),
     icon: (n) => I(n),
+    rows: (el, o) => host.settingRows(el, o),
   });
   const history = createHistoryPanel({
     el: panels.history,

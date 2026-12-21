@@ -976,6 +976,10 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .adj-group h4 { margin: 0 0 var(--s-1); font: var(--weight-semibold) var(--text-xs) var(--font-ui); color: var(--hud-muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .adj-row { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr) 3.75rem; align-items: center; gap: var(--s-4); font: var(--font-meta); color: var(--hud-muted); }
 .adj-row.is-changed .adj-label { color: var(--hud-fg); font-weight: var(--weight-semibold); }
+/* (a group whose names stand over their controls, the whole width: a narrow panel with long names, as a menu's slider rows) */
+.adj-group.is-names-over .adj-row { grid-template-columns: minmax(0, 1fr) 3.75rem; row-gap: var(--s-2); }
+.adj-group.is-names-over .adj-row > .adj-label { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: var(--s-4); }
+.adj-group.is-names-over .adj-row.has-select > select, .adj-group.is-names-over .adj-row.pg-line > .adj-layers { grid-column: 1 / -1; }
 /* An adjustment's advanced controls (ADR 0190): a fold button before its name, its rows indented under it. */
 .adj-fold { display: flex; align-items: center; gap: var(--s-1); min-width: 0; }
 .adj-fold > label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -4327,17 +4331,6 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-row { display: grid; grid-template-columns: 5em minmax(0, 1fr) auto; align-items: center; gap: var(--s-4); }
 .pt-row output { min-width: 3.5em; text-align: right; font-variant-numeric: tabular-nums; color: var(--hud-muted); }
 .pt-row input[type="range"], .pt-row select { width: 100%; min-width: 0; }
-/* (Tool Options: longer names, as the original's) */
-.pt-rows.is-wide .pt-row { grid-template-columns: minmax(7em, 45%) minmax(0, 1fr) auto; }
-.pt-row.is-check input { justify-self: start; margin: 0; }
-.pt-pair { display: flex; align-items: center; gap: var(--s-2); min-width: 0; }
-.pt-pair input[type="range"] { flex: 1; }
-/* (two linked sliders, the link beside both, as the original's chain) */
-.pt-linked { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--s-2) var(--s-1); }
-.pt-linked > .pt-row { grid-column: 1; }
-.pt-linked > .pt-link { grid-column: 2; grid-row: 1 / span 2; }
-.pt-seg { display: flex; flex-wrap: wrap; }
-.pt-seg button { flex: 1 0 auto; }
 /* (Undo History: the step the painting is at picked; the ones redo brings back faint) */
 .pt-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .pt-history-step { padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

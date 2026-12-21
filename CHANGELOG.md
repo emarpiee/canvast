@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.168 — Painting: panels shown whole, in the app's own rows (2026-12-21)
+
+- **Fixed before release:** the Colour panel's selector ran past the panel's bottom when the panel was wide; it is now as large as the panel lets it be shown whole, the smaller of its width and height, as the original's ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** Tool Options are drawn with the app's own rows of settings (the ones of the Adjust panel and the pattern panel): each name over its slider and number field, the whole width of the panel, so long names no longer wrap or squeeze their controls, and nothing runs past a narrow panel's edge; a double-click on a name or a slider puts it back; the delay's radius shows while Delay is on ([Painting brushes](MANUAL.md#painting-brushes))
+
+### For developers
+
+- `Setting.exp` (a slider that gives small values more room) and `mountSettings({ namesOver })` in `src/ui/setting-rows.ts`; the painting tool reaches them through its host (`PaintingHost.settingRows`)
+
 ## 1.4.167 — Painting: Brush Preset History; quiet at rest from the main line (2026-12-21)
 
 - **Added:** a Brush Preset History panel, as the original's: the brushes used last with their pictures, newest on top, a press picks one; right-click to forget one, clear it, choose how a brush used again moves (Static Positions, Move to Top on Use, Bubble Up on Repeated Use) and how many it keeps (10 at first) ([The Painting view](MANUAL.md#the-painting-view))

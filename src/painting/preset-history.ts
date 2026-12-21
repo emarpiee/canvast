@@ -84,23 +84,23 @@ export function createPresetHistoryPanel(c: PresetHistoryCtx): { draw(): void } 
   function draw(): void {
     const h = c.history(), cur = c.current();
     c.el.innerHTML = `<ul class="pt-presets" role="listbox" aria-label="Brush preset history">${h.ids
-      .map((id, i) => `<li role="option" class="pt-preset-row${i === cur ? " is-active" : ""}" data-preset="${esc(id)}" aria-selected="${i === cur}"><span class="pt-preset-pic"></span><span class="pt-preset-name">${esc(c.name(id))}</span></li>`)
+      .map((id, i) => `<li role="option" class="pt-preset-row${i === cur ? " is-active" : ""}" data-brush-preset="${esc(id)}" aria-selected="${i === cur}"><span class="pt-preset-pic"></span><span class="pt-preset-name">${esc(c.name(id))}</span></li>`)
       .join("")}</ul>`;
-    for (const li of c.el.querySelectorAll<HTMLElement>("[data-preset]")) li.querySelector(".pt-preset-pic")!.append(c.picture(li.dataset["preset"]!));
+    for (const li of c.el.querySelectorAll<HTMLElement>("[data-brush-preset]")) li.querySelector(".pt-preset-pic")!.append(c.picture(li.dataset["brushPreset"]!));
   }
   // commands: painting.presetHistory (a brush pressed: picked, and the list ordered as its behaviour says)
   c.el.addEventListener("click", (e) => {
-    const li = (e.target as HTMLElement).closest<HTMLElement>("[data-preset]");
-    if (li) c.run("presetHistory", { pick: li.dataset["preset"] });
+    const li = (e.target as HTMLElement).closest<HTMLElement>("[data-brush-preset]");
+    if (li) c.run("presetHistory", { pick: li.dataset["brushPreset"] });
   });
   // commands: painting.presetHistory (the right-click menu: forget, clear, behaviour, number shown)
   c.el.addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    const h = c.history(), li = (e.target as HTMLElement).closest<HTMLElement>("[data-preset]") ?? undefined;
+    const h = c.history(), li = (e.target as HTMLElement).closest<HTMLElement>("[data-brush-preset]") ?? undefined;
     const row = (name: string, options: Record<string, unknown>, more: Partial<PaintMenuRow> = {}): PaintMenuRow => ({ name, icon: "", hint: "", does: ["presetHistory", options], ...more });
     const order = (o: PresetOrder, name: string): PaintMenuRow => row(name, { order: o }, { checked: h.order === o });
     c.menu(li ?? c.el, [
-      ...(li ? [row(`Forget "${c.name(li.dataset["preset"]!)}"`, { forget: li.dataset["preset"] })] : []),
+      ...(li ? [row(`Forget "${c.name(li.dataset["brushPreset"]!)}"`, { forget: li.dataset["brushPreset"] })] : []),
       row("Clear History", { clear: true }),
       { name: "History Behavior:", icon: "", hint: "", heading: true },
       order("static", "Static Positions"),

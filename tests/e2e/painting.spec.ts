@@ -1255,7 +1255,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2" });
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);
@@ -1323,11 +1323,22 @@ test.describe("the Painting view", () => {
     await command(p, "painting.workspace", { titles: false });
     await command(p, "painting.workspace", { titles: true });
     expect(await top()).toBe(t);
-    // the Colour panel's wheel takes the panel's width (as the original's colour selector), however wide the panel is
+    // the Colour panel's selector shown whole, as large as the panel lets it be (the original's takes the smaller of its width and height):
+    // it neither runs past the panel's bottom nor its sides, and grows when the panel does
+    await p.setViewportSize({ width: 1280, height: 820 });
     await p.getByTestId("painting-tab-colour").click();
-    const fill = (): Promise<number> => p.locator("[data-picker]").evaluate((el) => el.clientWidth - (el.querySelector(".cp") as HTMLElement).getBoundingClientRect().width);
-    await expect.poll(fill).toBeLessThanOrEqual(2);
-    await expect.poll(async () => p.locator(".pt-panel-colour .cp-wheel").evaluate((w) => w.getBoundingClientRect().width)).toBeGreaterThan(150);
+    const wheelFits = (): Promise<{ inside: boolean; size: number }> =>
+      p.locator(".pt-panel-colour").evaluate((panel) => {
+        const r = panel.querySelector<HTMLElement>(".cp-wheel")!.getBoundingClientRect(), b = panel.getBoundingClientRect();
+        return { inside: r.bottom <= b.bottom + 1 && r.right <= b.right + 1 && r.left >= b.left - 1, size: r.width };
+      });
+    await expect.poll(async () => (await wheelFits()).inside).toBe(true);
+    const small = (await wheelFits()).size;
+    expect(small).toBeGreaterThanOrEqual(120);
+    await p.setViewportSize({ width: 1280, height: 1100 });
+    await expect.poll(async () => (await wheelFits()).size).toBeGreaterThan(small);
+    expect((await wheelFits()).inside).toBe(true);
+    await p.setViewportSize({ width: 1280, height: 640 });
     // the Panels menu, as the original's Settings › Dockers: every panel by name in the order of the alphabet, ticked when shown; a
     // press shows or hides it and the menu closes, and the tick has changed when it opens again
     const menuRows = () => p.getByRole("menu", { name: "Panels" }).locator("[data-i]");
@@ -1417,7 +1428,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     await command(p, "painting.showPanel", { panel: "presetHistory", on: true });
-    const ids = (): Promise<string[]> => p.locator("[data-preset]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["preset"] ?? ""));
+    const ids = (): Promise<string[]> => p.locator("[data-brush-preset]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["brushPreset"] ?? ""));
     for (const id of ["round-soft", "round-hard"]) await command(p, "painting.brush", { id });
     const brushes = (await state(p)).brushes.map((b: { id: string }) => b.id).filter((id: string) => id !== "round-soft" && id !== "round-hard");
     const [a, b] = [brushes[0]!, brushes[1]!];
@@ -1426,10 +1437,10 @@ test.describe("the Painting view", () => {
     await expect.poll(ids).toEqual([b, a, "round-hard", "round-soft"]);
     await expect(p.locator(".pt-preset-row").first().locator("canvas")).toHaveCount(1);
     // static: a brush used again stays where it is, and is the one picked
-    await p.locator(`[data-preset="round-hard"]`).click();
+    await p.locator(`[data-brush-preset="round-hard"]`).click();
     await expect.poll(async () => (await state(p)).brush).toBe("round-hard");
     expect(await ids()).toEqual([b, a, "round-hard", "round-soft"]);
-    await expect(p.locator(`[data-preset="round-hard"]`)).toHaveAttribute("aria-selected", "true");
+    await expect(p.locator(`[data-brush-preset="round-hard"]`)).toHaveAttribute("aria-selected", "true");
     // move to top on use
     await command(p, "painting.presetHistory", { order: "top" });
     await command(p, "painting.brush", { id: "round-soft" });
@@ -1441,7 +1452,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brush", { id: "round-hard" });
     await expect.poll(ids).toEqual(["round-soft", b, "round-hard", a]);
     // the right-click menu: Forget, Clear History, the behaviour and the number shown, as the original's
-    await p.locator(`[data-preset="${a}"]`).click({ button: "right" });
+    await p.locator(`[data-brush-preset="${a}"]`).click({ button: "right" });
     const menu = p.getByRole("menu", { name: "Brush Preset History" });
     await expect(menu).toContainText("History Behavior:");
     await expect(menu.getByRole("menuitemradio", { name: "Bubble Up on Repeated Use" })).toHaveAttribute("aria-checked", "true");
@@ -1468,7 +1479,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history"]); // (the hidden one keeps its place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own
@@ -1537,15 +1548,19 @@ test.describe("the Painting view", () => {
     await expect(opts.getByRole("combobox", { name: "Brush smoothing" })).toHaveValue("none");
     await opts.getByRole("combobox", { name: "Brush smoothing" }).selectOption("stabilizer");
     await expect.poll(async () => (await sm()).smoothing.type).toBe("stabilizer");
-    const outOf = (name: string) => opts.locator(".pt-row", { has: p.getByRole("slider", { name, exact: true }) }).locator("output");
-    await expect(outOf("Sample count at max speed")).toHaveText("50");
-    await expect(outOf("Sample count at min speed")).toHaveText("50");
+    // (the app's rows of settings: each slider with its number field)
+    const outOf = (name: string) => opts.getByRole("spinbutton", { name: `${name} value`, exact: true });
+    await expect(outOf("Sample count at max speed")).toHaveValue("50");
+    await expect(outOf("Sample count at min speed")).toHaveValue("50");
     await expect(opts.getByRole("button", { name: "Keep aspect ratio" })).toHaveAttribute("aria-pressed", "true");
     await expect(opts.getByRole("checkbox", { name: "Scalable distance" })).toHaveCount(0);
-    await expect(opts.getByRole("slider", { name: "Delay", exact: true })).toBeEnabled();
+    await expect(opts.getByRole("slider", { name: "Delay radius", exact: true })).toBeVisible();
     await opts.getByRole("checkbox", { name: "Delay" }).uncheck();
     await expect.poll(async () => (await sm()).smoothing.delay).toBe(false);
-    await expect(opts.getByRole("slider", { name: "Delay", exact: true })).toBeDisabled();
+    await expect(opts.getByRole("slider", { name: "Delay radius", exact: true })).toHaveCount(0);
+    // every row inside the panel: nothing runs past its right edge
+    const past = await opts.evaluate((el) => { const r = el.getBoundingClientRect(); return [...el.querySelectorAll("input, select, button, label")].filter((x) => x.getBoundingClientRect().right > r.right + 1).length; });
+    expect(past).toBe(0);
     // linked: one moved, the other keeps their ratio (1 : 1 here); unlinked, each on its own
     await command(p, "painting.smoothing", { distanceMin: 20 });
     await expect.poll(async () => [(await sm()).smoothing.distanceMin, (await sm()).smoothing.distanceMax]).toEqual([20, 20]);
@@ -1570,16 +1585,16 @@ test.describe("the Painting view", () => {
     // Weighted: its own settings
     await opts.getByRole("combobox", { name: "Brush smoothing" }).selectOption("weighted");
     await expect(opts.getByRole("slider", { name: "Distance at max speed" })).toBeVisible();
-    await expect(outOf("Distance at max speed")).toHaveText("50.0 px");
+    await expect(outOf("Distance at max speed")).toHaveValue("50");
     await expect(opts.getByRole("slider", { name: "Sample count at max speed" })).toHaveCount(0);
     await expect(opts.getByRole("checkbox", { name: "Scalable distance" })).toBeVisible();
     // Pixel: lines one pixel wide, with no settings of its own
     await opts.getByRole("combobox", { name: "Brush smoothing" }).selectOption("pixel");
     await expect.poll(async () => (await sm()).smoothing.type).toBe("pixel");
-    await expect(opts.locator('[data-smooth="distanceMin"]')).toHaveCount(0);
+    await expect(opts.getByRole("slider", { name: "Distance at max speed" })).toHaveCount(0);
     // a selection tool: its action; Add keeps the selection there and adds the new one
     await command(p, "painting.tool", { tool: "rect" });
-    await opts.getByRole("radio", { name: "Add" }).click();
+    await opts.getByRole("button", { name: "Add", exact: true }).click();
     await expect.poll(async () => (await sm()).selectAction).toBe("add");
     for (const [x0, x1] of [[100, 200], [500, 600]] as const) {
       const c = await screenOf(p, x0, 100), d = await screenOf(p, x1, 200);

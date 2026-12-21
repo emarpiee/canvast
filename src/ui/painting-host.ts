@@ -15,6 +15,7 @@ import { newObjectId } from "../doc/model";
 import { splitName } from "../doc/file-names";
 import { ICONS } from "./icons";
 import { toolCursor } from "./tool-cursor";
+import { mountSettings } from "./setting-rows";
 import { chooseDialog, promptDialog } from "./confirm";
 import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
@@ -116,18 +117,26 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         runCommand: (a, o) => void commands.press(`painting.${a}`, { ...o }),
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         toolCursor: (n) => toolCursor((ICONS as Record<string, string>)[n] ?? ""),
+        settingRows: (el, o) => mountSettings(el, { ...o, idPrefix: "pt-n-" }),
         chooseColour: (anchor, name, value, pick) => openColourPopover(anchor, { name, value, onInput: pick }),
         colourPicker: (el, value, pick) => {
           const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false });
           el.append(p.el);
           // (as the original's colour selector, the wheel takes the panel's width: laid out again as the panel is sized)
+          // (the wheel as large as the panel lets it be shown whole, as the original's selector takes the smaller of its width and height:
+          // what is beside it and above or below it in the panel keeps its room)
           const fit = (): void => {
-            const w = el.clientWidth;
-            if (!w || !p.el.isConnected) return;
+            const box = el.closest<HTMLElement>(".pt-panel") ?? el, w = el.clientWidth, h = box.clientHeight;
+            if (!w || !h || !p.el.isConnected) return;
             const ring = [...p.el.querySelectorAll<HTMLElement>(".cp-wheel, .cp-disc, .cp-plane")].find((r) => r.getBoundingClientRect().width > 0);
-            if (ring) p.setSize(w - (p.el.getBoundingClientRect().width - ring.getBoundingClientRect().width));
+            if (!ring) return;
+            const r = ring.getBoundingClientRect();
+            const across = w - (p.el.getBoundingClientRect().width - r.width), down = h - (box.scrollHeight - r.height);
+            p.setSize(Math.floor(Math.min(across, down)));
           };
-          new ResizeObserver(fit).observe(el);
+          const seen = new ResizeObserver(fit);
+          seen.observe(el);
+          queueMicrotask(() => { const box = el.closest<HTMLElement>(".pt-panel"); if (box) seen.observe(box); });
           return (hex) => p.setValue(hex);
         },
         menu: (anchor, title, rows, again) => openMoreMenu(anchor, menuItems(rows), title, again ? { keepOpen: true, refresh: () => menuItems(again()) } : {}),
