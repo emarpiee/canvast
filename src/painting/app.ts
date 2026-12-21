@@ -2485,7 +2485,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         const id = layerArg(o), node = p!.find(id)?.node;
-        if (!node || node.kind !== "paint") return fail("Pick a paint layer.");
+        if (!node) return fail("Pick a layer.");
         const list = p!.checkpoints.get(id) ?? [];
         const cp = p!.checkpoint(id, str(o["name"])?.trim().slice(0, 80) || `Checkpoint ${list.length + 1}`);
         if (!cp) return fail("The layer could not be kept.");

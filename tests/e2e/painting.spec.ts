@@ -496,6 +496,25 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 200, 300, layer))![3]).toBe(255);
     await command(p, "painting.undo");
     expect((await pixel(p, 600, 300, layer))![3]).toBe(255);
+    // any layer: a group, with its layers and its own settings, saved from the Versions panel's button
+    await command(p, "painting.layerGroup");
+    const group = (await state(p)).layers.find((l) => l.kind === "group")!;
+    await command(p, "painting.layerPick", { layer: group.id });
+    await p.getByTestId("painting-versions").getByRole("button", { name: /^Save checkpoint/ }).click();
+    await expect.poll(async () => (await state(p)).checkpoints.length).toBe(1);
+    await command(p, "painting.layerSet", { layer: group.id, opacity: 0.4 });
+    await command(p, "painting.layerPick", { layer: layer });
+    await command(p, "painting.layerNew");
+    const inGroup = async (): Promise<number> => (await state(p)).layers.filter((l) => l.parent === group.id).length;
+    expect(await inGroup()).toBe(2);
+    await command(p, "painting.layerPick", { layer: group.id });
+    const gcp = (await state(p)).checkpoints[0]!;
+    await p.locator(`[data-cp="${gcp.id}"] [data-cp-back]`).click();
+    await expect.poll(inGroup).toBe(1);
+    expect((await state(p)).layers.find((l) => l.id === group.id)!.opacity).toBe(1);
+    expect((await pixel(p, 600, 300, layer))![3]).toBe(255); // (its layer's pixels as they were then)
+    await command(p, "painting.undo");
+    await expect.poll(inGroup).toBe(2);
   });
 
   test("the timelapse takes a picture every few strokes and makes a GIF in the library", async ({ app }) => {

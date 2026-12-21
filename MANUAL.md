@@ -1189,8 +1189,8 @@ Keep a layer as it is before a bold change, and go back to it if the change does
 
 | | |
 | --- | --- |
-| Save one | **Save checkpoint** in the Versions panel, or `Ctrl`+`Alt`+`S`: the active layer as it is now |
-| Go back | Its back button: the layer as it was then. Undo brings back what was there before |
+| Save one | **Save checkpoint** in the Versions panel, or `Ctrl`+`Alt`+`S`: the active layer as it is now, of any kind: its pixels and settings, its masks, and for a group every layer in it |
+| Go back | Its back button: the layer as it was then, with all it held (a group gets back the layers it had then). Undo brings back what was there before |
 | Cost | Checkpoints share every square of the layer that has not changed, so they take little memory |
 | Kept | While the painting is open; they are not saved in its file |
 

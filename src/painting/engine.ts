@@ -96,7 +96,10 @@ export interface Checkpoint {
   id: string;
   name: string;
   at: number;
-  tiles: TileMap;
+  /** The layer as it was then, with all it holds: its settings, its pixels, its masks, a group's layers (their squares shared, not copied). */
+  node: LayerMeta;
+  /** How it looked then, small. */
+  pic: Canvas;
 }
 
 export type SelectMode = "replace" | "add" | "subtract" | "intersect";
@@ -158,6 +161,15 @@ const cloneMeta = (n: LayerMeta): LayerMeta => ({
   ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}),
   ...(n.transform ? { transform: { ...n.transform } } : {}),
 });
+/** Whether two layers are the same: their settings, and every pixel layer in them holding the same squares. */
+function sameNode(a: LayerMeta, b: LayerMeta): boolean {
+  const plain = (n: LayerMeta): string => JSON.stringify(n, (k, v) => (k === "tiles" || k === "children" || k === "masks" ? undefined : v));
+  if (plain(a) !== plain(b)) return false;
+  const ta = a.tiles, tb = b.tiles;
+  if (!!ta !== !!tb || (ta && tb && (ta.size !== tb.size || [...ta].some(([k, v]) => tb.get(k) !== v)))) return false;
+  const kids = (x?: LayerMeta[], y?: LayerMeta[]): boolean => (x?.length ?? 0) === (y?.length ?? 0) && (x ?? []).every((n, i) => sameNode(n, y![i]!));
+  return kids(a.children, b.children) && kids(a.masks, b.masks);
+}
 /** Every node, a layer's masks after it (what keeps pixels: paint layers, transparency and selection masks, has `tiles`). */
 function* walk(nodes: readonly LayerMeta[]): Generator<LayerMeta> {
   for (const n of nodes) {
@@ -601,58 +613,62 @@ export class Painting {
 
   // ---- checkpoints
 
-  /** Keep the layer as it is now (no undo step: a checkpoint is a bookmark of the layer). */
+  /** Keep a layer as it is now, of any kind, with all it holds (no undo step: a checkpoint is a bookmark of the layer). */
   checkpoint(id: string, name: string): Checkpoint | null {
     const f = this.find(id);
-    if (!f?.node.tiles) return null;
+    if (!f) return null;
     // (the layer as the last checkpoint kept it: that one, not a second of the same)
     const last = this.checkpoints.get(id)?.at(-1);
-    if (last && last.tiles.size === f.node.tiles.size && [...f.node.tiles].every(([k, v]) => last.tiles.get(k) === v)) return last;
-    const cp: Checkpoint = { id: newId("c"), name, at: Date.now(), tiles: new Map(f.node.tiles) };
-    this.bank.holdAll(cp.tiles);
+    if (last && sameNode(last.node, f.node)) return last;
+    const node = cloneMeta(f.node);
+    for (const n of walk([node])) if (n.tiles) this.bank.holdAll(n.tiles);
+    const full = this.layerPicture(id), k = Math.min(1, 160 / Math.max(this.width, this.height));
+    const pic = makeCanvas(Math.max(1, this.width * k), Math.max(1, this.height * k));
+    ctxOf(pic).drawImage(full, 0, 0, pic.width, pic.height);
+    const cp: Checkpoint = { id: newId("c"), name, at: Date.now(), node, pic };
     const list = this.checkpoints.get(id) ?? [];
     list.push(cp);
     this.checkpoints.set(id, list);
     return cp;
   }
-  /** Put a layer back as a checkpoint kept it (one undo step). */
+  /** Put a layer back as a checkpoint kept it, all it holds with it (one undo step). */
   restoreCheckpoint(layer: string, cp: string): boolean {
-    const f = this.find(layer), c = this.checkpoints.get(layer)?.find((x) => x.id === cp), canvas = this.canvases.get(layer);
-    if (!f?.node.tiles || !c || !canvas) return false;
-    let box: Box | null = null;
+    const f = this.find(layer), c = this.checkpoints.get(layer)?.find((x) => x.id === cp);
+    if (!f || !c) return false;
     this.change(`Back to “${c.name}”`, () => {
-      const diff = tileDiff(f.node.tiles!, c.tiles);
-      this.drawTiles(canvas, diff);
-      for (const d of diff) {
-        this.bank.hold(d.to);
-        this.bank.release(d.from);
-        if (d.to === undefined) f.node.tiles!.delete(d.key);
-        else f.node.tiles!.set(d.key, d.to);
-        const [tx, ty] = tileOf(d.key);
-        const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
-        box = box ? { x0: Math.min(box.x0, t.x0), y0: Math.min(box.y0, t.y0), x1: Math.max(box.x1, t.x1), y1: Math.max(box.y1, t.y1) } : t;
+      const old = f.list[f.index]!, fresh = cloneMeta(c.node);
+      const was = new Map<string, TileMap>();
+      for (const n of walk([old])) if (n.tiles) (was.set(n.id, n.tiles), this.bank.releaseAll(n.tiles));
+      for (const n of walk([fresh])) if (n.tiles) this.bank.holdAll(n.tiles);
+      f.list[f.index] = fresh;
+      // (each of its pixel layers drawn again where its squares differ; those it did not have then go)
+      const live = new Set<string>();
+      for (const n of walk([fresh])) {
+        if (!n.tiles) continue;
+        live.add(n.id);
+        let canvas = this.canvases.get(n.id);
+        const from = canvas ? (was.get(n.id) ?? new Map<string, number>()) : new Map<string, number>();
+        if (!canvas) this.canvases.set(n.id, (canvas = makeCanvas(this.width, this.height)));
+        this.drawTiles(canvas, tileDiff(from, n.tiles));
       }
+      for (const id of was.keys()) if (!live.has(id)) this.canvases.delete(id);
+      if (!this.find(this.active)) this.active = layer;
     });
-    // (its squares were put back as versions, not painted: the picture is composed again where they are)
-    if (box) this.recompose(box);
+    this.recompose(null);
     return true;
   }
   dropCheckpoint(layer: string, cp: string): boolean {
     const list = this.checkpoints.get(layer), i = list?.findIndex((x) => x.id === cp) ?? -1;
     if (!list || i < 0) return false;
-    this.bank.releaseAll(list[i]!.tiles);
+    for (const n of walk([list[i]!.node])) if (n.tiles) this.bank.releaseAll(n.tiles);
     list.splice(i, 1);
     return true;
   }
   /** A checkpoint's picture, at most `max` px a side. */
   checkpointPicture(cp: Checkpoint, max: number): Canvas {
-    const k = Math.min(1, max / Math.max(this.width, this.height));
-    const out = makeCanvas(this.width * k, this.height * k), x = ctxOf(out);
-    x.scale(k, k);
-    for (const [key, v] of cp.tiles) {
-      const [tx, ty] = tileOf(key), t = this.bank.get(v);
-      if (t) x.drawImage(canvasOf(t), tx * TILE, ty * TILE);
-    }
+    const k = Math.min(1, max / Math.max(cp.pic.width, cp.pic.height));
+    const out = makeCanvas(Math.max(1, cp.pic.width * k), Math.max(1, cp.pic.height * k));
+    ctxOf(out).drawImage(cp.pic, 0, 0, out.width, out.height);
     return out;
   }
 
@@ -875,7 +891,7 @@ export class Painting {
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
     this.undoSteps.length = 0;
     this.redoSteps.length = 0;
-    for (const list of this.checkpoints.values()) for (const c of list) this.bank.releaseAll(c.tiles);
+    for (const list of this.checkpoints.values()) for (const c of list) for (const n of walk([c.node])) if (n.tiles) this.bank.releaseAll(n.tiles);
     this.checkpoints.clear();
     this.drop(this.head);
     for (const n of walk(this.nodes)) if (n.tiles) this.bank.releaseAll(n.tiles);
