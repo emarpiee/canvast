@@ -36,6 +36,7 @@ export const KEY_GROUPS = {
   view: "Painting: view",
   layers: "Painting: layers",
   selection: "Painting: selection",
+  filters: "Painting: filters",
   pies: "Painting: pies",
   quick: "Painting: quick keys",
   under: "Painting: panels under the pointer",
@@ -124,6 +125,14 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("clear", "Clear", G.selection, "Delete", "clear"),
   k("fill", "Fill with foreground colour", G.selection, "Shift+Backspace", "fill"),
   k("fillBack", "Fill with background colour", G.selection, "Backspace", "fill", { second: true }),
+  k("filterAgain", "Apply filter again", G.filters, "Ctrl+F", "filterAgain"),
+  k("filterAgainAsk", "Apply filter again with its window", G.filters, "Ctrl+Alt+F", "filterAgain", { ask: true }),
+  k("filter.invert", "Invert", G.filters, "Ctrl+I", "filter", { filter: "invert" }),
+  k("filter.desaturate", "Desaturate", G.filters, "Ctrl+Shift+U", "filter", { filter: "desaturate" }),
+  k("filter.hsv", "Hue, saturation, value", G.filters, "Ctrl+U", "filter", { filter: "hsv", ask: true }),
+  k("filter.levels", "Levels", G.filters, "Ctrl+L", "filter", { filter: "levels", ask: true }),
+  k("filter.curves", "Curves", G.filters, "Ctrl+M", "filter", { filter: "curves", ask: true }),
+  k("filter.balance", "Colour balance", G.filters, "Ctrl+B", "filter", { filter: "balance", ask: true }),
 ];
 
 /** Every key of the tool, from the quick keys kept (`stored`): the fixed ones, then each pie (the person's too), the other quick keys

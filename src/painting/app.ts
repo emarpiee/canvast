@@ -1,7 +1,8 @@
 import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
+import { drawCurve as paintCurve, editCurve } from "./curve-view";
 import { STARTER_BRUSHES, allBrushes, brushById, withPressure, type Brush } from "./brushes";
 import { edgePath, outline } from "./raster";
-import { DEFAULT_CURVE, cleanCurve, curveAt, movePoint, type Curve } from "./curve";
+import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
 import { BLEND_MODES, BLEND_NAMES, Painting, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
@@ -9,6 +10,8 @@ import { Stabilizer, cleanPoints, type StrokePoint } from "./stroke";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, type PaintMenuRow } from "./layers-panel";
+import { FILTERS, FILTER_IDS, applyFilter, asks, defaultValues, type FilterId, type FilterRun } from "./filters";
+import { filterMenuRows, openFilterWindow, type FilterWindowCtx } from "./filter-window";
 import { type LayerClip } from "./ops";
 import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
 
@@ -81,6 +84,9 @@ interface Prefs {
   tag: string;
   /** How far the selection bar was dragged from its place, px. */
   barAt: { dx: number; dy: number };
+  /** The filter window: its list of filters shown, and the painting previewing the filter. */
+  filterList: boolean;
+  filterPreview: boolean;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -88,7 +94,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, stabilizer: 0, every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -114,6 +120,8 @@ function readPrefs(raw: string): Prefs {
       angles: nums(o.angles, 0, 360),
       last: typeof o.last === "string" && knownBrush(o.last) ? o.last : DEFAULT_PREFS.last,
       tag: typeof o.tag === "string" ? o.tag.slice(0, 80) : "",
+      filterList: o.filterList === true,
+      filterPreview: o.filterPreview !== false,
       barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
       pressure: Object.fromEntries(
         Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
@@ -276,6 +284,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     <div class="pt-bar" role="toolbar" aria-label="Painting">
       <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
+      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
         <label class="pt-value"><span>Blending</span><select data-brush-blend aria-label="Blending mode of the brush">${BLEND_MODES.map((m) => `<option value="${m}">${BLEND_NAMES[m]}</option>`).join("")}</select></label>
         ${actBtn("eraser", 'data-eraser aria-pressed="false"')}
@@ -455,81 +464,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (t.matches("[data-brush-tag]")) host.runCommand("brushTag", { tag: (t as HTMLSelectElement).value });
   });
 
-  // the pressure curve's editor
-  let dragPoint = -1;
-  let liveCurve: Curve | null = null;
+  // the pressure curve's editor: kept by the command painting.curve when a point is let go
   function drawCurve(): void {
     const c = panels.brushes.querySelector<HTMLCanvasElement>("[data-curve]");
-    if (!c) return;
-    const x = c.getContext("2d")!, w = c.width, h = c.height, cur = liveCurve ?? prefs.curve;
-    const css = getComputedStyle(c);
-    x.clearRect(0, 0, w, h);
-    x.strokeStyle = css.getPropertyValue("--pt-grid") || "rgba(128,128,128,.35)";
-    x.lineWidth = 1;
-    for (let i = 1; i < 4; i++) {
-      x.beginPath();
-      x.moveTo((w * i) / 4, 0);
-      x.lineTo((w * i) / 4, h);
-      x.moveTo(0, (h * i) / 4);
-      x.lineTo(w, (h * i) / 4);
-      x.stroke();
-    }
-    x.strokeStyle = css.color || "#888";
-    x.lineWidth = 2;
-    x.beginPath();
-    for (let i = 0; i <= 50; i++) {
-      const t = i / 50, y = curveAt(cur, t);
-      if (i) x.lineTo(t * w, h - y * h);
-      else x.moveTo(0, h - y * h);
-    }
-    x.stroke();
-    x.fillStyle = css.color || "#888";
-    for (const [px, py] of cur) {
-      x.beginPath();
-      x.arc(px * w, h - py * h, 5, 0, Math.PI * 2);
-      x.fill();
-    }
+    if (c) paintCurve(c, prefs.curve);
   }
-  const curvePoint = (c: HTMLCanvasElement, e: PointerEvent): [number, number] => {
-    const r = c.getBoundingClientRect();
-    return [clamp((e.clientX - r.left) / r.width, 0, 1), clamp(1 - (e.clientY - r.top) / r.height, 0, 1)];
-  };
-  // view-state: (a point of the curve dragged: shown as it moves; the curve is kept by the command painting.curve when it is let go)
-  panels.brushes.addEventListener("pointerdown", (e) => {
-    const c = (e.target as HTMLElement).closest<HTMLCanvasElement>("[data-curve]");
-    if (!c) return;
-    const [x, y] = curvePoint(c, e);
-    const cur = prefs.curve;
-    let best = -1, bd = 0.08;
-    cur.forEach(([px, py], i) => {
-      const d = Math.hypot(px - x, py - y);
-      if (d < bd) (bd = d), (best = i);
-    });
-    if (best < 0 && cur.length < 8) {
-      // (a press on the line adds a point there)
-      const next = [...cur, [x, y] as const].sort((a, b) => a[0] - b[0]);
-      liveCurve = next;
-      best = next.findIndex((p) => p[0] === x && p[1] === y);
-    }
-    dragPoint = best;
-    c.setPointerCapture(e.pointerId);
-  });
-  // view-state: (the curve follows the point being dragged)
-  panels.brushes.addEventListener("pointermove", (e) => {
-    const c = (e.target as HTMLElement).closest<HTMLCanvasElement>("[data-curve]");
-    if (!c || dragPoint < 0) return;
-    const [x, y] = curvePoint(c, e);
-    liveCurve = movePoint(liveCurve ?? prefs.curve, dragPoint, x, y);
-    drawCurve();
-  });
-  // commands: painting.curve (the curve, kept when the point is let go)
-  panels.brushes.addEventListener("pointerup", () => {
-    if (dragPoint < 0) return;
-    dragPoint = -1;
-    const c = liveCurve;
-    liveCurve = null;
-    if (c) host.runCommand("curve", { points: c });
-  });
+  editCurve(panels.brushes, "[data-curve]", () => prefs.curve, paintCurve, (points) => host.runCommand("curve", { points }));
   // commands: painting.brush, painting.curve, painting.brushPressure (a brush picked, the curve reset, a pressure switch)
   panels.brushes.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
@@ -592,6 +532,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (t.parentElement !== slot) slot.replaceChildren(t);
     },
   });
+  /** The last filter run (Apply filter again), and what the filter window needs. */
+  let lastFilter: FilterRun | null = null;
+  const filterCtx: FilterWindowCtx = {
+    root,
+    painting: () => painting,
+    run: (a, o) => host.runCommand(a, o),
+    listShown: () => prefs.filterList,
+    previewOn: () => prefs.filterPreview,
+    keep: (what, on) => {
+      prefs[what] = on;
+      keep();
+    },
+    icon: I,
+  };
   const drawLayers = (): void => layersPanel.draw();
   const drawThumbs = (): void => layersPanel.thumbs();
   /** The layers isolation hides, from the active layer (its group's layers too, with `group`). */
@@ -723,9 +677,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
 
   // ---- the bar and the touch bar
-  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool
+  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu)
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    const fm = t.closest<HTMLElement>("[data-filter-menu]");
+    if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
     const a = t.closest<HTMLElement>("[data-act]");
     if (a && !a.closest(".pt-panel")) host.runCommand(a.dataset["act"] as PaintingAction);
     const tl = t.closest<HTMLElement>("[data-tool]");
@@ -2244,6 +2200,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           const m = str(o["mask"]) as ops.NewMask | undefined;
           if (!m || !(m in ops.MASK_NAMES)) return fail('"mask" is transparency, filter, overlay, transform or selection.');
           r = ops.addMask(p!, m, {
+            ...(str(o["name"]) ? { name: str(o["name"])! } : {}),
             ...(m === "overlay" ? { fill: str(o["fill"]) ?? prefs.colour } : {}),
             ...(m === "filter" ? { filter: filterOf(o["filter"]) ?? { id: "hsv", values: {} } } : {}),
             ...(m === "transform" ? { transform: (o["transform"] && typeof o["transform"] === "object" ? o["transform"] : { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 }) as NonNullable<LayerMeta["transform"]> } : {}),
@@ -2498,6 +2455,36 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         placeSelBar();
         return { ok: true, what: host.setting("selectionBar") === false ? "Selection bar off" : host.setting("selectionBarPin") === true ? "Pinned at the bottom" : "By the selection" };
+      }
+      case "filter":
+      case "filterAgain": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        let run: FilterRun;
+        if (a === "filterAgain") {
+          if (!lastFilter) return fail("No filter has been used yet.");
+          run = lastFilter;
+        } else {
+          const id = str(o["filter"]) as FilterId | undefined;
+          if (!id || !FILTERS[id]) return fail(`"filter" is one of: ${FILTER_IDS.join(", ")}.`);
+          const values = o["values"] && typeof o["values"] === "object" ? Object.fromEntries(Object.entries(o["values"] as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === "number")) : {};
+          const curve = cleanCurve(o["curve"]);
+          if (o["curve"] !== undefined && !curve) return fail('"curve" is [[x,y],…] from 0 to 1, x going up.');
+          run = { filter: id, values: { ...defaultValues(id), ...values }, ...(curve ? { curve } : FILTERS[id].curve ? { curve: DEFAULT_CURVE } : {}) };
+        }
+        const layer = layerArg(o), f = p!.find(layer);
+        if (!f || f.node.kind !== "paint") return fail("Pick a paint layer: a filter changes its pixels.");
+        if (o["ask"] === true && asks(run.filter)) {
+          openFilterWindow(filterCtx, run, layer);
+          return { ok: true, what: `${FILTERS[run.filter].title}: its window` };
+        }
+        const r = applyFilter(p!, layer, run);
+        if (r.ok) {
+          lastFilter = run;
+          changed();
+        }
+        return r;
       }
       case "cropToSelection": {
         const n = needs();

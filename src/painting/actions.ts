@@ -105,7 +105,7 @@ export const PAINTING_ACTIONS = {
   layerGroupNew: { title: "New group", hint: "An empty group above the active layer", kind: "edit", icon: "group" },
   maskNew: {
     title: "New mask", hint: "On the active layer", kind: "edit", icon: "squareStack",
-    options: [{ name: "mask", type: "choice", doc: "transparency, filter, overlay, transform or selection", choices: ["transparency", "filter", "overlay", "transform", "selection"], required: true }, { name: "fill", type: "colour", doc: "a colour overlay's colour" }, { name: "filter", type: "json", doc: "a filter mask's filter" }, { name: "transform", type: "json", doc: '{"dx","dy","sx","sy","angle"}' }, { name: "props", type: "boolean", doc: "open its properties once made (Cancel takes it away)" }],
+    options: [{ name: "mask", type: "choice", doc: "transparency, filter, overlay, transform or selection", choices: ["transparency", "filter", "overlay", "transform", "selection"], required: true }, { name: "fill", type: "colour", doc: "a colour overlay's colour" }, { name: "filter", type: "json", doc: "a filter mask's filter" }, { name: "name", type: "text", doc: "its name" }, { name: "transform", type: "json", doc: '{"dx","dy","sx","sy","angle"}' }, { name: "props", type: "boolean", doc: "open its properties once made (Cancel takes it away)" }],
   },
   layerConvert: { title: "Convert layer", hint: "To a paint layer, or a mask", kind: "edit", icon: "replace", options: [LAYER, { name: "to", type: "choice", doc: "paint, transparency, filter or selection", choices: ["paint", "transparency", "filter", "selection"], required: true }, { name: "filter", type: "json", doc: "the filter mask's filter" }] },
   splitAlpha: { title: "Split alpha", hint: "Transparency into a mask, or back", kind: "edit", icon: "droplets", options: [LAYER, { name: "how", type: "choice", doc: "intoMask or write", choices: ["intoMask", "write"], required: true }] },
@@ -133,6 +133,12 @@ export const PAINTING_ACTIONS = {
   selectAll: { title: "Select all", hint: "The whole painting", kind: "edit", icon: "selectAll", keys: "Ctrl+A" },
   selectNone: { title: "Deselect", hint: "Paint anywhere again", kind: "edit", icon: "circleSlash", keys: "Ctrl+Shift+A" },
   selectInvert: { title: "Invert selection", hint: "What was not selected", kind: "edit", icon: "arrowLeftRight", keys: "Ctrl+Shift+I" },
+  filter: {
+    title: "Apply filter", hint: "On the active layer, or what is selected", kind: "edit", icon: "slidersHorizontal",
+    words: "adjust invert desaturate hue saturation value levels curves colour balance brightness contrast threshold posterize blur unsharp sharpen",
+    options: [LAYER, { name: "filter", type: "choice", doc: "the filter", choices: ["invert", "desaturate", "brightness", "hsv", "levels", "curves", "balance", "threshold", "posterize", "blur", "sharpen"], required: true }, { name: "values", type: "json", doc: 'its settings: {"hue":30} (default: its defaults)' }, { name: "curve", type: "json", doc: "Curves: [[x,y],…] from 0 to 1" }, { name: "ask", type: "boolean", doc: "its window first, with a preview (a filter with nothing to set runs at once)" }],
+  },
+  filterAgain: { title: "Apply filter again", hint: "The last filter again, or with its window", kind: "edit", icon: "repeat", keys: "Ctrl+F, Ctrl+Alt+F", options: [{ name: "ask", type: "boolean", doc: "its window first, with the last settings" }] },
   cropToSelection: { title: "Crop to selection", hint: "The painting cut to the selection's box", kind: "edit", icon: "crop" },
   selectionBar: { title: "Selection bar", hint: "Buttons by the selection, or at the bottom", kind: "view", icon: "boxSelect", options: [{ name: "on", type: "boolean", doc: "shown while there is a selection" }, { name: "pin", type: "boolean", doc: "kept at the bottom of the view" }, { name: "dx", type: "number", doc: "moved right of its place, px" }, { name: "dy", type: "number", doc: "moved down from its place, px" }] },
   reselect: { title: "Reselect", hint: "The selection let go last", kind: "edit", icon: "boxSelect", keys: "Ctrl+Shift+D" },

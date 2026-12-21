@@ -7,7 +7,7 @@ import { type Box, type Canvas, type Painting, ctxOf, makeCanvas, setFilterRunne
 import { type Curve, curveAt } from "./curve";
 import { selectionBox, type Done } from "./ops";
 
-export type FilterId = "invert" | "desaturate" | "brightness" | "hsv" | "levels" | "curves" | "balance" | "blur" | "sharpen";
+export type FilterId = "invert" | "desaturate" | "brightness" | "hsv" | "levels" | "curves" | "balance" | "threshold" | "posterize" | "blur" | "sharpen";
 
 export interface FilterParam {
   key: string;
@@ -36,10 +36,26 @@ export const FILTERS: Record<FilterId, FilterSpec> = {
   levels: { title: "Levels", keys: "Ctrl+L", params: [{ key: "inLow", label: "Input black", min: 0, max: 254, step: 1, def: 0 }, { key: "inHigh", label: "Input white", min: 1, max: 255, step: 1, def: 255 }, { key: "gamma", label: "Midtones", min: 0.1, max: 5, step: 0.01, def: 1 }, { key: "outLow", label: "Output black", min: 0, max: 255, step: 1, def: 0 }, { key: "outHigh", label: "Output white", min: 0, max: 255, step: 1, def: 255 }] },
   curves: { title: "Curves", keys: "Ctrl+M", params: [], curve: true },
   balance: { title: "Colour balance", keys: "Ctrl+B", params: [{ key: "cr", label: "Cyan to red", min: -100, max: 100, step: 1, def: 0 }, { key: "mg", label: "Magenta to green", min: -100, max: 100, step: 1, def: 0 }, { key: "yb", label: "Yellow to blue", min: -100, max: 100, step: 1, def: 0 }] },
+  threshold: { title: "Threshold", params: [{ key: "threshold", label: "Threshold", min: 0, max: 255, step: 1, def: 128 }] },
+  posterize: { title: "Posterize", params: [{ key: "steps", label: "Steps", min: 2, max: 128, step: 1, def: 16 }] },
   blur: { title: "Gaussian blur", params: [{ key: "radius", label: "Radius", min: 0.5, max: 100, step: 0.5, def: 4, unit: "px" }] },
-  sharpen: { title: "Sharpen", params: [{ key: "amount", label: "Amount", min: 1, max: 300, step: 1, def: 80 }, { key: "radius", label: "Radius", min: 0.5, max: 10, step: 0.5, def: 1.5, unit: "px" }] },
+  sharpen: { title: "Unsharp mask", params: [{ key: "amount", label: "Amount", min: 1, max: 300, step: 1, def: 80 }, { key: "radius", label: "Radius", min: 0.5, max: 10, step: 0.5, def: 1.5, unit: "px" }] },
 };
 export const FILTER_IDS = Object.keys(FILTERS) as FilterId[];
+
+/** The Filter menu's groups, each in the order of its names. */
+export const FILTER_GROUPS: ReadonlyArray<{ name: string; ids: readonly FilterId[] }> = [
+  { name: "Adjust", ids: ["brightness", "balance", "curves", "desaturate", "hsv", "invert", "levels", "threshold"] },
+  { name: "Artistic", ids: ["posterize"] },
+  { name: "Blur", ids: ["blur"] },
+  { name: "Enhance", ids: ["sharpen"] },
+];
+
+/** Whether the filter has anything to set (one with nothing is run at once). */
+export const asks = (id: FilterId): boolean => FILTERS[id].params.length > 0 || !!FILTERS[id].curve;
+
+/** The filter's values at their defaults. */
+export const defaultValues = (id: FilterId): Record<string, number> => Object.fromEntries(FILTERS[id].params.map((q) => [q.key, q.def]));
 
 export interface FilterRun {
   filter: FilterId;
@@ -77,6 +93,14 @@ function tables(r: FilterRun): [Uint8ClampedArray, Uint8ClampedArray, Uint8Clamp
       const curve = r.curve;
       if (!curve) return null;
       return each((v) => curveAt(curve, v / 255) * 255);
+    }
+    case "posterize": {
+      // (each value, in 16 bits, to the nearest of the steps' multiples)
+      const step = Math.floor(65535 / Math.round(val(r, "steps"))), half = Math.floor(step / 2);
+      return each((v) => {
+        const w = v * 257, m = w % step;
+        return Math.min(65535, w + (m > half ? step - m : -m)) / 257;
+      });
     }
     case "balance": {
       // (the midtones moved most, the shadows and highlights least: a bell over the value)
@@ -158,6 +182,10 @@ export function filtered(p: Painting | null, layer: Canvas, run: FilterRun, b: B
       const l = (Math.max(px[i]!, px[i + 1]!, px[i + 2]!) + Math.min(px[i]!, px[i + 1]!, px[i + 2]!)) / 2;
       px[i] = px[i + 1] = px[i + 2] = l;
     }
+  } else if (run.filter === "threshold") {
+    // (each pixel black or white by its lightness; its alpha kept)
+    const t = val(run, "threshold");
+    for (let i = 0; i < px.length; i += 4) px[i] = px[i + 1] = px[i + 2] = px[i]! * 0.299 + px[i + 1]! * 0.587 + px[i + 2]! * 0.114 > t ? 255 : 0;
   } else if (run.filter === "hsv") {
     const dh = val(run, "hue"), ds = val(run, "saturation") / 100, dv = val(run, "value") / 100;
     for (let i = 0; i < px.length; i += 4) if (px[i + 3]) hsvPixel(px, i, dh, ds, dv);
@@ -168,6 +196,8 @@ export function filtered(p: Painting | null, layer: Canvas, run: FilterRun, b: B
         px[i] = t[0][px[i]!]!;
         px[i + 1] = t[1][px[i + 1]!]!;
         px[i + 2] = t[2][px[i + 2]!]!;
+        // (posterize steps the alpha too)
+        if (run.filter === "posterize") px[i + 3] = t[0][px[i + 3]!]!;
       }
   }
   const sel = p?.selectionAlpha();

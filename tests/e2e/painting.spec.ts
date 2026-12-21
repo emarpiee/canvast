@@ -1086,6 +1086,102 @@ test.describe("the Painting view", () => {
     await status.getByRole("slider", { name: "Zoom" }).fill("15");
     await expect.poll(async () => (await state(p)).pose.zoom).toBeCloseTo(1, 5);
   });
+  test("filters, as the original's Filter menu: its groups; Invert at once (Ctrl+I); a window with a live preview for those with settings (Ctrl+U, Ctrl+M); OK is one undo step, Cancel leaves it; Apply filter again (Ctrl+F, Ctrl+Alt+F); the list of filters; Create filter mask; inside a selection", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    await command(p, "painting.fill", { colour: "#336699" });
+    const rgb = async (x = 400, y = 300, l?: string): Promise<number[]> => (await pixel(p, x, y, l))!.slice(0, 3);
+    expect(await rgb()).toEqual([0x33, 0x66, 0x99]);
+    // the menu: the last filter again (none yet), then the groups
+    await p.getByRole("button", { name: "Filter", exact: true }).click();
+    const menu = p.getByRole("menu", { name: "Filter" });
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Apply filter again", "Reapply with settings", "Adjust", "Artistic", "Blur", "Enhance"]);
+    await expect(menu.getByRole("menuitem", { name: "Apply filter again" })).toBeDisabled();
+    await menu.getByRole("menuitem", { name: "Adjust" }).click();
+    const adjust = p.getByRole("menu", { name: "Adjust" });
+    await expect.poll(() => namesOf(adjust.locator('[role^="menuitem"]'))).toEqual(["Brightness and contrast…", "Colour balance…", "Curves…", "Desaturate", "Hue, saturation, value…", "Invert", "Levels…", "Threshold…"]);
+    // Invert has nothing to set: it runs at once, one undo step
+    await adjust.getByRole("menuitem", { name: "Invert" }).click();
+    await expect.poll(() => rgb()).toEqual([0xcc, 0x99, 0x66]);
+    expect((await state(p)).undo).toBe("Invert");
+    // Ctrl+F: the last filter again (inverted back); Ctrl+I is Invert too
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Control+f");
+    await expect.poll(() => rgb()).toEqual([0x33, 0x66, 0x99]);
+    await p.keyboard.press("Control+i");
+    await expect.poll(() => rgb()).toEqual([0xcc, 0x99, 0x66]);
+    await command(p, "painting.undo");
+    await expect.poll(() => rgb()).toEqual([0x33, 0x66, 0x99]);
+    // Ctrl+U: its window; the painting previews it while the layer is not changed; Cancel leaves the layer as it was
+    await p.keyboard.press("Control+u");
+    const win = p.getByTestId("painting-filter");
+    await expect(win).toBeVisible();
+    await expect(win).toHaveAttribute("aria-label", "Filter: Hue, saturation, value");
+    await expect(win.getByRole("checkbox", { name: "Preview" })).toBeChecked();
+    await expect.poll(() => namesOf(win.getByRole("button"))).toEqual(["Show the list of filters", "Create filter mask", "OK", "Cancel"]);
+    await win.locator('[data-f-param="saturation"]').fill("-100");
+    await expect.poll(async () => { const c = await rgb(); return c[0] === c[1] && c[1] === c[2]; }).toBe(true); // (the view: grey)
+    expect(await rgb(400, 300, layer)).toEqual([0x33, 0x66, 0x99]); // (the layer: as it was)
+    // Preview off: the view shows the layer as it is (kept for next time)
+    await win.getByRole("checkbox", { name: "Preview" }).uncheck();
+    await expect.poll(() => rgb()).toEqual([0x33, 0x66, 0x99]);
+    await win.getByRole("checkbox", { name: "Preview" }).check();
+    await win.getByRole("button", { name: "Cancel" }).click();
+    await expect(win).toBeHidden();
+    await expect.poll(() => rgb()).toEqual([0x33, 0x66, 0x99]);
+    expect((await state(p)).undo).toBe("Invert");
+    // OK: the layer changed, one undo step
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Control+u");
+    await win.locator('[data-f-param="saturation"]').fill("-100");
+    await win.getByRole("button", { name: "OK" }).click();
+    await expect(win).toBeHidden();
+    await expect.poll(async () => { const c = await rgb(400, 300, layer); return c[0] === c[1] && c[1] === c[2]; }).toBe(true);
+    expect((await state(p)).undo).toBe("Hue, saturation, value");
+    await command(p, "painting.undo");
+    await expect.poll(() => rgb(400, 300, layer)).toEqual([0x33, 0x66, 0x99]);
+    // Ctrl+Alt+F: its window again, with the last settings
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Control+Alt+f");
+    await expect(win).toHaveAttribute("aria-label", "Filter: Hue, saturation, value");
+    await expect(win.locator('[data-f-param="saturation"]')).toHaveValue("-100");
+    // the list of filters: another picked, its settings shown (the list kept shown)
+    await win.getByRole("button", { name: "Show the list of filters" }).click();
+    await win.getByRole("button", { name: "Levels" }).click();
+    await expect(win).toHaveAttribute("aria-label", "Filter: Levels");
+    await expect(win.locator('[data-f-param="inLow"]')).toHaveValue("0");
+    expect((JSON.parse(await p.evaluate(() => window.__canvastDebug.getSetting("painting.prefs") as string)) as { filterList: boolean; filterPreview: boolean })).toMatchObject({ filterList: true, filterPreview: true });
+    // Create filter mask: the filter kept as a mask of the layer, named after it; the layer's pixels unchanged
+    await win.locator('[data-f-param="inLow"]').fill("100");
+    await win.getByRole("button", { name: "Create filter mask" }).click();
+    await expect(win).toBeHidden();
+    await expect.poll(async () => (await state(p)).layers.find((l) => l.id === layer)!.masks?.map((m) => [m.mask, m.name])).toEqual([["filter", "Levels"]]);
+    expect(await rgb(400, 300, layer)).toEqual([0x33, 0x66, 0x99]);
+    expect((await rgb())[0]).toBe(0); // (0x33 is under the input black of 100)
+    await command(p, "painting.undo");
+    // Curves (Ctrl+M): a point dragged up makes the view lighter; OK keeps it
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Control+m");
+    await expect(win).toHaveAttribute("aria-label", "Filter: Curves");
+    const curve = win.locator("[data-f-curve]");
+    const cb = (await curve.boundingBox())!;
+    await p.mouse.move(cb.x + cb.width * 0.5, cb.y + cb.height * 0.5);
+    await p.mouse.down();
+    await p.mouse.move(cb.x + cb.width * 0.5, cb.y + cb.height * 0.15, { steps: 4 });
+    await p.mouse.up();
+    await expect.poll(async () => (await rgb())[2]).toBeGreaterThan(0x99 + 20);
+    await win.getByRole("button", { name: "OK" }).click();
+    await expect.poll(async () => (await rgb(400, 300, layer))[2]).toBeGreaterThan(0x99 + 20);
+    await command(p, "painting.undo");
+    // a command with its values: at once; inside a selection only
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 200, h: 600 } });
+    await command(p, "painting.filter", { filter: "threshold", values: { threshold: 128 } });
+    expect(await rgb(100, 300, layer)).toEqual([0, 0, 0]); // (dark blue is under the threshold: black)
+    expect(await rgb(400, 300, layer)).toEqual([0x33, 0x66, 0x99]);
+    const bad = await p.evaluate(() => window.__canvastDebug.runCommand("painting.filter", { filter: "nope" }, "test"));
+    expect(JSON.stringify(bad)).toContain("one of");
+  });
   test("panels: the toolbox on the left and tabbed groups on the right, as the original starts; a tab dragged onto another group joins it, double-clicked it floats; workspaces save, load and lock the layout", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

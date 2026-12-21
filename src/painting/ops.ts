@@ -715,13 +715,13 @@ export const MASK_NAMES: Record<NewMask, string> = { transparency: "Transparency
  * A mask on the active layer (on the layer of an active mask). A transparency mask starts from the selection (all of it shows when
  * nothing is selected); a local selection keeps the selection.
  */
-export function addMask(p: Painting, kind: NewMask, props: Pick<LayerMeta, "fill" | "filter" | "transform"> = {}, on = p.active): Done {
+export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMeta, "fill" | "filter" | "transform" | "name">> = {}, on = p.active): Done {
   const layer = layerOfNode(p, on);
   if (!layer) return no("Pick a layer to put a mask on.");
   if (kind === "filter" && !props.filter) return no("A filter mask needs a filter.");
   if (kind === "selection" && !p.selection) return no("Select something first: a local selection keeps the selection.");
   const id = p.change(`New ${MASK_NAMES[kind].toLowerCase()}`, () => {
-    const m: LayerMeta = { ...base(newId("m"), MASK_NAMES[kind], "mask"), mask: kind };
+    const m: LayerMeta = { ...base(newId("m"), props.name?.trim().slice(0, 120) || MASK_NAMES[kind], "mask"), mask: kind };
     if (kind === "overlay") m.fill = props.fill ?? "#ff0000";
     if (kind === "filter") m.filter = props.filter!;
     if (kind === "transform") m.transform = props.transform ?? { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 };

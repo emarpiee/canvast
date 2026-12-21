@@ -391,3 +391,18 @@ describe("a stroke's coverage", () => {
     }
   });
 });
+
+describe("the Filter menu", () => {
+  test("every filter is in one group of the menu, in the order of its names; those with nothing to set run at once", async () => {
+    const { FILTERS, FILTER_IDS, FILTER_GROUPS, asks, defaultValues } = await import("../../src/painting/filters");
+    const listed = FILTER_GROUPS.flatMap((g) => g.ids);
+    expect([...listed].sort()).toEqual([...FILTER_IDS].sort());
+    for (const g of FILTER_GROUPS) {
+      const names = g.ids.map((id) => FILTERS[id].title);
+      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    }
+    expect(FILTER_IDS.filter((id) => !asks(id)).sort()).toEqual(["desaturate", "invert"]);
+    expect(defaultValues("threshold")).toEqual({ threshold: 128 });
+    expect(defaultValues("posterize")).toEqual({ steps: 16 });
+  });
+});

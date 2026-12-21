@@ -1,6 +1,8 @@
 import { type PaintingAction } from "./actions";
 import { BLEND_MODES, BLEND_NAMES, maskHasPixels, type LayerMeta, type Painting, type MaskKind } from "./engine";
-import { FILTERS, FILTER_IDS, type FilterId } from "./filters";
+import { FILTERS, FILTER_IDS, type FilterId, defaultValues } from "./filters";
+import { DEFAULT_CURVE, type Curve } from "./curve";
+import { bindFilterFields, drawFilterCurves, filterFields } from "./filter-window";
 import { MASK_NAMES } from "./ops";
 
 /**
@@ -149,7 +151,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   }
 
   // ---- menus
-  const filt = (id: FilterId): Record<string, unknown> => ({ id, values: Object.fromEntries(FILTERS[id].params.map((q) => [q.key, q.def])) });
+  const filt = (id: FilterId): Record<string, unknown> => ({ id, values: defaultValues(id) });
   function addRows(): PaintMenuRow[] {
     const p = c.painting();
     const sel = !!p?.selection;
@@ -405,9 +407,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     const others = p.all().filter((x) => x.id !== n.id && x.kind !== "group");
     const filterRows = (): string => {
       const fl = draft.filter!;
-      const spec = FILTERS[fl.id as FilterId];
-      return `<label class="pt-row"><span>Filter</span><select data-p-filter>${FILTER_IDS.filter((x) => !FILTERS[x].curve).map((x) => `<option value="${x}"${x === fl.id ? " selected" : ""}>${esc(FILTERS[x].title)}</option>`).join("")}</select></label>
-        ${spec ? spec.params.map((q) => `<label class="pt-row"><span>${esc(q.label)}</span><input type="range" data-p-param="${q.key}" min="${q.min}" max="${q.max}" step="${q.step}" data-default="${q.def}" value="${fl.values[q.key] ?? q.def}"><output>${fl.values[q.key] ?? q.def}${q.unit ?? ""}</output></label>`).join("") : ""}`;
+      return `<label class="pt-row"><span>Filter</span><select data-p-filter>${FILTER_IDS.map((x) => `<option value="${x}"${x === fl.id ? " selected" : ""}>${esc(FILTERS[x].title)}</option>`).join("")}</select></label>
+        ${FILTERS[fl.id as FilterId] ? filterFields(fl.id as FilterId, fl.values, fl.curve) : ""}`;
     };
     const t = draft.transform;
     const render = (): void => {
@@ -422,10 +423,11 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         ${n.kind === "file" ? `<div class="pt-row"><span>Picture</span><button type="button" data-p-file>Choose…</button></div>` : ""}
         ${n.kind === "group" ? `<label class="pt-row"><span>Pass through</span><input type="checkbox" data-p-pass${draft.passThrough ? " checked" : ""}></label>` : ""}
         ${t ? (["dx", "dy", "sx", "sy", "angle"] as const).map((k) => `<label class="pt-row"><span>${{ dx: "Move right", dy: "Move down", sx: "Scale across", sy: "Scale up and down", angle: "Turn" }[k]}</span><input type="number" data-p-t="${k}" step="${k === "sx" || k === "sy" ? 0.05 : 1}" value="${t[k]}"></label>`).join("") : ""}
-        <div class="pt-props-btns"><button type="button" data-p-cancel>Cancel</button><button type="button" class="is-primary" data-p-ok>OK</button></div>`;
+        <div class="pt-props-btns"><button type="button" class="is-primary" data-p-ok>OK</button><button type="button" data-p-cancel>Cancel</button></div>`;
     };
     render();
     c.root.append(box);
+    drawFilterCurves(box);
     // (the painting shows the draft: its pixels are not changed until OK)
     const preview = (): void => {
       Object.assign(n, { fill: draft.fill, filter: draft.filter, transform: draft.transform, opacity: draft.opacity, blend: draft.blend, source: draft.source });
@@ -443,6 +445,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       p.recompose(null);
     };
     const close = (): void => box.remove();
+    bindFilterFields(box, () => draft.filter as { values: Record<string, number>; curve?: Curve } | null ?? null, preview);
     // view-state: (the draft follows its fields; the painting previews it)
     box.addEventListener("input", (e) => {
       const el = e.target as HTMLInputElement;
@@ -450,9 +453,6 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       else if (el.matches("[data-p-opacity]")) {
         draft.opacity = Number(el.value) / 100;
         el.parentElement!.querySelector("output")!.textContent = `${el.value} %`;
-      } else if (el.matches("[data-p-param]") && draft.filter) {
-        draft.filter.values[el.dataset["pParam"]!] = Number(el.value);
-        el.parentElement!.querySelector("output")!.textContent = el.value;
       } else if (el.matches("[data-p-t]") && draft.transform && el.value !== "") draft.transform[el.dataset["pT"] as "dx"] = Number(el.value);
       else return;
       preview();
@@ -466,8 +466,9 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       else if (el.matches("[data-p-pass]")) draft.passThrough = (el as unknown as HTMLInputElement).checked;
       else if (el.matches("[data-p-filter]")) {
         const id = el.value as FilterId;
-        draft.filter = { id, values: Object.fromEntries(FILTERS[id].params.map((q) => [q.key, q.def])) };
+        draft.filter = { id, values: defaultValues(id), ...(FILTERS[id].curve ? { curve: DEFAULT_CURVE } : {}) };
         render();
+        drawFilterCurves(box);
       }
       preview();
     });
