@@ -54,6 +54,8 @@ export interface ToolOptionsCtx {
   zoomMode(): "in" | "out";
   /** The Crop tool's options, its rectangle and locks, and whether what it applies to cannot be chosen (the image only). */
   crop(): { options: CropOptions; rect: IRect; ratio: number; locks: { width: boolean; height: boolean; ratio: boolean }; typeOff: boolean };
+  /** The Transform tool's values as its fields show them (null: no box yet), and its switches. */
+  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number };
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -63,6 +65,20 @@ export interface ToolOptionsCtx {
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
 }
 
+/** The Transform tool's free transform fields, as the original's (its rotation about X and Y, a perspective, is not here). */
+const PIVOT_NAMES: ReadonlyArray<readonly [string, string]> = [["8", "Centre"], ["0", "Right"], ["1", "Top right"], ["2", "Top"], ["3", "Top left"], ["4", "Left"], ["5", "Bottom left"], ["6", "Bottom"], ["7", "Bottom right"], ["-1", "Elsewhere"]];
+const TRANSFORM_ROWS: readonly PaintSetting[] = [
+  { k: "aroundPivot", t: "toggle", label: "Around pivot", def: false, tip: "Transform around pivot point (Alt)" },
+  { k: "pivot", t: "choice", label: "Pivot point", def: "8", opts: PIVOT_NAMES },
+  { k: "x", t: "range", label: "Position X", min: -10000, max: 10000, step: 1, def: 0, usual: [0, 4000], tip: "Horizontal Translation", exp: 3 },
+  { k: "y", t: "range", label: "Position Y", min: -10000, max: 10000, step: 1, def: 0, usual: [0, 4000], tip: "Vertical Translation", exp: 3 },
+  { k: "rotation", t: "range", label: "Rotation", min: 0, max: 360, step: 0.01, def: 0, usual: [0, 360], tip: "Rotate around Z-Axis" },
+  { k: "width", t: "range", label: "Width", min: -10000, max: 10000, step: 1, def: 100, usual: [1, 400], tip: "Horizontal Scale", exp: 3 },
+  { k: "height", t: "range", label: "Height", min: -10000, max: 10000, step: 1, def: 100, usual: [1, 400], tip: "Vertical Scale", exp: 3 },
+  { k: "keepAspect", t: "toggle", label: "Keep Aspect Ratio", def: false, tip: "Keep Aspect Ratio" },
+  { k: "shearX", t: "range", label: "Shear X", min: -500, max: 500, step: 0.01, def: 0, usual: [-100, 100], tip: "Horizontal Shear" },
+  { k: "shearY", t: "range", label: "Shear Y", min: -500, max: 500, step: 0.01, def: 0, usual: [-100, 100], tip: "Vertical Shear" },
+];
 const SMOOTHING_NAMES: ReadonlyArray<readonly [SmoothingOptions["type"], string]> = [["none", "None"], ["basic", "Basic"], ["weighted", "Weighted"], ["stabilizer", "Stabilizer"], ["pixel", "Pixel"]];
 const ACTION_NAMES: ReadonlyArray<readonly [SelectMode, string]> = [["replace", "Replace"], ["intersect", "Intersect"], ["add", "Add"], ["subtract", "Subtract"], ["xor", "Symmetric difference"]];
 /** The Crop tool's rows for its rectangle, the rectangle's own values, and the names its command takes them by. */
@@ -108,6 +124,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
     if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
     if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
+    if (t.id === "transform") return [{ title: "Free Transform", items: TRANSFORM_ROWS }];
     if (t.id === "zoom") return [{ title: t.name, items: [{ k: "zoomMode", t: "choice", label: "Zoom", opts: [["in", "Zoom in"], ["out", "Zoom out"]], def: "in" }] }];
     if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : [])];
     if (isShapeTool(t.id)) return shapeSections(t.id);
@@ -120,6 +137,13 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (k === "zoomMode") return c.zoomMode();
     if (t === "fill") return c.fill()[k as keyof FillOptions] as number | string | boolean;
     if (t === "gradient") return c.gradient()[k as keyof GradientOptions];
+    if (t === "transform") {
+      const tr = c.transform();
+      if (k === "keepAspect") return tr.keepAspect;
+      if (k === "aroundPivot") return tr.aroundPivot;
+      if (k === "pivot") return String(tr.pivot);
+      return tr.values?.[k] ?? 0;
+    }
     if (t === "crop") {
       const cr = c.crop(), r = cr.rect;
       return k in CROP_KEYS ? (k === "cropRatio" ? Math.round(cr.ratio * 100) / 100 : r[CROP_KEYS[k]!]) : cr.options[k as keyof CropOptions];
@@ -142,6 +166,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (!Object.keys(rest).length) return;
     if (t === "fill") c.run("fillOptions", rest);
     else if (t === "gradient") c.run("gradientOptions", rest);
+    else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
     else if (t === "crop") c.run("cropOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [CROP_NAMES[k] ?? k, v])));
     else if (isSelectTool(t)) c.run("selectOptions", { tool: t, ...rest });
     else c.run("smoothing", rest);
@@ -212,7 +237,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}`;
     const cr = t.id === "crop" ? c.crop() : null;
     const what2 = cr ? `${what}|${JSON.stringify(cr.locks)}|${cr.typeOff}` : what;
-    const { box, rows } = t.id === "brush" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" ? plain : headed;
+    const { box, rows } = t.id === "brush" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" || t.id === "transform" ? plain : headed;
     if (!box.isConnected || what2 !== showing) {
       showing = what2;
       box.className = "pt-rows";

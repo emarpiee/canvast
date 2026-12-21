@@ -36,6 +36,7 @@ import { brushFromPreset } from "./brush-file";
 import { presetOf, type PresetSettings } from "./preset";
 import { openBrushEditor } from "./brush-editor";
 import { Scratchpad } from "./scratchpad";
+import * as tfm from "./transform";
 import { patternNames } from "./resources";
 
 /**
@@ -157,6 +158,8 @@ interface Prefs {
   editorPanels: { scratchpad: boolean; presets: boolean; engine: string };
   /** Brushes taken out of the lists (Delete preset, as the original's: its file is kept). */
   removed: string[];
+  /** The Transform tool's switches: scale keeps its ratio; scale and the like go about the pivot (Alt the other way). */
+  transformTool: { keepAspect: boolean; aroundPivot: boolean };
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -164,7 +167,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [] };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -208,6 +211,7 @@ function readPrefs(raw: string): Prefs {
       gradientTool: cleanGradientOptions(o.gradientTool as Partial<Record<keyof GradientOptions, unknown>> | undefined),
       crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
       editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false, presets: o.editorPanels?.presets !== false, engine: typeof o.editorPanels?.engine === "string" && (o.editorPanels.engine === "all" || o.editorPanels.engine in ENGINE_NAMES) ? o.editorPanels.engine : "all" },
+      transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true },
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
       editorSwitches: { eraserSize: o.editorSwitches?.eraserSize === true, eraserOpacity: o.editorSwitches?.eraserOpacity === true, tweaks: o.editorSwitches?.tweaks !== false },
       eraserSaved: Object.fromEntries(
@@ -235,7 +239,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "zoom" | "pan" | "move" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "picker" | "zoom" | "pan" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -284,6 +288,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
   { id: "zoom", name: "Zoom", icon: "zoomIn", key: "", section: "navigation", place: 0 },
   { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
+  { id: "transform", name: "Transform", icon: "scaling", key: "Ctrl+T", section: "transform", place: 2 },
   { id: "move", name: "Move", icon: "move", key: "T", section: "transform", place: 3 },
   { id: "crop", name: "Crop", icon: "crop", key: "C", section: "transform", place: 11 },
   { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R", section: "select", place: 0 },
@@ -482,6 +487,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let cropMenuPress = false;
   /** The right button pressed with a selection tool: its menu opens when the button is let go. */
   let selectMenuPress = false;
+  let transformMenuPress = false;
   /** Layer crops by their undo step (their layer and rectangle, to take up again by a click, as the original's). */
   const layerCrops = new WeakMap<object, { node: string; rect: IRect }>();
   /** Whether a crop can apply to the layer: a layer of pixels (a group's or a clone's are made from others, as the original's). */
@@ -921,6 +927,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     shapeOptions: (t) => prefs.shapes[t],
     gradient: () => prefs.gradientTool,
     zoomMode: () => zoomMode,
+    transform: () => {
+      const t = tf, tt = prefs.transformTool;
+      if (!t) return { values: null, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot: 8 };
+      const a = t.args, [x, y] = tfm.positionOf(a), r2 = (v: number): number => Math.round(v * 100) / 100;
+      const hw = (t.bounds.x1 - t.bounds.x0) / 2, hh = (t.bounds.y1 - t.bounds.y0) / 2;
+      const pivot = tfm.PIVOT_DIRS.findIndex(([dx, dy]) => Math.abs(dx * hw - a.pivot[0]) < 1e-6 && Math.abs(dy * hh - a.pivot[1]) < 1e-6);
+      const deg = ((((a.az * 180) / Math.PI) % 360) + 360) % 360;
+      return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot };
+    },
     crop: () => ({ options: prefs.crop, rect: cropBox.rect, locks: { width: cropBox.widthLocked, height: cropBox.heightLocked, ratio: cropBox.ratioLocked }, ratio: cropBox.ratio, typeOff: !cropTypeSelectable() }),
     blendNames: BLEND_NAMES,
     labelColours: LABEL_COLOURS,
@@ -1643,6 +1658,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ox.restore();
     }
     drawCrop();
+    drawTransform();
     drawFigure();
     drawOutline();
   }
@@ -1675,7 +1691,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (tool === "brush" ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -2156,6 +2172,139 @@ export function createPainting(host: PaintingHost): PaintingApp {
     host.menu(at0, "Crop Tool Actions", rows());
   }
 
+  // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
+  // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
+  let tf: { ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null } | null = null;
+  /** What the Transform tool takes: the active layer's paint (a group's paint layers'), within the selection if there is one. */
+  function transformStart(): boolean {
+    const p = painting, f = p?.find(p.active);
+    if (!p || !f) return false;
+    const ids: string[] = [];
+    const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
+    add(f.node);
+    if (!ids.length) return host.say(`“${f.node.name}” is locked.`), false;
+    const sel = p.selection;
+    let box: Box | null = null;
+    for (const id of ids) {
+      const c = p.canvases.get(id)!, d = ctxOf(c).getImageData(0, 0, p.width, p.height).data, a = new Uint8Array(p.width * p.height);
+      const m = sel ? ctxOf(sel).getImageData(0, 0, p.width, p.height).data : null;
+      for (let i = 0; i < a.length; i++) a[i] = m ? Math.min(d[i * 4 + 3]!, m[i * 4 + 3]!) : d[i * 4 + 3]!;
+      const b = exactBox({ w: p.width, h: p.height, a });
+      if (b) box = box ? { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) } : b;
+    }
+    // (nothing there: the original says it cannot transform an empty layer)
+    if (!box) return host.say("Cannot transform empty layer "), false;
+    const copies = new Map<string, Canvas>();
+    for (const id of ids) {
+      const c = makeCanvas(p.width, p.height);
+      ctxOf(c).drawImage(p.canvases.get(id)!, 0, 0);
+      copies.set(id, c);
+    }
+    let selCopy: Canvas | null = null;
+    if (sel) {
+      selCopy = makeCanvas(p.width, p.height);
+      ctxOf(selCopy).drawImage(sel, 0, 0);
+    }
+    const args = tfm.freeArgs(box);
+    tf = { ids, copies, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null };
+    return true;
+  }
+  /** The layers shown as the transform would leave them. */
+  function transformPreview(): void {
+    const p = painting, t = tf;
+    if (!p || !t) return;
+    const m = tfm.matrixOf(t.args);
+    for (const [id, copy] of t.copies) ops.transformPixels(p.canvases.get(id)!, t.sel, m, copy);
+    p.recompose(null);
+    redraw();
+    toolOptions.draw();
+  }
+  /** The layers put back as they were (the transform not kept). */
+  function transformRestore(): void {
+    const p = painting, t = tf;
+    if (!p || !t) return;
+    for (const [id, copy] of t.copies) {
+      const cx = ctxOf(p.canvases.get(id)!);
+      cx.clearRect(0, 0, p.width, p.height);
+      cx.drawImage(copy, 0, 0);
+    }
+    p.recompose(null);
+  }
+  /** Kept as one step (nothing kept when nothing changed). */
+  function transformEnd(): Done {
+    const t = tf;
+    if (!t) return ok;
+    transformRestore();
+    tf = null;
+    const r = tfm.isIdentity(t.args) ? ok : ops.transformLayer(painting!, painting!.active, tfm.matrixOf(t.args));
+    if (r.ok && !tfm.isIdentity(t.args)) changed();
+    redraw();
+    return r;
+  }
+  /** The box, its eight handles and the pivot, as the original draws them: a wide light grey pen under a thin black one, faint while dragged. */
+  function drawTransform(): void {
+    const t = tf;
+    if (tool !== "transform" || !t || !painting) return;
+    const z = pose.zoom, m = tfm.matrixOf(t.args), b = t.bounds;
+    const sx = Math.hypot(m[0], m[1]) * z || 1, sy = Math.hypot(m[2], m[3]) * z || 1, maxD = 0.2 * Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0));
+    const dX = Math.min(maxD, 12 / sx), dY = Math.min(maxD, 12 / sy);
+    const path = new Path2D(), map = (q: tfm.Pt): [number, number] => tfm.apply(m, q);
+    const poly = (pts: tfm.Pt[]): void => {
+      pts.forEach((q, i) => (i ? path.lineTo(...map(q)) : path.moveTo(...map(q))));
+      path.closePath();
+    };
+    poly([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]);
+    for (const [, [hx, hy]] of tfm.handles(b)) poly([[hx - dX / 2, hy - dY / 2], [hx + dX / 2, hy - dY / 2], [hx + dX / 2, hy + dY / 2], [hx - dX / 2, hy + dY / 2]]);
+    const [px, py] = tfm.pivotAt(t.args), rx = dX / 2, ry = dY / 2;
+    for (let i = 0; i <= 24; i++) {
+      const a = (i / 24) * Math.PI * 2, q = map([px + rx * Math.cos(a), py + ry * Math.sin(a)]);
+      i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1]);
+    }
+    for (const [q0, q1] of [[[px - dX - 3 / sx, py], [px + dX + 3 / sx, py]], [[px, py - dY - 3 / sy], [px, py + dY + 3 / sy]]] as Array<[tfm.Pt, tfm.Pt]>) {
+      path.moveTo(...map(q0));
+      path.lineTo(...map(q1));
+    }
+    ox.save();
+    if (t.drag) ox.globalAlpha = 0.1;
+    ox.lineWidth = 2 / z;
+    ox.strokeStyle = "#c0c0c0";
+    ox.stroke(path);
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "#000000";
+    ox.stroke(path);
+    ox.restore();
+  }
+  /** The cursor over the box: what a press would drag (the original's scale cursors by direction, a hand on the pivot). */
+  const transformCursor = (): string => {
+    const h = tf?.drag?.fn ?? tf?.hover ?? null;
+    if (!h) return host.toolCursor("scaling");
+    if (h === "move") return "move";
+    if (h === "pivot") return "pointer";
+    if (h === "rotate") return "alias";
+    const m = tfm.matrixOf(tf!.args), b = tf!.bounds, c = tfm.apply(m, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
+    const at: Record<string, [number, number]> = { top: [0.5, 0], bottom: [0.5, 1], left: [0, 0.5], right: [1, 0.5], topLeft: [0, 0], topRight: [1, 0], bottomLeft: [0, 1], bottomRight: [1, 1], topShear: [0.5, 0], bottomShear: [0.5, 1], leftShear: [0, 0.5], rightShear: [1, 0.5] };
+    const q = tfm.apply(m, tfm.handlePoint(b, ...at[h]!));
+    let ang = Math.atan2(q[1] - c[1], q[0] - c[0]);
+    if (h.endsWith("Shear")) ang += Math.PI / 2;
+    const oct = ((Math.round((ang * 4) / Math.PI) % 4) + 4) % 4;
+    return ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"][oct]!;
+  };
+  function transformMenu(e: PointerEvent): void {
+    const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
+    at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
+    at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
+    host.menu(at0, "Transform Tool Actions", [
+      { name: "Free", icon: "scaling", hint: "", checked: true, does: ["tool", { tool: "transform" }] },
+      { name: "Mirror Horizontal", icon: "flipHorizontal", hint: "", sep: true, does: ["transformOptions", { flip: "x" }] },
+      { name: "Mirror Vertical", icon: "flipVertical", hint: "", does: ["transformOptions", { flip: "y" }] },
+      { name: "Rotate 90 degrees Clockwise", icon: "rotateCwSquare", hint: "", does: ["transformOptions", { turn: "cw" }] },
+      { name: "Rotate 90 degrees CounterClockwise", icon: "rotateCcw", hint: "", does: ["transformOptions", { turn: "ccw" }] },
+      { name: "Keep Aspect Ratio", icon: "lock", hint: "", sep: true, checked: prefs.transformTool.keepAspect, does: ["transformOptions", { keepAspect: !prefs.transformTool.keepAspect }] },
+      { name: "Apply", icon: "check", hint: "", sep: true, does: ["transformApply"] },
+      { name: "Reset", icon: "rotateCcw", hint: "", does: ["transformReset"] },
+    ]);
+  }
+
   /** The selection tools' menu, as the original's Selection Actions: only the rows this app does (the rest are on the checklist). */
   function selectMenu(e: PointerEvent): void {
     const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
@@ -2291,6 +2440,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       e.preventDefault();
       return startFigure(e);
     }
+    if (e.button === 2 && tool === "transform" && !space) {
+      // (the Transform tool's own menu in place of the pie, as the original's: it opens when the button is let go)
+      e.preventDefault();
+      capture(e.pointerId);
+      transformMenuPress = true;
+      return;
+    }
     if (e.button === 2 && tool === "crop" && !space) {
       // (the Crop tool's own menu in place of the pie, as the original's: it opens when the button is let go)
       e.preventDefault();
@@ -2343,6 +2499,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tool === "brush") return startStroke(e);
     if (tool === "move") return startMove(e);
+    if (tool === "transform" && e.button === 0) {
+      if (!tf && !transformStart()) return;
+      const q = at(e), fn = tfm.handleAt(tf!.args, tf!.bounds, q, 8 / pose.zoom);
+      tf!.drag = { fn, from: q, click: tf!.args };
+      capture(e.pointerId);
+      placeCursor();
+      return redrawOver();
+    }
     if (tool === "crop") return cropPress(e);
     if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient" || tool === "zoom") return startFigure(e);
     // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
@@ -2478,6 +2642,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return redraw();
     }
     if (moving) return dragMove(e);
+    if (tf?.drag) {
+      const d = tf.drag;
+      tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, at(e), { shift: e.shiftKey, alt: e.altKey }, prefs.transformTool);
+      transformPreview();
+      return redrawOver();
+    }
+    if (tool === "transform" && tf) {
+      const h = tfm.handleAt(tf.args, tf.bounds, at(e), 8 / pose.zoom);
+      if (h !== tf.hover) {
+        tf.hover = h;
+        placeCursor();
+      }
+    }
     if (fillPress) {
       // (a drag fills more regions, once it has gone 4 px, as the original's)
       if (fillPress.mode !== "contiguous" || prefs.fill.drag === "off") return;
@@ -2519,6 +2696,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       cropMenuPress = false;
       return cropMenu(e);
     }
+    if (e.button === 2 && transformMenuPress) {
+      transformMenuPress = false;
+      return transformMenu(e);
+    }
     if (e.button === 2 && selectMenuPress) {
       selectMenuPress = false;
       return selectMenu(e);
@@ -2529,6 +2710,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (e.button === 2) return;
     }
     if (moving) return endMove();
+    if (tf?.drag) {
+      tf.drag = null;
+      placeCursor();
+      return redrawOver();
+    }
     if (fillPress) {
       fillPress = null;
       return;
@@ -2860,12 +3046,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redrawOver();
       }
       if (figure) dropFigure();
+      // commands: painting.transformReset (Escape takes the transform back, as the original's)
+      if (tool === "transform" && tf) host.runCommand("transformReset");
       if (tool === "crop" && cropHave) {
         // (the rectangle let go, as the original's)
         cropHave = false;
         placeCursor();
         redrawOver();
       }
+      return;
+    }
+    if (k === "enter" && tool === "transform" && tf) {
+      // commands: painting.transformApply (Enter keeps the transform, as the original's)
+      host.runCommand("transformApply");
+      e.preventDefault();
       return;
     }
     if (k === "enter" && tool === "crop" && cropHave) {
@@ -2962,6 +3156,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the paintings open, as tabs
   /** The painting shown, kept as it is in its tab (to come back to it as it was left). */
   function stash(): void {
+    // (a transform under way is kept before another painting is shown, as the original ends its stroke)
+    if (tf) transformEnd();
     const d = docs.find((x) => x.p === painting);
     if (d) Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
   }
@@ -3082,6 +3278,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "redo": {
         const n = needs();
         if (n) return n;
+        // (undo while a transform is under way takes the transform back, as the original's)
+        if (tf) {
+          transformRestore();
+          tf = null;
+          redrawOver();
+          if (a === "undo") return { ok: true, what: "Transform" };
+        }
         if (live) return fail("Lift the pen first.");
         // (a crop is undone and redone by the painting before or after it, when this one has nothing of its own to undo or redo)
         const crop = crops.get(p!);
@@ -3370,16 +3573,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const t = str(o["tool"]) as Tool | undefined;
         if (!t || !TOOLS.some((x) => x.id === t)) return fail(`"tool" is one of ${TOOLS.map((x) => x.id).join(", ")}.`);
         if (t !== tool) dropFigure();
+        // (leaving the Transform tool keeps its change, as the original's)
+        if (t !== tool && tool === "transform" && tf) transformEnd();
         if (t === "gradient") void readGradient(prefs.gradientTool.gradient).then(() => showGradient());
         if (t !== tool && t === "crop") {
           tool = t;
           cropActivate();
         }
         if (t !== "crop") cropHave = false;
+        const started = t === "transform" && tool !== "transform";
         tool = t;
+        if (started && !tf) transformStart();
         // (the Crop tool's Crop button, at the bottom of Tool Options)
-        bars.toolOptions!.hidden = t !== "crop";
-        if (t === "crop" && !bars.toolOptions!.firstChild) bars.toolOptions!.innerHTML = actBtn("crop");
+        bars.toolOptions!.hidden = t !== "crop" && t !== "transform";
+        const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : "";
+        if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
+          bars.toolOptions!.innerHTML = barFor === "crop" ? actBtn("crop") : actBtn("transformApply") + actBtn("transformReset");
+          bars.toolOptions!.dataset["for"] = barFor;
+        }
         toolOptions.draw();
         syncValues();
         redraw();
@@ -4215,6 +4426,85 @@ export function createPainting(host: PaintingHost): PaintingApp {
         refreshEditor();
         return { ok: true, what: brushById(id)!.name };
       }
+      case "transform": {
+        const n = needs();
+        if (n) return n;
+        const mm = o["matrix"];
+        if (mm === undefined) return tf ? transformEnd() : ok;
+        if (!Array.isArray(mm) || mm.length !== 6 || !mm.every((v) => typeof v === "number")) return fail('"matrix" is [a, b, c, d, e, f].');
+        if (tf) {
+          transformRestore();
+          tf = null;
+        }
+        const r = ops.transformLayer(p!, layerArg(o), mm as unknown as tfm.Matrix);
+        if (r.ok) changed();
+        return r;
+      }
+      case "transformApply": {
+        if (!tf) return ok;
+        const r = transformEnd();
+        redrawOver();
+        return r;
+      }
+      case "transformReset": {
+        // (the original's: a change taken back to how it started; with no change, the box let go)
+        if (!tf) return ok;
+        if (tfm.isIdentity(tf.args)) {
+          transformRestore();
+          tf = null;
+        } else {
+          tf.args = tf.start;
+          transformPreview();
+        }
+        redrawOver();
+        return ok;
+      }
+      case "transformOptions": {
+        const tt = prefs.transformTool;
+        if (typeof o["keepAspect"] === "boolean") tt.keepAspect = o["keepAspect"] as boolean;
+        if (typeof o["aroundPivot"] === "boolean") tt.aroundPivot = o["aroundPivot"] as boolean;
+        keep();
+        const shaping = ["x", "y", "rotation", "width", "height", "shearX", "shearY", "pivot", "flip", "turn"].some((k) => o[k] !== undefined);
+        if (shaping && !tf && (tool !== "transform" || !transformStart())) return fail("Pick the Transform tool with paint on the layer first.");
+        if (tf) {
+          let a = tf.args;
+          const x = num(o["x"]), y = num(o["y"]);
+          if (x !== undefined || y !== undefined) {
+            const [px, py] = tfm.positionOf(a);
+            a = tfm.positionTo(a, x ?? px, y ?? py);
+          }
+          const keepAt = (change: (v: tfm.FreeArgs) => tfm.FreeArgs): tfm.FreeArgs => {
+            // (about the pivot when transforming around it, as the original's anchor holder)
+            if (!tt.aroundPivot) return change(a);
+            const at = tfm.pivotAt(a), before = tfm.apply(tfm.matrixOf(a), at), next = change(a), after = tfm.apply(tfm.matrixOf(next), at);
+            return { ...next, tc: [next.tc[0] + before[0] - after[0], next.tc[1] + before[1] - after[1]] };
+          };
+          const rot = num(o["rotation"]);
+          if (rot !== undefined) a = keepAt((v) => ({ ...v, az: (rot * Math.PI) / 180 }));
+          const w = num(o["width"]), h = num(o["height"]);
+          if (w !== undefined || h !== undefined) {
+            a = keepAt((v) => {
+              let sx = w !== undefined ? w / 100 : v.sx, sy = h !== undefined ? h / 100 : v.sy;
+              if (tt.keepAspect && v.sx && v.sy) {
+                if (w !== undefined && h === undefined) sy = (v.sy / v.sx) * sx;
+                if (h !== undefined && w === undefined) sx = (v.sx / v.sy) * sy;
+              }
+              return { ...v, sx: sx || v.sx, sy: sy || v.sy };
+            });
+          }
+          const shx = num(o["shearX"]), shy = num(o["shearY"]);
+          if (shx !== undefined || shy !== undefined) a = keepAt((v) => ({ ...v, shx: shx !== undefined ? shx / 100 : v.shx, shy: shy !== undefined ? shy / 100 : v.shy }));
+          const pv = num(o["pivot"]);
+          if (pv !== undefined) a = tfm.pivotTo(a, tf.bounds, Math.round(pv));
+          if (o["flip"] === "x" || o["flip"] === "y") a = tfm.flip(a, o["flip"], tt.aroundPivot);
+          if (o["turn"] === "cw" || o["turn"] === "ccw") a = tfm.quarterTurn(a, o["turn"] === "cw", tt.aroundPivot);
+          tf.args = a;
+          transformPreview();
+        }
+        toolOptions.draw();
+        redrawOver();
+        return ok;
+      }
       case "scratchpadFill": {
         // (as the original's scratchpad buttons; the view is the editor's, 250 by 300)
         const sp = scratchpad(), vw = 250, vh = 300, how = str(o["with"]);
@@ -4443,6 +4733,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         selectAction: prefs.selectAction,
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
         brushEdited: edited.has(prefs.brush),
+        transform: tf ? { bounds: tf.bounds, args: tf.args, options: prefs.transformTool } : null,
         brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),
         brushSmudge: brush().smudge ?? null,
         brushTag: prefs.tag,

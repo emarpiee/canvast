@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.197 — Painting: the Transform tool (2026-12-21)
+
+- **Added:** the **Transform** tool (`Ctrl`+`T`), as the original's free transform: a box round the layer's paint or its selected part to move, turn, scale, slant and mirror, with the point it turns round; its values in Tool Options; its right-click menu; `Enter` keeps it as one step and `Escape` takes it back ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.196 — Painting: the selection tools' right-click menu (2026-12-21)
 
 - **Added:** with a selection tool, the right button opens its **Selection Actions** menu in place of the pie, as the original's: Select all, Deselect, Reselect, Invert selection, Cut or Copy selection to new layer, Transform (Grow, Shrink, Border, Smooth and Feather, while there is a selection) and Trim to selection ([Painting selections](MANUAL.md#painting-selections))

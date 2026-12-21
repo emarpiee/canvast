@@ -706,6 +706,60 @@ test.describe("the Painting view", () => {
     expect(s.pose.cy).toBeCloseTo(275, -1);
   });
 
+  test("the Transform tool, as the original's free transform: a box round the layer's paint, a corner dragged scales it, Enter keeps it as one step; its fields, menu, Reset and Escape", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    // a green rectangle on the layer: the box goes round it
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 200, h: 100 } });
+    await command(p, "painting.fill", { colour: "#00ff00" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "transform" });
+    type Tf = { bounds: { x0: number; y0: number; x1: number; y1: number }; args: { sx: number; sy: number; az: number; tc: [number, number] }; options: { keepAspect: boolean; aroundPivot: boolean } } | null;
+    const tf = async (): Promise<Tf> => ((await state(p)) as unknown as { transform: Tf }).transform;
+    await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 100, y0: 100, x1: 300, y1: 200 });
+    // the bottom-right corner dragged to (500, 300): twice the size, the top-left corner kept
+    const a = await screenOf(p, 300, 200), b = await screenOf(p, 500, 300);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => Math.round(((await tf())?.args.sx ?? 0) * 100)).toBe(200);
+    expect(Math.round(((await tf())?.args.sy ?? 0) * 100)).toBe(200);
+    // its fields show it: width and height 200 %
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts.getByRole("spinbutton", { name: "Width value" })).toHaveValue("200");
+    await expect(opts.getByRole("spinbutton", { name: "Height value" })).toHaveValue("200");
+    // Enter keeps it: one step; the paint now reaches (450, 280)
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => (await state(p)).undo).toBe("Transform");
+    expect((await pixel(p, 450, 280, layer))![1]).toBeGreaterThan(200);
+    expect((await pixel(p, 450, 280, layer))![3]).toBeGreaterThan(200);
+    // a quarter turn from its fields, then Reset: as it was
+    await command(p, "painting.transformOptions", { rotation: 90 });
+    await expect.poll(async () => Math.round(((await tf())?.args.az ?? 0) * 1000)).toBe(Math.round((Math.PI / 2) * 1000));
+    await p.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Reset transform" }).click();
+    await expect.poll(async () => (await tf())?.args.az).toBe(0);
+    // the right button: the tool's own menu, not the pie
+    const m = await screenOf(p, 600, 500);
+    await p.mouse.click(m.x, m.y, { button: "right" });
+    const menu = p.getByRole("menu", { name: "Transform Tool Actions" });
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
+    await expect(p.getByTestId("painting-pie")).toBeHidden();
+    await menu.getByRole("menuitem", { name: "Mirror Horizontal" }).click();
+    await expect.poll(async () => (await tf())?.args.sx).toBe(-1);
+    // Escape takes the change back; a second Escape lets the box go
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Escape");
+    await expect.poll(async () => (await tf())?.args.sx).toBe(1);
+    await p.keyboard.press("Escape");
+    await expect.poll(async () => await tf()).toBeNull();
+    expect((await state(p)).undo).toBe("Transform");
+    await command(p, "painting.tool", { tool: "brush" });
+  });
+
   test("the Crop tool, as the original's: a rectangle dragged out, its handles dragged, applied by Enter, a double-click or Crop; a click takes the last crop up again", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

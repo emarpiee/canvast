@@ -1,0 +1,312 @@
+// The Transform tool's free transform, as the original's: the box around what is moved, its eight handles, the pivot, and what a drag
+// on each does (move, rotate, scale from an edge or a corner, shear along an edge, move the pivot). Plane transforms only: the
+// original's rotation about X and Y (its perspective) is not here.
+
+export type Pt = readonly [number, number];
+/** A box in painting px. */
+export interface Bounds {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+/** What the transform is, as the original keeps it: the box's centre before and after, scale, shear, turn (radians, clockwise on the
+ * screen), and the pivot as an offset from the centre before. */
+export interface FreeArgs {
+  oc: Pt;
+  tc: Pt;
+  sx: number;
+  sy: number;
+  shx: number;
+  shy: number;
+  az: number;
+  pivot: Pt;
+}
+/** A plane transform: x' = a x + c y + e, y' = b x + d y + f (a canvas's setTransform order). */
+export type Matrix = readonly [number, number, number, number, number, number];
+
+export const freeArgs = (b: Bounds): FreeArgs => {
+  const c: Pt = [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+  return { oc: c, tc: c, sx: 1, sy: 1, shx: 0, shy: 0, az: 0, pivot: [0, 0] };
+};
+export const isIdentity = (a: FreeArgs): boolean =>
+  a.sx === 1 && a.sy === 1 && a.shx === 0 && a.shy === 0 && Math.abs(a.az) < 1e-12 && a.tc[0] === a.oc[0] && a.tc[1] === a.oc[1];
+
+/** The linear part: scale, then shear (x by y first, then y by x), then the turn. */
+function linear(a: Pick<FreeArgs, "sx" | "sy" | "shx" | "shy" | "az">): [number, number, number, number] {
+  // (a point (x, y) goes to M·(x, y): columns [m0 m1] and [m2 m3])
+  const cos = Math.cos(a.az), sin = Math.sin(a.az);
+  // scale then shear: (sx x + shx sy y, shy (sx x + shx sy y) + sy y)
+  const p0 = a.sx, p2 = a.shx * a.sy, p1 = a.shy * a.sx, p3 = a.shy * a.shx * a.sy + a.sy;
+  return [cos * p0 - sin * p1, sin * p0 + cos * p1, cos * p2 - sin * p3, sin * p2 + cos * p3];
+}
+export function matrixOf(a: FreeArgs): Matrix {
+  const [m0, m1, m2, m3] = linear(a);
+  return [m0, m1, m2, m3, a.tc[0] - (m0 * a.oc[0] + m2 * a.oc[1]), a.tc[1] - (m1 * a.oc[0] + m3 * a.oc[1])];
+}
+export const apply = (m: Matrix, p: Pt): [number, number] => [m[0] * p[0] + m[2] * p[1] + m[4], m[1] * p[0] + m[3] * p[1] + m[5]];
+export function invert(m: Matrix): Matrix | null {
+  const det = m[0] * m[3] - m[1] * m[2];
+  if (Math.abs(det) < 1e-12) return null;
+  const a = m[3] / det, b = -m[1] / det, c = -m[2] / det, d = m[0] / det;
+  return [a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])];
+}
+
+/** The pivot in painting px before the transform. */
+export const pivotAt = (a: FreeArgs): [number, number] => [a.oc[0] + a.pivot[0], a.oc[1] + a.pivot[1]];
+/** Keep one point where it shows while `change` alters the args (the original's anchor holder). */
+function keeping(a: FreeArgs, at: Pt, change: (x: FreeArgs) => FreeArgs): FreeArgs {
+  const before = apply(matrixOf(a), at), next = change(a), after = apply(matrixOf(next), at);
+  return { ...next, tc: [next.tc[0] + before[0] - after[0], next.tc[1] + before[1] - after[1]] };
+}
+
+export type Handle = "move" | "rotate" | "top" | "topRight" | "right" | "bottomRight" | "bottom" | "bottomLeft" | "left" | "topLeft" | "topShear" | "rightShear" | "bottomShear" | "leftShear" | "pivot";
+const HANDLE_AT: ReadonlyArray<readonly [Handle, number, number]> = [
+  ["top", 0.5, 0], ["topRight", 1, 0], ["right", 1, 0.5], ["bottomRight", 1, 1], ["bottom", 0.5, 1], ["bottomLeft", 0, 1], ["left", 0, 0.5], ["topLeft", 0, 0],
+];
+export const handlePoint = (b: Bounds, fx: number, fy: number): [number, number] => [b.x0 + (b.x1 - b.x0) * fx, b.y0 + (b.y1 - b.y0) * fy];
+/** The eight handles in painting px before the transform, in the original's order. */
+export const handles = (b: Bounds): Array<[Handle, [number, number]]> => HANDLE_AT.map(([h, fx, fy]) => [h, handlePoint(b, fx, fy)]);
+
+function inPolygon(p: Pt, poly: readonly Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i]!, [xj, yj] = poly[j]!;
+    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+/** What a press at `p` (painting px) does: the nearest handle within `r` px, else inside moves and outside turns; near an edge (in the
+ * box's own space) it shears along it. */
+export function handleAt(a: FreeArgs, b: Bounds, p: Pt, r: number): Handle {
+  const m = matrixOf(a), corners = ([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]] as Pt[]).map((q) => apply(m, q));
+  let fn: Handle = inPolygon(p, corners) ? "move" : "rotate";
+  // (the last within reach wins, as the original's chooser keeps the nearest, the pivot after the handles)
+  let best = r;
+  for (const [h, q] of [...handles(b), ["pivot", pivotAt(a)] as [Handle, [number, number]]]) {
+    const s = apply(m, q), d = Math.hypot(s[0] - p[0], s[1] - p[1]);
+    if (d <= best) (best = d), (fn = h);
+  }
+  if (fn === "move" || fn === "rotate") {
+    const inv = invert(m);
+    if (!inv) return fn;
+    const t = apply(inv, p);
+    // (the reach measured in the box's own px, as the original measures it)
+    if (t[0] >= b.x0 && t[0] <= b.x1) {
+      if (Math.abs(t[1] - b.y0) <= r) fn = "topShear";
+      if (Math.abs(t[1] - b.y1) <= r) fn = "bottomShear";
+    }
+    if (t[1] >= b.y0 && t[1] <= b.y1) {
+      if (Math.abs(t[0] - b.x0) <= r) fn = "leftShear";
+      if (Math.abs(t[0] - b.x1) <= r) fn = "rightShear";
+    }
+  }
+  return fn;
+}
+
+const SNAP = Math.PI / 4 / 6; // 7.5°
+/** The shortest turn from one angle to another, signed. */
+function shortest(from: number, to: number): number {
+  let d = (to - from) % (2 * Math.PI);
+  if (d > Math.PI) d -= 2 * Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return d;
+}
+
+/** Solve a small linear system (Gaussian elimination with pivoting); null when it has no single answer. */
+function solve(A: number[][], B: number[]): number[] | null {
+  const n = B.length, M = A.map((r, i) => [...r, B[i]!]);
+  for (let c = 0; c < n; c++) {
+    let p = c;
+    for (let r = c + 1; r < n; r++) if (Math.abs(M[r]![c]!) > Math.abs(M[p]![c]!)) p = r;
+    if (Math.abs(M[p]![c]!) < 1e-12) return null;
+    [M[c], M[p]] = [M[p]!, M[c]!];
+    for (let r = 0; r < n; r++) {
+      if (r === c) continue;
+      const k = M[r]![c]! / M[c]![c]!;
+      for (let j = c; j <= n; j++) M[r]![j]! -= k * M[c]![j]!;
+    }
+  }
+  return M.map((r, i) => r[n]! / r[i]!);
+}
+/** The scales and centre that put a fixed point and a moving point where they are wanted (the original's affine solution). */
+function scale2D(a: FreeArgs, fixedSrc: Pt, fixedDst: Pt, movingSrc: Pt, movingDst: Pt): { sx: number; sy: number; tc: [number, number] } | null {
+  // with the shear and turn as they are: dst = R·Sh·(sx px, sy py) + tc, p = src - oc
+  const [r0, r1, r2, r3] = linear({ sx: 1, sy: 1, shx: a.shx, shy: a.shy, az: a.az });
+  // (linear() with unit scale gives the turn and shear: its columns, times sx and sy, carry a point's x and y)
+  const rows: number[][] = [], rhs: number[] = [];
+  for (const [src, dst] of [[fixedSrc, fixedDst], [movingSrc, movingDst]] as const) {
+    const px = src[0] - a.oc[0], py = src[1] - a.oc[1];
+    rows.push([r0 * px, r2 * py, 1, 0], [r1 * px, r3 * py, 0, 1]);
+    rhs.push(dst[0], dst[1]);
+  }
+  const x = solve(rows, rhs);
+  return x ? { sx: x[0]!, sy: x[1]!, tc: [x[2]!, x[3]!] } : null;
+}
+/** One scale only (the other kept): least squares over both points. */
+function scale1D(a: FreeArgs, axis: "x" | "y", fixedSrc: Pt, fixedDst: Pt, movingSrc: Pt, movingDst: Pt): { s: number; tc: [number, number] } | null {
+  const [r0, r1, r2, r3] = linear({ sx: 1, sy: 1, shx: a.shx, shy: a.shy, az: a.az });
+  const rows: number[][] = [], rhs: number[] = [];
+  for (const [src, dst] of [[fixedSrc, fixedDst], [movingSrc, movingDst]] as const) {
+    const px = src[0] - a.oc[0], py = src[1] - a.oc[1];
+    if (axis === "x") rows.push([r0 * px, 1, 0], [r1 * px, 0, 1]), rhs.push(dst[0] - r2 * a.sy * py, dst[1] - r3 * a.sy * py);
+    else rows.push([r2 * py, 1, 0], [r3 * py, 0, 1]), rhs.push(dst[0] - r0 * a.sx * px, dst[1] - r1 * a.sx * px);
+  }
+  // (normal equations: AᵀA x = Aᵀb)
+  const At = [0, 1, 2].map((i) => rows.map((r) => r[i]!));
+  const AtA = At.map((ri) => [0, 1, 2].map((j) => ri.reduce((s, v, k) => s + v * rows[k]![j]!, 0)));
+  const Atb = At.map((ri) => ri.reduce((s, v, k) => s + v * rhs[k]!, 0));
+  const x = solve(AtA, Atb);
+  return x ? { s: x[0]!, tc: [x[1]!, x[2]!] } : null;
+}
+
+export interface Keys {
+  shift: boolean;
+  alt: boolean;
+}
+export interface DragOptions {
+  /** Scale and the like turn about the pivot (Alt turns it the other way while held). */
+  aroundPivot: boolean;
+  keepAspect: boolean;
+}
+
+/** The args after a drag of `fn` from `from` to `to` (painting px), starting from the args at the press. */
+export function drag(fn: Handle, click: FreeArgs, b: Bounds, from: Pt, to: Pt, keys: Keys, o: DragOptions): FreeArgs {
+  const m = matrixOf(click), anchor = pivotAt(click);
+  switch (fn) {
+    case "move": {
+      let dx = to[0] - from[0], dy = to[1] - from[1];
+      if (keys.shift) {
+        // (Shift: along the box's own x or y only)
+        const [m0, m1, m2, m3] = linear({ ...click, sx: 1, sy: 1 }), det = m0 * m3 - m1 * m2;
+        if (Math.abs(det) > 1e-12) {
+          let ox = (m3 * dx - m2 * dy) / det, oy = (-m1 * dx + m0 * dy) / det;
+          if (Math.abs(ox) >= Math.abs(oy)) oy = 0;
+          else ox = 0;
+          dx = m0 * ox + m2 * oy;
+          dy = m1 * ox + m3 * oy;
+        }
+      }
+      return { ...click, tc: [click.tc[0] + dx, click.tc[1] + dy] };
+    }
+    case "rotate": {
+      const inv = invert(m);
+      if (!inv) return click;
+      const c0 = apply(inv, from), c1 = apply(inv, to);
+      const a1 = Math.atan2(c0[1] - anchor[1], c0[0] - anchor[0]), a2 = Math.atan2(c1[1] - anchor[1], c1[0] - anchor[0]);
+      const det = click.sx * click.sy;
+      const theta = (det < 0 ? -1 : 1) * (a2 - a1);
+      return keeping(click, anchor, (x) => {
+        if (keys.shift) return { ...x, az: Math.trunc(theta / SNAP + 0.5) * SNAP };
+        const clockwise = (theta <= Math.PI && theta >= 0) || theta < -Math.PI;
+        const d = Math.abs(shortest(x.az, x.az + theta));
+        return { ...x, az: x.az + (clockwise ? d : -d) };
+      });
+    }
+    case "top":
+    case "bottom":
+    case "left":
+    case "right": {
+      const vertical = fn === "top" || fn === "bottom";
+      const pts: Record<string, Pt> = { top: handlePoint(b, 0.5, 0), bottom: handlePoint(b, 0.5, 1), left: handlePoint(b, 0, 0.5), right: handlePoint(b, 1, 0.5) };
+      const opposite = { top: "bottom", bottom: "top", left: "right", right: "left" } as const;
+      let fixed = pts[opposite[fn]]!;
+      const moving = pts[fn]!;
+      let fixedView = apply(m, fixed);
+      const movingView = apply(m, moving);
+      const len = Math.hypot(movingView[0] - fixedView[0], movingView[1] - fixedView[1]) || 1;
+      const nx = (movingView[0] - fixedView[0]) / len, ny = (movingView[1] - fixedView[1]) / len;
+      const proj = (to[0] - fixedView[0]) * nx + (to[1] - fixedView[1]) * ny;
+      const target: Pt = [fixedView[0] + nx * proj, fixedView[1] + ny * proj];
+      if (o.aroundPivot !== keys.alt && !(vertical ? Math.abs(anchor[1] - moving[1]) < 1e-9 : Math.abs(anchor[0] - moving[0]) < 1e-9)) {
+        fixed = anchor;
+        fixedView = apply(m, fixed);
+      }
+      const r = scale1D(click, vertical ? "y" : "x", fixed, fixedView, moving, target);
+      if (!r) return click;
+      const out = { ...click, tc: r.tc };
+      if (vertical) {
+        out.sy = r.s;
+        if (keys.shift || o.keepAspect) out.sx = (click.sx / click.sy) * r.s;
+      } else {
+        out.sx = r.s;
+        if (keys.shift || o.keepAspect) out.sy = (click.sy / click.sx) * r.s;
+      }
+      return out;
+    }
+    case "topRight":
+    case "bottomRight":
+    case "topLeft":
+    case "bottomLeft": {
+      const pair = { topRight: [[0, 1], [1, 0]], bottomRight: [[0, 0], [1, 1]], topLeft: [[1, 1], [0, 0]], bottomLeft: [[1, 0], [0, 1]] }[fn];
+      let fixed: Pt = handlePoint(b, pair[0]![0]!, pair[0]![1]!);
+      const moving: Pt = handlePoint(b, pair[1]![0]!, pair[1]![1]!);
+      if (o.aroundPivot !== keys.alt && !(Math.abs(anchor[0] - moving[0]) < 1e-9 || Math.abs(anchor[1] - moving[1]) < 1e-9)) fixed = anchor;
+      const fixedView = apply(m, fixed);
+      let movingView: Pt = to;
+      if (keys.shift || o.keepAspect) {
+        const ref = apply(m, moving), rx = ref[0] - fixedView[0], ry = ref[1] - fixedView[1], vx = to[0] - fixedView[0], vy = to[1] - fixedView[1];
+        const k = (rx * vx + ry * vy) / (rx * rx + ry * ry || 1);
+        movingView = [fixedView[0] + rx * k, fixedView[1] + ry * k];
+      }
+      const r = scale2D(click, fixed, fixedView, moving, movingView);
+      return r ? { ...click, sx: r.sx, sy: r.sy, tc: r.tc } : click;
+    }
+    case "pivot": {
+      const inv = invert(matrixOf(click));
+      if (!inv) return click;
+      let pt = apply(inv, to);
+      if (keys.alt) pt = [Math.max(b.x0, Math.min(b.x1, pt[0])), Math.max(b.y0, Math.min(b.y1, pt[1]))];
+      let off: [number, number] = [pt[0] - click.oc[0], pt[1] - click.oc[1]];
+      if (keys.shift) off = Math.abs(off[0]) > Math.abs(off[1]) ? [off[0], 0] : [0, off[1]];
+      return { ...click, pivot: off };
+    }
+    case "topShear":
+    case "bottomShear": {
+      const [m0, m1, m2, m3] = linear({ ...click, sx: 1, sy: 1, shx: 0, shy: 0 });
+      // (the drag in the box's own axes: back through the turn and scale's shear-free part, as the original's S·P)
+      const ddx = to[0] - from[0], ddy = to[1] - from[1], det = m0 * m3 - m1 * m2;
+      if (Math.abs(det) < 1e-12) return click;
+      const lx = (m3 * ddx - m2 * ddy) / det;
+      const sign = fn === "bottomShear" ? 1 : -1, half = (b.y1 - b.y0) / 2 || 1;
+      let dx = sign * click.shx * click.sy * half;
+      dx += lx;
+      return keeping(click, anchor, (x) => ({ ...x, shx: (sign * dx) / x.sy / half }));
+    }
+    case "leftShear":
+    case "rightShear": {
+      const [m0, m1, m2, m3] = linear({ ...click, sx: 1, sy: 1, shx: 0, shy: 0 });
+      const ddx = to[0] - from[0], ddy = to[1] - from[1], det = m0 * m3 - m1 * m2;
+      if (Math.abs(det) < 1e-12) return click;
+      const ly = (-m1 * ddx + m0 * ddy) / det;
+      const sign = fn === "rightShear" ? 1 : -1, half = (b.x1 - b.x0) / 2 || 1;
+      let dy = sign * click.shy * click.sx * half;
+      dy += ly;
+      return keeping(click, anchor, (x) => ({ ...x, shy: (sign * dy) / click.sx / half }));
+    }
+  }
+}
+
+/** Flip or turn a quarter, about the pivot when transforming around it (the original's buttons). */
+export function flip(a: FreeArgs, axis: "x" | "y", aroundPivot: boolean): FreeArgs {
+  const change = (x: FreeArgs): FreeArgs => (axis === "x" ? { ...x, sx: -x.sx } : { ...x, sy: -x.sy });
+  return aroundPivot ? keeping(a, pivotAt(a), change) : change(a);
+}
+export function quarterTurn(a: FreeArgs, clockwise: boolean, aroundPivot: boolean): FreeArgs {
+  const norm = (v: number): number => ((v % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
+  const change = (x: FreeArgs): FreeArgs => ({ ...x, az: norm(x.az + (clockwise ? 1 : -1) * (Math.PI / 2)) });
+  return aroundPivot ? keeping(a, pivotAt(a), change) : change(a);
+}
+/** The pivot on one of the nine points of the box (the original's grid: 0 right, then anticlockwise; 8 the centre). */
+export const PIVOT_DIRS: ReadonlyArray<Pt> = [[1, 0], [1, -1], [0, -1], [-1, -1], [-1, 0], [-1, 1], [0, 1], [1, 1], [0, 0]];
+export function pivotTo(a: FreeArgs, b: Bounds, index: number): FreeArgs {
+  const d = PIVOT_DIRS[index];
+  return d ? { ...a, pivot: [(d[0] * (b.x1 - b.x0)) / 2, (d[1] * (b.y1 - b.y0)) / 2] } : a;
+}
+/** The pivot's place on the screen's painting px (what the original's Position fields show and set). */
+export const positionOf = (a: FreeArgs): [number, number] => apply(matrixOf(a), pivotAt(a));
+export function positionTo(a: FreeArgs, x: number, y: number): FreeArgs {
+  const [px, py] = positionOf(a);
+  return { ...a, tc: [a.tc[0] + x - px, a.tc[1] + y - py] };
+}

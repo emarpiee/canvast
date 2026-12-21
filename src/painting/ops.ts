@@ -928,6 +928,57 @@ export function shiftLayer(p: Painting, id: string, dx: number, dy: number): Don
   return { ok: true };
 }
 
+/**
+ * The Transform tool's change, as one step to undo: the layer's pixels (a group's: each of its unlocked paint layers'; with a selection,
+ * only the selected pixels, and the selection with them) drawn again through the matrix (x' = a x + c y + e, y' = b x + d y + f).
+ */
+export function transformLayer(p: Painting, id: string, m: readonly [number, number, number, number, number, number]): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  if (!m.every(Number.isFinite) || Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9) return no("That transform squashes it flat.");
+  const ids: string[] = [];
+  const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
+  add(f.node);
+  if (!ids.length) return no(`“${f.node.name}” is locked.`);
+  p.change("Transform", () => {
+    const sel = p.selection;
+    for (const i of ids) transformPixels(p.canvases.get(i)!, sel, m);
+    if (sel) {
+      const moved = makeCanvas(p.width, p.height), mx = ctxOf(moved);
+      mx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+      mx.drawImage(sel, 0, 0);
+      p.selection = moved;
+      p.keepSelection();
+    }
+    for (const i of ids) p.touched(i, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
+  return { ok: true };
+}
+
+/** A canvas's pixels (those of the selection, when there is one) drawn again through a matrix. Also shows a transform as it is dragged. */
+export function transformPixels(c: Canvas, sel: Canvas | null, m: readonly [number, number, number, number, number, number], from: Canvas = c): void {
+  const w = c.width, hh = c.height, copy = makeCanvas(w, hh), cx = ctxOf(copy);
+  cx.drawImage(from, 0, 0);
+  const x = ctxOf(c);
+  if (from !== c) {
+    x.clearRect(0, 0, w, hh);
+    x.drawImage(from, 0, 0);
+  }
+  if (sel) {
+    cx.globalCompositeOperation = "destination-in";
+    cx.drawImage(sel, 0, 0);
+    x.globalCompositeOperation = "destination-out";
+    x.drawImage(sel, 0, 0);
+    x.globalCompositeOperation = "source-over";
+  } else x.clearRect(0, 0, w, hh);
+  x.save();
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = "high";
+  x.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  x.drawImage(copy, 0, 0);
+  x.restore();
+}
+
 /** A canvas's pixels (those of the selection, when there is one) moved by (dx, dy). Also used to show a move as it is dragged. */
 export function shiftPixels(c: Canvas, sel: Canvas | null, dx: number, dy: number): void {
   const w = c.width, hh = c.height, copy = makeCanvas(w, hh), cx = ctxOf(copy);
