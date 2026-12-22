@@ -532,9 +532,6 @@ function difference(p: Uint8ClampedArray, i: number, q: Uint8ClampedArray, j: nu
 
 const LOCK: PaintSetting = { k: "lockAspect", t: "toggle", label: "Keep aspect ratio", def: true };
 const range = (k: string, label: string, min: number, max: number, step: number, def: number, extra: Partial<{ tip: string; exp: number; when: readonly string[] }> = {}): PaintSetting => ({ k, t: "range", label, min, max, step, def, usual: [min, max], ...extra });
-const UNLINKED = ["lockAspect", "false"] as const;
-/** The vertical value: the horizontal one while the two are linked (the original's linked sliders always hold the same value). */
-const vert = (v: FilterValues, h: string, k: string): number => (bool(v, "lockAspect") ? num(v, h) : num(v, k));
 const EDGE_TYPES: readonly (readonly [string, string])[] = [["prewitt", "Prewitt"], ["sobol", "Sobel"], ["simple", "Simple"]];
 const LENS_SHAPES = ["Triangle", "Quadrilateral (4)", "Pentagon (5)", "Hexagon (6)", "Heptagon (7)", "Octagon (8)"];
 
@@ -551,20 +548,21 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   // mask made into a kernel.
   {
     id: "blur",
+    links: [{ key: "lockAspect", a: "halfWidth", b: "halfHeight" }],
     name: "Blur",
     menu: "Blur",
     group: "blur",
     rows: [
       range("halfWidth", "Horizontal Radius", 0, 99, 1, 5),
       LOCK,
-      range("halfHeight", "Vertical Radius", 0, 99, 1, 5, { when: UNLINKED }),
+      range("halfHeight", "Vertical Radius", 0, 99, 1, 5),
       range("strength", "Strength", 0, 99, 1, 0),
       range("rotate", "Angle", 0, 360, 1, 0),
       { k: "shape", t: "choice", label: "Shape", opts: [["0", "Circle"], ["1", "Rectangle"]], def: "0" },
     ],
-    margin: (v) => Math.max(num(v, "halfWidth"), vert(v, "halfWidth", "halfHeight")),
+    margin: (v) => Math.max(num(v, "halfWidth"), num(v, "halfHeight")),
     run(io) {
-      const hw = Math.trunc(num(io.v, "halfWidth")), hh = Math.trunc(vert(io.v, "halfWidth", "halfHeight")), width = 2 * hw + 1;
+      const hw = Math.trunc(num(io.v, "halfWidth")), hh = Math.trunc(num(io.v, "halfHeight")), width = 2 * hw + 1;
       const s = Math.trunc(num(io.v, "strength")) / 100;
       convolve(io, maskKernel(str(io.v, "shape") === "1", width, (2 * hh + 1) / width, s, s, (Math.trunc(num(io.v, "rotate")) * Math.PI) / 180), io.out);
     },
@@ -573,12 +571,13 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   // vertically apart.
   {
     id: "gaussian blur",
+    links: [{ key: "lockAspect", a: "horizRadius", b: "vertRadius" }],
     name: "Gaussian Blur",
     menu: "Gaussian Blur",
     group: "blur",
-    rows: [range("horizRadius", "Horizontal Radius", 0, 1000, 0.2, 5, { exp: 3 }), LOCK, range("vertRadius", "Vertical Radius", 0, 1000, 0.2, 5, { exp: 3, when: UNLINKED })],
-    margin: (v) => Math.max(gaussReach(num(v, "horizRadius")), gaussReach(vert(v, "horizRadius", "vertRadius"))),
-    run: (io) => gaussianBlur(io, num(io.v, "horizRadius"), vert(io.v, "horizRadius", "vertRadius"), io.out),
+    rows: [range("horizRadius", "Horizontal Radius", 0, 1000, 0.2, 5, { exp: 3 }), LOCK, range("vertRadius", "Vertical Radius", 0, 1000, 0.2, 5, { exp: 3 })],
+    margin: (v) => Math.max(gaussReach(num(v, "horizRadius")), gaussReach(num(v, "vertRadius"))),
+    run: (io) => gaussianBlur(io, num(io.v, "horizRadius"), num(io.v, "vertRadius"), io.out),
   },
   // Motion Blur: smears along a line of the given angle and length (the original draws that line antialiased as the kernel).
   {
@@ -621,13 +620,14 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   // direction; or uses the edges as the layer's opacity.
   {
     id: "edge detection",
+    links: [{ key: "lockAspect", a: "horizRadius", b: "vertRadius" }],
     name: "Edge Detection",
     menu: "Edge Detection",
     group: "edge",
     rows: [
       range("horizRadius", "Horizontal Radius", 1, 100, 0.01, 1),
       LOCK,
-      range("vertRadius", "Vertical Radius", 1, 100, 0.01, 1, { when: UNLINKED }),
+      range("vertRadius", "Vertical Radius", 1, 100, 0.01, 1),
       { k: "type", t: "choice", label: "Formula", opts: EDGE_TYPES, def: "prewitt", tip: "The formula decides how the kernel is created, so different formulas choose different values in the kernel, and thus give subtly different results." },
       {
         k: "output",
@@ -639,9 +639,9 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
       },
       { k: "transparency", t: "toggle", label: "Apply result to alpha channel", def: false, tip: "This will take a desaturated result and use it to determine what is transparent. This is useful for creating edge and fringe effects." },
     ],
-    margin: (v) => Math.max(edgeSize(num(v, "horizRadius")), edgeSize(vert(v, "horizRadius", "vertRadius"))) >> 1,
+    margin: (v) => Math.max(edgeSize(num(v, "horizRadius")), edgeSize(num(v, "vertRadius"))) >> 1,
     run(io) {
-      const xr = num(io.v, "horizRadius"), yr = vert(io.v, "horizRadius", "vertRadius"), type = str(io.v, "type") as EdgeType, output = str(io.v, "output");
+      const xr = num(io.v, "horizRadius"), yr = num(io.v, "vertRadius"), type = str(io.v, "type") as EdgeType, output = str(io.v, "output");
       const t: EdgeType = type === "prewitt" || type === "simple" ? type : "sobol", alpha = bool(io.v, "transparency"), orig = boxPixels(io), out = io.out, n = io.w * io.h;
       const nf = (v: number): number => Math.fround(v / 255);
       const fromNorm = (f: number): number => Math.trunc(Math.min(255, Math.max(0, Math.fround(255 * f))));
@@ -701,6 +701,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   // Height to Normal Map: reads one channel as height and turns its slopes into a normal map (red X, green Y, blue Z).
   {
     id: "height to normal",
+    links: [{ key: "lockAspect", a: "horizRadius", b: "vertRadius" }],
     name: "Height to Normal Map",
     menu: "Height to Normal Map",
     group: "edge",
@@ -709,12 +710,12 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
       { k: "channelToConvert", t: "choice", label: "Channel", opts: [["0", "Blue"], ["1", "Green"], ["2", "Red"], ["3", "Alpha"]], def: "0" },
       range("horizRadius", "Horizontal Radius", 1, 100, 0.01, 1),
       LOCK,
-      range("vertRadius", "Vertical Radius", 1, 100, 0.01, 1, { when: UNLINKED }),
+      range("vertRadius", "Vertical Radius", 1, 100, 0.01, 1),
       ...(["redSwizzle", "greenSwizzle", "blueSwizzle"] as const).map((k, i): PaintSetting => ({ k, t: "choice", label: ["Red", "Green", "Blue"][i]!, opts: ["X+", "X-", "Y+", "Y-", "Z+", "Z-"].map((s, j) => [String(j), s] as const), def: String(i * 2) })),
     ],
-    margin: (v) => Math.max(edgeSize(num(v, "horizRadius")), edgeSize(vert(v, "horizRadius", "vertRadius"))) >> 1,
+    margin: (v) => Math.max(edgeSize(num(v, "horizRadius")), edgeSize(num(v, "vertRadius"))) >> 1,
     run(io) {
-      const xr = num(io.v, "horizRadius"), yr = vert(io.v, "horizRadius", "vertRadius"), type = str(io.v, "type"), t: EdgeType = type === "prewitt" || type === "simple" ? type : "sobol";
+      const xr = num(io.v, "horizRadius"), yr = num(io.v, "vertRadius"), type = str(io.v, "type"), t: EdgeType = type === "prewitt" || type === "simple" ? type : "sobol";
       // the original's channel lists are in its memory order: blue, green, red, alpha (shown as red 0, green 1, blue 2, alpha 3)
       const DISPLAY = [2, 1, 0, 3], TO_RGBA = [2, 1, 0, 3], flip = [false, false, false], order = [0, 0, 0, 0];
       (["redSwizzle", "greenSwizzle", "blueSwizzle"] as const).forEach((k, c) => {
