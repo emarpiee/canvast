@@ -26,7 +26,7 @@ import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
 import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
-import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile } from "../painting";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 
 /**
@@ -54,6 +54,8 @@ export interface PaintingDeps {
   inView(): boolean;
   /** A library item opened in PhotoCraft (when it is in this build). */
   photoCraft?: (hash: string) => void;
+  /** Vector layers: the canvas's own items, drawn and edited by the canvas's own renderer, tools and floating toolbar (app/vector-layer.ts). */
+  vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; edit(o: VectorEditOptions): VectorEditor | null };
 }
 
 export interface PaintingHostApi {
@@ -190,6 +192,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
         say: d.say,
+        ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit } : {}),
       });
       section.append(made.root);
       // the panels' areas round the painting (left, right, below), each a column of groups of tabs; windows float over the view
@@ -813,6 +816,54 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       case "exportVideo":
         d.say(`Making the video: it takes ${Math.max(1, Math.round((ap.recorder.count + 10) / 10))} s`);
         return keepFile(await ap.recorder.video(), `${baseName(ap)} timelapse.${MediaRecorder.isTypeSupported("video/mp4;codecs=avc1") ? "mp4" : "webm"}`, "timelapse video");
+      case "imageSplit": {
+        if (o["ask"] === true || !ap.painting) {
+          const r = ap.act(a, o, allowPaint);
+          return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+        }
+        // Image Split: each piece of what shows as a file of its own, in the library (numbered from 1); without Autosave each asks its name
+        const pkg = await import("../painting");
+        const p = ap.painting, n = (k: string): number => Math.max(0, Math.min(99, Math.trunc(Number(o[k]) || 0)));
+        const type = pkg.SPLIT_TYPES.find(([t]) => t === o["type"])?.[0] ?? "ora", ext = type === "jpeg" ? ".jpg" : `.${type}`;
+        const prefix = typeof o["prefix"] === "string" ? o["prefix"] : baseName(ap);
+        const rects = pkg.splitRects(p.width, p.height, n("horizontal"), n("vertical"), o["sort"] === "horizontal");
+        const made: string[] = [];
+        for (const [i, r] of rects.entries()) {
+          let file = `${prefix}_${i + 1}${ext}`;
+          if (o["autosave"] !== true) {
+            const asked = ctx.caller === "agent" ? file : await promptDialog({ title: "Save Image on Split", lines: [`Piece ${i + 1} of ${rects.length}, ${r.w} × ${r.h} px`], value: file, confirmLabel: "Save" });
+            if (asked === null) break;
+            file = /\.(jpe?g|ora|png)$/i.test(asked) ? asked : `${asked}${ext}`;
+          }
+          const kind = /\.jpe?g$/i.test(file) ? "jpeg" : /\.png$/i.test(file) ? "png" : "ora";
+          let blob: Blob | null;
+          if (kind === "ora") {
+            const q = new pkg.Painting(r.w, r.h, (np) => {
+              const l = np.addPaintNode("Layer 1");
+              np.canvases.get(l.id)!.getContext("2d")!.drawImage(p.comp, -r.x, -r.y);
+              np.touched(l.id, { x0: 0, y0: 0, x1: r.w, y1: r.h });
+              np.active = l.id;
+            });
+            q.resolution = p.resolution;
+            blob = await writeZip((await pkg.oraParts(q)).map((x) => ({ name: x.name, data: x.data })));
+            blob = new Blob([blob], { type: pkg.ORA_MIME });
+          } else {
+            const c = document.createElement("canvas");
+            (c.width = r.w), (c.height = r.h);
+            const x = c.getContext("2d")!;
+            // (JPEG keeps no clear pixels: over white)
+            if (kind === "jpeg") (x.fillStyle = "#fff"), x.fillRect(0, 0, r.w, r.h);
+            x.drawImage(p.comp, -r.x, -r.y);
+            blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, `image/${kind}`, 0.8));
+          }
+          if (!blob) return { ok: false, error: `Piece ${i + 1} could not be made.` };
+          const { record } = await assets.importFileDetailed(new File([blob], file, { type: blob.type }), true);
+          await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["split"]);
+          made.push(record.hash);
+        }
+        d.say(made.length ? `${made.length} pieces saved to the library` : "Nothing saved");
+        return { ok: true, made, what: `${made.length} pieces` };
+      }
       case "editPaste":
       case "editPasteNew": {
         // (a picture copied in another program is pasted as one; the one written by the last cut or copy here is that cut or copy, with its layers)

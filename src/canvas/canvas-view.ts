@@ -76,6 +76,8 @@ export interface CanvasViewDeps {
   drawn(ms: number): void;
   /** Which canvas it shows. */
   canvasId?(): string | null;
+  /** Drawn on nothing: no background colour and no grid (a painting's vector layer, the painting showing through). */
+  clear?: boolean;
 }
 
 export function createCanvasView(d: CanvasViewDeps) {
@@ -445,7 +447,7 @@ export function createCanvasView(d: CanvasViewDeps) {
   const drawScene = (into: CanvasRenderingContext2D, editor: EditorState, settings: SettingsStore, assets: AssetLibrary, theme: Theme & SceneTheme, dpr: number, cam: typeof view.camera, fc: typeof view.frameCamera, vp: typeof view.viewport, shot: { pattern: boolean; overlays: boolean; transparent: boolean } | undefined, still: boolean) => {
     // Axes and landmarks are world-frame content, re-expressed in the camera frame (once per frame change).
     if (backdrop?.f !== fc.f) backdrop = { f: fc.f, ...worldBackdrop(fc.f, LANDMARKS) };
-    renderFrame(into, cam, vp, dpr, theme, backdrop!.landmarks, backdrop!.origin, shot && !shot.pattern ? "none" : settings.get("ui.pattern"), !shot?.transparent);
+    renderFrame(into, cam, vp, dpr, theme, backdrop!.landmarks, backdrop!.origin, d.clear || (shot && !shot.pattern) ? "none" : settings.get("ui.pattern"), !(shot?.transparent || d.clear));
     const id = d.canvasId?.();
     if (id && shows?.space !== doc.space) shows = { space: doc.space, id };
     if (!shot && holding && indexSync.building()) {

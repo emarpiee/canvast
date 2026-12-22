@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { splitRects } from "../../src/painting/image-ops";
 import { devOf, exactBounds, FILTERS, filterById, mapRect, mirrored, offsetIn, quarterTurn, transformDev, workerMatrix, type Dev } from "../../src/painting/resample";
 
 /** A w × h picture whose pixel i has red i, alpha 255. */
@@ -61,5 +62,17 @@ describe("the Image menu's resampling (as the original's transform worker)", () 
     let total = 0;
     for (let i = 0; i < t.w * t.h; i++) total += t.d[i * 4 + 3]!;
     expect(Math.abs(total / 255 - 100 * 50)).toBeLessThan(60);
+  });
+});
+
+describe("Image Split's pieces, as the original's", () => {
+  test("sizes rounded down; numbered column by column unless the sort is horizontal", () => {
+    expect(splitRects(10, 7, 1, 2, false)).toEqual([
+      { x: 0, y: 0, w: 3, h: 3 }, { x: 0, y: 3, w: 3, h: 3 },
+      { x: 3, y: 0, w: 3, h: 3 }, { x: 3, y: 3, w: 3, h: 3 },
+      { x: 6, y: 0, w: 3, h: 3 }, { x: 6, y: 3, w: 3, h: 3 },
+    ]);
+    expect(splitRects(10, 7, 1, 2, true).map((r) => [r.x, r.y])).toEqual([[0, 0], [3, 0], [6, 0], [0, 3], [3, 3], [6, 3]]);
+    expect(splitRects(5, 5, 0, 0, true)).toEqual([{ x: 0, y: 0, w: 5, h: 5 }]);
   });
 });

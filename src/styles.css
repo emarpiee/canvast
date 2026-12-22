@@ -4282,6 +4282,14 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-selbar-grip:active { cursor: grabbing; }
 /* the Assistant tool's editors, one by each assistant (Move, Snapping, Lock, Duplicate, Delete, three to a row; a grip at the side) */
 .pt-assist-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+/* a vector layer edited with the canvas's own view and tools, over the painting; its floating toolbar inside it (contain: the rail and the bar stay on the stage) */
+.pt-vector { position: absolute; inset: 0; overflow: hidden; contain: layout; }
+.pt-vector-canvas { position: absolute; touch-action: none; outline: none; transform-origin: 50% 50%; }
+.pt-vector > #toolbar { left: var(--edge); right: var(--edge); }
+.pt-vector > #toolbar > .rail { top: var(--edge); }
+/* (hidden on a painting: the canvas's panels, moving the canvas, scaling everything, sheets, notes, importing, screenshots and search) */
+.pt-vector > #toolbar > .dock, .pt-vector [data-tool="hand"], .pt-vector [data-scale-tool], .pt-vector [data-tool="sheet"], .pt-vector [data-tool="note"],
+.pt-vector [data-action="import"], .pt-vector .rail-tools[aria-label="Screenshot and search"], .pt-vector .rail > span.rail-sep:nth-of-type(2) { display: none; }
 .pt-assist-layer[hidden] { display: none; }
 .pt-assist { position: absolute; display: flex; align-items: stretch; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-sm); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); pointer-events: auto; touch-action: none; }
 .pt-assist[data-selected] { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--line-w) var(--hud-accent), var(--hud-lift); }
@@ -4454,6 +4462,7 @@ dialog.pt-props-dlg:not(:modal), dialog.pt-selop-dlg:not(:modal) { position: fix
 .pt-anchors .layer-btn { width: var(--row-btn); height: var(--row-btn); border: var(--line-w) solid var(--hud-border); }
 .pt-anchors .layer-btn[aria-pressed="true"] { background: var(--hud-accent); border-color: var(--hud-accent); }
 .pt-canvas-preview { border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); cursor: move; touch-action: none; }
+.pt-split-preview { cursor: default; color: var(--hud-accent); align-self: center; }
 .pt-image-more { justify-content: flex-start; }
 .pt-props-name .prompt-input { width: 100%; box-sizing: border-box; }
 /* the filter window: the list of filters beside the filter's settings; Preview and the buttons below */

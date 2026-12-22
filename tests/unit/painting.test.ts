@@ -288,6 +288,13 @@ describe("OpenRaster", () => {
     expect(old.nodes[0]!.filter).toEqual({ id: "hsvadjustment", values: defaultValues("hsvadjustment") });
     expect(old.nodes[1]!.filter).toBeUndefined();
   });
+  test("a vector layer reads back with its items as they were written (quotes and all), and too much is read as none", () => {
+    const items = JSON.stringify([{ id: "a", kind: "text", md: 'say "hi" <b> & go' }]);
+    const v = (vector: string): LayerMeta => ({ id: "v", name: "Vector Layer 1", kind: "vector", vector, visible: true, locked: false, alphaLock: false, opacity: 0.5, blend: "normal" });
+    const st = readStack(stackXml(64, 64, [layer("p", "Paper"), v(items)], "v"))!;
+    expect(st.nodes[1]).toMatchObject({ kind: "vector", vector: items, opacity: 0.5 });
+    expect(readStack(stackXml(64, 64, [layer("p", "Paper"), v("x".repeat(32e6 + 1))], "p"))!.nodes[1]!.vector).toBe("[]");
+  });
   test("a colorize mask reads back with its key strokes, options and colouring", () => {
     const colorize = { strokes: [{ colour: "#ff0000", transparent: false }, { colour: "#0000ff", transparent: true }], edit: false, showColoring: true, edgeDetection: true, edgeSize: 6, fuzzyRadius: 10, cleanUp: 0.5, limit: true, op: "multiply" as const };
     const nodes: LayerMeta[] = [layer("p", "Ink", { masks: [{ id: "c1", name: "Colorize mask", kind: "mask", mask: "colorize", colorize, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() }] })];

@@ -145,3 +145,56 @@ export function canvasOfDev(v: Dev): Canvas {
 }
 
 export { cut };
+
+// ---- Separate Image
+
+export type SeparateAlpha = "copy" | "discard" | "separate";
+
+/**
+ * Separate Image, as the original's: each channel of the active layer's own pixels (or of what shows, "all") as a new layer at the bottom
+ * of the stack, named Blue, Green, Red (and Alpha when it gets a layer of its own), Blue ending on top of them. A channel goes as grey, or
+ * in its own colour (the others 0); its alpha copied from the source or opaque. One step ("Separate Image").
+ */
+export function separateImage(p: Painting, o: { source: "layer" | "all"; alpha: SeparateAlpha; toColor: boolean }): { ok: true } | { ok: false; error: string } {
+  if (o.source === "layer" && !p.canvases.has(p.active)) return { ok: false, error: "The active layer has no pixels of its own." };
+  const src = o.source === "all" ? p.comp : p.canvases.get(p.active)!;
+  const s = ctxOf(src).getImageData(0, 0, p.width, p.height).data;
+  // (the original's channel order: Blue, Green, Red, Alpha, at their places in the pixel)
+  const channels: Array<[string, number]> = [["Blue", 2], ["Green", 1], ["Red", 0]];
+  if (o.alpha === "separate") channels.push(["Alpha", 3]);
+  p.change("Separate Image", () => {
+    for (const [name, at] of channels) {
+      const n = p.addPaintNode(name, []);
+      p.nodes.unshift(n);
+      const c = p.canvases.get(n.id)!, x = ctxOf(c), img = x.createImageData(p.width, p.height), d = img.data;
+      const colour = o.toColor && at !== 3;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = s[i + at]!;
+        if (colour) d[i + at] = v;
+        else d[i] = d[i + 1] = d[i + 2] = v;
+        d[i + 3] = o.alpha === "copy" ? s[i + 3]! : 255;
+      }
+      x.putImageData(img, 0, 0);
+      p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    }
+  });
+  return { ok: true };
+}
+
+// ---- Image Split
+
+/**
+ * The pieces Image Split cuts the painting into, as the original's: `vertical` lines make that many + 1 columns and `horizontal` lines
+ * rows, each piece the painting's size divided (rounded down; the last ones leave the rest out, as there), numbered row by row when the
+ * sort is horizontal, else column by column.
+ */
+export function splitRects(w: number, h: number, horizontal: number, vertical: number, sortHorizontal: boolean): Array<{ x: number; y: number; w: number; h: number }> {
+  const pw = Math.trunc(w / (vertical + 1)), ph = Math.trunc(h / (horizontal + 1)), out: Array<{ x: number; y: number; w: number; h: number }> = [];
+  const outer = sortHorizontal ? horizontal + 1 : vertical + 1, inner = sortHorizontal ? vertical + 1 : horizontal + 1;
+  for (let i = 0; i < outer; i++)
+    for (let j = 0; j < inner; j++) {
+      const row = sortHorizontal ? i : j, column = sortHorizontal ? j : i;
+      out.push({ x: column * pw, y: row * ph, w: pw, h: ph });
+    }
+  return out;
+}

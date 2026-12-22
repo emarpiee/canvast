@@ -54,6 +54,10 @@ interface Form {
   /** A change: may change other values (the rows are drawn again). */
   set?(k: string, v: number | string | boolean, values: Values): void;
   extra?(s: PaintSetting, values: Values): string;
+  /** A change shown on the painting at once (the rows stay as they are, so a slider keeps its drag). */
+  live?(values: Values): void;
+  /** Markup over the rows (facts read at a glance). */
+  above?: string;
   /** Markup under the rows (a preview), and what it does once shown. */
   below?: string;
   shown?(dlg: HTMLDialogElement, values: Values, redraw: () => void): void;
@@ -69,7 +73,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     className: "confirm pt-selop-dlg pt-image-dlg",
     testid: f.testid,
     titleId: "pt-image-title",
-    html: `<h2 id="pt-image-title">${f.title}</h2><div data-i-rows></div>${f.below ?? ""}
+    html: `<h2 id="pt-image-title">${f.title}</h2>${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}
       <div class="confirm-actions"><button type="button" value="cancel" data-i-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-i-ok>OK</button></div>`,
   });
   const defs = new Map<string, number | string | boolean>(Object.entries(v));
@@ -79,6 +83,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     get: (k) => v[k] ?? 0,
     set: (k, x) => {
       v[k] = x;
+      f.live?.(v);
       if (f.set) {
         f.set(k, x, v);
         redraw();
@@ -434,6 +439,190 @@ export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts): void {
       if (vv["filter"] !== "auto") lastFilter = String(vv["filter"]);
       const w = Math.round(st.w), h = Math.round(st.h);
       ctx.run("imageScale", { width: w, height: h, resolution: st.res, filter: vv["filter"] === "auto" ? autoFilter({ w: f.w, h: f.h }, { w, h }).id : String(vv["filter"]) });
+    },
+  });
+}
+
+// ---- Image Properties and the background colour
+
+/** The image's background colour: the colour (shown opaque) and its opacity, 0 to 1. */
+export interface Background {
+  hex: string;
+  opacity: number;
+}
+
+const backgroundRows = (): PaintSection["items"] => [
+  { k: "colour", t: "colour", label: "Background Color", def: "#000000" },
+  { k: "opacity", t: "range", label: "Background Opacity", min: 0, max: 1, step: 0.05, def: 0, usual: [0, 1] },
+];
+
+/**
+ * Properties, as the original's: the width, height, resolution and number of layers read at a glance, the image's colour space, and the
+ * background colour and opacity, which change the painting while the window is open (kept on Cancel too, as there).
+ */
+export function openImageProperties(ctx: ImageWindowCtx, f: ImageFacts & { layers: number; background: Background }): void {
+  const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const res = f.res.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const facts: Array<[string, string]> = [["Width", `${f.w}`], ["Height", `${f.h}`], ["Resolution", `${res} ppi`], ["Number of Layers", `${f.layers}`], ["Image Color Space", "RGB/Alpha, 8-bit integer/channel, sRGB"]];
+  const v: Values = { colour: f.background.hex, opacity: f.background.opacity };
+  openForm(ctx, {
+    title: "Image Properties",
+    testid: "painting-image-properties",
+    values: v,
+    above: `<dl class="confirm-facts">${facts.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>`,
+    sections: () => [{ title: "Dimensions", items: backgroundRows() }],
+    live: (values) => ctx.run("imageBackground", { colour: values["colour"], opacity: Number(values["opacity"]) }),
+    ok: () => undefined,
+  });
+}
+
+/** Image Background Color and Transparency: the colour and its opacity, shown on the painting as they change; Cancel puts back the one before. */
+export function openImageBackground(ctx: ImageWindowCtx, was: Background): void {
+  const v: Values = { colour: was.hex, opacity: was.opacity };
+  let changed = false;
+  const dlg = openForm(ctx, {
+    title: "Image Background Color and Transparency",
+    testid: "painting-image-background",
+    values: v,
+    sections: () => [{ title: "Background", items: backgroundRows() }],
+    live: (values) => {
+      changed = true;
+      ctx.run("imageBackground", { colour: values["colour"], opacity: Number(values["opacity"]) });
+    },
+    ok: () => void (changed = false),
+  });
+  dlg.addEventListener("close", () => {
+    // (OK has run first: the close event comes after it)
+    if (changed) ctx.run("imageBackground", { colour: was.hex, opacity: was.opacity });
+  });
+}
+
+// ---- Separate Image
+
+/** The window's choices, kept between openings as the original keeps them. */
+const separateKept: Values = { source: "layer", alpha: "discard", toColor: false };
+
+/** Separate Image, as the original's: the source, what becomes of the alpha channel, and grey or colour layers. */
+export function openSeparateImage(ctx: ImageWindowCtx): void {
+  const v: Values = { ...separateKept };
+  openForm(ctx, {
+    title: "Separate Image",
+    testid: "painting-separate-image",
+    values: v,
+    above: `<dl class="confirm-facts"><dt>Current color model</dt><dd>RGB/Alpha (8-bit integer/channel)</dd></dl>`,
+    sections: () => [
+      { title: "Source", items: [{ k: "source", t: "choice", label: "Source", dropdown: true, def: "layer", opts: [["layer", "Current layer"], ["all", "Flatten all layers before separation"]] }] },
+      { title: "Alpha Options", items: [{ k: "alpha", t: "choice", label: "Alpha Options", dropdown: true, def: "discard", opts: [["copy", "Copy alpha channel to each separated channel as an alpha channel"], ["discard", "Discard alpha channel"], ["separate", "Create separate separation from alpha channel"]] }] },
+      { title: "Output", items: [{ k: "toColor", t: "toggle", label: "Output to color, not grayscale", def: false }] },
+    ],
+    ok: (x) => {
+      Object.assign(separateKept, x);
+      ctx.run("imageSeparate", { source: x["source"], alpha: x["alpha"], toColor: x["toColor"] === true });
+    },
+  });
+}
+
+// ---- Image Split
+
+/** The file types a piece can be saved as here, as the original lists them (by their type's name). */
+export const SPLIT_TYPES = [["jpeg", "JPEG image"], ["ora", "OpenRaster Image"], ["png", "PNG image"]] as const;
+
+/** Image Split, as the original's: lines across and down shown over a small picture, the order pieces are numbered in, and saving them all under a prefix. */
+export function openImageSplit(ctx: ImageWindowCtx, prefix: string, thumb: HTMLCanvasElement): void {
+  const v: Values = { horizontal: 0, vertical: 0, sort: "vertical", autosave: false };
+  const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const field = (dlg: HTMLDialogElement): { pre: HTMLInputElement; type: HTMLSelectElement } => ({ pre: dlg.querySelector<HTMLInputElement>("[data-split-prefix]")!, type: dlg.querySelector<HTMLSelectElement>("[data-split-type]")! });
+  const draw = (dlg: HTMLDialogElement): void => {
+    const c = dlg.querySelector<HTMLCanvasElement>("[data-split-preview]")!, x = c.getContext("2d")!, k = 200 / Math.max(thumb.width, thumb.height);
+    const tw = Math.round(thumb.width * k), th = Math.round(thumb.height * k), px = Math.trunc((200 - tw) / 2), py = Math.trunc((200 - th) / 2);
+    x.clearRect(0, 0, 200, 200);
+    x.globalAlpha = 0.5;
+    x.drawImage(thumb, px, py, tw, th);
+    x.globalAlpha = 1;
+    x.strokeStyle = getComputedStyle(c).color;
+    x.lineWidth = 1;
+    x.beginPath();
+    const rh = Math.trunc(th / (Number(v["horizontal"]) + 1)), cw = Math.trunc(tw / (Number(v["vertical"]) + 1));
+    for (let i = 1; i <= Number(v["horizontal"]); i++) (x.moveTo(px, py + rh * i + 0.5), x.lineTo(px + tw, py + rh * i + 0.5));
+    for (let i = 1; i <= Number(v["vertical"]); i++) (x.moveTo(px + cw * i + 0.5, py), x.lineTo(px + cw * i + 0.5, py + th));
+    x.stroke();
+    const f = field(dlg);
+    f.pre.disabled = f.type.disabled = v["autosave"] !== true;
+  };
+  let shown: HTMLDialogElement | null = null;
+  openForm(ctx, {
+    title: "Image Split",
+    testid: "painting-image-split",
+    values: v,
+    sections: () => [
+      { title: "Image Size", items: [
+        { k: "horizontal", t: "range", label: "Horizontal Lines", min: 0, max: 99, step: 1, def: 0, usual: [0, 10] },
+        { k: "vertical", t: "range", label: "Vertical Lines", min: 0, max: 99, step: 1, def: 0, usual: [0, 10] },
+        { k: "sort", t: "choice", label: "Sort Direction", def: "vertical", opts: [["horizontal", "Horizontal"], ["vertical", "Vertical"]] },
+        { k: "autosave", t: "toggle", label: "Autosave on Split", def: false },
+      ] },
+    ],
+    live: () => shown && draw(shown),
+    below: `<div class="adj-row has-select"><label class="adj-label" for="pt-split-prefix">Prefix</label><input type="text" class="prompt-input" id="pt-split-prefix" data-split-prefix autocomplete="off" spellcheck="false" value="${esc(prefix)}"></div>
+      <div class="adj-row has-select"><label class="adj-label" for="pt-split-type">File Type</label><select id="pt-split-type" data-split-type>${SPLIT_TYPES.map(([id, name]) => `<option value="${id}"${id === "ora" ? " selected" : ""}>${name}</option>`).join("")}</select></div>
+      <canvas class="pt-canvas-preview pt-split-preview" data-split-preview width="200" height="200" aria-label="The painting with the lines it is split along"></canvas>`,
+    shown: (dlg) => {
+      shown = dlg;
+      dlg.querySelector<HTMLButtonElement>("[data-i-ok]")!.textContent = "Apply";
+      dlg.querySelector<HTMLButtonElement>("[data-i-cancel]")!.textContent = "Close";
+      draw(dlg);
+    },
+    ok: (x) => {
+      const f = field(shown!);
+      ctx.run("imageSplit", { horizontal: Number(x["horizontal"]), vertical: Number(x["vertical"]), sort: x["sort"], autosave: x["autosave"] === true, prefix: f.pre.value, type: f.type.value });
+    },
+  });
+}
+
+// ---- Stroke Selection
+
+/** The window's last settings, as the original keeps them (its defaults: a solid line one px wide in the foreground colour, no fill). */
+const strokeKept: Values = { type: "line", line: "fg", colour: "#000000", width: 1, unit: "px", fill: "none", fillColour: "#000000" };
+
+/**
+ * Stroke Selection Properties, as the original's: Current Brush or a solid line; the line's colour (Foreground, Background or Custom: a
+ * colour picked that is one of the two names it); for a solid line its width in px, mm or inches and a fill of the inside.
+ */
+export function openStrokeSelection(ctx: ImageWindowCtx, fg: string, bg: string): void {
+  const v: Values = { ...strokeKept };
+  const lineHex = (): string => (v["line"] === "fg" ? fg : v["line"] === "bg" ? bg : String(v["colour"]));
+  const fillHex = (): string => ({ paint: lineHex(), bg, fg, custom: String(v["fillColour"]) })[String(v["fill"])] ?? String(v["fillColour"]);
+  v["colour"] = lineHex();
+  if (v["fill"] !== "none") v["fillColour"] = fillHex();
+  openForm(ctx, {
+    title: "Stroke Selection Properties",
+    testid: "painting-stroke-selection",
+    values: v,
+    sections: (x) => [
+      { title: "Stroke", items: [
+        { k: "type", t: "choice", label: "Type", def: "line", opts: [["brush", "Current Brush"], ["line", "Solid line"]] },
+        { k: "line", t: "choice", label: "Line", dropdown: true, def: "fg", opts: [["fg", "Foreground color"], ["bg", "Background color"], ["custom", "Custom color"]] },
+        { k: "colour", t: "colour", label: "Color", def: "#000000" },
+        ...(x["type"] === "line" ? [
+          { k: "width", t: "range", label: "Width", min: 1, max: 1000000, step: 1, def: 1, usual: [1, 100], exp: 3 },
+          { k: "unit", t: "choice", label: "Unit", def: "px", opts: [["px", "px"], ["mm", "mm"], ["inch", "inch"]] },
+          { k: "fill", t: "choice", label: "Fill", dropdown: true, def: "none", opts: [["none", "None"], ["paint", "Line color"], ["bg", "Background color"], ["custom", "Custom color"], ["fg", "Foreground color"]] },
+          ...(x["fill"] !== "none" ? [{ k: "fillColour", t: "colour", label: "Color", def: "#000000" }] : []),
+        ] as PaintSection["items"] : []),
+      ] },
+    ],
+    set: (k, x) => {
+      // (a source picked shows its colour; a colour picked that is the foreground or background names that source, as there)
+      const same = (a: unknown, b: string): boolean => String(a).toLowerCase() === b.toLowerCase();
+      if (k === "line") v["colour"] = lineHex();
+      if (k === "colour") v["line"] = same(x, fg) ? "fg" : same(x, bg) ? "bg" : "custom";
+      if (k === "line" || k === "colour" || k === "fill") v["fillColour"] = fillHex();
+      if (k === "fillColour") v["fill"] = same(x, fg) ? "fg" : same(x, bg) ? "bg" : same(x, lineHex()) ? String(v["fill"]) : "custom";
+    },
+    ok: (x) => {
+      Object.assign(strokeKept, x);
+      const px = Math.trunc(Number(x["width"]) * (x["unit"] === "mm" ? 1 / 0.352777167 : x["unit"] === "inch" ? 72 : 1));
+      ctx.run("strokeSelection", { brush: x["type"] === "brush", colour: lineHex(), width: Math.max(1, px), ...(x["type"] === "line" && x["fill"] !== "none" ? { fill: fillHex() } : {}) });
     },
   });
 }

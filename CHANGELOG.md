@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.4.219 — Painting: Stroke Selection (2026-12-22)
+
+- **Added:** **Stroke Selection…** in the painting's **Edit** menu, as the original's: the selection's edge painted with the current brush, or as a solid line of a width with a fill of its inside ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.218 — Painting: Separate Image and Image Split (2026-12-22)
+
+- **Added:** **Separate Image…** in the painting's **Image** menu, as the original's: the colour channels as new layers, grey or in colour, with the alpha copied, left out or a layer of its own ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Image Split…**, as the original's: the painting cut along lines into pieces saved in the Library as JPEG, OpenRaster or PNG, numbered row by row or column by column
+
+## 1.4.217 — Painting: vector layers with the canvas's own tools (2026-12-22)
+
+- **Added:** **vector layers** in a painting (**Add** > **Vector layer**, `Shift`+`Insert`): shapes, paths, text, comic panels and speech balloons made with the canvas's own tools and floating toolbar over the painting, each change one undo step of the painting, saved with it ([Painting layers](MANUAL.md#painting-layers))
+
+## 1.4.216 — Painting: Image Properties and the background colour (2026-12-22)
+
+- **Added:** the painting's **Image** menu has **Properties…** (size, resolution, layers, colour space and the background) and **Image Background Color and Transparency…**, as the original's: a colour under every layer, with its opacity, kept with the painting ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.215 — Painting: the filter window's linked sizes and groups (2026-12-22)
 
 - **Changed:** in the filter window, Blur, Gaussian Blur, Edge Detection, Height to Normal Map and Pixelize link their two sizes with a chain button, as the original's; Color Balance, Wave and Phong Bumpmap show their settings under the original's group titles, each with its Reset; Index Colors shows its colours as the original's grid of shades and ramps, each with its tick ([Painting filters](MANUAL.md#painting-filters))

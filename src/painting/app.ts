@@ -33,7 +33,7 @@ function filterOf(v: unknown): LayerMeta["filter"] | undefined {
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import * as imageOps from "./image-ops";
 import * as editOps from "./edit-ops";
-import { openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -127,6 +127,34 @@ export interface PaintingHost {
   askNumber(title: string, label: string, value: number, min: number, max: number): Promise<number | null>;
   /** A line for the person (a notice). */
   say(text: string): void;
+  /** A vector layer's items (the app's JSON) drawn the painting's size, from its top left (null: they cannot be drawn). */
+  vectorPicture?(items: string, width: number, height: number): Promise<Canvas | null>;
+  /** The app's own tools on a vector layer's items, over the stage, seen as the painting is (null: they cannot be shown). */
+  vectorEdit?(o: VectorEditOptions): VectorEditor | null;
+}
+
+/** What the app's tools on a vector layer are given: the items, where the painting is seen, and where their changes go. */
+export interface VectorEditOptions {
+  stage: HTMLElement;
+  items: string;
+  width: number;
+  height: number;
+  pose: ViewPose;
+  /** The items as a change left them, and its name: one undo step of the painting. */
+  commit(items: unknown[], title: string): void;
+  undo(): void;
+  redo(): void;
+  /** The view was moved, zoomed or turned by the app's tools. */
+  posed(p: ViewPose): void;
+}
+export interface VectorEditor {
+  /** The painting is seen from elsewhere now. */
+  pose(p: ViewPose): void;
+  /** The items changed outside it (undo, redo). */
+  items(json: string): void;
+  /** Whether the app's tools have the keys. */
+  keys(): boolean;
+  close(): void;
 }
 
 /** The view's own choices, kept with the host's settings. */
@@ -391,7 +419,7 @@ const fail = (error: string): Done => ({ ok: false, error });
 const ok: Done = { ok: true };
 
 /** Where the painting is on the screen: the painting's point at the stage's centre, the zoom, the turn and whether it is mirrored. */
-interface ViewPose {
+export interface ViewPose {
   cx: number;
   cy: number;
   zoom: number;
@@ -1210,7 +1238,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         ],
       },
       off("Stroke selected shapes", "penLine", "Comes with vector layers", { sep: true }),
-      off("Stroke Selection…", "penLine", "Coming next"),
+      row("strokeSelection", "Stroke Selection…", { ask: true }, has ? {} : { off: "Nothing is selected" }),
       row("sampleScreen", "Sample Screen Color", undefined, { sep: true, ...(eyedrop ? {} : { off: "This browser cannot sample the screen" }) }),
       off("Sample Screen Color (Sample Real Canvas)", "pipette", "The browser's screen sampler does not say where it sampled"),
     ];
@@ -1224,6 +1252,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const has = !!painting?.selection;
     const off = (name: string, icon: string, why: string, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => ({ name, icon, hint: "", off: why, ...extra });
     return [
+      row("imageProperties", "Properties…"),
+      row("imageBackground", "Image Background Color and Transparency…", { ask: true }),
       off("Convert Image Color Space…", "droplets", "Paintings here are 8-bit sRGB; colour spaces come with colour management"),
       off("Trim to Image Size", "crop", "Layers here hold nothing outside the image", { sep: true }),
       row("imageTrimLayer", "Trim to Current Layer"),
@@ -1244,6 +1274,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("imageScale", "Scale Image To New Size…", { ask: true }, { sep: true }),
       row("imageOffset", "Offset Image…", { ask: true }),
       row("imageCanvasSize", "Resize Canvas…", { ask: true }),
+      row("imageSplit", "Image Split…", { ask: true }, { sep: true }),
+      off("Wavelet Decompose…", "layers", "Needs the Grain Merge blending mode, which layers here don't have yet"),
+      row("imageSeparate", "Separate Image…", { ask: true }),
     ];
   };
   const autoFilterOf = (p: Painting, w: number, h: number) => autoFilter({ w: p.width, h: p.height }, { w, h });
@@ -1301,6 +1334,66 @@ export function createPainting(host: PaintingHost): PaintingApp {
         p.recompose(null);
         drawThumbs();
       });
+    }
+  }
+
+  /** Vector layers' pictures, drawn by the app from their items (again whenever the items change), and the app's tools on the active one. */
+  const vectorWant = new Map<string, string>();
+  let vectorEd: { p: Painting; id: string; ed: VectorEditor; items: string } | null = null;
+  function syncVectors(): void {
+    const p = painting;
+    if (p && host.vectorPicture)
+      for (const n of p.all()) {
+        if (n.kind !== "vector") continue;
+        const want = n.vector ?? "[]";
+        if ((p.images.get(n.id) as (Canvas & { from?: string }) | undefined)?.from === want || vectorWant.get(n.id) === want) continue;
+        vectorWant.set(n.id, want);
+        void host.vectorPicture(want, p.width, p.height).then((c) => {
+          if (painting !== p || vectorWant.get(n.id) !== want) return;
+          vectorWant.delete(n.id);
+          if (!c) return;
+          (c as Canvas & { from?: string }).from = want;
+          p.images.set(n.id, c);
+          p.recompose(null);
+          redraw();
+          drawThumbs();
+        });
+      }
+    // (the active vector layer, shown and not locked, is edited by the app's own tools over the stage)
+    const n = p?.find(p.active)?.node;
+    const id = shown && p && n?.kind === "vector" && n.visible && !n.locked && host.vectorEdit ? n.id : null;
+    if (vectorEd && (vectorEd.id !== id || vectorEd.p !== p)) {
+      vectorEd.p.vectorEditing = null;
+      vectorEd.p.recompose(null);
+      vectorEd.ed.close();
+      vectorEd = null;
+    }
+    if (p && n && id && !vectorEd) {
+      const items = n.vector ?? "[]";
+      const ed = host.vectorEdit!({
+        stage, items, width: p.width, height: p.height, pose: { ...pose },
+        commit: (list, title) => {
+          if (!vectorEd || painting !== p) return;
+          vectorEd.items = JSON.stringify(list); // (the same text the command keeps: not sent back to the tools as a change from elsewhere)
+          host.runCommand("vectorItems", { layer: id, items: list, title });
+        },
+        undo: () => host.runCommand("undo"),
+        redo: () => host.runCommand("redo"),
+        posed: (q) => {
+          const [lo, hi] = zoomLimits();
+          pose = { ...q, zoom: clamp(q.zoom, lo, hi), angle: ((q.angle % 360) + 360) % 360 };
+          redraw();
+        },
+      });
+      if (ed) vectorEd = { p, id, ed, items };
+    } else if (vectorEd && n && (n.vector ?? "[]") !== vectorEd.items) {
+      vectorEd.items = n.vector ?? "[]";
+      vectorEd.ed.items(vectorEd.items);
+    }
+    if (p && p.vectorEditing !== (vectorEd?.id ?? null)) {
+      p.vectorEditing = vectorEd?.id ?? null;
+      p.recompose(null);
+      redraw();
     }
   }
 
@@ -2118,6 +2211,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   // (drawnAt: the pose the painting was last drawn at in full; a box is drawn again on its own only while it holds)
   function paint(box: Box | null): void {
+    vectorEd?.ed.pose(pose);
     fitSurface();
     const dpr = window.devicePixelRatio || 1, p = painting;
     if (gl && gl.lost) {
@@ -4155,6 +4249,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- keys
   /** Whether a key is the view's: while it is shown, wherever the focus is but in a field, a dialog or a menu of the page's. */
   const ours = (e: KeyboardEvent): boolean => {
+    if (vectorEd?.ed.keys()) return false; // (the app's own tools on a vector layer have the keys: theirs, as on the canvas)
     const t = e.target as HTMLElement | null;
     if (!shown || !t) return false;
     // (a field typed in keeps its keys; a slider or a list keeps its arrows and letters, but Ctrl+Z and the other Ctrl keys are the view's,
@@ -4324,6 +4419,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     thumbTimer = window.setTimeout(drawThumbs, 250);
   }
   function refresh(): void {
+    syncVectors();
     syncColorizeBar();
     colorizeSoon();
     if (tool === "colorize") toolOptions.draw();
@@ -4884,6 +4980,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return r;
       }
       case "layerKind":
+      case "vectorLayerNew":
+      case "vectorItems":
       case "layerGroupNew":
       case "maskNew":
       case "layerConvert":
@@ -4901,7 +4999,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         let r: Done;
         if (a === "layerKind") {
           const kind = str(o["kind"]) as ops.NewKind | undefined;
-          if (!kind || !["fill", "filter", "clone", "file"].includes(kind)) return fail('"kind" is fill, filter, clone or file.');
+          if (!kind || !["fill", "filter", "clone", "file", "vector"].includes(kind)) return fail('"kind" is fill, filter, clone, file or vector.');
           if (kind === "file" && o["pick"] === true && !str(o["file"])) {
             void host.pickPicture(panels.layers).then((got) => {
               if (got) host.runCommand("layerKind", { kind: "file", file: got.hash, name: got.name });
@@ -4916,6 +5014,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(kind === "file" ? { file: str(o["file"]) ?? "" } : {}),
           });
           if (r.ok && kind === "file") loadFiles();
+        } else if (a === "vectorLayerNew") r = ops.addKindLayer(p!, "vector", str(o["name"]) ? { name: str(o["name"])! } : {});
+        else if (a === "vectorItems") {
+          if (!Array.isArray(o["items"])) return fail('"items" is a list of the app\'s items.');
+          r = ops.setVector(p!, id, JSON.stringify(o["items"]), str(o["title"]));
         } else if (a === "layerGroupNew") r = ops.addGroup(p!);
         else if (a === "maskNew") {
           const m = str(o["mask"]) as ops.NewMask | undefined;
@@ -5937,6 +6039,67 @@ export function createPainting(host: PaintingHost): PaintingApp {
         void new ED().open().then((c) => host.runCommand("colour", { hex: c.sRGBHex.slice(0, 7) }), () => undefined);
         return { ok: true, what: "Sampling" };
       }
+      case "imageProperties":
+      case "imageBackground": {
+        const n = needs();
+        if (n) return n;
+        const q = p!, [r, g, b, al] = q.background;
+        const now = { hex: `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`, opacity: Math.round((al / 255) * 100) / 100 };
+        if (a === "imageProperties") {
+          const layers = q.all().length;
+          openImageProperties(imageCtx, { w: q.width, h: q.height, res: q.resolution, layers, background: now });
+          return { ok: true, what: "Image Properties" };
+        }
+        if (o["ask"] === true) {
+          openImageBackground(imageCtx, now);
+          return { ok: true, what: "Image Background Color and Transparency" };
+        }
+        const hex = str(o["colour"]) ?? now.hex, op = typeof o["opacity"] === "number" ? o["opacity"] : now.opacity;
+        if (!/^#[0-9a-f]{6}$/i.test(hex) || !(op >= 0 && op <= 1)) return fail('"colour" is #rrggbb and "opacity" 0 to 1.');
+        const next: [number, number, number, number] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(Math.round(op * 255)) as [number, number, number, number];
+        if (next.every((x, i) => x === q.background[i])) return { ok: true, what: "Unchanged" };
+        // (one step while it is changed again and again, as the original merges them)
+        q.change("Change projection color", () => void (q.background = next), 0, "projection");
+        changed();
+        return { ok: true, what: `${hex}, ${Math.round(op * 100)}%` };
+      }
+      case "strokeSelection": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (!p!.selection) return fail("Nothing is selected.");
+        if (o["ask"] === true) {
+          openStrokeSelection(imageCtx, prefs.colour, prefs.second);
+          return { ok: true, what: "Stroke Selection Properties" };
+        }
+        if (!allowPaint) return fail("Stroking is for people; AI agents may change pixels only in a test setup.");
+        const colour = str(o["colour"]) ?? prefs.colour, fillWith = str(o["fill"]) ?? null;
+        if (![colour, fillWith ?? "#000000"].every((c) => /^#[0-9a-f]{6}$/i.test(c))) return fail("Colours are #rrggbb.");
+        const width = typeof o["width"] === "number" ? Math.max(1, Math.trunc(o["width"])) : 1;
+        const r = editOps.strokeSelection(p!, { brush: o["brush"] === true ? styleNow() : null, width, colour, fill: fillWith, opacity: opacityOf(brush()), blend: blendOf(brush()) });
+        if (r.ok) changed();
+        return r;
+      }
+      case "imageSplit": {
+        const n = needs();
+        if (n) return n;
+        // (the window here; the pieces are saved by the host, into the library)
+        openImageSplit(imageCtx, name.split(".")[0] ?? name, p!.comp);
+        return { ok: true, what: "Image Split" };
+      }
+      case "imageSeparate": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (o["ask"] === true) {
+          openSeparateImage(imageCtx);
+          return { ok: true, what: "Separate Image" };
+        }
+        const source = o["source"] === "all" ? "all" : "layer", alpha = (["copy", "separate"] as const).find((x) => x === o["alpha"]) ?? "discard";
+        const r = imageOps.separateImage(p!, { source, alpha, toColor: o["toColor"] === true });
+        if (r.ok) changed();
+        return r.ok ? { ok: true, what: "Separate Image" } : r;
+      }
       case "imageRotate":
       case "imageShear":
       case "imageMirror":
@@ -6412,6 +6575,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     visible(on) {
       shown = on;
+      syncVectors(); // (the app's tools on a vector layer, and their toolbar, only while the view shows)
       if (!on) {
         cancelStroke();
         quick.close();
@@ -6459,7 +6623,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return gl ? gl.pixel(px, py, surface.height) : [...sx.getImageData(px, py, 1, 1).data];
     },
     pixel(x, y, layer) {
-      const p = painting, c = layer ? p?.canvases.get(layer) : p?.comp;
+      const p = painting, c = layer ? (p?.canvases.get(layer) ?? p?.images.get(layer)) : p?.comp;
       if (!p || !c || x < 0 || y < 0 || x >= p.width || y >= p.height) return null;
       const t = makeCanvas(1, 1), tx = t.getContext("2d", { willReadFrequently: true })!;
       tx.drawImage(c, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1);
@@ -6483,7 +6647,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         localPies,
         width: p?.width ?? 0,
         height: p?.height ?? 0,
-        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
+        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.kind === "vector" ? { items: (JSON.parse(n.vector ?? "[]") as unknown[]).length, editing: n.id === vectorEd?.id } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
         picked: layersPanel.picked(),
         isolated: !!isolated,
         active: p?.active ?? "",

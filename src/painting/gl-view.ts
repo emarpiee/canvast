@@ -387,7 +387,7 @@ export class GlLayers {
         if (n.kind === "filter" || n.kind === "clone") return !n.visible;
         const masks = (n.masks ?? []).filter((m) => m.visible && m.mask !== "selection");
         if (masks.length > 2 || masks.some((m) => m.mask !== "transparency" && m.mask !== "overlay")) return false;
-        if (n.kind === "paint" || n.kind === "file") bytes += p.width * p.height * 4;
+        if (n.kind === "paint" || n.kind === "file" || n.kind === "vector") bytes += p.width * p.height * 4;
         return n.kind !== "group" || ok(n.children ?? []);
       });
     // (as much as a graphics card can be asked to hold for one painting: else the one-picture view)
@@ -420,7 +420,13 @@ export class GlLayers {
     gl.viewport(0, 0, vw, vh);
     gl.bindVertexArray(this.quad);
     gl.disable(gl.BLEND);
-    const pic = this.stack(p, p.tree, toPaint, vh);
+    // (the layers over the painting's background colour, premultiplied as the sheets are)
+    const root = this.take(), [br, bg, bb, ba] = p.background, k = ba / 255 / 255;
+    if (ba > 0) {
+      gl.clearColor(br * k, bg * k, bb * k, ba / 255);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    const pic = this.stack(p, p.tree, toPaint, vh, root);
     // the picture over the checkerboard, on the screen
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(this.finalProg);
@@ -489,8 +495,8 @@ export class GlLayers {
     const walk = (list: readonly LayerMeta[]): void => {
       for (const n of list) {
         if (n.kind === "paint") need(n.id, p.sourceOf(n.id), p.width, p.height);
-        else if (n.kind === "file") {
-          const img = p.images.get(n.id) ?? null;
+        else if (n.kind === "file" || n.kind === "vector") {
+          const img = n.id === p.vectorEditing ? null : (p.images.get(n.id) ?? null);
           if (img) need(n.id, img, img.width, img.height);
         }
         for (const mk of n.masks ?? []) if (mk.mask === "transparency") need(mk.id, p.sourceOf(mk.id), p.width, p.height);
@@ -563,7 +569,7 @@ export class GlLayers {
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(u(name), unit);
     };
-    const t = n.kind === "paint" || n.kind === "file" ? this.texs.get(n.id) : undefined;
+    const t = n.kind === "paint" || ((n.kind === "file" || n.kind === "vector") && n.id !== p.vectorEditing) ? this.texs.get(n.id) : undefined;
     bind(0, group ? group.tex : (t?.tex ?? this.empty), "u_src");
     bind(1, back.tex, "u_back");
     const masks = (n.masks ?? []).filter((mk) => mk.visible && mk.opacity > 0 && mk.mask !== "selection" && !p.peeked(mk.id));

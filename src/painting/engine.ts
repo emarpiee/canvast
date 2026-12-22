@@ -20,6 +20,8 @@ import type { ColorizeMeta } from "./colorize";
  * copies of whole layers.
  */
 export type Canvas = HTMLCanvasElement;
+/** A straight colour, 0..255 a channel. */
+export type Rgba = [number, number, number, number];
 export type Ctx = CanvasRenderingContext2D;
 
 export const BLEND_MODES = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add", "erase"] as const;
@@ -63,9 +65,9 @@ export interface LayerMeta {
   name: string;
   /**
    * paint: pixels; group: layers; fill: one colour everywhere; filter: a filter of what is under it; clone: what another layer shows;
-   * file: a picture of the library; mask: one of a layer's masks (in its `masks`).
+   * file: a picture of the library; vector: the app's own vector items, drawn by the app; mask: one of a layer's masks (in its `masks`).
    */
-  kind: "paint" | "group" | "fill" | "filter" | "clone" | "file" | "mask";
+  kind: "paint" | "group" | "fill" | "filter" | "clone" | "file" | "vector" | "mask";
   /** A fill layer's colour, or a colour overlay mask's. */
   fill?: string;
   /** A filter layer's or filter mask's filter. */
@@ -74,6 +76,8 @@ export interface LayerMeta {
   source?: string;
   /** A file layer's library item. */
   file?: string;
+  /** A vector layer's items, as the app keeps them (JSON the package does not read: the host draws and edits them). */
+  vector?: string;
   /** A group drawn with the layers under it, not on its own first (its layers' blend modes reach what is under it). */
   passThrough?: boolean;
   /** A layer's masks, the lowest (first applied) first. */
@@ -109,6 +113,8 @@ interface Snapshot {
   assists: AssistLayout;
   /** The reference images (their pictures are kept apart, by key). */
   refImages: RefImage[];
+  /** The colour under the layers. */
+  background: Rgba;
   refs: number;
 }
 
@@ -264,6 +270,8 @@ export class Painting {
   selection: Canvas | null = null;
   /** Pixels per inch (what print sizes and the image's properties go by). */
   resolution = 72;
+  /** The colour under every layer, straight RGBA 0..255 (clear at first): what the original calls the image's background colour, its projection's default pixel. */
+  background: Rgba = [0, 0, 0, 0];
   // (versions are kept as plain pixels in memory, not as canvases: the browser may throw a canvas's pixels away when the graphics card
   // runs short, and a version must never change; a layer's canvas that loses its pixels is drawn again from them)
   private readonly bank = new TileBank<ImageData>();
@@ -333,6 +341,8 @@ export class Painting {
   private stand: { id: string; canvas: Canvas } | null = null;
   /** File layers' pictures, the painting's size, by layer id (the host reads them from the library). */
   readonly images = new Map<string, Canvas>();
+  /** The vector layer the app's own tools are editing now: its items are drawn by them over the painting, not here (null: none). */
+  vectorEditing: string | null = null;
   /** Layers hidden for a moment (Peek). */
   peek: ReadonlySet<string> = new Set();
   private readonly dirty = new Map<string, Set<string>>();
@@ -475,7 +485,7 @@ export class Painting {
     const nodes = this.nodes.map(cloneMeta);
     for (const n of walk(nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
     this.selBank.hold(this.selVersion ?? undefined);
-    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refImages: this.refImages.map(cloneRef), refs: 1 };
+    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refImages: this.refImages.map(cloneRef), background: [...this.background], refs: 1 };
   }
   private drop(s: Snapshot): void {
     if (--s.refs > 0) return;
@@ -540,7 +550,7 @@ export class Painting {
   }
   /** What the layers look like but their pixels (and the selection's version): when it is the same, only the squares painted on change. */
   private look(): string {
-    return JSON.stringify([this.nodes, this.selVersion], (k, v: unknown) => (k === "tiles" ? undefined : v));
+    return JSON.stringify([this.nodes, this.selVersion, this.background], (k, v: unknown) => (k === "tiles" ? undefined : v));
   }
   /** The squares touched since the last change, as one box (null: none). */
   private dirtyBox(): Box | null {
@@ -618,6 +628,7 @@ export class Painting {
     this.selection = s.selection === null ? null : canvasOf(this.selBank.get(s.selection)!);
     this.assists = cloneLayout(s.assists);
     this.refImages = s.refImages.map(cloneRef);
+    this.background = [...s.background];
     this.drop(this.head);
     s.refs++;
     this.head = s;
@@ -690,6 +701,15 @@ export class Painting {
 
   /** A layer as it shows on its own (its masks applied, a filter layer on what is under it), the painting's size. */
   layerPicture(id: string): Canvas {
+    const editing = this.vectorEditing;
+    this.vectorEditing = null; // (a vector layer being edited is left out of the view only: its picture is still its own)
+    try {
+      return this.layerPictureNow(id);
+    } finally {
+      this.vectorEditing = editing;
+    }
+  }
+  private layerPictureNow(id: string): Canvas {
     const out = makeCanvas(this.width, this.height), f = this.find(id);
     if (!f) return out;
     const full = { x0: 0, y0: 0, x1: this.width, y1: this.height };
@@ -739,6 +759,7 @@ export class Painting {
     const sel = this.selection;
     return new Painting(w, h, (p) => {
       p.resolution = this.resolution;
+      p.background = [...this.background];
       p.nodes = this.nodes.map((n) => {
         const out = { ...cloneMeta(n) };
         for (const m of walk([out])) {
@@ -846,6 +867,11 @@ export class Painting {
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     x.clip();
     x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    const [r, g, bl, a] = this.background;
+    if (a > 0) {
+      x.fillStyle = `rgb(${r} ${g} ${bl} / ${a / 255})`;
+      x.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    }
     this.drawStack(x, this.nodes, b);
     x.restore();
   }
@@ -938,7 +964,7 @@ export class Painting {
       cx.fillStyle = n.fill ?? "#000000";
       cx.fillRect(b.x0, b.y0, w, h);
       src = c;
-    } else if (n.kind === "file") src = this.images.get(n.id) ?? null;
+    } else if (n.kind === "file" || n.kind === "vector") src = n.id === this.vectorEditing ? null : (this.images.get(n.id) ?? null);
     else if (n.kind === "clone") {
       const from = n.source ? this.find(n.source)?.node : undefined;
       if (!from || from.id === n.id || from.kind === "mask" || this.cloneDepth > 4) return null;

@@ -243,11 +243,16 @@ export const PAINTING_ACTIONS = {
   transformReset: { title: "Reset transform", hint: "Back to how it was", kind: "view", icon: "rotateCcw", keys: "Esc" },
   layerShift: { title: "Move layer", hint: "Its pixels, or the selected ones", kind: "edit", icon: "move", keys: "T, then drag", options: [LAYER, { name: "dx", type: "number", doc: "px to the right", required: true }, { name: "dy", type: "number", doc: "px down", required: true }] },
   layerKind: {
-    title: "Layer of kind", hint: "Fill, filter, clone or file layer", kind: "edit", icon: "squarePlus",
-    options: [{ name: "kind", type: "choice", doc: "fill, filter, clone or file", choices: ["fill", "filter", "clone", "file"], required: true }, { name: "fill", type: "colour", doc: "a fill layer's colour" }, { name: "filter", type: "json", doc: 'a filter layer\'s filter: {"id":"levels","values":{…}}' }, { name: "source", type: "text", doc: "the layer a clone layer shows" }, { name: "file", type: "text", doc: "a file layer's picture (its library item)" }, { name: "name", type: "text", doc: "its name" }, { name: "props", type: "boolean", doc: "open its properties once made (Cancel takes it away)" }, { name: "pick", type: "boolean", doc: "a file layer: choose its picture first" }],
+    title: "Layer of kind", hint: "Fill, filter, clone, file or vector layer", kind: "edit", icon: "squarePlus",
+    options: [{ name: "kind", type: "choice", doc: "fill, filter, clone, file or vector", choices: ["fill", "filter", "clone", "file", "vector"], required: true }, { name: "fill", type: "colour", doc: "a fill layer's colour" }, { name: "filter", type: "json", doc: 'a filter layer\'s filter: {"id":"levels","values":{…}}' }, { name: "source", type: "text", doc: "the layer a clone layer shows" }, { name: "file", type: "text", doc: "a file layer's picture (its library item)" }, { name: "name", type: "text", doc: "its name" }, { name: "props", type: "boolean", doc: "open its properties once made (Cancel takes it away)" }, { name: "pick", type: "boolean", doc: "a file layer: choose its picture first" }],
   },
   layersMove: { title: "Move layers", hint: "To another place, or into a group", kind: "edit", icon: "arrowUpDown", options: [{ name: "ids", type: "json", doc: "the layers' ids", required: true }, { name: "target", type: "text", doc: "the layer they go next to, or the group they go into", required: true }, { name: "where", type: "choice", doc: "above, below or into", choices: ["above", "below", "into"], required: true }] },
   layersView: { title: "Layers panel view", hint: "Picture size, indent, blending info, boxes", kind: "view", icon: "slidersHorizontal", options: [{ name: "thumb", type: "number", doc: "the layers' pictures, px", min: 20, max: 80 }, { name: "indent", type: "number", doc: "a group's indent, % of a row's picture", min: 20, max: 100 }, { name: "info", type: "choice", doc: "a layer's opacity and mode beside its name: none, simple (what changed), balanced (both when either changed), detailed (always)", choices: ["none", "simple", "balanced", "detailed"] }, { name: "infoOpacity", type: "number", doc: "that text's opacity, %", min: 55, max: 100 }, { name: "inline", type: "boolean", doc: "that text on the name's line" }, { name: "checkboxes", type: "boolean", doc: "a box on each row that picks it" }] },
+  vectorLayerNew: { title: "Add Vector Layer", hint: "Its items made with the app's own tools", kind: "edit", icon: "shapes", keys: "Shift+Insert", options: [{ name: "name", type: "text", doc: "its name" }] },
+  vectorItems: {
+    title: "Vector items", hint: "The items as the tools left them", kind: "edit", icon: "shapes",
+    options: [LAYER, { name: "items", type: "json", doc: "the items, as the app keeps them (a list)", required: true }, { name: "title", type: "text", doc: "the undo step's name" }],
+  },
   layerGroupNew: { title: "New group", hint: "An empty group above the active layer", kind: "edit", icon: "group" },
   maskNew: {
     title: "New mask", hint: "On the active layer", kind: "edit", icon: "squareStack",
@@ -377,6 +382,23 @@ export const PAINTING_ACTIONS = {
   imageOffset: { title: "Offset image", hint: "Moved round: what leaves one edge comes back", kind: "edit", icon: "move", options: [{ name: "x", type: "number", doc: "px", min: -100000, max: 100000 }, { name: "y", type: "number", doc: "px", min: -100000, max: 100000 }, ASK] },
   imageCanvasSize: { title: "Resize canvas", hint: "More or less room round the painting", kind: "edit", icon: "maximize", keys: "Ctrl+Alt+C", options: [{ name: "width", type: "number", doc: "px", min: 1, max: 8192 }, { name: "height", type: "number", doc: "px", min: 1, max: 8192 }, { name: "x", type: "number", doc: "where what is there goes, px from the left" }, { name: "y", type: "number", doc: "px from the top" }, ASK] },
   imageScale: { title: "Scale image", hint: "Every layer to a new size", kind: "edit", icon: "imageUpscale", keys: "Ctrl+Alt+I", options: [{ name: "width", type: "number", doc: "px", min: 1, max: 8192 }, { name: "height", type: "number", doc: "px", min: 1, max: 8192 }, { name: "resolution", type: "number", doc: "pixels per inch (default: as it is)", min: 0.01, max: 100000 }, { name: "filter", type: "choice", doc: "how pixels are made (default: as Auto picks)", choices: ["NearestNeighbor", "Hermite", "Bicubic", "Bilinear", "Bell", "BSpline", "Lanczos3", "Mitchell"] }, ASK] },
+  strokeSelection: {
+    title: "Stroke selection", hint: "Its edge painted on the layer", kind: "paint", icon: "penLine",
+    options: [{ name: "brush", type: "boolean", doc: "with the current brush (else a solid line)" }, { name: "colour", type: "colour", doc: "#rrggbb (default: the foreground colour)" }, { name: "width", type: "number", doc: "solid line: px, 1 or more", min: 1, max: 1000000 }, { name: "fill", type: "colour", doc: "solid line: the inside filled with this #rrggbb" }, { name: "ask", type: "boolean", doc: "open its window" }],
+  },
+  imageProperties: { title: "Image properties", hint: "Its size, resolution, background and layers", kind: "view", icon: "fileCog" },
+  imageBackground: {
+    title: "Background colour", hint: "The colour under every layer, and how opaque", kind: "edit", icon: "paintRoller",
+    options: [{ name: "colour", type: "colour", doc: "#rrggbb (default: as it is)" }, { name: "opacity", type: "number", doc: "0 (clear) to 1", min: 0, max: 1 }, { name: "ask", type: "boolean", doc: "open its window" }],
+  },
+  imageSplit: {
+    title: "Image split", hint: "Pieces of what shows, saved as files", kind: "file", icon: "grid3x3",
+    options: [{ name: "horizontal", type: "number", doc: "lines across, 0 to 99", min: 0, max: 99 }, { name: "vertical", type: "number", doc: "lines down, 0 to 99", min: 0, max: 99 }, { name: "sort", type: "choice", doc: "numbered row by row (horizontal) or column by column", choices: ["horizontal", "vertical"] }, { name: "autosave", type: "boolean", doc: "all saved by the prefix (else each asks its name)" }, { name: "prefix", type: "text", doc: "the files' names before _1, _2…" }, { name: "type", type: "choice", doc: "jpeg, ora or png", choices: ["jpeg", "ora", "png"] }, { name: "ask", type: "boolean", doc: "open its window" }],
+  },
+  imageSeparate: {
+    title: "Separate image", hint: "Each colour channel as a layer of its own", kind: "edit", icon: "layers",
+    options: [{ name: "source", type: "choice", doc: "layer (the active one) or all (what shows)", choices: ["layer", "all"] }, { name: "alpha", type: "choice", doc: "copy (to each), discard or separate (a layer of its own)", choices: ["copy", "discard", "separate"] }, { name: "toColor", type: "boolean", doc: "in the channel's colour, not grey" }, { name: "ask", type: "boolean", doc: "open its window" }],
+  },
   imageTrimLayer: { title: "Trim to layer", hint: "The painting cut to the active layer's paint", kind: "edit", icon: "crop", options: [LAYER] },
   // versions
   checkpoint: { title: "Save checkpoint", hint: "The layer as it is now, to go back to", kind: "edit", icon: "bookmarkPlus", keys: "Ctrl+Alt+S", options: [LAYER, { name: "name", type: "text", doc: "its name" }] },

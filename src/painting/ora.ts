@@ -31,6 +31,7 @@ const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
     ...(n.filter ? { filter: n.filter } : {}),
     ...(n.source ? { source: n.source } : {}),
     ...(n.file ? { file: n.file } : {}),
+    ...(n.vector ? { vector: n.vector } : {}),
     ...(n.passThrough ? { passThrough: true } : {}),
     ...(masks?.length ? { masks } : {}),
   };
@@ -38,7 +39,7 @@ const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
 };
 
 /** stack.xml for these layers (the lowest first, as a painting keeps them). */
-export function stackXml(w: number, h: number, nodes: readonly LayerMeta[], active: string, res = 72): string {
+export function stackXml(w: number, h: number, nodes: readonly LayerMeta[], active: string, res = 72, background: readonly number[] = [0, 0, 0, 0]): string {
   const one = (n: LayerMeta, pad: string): string => {
     const extra = extraOf(n);
     const common = `name="${esc(n.name)}" opacity="${n.opacity.toFixed(3)}" visibility="${n.visible ? "visible" : "hidden"}" composite-op="${OPS[n.blend]}"${n.locked ? ' edit-locked="true"' : ""}${n.id === active ? ' selected="true"' : ""}${n.label ? ` canvast-label="${n.label}"` : ""}${n.inherit ? ' canvast-inherit-alpha="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
@@ -46,7 +47,7 @@ export function stackXml(w: number, h: number, nodes: readonly LayerMeta[], acti
     // (a layer of another kind is written as its picture too, so other programs show it)
     return `${pad}<layer ${common}${n.alphaLock ? ' alpha-preserve="true"' : ""} src="${layerFile(n.id)}" x="0" y="0"/>\n`;
   };
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<image version="0.0.5" w="${w}" h="${h}" xres="${+res.toFixed(3)}" yres="${+res.toFixed(3)}">\n <stack>\n${[...nodes].reverse().map((n) => one(n, "  ")).join("")} </stack>\n</image>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<image version="0.0.5" w="${w}" h="${h}" xres="${+res.toFixed(3)}" yres="${+res.toFixed(3)}"${background[3] ? ` canvast-background="${background.join(" ")}"` : ""}>\n <stack>\n${[...nodes].reverse().map((n) => one(n, "  ")).join("")} </stack>\n</image>\n`;
 }
 
 /** A layer as stack.xml has it: where its PNG is and where it goes. */
@@ -67,6 +68,8 @@ export interface OraStack {
   active: string;
   /** Pixels per inch (xres; 72 when it says none). */
   res: number;
+  /** The colour under the layers, RGBA 0..255 (clear when it says none). */
+  background: [number, number, number, number];
 }
 
 interface Tag {
@@ -141,7 +144,7 @@ export function readStack(xml: string): OraStack | null {
       // (an older file's filter is read by its id as the original names it; its old values are not, and a filter with none in the release is left out)
       return id ? { id, values: id === f!.id ? cleanValues(id, f!.values) : defaultValues(id) } : undefined;
     };
-    const kind = ["fill", "filter", "clone", "file"].includes(extra["kind"] as string) ? (extra["kind"] as LayerMeta["kind"]) : null;
+    const kind = ["fill", "filter", "clone", "file", "vector"].includes(extra["kind"] as string) ? (extra["kind"] as LayerMeta["kind"]) : null;
     let node: LayerMeta;
     if (t.name === "stack") {
       node = { id: own("g"), kind: "group", ...common, alphaLock: false, ...(extra["passThrough"] === true ? { passThrough: true } : {}), children: t.children.map(read).filter((c): c is LayerMeta => !!c).reverse() };
@@ -152,6 +155,7 @@ export function readStack(xml: string): OraStack | null {
       if (f) node.filter = f;
       if (str(extra["source"], 40)) node.source = str(extra["source"], 40)!;
       if (str(extra["file"], 100)) node.file = str(extra["file"], 100)!;
+      if (kind === "vector") node.vector = typeof extra["vector"] === "string" && extra["vector"].length <= 32e6 ? extra["vector"] : "[]"; // (never cut: cut JSON reads as nothing)
     } else if (t.name === "layer" && a["src"]) {
       node = { id: own("l"), kind: "paint", ...common, tiles: new Map() };
       files.set(node.id, { src: a["src"], x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) });
@@ -181,5 +185,7 @@ export function readStack(xml: string): OraStack | null {
   };
   const nodes = top.children.map(read).filter((c): c is LayerMeta => !!c).reverse();
   const res = Number(image.attrs["xres"]);
-  return { w, h, nodes, files, active, res: res > 0 && res <= 100000 ? res : 72 };
+  const bg = (image.attrs["canvast-background"] ?? "").split(" ").map(Number);
+  const background: [number, number, number, number] = bg.length === 4 && bg.every((v) => v >= 0 && v <= 255) ? [bg[0]!, bg[1]!, bg[2]!, bg[3]!] : [0, 0, 0, 0];
+  return { w, h, nodes, files, active, res: res > 0 && res <= 100000 ? res : 72, background };
 }

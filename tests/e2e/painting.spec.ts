@@ -470,7 +470,7 @@ test.describe("the Painting view", () => {
     expect(await isRed(150, 100)).toBe(true);
     await p.getByRole("button", { name: "Image", exact: true }).click();
     const menu = p.getByRole("menu", { name: "Image" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Convert Image Color Space…", "Trim to Image Size", "Trim to Current Layer", "Trim to Selection", "Purge Unused Image Data", "Rotate", "Shear Image…", "Mirror Image Horizontally", "Mirror Image Vertically", "Scale Image To New Size…", "Offset Image…", "Resize Canvas…"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Image Background Color and Transparency…", "Convert Image Color Space…", "Trim to Image Size", "Trim to Current Layer", "Trim to Selection", "Purge Unused Image Data", "Rotate", "Shear Image…", "Mirror Image Horizontally", "Mirror Image Vertically", "Scale Image To New Size…", "Offset Image…", "Resize Canvas…", "Image Split…", "Wavelet Decompose…", "Separate Image…"]);
     await expect(menu.getByRole("menuitem", { name: "Trim to Image Size" })).toBeDisabled();
     // Mirror from the menu: one step on the painting
     await menu.getByRole("menuitem", { name: "Mirror Image Horizontally" }).click();
@@ -538,6 +538,47 @@ test.describe("the Painting view", () => {
     await expect(sc.getByRole("combobox", { name: "Filter" })).toHaveValue("auto");
     await expect(sc.getByRole("combobox", { name: "Filter" }).locator("option").first()).toHaveText("Auto (Bicubic)");
     await sc.getByRole("button", { name: "Cancel" }).click();
+    // the background colour: under every layer (the paper hidden), one step while changed again, undone
+    const paper = (await state(p)).layers.find((l) => l.name === "Paper")!.id;
+    await command(p, "painting.layerSet", { layer: paper, visible: false });
+    await command(p, "painting.imageBackground", { colour: "#00ff00", opacity: 1 });
+    await command(p, "painting.imageBackground", { opacity: 0.5 });
+    expect((await state(p)).undo).toBe("Change projection color");
+    const bgPx = await pixel(p, 700, 500);
+    expect(bgPx?.slice(1, 4)).toEqual([255, 0, 128]);
+    await command(p, "painting.imageProperties");
+    const props = p.getByTestId("painting-image-properties");
+    await expect(props.locator(".confirm-facts")).toContainText("Number of Layers");
+    await expect(props.locator(".confirm-facts")).toContainText("72.00 ppi");
+    await props.getByRole("button", { name: "Cancel" }).click();
+    await command(p, "painting.undo");
+    expect((await pixel(p, 700, 500))?.[3]).toBe(0);
+    await command(p, "painting.undo");
+    // Separate Image: Red, Green and Blue at the bottom of the stack (Blue on top of them), grey, opaque; one step
+    const before = (await state(p)).layers.length;
+    await command(p, "painting.imageSeparate", { source: "all", alpha: "discard" });
+    let sep = await state(p);
+    expect(sep.undo).toBe("Separate Image");
+    expect(sep.layers.slice(0, 3).map((l) => l.name)).toEqual(["Red", "Green", "Blue"]);
+    expect(sep.layers.length).toBe(before + 3);
+    // (the stroke is red: bright in Red, dark in Blue)
+    expect((await pixel(p, 150, 100, sep.layers[0]!.id))?.[3]).toBe(255);
+    expect((await pixel(p, 150, 100, sep.layers[0]!.id))![0]).toBeGreaterThan(200);
+    expect((await pixel(p, 150, 100, sep.layers[2]!.id))![0]).toBeLessThan(60);
+    await command(p, "painting.undo");
+    await command(p, "painting.imageSeparate", { source: "all", alpha: "separate", toColor: true });
+    sep = await state(p);
+    expect(sep.layers.slice(0, 4).map((l) => l.name)).toEqual(["Alpha", "Red", "Green", "Blue"]);
+    expect((await pixel(p, 150, 100, sep.layers[1]!.id))!.slice(1, 3)).toEqual([0, 0]);
+    await command(p, "painting.undo");
+    // Image Split: its window, then two pieces saved in the library
+    await command(p, "painting.imageSplit", { ask: true });
+    const split = p.getByTestId("painting-image-split");
+    await expect(split.locator("#pt-image-title")).toHaveText("Image Split");
+    await expect(split.getByRole("button", { name: "Apply" })).toBeVisible();
+    await split.getByRole("button", { name: "Close" }).click();
+    const r = await p.evaluate(() => window.__canvastDebug.runCommand("painting.imageSplit", { vertical: 1, autosave: true, prefix: "piece", type: "png" }, "test"));
+    expect((r as { made?: string[] }).made?.length).toBe(2);
     // Trim to Current Layer: cut to the stroke
     await command(p, "painting.imageTrimLayer");
     const st = await state(p);
@@ -559,13 +600,13 @@ test.describe("the Painting view", () => {
     await expect(menu.getByRole("menuitem", { name: "Copy merged" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Paste Shape Style" })).toBeDisabled();
     await p.keyboard.press("Escape");
-    const first = (await state(p)).active;
+    const first = (await state(p)).active, count = (await state(p)).layers.length;
     await command(p, "painting.select", { shape: { kind: "rect", x: 90, y: 80, w: 60, h: 40 } });
     // copy, then paste: a new layer above, the piece where it was, the selection gone
     await command(p, "painting.editCopy");
     await command(p, "painting.editPaste");
     let st = await state(p);
-    expect(st.layers.length).toBe(2);
+    expect(st.layers.length).toBe(count + 1);
     expect(st.selection).toBe(false);
     expect(await alpha(120, 100, st.active)).toBeGreaterThan(200);
     expect(await alpha(180, 100, st.active)).toBe(0);
@@ -601,6 +642,21 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Flood Fill Layer");
     const px = await pixel(p, 5, 5, (await state(p)).active);
     expect(px?.[3]).toBe(255);
+    // Stroke Selection: its window; a solid blue line on the edge, past the selection, nothing inside; then with a fill
+    await command(p, "painting.layerNew");
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 100, h: 80 } });
+    await command(p, "painting.strokeSelection", { ask: true });
+    const ss = p.getByTestId("painting-stroke-selection");
+    await expect(ss.locator("#pt-image-title")).toHaveText("Stroke Selection Properties");
+    await ss.getByRole("button", { name: "Cancel" }).click();
+    const lay = (await state(p)).active;
+    await command(p, "painting.strokeSelection", { colour: "#0000ff", width: 6 });
+    expect((await state(p)).undo).toBe("Draw Polyline");
+    expect((await pixel(p, 298, 240, lay))?.slice(1, 4)).toEqual([0, 255, 255]);
+    expect((await pixel(p, 350, 240, lay))?.[3]).toBe(0);
+    await command(p, "painting.undo");
+    await command(p, "painting.strokeSelection", { colour: "#0000ff", width: 2, fill: "#ff0000" });
+    expect((await pixel(p, 350, 240, lay))?.slice(0, 4)).toEqual([255, 0, 0, 255]);
   });
 
   test("the Fill tool and the colour selections, as the original's: a contiguous region, similar regions, the selection; up to a boundary colour; its options; Contiguous and Similar colour selection with each action", async ({ app }) => {
@@ -1181,6 +1237,47 @@ test.describe("the Painting view", () => {
     await place("perspectiveEllipse", [[650, 200], [760, 200], [760, 300], [650, 300]]);
     await expect.poll(async () => (await assists()).list.map((x) => x.kind)).toEqual(["perspective", "twoPoint", "curvilinear", "perspectiveEllipse"]);
   });
+  test("a vector layer: made by Shift+Insert, its items drawn and edited by the canvas's own tools and floating toolbar over the painting; each change one undo step", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type L = { id: string; kind: string; name: string; items?: number; editing?: boolean };
+    const layers = async (): Promise<L[]> => (await state(p)).layers as unknown as L[];
+    const paper = (await layers())[0]!.id;
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Shift+Insert");
+    await expect.poll(async () => (await layers()).map((n) => [n.kind, n.name])).toEqual([["paint", (await layers())[0]!.name], ["vector", "Vector Layer 1"]]);
+    expect((await state(p)).undo).toBe("Add Layer");
+    const vec = p.getByTestId("painting-vector");
+    await expect(vec).toBeVisible();
+    await expect.poll(async () => (await layers())[1]!.editing).toBe(true);
+    // (the canvas's floating toolbar, over the painting, without what a painting has no use for)
+    await expect(vec.locator('#toolbar [data-tool="select"]')).toBeVisible();
+    for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(vec.locator(`#toolbar ${hidden}`)).toBeHidden();
+    // a shape dragged out with the canvas's Shape tool, then filled blue from the toolbar's command
+    await vec.locator('#toolbar [data-tool="shape"]').click();
+    const a = await screenOf(p, 200, 150), b = await screenOf(p, 400, 300);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => (await layers())[1]!.items).toBe(1);
+    await command(p, "paint.set", { which: "fill", paint: "#0000ff" });
+    // another layer picked: the canvas's tools go, the toolbar goes back, and the painting shows the layer as the canvas draws it
+    await command(p, "painting.layerPick", { layer: paper });
+    await expect(vec).toHaveCount(0);
+    await expect(p.locator("#canvas-host > #toolbar")).toHaveCount(1);
+    const vid = (await layers())[1]!.id;
+    await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 4)).toEqual([0, 0, 255, 255]);
+    await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([0, 0, 255]);
+    // each change was one step of the painting's history
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 3)).not.toEqual([0, 0, 255]);
+    expect((await layers())[1]!.items).toBe(1);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await layers())[1]!.items).toBe(0);
+    await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([255, 255, 255]);
+  });
+
   test("the Reference Images tool, as the original's: an image made from what shows, picked, moved, sized, its options, its menu, deleted; shown or not", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

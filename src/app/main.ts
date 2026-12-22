@@ -201,6 +201,7 @@ import { fontFor, onFontsChange } from "../text/fonts";
 import { isArtFile } from "../assets/art-preview";
 import { PHOTOCRAFT_FEATURES, createPhotoCraft } from "../artcraft/photocraft/app";
 import { mountPaintingHost } from "../ui/painting-host";
+import { vectorLayers } from "./vector-layer";
 import { describeFile } from "../assets/file-kind";
 import { styleOf, toolLook } from "../text/text-style";
 import { installTextFont } from "../text/inter";
@@ -1320,7 +1321,7 @@ async function start(): Promise<void> {
     });
     // (a pinned view lists nothing under a finger held still: it opens its short menu there, the one of a right click)
     // (a pinned view arranges only: move, size, turn; a double-click opens or edits nothing there, whatever it is on)
-    if (!main) own = { ...own, noDoubleClick: true };
+    if (!main && own.noDoubleClick === undefined) own = { ...own, noDoubleClick: true }; // (a painting's vector layer edits: it says false)
     if (!main) own = { ...own, revealList: (at, _pick, o) => {
       if (!o.touch) return false;
       const r = el.getBoundingClientRect();
@@ -2606,6 +2607,23 @@ async function start(): Promise<void> {
     toCanvas: () => setView("canvas"),
     inView: () => appView === "painting",
     ...(PHOTOCRAFT_FEATURES.entry.libraryItems && photoCraft.available ? { photoCraft: (hash: string) => void photoCraft.editItem(hash) } : {}),
+    // a painting's vector layers: this canvas's own renderer, view, tools, menu and floating toolbar (app/vector-layer.ts)
+    vector: vectorLayers({
+      assets: () => assets, theme: () => theme, dpr: () => dpr, toolbar: document.getElementById("toolbar")!,
+      engine: (o) => {
+        const e = createCanvasView({
+          canvas: o.canvas, ctx: o.ctx, doc: o.doc, view: o.view, stats: new FrameStats(), clear: true,
+          editor: () => o.editor, settings: () => settings, assets: () => assets, assetNames: () => assetNames, theme: () => theme, dpr: () => dpr,
+          choicesAt: () => [], hintRefresh: () => undefined, shown: o.shown, drawn: () => undefined,
+        });
+        const ready = (): void => { e.picture.ready(); e.invalidate(); };
+        return { ...e, follow: (ed: EditorState) => { const off = e.follow(ed); assetsReady.add(ready); return () => { off(); assetsReady.delete(ready); }; } };
+      },
+      wire: (el, now, editText) => wireCanvasView(el, now, false, { editText, noDoubleClick: false, openSearch: () => undefined }),
+      textEditor: (host, v, dc, ed) => mountTextEditor(host, v, dc, ed, libraryFonts, () => "bar"),
+      actionsFor: (...a) => canvasActionsFor(...a),
+      barActionsFor,
+    }),
   });
   const paintingTab = (): void => {
     const tab = document.querySelector<HTMLElement>('[data-testid="view-painting"]');

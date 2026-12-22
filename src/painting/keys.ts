@@ -136,6 +136,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("zoomInEq", "Zoom in (=)", G.view, "=", "zoomIn"),
   k("zoomOut", "Zoom out", G.view, "-", "zoomOut"),
   k("layerNew", "Add paint layer", G.layers, "Insert", "layerNew"),
+  k("vectorLayerNew", "Add vector layer", G.layers, "Shift+Insert", "vectorLayerNew"),
   k("layerDuplicate", "Duplicate layer or mask", G.layers, "Ctrl+J", "layerDuplicate"),
   k("layerCut", "Cut selection to new layer", G.layers, "Ctrl+Shift+J", "layerFromSelection", { cut: true }),
   k("layerCopy", "Copy selection to new layer", G.layers, "Ctrl+Alt+J", "layerFromSelection", { cut: false }),

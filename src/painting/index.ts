@@ -4,7 +4,7 @@ export type { ActionKind, ActionOption, ActionSpec, PaintingAction } from "./act
 export { createPainting, PANELS } from "./app";
 export { keyList } from "./keys";
 export type { PaintKey } from "./keys";
-export type { PaintingApp, PaintingHost, PanelId, Tool } from "./app";
+export type { PaintingApp, PaintingHost, PanelId, Tool, VectorEditOptions, VectorEditor, ViewPose } from "./app";
 export { Painting, BLEND_MODES, MAX_SIDE } from "./engine";
 export { STARTER_BRUSHES, addBrushes, extraBrushes, makeBrush } from "./brushes";
 export { pngWithText, presetXml } from "./preset";
@@ -12,6 +12,8 @@ export { RESOURCE_KINDS, resourceKindOf, indexResources, indexedPresets, indexed
 export type { BundleReader, ResourceFile, ResourceIndex, ResourceSource } from "./brush-file";
 export type { Brush } from "./brushes";
 export { oraParts, fromOra } from "./file";
+export { splitRects } from "./image-ops";
+export { SPLIT_TYPES } from "./image-windows";
 export type { Part } from "./file";
 export { ORA_MIME } from "./ora";
 export type { PaintMenuRow } from "./layers-panel";
