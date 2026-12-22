@@ -25,6 +25,7 @@ import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
+import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
 import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 
@@ -623,6 +624,18 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
 
   // ---- commands
   const optionsOf = (a: PaintingAction): OptionSpec[] => ("options" in PAINTING_ACTIONS[a] ? (PAINTING_ACTIONS[a].options as readonly OptionSpec[]) : []).map((o) => ({ ...o }));
+  /** The size of the PNG the last cut or copy put on the system clipboard: a paste of that same picture is the cut or copy itself. */
+  let lastCopySize = -1;
+  /** The last cut or copy's writing: a paste waits for it, so that it reads what was just copied. */
+  let copying: Promise<void> = Promise.resolve();
+  async function copyToSystem(ap: PaintingApp): Promise<void> {
+    const c = ap.clipPicture();
+    if (!c) return;
+    const png = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/png"));
+    if (!png) return;
+    lastCopySize = png.size;
+    if ((await writeSystemClipboard({ image: png })) === "failed") lastCopySize = -1;
+  }
   async function exec(a: PaintingAction, o: Record<string, unknown>, ctx: RunContext): Promise<Result> {
     const ap = await ensure();
     const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
@@ -796,8 +809,25 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       case "exportVideo":
         d.say(`Making the video: it takes ${Math.max(1, Math.round((ap.recorder.count + 10) / 10))} s`);
         return keepFile(await ap.recorder.video(), `${baseName(ap)} timelapse.${MediaRecorder.isTypeSupported("video/mp4;codecs=avc1") ? "mp4" : "webm"}`, "timelapse video");
+      case "editPaste":
+      case "editPasteNew": {
+        // (a picture copied in another program is pasted as one; the one written by the last cut or copy here is that cut or copy, with its layers)
+        if (!(o["picture"] instanceof ImageBitmap)) {
+          await copying;
+          const got = await readClipboardPictures().catch(() => []);
+          const pic = got[0];
+          if (pic && !(pic.type === "image/png" && pic.blob.size === lastCopySize)) {
+            const bmp = await createImageBitmap(pic.blob).catch(() => null);
+            if (bmp) o = { ...o, picture: bmp };
+          }
+        }
+        const r = ap.act(a, o, allowPaint);
+        return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+      }
       default: {
         const r = ap.act(a, o, allowPaint);
+        // (a cut or copy also goes on the system clipboard, as a picture, for other programs)
+        if (r.ok && (a === "editCut" || a === "editCopy" || a === "editCopyMerged" || a === "layerClipCut" || a === "layerClipCopy")) copying = copyToSystem(ap).catch(() => undefined);
         return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}), ...(r.id ? { made: [r.id] } : {}) } : { ok: false, error: r.error };
       }
     }

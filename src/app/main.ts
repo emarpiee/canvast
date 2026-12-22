@@ -3836,6 +3836,11 @@ async function start(): Promise<void> {
       if (e.clipboardData) photoCraft.paste(e.clipboardData);
       return void e.preventDefault();
     }
+    // (the Painting view is shown: its own Paste reads the clipboard; nothing goes into the library behind it)
+    if (appView === "painting" && !typing(clipTarget(e)) && !document.querySelector("dialog:modal")) {
+      e.preventDefault();
+      return void pressCommand("painting.editPaste", {}, "key");
+    }
     // (the fallback above already pasted for these keys: the late event is the same paste)
     if (pasteEventAt >= pasteKeyAt && performance.now() - pasteKeyAt > PASTE_EVENT_WAIT_MS && performance.now() - pasteKeyAt < 3000) return void e.preventDefault();
     pasteEventAt = performance.now();

@@ -23,6 +23,7 @@ import { FILTERS, FILTER_IDS, applyFilter, asks, defaultValues, type FilterId, t
 import { filterMenuRows, openFilterWindow, type FilterWindowCtx } from "./filter-window";
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import * as imageOps from "./image-ops";
+import * as editOps from "./edit-ops";
 import { openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
@@ -400,6 +401,8 @@ export interface PaintingApp {
   tag: string | null;
   /** Whether a painting is open with this tag (its tab is then shown). */
   showTag(tag: string): boolean;
+  /** What was last cut or copied here, as one picture for the system clipboard (null: nothing, or nothing in it). */
+  clipPicture(): HTMLCanvasElement | null;
   /** Whether it has changes not saved. */
   readonly unsaved: boolean;
   /** The pies' values kept with this painting (its own pies: pie id → values). */
@@ -599,7 +602,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     <div class="pt-bar" role="toolbar" aria-label="Painting">
       <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
-      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button></div>
+      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
         ${actBtn("brushEditor", 'data-brush-editor aria-pressed="false"')}
         <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
@@ -1076,6 +1079,49 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("selectionBar", "Enable selection actions bar", { on: host.setting("selectionBar") === false }, { sep: true, checked: host.setting("selectionBar") !== false }),
     ];
   };
+  /** The Edit menu, in the original's order (what it lists that has no use here is off, saying why). */
+  const editMenuRows = (): PaintMenuRow[] => {
+    const row = (a: PaintingAction, name: string, o?: Record<string, unknown>, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => {
+      const s = PAINTING_ACTIONS[a];
+      return { name, icon: s.icon, hint: "keys" in s && s.keys ? s.keys : s.hint, does: o ? [a, o] : [a], ...extra };
+    };
+    const off = (name: string, icon: string, why: string, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => ({ name, icon, hint: "", off: why, ...extra });
+    const p = painting, has = !!p?.selection, noSel = has ? {} : { off: "Nothing is selected" };
+    const eyedrop = typeof (window as { EyeDropper?: unknown }).EyeDropper === "function";
+    return [
+      row("undo", "Undo", undefined, p?.canUndo ? { hint: `Undo ${p.canUndo}` } : { off: "Nothing to undo" }),
+      row("redo", "Redo", undefined, p?.canRedo ? { hint: `Redo ${p.canRedo}` } : { off: "Nothing to redo" }),
+      row("editCut", "Cut", undefined, { sep: true }),
+      row("editCopy", "Copy"),
+      row("editCut", "Cut (sharp)", { sharp: true }, { icon: "scissorsLineDashed", ...noSel }),
+      row("editCopy", "Copy (sharp)", { sharp: true }, { icon: "copy", ...noSel }),
+      row("editCopyMerged", "Copy merged"),
+      off("Copy Layer Style", "copy", "Layers here have no layer styles yet"),
+      row("editPaste", "Paste"),
+      row("editPaste", "Paste at Cursor", { at: true }, { hint: "Ctrl+Alt+V" }),
+      off("Paste into Active Layer", "clipboardPaste", "Comes with the Transform tool taking a pasted picture"),
+      row("editPasteNew", "Paste into New Image"),
+      row("referenceAdd", "Paste as Reference Image", { from: "clipboard", tool: true }, { hint: "Ctrl+Shift+R" }),
+      off("Paste Shape Style", "clipboardPaste", "Comes with vector layers"),
+      off("Paste Layer Style", "clipboardPaste", "Layers here have no layer styles yet"),
+      row("clear", "Clear", undefined, { sep: true }),
+      row("fill", "Fill with Foreground Color", undefined, { sep: true, hint: "Shift+Backspace" }),
+      row("fill", "Fill with Background Color", { second: true }, { hint: "Backspace" }),
+      off("Fill with Pattern", "paintBucket", "Comes with patterns"),
+      {
+        name: "Fill Special", icon: PAINTING_ACTIONS.fill.icon, hint: "At the brush's opacity",
+        sub: [
+          row("fill", "Fill with Foreground Color (Opacity)", { opacity: true }, { hint: "Ctrl+Shift+Backspace" }),
+          row("fill", "Fill with Background Color (Opacity)", { second: true, opacity: true }, { hint: "Ctrl+Backspace" }),
+          off("Fill with Pattern (Opacity)", "paintBucket", "Comes with patterns"),
+        ],
+      },
+      off("Stroke selected shapes", "penLine", "Comes with vector layers", { sep: true }),
+      off("Stroke Selection…", "penLine", "Coming next"),
+      row("sampleScreen", "Sample Screen Color", undefined, { sep: true, ...(eyedrop ? {} : { off: "This browser cannot sample the screen" }) }),
+      off("Sample Screen Color (Sample Real Canvas)", "pipette", "The browser's screen sampler does not say where it sampled"),
+    ];
+  };
   /** The Image menu, in the original's order (what it lists that has no use here is off, saying why). */
   const imageMenuRows = (): PaintMenuRow[] => {
     const row = (a: PaintingAction, name: string, o?: Record<string, unknown>, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => {
@@ -1244,11 +1290,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
 
   // ---- the bar and the touch bar
-  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.image… (the Image menu), painting.assistantView (the View menu), painting.gradientPick
+  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.image… (the Image menu), painting.edit… (the Edit menu), painting.assistantView (the View menu), painting.gradientPick
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
+    const em = t.closest<HTMLElement>("[data-edit-menu]");
+    if (em) host.menu(em, "Edit", editMenuRows());
     const im = t.closest<HTMLElement>("[data-image-menu]");
     if (im) host.menu(im, "Image", imageMenuRows());
     const sm = t.closest<HTMLElement>("[data-select-menu]");
@@ -4315,9 +4363,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (!allowPaint) return fail("Fill and clear are for people; AI agents may change pixels only in a test setup.");
         const n = needs();
         if (n) return n;
-        const colour = str(o["colour"]) ?? prefs.colour;
+        const colour = str(o["colour"]) ?? (o["second"] === true ? prefs.second : prefs.colour);
         if (!HEX.test(colour)) return fail('"colour" is #rrggbb.');
-        const r = a === "fill" ? ops.fill(p!, layerArg(o), colour) : ops.clear(p!, layerArg(o));
+        // (the brush's blending mode, at full opacity, or at the brush's for Fill Special, as the original's)
+        const b = brush(), blend = b ? blendOf(b) : "normal";
+        const r = a === "fill" ? editOps.fillSelection(p!, layerArg(o), colour, o["opacity"] === true && b ? opacityOf(b) : 1, blend) : ops.clear(p!, layerArg(o));
         if (r.ok) changed();
         return r;
       }
@@ -4796,9 +4846,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
           r = ops.splitAlpha(p!, how, id);
         } else if (a === "clippingGroup") r = ops.clippingGroup(p!, id);
         else if (a === "layerClipCut") {
-          const ids = layersPanel.picked();
-          layerClip = ops.clipLayers(p!, ids);
-          if (!layerClip) return fail("There is nothing to cut.");
+          const ids = layersPanel.picked(), base = ops.clipLayers(p!, ids);
+          if (!base) return fail("There is nothing to cut.");
+          layerClip = editOps.layersClip(p!, base, ids);
           r = ops.deleteLayers(p!, ids);
           if (r.ok) r = { ok: true, what: "Cut layer" };
         } else if (a === "layerClipPaste") {
@@ -4830,7 +4880,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "layerClipCopy": {
         const n = needs();
         if (n) return n;
-        layerClip = ops.clipLayers(p!, layersPanel.picked());
+        const base = ops.clipLayers(p!, layersPanel.picked());
+        layerClip = base ? editOps.layersClip(p!, base, layersPanel.picked()) : null;
         return layerClip ? { ok: true, what: "Copy layer" } : fail("There is nothing to copy.");
       }
       case "layersPick": {
@@ -5261,6 +5312,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
                 if (!type) continue;
                 const blob = await it.getType(type);
                 addPic(await createImageBitmap(blob), type === "image/png" ? blob : null, null);
+                if (o["tool"] === true) act("tool", { tool: "refImages" }, allowPaint);
                 return;
               }
               host.say("Could not load reference image from clipboard");
@@ -5736,6 +5788,66 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         return r;
       }
+      case "editCut":
+      case "editCopy": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const cut = a === "editCut", sharp = o["sharp"] === true;
+        if (cut && !allowPaint) return fail("Cutting pixels is for people; AI agents may change pixels only in a test setup.");
+        const ids = layersPanel.picked().length ? layersPanel.picked() : [p!.active];
+        const r = editOps.cutCopyPixels(p!, ids, { cut, sharp });
+        if (r) {
+          if (!r.done.ok) return r.done;
+          layerClip = r.clip;
+          if (cut) changed();
+          return r.done;
+        }
+        // (nothing selected: the layers themselves, as Cut Layer and Copy Layer; sharp does nothing then, as in the original)
+        if (sharp) return fail("Nothing is selected.");
+        return act(cut ? "layerClipCut" : "layerClipCopy", {}, allowPaint);
+      }
+      case "editCopyMerged": {
+        const n = needs();
+        if (n) return n;
+        layerClip = editOps.copyMerged(p!);
+        return { ok: true, what: "Copy merged" };
+      }
+      case "editPaste":
+      case "editPasteNew": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        // (the host read the clipboard: `picture` is one from another program; otherwise what was cut or copied here)
+        const pic = o["picture"] as (CanvasImageSource & { width: number; height: number }) | undefined;
+        const at = o["at"] === true && (lastPointer.x || lastPointer.y) ? toPainting(lastPointer.x, lastPointer.y) : null;
+        if (a === "editPasteNew") {
+          const from = pic ?? (layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null);
+          if (!from) return fail("There is nothing to paste.");
+          const q = new Painting(from.width, from.height, (np) => {
+            const l = np.addPaintNode("Layer 1 (pasted)");
+            ctxOf(np.canvases.get(l.id)!).drawImage(from, 0, 0);
+            np.touched(l.id, { x0: 0, y0: 0, x1: np.width, y1: np.height });
+            np.active = l.id;
+          });
+          q.resolution = p!.resolution;
+          self.show(q, "Untitled.ora");
+          return { ok: true, what: `${q.width} × ${q.height} px` };
+        }
+        let r: Done;
+        if (pic) r = editOps.pastePicture(p!, pic, at);
+        else if (layerClip) r = ops.pasteLayers(p!, layerClip, editOps.pasteOffset(p!, "box" in layerClip ? (layerClip as editOps.PixelClip).box : null, at), true);
+        else return fail("There is nothing to paste.");
+        if (r.ok) changed();
+        return r;
+      }
+      case "sampleScreen": {
+        const ED = (window as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper;
+        if (!ED) return fail("This browser cannot sample the screen.");
+        // (the colour picked becomes the foreground colour; Escape keeps the one there)
+        void new ED().open().then((c) => host.runCommand("colour", { hex: c.sRGBHex.slice(0, 7) }), () => undefined);
+        return { ok: true, what: "Sampling" };
+      }
       case "imageRotate":
       case "imageShear":
       case "imageMirror":
@@ -6135,7 +6247,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
   }
 
-  return {
+  const self: PaintingApp = {
     root,
     panels,
     bars,
@@ -6192,6 +6304,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     set tag(t: string | null) {
       tag = t;
+    },
+    clipPicture() {
+      return layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null;
     },
     showTag(t) {
       const i = docs.findIndex((d) => (d.p === painting ? tag : d.tag) === t);
@@ -6328,4 +6443,5 @@ export function createPainting(host: PaintingHost): PaintingApp {
       };
     },
   };
+  return self;
 }

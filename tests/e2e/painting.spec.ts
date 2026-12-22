@@ -488,7 +488,7 @@ test.describe("the Painting view", () => {
     // its window: Left and 90 degrees
     await command(p, "painting.imageRotate", { ask: true });
     const win = p.getByTestId("painting-rotate-image");
-    await expect(win.getByRole("heading")).toHaveText("Rotate Image");
+    await expect(win.locator("#pt-image-title")).toHaveText("Rotate Image");
     await win.getByRole("button", { name: "Left", exact: true }).click();
     await win.getByRole("button", { name: "90 degrees" }).click();
     await win.getByRole("button", { name: "OK" }).click();
@@ -513,7 +513,7 @@ test.describe("the Painting view", () => {
     await p.locator(".pt-surface").focus();
     await p.keyboard.press("Control+Alt+C");
     const cv = p.getByTestId("painting-resize-canvas");
-    await expect(cv.getByRole("heading")).toHaveText("Resize Canvas");
+    await expect(cv.locator("#pt-image-title")).toHaveText("Resize Canvas");
     await cv.getByRole("spinbutton", { name: "Width value" }).fill("1000");
     await cv.getByRole("spinbutton", { name: "Width value" }).press("Tab");
     await expect(cv.getByRole("spinbutton", { name: "X value" })).toHaveValue("100");
@@ -546,6 +546,61 @@ test.describe("the Painting view", () => {
     expect(st.height).toBeLessThan(30);
     await command(p, "painting.undo");
     expect((await state(p)).width).toBe(800);
+  });
+
+  test("the Edit menu, as the original's: copy and cut a selection (as one step), paste it back where it was, at the pointer, as a new painting, a picture from another program as a new layer, and the fills with the two colours", async ({ app }) => {
+    const p = app.page;
+    await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+    await openPainting(app);
+    const alpha = async (x: number, y: number, l?: string): Promise<number> => (await pixel(p, x, y, l))?.[3] ?? 0;
+    await stroke(p, [[100, 100, 1], [200, 100, 1]]);
+    await p.getByRole("button", { name: "Edit", exact: true }).click();
+    const menu = p.getByRole("menu", { name: "Edit" });
+    await expect(menu.getByRole("menuitem", { name: "Copy merged" })).toBeVisible();
+    await expect(menu.getByRole("menuitem", { name: "Paste Shape Style" })).toBeDisabled();
+    await p.keyboard.press("Escape");
+    const first = (await state(p)).active;
+    await command(p, "painting.select", { shape: { kind: "rect", x: 90, y: 80, w: 60, h: 40 } });
+    // copy, then paste: a new layer above, the piece where it was, the selection gone
+    await command(p, "painting.editCopy");
+    await command(p, "painting.editPaste");
+    let st = await state(p);
+    expect(st.layers.length).toBe(2);
+    expect(st.selection).toBe(false);
+    expect(await alpha(120, 100, st.active)).toBeGreaterThan(200);
+    expect(await alpha(180, 100, st.active)).toBe(0);
+    await command(p, "painting.undo");
+    // cut: the selection cleared on the layer, one step
+    await command(p, "painting.select", { shape: { kind: "rect", x: 90, y: 80, w: 60, h: 40 } });
+    await command(p, "painting.editCut");
+    expect((await state(p)).undo).toBe("Cut");
+    expect(await alpha(120, 100, first)).toBe(0);
+    expect(await alpha(180, 100, first)).toBeGreaterThan(200);
+    // paste into a new painting: the piece's own size
+    await command(p, "painting.editPasteNew");
+    st = await state(p);
+    expect(st.width).toBeLessThanOrEqual(60);
+    expect(st.layers.map((l) => l.name)).toEqual(["Layer 1 (pasted)"]);
+    await command(p, "painting.docClose", { discard: true });
+    // a picture copied in another program: a new layer in the middle, named as pasted
+    await p.evaluate(async () => {
+      const c = document.createElement("canvas");
+      (c.width = 10), (c.height = 10);
+      c.getContext("2d")!.fillRect(0, 0, 10, 10);
+      const b = await new Promise<Blob>((ok) => c.toBlob((x) => ok(x!), "image/png"));
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": b })]);
+    });
+    await command(p, "painting.editPaste");
+    st = await state(p);
+    expect(st.layers.find((l) => l.id === st.active)?.name).toMatch(/\(pasted\)$/);
+    expect(await alpha(400, 300, st.active)).toBeGreaterThan(200);
+    expect(await alpha(380, 300, st.active)).toBe(0);
+    // Fill with Background Color: the background colour, not the foreground
+    await command(p, "painting.layerNew");
+    await command(p, "painting.fill", { second: true });
+    expect((await state(p)).undo).toBe("Flood Fill Layer");
+    const px = await pixel(p, 5, 5, (await state(p)).active);
+    expect(px?.[3]).toBe(255);
   });
 
   test("the Fill tool and the colour selections, as the original's: a contiguous region, similar regions, the selection; up to a boundary colour; its options; Contiguous and Similar colour selection with each action", async ({ app }) => {

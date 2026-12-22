@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.213 — Painting: the Edit menu (2026-12-22)
+
+- **Added:** the painting's **Edit** menu, as the original's: **Cut** and **Copy** of the selection (soft or **sharp**), **Copy merged**, **Paste** back in place, **Paste at Cursor**, **Paste into New Image**, **Paste as Reference Image**, a picture from another program pasted as a new layer, and **Fill Special** at the brush's opacity; cuts and copies go on the system clipboard too ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** in the painting, **Fill with Background Color** (`Backspace`) filled with the foreground colour
+- **Fixed:** a paste in the Painting view no longer puts the picture into the Library behind it
+
 ## 1.4.212 — Painting: the Reference Images tool (2026-12-22)
 
 - **Added:** the **Reference Images** tool, as the original's: pictures over the painting added from the library, the clipboard, the active layer or what shows; picked, moved, sized, turned and slanted on the canvas, with Opacity, Saturation, Keep aspect ratio and Save Location, its right-click menu, and saved with the painting; **Show Reference Images** in the View menu ([The Painting view](MANUAL.md#the-painting-view))

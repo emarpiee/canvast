@@ -841,9 +841,11 @@ export function clipLayers(p: Painting, ids: readonly string[]): LayerClip | nul
   return { nodes, pics };
 }
 /** The clip's layers above the active one, with new ids (a clone still shows the layer it showed, when that is here). */
-export function pasteLayers(p: Painting, clip: LayerClip): Done {
+export function pasteLayers(p: Painting, clip: LayerClip, at: { dx: number; dy: number } = { dx: 0, dy: 0 }, deselect = false): Done {
   if (!clip.nodes.length) return no("No layers are cut or copied.");
   const id = p.change(clip.nodes.length > 1 ? "Paste layers" : "Paste layer", () => {
+    // (the selection goes when something is pasted, as the original's paste)
+    if (deselect && p.selection) (p.selection = null), p.keepSelection();
     const { list, index } = slot(p);
     const make = (m: LayerMeta): LayerMeta => {
       const n = plainCopy(m);
@@ -851,7 +853,7 @@ export function pasteLayers(p: Painting, clip: LayerClip): Done {
       n.id = newId(m.kind === "group" ? "g" : m.kind === "mask" ? "m" : "l");
       const pic = clip.pics.get(old);
       if (pic) {
-        ctxOf(p.givePixels(n)).drawImage(pic, 0, 0);
+        ctxOf(p.givePixels(n)).drawImage(pic, at.dx, at.dy);
         p.touched(n.id, FULL(p));
       }
       if (m.children) n.children = m.children.map(make);
