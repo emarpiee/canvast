@@ -41,6 +41,7 @@ export const KEY_GROUPS = {
   layers: "Painting: layers",
   selection: "Painting: selection",
   filters: "Painting: filters",
+  edit: "Painting: edit",
   image: "Painting: image",
   pies: "Painting: pies",
   quick: "Painting: quick keys",
@@ -167,6 +168,15 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("filterAgainAsk", "Apply Filter Again (Reprompt)", G.filters, null, "filterAgain", { ask: true }),
   // (the filters the original gives a key of their own; shortcut: the others have none to set here, as the spare internal keys would run out)
   ...FILTER_IDS.filter((id) => FILTERS[id]!.keys).map((id) => k(`filter.${id}`, FILTERS[id]!.menu, G.filters, FILTERS[id]!.keys!, "filter", { filter: id, ...(asks(id) ? { ask: true } : {}) })),
+  k("editCut", "Cut", G.edit, "Ctrl+X", "editCut"),
+  k("editCopy", "Copy", G.edit, "Ctrl+C", "editCopy"),
+  k("editCopyMerged", "Copy merged", G.edit, "Ctrl+Shift+C", "editCopyMerged"),
+  k("editPaste", "Paste", G.edit, "Ctrl+V", "editPaste"),
+  k("editPasteAt", "Paste at Cursor", G.edit, "Ctrl+Alt+V", "editPaste", { at: true }),
+  k("editPasteNew", "Paste into New Image", G.edit, "Ctrl+Shift+N", "editPasteNew"),
+  k("editPasteRef", "Paste as Reference Image", G.edit, "Ctrl+Shift+R", "referenceAdd", { from: "clipboard", tool: true }),
+  k("fillOpacity", "Fill with Foreground Color (Opacity)", G.selection, "Ctrl+Shift+Backspace", "fill", { opacity: true }),
+  k("fillBackOpacity", "Fill with Background Color (Opacity)", G.selection, "Ctrl+Backspace", "fill", { second: true, opacity: true }),
   k("imageScale", "Scale Image To New Size", G.image, "Ctrl+Alt+I", "imageScale", { ask: true }),
   k("imageCanvasSize", "Resize Canvas", G.image, "Ctrl+Alt+C", "imageCanvasSize", { ask: true }),
 ];

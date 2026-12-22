@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.214 — Painting: the Edit menu (2026-12-22)
+
+- **Added:** the painting's **Edit** menu, as the original's: **Cut** and **Copy** of the selection (soft or **sharp**), **Copy merged**, **Paste** back in place, **Paste at Cursor**, **Paste into New Image**, **Paste as Reference Image**, a picture from another program pasted as a new layer, and **Fill Special** at the brush's opacity; cuts and copies go on the system clipboard too ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** in the painting, **Fill with Background Color** (`Backspace`) filled with the foreground colour
+- **Fixed:** a paste in the Painting view no longer puts the picture into the Library behind it
+
 ## 1.4.213 — Painting: the original's Filter menu (2026-12-22)
 
 - **Changed:** the painting's **Filter** menu is the original's release: Apply Filter Again (`Ctrl`+`F`), Apply Filter Again (Reprompt), then Adjust, Artistic, Blur, Colors, Edge Detection, Emboss, Enhance, Map and Other, each filter with the original's name, settings, defaults and maths, and its shortcuts (`Ctrl`+`I`, `Ctrl`+`Shift`+`U`, `Ctrl`+`U`, `Ctrl`+`L`, `Ctrl`+`M`, `Ctrl`+`B`); Brightness and contrast, which the release does not have, is gone (B133) ([Painting filters](MANUAL.md#painting-filters))
