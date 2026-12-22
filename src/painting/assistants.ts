@@ -9,16 +9,18 @@
 
 export type Pt = [number, number];
 
-export type AssistantKind = "twoPoint" | "concentricEllipse" | "ellipse" | "fisheyePoint" | "infiniteRuler" | "parallelRuler" | "perspective" | "ruler" | "spline" | "vanishingPoint";
+export type AssistantKind = "twoPoint" | "concentricEllipse" | "curvilinear" | "ellipse" | "fisheyePoint" | "infiniteRuler" | "parallelRuler" | "perspective" | "perspectiveEllipse" | "ruler" | "spline" | "vanishingPoint";
 /** The kinds by name, sorted by name as the original's Add list. */
 export const ASSISTANT_KINDS: ReadonlyArray<readonly [AssistantKind, string]> = [
   ["twoPoint", "2 Point Perspective"],
   ["concentricEllipse", "Concentric Ellipse"],
+  ["curvilinear", "Curvilinear Perspective"],
   ["ellipse", "Ellipse"],
   ["fisheyePoint", "Fish Eye Point"],
   ["infiniteRuler", "Infinite Ruler"],
   ["parallelRuler", "Parallel Ruler"],
   ["perspective", "Perspective"],
+  ["perspectiveEllipse", "Perspective Ellipse"],
   ["ruler", "Ruler"],
   ["spline", "Spline"],
   ["vanishingPoint", "Vanishing Point"],
@@ -141,7 +143,7 @@ export function handlesOf(k: AssistantKind, local: boolean): number {
   if (k === "parallelRuler") return local ? 4 : 2;
   if (k === "twoPoint") return local ? 5 : 3;
   if (ELLIPSE_KINDS.includes(k)) return 3;
-  if (k === "spline" || k === "perspective") return 4;
+  if (k === "spline" || k === "perspective" || k === "perspectiveEllipse") return 4;
   return 2;
 }
 
@@ -187,10 +189,10 @@ export function defaultEditor(a: Placed): Pt {
   const p = a.pts;
   if (a.item.kind === "spline" && p.length >= 4) return bezierAt(0.5, p[0]!, p[2]!, p[3]!, p[1]!);
   // (a perspective's: the middle of its four corners)
-  if (a.item.kind === "perspective" && p.length >= 4) return [(p[0]![0] + p[1]![0] + p[2]![0] + p[3]![0]) / 4, (p[0]![1] + p[1]![1] + p[2]![1] + p[3]![1]) / 4];
+  if ((a.item.kind === "perspective" || a.item.kind === "perspectiveEllipse") && p.length >= 4) return [(p[0]![0] + p[1]![0] + p[2]![0] + p[3]![0]) / 4, (p[0]![1] + p[1]![1] + p[2]![1] + p[3]![1]) / 4];
   // (a 2 point perspective's: its centre of vision)
   if (a.item.kind === "twoPoint") return p[2] ?? p[0] ?? [0, 0];
-  if (a.item.kind === "ruler" || a.item.kind === "parallelRuler" || ELLIPSE_KINDS.includes(a.item.kind)) return p.length > 1 ? [(p[0]![0] + p[1]![0]) / 2, (p[0]![1] + p[1]![1]) / 2] : (p[0] ?? [0, 0]);
+  if (a.item.kind === "ruler" || a.item.kind === "parallelRuler" || a.item.kind === "curvilinear" || ELLIPSE_KINDS.includes(a.item.kind)) return p.length > 1 ? [(p[0]![0] + p[1]![0]) / 2, (p[0]![1] + p[1]![1]) / 2] : (p[0] ?? [0, 0]);
   return p[0] ?? [0, 0];
 }
 export const editorAt = (a: Placed): Pt => {
@@ -253,6 +255,15 @@ export function adjustPosition(a: Placed, pt: Pt, begin: Pt, threshold: number, 
       return onSpline(p, pt, begin, run);
     case "perspective":
       return onPerspective(p, pt, begin, any, threshold, run);
+    case "curvilinear": {
+      // (round the circle through its vanishing points and where the stroke began)
+      const c = curvilinearCircle(p[0]!, p[1]!, begin), r = len(sub(begin, c)), d = sub(pt, c), l = len(d);
+      return l ? [c[0] + (d[0] / l) * r, c[1] + (d[1] / l) * r] : null;
+    }
+    case "perspectiveEllipse": {
+      const e = perspectiveEllipse(p);
+      return e.ellipse ? e.ellipse.project(pt) : null;
+    }
   }
 }
 /** A straight line's two ends as the assistant takes them (null: it does not snap there), as the original's. */
@@ -283,6 +294,8 @@ export function adjustLine(a: Placed, pt: Pt, begin: Pt, run: RunState): [Pt, Pt
       return q ? [q, begin] : null;
     }
     // (lines do not snap to these, as the original's)
+    case "curvilinear":
+    case "perspectiveEllipse":
     case "fisheyePoint":
     case "spline":
       return null;
@@ -677,6 +690,45 @@ export function followPerspective(l: AssistLayout, a: AssistItem): void {
   });
 }
 
+/** The circle of a curvilinear perspective through its two vanishing points and `at`: its middle (as the original's). */
+export function curvilinearCircle(p1: Pt, p2: Pt, at: Pt): Pt {
+  const dx = p2[0] - p1[0], dy = p2[1] - p1[1], dist = Math.hypot(dx, dy), half = dist / 2;
+  const ax = p1[0] + dx / 2, ay = p1[1] + dy / 2, ux = -dy / dist, uy = dx / dist, bx = at[0] - ax, by = at[1] - ay;
+  const cd = (bx * bx + by * by - half * half) / (2 * ux * bx + 2 * uy * by);
+  return [ax + cd * ux, ay + cd * uy];
+}
+/** A perspective ellipse, as the original's: the ellipse that touches its grid's four sides at their middles (null: its corners make
+ *  none), its grid and the corners as the grid reads them. */
+export function perspectiveEllipse(handles: readonly Pt[]): { ellipse: EllipseFit | null; grid: PerspectiveGrid } {
+  const grid = perspectiveGrid(handles, handles.length >= 4);
+  if (!grid.H) return { ellipse: null, grid };
+  const H = grid.H, k = 0.5 - 1 / (2 * Math.SQRT2);
+  const pts = [mapH(H, k, k), mapH(H, 0.5, 1), mapH(H, 1, 0.5), mapH(H, 0.5, 0), mapH(H, 0, 0.5)];
+  // (x² + b·xy + c·y² + d·x + e·y + f = 0 through the five points)
+  const A = pts.map((q) => [q[0] * q[1], q[1] * q[1], q[0], q[1], 1, -q[0] * q[0]]);
+  for (let col = 0; col < 5; col++) {
+    let piv = col;
+    for (let r = col + 1; r < 5; r++) if (Math.abs(A[r]![col]!) > Math.abs(A[piv]![col]!)) piv = r;
+    if (!A[piv]![col]) return { ellipse: null, grid };
+    [A[col], A[piv]] = [A[piv]!, A[col]!];
+    for (let r = 0; r < 5; r++) {
+      if (r === col) continue;
+      const m = A[r]![col]! / A[col]![col]!;
+      for (let j = col; j < 6; j++) A[r]![j]! -= m * A[col]![j]!;
+    }
+  }
+  const [b, c, d, e, f] = A.map((row, i) => row[5]! / row[i]!) as [number, number, number, number, number], a = 1;
+  if (b * b - 4 * a * c >= 0) return { ellipse: null, grid };
+  const cx = (b * e - 2 * c * d) / (4 * c - b * b), cy = (b * d - 2 * e) / (4 * c - b * b), ang = Math.atan2(b, a - c) / 2;
+  const K = Math.cos(-ang), L = Math.sin(-ang);
+  const ap = K * K * a - K * L * b + L * L * c, bp = 2 * K * L * a + K * K * b - L * L * b - 2 * K * L * c, cp = L * L * a + K * L * b + K * K * c;
+  if (bp * bp - 4 * ap * cp >= 0) return { ellipse: null, grid };
+  const rc: Pt = [K * cx - L * cy, K * cy + L * cx];
+  const rx = Math.sqrt(rc[0] ** 2 + (rc[1] ** 2 * cp) / ap - f / ap), ry = Math.sqrt((rx * rx * ap) / cp);
+  const back = (q: Pt): Pt => [K * q[0] + L * q[1], K * q[1] - L * q[0]];
+  const el = ellipseOf(back([rc[0] - rx, rc[1]]), back([rc[0] + rx, rc[1]]), back([rc[0], rc[1] + ry]));
+  return { ellipse: Number.isFinite(rx) && Number.isFinite(ry) && el.valid ? el : null, grid };
+}
 export class Snapper {
   private first: string | null = null;
   private readonly runs = new Map<string, RunState>();
@@ -972,6 +1024,113 @@ export function drawAssistant(x: CanvasRenderingContext2D, a: Placed, v: DrawVie
       x.restore();
     }
     return main(curve, on);
+  }
+  if (kind === "curvilinear") {
+    // (only while it snaps, as the original's: arcs through both vanishing points, fading near their line; one through the brush)
+    if (!on || P.length < 2) return;
+    const [p1, p2] = [a.pts[0]!, a.pts[1]!], dx = p2[0] - p1[0], dy = p2[1] - p1[1], dist = Math.hypot(dx, dy);
+    if (!dist) return;
+    const half = dist / 2, ax = p1[0] + dx / 2, ay = p1[1] + dy / 2, ux = -dy / dist, uy = dx / dist;
+    const g0 = v.toView([p1[0] - dy, p1[1] + dx]), g1 = v.toView([p1[0] + dy, p1[1] - dx]), grad = x.createLinearGradient(g0[0], g0[1], g1[0], g1[1]);
+    grad.addColorStop(0.42, rgba(col));
+    grad.addColorStop(0.5, rgba(col, 0));
+    grad.addColorStop(0.58, rgba(col));
+    const local = new Path2D(), circle = (c: Pt, r: number): void => {
+      local.moveTo(c[0] + r, c[1]);
+      local.arc(c[0], c[1], r, 0, Math.PI * 2);
+    };
+    if (v.assistantVisible) {
+      const res = Math.trunc(half / 3);
+      for (let i = -res; i < res; i++) {
+        if (i === 0) {
+          local.moveTo(p1[0] - dx * 2, p1[1] - dy * 2);
+          local.lineTo(p2[0] + dx * 2, p2[1] + dy * 2);
+          continue;
+        }
+        const m = 1 / i, cd = (half * (1 - m * m)) / (2 * m), r = (half * (1 + m * m)) / (2 * m);
+        circle([cd * ux + ax, cd * uy + ay], Math.abs(r));
+      }
+    }
+    const bp = v.brush(a);
+    if (v.previewVisible && bp) {
+      const s1 = P[0]!, s2 = P[1]!;
+      if ((bp[0] - s1[0]) ** 2 + (bp[1] - s1[1]) ** 2 > 9 && (bp[0] - s2[0]) ** 2 + (bp[1] - s2[1]) ** 2 > 9) {
+        const d = v.matrix.inverse().transformPoint(new DOMPoint(bp[0], bp[1])), m: Pt = [d.x, d.y], c = curvilinearCircle(p1, p2, m), r = len(sub(m, c));
+        if (Number.isFinite(r)) circle(c, r);
+      }
+    }
+    const path = new Path2D();
+    path.addPath(local, v.matrix);
+    x.save();
+    x.lineWidth = 1;
+    x.strokeStyle = grad;
+    x.stroke(path);
+    x.restore();
+    return;
+  }
+  if (kind === "perspectiveEllipse") {
+    const { ellipse: el, grid } = perspectiveEllipse(a.pts), valid = complete && !!el && !!grid.H;
+    const sq = (pts: Array<[number, number, number, number]>): Path2D => {
+      const path = new Path2D();
+      for (const [u0, w0, u1, w1] of pts) {
+        const s0 = v.toView(mapH(grid.H!, u0, w0)), e0 = v.toView(mapH(grid.H!, u1, w1));
+        path.moveTo(s0[0], s0[1]);
+        path.lineTo(e0[0], e0[1]);
+      }
+      return path;
+    };
+    if (valid && v.assistantVisible)
+      for (const q of vanishingPoints(grid.poly)) {
+        const s0 = v.toView(q), xs = new Path2D();
+        xs.moveTo(s0[0] - 5, s0[1] - 5);
+        xs.lineTo(s0[0] + 5, s0[1] + 5);
+        xs.moveTo(s0[0] - 5, s0[1] + 5);
+        xs.lineTo(s0[0] + 5, s0[1] - 5);
+        main(xs);
+      }
+    if (valid) {
+      const path = ellipsePath(v.matrix, el!);
+      if (v.assistantVisible || v.editing) main(path, on);
+      else if (v.previewVisible && on) {
+        const bp = v.brush(a), b = el!.box();
+        const d = bp ? v.matrix.inverse().transformPoint(new DOMPoint(Math.round(bp[0]), Math.round(bp[1]))) : null;
+        if (d && d.x > b.x0 - 2 && d.x < b.x1 + 2 && d.y > b.y0 - 2 && d.y < b.y1 + 2) preview(path);
+      }
+      if (v.editing) {
+        // (its axes, dotted, while it is edited)
+        const axes = new Path2D(), loc = new Path2D();
+        loc.moveTo(-el!.a, 0);
+        loc.lineTo(el!.a, 0);
+        loc.moveTo(0, -el!.b);
+        loc.lineTo(0, el!.b);
+        axes.addPath(loc, ellipseFrame(v.matrix, el!));
+        x.save();
+        x.setLineDash([1.5, 3]);
+        x.lineWidth = 1.5;
+        x.strokeStyle = rgba(col, on ? 1 : 0.2);
+        x.stroke(axes);
+        x.restore();
+      }
+      // (the lines through its sides' middles, where it touches them)
+      if (v.assistantVisible) main(sq([[0.5, 1, 0.5, 0], [1, 0.5, 0, 0.5]]), on);
+    }
+    if (!v.assistantVisible && !v.editing) return;
+    if (!valid) {
+      const path = new Path2D(), Q = a.pts.map((q) => v.toView(q));
+      if (complete) {
+        [0, 1, 2, 3, 0, 2, 1, 3].forEach((k, n) => (n ? path.lineTo(Q[k]![0], Q[k]![1]) : path.moveTo(Q[k]![0], Q[k]![1])));
+        x.save();
+        x.lineWidth = 2;
+        x.strokeStyle = "rgba(255,0,0,0.49)";
+        x.stroke(path);
+        x.restore();
+        return;
+      }
+      // (while placed: its handles so far, closed)
+      [...Q, Q[0]!].forEach((q, n) => (n ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      return main(path, on);
+    }
+    return main(sq([[0, 0, 1, 0], [0, 1, 1, 1], [0, 0, 0, 1], [1, 0, 1, 1]]), on);
   }
   if (kind === "twoPoint") {
     const H = a.pts, editing = v.editing, ring = (c: Pt): void => {

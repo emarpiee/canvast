@@ -1024,6 +1024,18 @@ test.describe("the Painting view", () => {
     }
     await expect.poll(async () => (await assists()).list.map((x) => [x.kind, x.side.length])).toEqual([["perspective", 4], ["twoPoint", 8]]);
     await expect(opts.getByRole("checkbox", { name: "Enable vertical ruler" })).toBeChecked();
+    // a curvilinear perspective (two clicks) and a perspective ellipse (four)
+    const place = async (kind: string, pts: number[][]): Promise<void> => {
+      await opts.getByRole("combobox", { name: "Add" }).selectOption(kind);
+      for (const [x, y] of pts) {
+        const s = await screenOf(p, x!, y!);
+        await p.mouse.move(s.x, s.y, { steps: 3 });
+        await p.mouse.click(s.x, s.y);
+      }
+    };
+    await place("curvilinear", [[60, 60], [740, 60]]);
+    await place("perspectiveEllipse", [[650, 200], [760, 200], [760, 300], [650, 300]]);
+    await expect.poll(async () => (await assists()).list.map((x) => x.kind)).toEqual(["perspective", "twoPoint", "curvilinear", "perspectiveEllipse"]);
   });
   test("the Enclose and Fill tool, as the original's: an area drawn round line art fills the regions inside it that its target picks; its methods and options", async ({ app }) => {
     const p = app.page;

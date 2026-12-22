@@ -169,7 +169,7 @@ export function createAssistantTool(c: AssistToolCtx) {
           const h0 = p.assists.points[a.h[0]!]!;
           radius = Math.hypot(h0[0] - from[0], h0[1] - from[1]);
         }
-      } else if ((a.kind === "ruler" || a.kind === "infiniteRuler" || a.kind === "parallelRuler" || a.kind === "spline") && a.h.length > 1) {
+      } else if ((a.kind === "ruler" || a.kind === "infiniteRuler" || a.kind === "parallelRuler" || a.kind === "spline" || a.kind === "curvilinear") && a.h.length > 1) {
         const k = a.h.indexOf(h);
         const other = k === 0 ? a.h[1] : k === 1 ? a.h[0] : k === 2 ? a.h[0] : k === 3 ? a.h[1] : undefined;
         if (other !== undefined) from = [...p.assists.points[other]!] as Pt;

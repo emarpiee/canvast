@@ -7,6 +7,8 @@ import {
   ellipseOf,
   clipLine,
   ensureLength,
+  curvilinearCircle,
+  perspectiveEllipse,
   followPerspective,
   followTwoPoint,
   followVanishing,
@@ -285,3 +287,27 @@ function onLineLike(a: Pt, b: Pt, p: Pt): Pt {
   const d: Pt = [b[0] - a[0], b[1] - a[1]], t = ((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / (d[0] ** 2 + d[1] ** 2);
   return [a[0] + d[0] * t, a[1] + d[1] * t];
 }
+
+describe("the curvilinear perspective and the perspective ellipse", () => {
+  it("a curvilinear perspective takes strokes round the circle through its vanishing points and where they began; lines do not snap to it", () => {
+    const c = curvilinearCircle([-100, 0], [100, 0], [0, 100]);
+    near(c, [0, 0]);
+    const a = one("curvilinear", [[-100, 0], [100, 0]]);
+    near(adjustPosition(a, [0, 300], [0, 100], 4, { inside: false }), [0, 100]);
+    near(adjustPosition(a, [300, 300], [0, 100], 4, { inside: false }), [100 / Math.SQRT2, 100 / Math.SQRT2]);
+    expect(adjustLine(a, [10, 90], [0, 100], { inside: false })).toBeNull();
+  });
+  it("a perspective ellipse is the ellipse touching its grid's sides at their middles", () => {
+    const sq = perspectiveEllipse([[0, 0], [200, 0], [200, 200], [0, 200]]);
+    expect(sq.ellipse).not.toBeNull();
+    near(sq.ellipse!.c, [100, 100]);
+    expect(sq.ellipse!.a).toBeCloseTo(100, 4);
+    expect(sq.ellipse!.b).toBeCloseTo(100, 4);
+    const rect = perspectiveEllipse([[0, 0], [400, 0], [400, 200], [0, 200]]).ellipse!;
+    expect(Math.max(rect.a, rect.b)).toBeCloseTo(200, 4);
+    expect(Math.min(rect.a, rect.b)).toBeCloseTo(100, 4);
+    const a = one("perspectiveEllipse", [[0, 0], [400, 0], [400, 200], [0, 200]]);
+    near(adjustPosition(a, [200, -50], [0, 0], 4, { inside: false }), [200, 0]);
+    expect(perspectiveEllipse([[0, 0], [100, 0], [100, 0], [0, 0]]).ellipse).toBeNull();
+  });
+});

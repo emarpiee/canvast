@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.210 — Painting: the curvilinear perspective and perspective ellipse assistants (2026-12-22)
+
+- **Added:** the **Curvilinear Perspective** and **Perspective Ellipse** assistants, as the original's: strokes follow circles through two vanishing points, or the ellipse inside a square seen in perspective ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.209 — Painting: the ellipse, spline and perspective assistants (2026-12-22)
 
 - **Added:** the **Ellipse**, **Concentric Ellipse**, **Fish Eye Point** and **Spline** assistants, as the original's, that strokes snap to, with their handles' snaps while a key is held ([The Painting view](MANUAL.md#the-painting-view))
