@@ -5,6 +5,7 @@
  */
 import type { PaintingAction } from "./actions";
 import { FIXED, defaultPies, readPies } from "./quick";
+import { FILTERS, FILTER_IDS, asks } from "./filters";
 
 export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory";
 export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; strip?: boolean }> = [
@@ -160,14 +161,10 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("clear", "Clear", G.selection, "Delete", "clear"),
   k("fill", "Fill with foreground colour", G.selection, "Shift+Backspace", "fill"),
   k("fillBack", "Fill with background colour", G.selection, "Backspace", "fill", { second: true }),
-  k("filterAgain", "Apply filter again", G.filters, "Ctrl+F", "filterAgain"),
-  k("filterAgainAsk", "Apply filter again with its window", G.filters, "Ctrl+Alt+F", "filterAgain", { ask: true }),
-  k("filter.invert", "Invert", G.filters, "Ctrl+I", "filter", { filter: "invert" }),
-  k("filter.desaturate", "Desaturate", G.filters, "Ctrl+Shift+U", "filter", { filter: "desaturate" }),
-  k("filter.hsv", "Hue, saturation, value", G.filters, "Ctrl+U", "filter", { filter: "hsv", ask: true }),
-  k("filter.levels", "Levels", G.filters, "Ctrl+L", "filter", { filter: "levels", ask: true }),
-  k("filter.curves", "Curves", G.filters, "Ctrl+M", "filter", { filter: "curves", ask: true }),
-  k("filter.balance", "Colour balance", G.filters, "Ctrl+B", "filter", { filter: "balance", ask: true }),
+  k("filterAgain", "Apply Filter Again", G.filters, "Ctrl+F", "filterAgain"),
+  k("filterAgainAsk", "Apply Filter Again (Reprompt)", G.filters, null, "filterAgain", { ask: true }),
+  // (the filters the original gives a key of their own; shortcut: the others have none to set here, as the spare internal keys would run out)
+  ...FILTER_IDS.filter((id) => FILTERS[id]!.keys).map((id) => k(`filter.${id}`, FILTERS[id]!.menu, G.filters, FILTERS[id]!.keys!, "filter", { filter: id, ...(asks(id) ? { ask: true } : {}) })),
 ];
 
 /** Every key of the tool, from the quick keys kept (`stored`): the fixed ones, then each pie (the person's too), the other quick keys

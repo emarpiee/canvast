@@ -1,8 +1,7 @@
 import { type PaintingAction } from "./actions";
 import { BLEND_MODES, BLEND_NAMES, maskHasPixels, type LayerMeta, type Painting, type MaskKind } from "./engine";
-import { FILTERS, FILTER_IDS, type FilterId, defaultValues } from "./filters";
-import { DEFAULT_CURVE, type Curve } from "./curve";
-import { bindFilterFields, curveField, drawFilterCurves } from "./filter-window";
+import { FILTERS, FILTER_IDS, defaultValues } from "./filters";
+import { mountFilterFields, type FilterFieldsCtx } from "./filter-window";
 import { MASK_NAMES } from "./ops";
 import type { PaintSetting, SettingRowsOptions } from "./tool-options";
 
@@ -83,6 +82,8 @@ export interface LayersCtx {
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   /** The app's own dialog (a layer's properties). */
   dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  /** What a filter layer's or filter mask's settings need (as the filter window's). */
+  filterFields: FilterFieldsCtx;
 }
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -255,7 +256,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   }
 
   // ---- menus
-  const filt = (id: FilterId): Record<string, unknown> => ({ id, values: defaultValues(id) });
+  /** A new filter layer's or mask's filter: Levels, as the original's filter selector starts. */
+  const filt = (id: string): Record<string, unknown> => ({ id, values: defaultValues(id) });
   function addRows(): PaintMenuRow[] {
     const p = c.painting();
     const sel = !!p?.selection;
@@ -263,11 +265,11 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       { name: "Paint layer", icon: "squarePlus", hint: "Empty, above the active layer (Insert)", does: ["layerNew"] },
       { name: "Group layer", icon: "group", hint: "An empty group", does: ["layerGroupNew"] },
       { name: "Clone layer", icon: "copy", hint: "Shows the active layer, as it changes", does: ["layerKind", { kind: "clone", source: p?.active }] },
-      { name: "Filter layer…", icon: "slidersHorizontal", hint: "A filter of everything under it", does: ["layerKind", { kind: "filter", filter: filt("hsv"), props: true }] },
+      { name: "Filter layer…", icon: "slidersHorizontal", hint: "A filter of everything under it", does: ["layerKind", { kind: "filter", filter: filt("levels"), props: true }] },
       { name: "Fill layer…", icon: "paintSolid", hint: "One colour everywhere", does: ["layerKind", { kind: "fill", fill: "#808080", props: true }] },
       { name: "File layer…", icon: "fileImage", hint: "A picture of the library, as it is there", does: ["layerKind", { kind: "file", pick: true }] },
       { name: "Transparency mask", icon: "droplets", hint: "Black hides, white shows", does: ["maskNew", { mask: "transparency" }], sep: true },
-      { name: "Filter mask…", icon: "slidersHorizontal", hint: "A filter of the layer alone", does: ["maskNew", { mask: "filter", filter: filt("hsv"), props: true }] },
+      { name: "Filter mask…", icon: "slidersHorizontal", hint: "A filter of the layer alone", does: ["maskNew", { mask: "filter", filter: filt("levels"), props: true }] },
       { name: "Colorize mask", icon: "colorize", hint: "Colours flowing from key strokes", does: ["maskNew", { mask: "colorize" }] },
       { name: "Colour overlay mask", icon: "paintSolid", hint: "The layer's paint in one colour", does: ["maskNew", { mask: "overlay", props: true }] },
       { name: "Transform mask", icon: "scaling", hint: "Moved, scaled or turned; pixels kept", does: ["maskNew", { mask: "transform", props: true }] },
@@ -320,7 +322,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         sub: [
           { name: "To paint layer", icon: "penBrush", hint: "What it shows, kept as pixels", does: ["layerConvert", { to: "paint" }], ...(n?.kind === "paint" ? { off: "It is a paint layer" } : {}) },
           { name: "To transparency mask", icon: "droplets", hint: "A mask of the layer under it", does: ["layerConvert", { to: "transparency" }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
-          { name: "To filter mask", icon: "slidersHorizontal", hint: "A filter mask of the layer under it", does: ["layerConvert", { to: "filter", filter: filt("hsv") }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
+          { name: "To filter mask", icon: "slidersHorizontal", hint: "A filter mask of the layer under it", does: ["layerConvert", { to: "filter", filter: filt("levels") }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
           { name: "To selection mask", icon: "boxSelect", hint: "A selection of the layer under it", does: ["layerConvert", { to: "selection" }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
         ],
       },
@@ -509,6 +511,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     document.querySelector<HTMLDialogElement>("dialog.pt-props-dlg")?.close();
     const n = f.node, was = JSON.stringify({ fill: n.fill, filter: n.filter, transform: n.transform, opacity: n.opacity, blend: n.blend, source: n.source });
     const draft: LayerMeta = { ...n, ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}), ...(n.transform ? { transform: { ...n.transform } } : {}) };
+    // (a filter layer or mask whose filter could not be read, as one an older file names that the release has not: Levels, to choose another)
+    if (!(draft.filter && FILTERS[draft.filter.id]) && (n.kind === "filter" || n.mask === "filter")) draft.filter = { id: "levels", values: defaultValues("levels") };
     const others = p.all().filter((x) => x.id !== n.id && x.kind !== "group");
     const dlg = c.dialog({
       className: "confirm pt-props-dlg",
@@ -518,7 +522,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         <div class="adj-row pt-props-name"><label class="adj-label" for="pt-p-name">Name</label><input type="text" id="pt-p-name" class="prompt-input" data-p-name maxlength="120" autocomplete="off" spellcheck="false" value="${esc(draft.name)}"></div>
         <div data-p-rows></div>
         ${n.kind === "file" ? `<div class="adj-row pg-line"><span class="adj-label">Picture</span><button type="button" data-p-file>Choose…</button></div>` : ""}
-        <div data-p-curve></div>
+        <div data-p-filter></div>
         <div class="confirm-actions"><button type="button" value="cancel" data-p-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-p-ok>OK</button></div>`,
     });
     dlg.setAttribute("aria-label", `Properties of ${n.name}`);
@@ -535,8 +539,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       if (n.kind === "clone" && others.length) out.push({ k: "source", t: "choice", label: "Shows", opts: others.map((x) => [x.id, x.name] as const), def: others[0]!.id, dropdown: true });
       if (draft.filter) {
         const fl = draft.filter;
-        out.push({ k: "filter", t: "choice", label: "Filter", opts: FILTER_IDS.map((x) => [x, FILTERS[x].title] as const), def: "hsv", dropdown: true });
-        for (const q of FILTERS[fl.id as FilterId]?.params ?? []) out.push({ k: `f:${q.key}`, t: "range", label: q.label, min: q.min, max: q.max, step: q.step, def: q.def, usual: [q.min, q.max] });
+        out.push({ k: "filter", t: "choice", label: "Filter", opts: FILTER_IDS.map((x) => [x, FILTERS[x]!.name] as const), def: fl.id, dropdown: true });
       }
       if (draft.transform)
         for (const k of ["dx", "dy", "sx", "sy", "angle"] as const)
@@ -552,8 +555,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         if (k === "opacity") return Math.round(draft.opacity * 100);
         if (k === "pass") return !!draft.passThrough;
         if (k === "source") return draft.source ?? others[0]?.id ?? "";
-        if (k === "filter") return draft.filter?.id ?? "hsv";
-        if (k.startsWith("f:")) return draft.filter?.values[k.slice(2)] ?? 0;
+        if (k === "filter") return draft.filter?.id ?? "levels";
         if (k.startsWith("t:")) return draft.transform?.[k.slice(2) as "dx"] ?? 0;
         return 0;
       },
@@ -565,11 +567,11 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         else if (k === "pass") draft.passThrough = v === true;
         else if (k === "source") draft.source = String(v);
         else if (k === "filter") {
-          const fid = v as FilterId;
-          draft.filter = { id: fid, values: defaultValues(fid), ...(FILTERS[fid].curve ? { curve: DEFAULT_CURVE } : {}) };
+          const fid = String(v);
+          draft.filter = { id: fid, values: defaultValues(fid) };
           rows.build();
-          drawCurveBox();
-        } else if (k.startsWith("f:") && draft.filter) draft.filter.values[k.slice(2)] = Number(v);
+          fields?.build();
+        }
         else if (k.startsWith("t:") && draft.transform) draft.transform[k.slice(2) as "dx"] = Number(v);
         preview();
       },
@@ -585,16 +587,12 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       else if (k === "blend") draft.blend = v as LayerMeta["blend"];
       else if (k === "opacity") draft.opacity = Number(v) / 100;
       else if (k === "pass") draft.passThrough = v === true;
-      else if (k.startsWith("f:") && draft.filter) draft.filter.values[k.slice(2)] = Number(v);
       else if (k.startsWith("t:") && draft.transform) draft.transform[k.slice(2) as "dx"] = Number(v);
     };
-    const drawCurveBox = (): void => {
-      const box = dlg.querySelector<HTMLElement>("[data-p-curve]")!;
-      box.innerHTML = draft.filter && FILTERS[draft.filter.id as FilterId]?.curve ? curveField(draft.filter.curve) : "";
-      drawFilterCurves(box);
-    };
     rows.build();
-    drawCurveBox();
+    // (a filter layer's or mask's own settings: the filter window's, on the draft's filter)
+    const fields = draft.filter && FILTERS[draft.filter.id] ? mountFilterFields(dlg.querySelector<HTMLElement>("[data-p-filter]")!, c.filterFields, () => ({ filter: draft.filter!.id, values: draft.filter!.values }), () => preview()) : null;
+    fields?.build();
     // (the painting shows the draft: its pixels are not changed until OK)
     const preview = (): void => {
       Object.assign(n, { fill: draft.fill, filter: draft.filter, transform: draft.transform, opacity: draft.opacity, blend: draft.blend, source: draft.source });
@@ -616,7 +614,6 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       settled = true;
       dlg.close();
     };
-    bindFilterFields(dlg, () => draft.filter as { values: Record<string, number>; curve?: Curve } | null ?? null, preview);
     // view-state: (the name of the draft, as it is typed)
     dlg.querySelector("[data-p-name]")!.addEventListener("input", (e) => void (draft.name = (e.target as HTMLInputElement).value));
     const cancel = (): void => {

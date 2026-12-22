@@ -263,12 +263,16 @@ describe("OpenRaster", () => {
     expect(st.nodes[1]!.blend).toBe("screen");
     expect([...st.files.values()][0]).toEqual({ src: "data/1.png", x: 3, y: 4 });
   });
-  test("layers of other kinds and their masks read back as written", () => {
+  test("layers of other kinds and their masks read back as written", async () => {
+    const { defaultValues } = await import("../../src/painting/filters");
+    // (a filter's values of every kind: a number changed, the others at their defaults)
+    const hsv = defaultValues("hsvadjustment"), num = Object.keys(hsv).find((k) => typeof hsv[k] === "number");
+    if (num) hsv[num] = (hsv[num] as number) + 1;
     const nodes: LayerMeta[] = [
       layer("p", "Paper", { label: 3, inherit: true, masks: [{ id: "m1", name: "Transparency mask", kind: "mask", mask: "transparency", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() }, { id: "m2", name: "Colour overlay mask", kind: "mask", mask: "overlay", fill: "#ff8000", visible: true, locked: false, alphaLock: false, opacity: 0.5, blend: "normal" }] }),
       { id: "f", name: "Warm", kind: "fill", fill: "#c08040", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "multiply" },
       { id: "k", name: "Paper (clone)", kind: "clone", source: "p", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" },
-      { id: "g", name: "Pass", kind: "group", passThrough: true, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", children: [{ id: "h", name: "Hue", kind: "filter", filter: { id: "hsv", values: { hue: 30 } }, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" }] },
+      { id: "g", name: "Pass", kind: "group", passThrough: true, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", children: [{ id: "h", name: "Hue", kind: "filter", filter: { id: "hsvadjustment", values: hsv }, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" }] },
     ];
     const st = readStack(stackXml(64, 64, nodes, "p"))!;
     const [p, f, k, g] = st.nodes;
@@ -278,7 +282,11 @@ describe("OpenRaster", () => {
     expect(f).toMatchObject({ kind: "fill", fill: "#c08040", blend: "multiply" });
     expect(k).toMatchObject({ kind: "clone", source: "p" });
     expect(g).toMatchObject({ kind: "group", passThrough: true });
-    expect(g!.children![0]).toMatchObject({ kind: "filter", filter: { id: "hsv", values: { hue: 30 } } });
+    expect(g!.children![0]).toMatchObject({ kind: "filter", filter: { id: "hsvadjustment", values: hsv } });
+    // (an older file's filter: read by the original's id with its defaults; one the release has not is left out)
+    const old = readStack(stackXml(8, 8, [{ id: "o", name: "Old", kind: "filter", filter: { id: "hsv", values: { hue: 30 } }, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" }, { id: "b", name: "Gone", kind: "filter", filter: { id: "brightness", values: {} }, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" }], "o"))!;
+    expect(old.nodes[0]!.filter).toEqual({ id: "hsvadjustment", values: defaultValues("hsvadjustment") });
+    expect(old.nodes[1]!.filter).toBeUndefined();
   });
   test("a colorize mask reads back with its key strokes, options and colouring", () => {
     const colorize = { strokes: [{ colour: "#ff0000", transparent: false }, { colour: "#0000ff", transparent: true }], edit: false, showColoring: true, edgeDetection: true, edgeSize: 6, fuzzyRadius: 10, cleanUp: 0.5, limit: true, op: "multiply" as const };
@@ -451,16 +459,42 @@ describe("a stroke's coverage", () => {
 });
 
 describe("the Filter menu", () => {
-  test("every filter is in one group of the menu, in the order of its names; those with nothing to set run at once", async () => {
-    const { FILTERS, FILTER_IDS, FILTER_GROUPS, asks, defaultValues } = await import("../../src/painting/filters");
+  test("as the original's: every filter in its group, the groups in the menu's order, each group's filters by id; those with no window run at once", async () => {
+    const { FILTERS, FILTER_IDS, FILTER_GROUPS, asks, defaultValues, cleanValues, filterIdOf } = await import("../../src/painting/filters");
+    const { FILTER_GROUP_IDS } = await import("../../src/painting/filter-kit");
     const listed = FILTER_GROUPS.flatMap((g) => g.ids);
     expect([...listed].sort()).toEqual([...FILTER_IDS].sort());
-    for (const g of FILTER_GROUPS) {
-      const names = g.ids.map((id) => FILTERS[id].title);
-      expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
-    }
-    expect(FILTER_IDS.filter((id) => !asks(id)).sort()).toEqual(["desaturate", "invert"]);
-    expect(defaultValues("threshold")).toEqual({ threshold: 128 });
-    expect(defaultValues("posterize")).toEqual({ steps: 16 });
+    expect(FILTER_GROUPS.map((g) => g.id)).toEqual(FILTER_GROUP_IDS.filter((g) => FILTER_IDS.some((id) => FILTERS[id]!.group === g)));
+    for (const g of FILTER_GROUPS) expect([...g.ids]).toEqual([...g.ids].sort());
+    // (the release's filters, by id and group: 51 in nine groups)
+    expect(Object.fromEntries(FILTER_GROUPS.map((g) => [g.id, g.ids]))).toEqual({
+      adjust: ["asc-cdl", "autocontrast", "burn", "colorbalance", "crosschannel", "desaturate", "dodge", "hsvadjustment", "invert", "levels", "perchannel", "threshold"],
+      artistic: ["indexcolors", "oilpaint", "pixelize", "posterize", "raindrops"],
+      blur: ["blur", "gaussian blur", "lens blur", "motion blur"],
+      color: ["colortoalpha", "colortransfer", "fastcoloroverlay", "maximize", "minimize", "propagatecolors"],
+      edge: ["edge detection", "gaussianhighpass", "height to normal"],
+      emboss: ["emboss", "emboss all directions", "emboss horizontal and vertical", "emboss horizontal only", "emboss laplascian", "emboss vertical only"],
+      enhance: ["gaussiannoisereducer", "mean removal", "sharpen", "unsharp", "waveletnoisereducer"],
+      map: ["gradientmap", "normalize", "palettize", "phongbumpmap", "roundcorners", "smalltiles"],
+      other: ["noise", "randompick", "resettransparent", "wave"],
+    });
+    // (the original's shortcuts)
+    expect(Object.fromEntries(FILTER_IDS.filter((id) => FILTERS[id]!.keys).map((id) => [id, FILTERS[id]!.keys]))).toEqual({ colorbalance: "Ctrl+B", desaturate: "Ctrl+Shift+U", hsvadjustment: "Ctrl+U", invert: "Ctrl+I", levels: "Ctrl+L", perchannel: "Ctrl+M" });
+    for (const id of ["invert", "autocontrast", "maximize", "minimize", "normalize", "sharpen", "mean removal"]) expect(asks(id)).toBe(false);
+    // (values: each default kept, a wrong kind or an unknown key dropped, a range kept inside it)
+    const th = FILTERS["threshold"]!.rows!.find((r) => r.t === "range")!;
+    expect(cleanValues("threshold", { [th.k]: 1e9, nope: 1 })).toEqual({ ...defaultValues("threshold"), [th.k]: th.t === "range" ? th.max : 0 });
+    expect(cleanValues("threshold", { [th.k]: "x" })).toEqual(defaultValues("threshold"));
+    // (canvast's older ids are read as the original's, "blur" and "sharpen" as its own filters of those ids; Brightness and contrast has none in the release)
+    expect(["hsv", "curves", "balance", "blur", "sharpen", "levels", "brightness", "nope"].map(filterIdOf)).toEqual(["hsvadjustment", "perchannel", "colorbalance", "blur", "sharpen", "levels", null, null]);
+  });
+  test("palettes as the original reads them: a GIMP palette's lines and a colour set's RGB and grey swatches", async () => {
+    const { readGpl, readColorsetXml } = await import("../../src/painting/palette-file");
+    expect(readGpl("GIMP Palette\nName: Warm\nColumns: 4\n# a comment\n255 0 0 Red\n0\t128 300\n12.5 1 2\nbad line\n", "x.gpl")).toEqual({ name: "Warm", colours: [[255, 0, 0], [0, 128, 255], [0, 1, 2]] });
+    expect(readGpl("GIMP Palette\n1 2 3\n", "Old one.gpl")).toEqual({ name: "Old one", colours: [[1, 2, 3]] });
+    expect(readGpl("Not a palette at all", "x.gpl")).toBeNull();
+    const xml = `<ColorSet name="Set" version="2.0" columns="4"><ColorSetEntry name="a" bitdepth="U8"><RGB r="1" g="0.5" b="0" space="sRGB"/></ColorSetEntry><ColorSetEntry name="b"><Lab L="50" a="0" b="0"/></ColorSetEntry><Group name="G"><ColorSetEntry name="c"><Gray g="0.25"/></ColorSetEntry></Group></ColorSet>`;
+    // (0.5 × 255 = 127.5 and 0.25 × 255 = 63.75 round as the original's: a half up to 128, and 64)
+    expect(readColorsetXml(xml)).toEqual({ name: "Set", colours: [[255, 128, 0], [64, 64, 64]] });
   });
 });

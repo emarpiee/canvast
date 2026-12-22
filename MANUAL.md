@@ -1050,7 +1050,7 @@ Paint with pixels in a view of its own, with brushes that follow the pen and pai
 | [Brush files](#brush-files) | Brush presets, bundles, tips and patterns brought in, kept in a resource folder of the Library |
 | [Painting layers](#painting-layers) | Paint, fill, filter, clone and file layers, groups, masks, blend modes, locks, merging, finding |
 | [Painting selections](#painting-selections) | Rectangle, ellipse and freehand selections, Select opaque, adding and taking away; the Select menu's grow, shrink, border, feather and smooth; the selection bar; Crop to selection |
-| [Painting filters](#painting-filters) | The Filter menu: adjustments, blur and sharpen, previewed as you set them; filter masks |
+| [Painting filters](#painting-filters) | The Filter menu: adjustments, artistic effects, blurs, colours, edges, emboss, sharpening, maps and more, previewed as you set them; filter masks |
 | [Quick keys](#quick-keys) | Pies under the pointer, keys that cycle, keys held for a moment, keys that change a value as the pointer moves, the rotation dial, panels under the pointer |
 | [Checkpoints](#checkpoints) | A layer kept as it is, to go back to |
 | [Timelapse](#timelapse) | A small picture every few strokes, played back, as a GIF or a video |
@@ -1176,15 +1176,16 @@ Paint only inside a shape: what is outside the selection is dimmed and no brush,
 
 ### Painting filters
 
-Change the colours of a layer, blur or sharpen it, and see the change on the painting before you keep it.
+Change the colours of a layer, blur, sharpen or stylise it, and see the change on the painting before you keep it.
 
 | | |
 | --- | --- |
-| The menu | **Filter** on the bar: Adjust (Brightness and contrast, Colour balance, Curves, Desaturate, Hue, saturation, value, Invert, Levels, Threshold), Artistic (Posterize), Blur (Gaussian blur) and Enhance (Unsharp mask) |
-| Its window | A filter opens a window titled with its name that leaves the canvas free to move and zoom, and the painting shows the filter as you change its settings (**Preview**, on at first). The button at its bottom left shows or hides the list of every filter, in folding groups, to switch to another; a filter with no settings says so. **OK** (or `Enter`) changes the layer, one undo step; **Cancel** (or `Esc`) leaves it as it was |
-| A filter mask | **Create filter mask** in its window keeps the filter as a mask of the layer instead, to change or hide later without touching its pixels |
+| The menu | **Filter** on the bar: **Apply Filter Again**, **Apply Filter Again (Reprompt)** (its window, with the last settings), then the groups Adjust, Artistic, Blur, Colors, Edge Detection, Emboss, Enhance, Map and Other, each with its filters by their names. A filter with nothing to set (Invert, Auto Contrast, Maximize Channel…) runs at once |
+| Its window | A filter opens a window titled with its name that leaves the canvas free to move and zoom, and the painting shows the filter as you change its settings (**Preview**, on at first). The button at its bottom left shows or hides the list of every filter, in folding groups, to switch to another. Besides its sliders, ticks and choices, a filter may have a curve for each channel (Color Adjustment curves; Cross-channel adjustment curves also has each curve's **Driver channel**), a **Gradient** or a **Palette** from your resources (*Choose…*; palettes are .kpl or .gpl files in the resource folder), a row of **Colors** (`+` adds one, `−` takes the last away; a swatch changes it), or a **Reference image** from the Library. **OK** (or `Enter`) changes the layer, one undo step; **Cancel** (or `Esc`) leaves it as it was |
+| A filter mask | **Create Filter Mask** in its window keeps the filter as a mask of the layer instead, to change or hide later without touching its pixels |
 | Inside a selection | Only what is selected changes, its soft edge blended in |
-| Keys | `Ctrl`+`I` Invert, `Ctrl`+`Shift`+`U` Desaturate, `Ctrl`+`U` Hue, saturation, value, `Ctrl`+`L` Levels, `Ctrl`+`M` Curves, `Ctrl`+`B` Colour balance; `Ctrl`+`F` the last filter again, `Ctrl`+`Alt`+`F` again with its window |
+| Filter layers and masks | Their properties (`F3`) show the same settings as the window, with the filter to choose; a new one starts with Levels |
+| Keys | `Ctrl`+`I` Invert, `Ctrl`+`Shift`+`U` Desaturate, `Ctrl`+`U` HSV Adjustment, `Ctrl`+`L` Levels, `Ctrl`+`M` Color Adjustment curves, `Ctrl`+`B` Color Balance; `Ctrl`+`F` Apply Filter Again |
 
 ### Quick keys
 
@@ -3496,6 +3497,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | ZIPs | A text inside is shown up to 2 MB (a bigger one is imported to be read); one import takes at most 5,000 files; comic books as `.cbr` or `.cb7` are not read (a card says to open them in a comic reader) |
 | Painting | Not yet: liquify, turning a layer, flood fill, gradients, text, rulers that strokes snap to, symmetry, animation; brush files of other brush kinds than the pixel, colour smudge and blur brushes (see [Brush files](#brush-files)) |
 | Painting | Checkpoints last while the painting is open: they are not saved in its file |
+| Painting | The filter window keeps no presets of a filter's settings; a curve's points are dragged (no numbers to type, at most 64 points); only the filters with a key of their own can have one; G'MIC is not built in; palettes give only their RGB and grey colours |
 | Painting | Strokes are drawn by the browser's own canvas: on a computer without a usable graphics card, very large brushes on a very large painting can lag |
 | Painting | A painting is at most 8192 px a side; each layer of 4000 × 3000 px takes about 48 MB of memory while it is open |
 | Painting | Saving often fills the trash with older versions, as notes do: the trash's own settings empty it |
