@@ -2,8 +2,11 @@ import { Painting, ctxOf, makeCanvas, type Canvas, type LayerMeta } from "./engi
 import { ORA_MIME, layerFile, readStack, stackXml } from "./ora";
 import { colorizeSig } from "./colorize";
 import { readAssistants, writeAssistants } from "./assistants";
+import { GRID_DEFAULTS, GUIDES_DEFAULTS, readGrid, readGuides } from "./guides";
 import { readRefs, type RefImage } from "./ref-images";
 
+/** Where canvast keeps a painting's grid and guides in its file (other programs skip it). */
+export const GRID_PART = "canvast/grid.json";
 /** Where canvast keeps a painting's assistants in its file (other programs skip it). */
 export const ASSISTANTS_PART = "canvast/assistants.json";
 /** Its reference images, and the pictures of those kept with it (a linked one only names its library item). */
@@ -48,6 +51,7 @@ async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
       if (coloring) parts.push({ name: layerFile(`${m.id}c`), data: await png(coloring) });
     }
   }
+  if (JSON.stringify(p.grid) !== JSON.stringify(GRID_DEFAULTS) || JSON.stringify(p.guides) !== JSON.stringify(GUIDES_DEFAULTS)) parts.push({ name: GRID_PART, data: new Blob([JSON.stringify({ grid: p.grid, guides: p.guides })], { type: "application/json" }) });
   if (p.assists.list.length) parts.push({ name: ASSISTANTS_PART, data: new Blob([JSON.stringify({ ...writeAssistants(p.assists, p.assistShared), colour: p.assistColour })], { type: "application/json" }) });
   if (p.refImages.length) {
     parts.push({ name: REFERENCES_PART, data: new Blob([JSON.stringify(p.refImages)], { type: "application/json" }) });
@@ -97,6 +101,17 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
       /* (unreadable: none) */
     }
   }
+  // (its grid and guides, where it has them)
+  let grid: { grid: ReturnType<typeof readGrid>; guides: ReturnType<typeof readGuides> } | null = null;
+  const gj = await get(GRID_PART);
+  if (gj) {
+    try {
+      const j = JSON.parse(await gj.text()) as Record<string, unknown>;
+      grid = { grid: readGrid(j["grid"]), guides: readGuides(j["guides"]) };
+    } catch {
+      /* (unreadable: none) */
+    }
+  }
   // (its reference images: the embedded ones' pictures read here, the linked ones' later from the library)
   let refs: RefImage[] = [];
   const refPics = new Map<string, { pic: ImageBitmap; png: Blob }>();
@@ -123,6 +138,7 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
     p.background = st.background;
     p.refImages = refs;
     for (const [k, v] of refPics) p.refPictures.set(k, v);
+    if (grid) (p.grid = grid.grid), (p.guides = grid.guides);
     if (assists) {
       p.assists = assists.layout;
       for (const [k, v] of assists.shared) p.assistShared.set(k, v);

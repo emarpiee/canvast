@@ -42,10 +42,10 @@ function inPlace(p: Painting, title: string, f: (v: Dev) => Dev, retransform?: (
 }
 
 /** A new painting of a new size, each canvas drawn by `f`. */
-function resized(p: Painting, title: string, w: number, h: number, f: (v: Dev) => Dev, retransform: (t: Transform) => Transform): ImageChange {
+function resized(p: Painting, title: string, w: number, h: number, f: (v: Dev) => Dev, retransform: (t: Transform) => Transform, shift?: readonly [number, number]): ImageChange {
   if (w < 1 || h < 1) return no("That would leave nothing of the painting.");
   if (w > MAX_SIDE || h > MAX_SIDE) return no(`That would be ${w} × ${h} px; paintings here are at most ${MAX_SIDE} px a side.`);
-  const next = p.remade(w, h, (from, to) => putDev(to, f(devOfCanvas(from))), retransform);
+  const next = p.remade(w, h, (from, to) => putDev(to, f(devOfCanvas(from))), retransform, shift);
   return { ok: true, title, next, what: `${w} × ${h} px` };
 }
 
@@ -104,7 +104,7 @@ export function resizeCanvas(p: Painting, w: number, h: number, x: number, y: nu
   y = Math.round(y);
   if (w === p.width && h === p.height && !x && !y) return { ok: true, title: "Resize Image", what: "No change" };
   const cx = p.width / 2, cy = p.height / 2;
-  return resized(p, "Resize Image", w, h, (v) => ({ ...v, x: v.x + x, y: v.y + y }), (t) => ({ ...t, dx: cx + t.dx + x - w / 2, dy: cy + t.dy + y - h / 2 }));
+  return resized(p, "Resize Image", w, h, (v) => ({ ...v, x: v.x + x, y: v.y + y }), (t) => ({ ...t, dx: cx + t.dx + x - w / 2, dy: cy + t.dy + y - h / 2 }), [x, y]);
 }
 
 /** Scale Image To New Size: w × h px with the filter, at the resolution (pixels per inch). */

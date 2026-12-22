@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.225 — Painting: the Overview panel (2026-12-22)
+
+- **Added:** the painting's **Overview** panel, as the original's: the whole painting small with the view's outline, a press or drag to move the view, the wheel to zoom; the view's zoom and angle, Mirror view, and Pin navigation controls ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.224 — Painting: the grid, guides and rulers (2026-12-22)
+
+- **Added:** the painting's grid, guides and rulers, as the original's: **Show Rulers**, **Rulers Track Pointer**, **Show Guides**, **Lock Guides**, **Show Grid** (`Ctrl`+`Shift`+`'`), **Show Pixel Grid** and the **Snap To** menu in **View**; guides dragged out of the rulers, moved in any tool and taken off by dragging them out, each one undo step ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the **Grid and Guides** panel: the grid's type (rectangle, isometric legacy, isometric), spacing, angles, subdivisions, line styles and colours and offset, and the guides' settings ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the shape tools, the Line tool, the rectangle, ellipse and polygonal selections, the Gradient tool and the Crop tool's handles snap to the grid, the guides, whole pixels, the painting's edges and its centre, as each is turned on; `Shift` places without snapping ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.223 — Painting: vector layers' toolbar fixed (2026-12-22)
+
+- **Fixed:** on a painting's vector layer, the floating toolbar's tools, colours and commands now act on that layer, not on the canvas behind the Painting view ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** a reference image's opacity and saturation changed together are both kept, each as its own undo step ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.222 — Painting: Paste into Active Layer (2026-12-22)
 
 - **Added:** the painting's **Edit** > **Paste into Active Layer** (`Ctrl`+`Shift`+`V`), as the original's: what was copied is held by the Transform tool over the active layer, placed and sized there, then kept as one step ([The Painting view](MANUAL.md#the-painting-view))

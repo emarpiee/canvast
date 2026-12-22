@@ -1257,7 +1257,7 @@ test.describe("the Painting view", () => {
     const top = (await state(p)).active as string;
     await command(p, "painting.editPasteInto");
     await expect.poll(async () => (await state(p)).tool).toBe("transform");
-    expect(await selected(p)).toBe(0);
+    expect(await selected(p)).toBe(1); // (no selection: the whole painting)
     expect((await state(p) as unknown as { transform: unknown }).transform).not.toBeNull();
     await command(p, "painting.transformApply");
     await expect.poll(async () => (await state(p)).undo).toBe("Transform");
@@ -1267,6 +1267,120 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await pixel(p, 400, 250, top))![3]).toBe(0);
   });
 
+  test("the grid, the guides and the rulers, as the original's: View menu rows and keys; the Grid and Guides panel's rows by its type; a guide dragged out of a ruler, moved and taken off; shapes snap; kept with the painting", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type G = { show: boolean; snap: boolean; type: string; spacing: number[] };
+    type Gd = { show: boolean; snap: boolean; lock: boolean; h: number[]; v: number[] };
+    const grid = async (): Promise<G> => ((await state(p)) as unknown as { grid: G }).grid;
+    const guides = async (): Promise<Gd> => ((await state(p)) as unknown as { guides: Gd }).guides;
+    // Show Grid and Snap To Grid by their keys
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Control+Shift+'");
+    await expect.poll(async () => (await grid()).show).toBe(true);
+    await p.keyboard.press("Control+Shift+;");
+    await expect.poll(async () => (await grid()).snap).toBe(true);
+    // the View menu: the original's rows; Show Rulers ticked there
+    await p.getByTestId("painting-view").locator("[data-view-menu]").click();
+    const menu = p.getByRole("menu", { name: "View" });
+    await expect(menu.locator('[role^="menuitem"]')).toContainText(["Show Rulers", "Rulers Track Pointer", "Show Guides", "Lock Guides", "Show Grid", "Show Pixel Grid", "Snap To", "Show Painting Assistants"]);
+    await menu.locator('[role^="menuitem"]', { hasText: "Show Rulers" }).click();
+    await expect(p.getByTestId("painting-ruler-top")).toBeVisible();
+    await p.keyboard.press("Escape");
+    // the panel: a rectangular grid's rows, an isometric grid's rows
+    await command(p, "painting.showPanel", { panel: "gridGuides", on: true });
+    const panel = p.getByTestId("painting-gridGuides");
+    await expect(panel.getByRole("spinbutton", { name: "X spacing value" })).toHaveValue("16");
+    await panel.getByRole("combobox", { name: "Type" }).selectOption("iso");
+    await expect.poll(async () => (await grid()).type).toBe("iso");
+    await expect(panel.getByRole("spinbutton", { name: "Cell Size value" })).toBeVisible();
+    await expect(panel.getByRole("spinbutton", { name: "X spacing value" })).toBeHidden();
+    await command(p, "painting.grid", { type: "rectangle", x: 100 });
+    await expect.poll(async () => (await grid()).spacing).toEqual([100, 100]); // (X and Y locked together)
+    // a guide dragged out of the top ruler: one across, Show guides on, one step
+    await command(p, "painting.zoomOut");
+    const top = (await p.getByTestId("painting-ruler-top").boundingBox())!;
+    const g1 = await screenOf(p, 300, 200);
+    await p.mouse.move(g1.x, top.y + top.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(g1.x, g1.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await guides()).h).toEqual([200]);
+    expect((await guides()).show).toBe(true);
+    expect((await state(p)).undo).toBe("Add Guide");
+    // a rectangle selection snaps to the grid and the guide (Snap to guides on)
+    await command(p, "painting.guides", { snap: true });
+    await command(p, "painting.tool", { tool: "rect" });
+    const a = await screenOf(p, 104, 196), b = await screenOf(p, 396, 304);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => selected(p)).toBeCloseTo((300 * 100) / (800 * 600), 3);
+    await command(p, "painting.selectNone");
+    // the guide taken hold of in any tool and moved; let go outside the painting, taken off
+    const on = await screenOf(p, 500, 200), to = await screenOf(p, 500, 250);
+    await p.mouse.move(on.x, on.y);
+    await p.mouse.down();
+    await p.mouse.move(to.x, to.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await guides()).h).toEqual([250]);
+    expect((await state(p)).undo).toBe("Edit Guides");
+    const out = await screenOf(p, 500, -40), back = await screenOf(p, 500, 250);
+    await p.mouse.move(back.x, back.y);
+    await p.mouse.down();
+    await p.mouse.move(out.x, out.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await guides()).h).toEqual([]);
+    expect((await state(p)).undo).toBe("Remove Guide");
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await guides()).h).toEqual([250]);
+    // kept with the painting
+    await command(p, "painting.save");
+    const hash = (await state(p)).hash as string;
+    await command(p, "painting.new", { width: 64, height: 64 });
+    expect((await guides()).h).toEqual([]);
+    await command(p, "painting.open", { hash });
+    await expect.poll(async () => (await guides()).h).toEqual([250]);
+    expect(await grid()).toMatchObject({ show: true, snap: true, type: "rectangle", spacing: [100, 100] });
+  });
+  test("the Overview panel, as the original's: the whole painting small with the view's outline; a press outside the outline brings the view there, a drag moves it, the wheel zooms; its zoom, angle and Mirror; unpinned, its controls show on hover", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await command(p, "painting.viewZoom", { percent: 400 });
+    await command(p, "painting.showPanel", { panel: "overview", on: true });
+    const panel = p.getByTestId("painting-overview"), pic = panel.locator("[data-overview-pic]");
+    await expect(pic).toBeVisible();
+    const box = (await pic.boundingBox())!;
+    // (the 800 × 600 painting fitted in the panel)
+    const k = Math.min(box.width / 800, box.height / 600), at = (x: number, y: number) => ({ x: box.x + (box.width - 800 * k) / 2 + x * k, y: box.y + (box.height - 600 * k) / 2 + y * k });
+    const c = at(100, 500);
+    await p.mouse.click(c.x, c.y);
+    await expect.poll(async () => Math.abs((await state(p)).pose.cx - 100)).toBeLessThan(4);
+    expect(Math.abs((await state(p)).pose.cy - 500)).toBeLessThan(4);
+    const d = at(150, 450);
+    await p.mouse.move(c.x, c.y);
+    await p.mouse.down();
+    await p.mouse.move(d.x, d.y, { steps: 4 });
+    await p.mouse.up();
+    await expect.poll(async () => Math.abs((await state(p)).pose.cx - 150)).toBeLessThan(6);
+    const z = (await state(p)).pose.zoom;
+    await p.mouse.move(d.x, d.y);
+    await p.mouse.wheel(0, -100);
+    await expect.poll(async () => (await state(p)).pose.zoom).toBeGreaterThan(z);
+    // its rows and buttons
+    await panel.getByRole("spinbutton", { name: "Angle value" }).fill("30");
+    await panel.getByRole("spinbutton", { name: "Angle value" }).press("Enter");
+    await expect.poll(async () => Math.round((await state(p)).pose.angle)).toBe(30);
+    await p.getByTestId("painting-overview-bar").getByRole("button", { name: "Mirror view" }).click();
+    await expect.poll(async () => (await state(p)).pose.mirror).toBe(true);
+    // unpinned: the controls go when the pointer leaves the panel
+    await p.getByTestId("painting-overview-bar").getByRole("button", { name: "Pin navigation controls" }).click();
+    await p.mouse.move(5, 5);
+    await expect(panel.locator("[data-overview-rows]")).toBeHidden();
+    await p.mouse.move(d.x, d.y);
+    await expect(panel.locator("[data-overview-rows]")).toBeVisible();
+  });
   test("a vector layer: made by Shift+Insert, its items drawn and edited by the canvas's own tools and floating toolbar over the painting; each change one undo step", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

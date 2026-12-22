@@ -158,6 +158,43 @@ export const PAINTING_ACTIONS = {
     title: "Show assistants", hint: "Assistants and their previews, shown or not", kind: "view", icon: "eye",
     options: [{ name: "assistants", type: "boolean", doc: "Show Painting Assistants" }, { name: "previews", type: "boolean", doc: "Show Assistant Previews" }, { name: "references", type: "boolean", doc: "Show Reference Images" }],
   },
+  grid: {
+    title: "Grid", hint: "Grid shown, snapped to, its spacing", kind: "view", icon: "grid3x3", keys: "Ctrl+Shift+' and Ctrl+Shift+;",
+    words: "grid docker isometric spacing subdivision snap",
+    options: [
+      { name: "flip", type: "choice", doc: "show or snap turned the other way (the keys' Show Grid and Snap To Grid)", choices: ["show", "snap"] },
+      { name: "show", type: "boolean", doc: "Show grid" }, { name: "snap", type: "boolean", doc: "Snap to grid (a rectangular grid only)" },
+      { name: "type", type: "choice", doc: "Rectangle, Isometric (Legacy) or Isometric", choices: ["rectangle", "isoLegacy", "iso"] },
+      { name: "x", type: "number", doc: "X spacing, px", min: 1, max: 10000 }, { name: "y", type: "number", doc: "Y spacing, px", min: 1, max: 10000 },
+      { name: "xActive", type: "boolean", doc: "lines down drawn" }, { name: "yActive", type: "boolean", doc: "lines across drawn" }, { name: "spacingLocked", type: "boolean", doc: "X and Y spacing kept the same" },
+      { name: "subdivision", type: "number", doc: "Subdivision, 1 to 10", min: 1, max: 10 },
+      { name: "angleLeft", type: "number", doc: "Left Angle, 0 to 89°", min: 0, max: 89 }, { name: "angleRight", type: "number", doc: "Right Angle, 0 to 89°", min: 0, max: 89 },
+      { name: "angleLeftActive", type: "boolean", doc: "left lines drawn" }, { name: "angleRightActive", type: "boolean", doc: "right lines drawn" }, { name: "angleLocked", type: "boolean", doc: "both angles kept the same" },
+      { name: "cellSpacing", type: "number", doc: "Cell Spacing (Isometric Legacy), 10 to 1000 px", min: 10, max: 1000 }, { name: "cellSize", type: "number", doc: "Cell Size (Isometric), 1 to 500 px", min: 1, max: 500 },
+      { name: "offsetActive", type: "boolean", doc: "Grid Offset" }, { name: "offsetX", type: "number", doc: "its X, px", min: -10000, max: 10000 }, { name: "offsetY", type: "number", doc: "its Y, px", min: -10000, max: 10000 }, { name: "offsetLocked", type: "boolean", doc: "X and Y offset kept the same" },
+      { name: "mainColour", type: "colour", doc: "Main Style's colour (the workspace's)" }, { name: "mainType", type: "choice", doc: "Main Style: Lines, Dashed or Dots", choices: ["solid", "dashed", "dotted"] },
+      { name: "subColour", type: "colour", doc: "Subdivision Style's colour" }, { name: "subType", type: "choice", doc: "Subdivision Style", choices: ["solid", "dashed", "dotted"] },
+      { name: "verticalColour", type: "colour", doc: "Vertical Style's colour (Isometric)" }, { name: "verticalType", type: "choice", doc: "Vertical Style, or none", choices: ["solid", "dashed", "dotted", "none"] },
+    ],
+  },
+  guides: {
+    title: "Guides", hint: "Guides shown, locked, snapped to", kind: "edit", icon: "rulerIcon", words: "guides guide lines snap lock rulers",
+    options: [
+      { name: "h", type: "json", doc: "the guides across, their y px: [120, 300]; their places are one undo step (Add Guide, Remove Guide or Edit Guides)" }, { name: "v", type: "json", doc: "the guides down, their x px" },
+      { name: "flip", type: "choice", doc: "show, snap or lock turned the other way", choices: ["show", "snap", "lock"] },
+      { name: "show", type: "boolean", doc: "Show guides" }, { name: "snap", type: "boolean", doc: "Snap to guides" }, { name: "lock", type: "boolean", doc: "Lock guides" },
+      { name: "colour", type: "colour", doc: "their colour (the workspace's)" }, { name: "type", type: "choice", doc: "their line: Lines, Dashed or Dots", choices: ["solid", "dashed", "dotted"] },
+    ],
+  },
+  overview: { title: "Overview panel", hint: "Its zoom and angle always shown, or on hover", kind: "view", icon: "pin", options: [{ name: "pin", type: "boolean", doc: "Pin navigation controls", required: true }] },
+  snapTo: {
+    title: "Snap to", hint: "What else a shape, line or gradient snaps to", kind: "view", icon: "magnet",
+    options: [{ name: "flip", type: "choice", doc: "one turned the other way", choices: ["pixel", "imageBounds", "imageCenter"] }, { name: "pixel", type: "boolean", doc: "Snap Pixel" }, { name: "imageBounds", type: "boolean", doc: "Snap Image Bounds" }, { name: "imageCenter", type: "boolean", doc: "Snap Image Center" }],
+  },
+  rulers: {
+    title: "Rulers", hint: "Rulers on the view, and the pixel grid", kind: "view", icon: "rulerDimension",
+    options: [{ name: "flip", type: "choice", doc: "one turned the other way", choices: ["show", "track", "pixelGrid"] }, { name: "show", type: "boolean", doc: "Show Rulers" }, { name: "track", type: "boolean", doc: "Rulers Track Pointer" }, { name: "pixelGrid", type: "boolean", doc: "Show Pixel Grid (from 2400 %)" }],
+  },
   references: {
     title: "Reference images", hint: "Pictures over the painting, not part of it", kind: "edit", icon: "images",
     options: [{ name: "references", type: "json", doc: '[{"id", "key": a picture kept with the painting, "w", "h", "m": [a, b, c, d, e, f], "opacity": 0 to 1, "saturation": 0 to 1, "keepAspect", "link", "file"}, …] (the last on top); [] removes them all', required: true }, { name: "title", type: "text", doc: "its undo step's name (default: Move shapes)" }],
