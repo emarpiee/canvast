@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import * as D from "../../src/core/dyadic";
 import { fitRect, screenToWorld, worldToScreen, zoomLevel } from "../../src/core/camera";
 import { DocumentStore } from "../../src/doc/document-store";
@@ -152,5 +152,41 @@ describe("hidden items on the canvas", async () => {
     expect(files.isLocked("b".repeat(64))).toBe(false); // (an item that is not hidden: as the library says)
     lib.reveal(false);
     expect(lib.isLocked(h)).toBe(true);
+  });
+});
+
+describe("decoded copies of a picture", async () => {
+  const { AssetLibrary } = await import("../../src/assets/asset-library");
+  const h = "c".repeat(64);
+  const bitmap = (width: number, height: number) => ({ width, height, close: () => undefined }) as unknown as ImageBitmap;
+  /** A library holding all of a 4000 x 3000 picture (made at 0 ms) and, with `mid`, its 1024 px copy; the clock is `at`. */
+  const made = (mid: boolean) => {
+    let t = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => t);
+    const lib = new AssetLibrary(null, () => undefined);
+    lib.setPoster(h, bitmap(4000, 3000));
+    if (mid) lib.setPoster(`${h}@small1024`, bitmap(1024, 768));
+    return { lib, at: (ms: number) => void (t = ms) };
+  };
+  afterEach(() => vi.restoreAllMocks());
+  it("lets go of the copy a zoom passed by, though drawn a moment ago, when over the budget", () => {
+    const { lib, at } = made(true);
+    at(100); lib.get(h, 3000, 4000); // (all of it, zoomed in)
+    at(600); lib.get(h, 700, 4000); // (zoomed out: its 1024 px copy)
+    at(700); lib.setBudget(2 ** 20);
+    expect(lib.stats()).toMatchObject({ count: 1, bytes: 1024 * 768 * 4 });
+  });
+  it("keeps the copy standing in for one being made, until it is idle", () => {
+    const { lib, at } = made(false);
+    at(5000); expect(lib.get(h, 700, 4000)).not.toBeNull(); // (the 1024 px copy asked for: all of it serves meanwhile)
+    at(5800); lib.setBudget(2 ** 20);
+    expect(lib.stats().count).toBe(1);
+    at(7000); lib.evict();
+    expect(lib.stats().count).toBe(0);
+  });
+  it("at rest keeps, of a picture on the screen, only the copy it is shown from", () => {
+    const { lib, at } = made(true);
+    at(10_000); lib.releaseExcept(new Set(), new Set([`${h}@small1024`]));
+    expect(lib.stats()).toMatchObject({ count: 1, bytes: 1024 * 768 * 4 });
   });
 });

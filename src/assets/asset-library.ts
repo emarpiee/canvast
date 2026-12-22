@@ -93,6 +93,8 @@ interface Decoded extends RasterSource {
   readonly bytes: number;
   /** Last time a frame asked for it (performance.now). */
   lastUsed: number;
+  /** Last time a frame was drawn from it, asked for or standing in for the copy asked for while that one is made. */
+  servedAt: number;
   /** Free the decoded pixels now (an ImageBitmap is released at once; an <img> when it is collected). */
   release(): void;
 }
@@ -130,6 +132,9 @@ const DECODING_BYTES = 768 * 2 ** 20;
 const QUEUE_STALE_MS = 1500;
 /** An image asked for within this many ms is in use and is never released. */
 const IN_USE_MS = 1500;
+/** A copy of a file not drawn from for this many ms while another copy of it was is let go when over the budget, though in use (two copies drawn in
+ * one frame, the same picture shown twice at two sizes, are both kept). */
+const SUPERSEDED_MS = 250;
 
 /** `at` is the part after `#` of a decoded key: milliseconds for a video, a frame index for a GIF (doc/model.ts rasterKey). */
 async function decode(blob: Blob, at = 0): Promise<CanvasImageSource & { width: number; height: number }> {
@@ -163,16 +168,21 @@ async function decode(blob: Blob, at = 0): Promise<CanvasImageSource & { width: 
 }
 
 /**
- * An image drawn small (at most half of SMALL_EDGE CSS px on its longer side) is drawn from a reduced copy of this
+ * An image drawn small (at most SMALL_EDGE device px on its longer side) is drawn from a reduced copy of this
  * longer side, decoded straight at that size: a 1920x1080 image then costs 0.6 MB instead of 8 MB, and drawing it
  * is faster. Only images whose longer side is above SMALL_EDGE have one (ADR 0030).
  */
 export const SMALL_EDGE = 512;
 /**
- * A second, middle copy (ADR 0030): an image shown up to half of MID_EDGE CSS px (a long note's page, a big photo at a middle zoom)
+ * A second, middle copy (ADR 0030): an image shown up to MID_EDGE device px (a long note's page, a big photo at a middle zoom)
  * is drawn from a copy of this longer side, not from all its pixels: drawing a few of those is what made panning slow.
  */
 export const MID_EDGE = 1024;
+/**
+ * The copies a picture may be drawn from, smallest first (all its pixels past the last): each serves the picture while it takes at most its
+ * longer side in device pixels on the screen. Without the bigger ones, a photo shown at half a screen held all its pixels (48 MB for 12 MP).
+ */
+const LEVELS = [SMALL_EDGE, MID_EDGE, 2048, 4096];
 
 function makeSource(img: CanvasImageSource & { width: number; height: number }, fullW = img.width): Decoded {
   let scratch: HTMLCanvasElement | null = null;
@@ -185,6 +195,7 @@ function makeSource(img: CanvasImageSource & { width: number; height: number }, 
     ...(img.width !== fullW ? { scale: img.width / fullW } : {}),
     bytes: img.width * img.height * 4,
     lastUsed: performance.now(),
+    servedAt: performance.now(),
     release() {
       scratch = null;
       lastData = new Uint8ClampedArray(0);
@@ -437,10 +448,17 @@ export class AssetLibrary {
     }
   }
 
-  /** At rest: let go of every decoded picture but those of `keep` (the files on the screen) and those used a moment ago; any other is decoded again when drawn (B125). */
-  releaseExcept(keep: ReadonlySet<string>, now = performance.now()): void {
+  /**
+   * At rest: let go of every decoded picture but those used a moment ago, every copy of the files of `files`, and the copies of `copies`
+   * (each picture on the screen at the size it is shown: a photo zoomed in on and out again held all its pixels beside its small copy; while
+   * that copy is still being made, the one drawn last instead). Any other is decoded again when drawn (B125).
+   */
+  releaseExcept(files: ReadonlySet<string>, copies: ReadonlySet<string> = new Set(), now = performance.now()): void {
+    const last = new Map<string, Decoded>();
+    for (const c of copies) if (!this.decoded.has(c)) for (const [key, d] of this.decoded) if (baseOf(key) === baseOf(c) && d.servedAt > (last.get(c)?.servedAt ?? -Infinity)) last.set(c, d);
+    const kept = new Set(last.values());
     for (const [key, d] of [...this.decoded.entries()]) {
-      if (now - d.lastUsed <= IN_USE_MS || keep.has(baseOf(key))) continue;
+      if (now - d.lastUsed <= IN_USE_MS || files.has(baseOf(key)) || copies.has(key) || kept.has(d)) continue;
       this.decoded.delete(key);
       d.release();
     }
@@ -459,14 +477,24 @@ export class AssetLibrary {
     this.lastEvictCheck = now;
     let bytes = this.stats().bytes;
     if (bytes <= this.budget) return false;
-    const idle = [...this.decoded.entries()].filter(([, d]) => now - d.lastUsed > IN_USE_MS).sort((a, b) => a[1].lastUsed - b[1].lastUsed);
+    // (a zoom passes a picture through each of its copies in a moment: those passed are let go, though drawn a moment ago; a copy standing in
+    // for the one asked for is not in use, but the last one a file was drawn from stays until the one asked for is made)
+    const newest = new Map<string, number>(), served = new Map<string, Decoded>();
+    for (const [k, d] of this.decoded) {
+      const b = baseOf(k);
+      newest.set(b, Math.max(newest.get(b) ?? -Infinity, d.lastUsed));
+      if (d.servedAt > (served.get(b)?.servedAt ?? -Infinity)) served.set(b, d);
+    }
+    const idle = [...this.decoded.entries()]
+      .filter(([k, d]) => (now - d.lastUsed > IN_USE_MS || d.lastUsed < newest.get(baseOf(k))! - SUPERSEDED_MS) && !(served.get(baseOf(k)) === d && now - d.servedAt <= IN_USE_MS))
+      .sort((a, b) => a[1].lastUsed - b[1].lastUsed);
     for (const [hash, d] of idle) {
       if (bytes <= this.budget) break;
       this.decoded.delete(hash);
       d.release();
       bytes -= d.bytes;
     }
-    return bytes > this.budget && [...this.decoded.values()].some((d) => now - d.lastUsed <= IN_USE_MS);
+    return bytes > this.budget && [...this.decoded.values()].some((d) => now - d.servedAt <= IN_USE_MS);
   }
 
   /** Put a picture under a decoded key: what a player showed when it paused, so the canvas draws exactly that. */
@@ -569,8 +597,8 @@ export class AssetLibrary {
   }
 
   /**
-   * Decoded source if ready; otherwise starts loading and returns null. `shownPx` is how many CSS px the image's
-   * longer side takes on screen and `edge` its longer side in source pixels: a big image shown small is served from a
+   * Decoded source if ready; otherwise starts loading and returns null. `shownPx` is how many pixels of what it is drawn into (device
+   * pixels on the screen, fewer in a coarse preview) the image's longer side takes and `edge` its longer side in source pixels: a big image shown small is served from a
    * reduced copy (made without decoding the whole image), and while the copy wanted is not ready the other one is used.
    */
   get(hash: string, shownPx = Infinity, edge = 0): RasterSource | null {
@@ -578,7 +606,8 @@ export class AssetLibrary {
     if (!this.revealing && this.hidden.has(hash.split("#")[0]!)) return null;
     const { level, wanted, pick } = this.pickOf(hash, shownPx, edge);
     if (pick) {
-      pick.lastUsed = now;
+      pick.servedAt = now;
+      if (pick === wanted) pick.lastUsed = now;
       if (now - this.lastEvictCheck > 500) this.evict(now); // images that fell idle since the last load
     }
     if (!wanted && !this.missing.has(hash)) this.request(hash, level, now);
@@ -590,7 +619,7 @@ export class AssetLibrary {
     const level = this.levelOf(hash, shownPx, edge);
     const wanted = this.decoded.get(level ? hash + reducedKey(level) : hash);
     // (while the copy wanted is not ready, another serves: the nearest bigger one, else any)
-    const others = [MID_EDGE, 0, SMALL_EDGE].filter((l) => l !== level).map((l) => this.decoded.get(l ? hash + reducedKey(l) : hash));
+    const others = [...LEVELS.filter((l) => level && l > level), 0, ...LEVELS.filter((l) => !level || l < level).reverse()].filter((l) => l !== level).map((l) => this.decoded.get(l ? hash + reducedKey(l) : hash));
     // (a note's card at a size not drawn yet, being resized: its picture at another size serves meanwhile)
     return { level, wanted, pick: wanted ?? others.find(Boolean) ?? (pageOf(hash) ? this.anyPage(baseOf(hash)) : undefined) };
   }
@@ -600,18 +629,21 @@ export class AssetLibrary {
     return undefined;
   }
 
-  /** Whether the copy `get` should serve for this size is ready (not a stopgap or a placeholder): tiles drawn before this must be redrawn. */
-  wantedReady(hash: string, shownPx = Infinity, edge = 0): boolean {
+  /** The key of the copy `get` serves for this size (made or not). */
+  wantedKey(hash: string, shownPx = Infinity, edge = 0): string {
     const level = this.levelOf(hash, shownPx, edge);
-    return this.decoded.has(level ? hash + reducedKey(level) : hash);
+    return level ? hash + reducedKey(level) : hash;
   }
 
-  /** Which copy serves an image shown `shownPx` CSS px (its longer side; `edge` in source pixels): the 512, the 1024 or all of it (0). */
+  /** Whether the copy `get` should serve for this size is ready (not a stopgap or a placeholder): tiles drawn before this must be redrawn. */
+  wantedReady(hash: string, shownPx = Infinity, edge = 0): boolean {
+    return this.decoded.has(this.wantedKey(hash, shownPx, edge));
+  }
+
+  /** Which copy serves an image shown `shownPx` px (its longer side, in the pixels it is drawn in; `edge` in source pixels): the smallest of LEVELS that covers it, or all of it (0). */
   private levelOf(hash: string, shownPx: number, edge: number): number {
     if (this.noReduced.has(hash)) return 0;
-    if (edge > SMALL_EDGE && shownPx <= SMALL_EDGE / 2) return SMALL_EDGE;
-    if (edge > MID_EDGE && shownPx <= MID_EDGE / 2) return MID_EDGE;
-    return 0;
+    return LEVELS.find((l) => edge > l && shownPx <= l) ?? 0;
   }
 
   isMissing(hash: string): boolean {

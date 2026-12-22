@@ -1453,6 +1453,19 @@ test("a batch import is laid out in a grid in one undo step, and big images draw
     await expect.poll(() => p.evaluate(([a, c]) => window.__canvastDebug.pixelAt(a!, c!).join(","), [Math.round((b.minX + b.maxX) / 2), Math.round((b.minY + b.maxY) / 2)]), { timeout: 10_000 }).toBe(colours[i]!.join(","));
   }
   await expect.poll(async () => (await stats()).bytes, { timeout: 15_000 }).toBeLessThanOrEqual(19 * MB); // (their 512 px copies too, 0.6 MB each: the view zoomed out is drawn ahead)
+  // Shown at most 1024 device px wide: still from the 1024 px copy, never all its pixels; at rest only that copy of each picture on the screen
+  // stays (a photo shown at half a screen held all of its 12 MP, and its small copies beside it).
+  const dpr = await p.evaluate(() => window.devicePixelRatio);
+  const w0 = (await boxOf(app, ids[0]!))!;
+  await p.evaluate((l) => window.__canvastDebug.jump(l), Math.log2(900 / dpr / (w0.maxX - w0.minX)));
+  await app.frame();
+  const big = (await boxOf(app, ids[0]!))!;
+  expect((big.maxX - big.minX) * dpr, "shown near 1024 device px").toBeGreaterThan(700);
+  await p.waitForFunction(() => window.__canvastDebug.pictureSettled());
+  await p.waitForTimeout(1600); // (past the moment a picture just drawn counts as in use)
+  await p.evaluate(() => window.__canvastDebug.restNow());
+  const onScreen = (await Promise.all(ids.map((id) => boxOf(app, id)))).filter(Boolean).length;
+  expect((await stats()).bytes, `${onScreen} pictures on the screen, each by its 1024 px copy (2.5 MB)`).toBeLessThanOrEqual(onScreen * 2.6 * MB);
   // One undo step takes the whole batch away.
   await p.keyboard.press("Control+z");
   expect(await p.evaluate(() => window.__canvastDebug.objects().length)).toBe(0);

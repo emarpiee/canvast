@@ -99,7 +99,7 @@ export function createTextureHost(deps: { doc: DocumentStore; index: FrameIndex;
       step++;
     },
     picture(hash, shownPx) {
-      const src = deps.assets.get(hash, shownPx);
+      const src = deps.assets.get(hash, shownPx * Math.max(1, globalThis.devicePixelRatio || 1)); // (CSS px here, device px there)
       if (!src) return null;
       const s = src.source as { width?: number; height?: number };
       const k = src.scale ?? 1;

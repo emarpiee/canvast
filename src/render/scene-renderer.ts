@@ -124,7 +124,7 @@ export function batchRuns(list: readonly ProjectedObject[]): Map<ProjectedObject
  * original is still loading (or missing).
  */
 /** How many CSS px the longer side of a projected image takes on screen. */
-const shownEdge = (po: ProjectedObject): number => {
+export const shownEdge = (po: ProjectedObject): number => {
   if (po.obj.kind !== "image") return Infinity;
   // (what the whole source would take on screen: a crop shows only a window of it)
   const c = cropOf(po.obj);
@@ -189,7 +189,7 @@ export function drawObjects(
       c.translate(-t.vvp.width / 2, -t.vvp.height / 2);
       if (po.obj.kind === "text") drawText(c, t.inner, t.vvp, dpr, lod);
       else if (po.obj.kind === "image") {
-        const shown = shownEdge(t.inner);
+        const shown = shownEdge(t.inner) * dpr; // (in the pixels drawn: a coarse preview's are few)
         const edge = po.obj.media ? 0 : Math.max(po.obj.pixelW, po.obj.pixelH);
         const key = rasterKey(po.obj);
         const src = assets.get(key, shown, edge);
@@ -208,7 +208,7 @@ export function drawObjects(
       if (!(lod && splatTiny(c, po, dpr))) drawPath(c, po, vp);
       if (takeTexturePending()) pending = true; // (a texture fill whose picture was not decoded yet)
     } else {
-      const shown = shownEdge(po);
+      const shown = shownEdge(po) * dpr;
       const edge = po.obj.media ? 0 : Math.max(po.obj.pixelW, po.obj.pixelH);
       const key = rasterKey(po.obj);
       const src = assets.get(key, shown, edge);

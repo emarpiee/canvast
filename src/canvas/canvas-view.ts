@@ -13,7 +13,7 @@ import type { FrameBreakdown } from "../app/frame-stats";
 import { EditorState, selectionKey } from "../app/editor-state";
 import { renderFrame } from "../render/canvas2d-renderer";
 import type { Theme } from "../render/canvas2d-renderer";
-import { batchRuns, drawObjects, drawOverlays, drawCropGhost } from "../render/scene-renderer";
+import { batchRuns, drawObjects, drawOverlays, drawCropGhost, shownEdge } from "../render/scene-renderer";
 import { lettersDrawn } from "../render/draw-text";
 import { strokeLineWidth } from "../render/draw-objects";
 import type { ProjectedObject } from "../render/projection";
@@ -922,8 +922,19 @@ const over = (to: CanvasRenderingContext2D): void => drawOverlays(to, selected, 
     labels: (): ItemLabel[] => labels,
     agentPointerAt: () => agentPointerAt,
     draws: () => drawCount,
-    /** The files whose pictures are on the screen now (those the canvas would need at once to draw again). */
-    shownAssets: (): Set<string> => new Set(visibleObjects(doc, index, null, view.frameCamera, view.viewport).flatMap((p) => { const a = assetOf(p.obj); return a ? [a] : []; })),
+    /**
+     * What the canvas would need at once to draw again: of a picture on the screen, the copy it is drawn from at this size (`copies`); of
+     * any other file on the screen (a font, a texture), every copy (`files`).
+     */
+    shownAssets: (): { files: Set<string>; copies: Set<string> } => {
+      const files = new Set<string>(), copies = new Set<string>();
+      for (const p of visibleObjects(doc, index, null, view.frameCamera, view.viewport)) {
+        const o = p.obj;
+        if (o.kind === "image") copies.add(d.assets().wantedKey(rasterKey(o), p.cover ? Infinity : shownEdge(p.rotated?.inner ?? p) * d.dpr(), o.media ? 0 : Math.max(o.pixelW, o.pixelH)));
+        else { const a = assetOf(o); if (a) files.add(a); }
+      }
+      return { files, copies };
+    },
     /** After the next frame is drawn. */
     nextFrame: (): Promise<void> => new Promise((resolve) => frameWaiters.push(resolve)),
   };

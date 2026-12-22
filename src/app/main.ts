@@ -777,7 +777,7 @@ async function start(): Promise<void> {
   // canvas left open does not hold every picture it showed earlier (B125, B68).
   let evictTimer = 0, restTimer = 0;
   const atRest = (): void => {
-    if (appView === "canvas") assets.releaseExcept(engine.shownAssets());
+    if (appView === "canvas") { const { files, copies } = engine.shownAssets(); assets.releaseExcept(files, copies); }
   };
   const evictSoon = (): void => {
     // (looked at again while it is over the budget with pictures just used, until they are idle and can go)
