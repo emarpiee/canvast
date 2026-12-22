@@ -578,3 +578,51 @@ export function openImageSplit(ctx: ImageWindowCtx, prefix: string, thumb: HTMLC
     },
   });
 }
+
+// ---- Stroke Selection
+
+/** The window's last settings, as the original keeps them (its defaults: a solid line one px wide in the foreground colour, no fill). */
+const strokeKept: Values = { type: "line", line: "fg", colour: "#000000", width: 1, unit: "px", fill: "none", fillColour: "#000000" };
+
+/**
+ * Stroke Selection Properties, as the original's: Current Brush or a solid line; the line's colour (Foreground, Background or Custom: a
+ * colour picked that is one of the two names it); for a solid line its width in px, mm or inches and a fill of the inside.
+ */
+export function openStrokeSelection(ctx: ImageWindowCtx, fg: string, bg: string): void {
+  const v: Values = { ...strokeKept };
+  const lineHex = (): string => (v["line"] === "fg" ? fg : v["line"] === "bg" ? bg : String(v["colour"]));
+  const fillHex = (): string => ({ paint: lineHex(), bg, fg, custom: String(v["fillColour"]) })[String(v["fill"])] ?? String(v["fillColour"]);
+  v["colour"] = lineHex();
+  if (v["fill"] !== "none") v["fillColour"] = fillHex();
+  openForm(ctx, {
+    title: "Stroke Selection Properties",
+    testid: "painting-stroke-selection",
+    values: v,
+    sections: (x) => [
+      { title: "Stroke", items: [
+        { k: "type", t: "choice", label: "Type", def: "line", opts: [["brush", "Current Brush"], ["line", "Solid line"]] },
+        { k: "line", t: "choice", label: "Line", dropdown: true, def: "fg", opts: [["fg", "Foreground color"], ["bg", "Background color"], ["custom", "Custom color"]] },
+        { k: "colour", t: "colour", label: "Color", def: "#000000" },
+        ...(x["type"] === "line" ? [
+          { k: "width", t: "range", label: "Width", min: 1, max: 1000000, step: 1, def: 1, usual: [1, 100], exp: 3 },
+          { k: "unit", t: "choice", label: "Unit", def: "px", opts: [["px", "px"], ["mm", "mm"], ["inch", "inch"]] },
+          { k: "fill", t: "choice", label: "Fill", dropdown: true, def: "none", opts: [["none", "None"], ["paint", "Line color"], ["bg", "Background color"], ["custom", "Custom color"], ["fg", "Foreground color"]] },
+          ...(x["fill"] !== "none" ? [{ k: "fillColour", t: "colour", label: "Color", def: "#000000" }] : []),
+        ] as PaintSection["items"] : []),
+      ] },
+    ],
+    set: (k, x) => {
+      // (a source picked shows its colour; a colour picked that is the foreground or background names that source, as there)
+      const same = (a: unknown, b: string): boolean => String(a).toLowerCase() === b.toLowerCase();
+      if (k === "line") v["colour"] = lineHex();
+      if (k === "colour") v["line"] = same(x, fg) ? "fg" : same(x, bg) ? "bg" : "custom";
+      if (k === "line" || k === "colour" || k === "fill") v["fillColour"] = fillHex();
+      if (k === "fillColour") v["fill"] = same(x, fg) ? "fg" : same(x, bg) ? "bg" : same(x, lineHex()) ? String(v["fill"]) : "custom";
+    },
+    ok: (x) => {
+      Object.assign(strokeKept, x);
+      const px = Math.trunc(Number(x["width"]) * (x["unit"] === "mm" ? 1 / 0.352777167 : x["unit"] === "inch" ? 72 : 1));
+      ctx.run("strokeSelection", { brush: x["type"] === "brush", colour: lineHex(), width: Math.max(1, px), ...(x["type"] === "line" && x["fill"] !== "none" ? { fill: fillHex() } : {}) });
+    },
+  });
+}

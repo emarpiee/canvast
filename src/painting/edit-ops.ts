@@ -4,8 +4,9 @@
  * themselves. Copy merged takes what shows. A paste puts the layers back where they were (in the middle when that is off the painting,
  * or under the pointer), drops the selection, and a picture from another program comes in as a new layer in the middle.
  */
-import { type Canvas, type LayerMeta, type Painting, ctxOf, makeCanvas, newId, gco, type BlendMode } from "./engine";
-import { clipLayers, nextName, type Done, type LayerClip } from "./ops";
+import { type Canvas, type LayerMeta, type Painting, type StrokeStyle, ctxOf, makeCanvas, newId, gco, type BlendMode } from "./engine";
+import { clipLayers, editable, nextName, type Done, type LayerClip } from "./ops";
+import { maskRings } from "./gradient";
 import { exactBounds, qRound } from "./resample";
 import { devOfCanvas } from "./image-ops";
 
@@ -180,4 +181,62 @@ export function fillSelection(p: Painting, id: string, colour: string, opacity: 
     p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
   });
   return { ok: true };
+}
+
+/**
+ * Stroke Selection, as the original's: the selection's edge painted on the active layer, past the selection (it does not clip this), as
+ * one step ("Draw Polyline"): with the current brush in the line's colour, or as a solid line of a width with round joins over an optional
+ * fill of its inside, at the brush's opacity and blending mode.
+ */
+export function strokeSelection(p: Painting, o: { brush: StrokeStyle | null; width: number; colour: string; fill: string | null; opacity: number; blend: BlendMode }): Done {
+  const sel = p.selectionAlpha();
+  if (!sel) return no("Nothing is selected.");
+  const id = p.active, why = editable(p, id);
+  if (why) return no(why);
+  const rings = maskRings(sel, p.width, p.height);
+  if (!rings.length) return no("Nothing is selected.");
+  const path = new Path2D();
+  for (const r of rings) {
+    path.moveTo(r[0]![0], r[0]![1]);
+    for (const q of r.slice(1)) path.lineTo(q[0], q[1]);
+    path.closePath();
+  }
+  const lay = (draw: (x: CanvasRenderingContext2D) => void): void => {
+    const c = makeCanvas(p.width, p.height), x = ctxOf(c), to = ctxOf(p.canvases.get(id)!);
+    draw(x);
+    to.globalAlpha = o.opacity;
+    to.globalCompositeOperation = p.find(id)!.node.alphaLock ? "source-atop" : gco(o.blend);
+    to.drawImage(c, 0, 0);
+    to.globalAlpha = 1;
+    to.globalCompositeOperation = "source-over";
+  };
+  let err: string | null = null;
+  p.change(
+    "Draw Polyline",
+    () => {
+      const keep = p.selection;
+      p.selection = null;
+      try {
+        if (o.brush)
+          for (const r of rings) {
+            const st = p.begin({ ...o.brush, colour: o.colour });
+            if (typeof st === "string") {
+              err = st;
+              break;
+            }
+            st.add([...r, r[0]!].map((q) => [q[0], q[1], 1] as [number, number, number]));
+            st.end();
+          }
+        else {
+          if (o.fill) lay((x) => ((x.fillStyle = o.fill!), x.fill(path, "evenodd")));
+          lay((x) => ((x.strokeStyle = o.colour), (x.lineWidth = o.width), (x.lineJoin = "round"), x.stroke(path)));
+          p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+        }
+      } finally {
+        p.selection = keep;
+      }
+    },
+    o.brush ? rings.length : 0,
+  );
+  return err ? no(err) : { ok: true };
 }

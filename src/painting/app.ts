@@ -33,7 +33,7 @@ function filterOf(v: unknown): LayerMeta["filter"] | undefined {
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import * as imageOps from "./image-ops";
 import * as editOps from "./edit-ops";
-import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -1238,7 +1238,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         ],
       },
       off("Stroke selected shapes", "penLine", "Comes with vector layers", { sep: true }),
-      off("Stroke Selection…", "penLine", "Coming next"),
+      row("strokeSelection", "Stroke Selection…", { ask: true }, has ? {} : { off: "Nothing is selected" }),
       row("sampleScreen", "Sample Screen Color", undefined, { sep: true, ...(eyedrop ? {} : { off: "This browser cannot sample the screen" }) }),
       off("Sample Screen Color (Sample Real Canvas)", "pipette", "The browser's screen sampler does not say where it sampled"),
     ];
@@ -6062,6 +6062,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
         q.change("Change projection color", () => void (q.background = next), 0, "projection");
         changed();
         return { ok: true, what: `${hex}, ${Math.round(op * 100)}%` };
+      }
+      case "strokeSelection": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (!p!.selection) return fail("Nothing is selected.");
+        if (o["ask"] === true) {
+          openStrokeSelection(imageCtx, prefs.colour, prefs.second);
+          return { ok: true, what: "Stroke Selection Properties" };
+        }
+        if (!allowPaint) return fail("Stroking is for people; AI agents may change pixels only in a test setup.");
+        const colour = str(o["colour"]) ?? prefs.colour, fillWith = str(o["fill"]) ?? null;
+        if (![colour, fillWith ?? "#000000"].every((c) => /^#[0-9a-f]{6}$/i.test(c))) return fail("Colours are #rrggbb.");
+        const width = typeof o["width"] === "number" ? Math.max(1, Math.trunc(o["width"])) : 1;
+        const r = editOps.strokeSelection(p!, { brush: o["brush"] === true ? styleNow() : null, width, colour, fill: fillWith, opacity: opacityOf(brush()), blend: blendOf(brush()) });
+        if (r.ok) changed();
+        return r;
       }
       case "imageSplit": {
         const n = needs();

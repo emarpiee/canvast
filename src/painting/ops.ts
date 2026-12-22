@@ -203,7 +203,7 @@ export function pick(p: Painting, id: string): Done {
 
 // ---- fill and clear
 
-function editable(p: Painting, id: string): string | null {
+export function editable(p: Painting, id: string): string | null {
   const f = p.find(id);
   if (!f) return "There is no such layer.";
   if (f.node.kind !== "paint") return "Pick a paint layer.";

@@ -642,6 +642,21 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Flood Fill Layer");
     const px = await pixel(p, 5, 5, (await state(p)).active);
     expect(px?.[3]).toBe(255);
+    // Stroke Selection: its window; a solid blue line on the edge, past the selection, nothing inside; then with a fill
+    await command(p, "painting.layerNew");
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 100, h: 80 } });
+    await command(p, "painting.strokeSelection", { ask: true });
+    const ss = p.getByTestId("painting-stroke-selection");
+    await expect(ss.locator("#pt-image-title")).toHaveText("Stroke Selection Properties");
+    await ss.getByRole("button", { name: "Cancel" }).click();
+    const lay = (await state(p)).active;
+    await command(p, "painting.strokeSelection", { colour: "#0000ff", width: 6 });
+    expect((await state(p)).undo).toBe("Draw Polyline");
+    expect((await pixel(p, 298, 240, lay))?.slice(1, 4)).toEqual([0, 255, 255]);
+    expect((await pixel(p, 350, 240, lay))?.[3]).toBe(0);
+    await command(p, "painting.undo");
+    await command(p, "painting.strokeSelection", { colour: "#0000ff", width: 2, fill: "#ff0000" });
+    expect((await pixel(p, 350, 240, lay))?.slice(0, 4)).toEqual([255, 0, 0, 255]);
   });
 
   test("the Fill tool and the colour selections, as the original's: a contiguous region, similar regions, the selection; up to a boundary colour; its options; Contiguous and Similar colour selection with each action", async ({ app }) => {

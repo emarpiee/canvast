@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.219 — Painting: Stroke Selection (2026-12-22)
+
+- **Added:** **Stroke Selection…** in the painting's **Edit** menu, as the original's: the selection's edge painted with the current brush, or as a solid line of a width with a fill of its inside ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.218 — Painting: Separate Image and Image Split (2026-12-22)
 
 - **Added:** **Separate Image…** in the painting's **Image** menu, as the original's: the colour channels as new layers, grey or in colour, with the alpha copied, left out or a layer of its own ([The Painting view](MANUAL.md#the-painting-view))
