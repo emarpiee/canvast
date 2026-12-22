@@ -186,7 +186,7 @@ describe("decoded copies of a picture", async () => {
   });
   it("at rest keeps, of a picture on the screen, only the copy it is shown from", () => {
     const { lib, at } = made(true);
-    at(10_000); lib.releaseExcept(new Set(), new Set([`${h}@small1024`]));
+    lib.releaseExcept(new Set(), new Set([`${h}@small1024`]));
     expect(lib.stats()).toMatchObject({ count: 1, bytes: 1024 * 768 * 4 });
   });
 });

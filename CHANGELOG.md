@@ -1,13 +1,13 @@
 # Changelog
 
-## 1.4.220 — Pictures take the memory the screen needs (2026-12-22)
+## 1.4.221 — Pictures take the memory the screen needs (2026-12-22)
 
 - **Fixed:** a big picture on a canvas (a photo, a scan) shown bigger than a quarter of the screen was unpacked with all its pixels (48 MB for a 12-megapixel photo), and the pictures on the screen were never let go, so a board of photos used gigabytes while you worked on it and kept much of it once you stopped. Each picture is now drawn from a copy of 512, 1024, 2048 or 4096 pixels that is as big as it is shown on your screen (all its pixels only when you zoom in past that), a copy a zoom has passed by is let go at once when memory is short, and at rest only the copy each picture on the screen is shown from stays. A board of 60 photos looked at a few at a time: the page at most 968 MB before, 590 MB now, while editing; 594 to 397 MB at rest. Pictures look the same: none is drawn from fewer pixels than the screen shows (B144) ([How it works](MANUAL.md#how-it-works))
 
 ### For developers
 
-- `AssetLibrary`: the copies `LEVELS` (512, 1024, 2048, 4096) picked by the size shown in the pixels drawn (`get`'s `shownPx` is device px now: `scene-renderer` multiplies by the drawing's ratio, so a soft preview asks for a small copy; `texture-host` by `devicePixelRatio`); `wantedKey`; `Decoded.servedAt` (drawn from as a stand-in) beside `lastUsed` (asked for); `evict` lets a copy go that another copy of the file was asked for 250 ms after (`SUPERSEDED_MS`), but not the last one a file was drawn from while the one asked for is made; `releaseExcept(files, copies)` with `shownAssets()` giving each picture's copy at its size; `assets.test.ts` (three cases), `frames.spec.ts` (shown near 1024 device px, at rest one 1024 px copy per picture)
-- The version skips to 1.4.220, past the painting tool's branches
+- `AssetLibrary`: the copies `LEVELS` (512, 1024, 2048, 4096) picked by the size shown in the pixels drawn (`get`'s `shownPx` is device px now: `scene-renderer` multiplies by the drawing's ratio, so a soft preview asks for a small copy; `texture-host` by `devicePixelRatio`); `wantedKey`; `Decoded.servedAt` (drawn from as a stand-in) beside `lastUsed` (asked for); `evict` lets a copy go that another copy of the file was asked for 250 ms after (`SUPERSEDED_MS`), but not the last one a file was drawn from while the one asked for is made; `releaseExcept(files, copies)` with `shownAssets()` giving each picture's copy at its size (in use or not: at rest nothing is); `drawImageObject` reads a reduced copy's height by its own rounding (a window past it lost a row in Firefox); `assets.test.ts` (three cases), `frames.spec.ts` (shown near 1024 device px, at rest one 1024 px copy per picture)
+- The version skips to 1.4.221, past the painting tool's branches
 
 ## 1.4.197 — Names other systems refuse, when you say so (2026-12-21)
 

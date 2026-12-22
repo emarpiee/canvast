@@ -720,6 +720,7 @@ export function drawImageObject(
     if (pxPerSrc <= PIXEL_RECT_THRESHOLD) {
       // Magnified pixels stay crisp (no invented detail); minified images smooth.
       const k = src.scale ?? 1; // a reduced copy has fewer pixels: scale the source window to it
+      const ky = src.scale && o.pixelH > 0 ? src.pixelH / o.pixelH : k; // (its height rounded on its own: 400 px at 512/600 is 341, not 341.3, and a window past it lost a row)
       ctx.imageSmoothingEnabled = pxPerSrc < 2;
       ctx.imageSmoothingQuality = "high";
       // A flipped picture: the screen is mirrored about its box, and the mirror image of the visible part is drawn.
@@ -731,9 +732,9 @@ export function drawImageObject(
         ctx.scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1);
       }
       const sx0 = k * (crop.x + (localX(dl) * crop.w) / o.w);
-      const sy0 = k * (crop.y + (localY(dt) * crop.h) / o.h);
+      const sy0 = ky * (crop.y + (localY(dt) * crop.h) / o.h);
       const sx1 = k * (crop.x + (localX(dr) * crop.w) / o.w);
-      const sy1 = k * (crop.y + (localY(db) * crop.h) / o.h);
+      const sy1 = ky * (crop.y + (localY(db) * crop.h) / o.h);
       // A video or a GIF is adjusted as its player on the canvas is (an SVG filter, every adjustment); a still, pixel by pixel.
       const filter = o.media ? playingFilter(o.adjust) : "";
       if (filter) ctx.filter = filter;

@@ -3499,11 +3499,11 @@ the next lever if needed.
 - **Committed:** v1.4.197.
 - **Next bounded task:** B140 (backslash names), then they can be offered too.
 
-## v1.4.220: pictures take the memory the screen needs (B144, fix/duet, 2026-12-22)
+## v1.4.221: pictures take the memory the screen needs (B144, fix/duet, 2026-12-22)
 
 - **Implemented:** `asset-library.ts`: copies of 512, 1024, 2048 and 4096 px picked by the size shown in device pixels (the drawing's own ratio, so previews and what is round the view ask for small copies); a copy a zoom passed by let go when over the budget; at rest only the copy each on-screen picture is shown from (`shownAssets()` in `canvas-view.ts`).
 - **Tested:** `assets.test.ts` (a copy passed by, a stand-in kept until idle, at rest), `frames.spec.ts` (ADR 0030 test: a picture near 1024 device px from its 1024 px copy); by hand with the desktop build under xvfb, 12 MP photos: 60 placed in one spot 3.5 to 2.8 GB while zooming (most of it all 60 drawn at once, deep in), a grid of 60 at rest 706 to 417 MB for the page, a board looked at a few at a time 968 to 590 MB at most while editing, 594 to 397 MB at rest.
 - **Known failures:** none.
 - **Unverified:** a computer with a graphics card (the measures ran without one); the owner's own board.
-- **Committed:** v1.4.220.
+- **Committed:** v1.4.221.
 - **Next bounded task:** pictures hidden behind others still decoded when zoomed in on a pile of them.

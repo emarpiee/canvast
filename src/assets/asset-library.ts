@@ -449,16 +449,16 @@ export class AssetLibrary {
   }
 
   /**
-   * At rest: let go of every decoded picture but those used a moment ago, every copy of the files of `files`, and the copies of `copies`
+   * At rest: let go of every decoded picture but every copy of the files of `files`, and the copies of `copies`
    * (each picture on the screen at the size it is shown: a photo zoomed in on and out again held all its pixels beside its small copy; while
    * that copy is still being made, the one drawn last instead). Any other is decoded again when drawn (B125).
    */
-  releaseExcept(files: ReadonlySet<string>, copies: ReadonlySet<string> = new Set(), now = performance.now()): void {
+  releaseExcept(files: ReadonlySet<string>, copies: ReadonlySet<string> = new Set()): void {
     const last = new Map<string, Decoded>();
     for (const c of copies) if (!this.decoded.has(c)) for (const [key, d] of this.decoded) if (baseOf(key) === baseOf(c) && d.servedAt > (last.get(c)?.servedAt ?? -Infinity)) last.set(c, d);
     const kept = new Set(last.values());
     for (const [key, d] of [...this.decoded.entries()]) {
-      if (now - d.lastUsed <= IN_USE_MS || files.has(baseOf(key)) || copies.has(key) || kept.has(d)) continue;
+      if (files.has(baseOf(key)) || copies.has(key) || kept.has(d)) continue; // (at rest nothing was drawn for a while: none is in use)
       this.decoded.delete(key);
       d.release();
     }

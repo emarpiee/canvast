@@ -1354,6 +1354,8 @@ test("decoded images are a cache with a budget: idle ones are released when over
   await expect.poll(async () => (await stats()).bytes, { timeout: 15_000 }).toBeLessThanOrEqual(9 * MB);
   // Once the canvas has rested a while, none of them is on the screen: every one is let go (B125).
   expect((await stats()).count, "some are still held under the budget").toBeGreaterThan(0);
+  await p.waitForFunction(() => window.__canvastDebug.pictureSettled());
+  await p.waitForTimeout(1600); // (what is round the view is drawn too while it rests: past it, and past a decode it asked for)
   await p.evaluate(() => window.__canvastDebug.restNow());
   expect((await stats()).count, "at rest, only the pictures on the screen stay decoded").toBe(0);
   // Back to them: released ones are decoded again, and every image draws its own colour.
@@ -1378,7 +1380,7 @@ test("decoded images are a cache with a budget: idle ones are released when over
   await p.waitForTimeout(1600); // (past the moment a picture just drawn counts as in use)
   const shown = (await stats()).count;
   await p.evaluate(() => window.__canvastDebug.restNow());
-  expect((await stats()).count, "the pictures on the screen are kept at rest").toBe(shown);
+  expect((await stats()).count, "each picture on the screen keeps the copy it is shown from at rest, and only that one").toBe(4);
 });
 
 test("adaptive quality: a lower level draws the canvas at a lower resolution and everything still works (ADR 0028)", async ({ app }) => {
