@@ -1,9 +1,14 @@
 # Changelog
 
-## 1.4.221 — Painting: Paste into Active Layer (2026-12-22)
+## 1.4.222 — Painting: Paste into Active Layer (2026-12-22)
 
 - **Added:** the painting's **Edit** > **Paste into Active Layer** (`Ctrl`+`Shift`+`V`), as the original's: what was copied is held by the Transform tool over the active layer, placed and sized there, then kept as one step ([The Painting view](MANUAL.md#the-painting-view))
 - **Changed:** **Paste as Reference Image** and a reference image's **Copy** use the same system clipboard as the painting's Cut, Copy and Paste ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.221 — Painting: the Patterns panel and Fill with Pattern (2026-12-22)
+
+- **Added:** the painting's **Patterns** panel, as the original's: every pattern of the resource folder shown repeated, the current one's name and size, a search and **Import patterns** ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Fill with Pattern** and **Fill with Pattern (Opacity)** in the painting's **Edit** menu
 
 ## 1.4.220 — Painting: the Halftone filter (2026-12-22)
 

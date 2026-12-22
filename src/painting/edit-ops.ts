@@ -150,7 +150,7 @@ export function clipPicture(clip: PixelClip): Canvas | null {
  * opacity, or at the brush's for the Fill Special rows, with the brush's blending mode, painting only where the layer has paint when its
  * alpha is locked. One step ("Flood Fill Layer").
  */
-export function fillSelection(p: Painting, id: string, colour: string, opacity: number, blend: BlendMode): Done {
+export function fillSelection(p: Painting, id: string, colour: string | CanvasPattern, opacity: number, blend: BlendMode): Done {
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
   if (f.node.kind !== "paint") return no("Pick a paint layer.");

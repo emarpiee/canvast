@@ -642,6 +642,16 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Flood Fill Layer");
     const px = await pixel(p, 5, 5, (await state(p)).active);
     expect(px?.[3]).toBe(255);
+    // Fill with Pattern: the Patterns panel's pick (the app's own grain, 256 px), repeated over the layer
+    await command(p, "painting.showPanel", { panel: "patterns", on: true });
+    const pats = p.getByTestId("painting-patterns");
+    await expect(pats.locator("[data-pat-name]")).toHaveText("grain (256 x 256)");
+    await expect(pats.getByRole("option", { name: "grain" })).toHaveAttribute("aria-selected", "true");
+    await command(p, "painting.layerNew");
+    await command(p, "painting.fill", { pattern: true });
+    const pl = (await state(p)).active;
+    expect((await pixel(p, 10, 10, pl))?.[3]).toBe(255);
+    expect(await pixel(p, 10, 10, pl)).toEqual(await pixel(p, 266, 266, pl));
     // Stroke Selection: its window; a solid blue line on the edge, past the selection, nothing inside; then with a fill
     await command(p, "painting.layerNew");
     await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 100, h: 80 } });
@@ -3109,7 +3119,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2" });
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);
@@ -3341,7 +3351,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own

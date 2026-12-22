@@ -77,18 +77,18 @@ export interface PaintingHostApi {
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
-const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory"];
-const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History" };
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns" };
 /** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
     left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
-    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory"], active: "layers", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns"], active: "layers", size: 0 }] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
-  hidden: ["history", "presetHistory"],
+  hidden: ["history", "presetHistory", "patterns"],
   sized: true,
 };
 
@@ -185,6 +185,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         gradientFiles: async () => {
           const pkg = await import("../painting");
           return index ? pkg.indexedGradients(index).map((g) => ({ id: g.id, name: g.name, file: g.file, bytes: () => readSource(g.src) })) : [];
+        },
+        patternFiles: async () => {
+          const pkg = await import("../painting");
+          return index ? pkg.indexedPatterns(index).map((g) => ({ id: g.id, name: g.name, bytes: () => readSource(g.src) })) : [];
         },
         paletteFiles: async () => {
           const pkg = await import("../painting");
@@ -701,16 +705,19 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         d.photoCraft(h);
         return { ok: true };
       }
+      case "patternsImport":
       case "brushesImport": {
         const pkg = await import("../painting");
-        if (ctx.caller === "agent") return { ok: false, error: "Brush files are chosen on the device in the Painting view; or put them in the resource folder in the library and reload." };
-        const files = await chooseFiles(".kpp,.bundle,.gbr,.gih,.png,.pat");
+        const patternsOnly = a === "patternsImport";
+        if (ctx.caller === "agent") return { ok: false, error: "Resource files are chosen on the device in the Painting view; or put them in the resource folder in the library and reload." };
+        // (the Patterns panel's Import takes the original's pattern files: its own .pat and pictures)
+        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : ".kpp,.bundle,.gbr,.gih,.png,.pat");
         if (!files.length) return { ok: true, unseen: true };
         const where = await resourceFolders(true);
         if (!where) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
         const skipped: string[] = [];
         for (const f of files) {
-          const kind = pkg.resourceKindOf(f.name);
+          const kind = patternsOnly ? "patterns" : pkg.resourceKindOf(f.name);
           const folder = kind ? where.get(kind) : undefined;
           if (!folder) {
             skipped.push(f.name);
@@ -719,7 +726,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const { record } = await assets.importFileDetailed(f, false);
           await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Import brushes");
         }
-        const words = reportWords(await readResources(ap)) + (skipped.length ? `; not brush files: ${skipped.join(", ")}` : "");
+        const report = await readResources(ap);
+        const counted = patternsOnly && index ? `${pkg.indexedPatterns(index).length} patterns in the resource folder` : reportWords(report);
+        const words = counted + (skipped.length ? `; not ${patternsOnly ? "pattern" : "brush"} files: ${skipped.join(", ")}` : "");
         d.say(words);
         return { ok: true, what: words };
       }
