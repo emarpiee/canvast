@@ -3,13 +3,16 @@
  * for its screens, and fill layers can use the same ones. A generator is its id and name (as the original's), its settings as rows (keys
  * as the original's configuration names them), and `fill`, which paints the box in painting coordinates.
  *
- * Built: Color (a flat colour), Screentone (dots or lines screens, every pattern, shape, interpolation, equalization, size and alignment
- * option), Simplex Noise (the original's 4D OpenSimplex noise, the same value for the same seed and place). Not built: Gradient and Pattern
- * (they need resources the painting tool does not have yet), SeExpr (a scripting language), Multigrid (its drawing is anti-aliased path
- * filling by the original's painter, which cannot be reproduced one to one, and it needs a gradient editor).
+ * Built: Color (a flat colour), Gradient (a gradient resource painted by canvast's gradient painter, every shape, repeat and position
+ * option), Multigrid (the original's de Bruijn rhomb tiling, its rhombs filled with anti-aliased edges, its colours from a gradient and its
+ * connector lines), Pattern (a pattern of the Patterns panel repeated, sized, sheared, turned and moved, sampled as the original samples
+ * it), Screentone (dots or lines screens, every pattern, shape, interpolation, equalization, size and alignment option), Simplex Noise (the
+ * original's 4D OpenSimplex noise, the same value for the same seed and place). SeExpr (a scripting language) is another build's: its
+ * place in the list is marked below.
  */
 import type { PaintSetting } from "./tool-options";
-import { type FilterValues, bool, clamp, f2i, num, rgbOf, str, toU8 } from "./filter-kit";
+import { type FilterImage, type FilterValues, type FilterWidget, bool, clamp, f2i, num, rgbOf, str, toU8 } from "./filter-kit";
+import { colourAt, type Gradient, type GradientShape, type GradientRepeat, paintGradient } from "./gradient";
 import { LIN, RGB_XYZ } from "./lab";
 
 /** What a generator paints into. */
@@ -28,6 +31,8 @@ export interface GeneratorIO {
   p?: string;
   /** Paint into a grey-and-alpha target (r = g = b = the grey), as the original's Halftone runs its generators in 8-bit grey. */
   gray?: boolean;
+  /** The resources its widgets picked (a gradient, a pattern's pixels), by `p` + the widget's key (missing: none picked or not read yet). */
+  res?: Record<string, unknown>;
 }
 
 export interface GeneratorDef {
@@ -39,6 +44,8 @@ export interface GeneratorDef {
   hidden?: FilterValues;
   /** Pairs kept equal by a chain button (its tick in `key`). */
   links?: readonly { key: string; a: string; b: string }[];
+  /** Resources picked in the window (a gradient, a pattern), keys as its rows'. */
+  widgets?: readonly Extract<FilterWidget, { kind: "gradient" | "pattern" }>[];
   fill(io: GeneratorIO): void;
 }
 
@@ -896,8 +903,523 @@ const SIMPLEX: GeneratorDef = {
   },
 };
 
-/** The generators, ordered by id as the original's lists show them. */
-export const GENERATORS: readonly GeneratorDef[] = [COLOR, SCREENTONE, SIMPLEX];
+// ————————————————————————————————————————— shared: grey and resources —————————————————————————————————————————
+
+/** A generator's RGBA result written as it is, or (grey target) with each colour turned into the original's 8-bit grey. */
+function putRgba(out: Uint8ClampedArray, i: number, r: number, g: number, b: number, a: number, gray: boolean): void {
+  if (gray) out[i] = out[i + 1] = out[i + 2] = grayOf(r, g, b);
+  else (out[i] = r), (out[i + 1] = g), (out[i + 2] = b);
+  out[i + 3] = a;
+}
+
+// ————————————————————————————————————————— Gradient —————————————————————————————————————————
+// The original's gradient generator: a gradient painted over the image from a start point to an end point (each given in pixels or as a
+// share of a side, the end also by angle and distance), by the same painter as the Gradient tool. canvast's gradient painter
+// (gradient.ts) follows that painter (shapes, repeats, its colour cache sized by the box, anti-aliasing of hard edges) and is used as it is.
+
+const SPATIAL_UNITS = [
+  ["pixels", "Pixels"],
+  ["percent_of_width", "Percent of the Width"],
+  ["percent_of_height", "Percent of the Height"],
+  ["percent_of_longest_side", "Percent of the Longest Side"],
+  ["percent_of_shortest_side", "Percent of the Shortest Side"],
+] as const;
+const POSITIONING = [["absolute", "Absolute"], ["relative", "Relative"]] as const;
+/** The original's shape names (its configuration's) and canvast's gradient shapes; "polygonal" is the original's Shaped. */
+const SHAPE_OF: Record<string, GradientShape> = { linear: "linear", bilinear: "bilinear", radial: "radial", square: "square", conical: "conical", conical_symetric: "conicalSymmetric", spiral: "spiral", reverse_spiral: "reverseSpiral", polygonal: "shaped" };
+/** The original's gradient when none is set: black to white. */
+const BLACK_TO_WHITE: Gradient = { kind: "stops", name: "Unnamed", stops: [{ pos: 0, colour: [0, 0, 0, 1], type: "colour" }, { pos: 1, colour: [1, 1, 1, 1], type: "colour" }] };
+
+/** A length in the units named, in pixels of a `W` × `H` image. */
+const unitsToPx = (x: number, units: string, W: number, H: number): number =>
+  units === "percent_of_width" ? (x * W) / 100 : units === "percent_of_height" ? (x * H) / 100 : units === "percent_of_longest_side" ? (x * Math.max(W, H)) / 100 : units === "percent_of_shortest_side" ? (x * Math.min(W, H)) / 100 : x;
+
+/** The gradient generator's start and end points in pixels of a `W` × `H` image, as the original works them out (polar: angle up from the x axis). */
+export function gradientEnds(v: FilterValues, p: string, W: number, H: number): [[number, number], [number, number]] {
+  const sx = unitsToPx(num(v, p + "start_position_x"), str(v, p + "start_position_x_units"), W, H), sy = unitsToPx(num(v, p + "start_position_y"), str(v, p + "start_position_y_units"), W, H);
+  if (str(v, p + "end_position_coordinate_system") === "polar") {
+    const a = (num(v, p + "end_position_angle") * Math.PI) / 180, d = unitsToPx(num(v, p + "end_position_distance"), str(v, p + "end_position_distance_units"), W, H);
+    return [[sx, sy], [sx + d * Math.cos(a), sy - d * Math.sin(a)]];
+  }
+  const ex = unitsToPx(num(v, p + "end_position_x"), str(v, p + "end_position_x_units"), W, H), ey = unitsToPx(num(v, p + "end_position_y"), str(v, p + "end_position_y_units"), W, H);
+  return [[sx, sy], [ex + (str(v, p + "end_position_x_positioning") === "relative" ? sx : 0), ey + (str(v, p + "end_position_y_positioning") === "relative" ? sy : 0)]];
+}
+
+function gradientFill(io: GeneratorIO): void {
+  const p = io.p ?? "", v = io.v, W = io.width, H = io.height, gray = !!io.gray;
+  const g = (io.res?.[p + "gradient"] as Gradient | null | undefined) ?? BLACK_TO_WHITE;
+  const [s, e] = gradientEnds(v, p, W, H), shape = SHAPE_OF[str(v, p + "shape")] ?? "linear";
+  // (Shaped follows the outline of the whole image, as the original's painter has no selection here)
+  const px = paintGradient(g, { shape, repeat: (str(v, p + "repeat") || "none") as GradientRepeat, antiAlias: num(v, p + "antialias_threshold"), reverse: bool(v, p + "reverse"), dither: bool(v, p + "dither") }, s, e, { x0: io.x0, y0: io.y0, x1: io.x0 + io.w, y1: io.y0 + io.h }, shape === "shaped" ? [[[[0, 0], [W, 0], [W, H], [0, H]]]] : undefined);
+  for (let i = 0; i < px.length; i += 4) putRgba(io.out, i, px[i]!, px[i + 1]!, px[i + 2]!, px[i + 3]!, gray);
+}
+
+const GENERAL = "General", POSITION = "Position";
+const GRADIENT: GeneratorDef = {
+  id: "gradient",
+  name: "Gradient",
+  rows: [
+    { k: "shape", t: "choice", label: "Shape", opts: [["linear", "Linear"], ["bilinear", "Bi-Linear"], ["radial", "Radial"], ["square", "Square"], ["conical", "Conical"], ["conical_symetric", "Conical Symmetric"], ["spiral", "Spiral"], ["reverse_spiral", "Reverse Spiral"], ["polygonal", "Shaped"]], def: "linear", dropdown: true, section: GENERAL },
+    { k: "repeat", t: "choice", label: "Repeat", opts: [["none", "None"], ["forwards", "Forwards"], ["alternate", "Alternating"]], def: "none", section: GENERAL },
+    range("antialias_threshold", "Anti-alias threshold", 0, 1, 0.001, 0, [0, 1], { section: GENERAL }),
+    { k: "reverse", t: "toggle", label: "Reverse", def: false, section: GENERAL },
+    { k: "dither", t: "toggle", label: "Dithering", def: false, section: GENERAL },
+    range("start_position_x", "Start X", -50000, 50000, 0.01, 0, [0, 100], { section: POSITION }),
+    { k: "start_position_x_units", t: "choice", label: "Start X units", opts: SPATIAL_UNITS, def: "percent_of_width", dropdown: true, section: POSITION },
+    range("start_position_y", "Start Y", -50000, 50000, 0.01, 50, [0, 100], { section: POSITION }),
+    { k: "start_position_y_units", t: "choice", label: "Start Y units", opts: SPATIAL_UNITS, def: "percent_of_height", dropdown: true, section: POSITION },
+    { k: "end_position_coordinate_system", t: "choice", label: "End", opts: [["cartesian", "Cartesian Coordinates"], ["polar", "Polar Coordinates"]], def: "cartesian", section: POSITION },
+    range("end_position_x", "End X", -50000, 50000, 0.01, 100, [0, 100], { when: ["end_position_coordinate_system", "cartesian"], section: POSITION }),
+    { k: "end_position_x_units", t: "choice", label: "End X units", opts: SPATIAL_UNITS, def: "percent_of_width", dropdown: true, when: ["end_position_coordinate_system", "cartesian"], section: POSITION },
+    { k: "end_position_x_positioning", t: "choice", label: "End X positioning", opts: POSITIONING, def: "absolute", when: ["end_position_coordinate_system", "cartesian"], section: POSITION },
+    range("end_position_y", "End Y", -50000, 50000, 0.01, 50, [0, 100], { when: ["end_position_coordinate_system", "cartesian"], section: POSITION }),
+    { k: "end_position_y_units", t: "choice", label: "End Y units", opts: SPATIAL_UNITS, def: "percent_of_height", dropdown: true, when: ["end_position_coordinate_system", "cartesian"], section: POSITION },
+    { k: "end_position_y_positioning", t: "choice", label: "End Y positioning", opts: POSITIONING, def: "absolute", when: ["end_position_coordinate_system", "cartesian"], section: POSITION },
+    range("end_position_angle", "Angle", 0, 360, 0.01, 0, [0, 360], { when: ["end_position_coordinate_system", "polar"], section: POSITION }),
+    range("end_position_distance", "Distance", -50000, 50000, 0.01, 100, [0, 100], { when: ["end_position_coordinate_system", "polar"], section: POSITION }),
+    { k: "end_position_distance_units", t: "choice", label: "Distance units", opts: SPATIAL_UNITS, def: "percent_of_width", dropdown: true, when: ["end_position_coordinate_system", "polar"], section: POSITION },
+  ],
+  // (the original edits the gradient in place; here it is a gradient resource picked, black to white while none is)
+  widgets: [{ kind: "gradient", key: "gradient" }],
+  fill: gradientFill,
+};
+
+// ————————————————————————————————————————— Pattern —————————————————————————————————————————
+// The original's pattern generator: a pattern repeated over the image through a transform (size, shear, turn, position, optionally kept
+// on whole pixels so it repeats without seams). An identity or whole-pixel move copies the pattern's pixels; any other transform samples
+// it between pixels (four pixels weighted by 0..255 shares and mixed by alpha, as the original's sub-pixel reader).
+
+/** A 3 × 3 map as the original's toolkit keeps it: [m11, m12, m13, m21, m22, m23, m31, m32, m33], a point (x, y, 1) times it. */
+type M3 = Float64Array;
+const m3 = (a: Aff): M3 => Float64Array.of(a[0]!, a[1]!, 0, a[2]!, a[3]!, 0, a[4]!, a[5]!, 1);
+/** `op` applied before `t` (so the step comes first for a point, as the toolkit's calls compose). */
+function before(op: M3, t: M3): M3 {
+  const r = new Float64Array(9);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r[i * 3 + j] = op[i * 3]! * t[j]! + op[i * 3 + 1]! * t[3 + j]! + op[i * 3 + 2]! * t[6 + j]!;
+  return r;
+}
+/** A turn round the x or y axis seen from 1024 px away, as the toolkit's 3D rotate. */
+function rotate3d(t: M3, deg: number, axis: "x" | "y"): M3 {
+  let s = 0, c = 0;
+  if (deg === 90 || deg === -270) s = 1;
+  else if (deg === 270 || deg === -90) s = -1;
+  else if (deg === 180) c = -1;
+  else (s = Math.sin(deg * (Math.PI / 180))), (c = Math.cos(deg * (Math.PI / 180)));
+  const op = Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1);
+  if (axis === "y") (op[0] = c), (op[2] = -s / 1024);
+  else (op[4] = c), (op[5] = -s / 1024);
+  return before(op, t);
+}
+function inverse3(m: M3): M3 | null {
+  const [a, b, c, d, e, f, g, h, k] = m as unknown as number[];
+  const A = e! * k! - f! * h!, B = c! * h! - b! * k!, C = b! * f! - c! * e!;
+  const det = a! * A + d! * B + g! * C;
+  if (fuzzyNull(det)) return null;
+  const r = 1 / det;
+  return Float64Array.of(A * r, B * r, C * r, (f! * g! - d! * k!) * r, (a! * k! - c! * g!) * r, (c! * d! - a! * f!) * r, (d! * h! - e! * g!) * r, (b! * g! - a! * h!) * r, (a! * e! - b! * d!) * r);
+}
+
+/** The pattern generator's transform from the pattern to the image, as the original composes it (its keys under `p`). */
+export function patternTransform(v: FilterValues, p: string, pw: number, ph: number): M3 {
+  const sx = num(v, p + "transform_scale_x") / 100, sy = bool(v, p + "transform_keep_scale_aspect") ? sx : num(v, p + "transform_scale_y") / 100;
+  const px = num(v, p + "transform_offset_x"), py = num(v, p + "transform_offset_y");
+  const shX = num(v, p + "transform_shear_x") / 100, shY = num(v, p + "transform_shear_y") / 100;
+  const rx = num(v, p + "transform_rotation_x"), ry = num(v, p + "transform_rotation_y"), rz = num(v, p + "transform_rotation_z");
+  const t = ident();
+  shear(t, shX, shY);
+  scale(t, sx, sy);
+  if (bool(v, p + "transform_align_to_pixel_grid") && fuzzyNull(rx) && fuzzyNull(ry) && pw > 0 && ph > 0) {
+    // (the repeated rect, some patterns across, kept on whole pixels: its two sides rounded and moved apart when they line up)
+    rotate(t, rz);
+    const ax = Math.max(1, num(v, p + "transform_align_to_pixel_grid_x")) * pw, ay = Math.max(1, num(v, p + "transform_align_to_pixel_grid_y")) * ph;
+    const [v1x, v1y, v2x, v2y] = alignedSides(t, ax, ay);
+    const a = Float64Array.of(v1x / ax, v1y / ax, v2x / ay, v2y / ay, 0, 0);
+    translate(a, qRound(px), qRound(py));
+    return m3(a);
+  }
+  let m = m3(t);
+  m = rotate3d(m, rx, "x");
+  m = rotate3d(m, ry, "y");
+  const z = ident();
+  rotate(z, rz);
+  m = before(m3(z), m);
+  return before(Float64Array.of(1, 0, 0, 0, 1, 0, px, py, 1), m);
+}
+
+/** The pattern's pixels, as grey and alpha when the target is grey (the original converts the pattern to the target's colours first). */
+function patternPixels(img: FilterImage, gray: boolean): Uint8ClampedArray {
+  if (!gray) return img.data;
+  const d = new Uint8ClampedArray(img.data);
+  for (let i = 0; i < d.length; i += 4) d[i] = d[i + 1] = d[i + 2] = grayOf(d[i]!, d[i + 1]!, d[i + 2]!);
+  return d;
+}
+
+/** The pattern repeated over the box through the transform (pixels outside the pattern wrap round, as its repeat). */
+export function fillPattern(out: Uint8ClampedArray, w: number, h: number, x0: number, y0: number, img: FilterImage, gray: boolean, t: M3): void {
+  const pw = img.width, ph = img.height, d = patternPixels(img, gray);
+  const wrapX = (x: number): number => ((x % pw) + pw) % pw, wrapY = (y: number): number => ((y % ph) + ph) % ph;
+  const fz = (x: number): boolean => Math.abs(x) <= 1e-12;
+  const projective = !fz(t[2]!) || !fz(t[5]!) || !fz(t[8]! - 1), turns = !fz(t[1]!) || !fz(t[3]!), scales = !fz(t[0]! - 1) || !fz(t[4]! - 1);
+  if (!projective && !turns && !scales) {
+    // (no transform but a move: the pattern's own pixels, moved by whole pixels)
+    const tx = qRound(t[6]!), ty = qRound(t[7]!);
+    for (let y = 0, i = 0; y < h; y++) {
+      const row = wrapY(y0 + y - ty) * pw;
+      for (let x = 0; x < w; x++, i += 4) {
+        const o = (row + wrapX(x0 + x - tx)) * 4;
+        out[i] = d[o]!;
+        out[i + 1] = d[o + 1]!;
+        out[i + 2] = d[o + 2]!;
+        out[i + 3] = d[o + 3]!;
+      }
+    }
+    return;
+  }
+  const b = inverse3(t) ?? Float64Array.of(1, 0, 0, 0, 1, 0, 0, 0, 1);
+  const wt = new Int32Array(4), at = new Int32Array(4);
+  for (let y = 0, i = 0; y < h; y++)
+    for (let x = 0; x < w; x++, i += 4) {
+      const X = x0 + x, Y = y0 + y;
+      let sx = b[0]! * X + b[3]! * Y + b[6]!, sy = b[1]! * X + b[4]! * Y + b[7]!;
+      if (projective) {
+        const k = 1 / (b[2]! * X + b[5]! * Y + b[8]!);
+        sx *= k;
+        sy *= k;
+      }
+      // (the four pixels round the point, weighted by its place between them in 0..255 shares, mixed by their alpha)
+      const fx = Math.floor(sx), fy = Math.floor(sy), hs = sx - fx, vs = sy - fy;
+      wt[0] = qRound((1 - hs) * (1 - vs) * 255);
+      wt[1] = qRound((1 - vs) * hs * 255);
+      wt[2] = qRound(vs * (1 - hs) * 255);
+      wt[3] = qRound(hs * vs * 255);
+      const xa = wrapX(fx), xb = wrapX(fx + 1), ya = wrapY(fy) * pw, yb = wrapY(fy + 1) * pw;
+      at[0] = (ya + xa) * 4;
+      at[1] = (ya + xb) * 4;
+      at[2] = (yb + xa) * 4;
+      at[3] = (yb + xb) * 4;
+      let r = 0, g = 0, bl = 0, ta = 0;
+      for (let k = 0; k < 4; k++) {
+        const o = at[k]!, aw = d[o + 3]! * wt[k]!;
+        r += d[o]! * aw;
+        g += d[o + 1]! * aw;
+        bl += d[o + 2]! * aw;
+        ta += aw;
+      }
+      if (ta <= 0) {
+        out[i] = out[i + 1] = out[i + 2] = out[i + 3] = 0;
+        continue;
+      }
+      const sw = wt[0]! + wt[1]! + wt[2]! + wt[3]!;
+      out[i] = Math.min(255, Math.floor((r + Math.floor(ta / 2)) / ta));
+      out[i + 1] = Math.min(255, Math.floor((g + Math.floor(ta / 2)) / ta));
+      out[i + 2] = Math.min(255, Math.floor((bl + Math.floor(ta / 2)) / ta));
+      out[i + 3] = Math.min(255, Math.floor((ta + (sw >> 1)) / sw));
+    }
+}
+
+const TRANSFORM_TAB = "Transform";
+const PATTERN: GeneratorDef = {
+  id: "pattern",
+  name: "Pattern",
+  rows: [
+    // (sizes and shears as the window shows them, in percent; the original keeps them as fractions)
+    range("transform_scale_x", "Size X", 0, 10000, 0.01, 100, [0, 500], { section: TRANSFORM_TAB }),
+    range("transform_scale_y", "Size Y", 0, 10000, 0.01, 100, [0, 500], { section: TRANSFORM_TAB }),
+    range("transform_offset_x", "Position X", -10000, 10000, 1, 0, [-500, 500], { section: TRANSFORM_TAB }),
+    range("transform_offset_y", "Position Y", -10000, 10000, 1, 0, [-500, 500], { section: TRANSFORM_TAB }),
+    range("transform_shear_x", "Shear X", -500, 500, 0.01, 0, [-100, 100], { section: TRANSFORM_TAB }),
+    range("transform_shear_y", "Shear Y", -500, 500, 0.01, 0, [-100, 100], { section: TRANSFORM_TAB }),
+    range("transform_rotation_z", "Rotation", 0, 360, 0.01, 0, [0, 360], { section: TRANSFORM_TAB }),
+    { k: "transform_align_to_pixel_grid", t: "toggle", label: "Align to Pixel Grid", def: false, section: TRANSFORM_TAB },
+    range("transform_align_to_pixel_grid_x", "Every n repetitions horizontally", 1, 20, 1, 1, [1, 20], { section: TRANSFORM_TAB }),
+    range("transform_align_to_pixel_grid_y", "Every n repetitions vertically", 1, 20, 1, 1, [1, 20], { section: TRANSFORM_TAB }),
+  ],
+  // (the original's window hides its turns round the x and y axes; they stay at 0 and are still honoured when set)
+  hidden: { pattern: "Grid01.pat", transform_keep_scale_aspect: true, transform_rotation_x: 0, transform_rotation_y: 0 },
+  links: [{ key: "transform_keep_scale_aspect", a: "transform_scale_x", b: "transform_scale_y" }],
+  widgets: [{ kind: "pattern", key: "pattern" }],
+  fill(io) {
+    const p = io.p ?? "", img = io.res?.[p + "pattern"] as FilterImage | null | undefined;
+    // (no pattern: nothing painted, the target left clear)
+    if (!img || !img.width || !img.height) return void io.out.fill(0, 0, io.w * io.h * 4);
+    fillPattern(io.out, io.w, io.h, io.x0, io.y0, img, !!io.gray, patternTransform(io.v, p, img.width, img.height));
+  },
+};
+
+// ————————————————————————————————————————— Multigrid —————————————————————————————————————————
+// The original's multigrid pattern: de Bruijn's multigrid tiling of rhombs (at 5 dimensions a Penrose tiling). Sets of parallel lines at
+// equal angles cross; each crossing is a rhomb, placed by the line indices round it, drawn shrunk by the line width over the line colour,
+// coloured from a gradient by its shape, its lines and its distance from the middle, optionally with connector marks. It is drawn from
+// the box's own corner at the box's size, as the original draws it.
+
+type Pt2 = [number, number];
+interface Rhomb {
+  shape: Pt2[];
+  p1: number;
+  p2: number;
+  l1: number;
+  l2: number;
+}
+
+/** The rhombs of the multigrid: `lines` sets of 2 × `divisions` + 1 parallel lines, each crossing of two lines a rhomb (in grid units). */
+export function multigridRhombs(lines: number, divisions: number, offset: number): Rhomb[] {
+  const out: Rhomb[] = [], total = divisions * 2 + 1, angles: number[] = [];
+  for (let i = 0; i < lines; i++) angles.push(2 * (Math.PI / lines) * i);
+  const vertex = (idx: readonly number[]): Pt2 => {
+    let x = 0, y = 0;
+    for (let i = 0; i < idx.length; i++) (x += idx[i]! * Math.cos(angles[i]!)), (y += idx[i]! * Math.sin(angles[i]!));
+    return [x, y];
+  };
+  for (let i = 0; i < lines; i++) {
+    const a1 = angles[i]!, p1x = total * Math.cos(a1), p1y = -total * Math.sin(a1);
+    for (let q1 = 0; q1 < total; q1++) {
+      const i1 = divisions - q1, o1x = (i1 + offset) * Math.sin(a1), o1y = (i1 + offset) * Math.cos(a1);
+      const ax = p1x + o1x, ay = p1y + o1y, dax = -2 * p1x, day = -2 * p1y;
+      for (let k = i + 1; k < lines; k++) {
+        const a2 = angles[k]!, p3x = total * Math.cos(a2), p3y = -total * Math.sin(a2);
+        for (let q2 = 0; q2 < total; q2++) {
+          const i2 = divisions - q2, o2x = (i2 + offset) * Math.sin(a2), o2y = (i2 + offset) * Math.cos(a2);
+          // (the two lines' crossing within both, as the toolkit's bounded line intersection)
+          const bx = 2 * p3x, by = 2 * p3y, cx = ax - (p3x + o2x), cy = ay - (p3y + o2y);
+          const den = day * bx - dax * by;
+          if (den === 0 || !Number.isFinite(den)) continue;
+          const rec = 1 / den, na = (by * cx - bx * cy) * rec;
+          if (na < 0 || na > 1) continue;
+          const nb = (dax * cy - day * cx) * rec;
+          if (nb < 0 || nb > 1) continue;
+          const X = ax + dax * na, Y = ay + day * na;
+          const idx = angles.map((a) => Math.floor(X * Math.sin(a) + Y * Math.cos(a) - offset + 1));
+          const at = (u: number, w: number): Pt2 => ((idx[i] = u), (idx[k] = w), vertex(idx));
+          const shape = [at(i1 + 1, i2 + 1), at(i1, i2 + 1), at(i1, i2), at(i1 + 1, i2), at(i1 + 1, i2 + 1)];
+          out.push({ shape, p1: i1, p2: i2, l1: i, l2: k });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The share (0 to 1) of the pixel square at `x`, `y` that a convex polygon covers (its area, exactly, as anti-aliased filling gives it). */
+const CLIP_A = new Float64Array(40), CLIP_B = new Float64Array(40);
+function convexCover(poly: readonly Pt2[], x: number, y: number): number {
+  let n = poly.length, src = CLIP_A, dst = CLIP_B;
+  for (let i = 0; i < n; i++) (src[i * 2] = poly[i]![0]), (src[i * 2 + 1] = poly[i]![1]);
+  // (the polygon cut by each side of the square in turn)
+  for (let side = 0; side < 4 && n > 0; side++) {
+    const axis = side & 1, lim = side < 2 ? (axis ? y : x) : (axis ? y + 1 : x + 1), keepAbove = side < 2;
+    let m = 0;
+    for (let j = 0; j < n; j++) {
+      const k = (j + 1) % n, aj = src[j * 2 + axis]!, ak = src[k * 2 + axis]!;
+      const inJ = keepAbove ? aj >= lim : aj <= lim, inK = keepAbove ? ak >= lim : ak <= lim;
+      if (inJ) (dst[m * 2] = src[j * 2]!), (dst[m * 2 + 1] = src[j * 2 + 1]!), m++;
+      if (inJ !== inK && m < 19) {
+        const t = (lim - aj) / (ak - aj);
+        dst[m * 2] = src[j * 2]! + (src[k * 2]! - src[j * 2]!) * t;
+        dst[m * 2 + 1] = src[j * 2 + 1]! + (src[k * 2 + 1]! - src[j * 2 + 1]!) * t;
+        m++;
+      }
+    }
+    [src, dst] = [dst, src];
+    n = m;
+  }
+  let a = 0;
+  for (let j = 0; j < n; j++) {
+    const k = (j + 1) % n;
+    a += src[j * 2]! * src[k * 2 + 1]! - src[k * 2]! * src[j * 2 + 1]!;
+  }
+  return Math.abs(a) / 2;
+}
+
+/** A colour laid over the target where a shape covers it (`cover`: its share of a pixel), as the original fills a path: an anti-aliased mask
+ *  (0..255) over which the colour goes "over". `c`: the colour (grey thrice for a grey target). */
+function fillCover(buf: Uint8ClampedArray, W: number, H: number, box: readonly number[], c: readonly number[], cover: (x: number, y: number) => number): void {
+  const x0 = Math.max(0, Math.floor(box[0]!) - 1), y0 = Math.max(0, Math.floor(box[1]!) - 1), x1 = Math.min(W, Math.ceil(box[2]!) + 1), y1 = Math.min(H, Math.ceil(box[3]!) + 1);
+  for (let y = y0; y < y1; y++)
+    for (let x = x0, i = (y * W + x0) * 4; x < x1; x++, i += 4) {
+      const m = Math.round(clamp(cover(x, y), 0, 1) * 255);
+      if (m === 0) continue;
+      for (let k = 0; k < 3; k++) buf[i + k] = m === 255 ? c[k]! : blend8(c[k]!, buf[i + k]!, m);
+      buf[i + 3] = buf[i + 3]! + mul8(255 - buf[i + 3]!, m);
+    }
+}
+/** The share of a pixel inside a shape known only point by point (16 × 16 points where its corners and middle do not agree). */
+function sampledCover(inside: (x: number, y: number) => boolean): (x: number, y: number) => number {
+  return (x, y) => {
+    const a = inside(x + 0.5, y + 0.5);
+    if (inside(x + 0.02, y + 0.02) === a && inside(x + 0.98, y + 0.02) === a && inside(x + 0.02, y + 0.98) === a && inside(x + 0.98, y + 0.98) === a) return a ? 1 : 0;
+    let n = 0;
+    for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) if (inside(x + (i + 0.5) / 16, y + (j + 0.5) / 16)) n++;
+    return n / 256;
+  };
+}
+/** Whether a point is inside a convex polygon (its corners in either turning order). */
+function inConvex(poly: readonly Pt2[], x: number, y: number): boolean {
+  let sign = 0;
+  for (let i = 0; i < poly.length - 1; i++) {
+    const [ax, ay] = poly[i]!, [bx, by] = poly[i + 1]!, c = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+    if (c === 0) continue;
+    if (sign === 0) sign = Math.sign(c);
+    else if (Math.sign(c) !== sign) return false;
+  }
+  return true;
+}
+const boxOf = (pts: readonly Pt2[]): [number, number, number, number] => {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (const [x, y] of pts) (a = Math.min(a, x)), (b = Math.min(b, y)), (c = Math.max(c, x)), (d = Math.max(d, y));
+  return [a, b, c, d];
+};
+/** Whether a convex polygon overlaps the rect 0..W × 0..H (no side of either separates them). */
+function overlapsRect(poly: readonly Pt2[], W: number, H: number): boolean {
+  const [a, b, c, d] = boxOf(poly);
+  if (c < 0 || d < 0 || a > W || b > H) return false;
+  const corners: Pt2[] = [[0, 0], [W, 0], [W, H], [0, H]];
+  for (let i = 0; i < poly.length - 1; i++) {
+    const [ax, ay] = poly[i]!, [bx, by] = poly[i + 1]!, nx = by - ay, ny = ax - bx;
+    let own = 0;
+    for (const [px, py] of poly) own += Math.sign((px - ax) * nx + (py - ay) * ny);
+    if (own === 0) continue;
+    if (corners.every(([px, py]) => Math.sign((px - ax) * nx + (py - ay) * ny) === -Math.sign(own))) return false;
+  }
+  return true;
+}
+/** A line's angle in degrees as the toolkit reads it: counter-clockwise from the x axis, y down, 0 to 360. */
+const lineAngle = (ax: number, ay: number, bx: number, by: number): number => {
+  const t = (Math.atan2(-(by - ay), bx - ax) * 180) / Math.PI;
+  return t < 0 ? t + 360 : t;
+};
+/** The multigrid's default gradient: green to blue. */
+const GREEN_TO_BLUE: Gradient = { kind: "stops", name: "", stops: [{ pos: 0, colour: [0, 1, 0, 1], type: "colour" }, { pos: 1, colour: [0, 0, 1, 1], type: "colour" }] };
+
+function multigridFill(io: GeneratorIO): void {
+  const p = io.p ?? "", v = io.v, gray = !!io.gray, W = io.w, H = io.h;
+  const g = (io.res?.[p + "gradient"] as Gradient | null | undefined) ?? GREEN_TO_BLUE;
+  const divisions = Math.trunc(num(v, p + "divisions")), dims = Math.max(1, Math.trunc(num(v, p + "dimensions"))), offset = num(v, p + "offset");
+  const lineWidth = Math.trunc(num(v, p + "lineWidth")), ratio = num(v, p + "colorRatio"), index = num(v, p + "colorIndex"), intersect = num(v, p + "colorIntersect");
+  const connector = Math.trunc(num(v, p + "connectorType")), cw = Math.trunc(num(v, p + "connectorWidth")) * 0.5;
+  const buf = new Uint8ClampedArray(W * H * 4), line = colourOf(str(v, p + "lineColor"), gray), conn = colourOf(str(v, p + "connectorColor"), gray);
+  for (let i = 0; i < buf.length; i += 4) (buf[i] = line[0]!), (buf[i + 1] = line[1]!), (buf[i + 2] = line[2]!), (buf[i + 3] = 255);
+  const scaleBy = Math.hypot(W, H) / 2 / divisions;
+  if (divisions > 0 && Number.isFinite(scaleBy)) {
+    // (grid units to pixels: turned by half a sector when the dimensions are odd, scaled, centred)
+    const rot = dims % 2 > 0 ? (Math.PI / dims) * 0.5 : 0, cr = Math.cos(rot) * scaleBy, sr = Math.sin(rot) * scaleBy;
+    const k = Math.max(1 - lineWidth / scaleBy, 0);
+    const colour = (t: number): number[] => {
+      const c = (g.kind === "segments" ? colourAt(g, clamp(t, 0, 1)) : colourAt(g, t)) ?? [0, 0, 0, 1];
+      const r = toU8(c[0]), gg = toU8(c[1]), b = toU8(c[2]);
+      if (!gray) return [r, gg, b];
+      const y = grayOf(r, gg, b);
+      return [y, y, y];
+    };
+    for (const rh of multigridRhombs(dims, divisions, offset)) {
+      let shape: Pt2[] = rh.shape.map(([x, y]) => [x * cr - y * sr + W / 2, x * sr + y * cr + H / 2]);
+      const cx = (shape[0]![0] + shape[1]![0] + shape[2]![0] + shape[3]![0]) / 4, cy = (shape[0]![1] + shape[1]![1] + shape[2]![1] + shape[3]![1]) / 4;
+      // (shrunk round its middle by the line width; the filled outline is shrunk that way twice, as the original's)
+      const shrink = (q: Pt2[]): Pt2[] => q.map(([x, y]) => [x * k + (cx - cx * k), y * k + (cy - cy * k)]);
+      shape = shrink(shape);
+      const bb = boxOf(shape);
+      if (!(bb[2]! - bb[0]! > 0) || !overlapsRect(shape, W, H)) continue;
+      const fillPoly = shrink(shape);
+      const w1 = Math.hypot(shape[0]![0] - shape[2]![0], shape[0]![1] - shape[2]![1]), w2 = Math.hypot(shape[1]![0] - shape[3]![0], shape[1]![1] - shape[3]![1]);
+      const shapeRatio = Math.min(w1, w2) / Math.max(w1, w2), interRatio = (rh.l1 / dims + rh.l2 / dims) * 0.5;
+      const indexRatio = (1 - Math.abs(rh.p1 / (divisions / 2))) * (1 - Math.abs(rh.p2 / (divisions / 2)));
+      let t = 1;
+      t *= ratio >= 0 ? 1 - shapeRatio * ratio : 1 - (1 - shapeRatio) * Math.abs(ratio);
+      t *= intersect >= 0 ? 1 - interRatio * intersect : 1 - (1 - interRatio) * Math.abs(intersect);
+      t *= index >= 0 ? 1 - indexRatio * index : 1 - (1 - indexRatio) * Math.abs(index);
+      const poly4 = fillPoly.slice(0, 4), inFill = (x: number, y: number): boolean => inConvex(fillPoly, x, y);
+      // (a pixel with all four corners inside is wholly covered; others get the share the rhomb covers)
+      fillCover(buf, W, H, boxOf(fillPoly), colour(t), (x, y) => (inFill(x, y) && inFill(x + 1, y) && inFill(x, y + 1) && inFill(x + 1, y + 1) ? 1 : convexCover(poly4, x, y)));
+      if (connector === 0) continue;
+      const inRh = inFill;
+      const lower = cw / scaleBy, s = shape;
+      const at = (a: Pt2, b: Pt2, u: number): Pt2 => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+      let inside: (x: number, y: number) => boolean, box: readonly number[];
+      if (connector === 3) {
+        // Cross Shape: two bands joining the middles of opposite sides
+        const q1 = [at(s[0]!, s[1]!, 0.5 - lower), at(s[0]!, s[1]!, 0.5 + lower), at(s[2]!, s[3]!, 0.5 - lower), at(s[2]!, s[3]!, 0.5 + lower)];
+        const q2 = [at(s[1]!, s[2]!, 0.5 - lower), at(s[1]!, s[2]!, 0.5 + lower), at(s[3]!, s[0]!, 0.5 - lower), at(s[3]!, s[0]!, 0.5 + lower)];
+        inside = (x, y) => inPolygon(q1, x, y) || inPolygon(q2, x, y);
+        box = boxOf([...q1, ...q2]);
+      } else if (connector === 5) {
+        // Corner Dot: a dot on each corner, inside the rhomb
+        inside = (x, y) => inRh(x, y) && s.slice(0, 4).some(([px, py]) => (x - px) ** 2 + (y - py) ** 2 <= cw * cw);
+        box = boxOf(fillPoly);
+      } else if (connector === 4) {
+        // Center Dot
+        inside = (x, y) => (x - cx) ** 2 + (y - cy) ** 2 <= cw * cw;
+        box = [cx - cw, cy - cw, cx + cw, cy + cw];
+      } else {
+        // Acute or Obtuse Angles: a band round each such corner at half the side's length, inside the rhomb
+        const rings: Array<[number, number, number, number]> = [];
+        for (let i = 1; i < s.length; i++) {
+          const cur = s[i]!, prev = s[i - 1]!, next = i === 4 ? s[1]! : s[i + 1]!;
+          const diff = Math.abs(((Math.abs(lineAngle(cur[0], cur[1], prev[0], prev[1]) - lineAngle(cur[0], cur[1], next[0], next[1])) + 180) % 360) - 180);
+          if (Math.round(diff) === 90 || (diff > 90 && connector === 1) || (diff < 90 && connector === 2)) continue;
+          const half = Math.hypot(prev[0] - cur[0], prev[1] - cur[1]) * 0.5;
+          rings.push([cur[0], cur[1], Math.abs(half - cw), half + cw]);
+        }
+        inside = (x, y) => inRh(x, y) && rings.some(([px, py, r0, r1]) => {
+          const d = (x - px) ** 2 + (y - py) ** 2;
+          return d <= r1 * r1 !== d <= r0 * r0;
+        });
+        box = boxOf(fillPoly);
+      }
+      fillCover(buf, W, H, box, conn, sampledCover(inside));
+    }
+  }
+  // (drawn at the box's size from the image's corner, as the original; the rest of the box is left clear)
+  const out = io.out;
+  for (let y = 0, i = 0; y < io.h; y++)
+    for (let x = 0; x < io.w; x++, i += 4) {
+      const X = io.x0 + x, Y = io.y0 + y;
+      if (X >= W || Y >= H) {
+        out[i] = out[i + 1] = out[i + 2] = out[i + 3] = 0;
+        continue;
+      }
+      const o = (Y * W + X) * 4;
+      out[i] = buf[o]!;
+      out[i + 1] = buf[o + 1]!;
+      out[i + 2] = buf[o + 2]!;
+      out[i + 3] = buf[o + 3]!;
+    }
+}
+/** Whether a point is inside a polygon by the non-zero winding rule (closed from its last corner to its first). */
+function inPolygon(poly: readonly Pt2[], x: number, y: number): boolean {
+  let wn = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, ay] = poly[i]!, [bx, by] = poly[(i + 1) % poly.length]!;
+    const c = (bx - ax) * (y - ay) - (x - ax) * (by - ay);
+    if (ay <= y) {
+      if (by > y && c > 0) wn++;
+    } else if (by <= y && c < 0) wn--;
+  }
+  return wn !== 0;
+}
+
+const SHAPES = "Shapes", LINES = "Lines", COLORS = "Colors";
+const MULTIGRID: GeneratorDef = {
+  id: "multigrid",
+  name: "Multigrid",
+  rows: [
+    range("dimensions", "Dimensions", 3, 36, 1, 5, [3, 36], { section: SHAPES }),
+    range("divisions", "Divisions", 0, 100, 1, 5, [0, 100], { section: SHAPES }),
+    range("offset", "Offset", 0.01, 0.49, 0.01, 0.2, [0.01, 0.49], { section: SHAPES }),
+    range("lineWidth", "Line Width", 0, 99, 1, 1, [0, 99], { section: LINES }),
+    { k: "connectorType", t: "choice", label: "Type", opts: [["0", "No Connectors"], ["1", "Acute Angles"], ["2", "Obtuse Angles"], ["3", "Cross Shape"], ["4", "Center Dot"], ["5", "Corner Dot"]], def: "0", dropdown: true, section: `${LINES} › Connector Lines` },
+    range("connectorWidth", "Width", 0, 99, 1, 1, [0, 99], { section: `${LINES} › Connector Lines` }),
+    { k: "lineColor", t: "colour", label: "Lines", def: "#000000", section: COLORS },
+    { k: "connectorColor", t: "colour", label: "Connector", def: "#000000", section: COLORS },
+    range("colorRatio", "Ratio", -2, 2, 0.01, 1, [-2, 2], { section: `${COLORS} › Color Factors` }),
+    range("colorIntersect", "Intersect", -2, 2, 0.01, 0, [-2, 2], { section: `${COLORS} › Color Factors` }),
+    range("colorIndex", "Index", -2, 2, 0.01, 0, [-2, 2], { section: `${COLORS} › Color Factors` }),
+  ],
+  // (the original edits its gradient in place; here it is a gradient resource picked, green to blue while none is)
+  widgets: [{ kind: "gradient", key: "gradient" }],
+  fill: multigridFill,
+};
+
+/** The generators, ordered by id as the original's lists show them (SeExpr, another build's, goes between Screentone and Simplex Noise). */
+export const GENERATORS: readonly GeneratorDef[] = [COLOR, GRADIENT, MULTIGRID, PATTERN, SCREENTONE, SIMPLEX];
 
 /** The screentone's screen value (0 to 1) at a painting pixel for the settings under `p` (null: no screen for that shape). */
 export const screentoneSampler = (v: FilterValues, p = ""): ((x: number, y: number) => number) | null => samplerOf(screenCfg(v, p));

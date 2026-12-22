@@ -49,7 +49,7 @@ import { type LayerClip } from "./ops";
 import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
 import { ConstrainedRect, CROP_DEFAULTS, cleanCrop, decorationLines, handleAt, handleCentres, qRound, type CropOptions, type Handle, type IRect } from "./crop";
 import { exactBox } from "./select-filters";
-import { brushFromPreset } from "./brush-file";
+import { addPatternFile, brushFromPreset } from "./brush-file";
 import { presetOf, type PresetSettings } from "./preset";
 import { openBrushEditor } from "./brush-editor";
 import { Scratchpad } from "./scratchpad";
@@ -59,7 +59,7 @@ import { combinePoints, fitCurve } from "./fit";
 import { cleanMagnetic, greyOf, MagneticWorker, MAGNETIC_DEFAULTS, type MagneticOptions } from "./magnetic";
 import { cleanDyna, Dyna, DYNA_DEFAULTS, type DynaOptions } from "./dyna";
 import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type MultiOptions } from "./hands";
-import { patternNames, patternPicture } from "./resources";
+import { hasPattern, patternNames, patternPicture } from "./resources";
 import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
 import { createAssistantTool } from "./assistant-tool";
 import { createRefTool } from "./ref-tool";
@@ -544,9 +544,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return new Promise((res) => c.toBlob((blob) => res(blob ?? undefined)));
   };
 
-  // ---- what filters' widgets name: gradients (baked with the colours of the moment), palettes and Library pictures, each read when first
-  // wanted; once read, the painting and an open filter window draw again
+  // ---- what filters' widgets name: gradients (baked with the colours of the moment), palettes, Library pictures and patterns, each read
+  // when first wanted; once read, the painting and an open filter window draw again
   const palettesRead = new Map<string, FilterPalette | null>(), imagesRead = new Map<string, FilterImage | null>(), resNames = new Map<string, string>();
+  /** A pattern's pixels by its name, as the Patterns panel knows it now (null: not known, as before its file is read). */
+  const patternPixels = (name: string): FilterImage | null => {
+    const pic = hasPattern(name) ? patternPicture(name) : null;
+    if (!pic) return null;
+    const d = ctxOf(pic).getImageData(0, 0, pic.width, pic.height);
+    return { data: d.data, width: d.width, height: d.height };
+  };
+  /** A pattern made known by its name, read from its file in the resource folder the first time (as the Patterns panel reads it). */
+  const ensurePattern = async (name: string): Promise<boolean> => {
+    if (hasPattern(name)) return true;
+    const it = (await host.patternFiles().catch(() => [])).find((i) => i.name === name);
+    const b = it ? await it.bytes().catch(() => null) : null;
+    return !!b && (await addPatternFile(name, b));
+  };
   const resReading = new Set<string>();
   const resourceReady = (): void => {
     painting?.recompose(null);
@@ -559,6 +573,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   setFilterResources((kind, id) => {
     if (!id) return null;
+    if (kind === "pattern") {
+      const img = patternPixels(id);
+      if (!img) readOnce(`t:${id}`, () => ensurePattern(id));
+      return img;
+    }
     if (kind === "gradient") {
       const g = gradientsRead.get(id);
       if (g) return gradientBaked(g);
@@ -603,6 +622,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
     icon: I,
     chooseColour: (anchor, n, v, pick) => host.chooseColour(anchor, n, v, pick),
     pick: async (kind, anchor) => {
+      if (kind === "pattern") {
+        const files = (await host.patternFiles().catch(() => [])).filter((f, k, all) => all.findIndex((j) => j.name === f.name) === k);
+        // (the app's own paper grain first, as the Patterns panel lists them; each shown from its picture once read)
+        const items = [{ id: "grain", name: "grain" }, ...files].map((f) => ({
+          id: f.name,
+          name: f.name,
+          thumb: async (): Promise<Blob | undefined> => {
+            const pic = (await ensurePattern(f.name)) ? patternPicture(f.name) : null;
+            return pic ? new Promise((res) => pic.toBlob((blob) => res(blob ?? undefined))) : undefined;
+          },
+        }));
+        return host.pickResource(anchor, items, ["pattern", "patterns"]);
+      }
       if (kind === "image") {
         const got = await host.pickPicture(anchor);
         if (got) resNames.set(got.hash, got.name);
