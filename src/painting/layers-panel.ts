@@ -89,7 +89,7 @@ export interface LayersCtx {
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 /** The colour labels' colours, 1 to 8. */
 export const LABEL_COLOURS = ["", "#7aa6d6", "#8fc77a", "#e6cf5c", "#e6a35c", "#a37a5c", "#e67a7a", "#b48ad6", "#9a9a9a"] as const;
-const KIND_ICON: Record<LayerMeta["kind"], string> = { paint: "penBrush", group: "group", fill: "paintSolid", filter: "slidersHorizontal", clone: "copy", file: "fileImage", mask: "squareStack" };
+const KIND_ICON: Record<LayerMeta["kind"], string> = { paint: "penBrush", group: "group", fill: "paintSolid", filter: "slidersHorizontal", clone: "copy", file: "fileImage", vector: "shapes", mask: "squareStack" };
 const MASK_ICON: Record<MaskKind, string> = { transparency: "droplets", filter: "slidersHorizontal", overlay: "paintSolid", transform: "scaling", selection: "boxSelect", colorize: "colorize" };
 
 export interface LayersPanel {
@@ -179,7 +179,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       const isGroup = n.kind === "group", isMask = n.kind === "mask";
       const folded = isGroup && !open.has(n.id) && !n.children?.some((x) => x.id === p.active) && !find && !labels.size;
       const kindIcon = isMask ? MASK_ICON[n.mask ?? "transparency"] : KIND_ICON[n.kind];
-      const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask)) || n.kind === "fill" || n.kind === "clone" || n.kind === "file";
+      const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask)) || n.kind === "fill" || n.kind === "clone" || n.kind === "file" || n.kind === "vector";
       const label = n.label ? `;--pt-label:${LABEL_COLOURS[n.label]}` : "";
       const info = infoText(n);
       return `<li class="pt-layer${n.id === p.active ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth}${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
@@ -249,7 +249,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       { name: "Checkbox for selecting layers", icon: "squareCheckBig", hint: "A box on each row that picks it", does: ["layersView", { checkboxes: !look.checkboxes }], checked: look.checkboxes, sep: true },
     ];
   }
-  const kindTitle = (n: LayerMeta): string => (n.kind === "mask" ? MASK_NAMES[n.mask ?? "transparency"] : { paint: "Paint layer", group: "Group", fill: "Fill layer", filter: "Filter layer", clone: "Clone layer", file: "File layer", mask: "Mask" }[n.kind]);
+  const kindTitle = (n: LayerMeta): string => (n.kind === "mask" ? MASK_NAMES[n.mask ?? "transparency"] : { paint: "Paint layer", group: "Group", fill: "Fill layer", filter: "Filter layer", clone: "Clone layer", vector: "Vector layer", file: "File layer", mask: "Mask" }[n.kind]);
 
   function thumbs(): void {
     for (const slot of c.el.querySelectorAll<HTMLElement>("[data-thumb]")) c.thumb(slot, slot.dataset["thumb"]!, look.thumb);
@@ -265,6 +265,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       { name: "Paint layer", icon: "squarePlus", hint: "Empty, above the active layer (Insert)", does: ["layerNew"] },
       { name: "Group layer", icon: "group", hint: "An empty group", does: ["layerGroupNew"] },
       { name: "Clone layer", icon: "copy", hint: "Shows the active layer, as it changes", does: ["layerKind", { kind: "clone", source: p?.active }] },
+      { name: "Vector layer", icon: "shapes", hint: "Shapes, text and comics (Shift+Insert)", does: ["vectorLayerNew"] },
       { name: "Filter layer…", icon: "slidersHorizontal", hint: "A filter of everything under it", does: ["layerKind", { kind: "filter", filter: filt("levels"), props: true }] },
       { name: "Fill layer…", icon: "paintSolid", hint: "One colour everywhere", does: ["layerKind", { kind: "fill", fill: "#808080", props: true }] },
       { name: "File layer…", icon: "fileImage", hint: "A picture of the library, as it is there", does: ["layerKind", { kind: "file", pick: true }] },

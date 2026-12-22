@@ -31,6 +31,7 @@ const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
     ...(n.filter ? { filter: n.filter } : {}),
     ...(n.source ? { source: n.source } : {}),
     ...(n.file ? { file: n.file } : {}),
+    ...(n.vector ? { vector: n.vector } : {}),
     ...(n.passThrough ? { passThrough: true } : {}),
     ...(masks?.length ? { masks } : {}),
   };
@@ -143,7 +144,7 @@ export function readStack(xml: string): OraStack | null {
       // (an older file's filter is read by its id as the original names it; its old values are not, and a filter with none in the release is left out)
       return id ? { id, values: id === f!.id ? cleanValues(id, f!.values) : defaultValues(id) } : undefined;
     };
-    const kind = ["fill", "filter", "clone", "file"].includes(extra["kind"] as string) ? (extra["kind"] as LayerMeta["kind"]) : null;
+    const kind = ["fill", "filter", "clone", "file", "vector"].includes(extra["kind"] as string) ? (extra["kind"] as LayerMeta["kind"]) : null;
     let node: LayerMeta;
     if (t.name === "stack") {
       node = { id: own("g"), kind: "group", ...common, alphaLock: false, ...(extra["passThrough"] === true ? { passThrough: true } : {}), children: t.children.map(read).filter((c): c is LayerMeta => !!c).reverse() };
@@ -154,6 +155,7 @@ export function readStack(xml: string): OraStack | null {
       if (f) node.filter = f;
       if (str(extra["source"], 40)) node.source = str(extra["source"], 40)!;
       if (str(extra["file"], 100)) node.file = str(extra["file"], 100)!;
+      if (kind === "vector") node.vector = typeof extra["vector"] === "string" && extra["vector"].length <= 32e6 ? extra["vector"] : "[]"; // (never cut: cut JSON reads as nothing)
     } else if (t.name === "layer" && a["src"]) {
       node = { id: own("l"), kind: "paint", ...common, tiles: new Map() };
       files.set(node.id, { src: a["src"], x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) });

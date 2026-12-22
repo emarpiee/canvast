@@ -26,7 +26,7 @@ import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
 import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
-import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile } from "../painting";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 
 /**
@@ -54,6 +54,8 @@ export interface PaintingDeps {
   inView(): boolean;
   /** A library item opened in PhotoCraft (when it is in this build). */
   photoCraft?: (hash: string) => void;
+  /** Vector layers: the canvas's own items, drawn and edited by the canvas's own renderer, tools and floating toolbar (app/vector-layer.ts). */
+  vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; edit(o: VectorEditOptions): VectorEditor | null };
 }
 
 export interface PaintingHostApi {
@@ -190,6 +192,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
         say: d.say,
+        ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit } : {}),
       });
       section.append(made.root);
       // the panels' areas round the painting (left, right, below), each a column of groups of tabs; windows float over the view

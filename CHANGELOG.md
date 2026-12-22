@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.217 — Painting: vector layers with the canvas's own tools (2026-12-22)
+
+- **Added:** **vector layers** in a painting (**Add** > **Vector layer**, `Shift`+`Insert`): shapes, paths, text, comic panels and speech balloons made with the canvas's own tools and floating toolbar over the painting, each change one undo step of the painting, saved with it ([Painting layers](MANUAL.md#painting-layers))
+
 ## 1.4.216 — Painting: Image Properties and the background colour (2026-12-22)
 
 - **Added:** the painting's **Image** menu has **Properties…** (size, resolution, layers, colour space and the background) and **Image Background Color and Transparency…**, as the original's: a colour under every layer, with its opacity, kept with the painting ([The Painting view](MANUAL.md#the-painting-view))
