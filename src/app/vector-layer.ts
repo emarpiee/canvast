@@ -18,7 +18,7 @@ import type { TextEditor } from "../ui/text-editor";
 /** Where a painting is seen (the painting's own words, src/painting/app.ts `ViewPose`; not imported: only its host reaches into it). */
 interface ViewPose { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }
 interface VectorEditOptions { stage: HTMLElement; items: string; width: number; height: number; pose: ViewPose; commit(items: unknown[], title: string): void; undo(): void; redo(): void; posed(p: ViewPose): void }
-interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(): boolean; close(): void }
+interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(): boolean; info(): { tool: string; items: number }; close(): void }
 
 /** A view of a canvas's parts, as the canvas's wiring takes them (app/main.ts `ViewParts`). */
 export interface VectorViewParts { doc: DocumentStore; view: ViewState; editor: EditorState; index: FrameIndex; focus: { tap(): void }; labels: () => ItemLabel[]; active: () => boolean }
@@ -177,6 +177,7 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
           engine.invalidate();
         },
         keys: () => here && focusedCanvasView() === id,
+        info: () => ({ tool: editor.tool, items: [...doc.all()].length }),
         close() {
           if (text.isOpen) text.commit();
           window.removeEventListener("pointerdown", away, true);

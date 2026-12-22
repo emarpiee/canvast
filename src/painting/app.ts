@@ -65,6 +65,7 @@ import { createAssistantTool } from "./assistant-tool";
 import { createRefTool } from "./ref-tool";
 import { createGuidesView } from "./guides-view";
 import { createOverview } from "./overview-panel";
+import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 
@@ -131,6 +132,8 @@ export interface PaintingHost {
   pickResource(anchor: HTMLElement, items: ReadonlyArray<{ id: string; name: string; thumb: () => Promise<Blob | undefined> }>, noun: [string, string]): Promise<string | null>;
   /** A whole number asked for in a small window (`title`, the line `label`), from `min` to `max`; null when it is closed. */
   askNumber(title: string, label: string, value: number, min: number, max: number): Promise<number | null>;
+  /** A line of text asked for in the app's own dialog (null: cancelled). */
+  askText(title: string, label: string, value: string): Promise<string | null>;
   /** A line for the person (a notice). */
   say(text: string): void;
   /** A PNG put on the system clipboard, as the app copies pictures (false: it could not be). */
@@ -162,6 +165,8 @@ export interface VectorEditor {
   items(json: string): void;
   /** Whether the app's tools have the keys. */
   keys(): boolean;
+  /** For tests: the tool in use there and how many items it holds. */
+  info?(): { tool: string; items: number };
   close(): void;
 }
 
@@ -487,6 +492,8 @@ export interface PaintingApp {
   visible(on: boolean): void;
   /** For tests and the debug hook. */
   state(): Record<string, unknown>;
+  /** Export Images: each composition ticked for export, its name and the painting as it shows with it (null: no painting). */
+  compositionPictures(): Array<{ name: string; canvas: Canvas }> | null;
   /** A small picture of a brush's stroke. */
   brushPreview(b: Brush, w: number, h: number): Canvas;
   /** The brush in use as the brush editor shows it (as changed), and its settings as a preset file would keep them. */
@@ -869,7 +876,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -879,7 +886,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions") };
   bars.toolOptions!.hidden = true;
 
   // brushes
@@ -1303,6 +1310,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
     zoomLimits: () => zoomLimits(),
   });
   let overviewAt = "";
+  // ---- the Compositions panel (src/painting/compositions.ts)
+  const compositionsPanel = createCompositionsPanel({
+    el: panels.compositions,
+    bar: bars.compositions!,
+    painting: () => painting,
+    run: (o) => host.runCommand("composition", o),
+    exportAll: () => host.runCommand("compositionsExport"),
+    menu: (at, title, rows) => host.menu(at, title, rows),
+    icon: (n) => I(n),
+  });
   const patternsPanel = createPatternsPanel({
     el: panels.patterns,
     bar: bars.patterns!,
@@ -4638,6 +4655,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     syncVectors();
     gridPanel.sync();
     overview.changed();
+    compositionsPanel.draw();
     syncColorizeBar();
     colorizeSoon();
     if (tool === "colorize") toolOptions.draw();
@@ -5978,6 +5996,58 @@ export function createPainting(host: PaintingHost): PaintingApp {
         gridPanel.sync();
         return { ok: true, what: `${p!.guides.h.length} across, ${p!.guides.v.length} down` };
       }
+      case "composition": {
+        const n = needs();
+        if (n) return n;
+        const list = p!.compositions, what = str(o["do"]), i = num(o["index"]) ?? compositionsPanel.picked(), c = list[i];
+        if (what !== "new" && !c) return fail("There is no such composition.");
+        switch (what) {
+          case "new": {
+            const name = str(o["name"])?.trim().slice(0, 120) || nextName(list);
+            list.push(storeComposition(p!, name, (id) => layersPanel.isOpen(id)));
+            compositionsPanel.pick(list.length - 1);
+            break;
+          }
+          case "update":
+            list[i] = storeComposition(p!, c!.name, (id) => layersPanel.isOpen(id), c);
+            break;
+          case "rename": {
+            const name = str(o["name"])?.trim().slice(0, 120);
+            if (name) c!.name = name;
+            else if (o["ask"] === true) {
+              void host.askText("Rename Composition", "New Name:", c!.name).then((v) => v?.trim() && host.runCommand("composition", { do: "rename", index: i, name: v.trim() }));
+              return ok;
+            } else return fail('"name" is its new name.');
+            break;
+          }
+          case "delete":
+            list.splice(i, 1);
+            break;
+          case "up":
+          case "down": {
+            const j = what === "up" ? i - 1 : i + 1;
+            if (j < 0 || j >= list.length) return ok;
+            [list[i], list[j]] = [list[j]!, list[i]!];
+            break;
+          }
+          case "export":
+            c!.export = o["on"] !== false;
+            break;
+          case "apply": {
+            // (each layer shown or hidden as it was kept, and the groups folded as they were, as the original's)
+            if (differs(p!, c!)) p!.change("Apply Composition", () => applyVisibility(p!, c!));
+            for (const [id, on] of Object.entries(c!.open)) layersPanel.setOpen(id, on);
+            layersPanel.draw();
+            refresh();
+            break;
+          }
+          default:
+            return fail('"do" is new, apply, update, rename, delete, up, down or export.');
+        }
+        unsaved = true;
+        compositionsPanel.draw();
+        return { ok: true, what: what === "new" ? list.at(-1)!.name : (c?.name ?? "") };
+      }
       case "overview":
         if (typeof o["pin"] !== "boolean") return fail('"pin" is true or false.');
         prefs.overviewPin = o["pin"];
@@ -6979,6 +7049,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
       for (let i = 0; i < a.length; i++) sum += a[i]!;
       return sum / (a.length * 255);
     },
+    compositionPictures() {
+      const p = painting;
+      if (!p) return null;
+      // (each ticked one applied for a moment, its picture taken, then the layers back as they were)
+      const was = storeComposition(p, "", () => false), out: Array<{ name: string; canvas: Canvas }> = [];
+      for (const c of p.compositions.filter((x) => x.export)) {
+        applyVisibility(p, c);
+        p.recompose(null);
+        const pic = makeCanvas(p.width, p.height);
+        ctxOf(pic).drawImage(p.comp, 0, 0);
+        out.push({ name: c.name, canvas: pic });
+      }
+      applyVisibility(p, was);
+      p.recompose(null);
+      return out;
+    },
     state() {
       const p = painting;
       return {
@@ -7015,6 +7101,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return cz ? { ...cz, needsUpdate: ops.colorizeNeedsUpdate(painting!, f.node.id), coloring: !!painting!.colorizing.get(f.node.id)?.coloring } : null;
         })(),
         magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
+        compositions: painting ? painting.compositions.map((c) => ({ ...c })) : [],
+        vector: vectorEd?.ed.info?.() ?? null,
         grid: painting ? { ...painting.grid, look: prefs.gridLook } : null,
         guides: painting ? { ...painting.guides, look: prefs.guidesLook } : null,
         snap: { ...prefs.snap },

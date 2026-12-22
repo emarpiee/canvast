@@ -3,10 +3,13 @@ import { ORA_MIME, layerFile, readStack, stackXml } from "./ora";
 import { colorizeSig } from "./colorize";
 import { readAssistants, writeAssistants } from "./assistants";
 import { GRID_DEFAULTS, GUIDES_DEFAULTS, readGrid, readGuides } from "./guides";
+import { readCompositions, type Composition } from "./compositions";
 import { readRefs, type RefImage } from "./ref-images";
 
 /** Where canvast keeps a painting's grid and guides in its file (other programs skip it). */
 export const GRID_PART = "canvast/grid.json";
+/** Where canvast keeps a painting's compositions in its file. */
+export const COMPOSITIONS_PART = "canvast/compositions.json";
 /** Where canvast keeps a painting's assistants in its file (other programs skip it). */
 export const ASSISTANTS_PART = "canvast/assistants.json";
 /** Its reference images, and the pictures of those kept with it (a linked one only names its library item). */
@@ -52,6 +55,7 @@ async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
     }
   }
   if (JSON.stringify(p.grid) !== JSON.stringify(GRID_DEFAULTS) || JSON.stringify(p.guides) !== JSON.stringify(GUIDES_DEFAULTS)) parts.push({ name: GRID_PART, data: new Blob([JSON.stringify({ grid: p.grid, guides: p.guides })], { type: "application/json" }) });
+  if (p.compositions.length) parts.push({ name: COMPOSITIONS_PART, data: new Blob([JSON.stringify(p.compositions)], { type: "application/json" }) });
   if (p.assists.list.length) parts.push({ name: ASSISTANTS_PART, data: new Blob([JSON.stringify({ ...writeAssistants(p.assists, p.assistShared), colour: p.assistColour })], { type: "application/json" }) });
   if (p.refImages.length) {
     parts.push({ name: REFERENCES_PART, data: new Blob([JSON.stringify(p.refImages)], { type: "application/json" }) });
@@ -101,6 +105,16 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
       /* (unreadable: none) */
     }
   }
+  // (its compositions, where it has them)
+  let comps: Composition[] = [];
+  const cj = await get(COMPOSITIONS_PART);
+  if (cj) {
+    try {
+      comps = readCompositions(JSON.parse(await cj.text()));
+    } catch {
+      /* (unreadable: none) */
+    }
+  }
   // (its grid and guides, where it has them)
   let grid: { grid: ReturnType<typeof readGrid>; guides: ReturnType<typeof readGuides> } | null = null;
   const gj = await get(GRID_PART);
@@ -139,6 +153,7 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
     p.refImages = refs;
     for (const [k, v] of refPics) p.refPictures.set(k, v);
     if (grid) (p.grid = grid.grid), (p.guides = grid.guides);
+    p.compositions = comps;
     if (assists) {
       p.assists = assists.layout;
       for (const [k, v] of assists.shared) p.assistShared.set(k, v);

@@ -7,7 +7,7 @@ import type { PaintingAction } from "./actions";
 import { FIXED, defaultPies, readPies } from "./quick";
 import { FILTERS, FILTER_IDS, asks } from "./filters";
 
-export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides" | "overview";
+export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides" | "overview" | "compositions";
 export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; strip?: boolean }> = [
   { id: "tools", title: "Toolbox", side: "left", strip: true },
   { id: "brushes", title: "Brushes", side: "left" },
@@ -21,6 +21,7 @@ export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | 
   { id: "patterns", title: "Patterns", side: "right" },
   { id: "gridGuides", title: "Grid and Guides", side: "right" },
   { id: "overview", title: "Overview", side: "right" },
+  { id: "compositions", title: "Compositions", side: "right" },
 ];
 
 export interface PaintKey {
@@ -139,6 +140,8 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("zoomInEq", "Zoom in (=)", G.view, "=", "zoomIn"),
   k("zoomOut", "Zoom out", G.view, "-", "zoomOut"),
   k("layerNew", "Add paint layer", G.layers, "Insert", "layerNew"),
+  k("updateComposition", "Update Composition", G.layers, null, "composition", { do: "update" }),
+  k("renameComposition", "Rename Composition...", G.layers, null, "composition", { do: "rename", ask: true }),
   k("viewRulers", "Show Rulers", G.view, null, "rulers", { flip: "show" }),
   k("rulersTrack", "Rulers Track Pointer", G.view, null, "rulers", { flip: "track" }),
   k("viewGuides", "Show Guides", G.view, null, "guides", { flip: "show" }),

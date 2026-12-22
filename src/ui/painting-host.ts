@@ -77,18 +77,18 @@ export interface PaintingHostApi {
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
-const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview"];
-const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview" };
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions" };
 /** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
     left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
-    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview"], active: "layers", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions"], active: "layers", size: 0 }] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
-  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview"],
+  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions"],
   sized: true,
 };
 
@@ -171,6 +171,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const n = v === null ? NaN : Math.round(Number(v));
           return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : null;
         },
+        askText: (title, label, value) => promptDialog({ title, lines: [label], value, confirmLabel: "OK" }),
         panelHere: (id) => panelHere(id),
         putBack: (id) => putBack(id),
         panelShown: (id) => panelShown(id),
@@ -819,6 +820,21 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const words = reportWords(await readResources(ap));
         d.say(words);
         return { ok: true, what: words };
+      }
+      case "compositionsExport": {
+        // Export Images: a PNG of each composition whose export tick is on, in the library, named after the painting and the composition
+        const shots = ap.compositionPictures();
+        if (!shots) return { ok: false, error: "Open a painting first." };
+        const made: string[] = [];
+        for (const s of shots) {
+          const blob = await new Promise<Blob | null>((ok) => s.canvas.toBlob(ok, "image/png"));
+          if (!blob) continue;
+          const { record } = await assets.importFileDetailed(new File([blob], `${baseName(ap)}_${s.name}.png`, { type: "image/png" }), true);
+          await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["composition"]);
+          made.push(record.hash);
+        }
+        d.say(made.length ? `${made.length} ${made.length === 1 ? "picture" : "pictures"} saved to the library` : "No composition is ticked for export");
+        return { ok: true, made, what: `${made.length} pictures` };
       }
       case "exportGif":
         d.say("Making the GIF…");

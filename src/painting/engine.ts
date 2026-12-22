@@ -11,6 +11,7 @@ import { handLook, mapPoint, type Hand } from "./hands";
 import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
 import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
+import type { Composition } from "./compositions";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 import type { ColorizeMeta } from "./colorize";
 
@@ -364,6 +365,8 @@ export class Painting {
   /** The painting's grid and guides, kept with it, as the original's (how they look is the workspace's); the guides' places are undone. */
   grid: GridConfig = { ...GRID_DEFAULTS, spacing: [...GRID_DEFAULTS.spacing], offset: [...GRID_DEFAULTS.offset] };
   guides: GuidesConfig = { ...GUIDES_DEFAULTS, h: [], v: [] };
+  /** Named sets of which layers show (Compositions), kept with the painting, not undone (as the original's). */
+  compositions: Composition[] = [];
   private selAlphaCache: { canvas: Canvas; version: number | null; data: Uint8Array } | null = null;
   /** The selection's alpha, a byte a pixel (null: no selection), read from its sheet once for each selection. */
   selectionAlpha(): Uint8Array | null {
@@ -771,6 +774,7 @@ export class Painting {
       const [sx, sy] = this.grid.spacing, wrap = (v: number, s: number): number => ((v % s) + s) % s;
       p.grid = { ...this.grid, spacing: [sx, sy], offset: [wrap(this.grid.offset[0] + shift[0], sx), wrap(this.grid.offset[1] + shift[1], sy)] };
       p.guides = { ...this.guides, h: this.guides.h.map((y) => y + shift[1]), v: this.guides.v.map((x) => x + shift[0]) };
+      p.compositions = this.compositions.map((c) => ({ ...c, visible: { ...c.visible }, open: { ...c.open } }));
       p.nodes = this.nodes.map((n) => {
         const out = { ...cloneMeta(n) };
         for (const m of walk([out])) {

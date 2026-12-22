@@ -187,6 +187,15 @@ export const PAINTING_ACTIONS = {
     ],
   },
   overview: { title: "Overview panel", hint: "Its zoom and angle always shown, or on hover", kind: "view", icon: "pin", options: [{ name: "pin", type: "boolean", doc: "Pin navigation controls", required: true }] },
+  composition: {
+    title: "Composition", hint: "Saved sets of which layers show", kind: "view", icon: "layers", words: "compositions layer visibility sets",
+    options: [
+      { name: "do", type: "choice", doc: "new (from the layers as they show), apply, update, rename, delete, up, down, or export (its tick)", choices: ["new", "apply", "update", "rename", "delete", "up", "down", "export"], required: true },
+      { name: "index", type: "number", doc: "which, 0 for the first (default: the one picked in the panel)", min: 0, max: 998 }, { name: "name", type: "text", doc: "new, rename: its name (new: 001, 002 … when none)" },
+      { name: "on", type: "boolean", doc: "export: its tick" }, { name: "ask", type: "boolean", doc: "rename: ask for the name" },
+    ],
+  },
+  compositionsExport: { title: "Export compositions", hint: "A picture of each ticked composition", kind: "file", icon: "imageDown" },
   snapTo: {
     title: "Snap to", hint: "What else a shape, line or gradient snaps to", kind: "view", icon: "magnet",
     options: [{ name: "flip", type: "choice", doc: "one turned the other way", choices: ["pixel", "imageBounds", "imageCenter"] }, { name: "pixel", type: "boolean", doc: "Snap Pixel" }, { name: "imageBounds", type: "boolean", doc: "Snap Image Bounds" }, { name: "imageCenter", type: "boolean", doc: "Snap Image Center" }],

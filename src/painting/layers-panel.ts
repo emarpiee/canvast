@@ -107,6 +107,8 @@ export interface LayersPanel {
   setLook(look: LayersLook): void;
   /** Whether a group is open in the list (its layers shown). */
   isOpen(id: string): boolean;
+  /** A group folded or unfolded in the list (a composition applied). */
+  setOpen(id: string, on: boolean): void;
 }
 
 export function createLayersPanel(c: LayersCtx): LayersPanel {
@@ -688,6 +690,10 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     opRows,
     addRows,
     isOpen: (id) => open.has(id),
+    setOpen(id, on) {
+      if (on) open.add(id);
+      else open.delete(id);
+    },
     setLook(l) {
       look = { ...l };
       draw();

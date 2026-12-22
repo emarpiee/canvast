@@ -1381,6 +1381,43 @@ test.describe("the Painting view", () => {
     await p.mouse.move(d.x, d.y);
     await expect(panel.locator("[data-overview-rows]")).toBeVisible();
   });
+  test("Compositions, as the original's: the layers as they show kept by a name (001 when none is given), applied by a double-click, updated and renamed from its menu, moved, exported as pictures, kept with the painting", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type C = { name: string; visible: Record<string, boolean>; export: boolean };
+    const comps = async (): Promise<C[]> => ((await state(p)) as unknown as { compositions: C[] }).compositions;
+    const top = (await state(p)).active as string;
+    await command(p, "painting.showPanel", { panel: "compositions", on: true });
+    const bar = p.getByTestId("painting-compositions-bar"), panel = p.getByTestId("painting-compositions");
+    // one with every layer shown, then one with the top layer hidden, by name
+    await bar.getByRole("button", { name: "New Composition" }).click();
+    await expect.poll(async () => (await comps()).map((c) => c.name)).toEqual(["001"]);
+    await command(p, "painting.layerSet", { visible: false });
+    await bar.getByRole("textbox", { name: "Composition name" }).fill("Sketch off");
+    await bar.getByRole("button", { name: "New Composition" }).click();
+    await expect.poll(async () => (await comps()).map((c) => c.name)).toEqual(["001", "Sketch off"]);
+    expect((await comps())[1]!.visible[top]).toBe(false);
+    // a double-click on the first applies it: the top layer shows again
+    await panel.getByRole("option", { name: /001/ }).dblclick();
+    await expect.poll(async () => (await state(p)).layers.find((l) => l.id === top)!.visible).toBe(true);
+    // renamed, moved up, its export tick off
+    await command(p, "painting.composition", { do: "rename", index: 1, name: "Ink only" });
+    await command(p, "painting.composition", { do: "up", index: 1 });
+    await expect.poll(async () => (await comps()).map((c) => c.name)).toEqual(["Ink only", "001"]);
+    await panel.getByRole("checkbox", { name: "Export 001" }).uncheck();
+    await expect.poll(async () => (await comps())[1]!.export).toBe(false);
+    // Export Images: a picture of each ticked one, in the library
+    const before = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.length;
+    await bar.getByRole("button", { name: "Export Images" }).click();
+    await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.filter((e) => /_Ink only\.png$/.test(e.name)).length).toBe(1);
+    expect((await p.evaluate(() => window.__canvastDebug.assetListing())).entries.length).toBe(before + 1);
+    // kept with the painting
+    await command(p, "painting.save");
+    const hash = (await state(p)).hash as string;
+    await command(p, "painting.new", { width: 64, height: 64 });
+    await command(p, "painting.open", { hash });
+    await expect.poll(async () => (await comps()).map((c) => c.name)).toEqual(["Ink only", "001"]);
+  });
   test("a vector layer: made by Shift+Insert, its items drawn and edited by the canvas's own tools and floating toolbar over the painting; each change one undo step", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1400,11 +1437,14 @@ test.describe("the Painting view", () => {
     for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(vec.locator(`#toolbar ${hidden}`)).toBeHidden();
     // a shape dragged out with the canvas's Shape tool, then filled blue from the toolbar's command
     await vec.locator('#toolbar [data-tool="shape"]').click();
+    const own = async (): Promise<{ tool: string; items: number }> => ((await state(p)) as unknown as { vector: { tool: string; items: number } }).vector;
+    await expect.poll(async () => (await own()).tool).toBe("shape"); // (the toolbar's tool is the vector layer's, not the canvas's behind)
     const a = await screenOf(p, 200, 150), b = await screenOf(p, 400, 300);
     await p.mouse.move(a.x, a.y);
     await p.mouse.down();
     await p.mouse.move(b.x, b.y, { steps: 8 });
     await p.mouse.up();
+    await expect.poll(async () => (await own()).items).toBe(1);
     await expect.poll(async () => (await layers()).at(-1)!.items).toBe(1);
     await command(p, "paint.set", { which: "fill", paint: "#0000ff" });
     // another layer picked: the canvas's tools go, the toolbar goes back, and the painting shows the layer as the canvas draws it

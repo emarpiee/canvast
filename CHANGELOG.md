@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.226 — Painting: the Compositions panel (2026-12-22)
+
+- **Added:** the painting's **Compositions** panel, as the original's: which layers show kept by a name, applied by a double-click, updated, renamed, moved and deleted, and **Export Images** for a PNG of each ticked one in the library; kept with the painting ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.225 — Painting: the Overview panel (2026-12-22)
 
 - **Added:** the painting's **Overview** panel, as the original's: the whole painting small with the view's outline, a press or drag to move the view, the wheel to zoom; the view's zoom and angle, Mirror view, and Pin navigation controls ([The Painting view](MANUAL.md#the-painting-view))
