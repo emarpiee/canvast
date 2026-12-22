@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.215 — Painting: the filter window's linked sizes and groups (2026-12-22)
+
+- **Changed:** in the filter window, Blur, Gaussian Blur, Edge Detection, Height to Normal Map and Pixelize link their two sizes with a chain button, as the original's; Color Balance, Wave and Phong Bumpmap show their settings under the original's group titles, each with its Reset; Index Colors shows its colours as the original's grid of shades and ramps, each with its tick ([Painting filters](MANUAL.md#painting-filters))
+- **Added:** Gradient Map's and Palettize's Noise dithering, from the original's own random values and seed ([Painting filters](MANUAL.md#painting-filters))
+
 ## 1.4.214 — Painting: the Edit menu (2026-12-22)
 
 - **Added:** the painting's **Edit** menu, as the original's: **Cut** and **Copy** of the selection (soft or **sharp**), **Copy merged**, **Paste** back in place, **Paste at Cursor**, **Paste into New Image**, **Paste as Reference Image**, a picture from another program pasted as a new layer, and **Fill Special** at the brush's opacity; cuts and copies go on the system clipboard too ([The Painting view](MANUAL.md#the-painting-view))
