@@ -139,10 +139,10 @@ export const PAINTING_ACTIONS = {
   toolbox: { title: "Toolbox layout", hint: "The toolbox's icon size and layout", kind: "view", icon: "panelLeft", options: [{ name: "icon", type: "number", doc: "the icons' size, px: 12, 14, 16, 22, 32, 48 or 64; 0 picks the one the screen's width gives", min: 0, max: 64 }, { name: "dir", type: "choice", doc: "how its rows fill: auto (from the side it is docked on), ltr (from the left) or rtl (from the right)", choices: ["auto", "ltr", "rtl"] }] },
   presetHistory: { title: "Preset history", hint: "Pick, forget or order the brushes used last", kind: "view", icon: "history", options: [{ name: "pick", type: "text", doc: "a brush's id: picked, the list ordered as its behaviour says" }, { name: "forget", type: "text", doc: "a brush's id: taken off the list" }, { name: "clear", type: "boolean", doc: "true: the list emptied" }, { name: "order", type: "choice", doc: "static (stays), top (to the top on use) or bubble (up on repeated use)", choices: ["static", "top", "bubble"] }, { name: "limit", type: "number", doc: "how many brushes it keeps, 1 to 100", min: 1, max: 100 }, { name: "askLimit", type: "boolean", doc: "true: asks how many brushes it keeps" }] },
   historyStep: { title: "Go to step", hint: "Undo or redo to a step of the history", kind: "edit", icon: "history", options: [{ name: "step", type: "number", doc: "0 the painting as it was opened, 1 the first step…", min: 0, required: true }] },
-  tool: { title: "Painting tool", hint: "Brush, shape, fill, sampler, move, selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, line, rectangle, oval, polygon, polyline, bezier, path, dyna, multibrush, gradient, fill, enclose, smartPatch, colorize, picker, zoom, pan, measure, assistant, move, transform, crop, rect, ellipse, polygonal, lasso, contiguous, similar, bezierSelect or magnetic", choices: ["brush", "line", "rectangle", "oval", "polygon", "polyline", "bezier", "path", "dyna", "multibrush", "gradient", "fill", "enclose", "smartPatch", "colorize", "picker", "zoom", "pan", "measure", "assistant", "move", "transform", "crop", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar", "bezierSelect", "magnetic"], required: true }] },
+  tool: { title: "Painting tool", hint: "Brush, shape, fill, sampler, move, selection", kind: "view", icon: "penBrush", options: [{ name: "tool", type: "choice", doc: "brush, line, rectangle, oval, polygon, polyline, bezier, path, dyna, multibrush, gradient, fill, enclose, smartPatch, colorize, picker, zoom, pan, measure, assistant, refImages, move, transform, crop, rect, ellipse, polygonal, lasso, contiguous, similar, bezierSelect or magnetic", choices: ["brush", "line", "rectangle", "oval", "polygon", "polyline", "bezier", "path", "dyna", "multibrush", "gradient", "fill", "enclose", "smartPatch", "colorize", "picker", "zoom", "pan", "measure", "assistant", "refImages", "move", "transform", "crop", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar", "bezierSelect", "magnetic"], required: true }] },
   assistants: {
     title: "Painting assistants", hint: "Rulers, ellipses, curves strokes snap to", kind: "edit", icon: "draftingCompass",
-    options: [{ name: "assistants", type: "json", doc: '{"points": [[x, y], …], "list": [{"kind": "twoPoint"|"infiniteRuler"|"parallelRuler"|"vanishingPoint"|"ellipse"|"concentricEllipse"|"fisheyePoint"|"spline"|"perspective"|"perspectiveEllipse"|"curvilinear", "h": [point indices], "side": […], "local", "snap", "locked", "subdivisions", "minorSubdivisions", "fixed", "fixedLength", "density", "gridDensity", "vertical", …}, …]}; {"points": [], "list": []} removes them all', required: true }, { name: "title", type: "text", doc: "its undo step's name: Add Assistant, Remove Assistant or Edit Assistants (the default)" }],
+    options: [{ name: "assistants", type: "json", doc: '{"points": [[x, y], …], "list": [{"kind": "twoPoint"|"ruler"|"infiniteRuler"|"parallelRuler"|"vanishingPoint"|"ellipse"|"concentricEllipse"|"fisheyePoint"|"spline"|"perspective"|"perspectiveEllipse"|"curvilinear", "h": [point indices], "side": […], "local", "snap", "locked", "subdivisions", "minorSubdivisions", "fixed", "fixedLength", "density", "gridDensity", "vertical", …}, …]}; {"points": [], "list": []} removes them all', required: true }, { name: "title", type: "text", doc: "its undo step's name: Add Assistant, Remove Assistant or Edit Assistants (the default)" }],
   },
   assistantOptions: {
     title: "Assistant options", hint: "Kind to add, colours, one assistant's values", kind: "view", icon: "slidersHorizontal",
@@ -154,7 +154,35 @@ export const PAINTING_ACTIONS = {
   },
   assistantView: {
     title: "Show assistants", hint: "Assistants and their previews, shown or not", kind: "view", icon: "eye",
-    options: [{ name: "assistants", type: "boolean", doc: "Show Painting Assistants" }, { name: "previews", type: "boolean", doc: "Show Assistant Previews" }],
+    options: [{ name: "assistants", type: "boolean", doc: "Show Painting Assistants" }, { name: "previews", type: "boolean", doc: "Show Assistant Previews" }, { name: "references", type: "boolean", doc: "Show Reference Images" }],
+  },
+  references: {
+    title: "Reference images", hint: "Pictures over the painting, not part of it", kind: "edit", icon: "images",
+    options: [{ name: "references", type: "json", doc: '[{"id", "key": a picture kept with the painting, "w", "h", "m": [a, b, c, d, e, f], "opacity": 0 to 1, "saturation": 0 to 1, "keepAspect", "link", "file"}, …] (the last on top); [] removes them all', required: true }, { name: "title", type: "text", doc: "its undo step's name (default: Move shapes)" }],
+  },
+  referenceAdd: {
+    title: "Add reference image", hint: "From the library, clipboard, layer or view", kind: "edit", icon: "imagePlus",
+    options: [{ name: "from", type: "choice", doc: "file (a library picture), clipboard, layer (the active layer) or visible (what shows)", choices: ["file", "clipboard", "layer", "visible"], required: true }, { name: "file", type: "text", doc: "file: the library picture's hash (default: chosen in a list)" }],
+  },
+  referenceRemove: {
+    title: "Delete reference images", hint: "The picked ones, or all of them", kind: "edit", icon: "trash",
+    options: [{ name: "which", type: "choice", doc: "selected or all", choices: ["selected", "all"], required: true }],
+  },
+  referenceOptions: {
+    title: "Reference image options", hint: "Opacity, saturation, shape, how it is saved", kind: "edit", icon: "slidersHorizontal",
+    options: [{ name: "pick", type: "json", doc: "the ids to pick ([] picks none)" }, { name: "opacity", type: "number", doc: "0 to 1", min: 0, max: 1 }, { name: "saturation", type: "number", doc: "0 to 1", min: 0, max: 1 }, { name: "keepAspect", type: "boolean", doc: "Keep aspect ratio" }, { name: "link", type: "boolean", doc: "saved as a link to its library picture (only one from the library)" }],
+  },
+  referenceTransform: {
+    title: "Transform reference images", hint: "Turn, mirror or reset the picked ones", kind: "edit", icon: "rotate3d",
+    options: [{ name: "act", type: "choice", doc: "cw, ccw, half, mirrorX, mirrorY or reset", choices: ["cw", "ccw", "half", "mirrorX", "mirrorY", "reset"], required: true }],
+  },
+  referenceOrder: {
+    title: "Order reference images", hint: "The picked ones to the front or back", kind: "edit", icon: "bringToFront",
+    options: [{ name: "act", type: "choice", doc: "front, raise, lower or back", choices: ["front", "raise", "lower", "back"], required: true }],
+  },
+  referenceClipboard: {
+    title: "Copy reference image", hint: "The picked image to the clipboard", kind: "edit", icon: "copy",
+    options: [{ name: "act", type: "choice", doc: "copy, or cut (copied, then removed)", choices: ["copy", "cut"], required: true }],
   },
   shape: {
     title: "Draw shape", hint: "Lines, boxes, ellipses, polygons, curves", kind: "paint", icon: "shapeTool",

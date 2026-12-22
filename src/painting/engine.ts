@@ -8,6 +8,7 @@ import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
 import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resources";
 import { handLook, mapPoint, type Hand } from "./hands";
+import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 import type { ColorizeMeta } from "./colorize";
@@ -105,6 +106,8 @@ interface Snapshot {
   selection: number | null;
   /** The painting assistants' handles and list (what the original's undo keeps of them). */
   assists: AssistLayout;
+  /** The reference images (their pictures are kept apart, by key). */
+  refImages: RefImage[];
   refs: number;
 }
 
@@ -337,6 +340,10 @@ export class Painting {
   assists: AssistLayout = emptyLayout();
   readonly assistShared = new Map<string, AssistShared>();
   assistColour = ASSIST_COLOUR;
+  /** The reference images over the painting, the last on top, as the original's; their pictures by key (with the PNG kept for the file
+   *  when they came from no library item). */
+  refImages: RefImage[] = [];
+  readonly refPictures = new Map<string, { pic: Canvas | ImageBitmap; png: Blob | null }>();
   private selAlphaCache: { canvas: Canvas; version: number | null; data: Uint8Array } | null = null;
   /** The selection's alpha, a byte a pixel (null: no selection), read from its sheet once for each selection. */
   selectionAlpha(): Uint8Array | null {
@@ -464,7 +471,7 @@ export class Painting {
     const nodes = this.nodes.map(cloneMeta);
     for (const n of walk(nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
     this.selBank.hold(this.selVersion ?? undefined);
-    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refs: 1 };
+    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refImages: this.refImages.map(cloneRef), refs: 1 };
   }
   private drop(s: Snapshot): void {
     if (--s.refs > 0) return;
@@ -606,6 +613,7 @@ export class Painting {
     this.selVersion = s.selection;
     this.selection = s.selection === null ? null : canvasOf(this.selBank.get(s.selection)!);
     this.assists = cloneLayout(s.assists);
+    this.refImages = s.refImages.map(cloneRef);
     this.drop(this.head);
     s.refs++;
     this.head = s;

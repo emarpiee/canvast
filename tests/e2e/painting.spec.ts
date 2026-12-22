@@ -1126,6 +1126,65 @@ test.describe("the Painting view", () => {
     await place("perspectiveEllipse", [[650, 200], [760, 200], [760, 300], [650, 300]]);
     await expect.poll(async () => (await assists()).list.map((x) => x.kind)).toEqual(["perspective", "twoPoint", "curvilinear", "perspectiveEllipse"]);
   });
+  test("the Reference Images tool, as the original's: an image made from what shows, picked, moved, sized, its options, its menu, deleted; shown or not", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type R = { list: Array<{ id: string; w: number; h: number; m: number[]; opacity: number; saturation: number }>; picked: string[]; view: boolean };
+    const refs = async (): Promise<R> => ((await state(p)) as unknown as { references: R }).references;
+    // a red square in the middle: what shows is that square
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 200, h: 100 } });
+    await command(p, "painting.fill", { colour: "#ff0000" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "refImages" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts).toContainText("Add/Select an image to show options");
+    await p.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Create Reference Image from Visible Canvas" }).click();
+    await expect.poll(async () => (await refs()).list.map((r) => [r.w, r.h])).toEqual([[200, 100]]);
+    expect((await state(p)).undo).toBe("Add reference image");
+    // (picked, at the painting's top left: its options show)
+    expect((await refs()).picked).toHaveLength(1);
+    await expect(opts.getByRole("spinbutton", { name: "Saturation value" })).toHaveValue("100");
+    // a drag inside moves it
+    const a = await screenOf(p, 100, 50), b = await screenOf(p, 200, 150);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await refs()).list[0]!.m.slice(4).map(Math.round)).toEqual([100, 100]);
+    expect((await state(p)).undo).toBe("Move shapes");
+    // its bottom right handle dragged down: it keeps its shape
+    const c = await screenOf(p, 300, 200), d = await screenOf(p, 300, 250);
+    await p.mouse.move(c.x, c.y);
+    await p.mouse.down();
+    await p.mouse.move(d.x, d.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await refs()).list[0]!.h).toBeCloseTo(150, 0);
+    expect((await refs()).list[0]!.w).toBeCloseTo(300, 0);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await refs()).list[0]!.w).toBe(200);
+    await command(p, "painting.referenceOptions", { saturation: 0.5, opacity: 0.4 });
+    await expect.poll(async () => (await refs()).list[0]!.saturation).toBe(0.5);
+    expect((await refs()).list[0]!.opacity).toBe(0.4);
+    // the right button's menu: Transform > Rotate 90° CW
+    const mid = await screenOf(p, 200, 150);
+    await p.mouse.click(mid.x, mid.y, { button: "right" });
+    const menu = p.getByRole("menu", { name: "Reference Image Actions" });
+    await expect(menu).toBeVisible();
+    await p.keyboard.press("Escape");
+    await command(p, "painting.referenceTransform", { act: "cw" });
+    await expect.poll(async () => (await refs()).list[0]!.m.slice(0, 4).map(Math.round)).toEqual([0, 1, -1, 0]);
+    // View: Show Reference Images
+    await command(p, "painting.assistantView", { references: false });
+    await expect.poll(async () => (await refs()).view).toBe(false);
+    await command(p, "painting.assistantView", { references: true });
+    // Delete takes the picked away
+    await p.mouse.move(mid.x, mid.y);
+    await p.keyboard.press("Delete");
+    await expect.poll(async () => (await refs()).list.length).toBe(0);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await refs()).list.length).toBe(1);
+  });
   test("the Enclose and Fill tool, as the original's: an area drawn round line art fills the regions inside it that its target picks; its methods and options", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

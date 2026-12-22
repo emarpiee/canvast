@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.212 — Painting: the Reference Images tool (2026-12-22)
+
+- **Added:** the **Reference Images** tool, as the original's: pictures over the painting added from the library, the clipboard, the active layer or what shows; picked, moved, sized, turned and slanted on the canvas, with Opacity, Saturation, Keep aspect ratio and Save Location, its right-click menu, and saved with the painting; **Show Reference Images** in the View menu ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.211 — Painting: the Image menu (2026-12-22)
 
 - **Added:** the painting's **Image** menu, as the original's: **Rotate** (90° right and left and 180° exactly, any angle in its window), **Shear Image**, **Mirror Image Horizontally** and **Vertically**, **Scale Image To New Size** (`Ctrl`+`Alt`+`I`, with the original's scaling filters and print size), **Offset Image**, **Resize Canvas** (`Ctrl`+`Alt`+`C`, with its anchor and picture) and **Trim to Current Layer**; every layer, mask and the selection change together ([The Painting view](MANUAL.md#the-painting-view))

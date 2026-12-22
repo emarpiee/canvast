@@ -78,6 +78,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("tool.colorize", "Colorize mask tool", G.tools, null, "tool", { tool: "colorize" }),
   k("tool.pan", "Pan tool", G.tools, null, "tool", { tool: "pan" }),
   k("tool.assistant", "Assistant tool", G.tools, null, "tool", { tool: "assistant" }),
+  k("tool.refImages", "Reference Images tool", G.tools, null, "tool", { tool: "refImages" }),
   k("tool.measure", "Measure tool", G.tools, null, "tool", { tool: "measure" }),
   k("tool.transform", "Transform tool", G.tools, "Ctrl+T", "tool", { tool: "transform" }),
   k("tool.move", "Move tool", G.tools, "T", "tool", { tool: "move" }),

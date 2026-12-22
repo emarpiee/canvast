@@ -2,9 +2,13 @@ import { Painting, ctxOf, makeCanvas, type Canvas, type LayerMeta } from "./engi
 import { ORA_MIME, layerFile, readStack, stackXml } from "./ora";
 import { colorizeSig } from "./colorize";
 import { readAssistants, writeAssistants } from "./assistants";
+import { readRefs, type RefImage } from "./ref-images";
 
 /** Where canvast keeps a painting's assistants in its file (other programs skip it). */
 export const ASSISTANTS_PART = "canvast/assistants.json";
+/** Its reference images, and the pictures of those kept with it (a linked one only names its library item). */
+export const REFERENCES_PART = "canvast/references.json";
+const refPicturePart = (key: string): string => `canvast/reference_images/${key}.png`;
 
 /**
  * A painting to and from an OpenRaster file's parts. The host zips and unzips (it has a ZIP writer of its own); here are only the
@@ -32,6 +36,15 @@ export async function oraParts(p: Painting, extras: readonly Part[] = []): Promi
     }
   }
   if (p.assists.list.length) parts.push({ name: ASSISTANTS_PART, data: new Blob([JSON.stringify({ ...writeAssistants(p.assists, p.assistShared), colour: p.assistColour })], { type: "application/json" }) });
+  if (p.refImages.length) {
+    parts.push({ name: REFERENCES_PART, data: new Blob([JSON.stringify(p.refImages)], { type: "application/json" }) });
+    const keys = new Set(p.refImages.filter((r) => !r.link).map((r) => r.key));
+    for (const k of keys) {
+      const got = p.refPictures.get(k);
+      if (!got) continue;
+      parts.push({ name: refPicturePart(k), data: got.png ?? (await png(toCanvas(got.pic))) });
+    }
+  }
   parts.push({ name: "mergedimage.png", data: await png(p.comp) });
   parts.push({ name: "Thumbnails/thumbnail.png", data: await png(p.picture(256)) });
   return [...parts, ...extras];
@@ -71,8 +84,31 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
       /* (unreadable: none) */
     }
   }
+  // (its reference images: the embedded ones' pictures read here, the linked ones' later from the library)
+  let refs: RefImage[] = [];
+  const refPics = new Map<string, { pic: ImageBitmap; png: Blob }>();
+  const rj = await get(REFERENCES_PART);
+  if (rj) {
+    try {
+      const raw = JSON.parse(await rj.text()) as unknown;
+      const keys = new Set<string>();
+      for (const x of Array.isArray(raw) ? raw : []) {
+        const k = x && typeof x === "object" ? (x as { key?: unknown }).key : undefined;
+        if (typeof k !== "string" || !/^[\w-]{1,60}$/.test(k)) continue;
+        keys.add(k);
+        const b = (x as { link?: unknown }).link === true ? null : await get(refPicturePart(k));
+        if (b && !refPics.has(k)) refPics.set(k, { pic: await createImageBitmap(b), png: b });
+      }
+      const r = readRefs(raw, keys);
+      if (typeof r !== "string") refs = r;
+    } catch {
+      /* (unreadable: none) */
+    }
+  }
   return new Painting(st.w, st.h, (p) => {
     p.resolution = st.res;
+    p.refImages = refs;
+    for (const [k, v] of refPics) p.refPictures.set(k, v);
     if (assists) {
       p.assists = assists.layout;
       for (const [k, v] of assists.shared) p.assistShared.set(k, v);
@@ -97,4 +133,12 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
     }
     p.active = st.active || [...all].reverse().find((n) => n.kind === "paint")!.id;
   });
+}
+
+/** A picture as a canvas (an ImageBitmap is drawn onto one). */
+function toCanvas(pic: Canvas | ImageBitmap): Canvas {
+  if (!(pic instanceof ImageBitmap)) return pic;
+  const c = makeCanvas(pic.width, pic.height);
+  ctxOf(c).drawImage(pic, 0, 0);
+  return c;
 }
