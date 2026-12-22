@@ -4454,6 +4454,7 @@ dialog.pt-props-dlg:not(:modal), dialog.pt-selop-dlg:not(:modal) { position: fix
 .pt-anchors .layer-btn { width: var(--row-btn); height: var(--row-btn); border: var(--line-w) solid var(--hud-border); }
 .pt-anchors .layer-btn[aria-pressed="true"] { background: var(--hud-accent); border-color: var(--hud-accent); }
 .pt-canvas-preview { border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); cursor: move; touch-action: none; }
+.pt-split-preview { cursor: default; color: var(--hud-accent); align-self: center; }
 .pt-image-more { justify-content: flex-start; }
 .pt-props-name .prompt-input { width: 100%; box-sizing: border-box; }
 /* the filter window: the list of filters beside the filter's settings; Preview and the buttons below */

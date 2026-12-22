@@ -554,6 +554,31 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     expect((await pixel(p, 700, 500))?.[3]).toBe(0);
     await command(p, "painting.undo");
+    // Separate Image: Red, Green and Blue at the bottom of the stack (Blue on top of them), grey, opaque; one step
+    const before = (await state(p)).layers.length;
+    await command(p, "painting.imageSeparate", { source: "all", alpha: "discard" });
+    let sep = await state(p);
+    expect(sep.undo).toBe("Separate Image");
+    expect(sep.layers.slice(0, 3).map((l) => l.name)).toEqual(["Red", "Green", "Blue"]);
+    expect(sep.layers.length).toBe(before + 3);
+    // (the stroke is red: bright in Red, dark in Blue)
+    expect((await pixel(p, 150, 100, sep.layers[0]!.id))?.[3]).toBe(255);
+    expect((await pixel(p, 150, 100, sep.layers[0]!.id))![0]).toBeGreaterThan(200);
+    expect((await pixel(p, 150, 100, sep.layers[2]!.id))![0]).toBeLessThan(60);
+    await command(p, "painting.undo");
+    await command(p, "painting.imageSeparate", { source: "all", alpha: "separate", toColor: true });
+    sep = await state(p);
+    expect(sep.layers.slice(0, 4).map((l) => l.name)).toEqual(["Alpha", "Red", "Green", "Blue"]);
+    expect((await pixel(p, 150, 100, sep.layers[1]!.id))!.slice(1, 3)).toEqual([0, 0]);
+    await command(p, "painting.undo");
+    // Image Split: its window, then two pieces saved in the library
+    await command(p, "painting.imageSplit", { ask: true });
+    const split = p.getByTestId("painting-image-split");
+    await expect(split.locator("#pt-image-title")).toHaveText("Image Split");
+    await expect(split.getByRole("button", { name: "Apply" })).toBeVisible();
+    await split.getByRole("button", { name: "Close" }).click();
+    const r = await p.evaluate(() => window.__canvastDebug.runCommand("painting.imageSplit", { vertical: 1, autosave: true, prefix: "piece", type: "png" }, "test"));
+    expect((r as { made?: string[] }).made?.length).toBe(2);
     // Trim to Current Layer: cut to the stroke
     await command(p, "painting.imageTrimLayer");
     const st = await state(p);

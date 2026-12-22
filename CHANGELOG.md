@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.218 — Painting: Separate Image and Image Split (2026-12-22)
+
+- **Added:** **Separate Image…** in the painting's **Image** menu, as the original's: the colour channels as new layers, grey or in colour, with the alpha copied, left out or a layer of its own ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Image Split…**, as the original's: the painting cut along lines into pieces saved in the Library as JPEG, OpenRaster or PNG, numbered row by row or column by column
+
 ## 1.4.216 — Painting: Image Properties and the background colour (2026-12-22)
 
 - **Added:** the painting's **Image** menu has **Properties…** (size, resolution, layers, colour space and the background) and **Image Background Color and Transparency…**, as the original's: a colour under every layer, with its opacity, kept with the painting ([The Painting view](MANUAL.md#the-painting-view))

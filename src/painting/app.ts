@@ -33,7 +33,7 @@ function filterOf(v: unknown): LayerMeta["filter"] | undefined {
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import * as imageOps from "./image-ops";
 import * as editOps from "./edit-ops";
-import { openImageBackground, openImageProperties, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -1246,9 +1246,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("imageScale", "Scale Image To New Size…", { ask: true }, { sep: true }),
       row("imageOffset", "Offset Image…", { ask: true }),
       row("imageCanvasSize", "Resize Canvas…", { ask: true }),
-      off("Image Split…", "grid3x3", "Coming next", { sep: true }),
+      row("imageSplit", "Image Split…", { ask: true }, { sep: true }),
       off("Wavelet Decompose…", "layers", "Needs the Grain Merge blending mode, which layers here don't have yet"),
-      off("Separate Image…", "layers", "Coming next"),
+      row("imageSeparate", "Separate Image…", { ask: true }),
     ];
   };
   const autoFilterOf = (p: Painting, w: number, h: number) => autoFilter({ w: p.width, h: p.height }, { w, h });
@@ -5965,6 +5965,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
         q.change("Change projection color", () => void (q.background = next), 0, "projection");
         changed();
         return { ok: true, what: `${hex}, ${Math.round(op * 100)}%` };
+      }
+      case "imageSplit": {
+        const n = needs();
+        if (n) return n;
+        // (the window here; the pieces are saved by the host, into the library)
+        openImageSplit(imageCtx, name.split(".")[0] ?? name, p!.comp);
+        return { ok: true, what: "Image Split" };
+      }
+      case "imageSeparate": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (o["ask"] === true) {
+          openSeparateImage(imageCtx);
+          return { ok: true, what: "Separate Image" };
+        }
+        const source = o["source"] === "all" ? "all" : "layer", alpha = (["copy", "separate"] as const).find((x) => x === o["alpha"]) ?? "discard";
+        const r = imageOps.separateImage(p!, { source, alpha, toColor: o["toColor"] === true });
+        if (r.ok) changed();
+        return r.ok ? { ok: true, what: "Separate Image" } : r;
       }
       case "imageRotate":
       case "imageShear":

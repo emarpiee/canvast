@@ -12,6 +12,8 @@ export { RESOURCE_KINDS, resourceKindOf, indexResources, indexedPresets, indexed
 export type { BundleReader, ResourceFile, ResourceIndex, ResourceSource } from "./brush-file";
 export type { Brush } from "./brushes";
 export { oraParts, fromOra } from "./file";
+export { splitRects } from "./image-ops";
+export { SPLIT_TYPES } from "./image-windows";
 export type { Part } from "./file";
 export { ORA_MIME } from "./ora";
 export type { PaintMenuRow } from "./layers-panel";

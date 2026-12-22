@@ -496,3 +496,85 @@ export function openImageBackground(ctx: ImageWindowCtx, was: Background): void 
     if (changed) ctx.run("imageBackground", { colour: was.hex, opacity: was.opacity });
   });
 }
+
+// ---- Separate Image
+
+/** The window's choices, kept between openings as the original keeps them. */
+const separateKept: Values = { source: "layer", alpha: "discard", toColor: false };
+
+/** Separate Image, as the original's: the source, what becomes of the alpha channel, and grey or colour layers. */
+export function openSeparateImage(ctx: ImageWindowCtx): void {
+  const v: Values = { ...separateKept };
+  openForm(ctx, {
+    title: "Separate Image",
+    testid: "painting-separate-image",
+    values: v,
+    above: `<dl class="confirm-facts"><dt>Current color model</dt><dd>RGB/Alpha (8-bit integer/channel)</dd></dl>`,
+    sections: () => [
+      { title: "Source", items: [{ k: "source", t: "choice", label: "Source", dropdown: true, def: "layer", opts: [["layer", "Current layer"], ["all", "Flatten all layers before separation"]] }] },
+      { title: "Alpha Options", items: [{ k: "alpha", t: "choice", label: "Alpha Options", dropdown: true, def: "discard", opts: [["copy", "Copy alpha channel to each separated channel as an alpha channel"], ["discard", "Discard alpha channel"], ["separate", "Create separate separation from alpha channel"]] }] },
+      { title: "Output", items: [{ k: "toColor", t: "toggle", label: "Output to color, not grayscale", def: false }] },
+    ],
+    ok: (x) => {
+      Object.assign(separateKept, x);
+      ctx.run("imageSeparate", { source: x["source"], alpha: x["alpha"], toColor: x["toColor"] === true });
+    },
+  });
+}
+
+// ---- Image Split
+
+/** The file types a piece can be saved as here, as the original lists them (by their type's name). */
+export const SPLIT_TYPES = [["jpeg", "JPEG image"], ["ora", "OpenRaster Image"], ["png", "PNG image"]] as const;
+
+/** Image Split, as the original's: lines across and down shown over a small picture, the order pieces are numbered in, and saving them all under a prefix. */
+export function openImageSplit(ctx: ImageWindowCtx, prefix: string, thumb: HTMLCanvasElement): void {
+  const v: Values = { horizontal: 0, vertical: 0, sort: "vertical", autosave: false };
+  const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const field = (dlg: HTMLDialogElement): { pre: HTMLInputElement; type: HTMLSelectElement } => ({ pre: dlg.querySelector<HTMLInputElement>("[data-split-prefix]")!, type: dlg.querySelector<HTMLSelectElement>("[data-split-type]")! });
+  const draw = (dlg: HTMLDialogElement): void => {
+    const c = dlg.querySelector<HTMLCanvasElement>("[data-split-preview]")!, x = c.getContext("2d")!, k = 200 / Math.max(thumb.width, thumb.height);
+    const tw = Math.round(thumb.width * k), th = Math.round(thumb.height * k), px = Math.trunc((200 - tw) / 2), py = Math.trunc((200 - th) / 2);
+    x.clearRect(0, 0, 200, 200);
+    x.globalAlpha = 0.5;
+    x.drawImage(thumb, px, py, tw, th);
+    x.globalAlpha = 1;
+    x.strokeStyle = getComputedStyle(c).color;
+    x.lineWidth = 1;
+    x.beginPath();
+    const rh = Math.trunc(th / (Number(v["horizontal"]) + 1)), cw = Math.trunc(tw / (Number(v["vertical"]) + 1));
+    for (let i = 1; i <= Number(v["horizontal"]); i++) (x.moveTo(px, py + rh * i + 0.5), x.lineTo(px + tw, py + rh * i + 0.5));
+    for (let i = 1; i <= Number(v["vertical"]); i++) (x.moveTo(px + cw * i + 0.5, py), x.lineTo(px + cw * i + 0.5, py + th));
+    x.stroke();
+    const f = field(dlg);
+    f.pre.disabled = f.type.disabled = v["autosave"] !== true;
+  };
+  let shown: HTMLDialogElement | null = null;
+  openForm(ctx, {
+    title: "Image Split",
+    testid: "painting-image-split",
+    values: v,
+    sections: () => [
+      { title: "Image Size", items: [
+        { k: "horizontal", t: "range", label: "Horizontal Lines", min: 0, max: 99, step: 1, def: 0, usual: [0, 10] },
+        { k: "vertical", t: "range", label: "Vertical Lines", min: 0, max: 99, step: 1, def: 0, usual: [0, 10] },
+        { k: "sort", t: "choice", label: "Sort Direction", def: "vertical", opts: [["horizontal", "Horizontal"], ["vertical", "Vertical"]] },
+        { k: "autosave", t: "toggle", label: "Autosave on Split", def: false },
+      ] },
+    ],
+    live: () => shown && draw(shown),
+    below: `<div class="adj-row has-select"><label class="adj-label" for="pt-split-prefix">Prefix</label><input type="text" class="prompt-input" id="pt-split-prefix" data-split-prefix autocomplete="off" spellcheck="false" value="${esc(prefix)}"></div>
+      <div class="adj-row has-select"><label class="adj-label" for="pt-split-type">File Type</label><select id="pt-split-type" data-split-type>${SPLIT_TYPES.map(([id, name]) => `<option value="${id}"${id === "ora" ? " selected" : ""}>${name}</option>`).join("")}</select></div>
+      <canvas class="pt-canvas-preview pt-split-preview" data-split-preview width="200" height="200" aria-label="The painting with the lines it is split along"></canvas>`,
+    shown: (dlg) => {
+      shown = dlg;
+      dlg.querySelector<HTMLButtonElement>("[data-i-ok]")!.textContent = "Apply";
+      dlg.querySelector<HTMLButtonElement>("[data-i-cancel]")!.textContent = "Close";
+      draw(dlg);
+    },
+    ok: (x) => {
+      const f = field(shown!);
+      ctx.run("imageSplit", { horizontal: Number(x["horizontal"]), vertical: Number(x["vertical"]), sort: x["sort"], autosave: x["autosave"] === true, prefix: f.pre.value, type: f.type.value });
+    },
+  });
+}

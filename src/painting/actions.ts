@@ -382,6 +382,14 @@ export const PAINTING_ACTIONS = {
     title: "Background colour", hint: "The colour under every layer, and how opaque", kind: "edit", icon: "paintRoller",
     options: [{ name: "colour", type: "colour", doc: "#rrggbb (default: as it is)" }, { name: "opacity", type: "number", doc: "0 (clear) to 1", min: 0, max: 1 }, { name: "ask", type: "boolean", doc: "open its window" }],
   },
+  imageSplit: {
+    title: "Image split", hint: "Pieces of what shows, saved as files", kind: "file", icon: "grid3x3",
+    options: [{ name: "horizontal", type: "number", doc: "lines across, 0 to 99", min: 0, max: 99 }, { name: "vertical", type: "number", doc: "lines down, 0 to 99", min: 0, max: 99 }, { name: "sort", type: "choice", doc: "numbered row by row (horizontal) or column by column", choices: ["horizontal", "vertical"] }, { name: "autosave", type: "boolean", doc: "all saved by the prefix (else each asks its name)" }, { name: "prefix", type: "text", doc: "the files' names before _1, _2…" }, { name: "type", type: "choice", doc: "jpeg, ora or png", choices: ["jpeg", "ora", "png"] }, { name: "ask", type: "boolean", doc: "open its window" }],
+  },
+  imageSeparate: {
+    title: "Separate image", hint: "Each colour channel as a layer of its own", kind: "edit", icon: "layers",
+    options: [{ name: "source", type: "choice", doc: "layer (the active one) or all (what shows)", choices: ["layer", "all"] }, { name: "alpha", type: "choice", doc: "copy (to each), discard or separate (a layer of its own)", choices: ["copy", "discard", "separate"] }, { name: "toColor", type: "boolean", doc: "in the channel's colour, not grey" }, { name: "ask", type: "boolean", doc: "open its window" }],
+  },
   imageTrimLayer: { title: "Trim to layer", hint: "The painting cut to the active layer's paint", kind: "edit", icon: "crop", options: [LAYER] },
   // versions
   checkpoint: { title: "Save checkpoint", hint: "The layer as it is now, to go back to", kind: "edit", icon: "bookmarkPlus", keys: "Ctrl+Alt+S", options: [LAYER, { name: "name", type: "text", doc: "its name" }] },
