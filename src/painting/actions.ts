@@ -377,6 +377,11 @@ export const PAINTING_ACTIONS = {
   imageOffset: { title: "Offset image", hint: "Moved round: what leaves one edge comes back", kind: "edit", icon: "move", options: [{ name: "x", type: "number", doc: "px", min: -100000, max: 100000 }, { name: "y", type: "number", doc: "px", min: -100000, max: 100000 }, ASK] },
   imageCanvasSize: { title: "Resize canvas", hint: "More or less room round the painting", kind: "edit", icon: "maximize", keys: "Ctrl+Alt+C", options: [{ name: "width", type: "number", doc: "px", min: 1, max: 8192 }, { name: "height", type: "number", doc: "px", min: 1, max: 8192 }, { name: "x", type: "number", doc: "where what is there goes, px from the left" }, { name: "y", type: "number", doc: "px from the top" }, ASK] },
   imageScale: { title: "Scale image", hint: "Every layer to a new size", kind: "edit", icon: "imageUpscale", keys: "Ctrl+Alt+I", options: [{ name: "width", type: "number", doc: "px", min: 1, max: 8192 }, { name: "height", type: "number", doc: "px", min: 1, max: 8192 }, { name: "resolution", type: "number", doc: "pixels per inch (default: as it is)", min: 0.01, max: 100000 }, { name: "filter", type: "choice", doc: "how pixels are made (default: as Auto picks)", choices: ["NearestNeighbor", "Hermite", "Bicubic", "Bilinear", "Bell", "BSpline", "Lanczos3", "Mitchell"] }, ASK] },
+  imageProperties: { title: "Image properties", hint: "Its size, resolution, background and layers", kind: "view", icon: "fileCog" },
+  imageBackground: {
+    title: "Background colour", hint: "The colour under every layer, and how opaque", kind: "edit", icon: "paintRoller",
+    options: [{ name: "colour", type: "colour", doc: "#rrggbb (default: as it is)" }, { name: "opacity", type: "number", doc: "0 (clear) to 1", min: 0, max: 1 }, { name: "ask", type: "boolean", doc: "open its window" }],
+  },
   imageTrimLayer: { title: "Trim to layer", hint: "The painting cut to the active layer's paint", kind: "edit", icon: "crop", options: [LAYER] },
   // versions
   checkpoint: { title: "Save checkpoint", hint: "The layer as it is now, to go back to", kind: "edit", icon: "bookmarkPlus", keys: "Ctrl+Alt+S", options: [LAYER, { name: "name", type: "text", doc: "its name" }] },

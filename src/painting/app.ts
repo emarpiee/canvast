@@ -33,7 +33,7 @@ function filterOf(v: unknown): LayerMeta["filter"] | undefined {
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import * as imageOps from "./image-ops";
 import * as editOps from "./edit-ops";
-import { openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openImageBackground, openImageProperties, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -1224,6 +1224,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const has = !!painting?.selection;
     const off = (name: string, icon: string, why: string, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => ({ name, icon, hint: "", off: why, ...extra });
     return [
+      row("imageProperties", "Properties…"),
+      row("imageBackground", "Image Background Color and Transparency…", { ask: true }),
       off("Convert Image Color Space…", "droplets", "Paintings here are 8-bit sRGB; colour spaces come with colour management"),
       off("Trim to Image Size", "crop", "Layers here hold nothing outside the image", { sep: true }),
       row("imageTrimLayer", "Trim to Current Layer"),
@@ -1244,6 +1246,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("imageScale", "Scale Image To New Size…", { ask: true }, { sep: true }),
       row("imageOffset", "Offset Image…", { ask: true }),
       row("imageCanvasSize", "Resize Canvas…", { ask: true }),
+      off("Image Split…", "grid3x3", "Coming next", { sep: true }),
+      off("Wavelet Decompose…", "layers", "Needs the Grain Merge blending mode, which layers here don't have yet"),
+      off("Separate Image…", "layers", "Coming next"),
     ];
   };
   const autoFilterOf = (p: Painting, w: number, h: number) => autoFilter({ w: p.width, h: p.height }, { w, h });
@@ -5936,6 +5941,30 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (the colour picked becomes the foreground colour; Escape keeps the one there)
         void new ED().open().then((c) => host.runCommand("colour", { hex: c.sRGBHex.slice(0, 7) }), () => undefined);
         return { ok: true, what: "Sampling" };
+      }
+      case "imageProperties":
+      case "imageBackground": {
+        const n = needs();
+        if (n) return n;
+        const q = p!, [r, g, b, al] = q.background;
+        const now = { hex: `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`, opacity: Math.round((al / 255) * 100) / 100 };
+        if (a === "imageProperties") {
+          const layers = q.all().length;
+          openImageProperties(imageCtx, { w: q.width, h: q.height, res: q.resolution, layers, background: now });
+          return { ok: true, what: "Image Properties" };
+        }
+        if (o["ask"] === true) {
+          openImageBackground(imageCtx, now);
+          return { ok: true, what: "Image Background Color and Transparency" };
+        }
+        const hex = str(o["colour"]) ?? now.hex, op = typeof o["opacity"] === "number" ? o["opacity"] : now.opacity;
+        if (!/^#[0-9a-f]{6}$/i.test(hex) || !(op >= 0 && op <= 1)) return fail('"colour" is #rrggbb and "opacity" 0 to 1.');
+        const next: [number, number, number, number] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(Math.round(op * 255)) as [number, number, number, number];
+        if (next.every((x, i) => x === q.background[i])) return { ok: true, what: "Unchanged" };
+        // (one step while it is changed again and again, as the original merges them)
+        q.change("Change projection color", () => void (q.background = next), 0, "projection");
+        changed();
+        return { ok: true, what: `${hex}, ${Math.round(op * 100)}%` };
       }
       case "imageRotate":
       case "imageShear":

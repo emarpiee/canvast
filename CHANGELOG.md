@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.216 — Painting: Image Properties and the background colour (2026-12-22)
+
+- **Added:** the painting's **Image** menu has **Properties…** (size, resolution, layers, colour space and the background) and **Image Background Color and Transparency…**, as the original's: a colour under every layer, with its opacity, kept with the painting ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.214 — Painting: the Edit menu (2026-12-22)
 
 - **Added:** the painting's **Edit** menu, as the original's: **Cut** and **Copy** of the selection (soft or **sharp**), **Copy merged**, **Paste** back in place, **Paste at Cursor**, **Paste into New Image**, **Paste as Reference Image**, a picture from another program pasted as a new layer, and **Fill Special** at the brush's opacity; cuts and copies go on the system clipboard too ([The Painting view](MANUAL.md#the-painting-view))

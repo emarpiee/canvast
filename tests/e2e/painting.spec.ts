@@ -470,7 +470,7 @@ test.describe("the Painting view", () => {
     expect(await isRed(150, 100)).toBe(true);
     await p.getByRole("button", { name: "Image", exact: true }).click();
     const menu = p.getByRole("menu", { name: "Image" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Convert Image Color Space…", "Trim to Image Size", "Trim to Current Layer", "Trim to Selection", "Purge Unused Image Data", "Rotate", "Shear Image…", "Mirror Image Horizontally", "Mirror Image Vertically", "Scale Image To New Size…", "Offset Image…", "Resize Canvas…"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Image Background Color and Transparency…", "Convert Image Color Space…", "Trim to Image Size", "Trim to Current Layer", "Trim to Selection", "Purge Unused Image Data", "Rotate", "Shear Image…", "Mirror Image Horizontally", "Mirror Image Vertically", "Scale Image To New Size…", "Offset Image…", "Resize Canvas…", "Image Split…", "Wavelet Decompose…", "Separate Image…"]);
     await expect(menu.getByRole("menuitem", { name: "Trim to Image Size" })).toBeDisabled();
     // Mirror from the menu: one step on the painting
     await menu.getByRole("menuitem", { name: "Mirror Image Horizontally" }).click();
@@ -538,6 +538,22 @@ test.describe("the Painting view", () => {
     await expect(sc.getByRole("combobox", { name: "Filter" })).toHaveValue("auto");
     await expect(sc.getByRole("combobox", { name: "Filter" }).locator("option").first()).toHaveText("Auto (Bicubic)");
     await sc.getByRole("button", { name: "Cancel" }).click();
+    // the background colour: under every layer (the paper hidden), one step while changed again, undone
+    const paper = (await state(p)).layers.find((l) => l.name === "Paper")!.id;
+    await command(p, "painting.layerSet", { layer: paper, visible: false });
+    await command(p, "painting.imageBackground", { colour: "#00ff00", opacity: 1 });
+    await command(p, "painting.imageBackground", { opacity: 0.5 });
+    expect((await state(p)).undo).toBe("Change projection color");
+    const bgPx = await pixel(p, 700, 500);
+    expect(bgPx?.slice(1, 4)).toEqual([255, 0, 128]);
+    await command(p, "painting.imageProperties");
+    const props = p.getByTestId("painting-image-properties");
+    await expect(props.locator(".confirm-facts")).toContainText("Number of Layers");
+    await expect(props.locator(".confirm-facts")).toContainText("72.00 ppi");
+    await props.getByRole("button", { name: "Cancel" }).click();
+    await command(p, "painting.undo");
+    expect((await pixel(p, 700, 500))?.[3]).toBe(0);
+    await command(p, "painting.undo");
     // Trim to Current Layer: cut to the stroke
     await command(p, "painting.imageTrimLayer");
     const st = await state(p);
@@ -559,13 +575,13 @@ test.describe("the Painting view", () => {
     await expect(menu.getByRole("menuitem", { name: "Copy merged" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Paste Shape Style" })).toBeDisabled();
     await p.keyboard.press("Escape");
-    const first = (await state(p)).active;
+    const first = (await state(p)).active, count = (await state(p)).layers.length;
     await command(p, "painting.select", { shape: { kind: "rect", x: 90, y: 80, w: 60, h: 40 } });
     // copy, then paste: a new layer above, the piece where it was, the selection gone
     await command(p, "painting.editCopy");
     await command(p, "painting.editPaste");
     let st = await state(p);
-    expect(st.layers.length).toBe(2);
+    expect(st.layers.length).toBe(count + 1);
     expect(st.selection).toBe(false);
     expect(await alpha(120, 100, st.active)).toBeGreaterThan(200);
     expect(await alpha(180, 100, st.active)).toBe(0);

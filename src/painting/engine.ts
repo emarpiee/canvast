@@ -20,6 +20,8 @@ import type { ColorizeMeta } from "./colorize";
  * copies of whole layers.
  */
 export type Canvas = HTMLCanvasElement;
+/** A straight colour, 0..255 a channel. */
+export type Rgba = [number, number, number, number];
 export type Ctx = CanvasRenderingContext2D;
 
 export const BLEND_MODES = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add", "erase"] as const;
@@ -109,6 +111,8 @@ interface Snapshot {
   assists: AssistLayout;
   /** The reference images (their pictures are kept apart, by key). */
   refImages: RefImage[];
+  /** The colour under the layers. */
+  background: Rgba;
   refs: number;
 }
 
@@ -264,6 +268,8 @@ export class Painting {
   selection: Canvas | null = null;
   /** Pixels per inch (what print sizes and the image's properties go by). */
   resolution = 72;
+  /** The colour under every layer, straight RGBA 0..255 (clear at first): what the original calls the image's background colour, its projection's default pixel. */
+  background: Rgba = [0, 0, 0, 0];
   // (versions are kept as plain pixels in memory, not as canvases: the browser may throw a canvas's pixels away when the graphics card
   // runs short, and a version must never change; a layer's canvas that loses its pixels is drawn again from them)
   private readonly bank = new TileBank<ImageData>();
@@ -475,7 +481,7 @@ export class Painting {
     const nodes = this.nodes.map(cloneMeta);
     for (const n of walk(nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
     this.selBank.hold(this.selVersion ?? undefined);
-    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refImages: this.refImages.map(cloneRef), refs: 1 };
+    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refImages: this.refImages.map(cloneRef), background: [...this.background], refs: 1 };
   }
   private drop(s: Snapshot): void {
     if (--s.refs > 0) return;
@@ -540,7 +546,7 @@ export class Painting {
   }
   /** What the layers look like but their pixels (and the selection's version): when it is the same, only the squares painted on change. */
   private look(): string {
-    return JSON.stringify([this.nodes, this.selVersion], (k, v: unknown) => (k === "tiles" ? undefined : v));
+    return JSON.stringify([this.nodes, this.selVersion, this.background], (k, v: unknown) => (k === "tiles" ? undefined : v));
   }
   /** The squares touched since the last change, as one box (null: none). */
   private dirtyBox(): Box | null {
@@ -618,6 +624,7 @@ export class Painting {
     this.selection = s.selection === null ? null : canvasOf(this.selBank.get(s.selection)!);
     this.assists = cloneLayout(s.assists);
     this.refImages = s.refImages.map(cloneRef);
+    this.background = [...s.background];
     this.drop(this.head);
     s.refs++;
     this.head = s;
@@ -739,6 +746,7 @@ export class Painting {
     const sel = this.selection;
     return new Painting(w, h, (p) => {
       p.resolution = this.resolution;
+      p.background = [...this.background];
       p.nodes = this.nodes.map((n) => {
         const out = { ...cloneMeta(n) };
         for (const m of walk([out])) {
@@ -846,6 +854,11 @@ export class Painting {
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     x.clip();
     x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    const [r, g, bl, a] = this.background;
+    if (a > 0) {
+      x.fillStyle = `rgb(${r} ${g} ${bl} / ${a / 255})`;
+      x.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    }
     this.drawStack(x, this.nodes, b);
     x.restore();
   }

@@ -54,6 +54,10 @@ interface Form {
   /** A change: may change other values (the rows are drawn again). */
   set?(k: string, v: number | string | boolean, values: Values): void;
   extra?(s: PaintSetting, values: Values): string;
+  /** A change shown on the painting at once (the rows stay as they are, so a slider keeps its drag). */
+  live?(values: Values): void;
+  /** Markup over the rows (facts read at a glance). */
+  above?: string;
   /** Markup under the rows (a preview), and what it does once shown. */
   below?: string;
   shown?(dlg: HTMLDialogElement, values: Values, redraw: () => void): void;
@@ -69,7 +73,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     className: "confirm pt-selop-dlg pt-image-dlg",
     testid: f.testid,
     titleId: "pt-image-title",
-    html: `<h2 id="pt-image-title">${f.title}</h2><div data-i-rows></div>${f.below ?? ""}
+    html: `<h2 id="pt-image-title">${f.title}</h2>${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}
       <div class="confirm-actions"><button type="button" value="cancel" data-i-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-i-ok>OK</button></div>`,
   });
   const defs = new Map<string, number | string | boolean>(Object.entries(v));
@@ -79,6 +83,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     get: (k) => v[k] ?? 0,
     set: (k, x) => {
       v[k] = x;
+      f.live?.(v);
       if (f.set) {
         f.set(k, x, v);
         redraw();
@@ -435,5 +440,59 @@ export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts): void {
       const w = Math.round(st.w), h = Math.round(st.h);
       ctx.run("imageScale", { width: w, height: h, resolution: st.res, filter: vv["filter"] === "auto" ? autoFilter({ w: f.w, h: f.h }, { w, h }).id : String(vv["filter"]) });
     },
+  });
+}
+
+// ---- Image Properties and the background colour
+
+/** The image's background colour: the colour (shown opaque) and its opacity, 0 to 1. */
+export interface Background {
+  hex: string;
+  opacity: number;
+}
+
+const backgroundRows = (): PaintSection["items"] => [
+  { k: "colour", t: "colour", label: "Background Color", def: "#000000" },
+  { k: "opacity", t: "range", label: "Background Opacity", min: 0, max: 1, step: 0.05, def: 0, usual: [0, 1] },
+];
+
+/**
+ * Properties, as the original's: the width, height, resolution and number of layers read at a glance, the image's colour space, and the
+ * background colour and opacity, which change the painting while the window is open (kept on Cancel too, as there).
+ */
+export function openImageProperties(ctx: ImageWindowCtx, f: ImageFacts & { layers: number; background: Background }): void {
+  const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const res = f.res.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const facts: Array<[string, string]> = [["Width", `${f.w}`], ["Height", `${f.h}`], ["Resolution", `${res} ppi`], ["Number of Layers", `${f.layers}`], ["Image Color Space", "RGB/Alpha, 8-bit integer/channel, sRGB"]];
+  const v: Values = { colour: f.background.hex, opacity: f.background.opacity };
+  openForm(ctx, {
+    title: "Image Properties",
+    testid: "painting-image-properties",
+    values: v,
+    above: `<dl class="confirm-facts">${facts.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>`,
+    sections: () => [{ title: "Dimensions", items: backgroundRows() }],
+    live: (values) => ctx.run("imageBackground", { colour: values["colour"], opacity: Number(values["opacity"]) }),
+    ok: () => undefined,
+  });
+}
+
+/** Image Background Color and Transparency: the colour and its opacity, shown on the painting as they change; Cancel puts back the one before. */
+export function openImageBackground(ctx: ImageWindowCtx, was: Background): void {
+  const v: Values = { colour: was.hex, opacity: was.opacity };
+  let changed = false;
+  const dlg = openForm(ctx, {
+    title: "Image Background Color and Transparency",
+    testid: "painting-image-background",
+    values: v,
+    sections: () => [{ title: "Background", items: backgroundRows() }],
+    live: (values) => {
+      changed = true;
+      ctx.run("imageBackground", { colour: values["colour"], opacity: Number(values["opacity"]) });
+    },
+    ok: () => void (changed = false),
+  });
+  dlg.addEventListener("close", () => {
+    // (OK has run first: the close event comes after it)
+    if (changed) ctx.run("imageBackground", { colour: was.hex, opacity: was.opacity });
   });
 }

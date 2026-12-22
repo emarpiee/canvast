@@ -420,7 +420,13 @@ export class GlLayers {
     gl.viewport(0, 0, vw, vh);
     gl.bindVertexArray(this.quad);
     gl.disable(gl.BLEND);
-    const pic = this.stack(p, p.tree, toPaint, vh);
+    // (the layers over the painting's background colour, premultiplied as the sheets are)
+    const root = this.take(), [br, bg, bb, ba] = p.background, k = ba / 255 / 255;
+    if (ba > 0) {
+      gl.clearColor(br * k, bg * k, bb * k, ba / 255);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+    const pic = this.stack(p, p.tree, toPaint, vh, root);
     // the picture over the checkerboard, on the screen
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.useProgram(this.finalProg);
