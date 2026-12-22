@@ -14,8 +14,9 @@ export const FILTER_GROUP_IDS = ["adjust", "artistic", "blur", "color", "edge", 
 export type FilterGroup = (typeof FILTER_GROUP_IDS)[number];
 export const FILTER_GROUP_NAMES: Record<FilterGroup, string> = { adjust: "Adjust", artistic: "Artistic", blur: "Blur", color: "Colors", edge: "Edge Detection", emboss: "Emboss", enhance: "Enhance", map: "Map", other: "Other" };
 
-/** A setting that the app's rows cannot draw: drawn by the filter window itself. */
-export type FilterWidget =
+/** A setting that the app's rows cannot draw: drawn by the filter window itself. With `when` ([key, value, value…]), shown only while that
+ *  row's value is one of those (and that row is shown), as a row's own `when`. */
+export type FilterWidget = { when?: readonly string[] } & (
   /** One curve per channel (`curve0`…), the channel shown picked by `activeCh` (the original's Color Adjustment). */
   | { kind: "curves"; channels: readonly (readonly [id: string, label: string])[] }
   /** As `curves`, each curve with the channel that drives it (`driver0`…: the index of a channel) (Cross-channel). */
@@ -28,7 +29,10 @@ export type FilterWidget =
    *  with its tick ("-#rrggbb" when off), as Index Colors' window. */
   | { kind: "colours"; key: string; grid?: { rows: readonly string[]; cols: number } }
   /** An image from the Library picked into `key` (Color Transfer). */
-  | { kind: "image"; key: string };
+  | { kind: "image"; key: string }
+  /** A pattern of the Patterns panel picked by name into `key` (dithering by pattern, Halftone's pattern screen). */
+  | { kind: "pattern"; key: string }
+);
 
 /** What a filter is given to work on. */
 export interface FilterIO {
@@ -106,7 +110,7 @@ export const u8To16 = (v: number): number => v | (v << 8);
 export const u16To8 = (c: number): number => (c - (c >> 8) + 128) >> 8;
 
 /** What `io.res[key]` holds for each widget: a gradient (gradient.ts's Gradient, foreground and background already baked in), a
- *  palette's colours, an image's pixels. Missing (null) when nothing is picked or it cannot be read: the filter then leaves the box as it is. */
+ *  palette's colours, an image's or a pattern's pixels (FilterImage). Missing (null) when nothing is picked or it cannot be read: the filter then leaves the box as it is. */
 export interface FilterPalette {
   name: string;
   colours: ReadonlyArray<readonly [number, number, number]>;

@@ -3044,6 +3044,15 @@ test.describe("the Painting view", () => {
     await expect(win.getByRole("combobox", { name: "Driver channel" })).toBeVisible();
     await win.getByRole("button", { name: "Cancel" }).click();
     await opens("gradientmap", '[data-f-kind="gradient"]');
+    // a picker that follows a row: the dither's pattern, under Threshold Mode, only while Color Mode is Dither
+    await expect(win).toBeHidden();
+    await command(p, "painting.filter", { filter: "gradientmap", ask: true });
+    await expect(win.locator('[data-f-kind="pattern"]')).toHaveCount(0);
+    await win.getByRole("button", { name: "Cancel" }).click();
+    await command(p, "painting.filter", { filter: "gradientmap", ask: true, values: { colorMode: "2" } });
+    await expect(win.locator('[data-k="dither/thresholdMode"] + [data-f-placed] [data-f-kind="pattern"]')).toBeVisible();
+    await win.getByRole("button", { name: "Cancel" }).click();
+    await expect(win).toBeHidden();
     await opens("palettize", '[data-f-kind="palette"]');
     await opens("indexcolors", "[data-f-grid]");
     await opens("colortransfer", '[data-f-kind="image"]');

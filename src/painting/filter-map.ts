@@ -4,7 +4,7 @@
  */
 import { compositeOf } from "./colour-smudge";
 import { BLEND_MODES, BLEND_NAMES } from "./engine";
-import { type FilterDef, type FilterImage, type FilterIO, type FilterPalette, type FilterValues, bool, clamp, num, rgbOf, f2i, str, toU8, u16To8, u8To16 } from "./filter-kit";
+import { type FilterDef, type FilterImage, type FilterWidget, type FilterIO, type FilterPalette, type FilterValues, bool, clamp, num, rgbOf, f2i, str, toU8, u16To8, u8To16 } from "./filter-kit";
 import { cacheGradient, type Gradient, type Rgba } from "./gradient";
 import { Random2D } from "./filter-random";
 import { lab16Into, labInto, rgb8OfLab16Into } from "./lab";
@@ -41,14 +41,19 @@ const ditherRows = (p: string, when?: readonly string[]): PaintSetting[] => [
   { k: `${p}spread`, t: "range", label: "Spread", min: 0, max: 1, step: 0.001, def: 1, usual: [0, 1], ...(when ? { when } : {}) },
 ];
 
+/** The dither's pattern under `p`, picked from the patterns while Threshold Mode is Pattern (the original's dither widget, which keeps the
+ *  pattern by name), and the pattern its default configuration names (none of canvast's own: until one of that name is brought in, the
+ *  threshold is the original's no-pattern value). */
+const ditherPattern = (p: string): FilterWidget => ({ kind: "pattern", key: `${p}pattern`, when: [`${p}thresholdMode`, "0"] });
+const ditherHidden = (p: string): FilterValues => ({ [`${p}pattern`]: "DITH 0202 GEN " });
+
 /** A pattern's lightness at a pixel as the original's colour type gives it ((max + min) / 2, kept in 16 bits). */
 const lightnessAt = (d: Uint8ClampedArray, i: number): number => Math.round(((Math.max(d[i]!, d[i + 1]!, d[i + 2]!) + Math.min(d[i]!, d[i + 1]!, d[i + 2]!)) / 510) * 65535) / 65535;
 
 /**
  * The dither threshold at a pixel, 0 to 1, as the original's: a pattern's lightness or alpha there (Auto takes whichever ranges more
- * over the pattern), the original's 2D random value at the pixel (Noise, from its seed), or 0.5 with no pattern; spread round 0.5 by Spread.
- * shortcut: the pattern (`io.res["dither/pattern"]`) needs a pattern picker the window lacks; until patterns exist Pattern takes the
- * original's own no-pattern value (0.5).
+ * over the pattern), the original's 2D random value at the pixel (Noise, from its seed), or 0.5 with no pattern (none picked, or one not
+ * known); spread round 0.5 by Spread.
  */
 type Threshold = ((x: number, y: number) => number) & { flat?: true };
 function ditherOf(io: FilterIO, p: string): Threshold {
@@ -308,7 +313,8 @@ const gradientMap: FilterDef = {
   name: "Gradient Map",
   menu: "Gradient Map",
   group: "map",
-  widgets: [{ kind: "gradient", key: "gradient" }],
+  widgets: [{ kind: "gradient", key: "gradient" }, ditherPattern("dither/")],
+  hidden: ditherHidden("dither/"),
   rows: [{ k: "colorMode", t: "choice", label: "Color Mode", opts: [["0", "Blend"], ["1", "Nearest"], ["2", "Dither"]], def: "0" }, ...ditherRows("dither/", ["colorMode", "2"])],
   run(io) {
     const g = io.res["gradient"] as Gradient | null | undefined;
@@ -394,7 +400,8 @@ const palettize: FilterDef = {
   name: "Palettize",
   menu: "Palettize",
   group: "map",
-  widgets: [{ kind: "palette", key: "palette" }],
+  widgets: [{ kind: "palette", key: "palette" }, ditherPattern("dither/"), ditherPattern("alphaDither/")],
+  hidden: { ...ditherHidden("dither/"), ...ditherHidden("alphaDither/") },
   rows: [
     { k: "colorspace", t: "choice", label: "Color Space", opts: [["0", "Lab"], ["1", "RGB"]], def: "0" },
     { k: "ditherEnabled", t: "toggle", label: "Dither", def: false },
