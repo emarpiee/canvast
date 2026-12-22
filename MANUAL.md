@@ -2667,7 +2667,7 @@ So with a sync tool, an edit uploads one part: a few KB for most libraries, abou
 
 #### Copies of a file
 
-A file with the same content as an item, put in `library/` by you or another program (another folder, any name), is an item of its own: its own card, name, folder, tags and notes, renamed, moved and deleted on its own, and never removed for being a copy. Its details list the other items with the same file (*Same file as …*); `is:copy` finds them. The app itself never makes a second copy: importing a file the library has places the one it has. Placed on a canvas, a copy places its content (as the first item of it). A backup keeps each content once, with the first item's details, not each copy's.
+A file with the same content as an item, put in `library/` by you or another program (another folder, any name), is an item of its own: its own card, name, folder, tags and notes, renamed, moved and deleted on its own, and never removed for being a copy. Its details list the other items with the same file (*Same file as …*); `is:copy` finds them. The app itself never makes a second copy: importing a file the library has places the one it has. Placed on a canvas, a copy places its content (as the first item of it). A backup keeps each content once, with the first item's details, not each copy's. A copy whose file went (deleted or renamed outside the app) takes back a file of that content put in its folder under any name, and is no longer missing; a name held only by a file that is gone never makes a file on the disk renamed `-2`.
 
 #### Names on disk
 

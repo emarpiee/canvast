@@ -1884,6 +1884,35 @@ test("moves outside the app made of a copy and a delete, or of letter case only,
   }
 });
 
+test("a file put back where a copy of its content went missing is that copy, under the name it is given: never renamed -2, -3 for a file that is gone", async () => {
+  const ws = tempDir("cv-gone-copy-");
+  const L = join(ws, "library");
+  mkdirSync(join(L, "art"), { recursive: true });
+  mkdirSync(join(L, "other"), { recursive: true });
+  writeFileSync(join(L, "other", "todo.txt"), ""); // (every empty file has one content: the first is the item, any other a copy of it)
+  const { app, page } = await launch(ws, "userdata");
+  const items = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => `${e.name}${e.present ? "" : " missing"}`).sort()));
+  const art = () => readdirSync(join(L, "art")).sort();
+  try {
+    await expect.poll(items, { timeout: 20_000 }).toEqual(["todo.txt"]);
+    writeFileSync(join(L, "art", "WORK IN PROGRESS.txt"), "");
+    await expect.poll(items, { timeout: 20_000 }).toEqual(["WORK IN PROGRESS.txt", "todo.txt"]);
+    rmSync(join(L, "art", "WORK IN PROGRESS.txt"));
+    await expect.poll(items, { timeout: 20_000 }).toEqual(["WORK IN PROGRESS.txt missing", "todo.txt"]);
+    // Made again under another letter case, then renamed by hand twice: the copy follows the file, which keeps its name.
+    writeFileSync(join(L, "art", "work in progress.txt"), "");
+    await expect.poll(items, { timeout: 20_000 }).toEqual(["todo.txt", "work in progress.txt"]);
+    for (const name of ["wip.txt", "work in progress.txt"]) {
+      renameSync(join(L, "art", art()[0]!), join(L, "art", name));
+      await expect.poll(items, { timeout: 20_000 }).toEqual(["todo.txt", name].sort());
+    }
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    expect(art()).toEqual(["work in progress.txt"]);
+  } finally {
+    await app.close();
+  }
+});
+
 test("a file past what the page can hold (300 MiB): imported by the button, hidden and shown again, kept in a backup and brought back, every time the same bytes", async () => {
   const ws = tempDir("canvast-ws-");
   const hugeAt = (path: string, seed: number): string => {
