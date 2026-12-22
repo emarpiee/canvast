@@ -3011,7 +3011,7 @@ test.describe("the Painting view", () => {
     await win.getByRole("button", { name: "Cancel" }).click();
     await opens("gradientmap", '[data-f-kind="gradient"]');
     await opens("palettize", '[data-f-kind="palette"]');
-    await opens("indexcolors", "[data-f-colours]");
+    await opens("indexcolors", "[data-f-grid]");
     await opens("colortransfer", '[data-f-kind="image"]');
     // a command with its values: at once; inside a selection only
     await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 200, h: 600 } });
