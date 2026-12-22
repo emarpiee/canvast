@@ -5,6 +5,7 @@
  *  - Intensity: the pixel's brightness makes a mask that lays the foreground colour over the background colour (the layer's alpha kept);
  *  - Independent Channels: each colour channel screened on its own (by default at three screen angles, as in print);
  *  - Alpha: only the alpha channel screened.
+ * Its screens: Color, Gradient, Multigrid, Pattern, Screentone and Simplex Noise (generators.ts), each page's chosen on its own.
  * The settings keep the original's configuration keys: each page's under its prefix ("intensity_", "RGBA_channel0_"… for blue, green,
  * red in that order, "alpha_"), and the page's generator's settings under "<prefix>generator_<generator id>_".
  */
@@ -97,7 +98,7 @@ function screenOf(io: FilterIO, p: string): Uint8ClampedArray | null {
   const n = io.w * io.h * 4;
   if (screenBuf.length < n) screenBuf = new Uint8ClampedArray(n);
   const out = screenBuf.subarray(0, n);
-  g.fill({ out, w: io.w, h: io.h, x0: io.x0, y0: io.y0, width: io.width, height: io.height, v: io.v, p: `${p}generator_${g.id}_`, gray: true });
+  g.fill({ out, w: io.w, h: io.h, x0: io.x0, y0: io.y0, width: io.width, height: io.height, v: io.v, p: `${p}generator_${g.id}_`, gray: true, res: io.res });
   return out;
 }
 
@@ -143,6 +144,8 @@ export const HALFTONE_FILTERS: readonly FilterDef[] = [
       ...PAGES.flatMap(pageRows),
     ],
     hidden: HIDDEN,
+    // (a generator's gradient or pattern, picked on its page while that page's generator is it)
+    widgets: PAGES.flatMap((page) => GENERATORS.flatMap((g) => (g.widgets ?? []).map((w) => ({ ...w, key: genKey(page, g, w.key), when: [page.p + "generator", g.id] })))),
     links: PAGES.flatMap((page) => GENERATORS.flatMap((g) => (g.links ?? []).map((l) => ({ key: genKey(page, g, l.key), a: genKey(page, g, l.a), b: genKey(page, g, l.b) })))),
     run(io) {
       const mode = str(io.v, "mode");

@@ -8,7 +8,7 @@ import type { Curve } from "./curve";
 import { drawCurve, editCurve } from "./curve-view";
 import type { Painting } from "./engine";
 import { curveText, curveValue, parseCurve } from "./filter-adjust";
-import type { FilterWidget } from "./filter-kit";
+import type { FilterValue, FilterWidget } from "./filter-kit";
 import { FILTERS, FILTER_GROUPS, type FilterRun, asks, defaultValues, filterBox, previewSheet } from "./filters";
 import type { PaintingAction } from "./actions";
 import type { PaintMenuRow } from "./layers-panel";
@@ -24,14 +24,16 @@ export interface FilterFieldsCtx {
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   icon(name: string): string;
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
-  /** A gradient or palette of the resources chosen at `anchor` (its id), or a picture of the Library (its library item); null: none chosen. */
-  pick(kind: "gradient" | "palette" | "image", anchor: HTMLElement): Promise<string | null>;
-  /** The name of what a gradient, palette or picture id names ("" when it names none). */
-  nameOf(kind: "gradient" | "palette" | "image", id: string): string;
+  /** A gradient, palette or pattern of the resources chosen at `anchor` (its id; a pattern's is its name), or a picture of the Library (its
+   *  library item); null: none chosen. */
+  pick(kind: ResourceKind, anchor: HTMLElement): Promise<string | null>;
+  /** The name of what a gradient, palette, picture or pattern id names ("" when it names none). */
+  nameOf(kind: ResourceKind, id: string): string;
 }
 
+type ResourceKind = "gradient" | "palette" | "image" | "pattern";
 /** A widget's own name in the window (the original's labels). */
-const WIDGET_LABEL: Record<"gradient" | "palette" | "colours" | "image", string> = { gradient: "Gradient", palette: "Palette", colours: "Colors", image: "Reference image" };
+const WIDGET_LABEL: Record<ResourceKind | "colours", string> = { gradient: "Gradient", palette: "Palette", colours: "Colors", image: "Reference image", pattern: "Pattern" };
 
 /**
  * The filter's settings in `el`: its widgets' rows and editors (a channel's curve, a gradient, a palette, a list of colours, a picture),
@@ -96,6 +98,10 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
       const l = links().find((x) => x.a === s.k);
       return l ? ` <button type="button" class="layer-btn" data-f-link="${esc(l.key)}" aria-pressed="${linked(l)}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${ctx.icon(linked(l) ? "textLink" : "unlink")}</button>` : "";
     },
+    // (the rows made again: a widget that follows one of them goes back under it)
+    bound: (r, s) => {
+      for (const w of [...(def().widgets ?? [])].reverse()) if (w.when?.[0] === s.k && shownWhen(w.when)) r.after(placed(w));
+    },
     set: (k, v) => {
       const vals = run().values;
       // (a ratio link keeps the ratio the two had when first moved while linked, as the original's locker takes it from the values it holds)
@@ -110,11 +116,14 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
           vals[other] = w;
         }
       rows().sync();
+      // (a widget shown only while a row has a value follows that row)
+      if (def().widgets?.some((w) => w.when) && def().rows?.find((x) => x.k === k)?.t !== "range") widgets();
       changed();
     },
     reset: (keys) => {
       for (const s of keys) run().values[s.k] = s.def;
       rows().build();
+      widgets();
       changed();
     },
   });
@@ -124,40 +133,59 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
   const curveNow = (): Curve => parseCurve(String(run().values[`curve${active()}`] ?? ""));
   const curveCanvas = (): string =>
     `<canvas class="pt-curve pt-filter-curve" data-f-curve width="240" height="240" aria-label="Curve: drag a point. The channel's values in along the bottom, out up the side."></canvas>`;
-  /** The editors the rows cannot draw. */
+  /** Whether a widget or row with this `when` shows: the row it names has one of the values, and that row shows too (as the rows' own). */
+  const shownWhen = (when: readonly string[] | undefined, depth = 0): boolean => {
+    if (!when) return true;
+    const k = when[0]!, row = def().rows?.find((r) => r.k === k), v = run().values[k] ?? (row?.def as FilterValue | undefined);
+    return when.slice(1).includes(String(v)) && (!row || depth >= 8 || shownWhen(row.when, depth + 1));
+  };
+  /** A widget's markup. */
+  const widgetHtml = (w: FilterWidget): string => {
+    if (w.kind === "curves" || w.kind === "crossCurves") return curveCanvas();
+    const v = String(run().values[w.key] ?? "");
+    if (w.kind === "colours" && w.grid) {
+      // (a row a shade, each cell its tick and its colour, the colour off while not ticked, as the original's)
+      const cells = v.split(","), g = w.grid;
+      return `<div class="adj-group" data-f-grid="${esc(w.key)}">${g.rows
+        .map((name, y) => `<div class="adj-row pg-line"><span class="adj-label">${esc(name)}</span><div class="pg-colour">${Array.from({ length: g.cols }, (_, x) => {
+          const i = y * g.cols + x, c = cells[i] ?? "-#000000", on = !c.startsWith("-"), hex = c.replace(/^-/, "");
+          return `<input type="checkbox" data-f-cell="${i}" aria-label="${esc(name)} ${x + 1}"${on ? " checked" : ""}><button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="${esc(name)} ${x + 1} color" title="${esc(hex.toUpperCase())}" style="background:${esc(hex)}"${on ? "" : " disabled"}></button>`;
+        }).join("")}</div></div>`)
+        .join("")}</div>`;
+    }
+    if (w.kind === "colours") {
+      const list = v ? v.split(",") : [];
+      return `<div class="adj-row pg-line" data-f-colours="${esc(w.key)}"><span class="adj-label">${WIDGET_LABEL.colours}</span><div class="pg-colour">${list.map((c, i) => `<button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="Color ${i + 1}" title="${esc(c.toUpperCase())}" style="background:${esc(c)}"></button>`).join("")}<button type="button" class="layer-btn" data-f-add aria-label="Add color" title="Add color">${ctx.icon("plus")}</button><button type="button" class="layer-btn" data-f-remove aria-label="Remove color" title="Remove the last color"${list.length ? "" : " disabled"}>${ctx.icon("minus")}</button></div></div>`;
+    }
+    const name = v ? ctx.nameOf(w.kind, v) : "";
+    return `<div class="adj-row pg-line"><span class="adj-label">${WIDGET_LABEL[w.kind]}</span><button type="button" data-f-res="${esc(w.key)}" data-f-kind="${w.kind}">${esc(name || "Choose…")}</button></div>`;
+  };
+  /** A widget that follows a row, as an element to put under it. */
+  const placed = (w: FilterWidget): HTMLElement => {
+    const t = document.createElement("template");
+    t.innerHTML = widgetHtml(w);
+    const got = t.content.firstElementChild as HTMLElement;
+    got.dataset["fPlaced"] = "";
+    return got;
+  };
+  /** The editors the rows cannot draw: above the rows, or (one shown only while a row has a value) just under that row, as the original
+   *  places a pattern's chooser under its mode. */
   const widgets = (): void => {
     const box = q("[data-f-widgets]");
-    box.innerHTML = (def().widgets ?? [])
-      .map((w) => {
-        if (w.kind === "curves" || w.kind === "crossCurves") return curveCanvas();
-        const v = String(run().values[w.key] ?? "");
-        if (w.kind === "colours" && w.grid) {
-          // (a row a shade, each cell its tick and its colour, the colour off while not ticked, as the original's)
-          const cells = v.split(","), g = w.grid;
-          return `<div class="adj-group" data-f-grid="${esc(w.key)}">${g.rows
-            .map((name, y) => `<div class="adj-row pg-line"><span class="adj-label">${esc(name)}</span><div class="pg-colour">${Array.from({ length: g.cols }, (_, x) => {
-              const i = y * g.cols + x, c = cells[i] ?? "-#000000", on = !c.startsWith("-"), hex = c.replace(/^-/, "");
-              return `<input type="checkbox" data-f-cell="${i}" aria-label="${esc(name)} ${x + 1}"${on ? " checked" : ""}><button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="${esc(name)} ${x + 1} color" title="${esc(hex.toUpperCase())}" style="background:${esc(hex)}"${on ? "" : " disabled"}></button>`;
-            }).join("")}</div></div>`)
-            .join("")}</div>`;
-        }
-        if (w.kind === "colours") {
-          const list = v ? v.split(",") : [];
-          return `<div class="adj-row pg-line" data-f-colours="${esc(w.key)}"><span class="adj-label">${WIDGET_LABEL.colours}</span><div class="pg-colour">${list.map((c, i) => `<button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="Color ${i + 1}" title="${esc(c.toUpperCase())}" style="background:${esc(c)}"></button>`).join("")}<button type="button" class="layer-btn" data-f-add aria-label="Add color" title="Add color">${ctx.icon("plus")}</button><button type="button" class="layer-btn" data-f-remove aria-label="Remove color" title="Remove the last color"${list.length ? "" : " disabled"}>${ctx.icon("minus")}</button></div></div>`;
-        }
-        const name = v ? ctx.nameOf(w.kind, v) : "";
-        return `<div class="adj-row pg-line"><span class="adj-label">${WIDGET_LABEL[w.kind]}</span><button type="button" data-f-res="${esc(w.key)}" data-f-kind="${w.kind}">${esc(name || "Choose…")}</button></div>`;
-      })
-      .join("");
+    for (const old of el.querySelectorAll("[data-f-placed]")) old.remove();
+    const shown = (def().widgets ?? []).filter((w) => shownWhen(w.when));
+    const under = (w: FilterWidget): HTMLElement | null => (w.when ? el.querySelector<HTMLElement>(`[data-f-rows] [data-k="${w.when[0]}"], [data-f-rows-h] [data-k="${w.when[0]}"]`) : null);
+    box.innerHTML = shown.filter((w) => !under(w)).map(widgetHtml).join("");
+    for (const w of [...shown].reverse()) under(w)?.after(placed(w));
     const c = box.querySelector<HTMLCanvasElement>("[data-f-curve]");
     if (c) drawCurve(c, curveNow(), curveValue);
   };
   const build = (): void => {
     ratios.clear();
     wrows.build();
-    widgets();
     q(grouped() ? "[data-f-rows]" : "[data-f-rows-h]").innerHTML = "";
     rows().build();
+    widgets();
     if (!def().rows?.length && !def().widgets?.length) q("[data-f-rows]").innerHTML = `<p class="op-note">No configuration options</p>`;
   };
   // view-state: (a point of the channel's curve dragged: the run's value follows, kept as the original writes curves)
@@ -186,7 +214,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     grid.querySelector<HTMLButtonElement>(`[data-f-swatch="${i}"]`)!.disabled = !box.checked;
     changed();
   });
-  // commands: (the run's values only; the window's OK or the properties' OK runs the command) a colour of the list changed, added or removed; a gradient, palette or picture chosen
+  // commands: (the run's values only; the window's OK or the properties' OK runs the command) a colour of the list changed, added or removed; a gradient, palette, picture or pattern chosen
   el.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const link = t.closest<HTMLElement>("[data-f-link]");
@@ -236,7 +264,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     }
     const res = t.closest<HTMLElement>("[data-f-res]");
     if (res) {
-      const k = res.dataset["fRes"]!, kind = res.dataset["fKind"] as "gradient" | "palette" | "image";
+      const k = res.dataset["fRes"]!, kind = res.dataset["fKind"] as ResourceKind;
       void ctx.pick(kind, res).then((id) => {
         if (!id || !el.isConnected) return;
         run().values[k] = id;

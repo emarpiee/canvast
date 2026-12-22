@@ -79,10 +79,10 @@ export interface FilterRun {
 }
 
 /**
- * The resources a widget names, read for the work (a gradient baked with the colours, a palette, an image's pixels): null while one is
+ * The resources a widget names, read for the work (a gradient baked with the colours, a palette, an image's or a pattern's pixels): null while one is
  * still being read (the app draws again once it is) or when it cannot be. Set by the app.
  */
-let resolve: (kind: "gradient" | "palette" | "image", id: string) => unknown = () => null;
+let resolve: (kind: "gradient" | "palette" | "image" | "pattern", id: string) => unknown = () => null;
 export const setFilterResources = (f: typeof resolve): void => void (resolve = f);
 
 /** Where a filter works: the selection's box, or the whole painting. */
@@ -106,7 +106,7 @@ export function filtered(p: Painting | null, layer: Canvas, run: FilterRun, b: B
     const sx1 = m === "all" ? LW : Math.min(LW, b.x1 + m), sy1 = m === "all" ? LH : Math.min(LH, b.y1 + m);
     const src = sx0 === b.x0 && sy0 === b.y0 && sx1 === b.x1 && sy1 === b.y1 ? before.data : x.getImageData(sx0, sy0, sx1 - sx0, sy1 - sy0).data;
     const res: Record<string, unknown> = {};
-    for (const wd of d.widgets ?? []) if (wd.kind === "gradient" || wd.kind === "palette" || wd.kind === "image") res[wd.key] = resolve(wd.kind, String(v[wd.key] ?? ""));
+    for (const wd of d.widgets ?? []) if (wd.kind === "gradient" || wd.kind === "palette" || wd.kind === "image" || wd.kind === "pattern") res[wd.key] = resolve(wd.kind, String(v[wd.key] ?? ""));
     const io: FilterIO = { src, sw: sx1 - sx0, sh: sy1 - sy0, ox: b.x0 - sx0, oy: b.y0 - sy0, w, h, out: after.data, x0: b.x0, y0: b.y0, width: p?.width ?? LW, height: p?.height ?? LH, v, res };
     d.run(io);
   }

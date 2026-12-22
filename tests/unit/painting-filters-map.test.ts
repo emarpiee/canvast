@@ -84,6 +84,35 @@ describe("Map filters", () => {
     expect(gmap({ colorMode: "2", "dither/thresholdMode": "1", "dither/noiseSeed": 7 })).toEqual([want[0], want[0], want[0], 255, want[1], want[1], want[1], 90]);
   });
 
+  it("dithering by pattern: the pattern's lightness (or alpha) at the pixel, tiled from the painting's corner, is the threshold", () => {
+    // Two pattern pixels: grey 153 has lightness (153 + 153) / 510 = 0.6, grey 51 has 0.2. 10/19 = 0.526 < 0.6 takes the left stop
+    // (black); 7/19 = 0.368 >= 0.2 takes the right one (white).
+    const grey = { data: new Uint8ClampedArray([153, 153, 153, 255, 51, 51, 51, 255]), width: 2, height: 1 };
+    expect(gmap({ colorMode: "2" }, { gradient: bw, "dither/pattern": grey })).toEqual([0, 0, 0, 255, 255, 255, 255, 90]);
+    // Spread 0.5: 0.25 + 0.6 × 0.5 = 0.55 (still above 0.526) and 0.25 + 0.2 × 0.5 = 0.35 (still below 0.368).
+    expect(gmap({ colorMode: "2", "dither/spread": 0.5 }, { gradient: bw, "dither/pattern": grey })).toEqual([0, 0, 0, 255, 255, 255, 255, 90]);
+    // Auto takes the alpha when it ranges more than the lightness: 200/255 = 0.784 and 50/255 = 0.196.
+    const clear = { data: new Uint8ClampedArray([128, 128, 128, 200, 128, 128, 128, 50]), width: 2, height: 1 };
+    expect(gmap({ colorMode: "2" }, { gradient: bw, "dither/pattern": clear })).toEqual([0, 0, 0, 255, 255, 255, 255, 90]);
+    // Value Mode Lightness on the same pattern: 0.502 everywhere: 10/19 is past it, 7/19 is not.
+    expect(gmap({ colorMode: "2", "dither/patternValueMode": "1" }, { gradient: bw, "dither/pattern": clear })).toEqual([255, 255, 255, 255, 0, 0, 0, 90]);
+    // A pattern one pixel wide repeats: both pixels read its only pixel (0.6).
+    const one = { data: new Uint8ClampedArray([153, 153, 153, 255]), width: 1, height: 1 };
+    expect(gmap({ colorMode: "2" }, { gradient: bw, "dither/pattern": one })).toEqual([0, 0, 0, 255, 0, 0, 0, 90]);
+    // Palettize's alpha dither (with dithering on, as the original) reads its own pattern: alpha 0.4 against 0.6 (pattern grey 153) is cut to 0, against 0.2 kept.
+    const palette = { name: "p", colours: [[0, 0, 0]] as const };
+    expect(run("palettize", [[0, 0, 0, 102], [0, 0, 0, 102]], 2, 1, { ditherEnabled: true, alphaMode: "2" }, { palette, "alphaDither/pattern": grey })).toEqual([[0, 0, 0, 0], [0, 0, 0, 255]]);
+  });
+
+  it("the dither's pattern is picked in the window under Threshold Mode while it is Pattern, the original's default pattern named", () => {
+    expect(def("gradientmap").widgets).toContainEqual({ kind: "pattern", key: "dither/pattern", when: ["dither/thresholdMode", "0"] });
+    expect(def("gradientmap").hidden).toEqual({ "dither/pattern": "DITH 0202 GEN " });
+    expect(def("palettize").widgets?.filter((w) => w.kind === "pattern").map((w) => [w.kind === "pattern" && w.key, w.when])).toEqual([
+      ["dither/pattern", ["dither/thresholdMode", "0"]],
+      ["alphaDither/pattern", ["alphaDither/thresholdMode", "0"]],
+    ]);
+  });
+
   it("Normalize makes the colour a unit direction, cutting to 8 bits", () => {
     // (1, −1, −1) / √3 = ±0.57735 → 0.788675 × 255 = 201.1 and 0.211325 × 255 = 53.9.
     expect(run("normalize", [[255, 0, 0, 77]], 1, 1)).toEqual([[201, 53, 53, 77]]);

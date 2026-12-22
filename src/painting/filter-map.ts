@@ -2,9 +2,8 @@
  * The Filter menu's Colors and Map filters, each as the original works inside: Color Transfer, Color to Alpha, Maximize and Minimize
  * Channel, Fast Color Overlay, Propagate Colors (Colors); Gradient Map, Normalize, Palettize, Phong Bumpmap, Round Corners, Small Tiles (Map).
  */
-import { compositeOf } from "./colour-smudge";
-import { BLEND_MODES, BLEND_NAMES } from "./engine";
-import { type FilterDef, type FilterImage, type FilterIO, type FilterPalette, type FilterValues, bool, clamp, num, rgbOf, f2i, str, toU8, u16To8, u8To16 } from "./filter-kit";
+import { COMPOSITE_DEFAULT, COMPOSITE_LIST, pixelOp } from "./composite-ops";
+import { type FilterDef, type FilterImage, type FilterWidget, type FilterIO, type FilterPalette, type FilterValues, bool, clamp, num, rgbOf, str, toU8, u16To8, u8To16 } from "./filter-kit";
 import { cacheGradient, type Gradient, type Rgba } from "./gradient";
 import { Random2D } from "./filter-random";
 import { lab16Into, labInto, rgb8OfLab16Into } from "./lab";
@@ -23,12 +22,6 @@ function normalize3(v: Float32Array): void {
 }
 const dot3 = (a: Float32Array, b: Float32Array): number => f32(f32(f32(a[0]! * b[0]!) + f32(a[1]! * b[1]!)) + f32(a[2]! * b[2]!));
 
-/** The original's 8-bit blend of two values (`a` toward `b` by `t` of 255), as its integer maths rounds it. */
-const blend8 = (a: number, b: number, t: number): number => {
-  const c = (b - a) * t + 0x80;
-  return (((c >> 8) + c) >> 8) + a;
-};
-
 // ---- dithering's threshold (shared by Gradient Map and Palettize)
 
 const THRESHOLD_MODES = [["0", "Pattern"], ["1", "Noise"]] as const;
@@ -41,14 +34,19 @@ const ditherRows = (p: string, when?: readonly string[]): PaintSetting[] => [
   { k: `${p}spread`, t: "range", label: "Spread", min: 0, max: 1, step: 0.001, def: 1, usual: [0, 1], ...(when ? { when } : {}) },
 ];
 
+/** The dither's pattern under `p`, picked from the patterns while Threshold Mode is Pattern (the original's dither widget, which keeps the
+ *  pattern by name), and the pattern its default configuration names (none of canvast's own: until one of that name is brought in, the
+ *  threshold is the original's no-pattern value). */
+const ditherPattern = (p: string): FilterWidget => ({ kind: "pattern", key: `${p}pattern`, when: [`${p}thresholdMode`, "0"] });
+const ditherHidden = (p: string): FilterValues => ({ [`${p}pattern`]: "DITH 0202 GEN " });
+
 /** A pattern's lightness at a pixel as the original's colour type gives it ((max + min) / 2, kept in 16 bits). */
 const lightnessAt = (d: Uint8ClampedArray, i: number): number => Math.round(((Math.max(d[i]!, d[i + 1]!, d[i + 2]!) + Math.min(d[i]!, d[i + 1]!, d[i + 2]!)) / 510) * 65535) / 65535;
 
 /**
  * The dither threshold at a pixel, 0 to 1, as the original's: a pattern's lightness or alpha there (Auto takes whichever ranges more
- * over the pattern), the original's 2D random value at the pixel (Noise, from its seed), or 0.5 with no pattern; spread round 0.5 by Spread.
- * shortcut: the pattern (`io.res["dither/pattern"]`) needs a pattern picker the window lacks; until patterns exist Pattern takes the
- * original's own no-pattern value (0.5).
+ * over the pattern), the original's 2D random value at the pixel (Noise, from its seed), or 0.5 with no pattern (none picked, or one not
+ * known); spread round 0.5 by Spread.
  */
 type Threshold = ((x: number, y: number) => number) & { flat?: true };
 function ditherOf(io: FilterIO, p: string): Threshold {
@@ -161,10 +159,8 @@ const minMax = (id: "maximize" | "minimize", name: string, max: boolean): Filter
   },
 });
 
-/** The blend modes the overlay's Custom offers: the app's own, as its brushes mix them (Erase left out: it cannot keep the alpha). */
-const CUSTOM_MODES = BLEND_MODES.filter((b) => b !== "erase").map((b) => [b, BLEND_NAMES[b]] as const);
-
-/** Fast Color Overlay: lays one colour over the layer's pixels, keeping their alpha (the original composites with alpha locked). */
+/** Fast Color Overlay: lays one colour over the layer's pixels with alpha locked, as the original composites it (Normal, Tint, or any blend mode
+ *  of its blend-mode box, each run as the original's 8-bit composite op). */
 const fastColorOverlay: FilterDef = {
   id: "fastcoloroverlay",
   name: "Fast Color Overlay",
@@ -173,44 +169,15 @@ const fastColorOverlay: FilterDef = {
   rows: [
     { k: "color", t: "colour", label: "Color", def: "#3e8cec" },
     { k: "compositeop", t: "choice", label: "Blend Mode", opts: [["normal", "Normal (layers with transparency)"], ["tint", "Tint (opaque layers)"], ["custom", "Custom"]], def: "normal" },
-    { k: "compositeopCustom", t: "choice", label: "Custom", opts: CUSTOM_MODES, def: "normal", dropdown: true, tip: "Set the blend mode for the layer", when: ["compositeop", "custom"] },
+    { k: "compositeopCustom", t: "choice", label: "Custom", opts: COMPOSITE_LIST, def: COMPOSITE_DEFAULT, dropdown: true, tip: "Set the blend mode for the layer", when: ["compositeop", "custom"] },
     { k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100], tip: "Set the master opacity for the overlay color" },
   ],
   run(io) {
     const s = rgbOf(str(io.v, "color")), opacity = f32(num(io.v, "opacity") / 100), d = io.out;
-    let mode = str(io.v, "compositeop");
-    if (mode === "custom") mode = str(io.v, "compositeopCustom");
-    if (mode === "normal") {
-      // Over, alpha locked: each colour moved toward the overlay by the opacity, rounded as the original's float path rounds.
-      const blend = f32(f32(255 * opacity) * f32(1 / 255));
-      if (!blend) return;
-      for (let i = 0; i < d.length; i += 4)
-        for (let c = 0; c < 3; c++) d[i + c] = blend === 1 ? s[c]! : f2i(f32(f32(f32(s[c]! - d[i + c]!) * blend) + d[i + c]!));
-      return;
-    }
-    const op8 = toU8(opacity);
-    const mix = mode === "tint" ? null : compositeOf(mode), dd = new Float32Array(4), ss = new Float32Array([s[0] / 255, s[1] / 255, s[2] / 255, 1]);
-    const sf = [f32(s[0] / 255), f32(s[1] / 255), f32(s[2] / 255)];
-    for (let i = 0; i < d.length; i += 4) {
-      // The original's generic modes clear a pixel with no alpha before they work, and then leave it.
-      if (!d[i + 3]) {
-        d[i] = d[i + 1] = d[i + 2] = 0;
-        continue;
-      }
-      if (!mix) {
-        // Tint: black takes the overlay colour, white stays, lightness (0.299, 0.587, 0.114) keeps the rest in between.
-        const r = f32(d[i]! / 255), g = f32(d[i + 1]! / 255), b = f32(d[i + 2]! / 255);
-        const light = f32(f32(f32(f32(0.299) * r) + f32(f32(0.587) * g)) + f32(f32(0.114) * b)), dark = f32(1 - light);
-        for (let c = 0; c < 3; c++) d[i + c] = blend8(d[i + c]!, toU8(f32(light + f32(sf[c]! * dark))), op8);
-        continue;
-      }
-      dd[0] = d[i]! / 255;
-      dd[1] = d[i + 1]! / 255;
-      dd[2] = d[i + 2]! / 255;
-      dd[3] = 1;
-      mix(dd, 0, ss, 0, op8 / 255);
-      for (let c = 0; c < 3; c++) d[i + c] = toU8(dd[c]!);
-    }
+    // "normal" and "tint" are the original's own ids for its two radio choices; a file of the original keeps the chosen mode's id itself
+    const mode = str(io.v, "compositeop");
+    const op = pixelOp(mode === "custom" ? str(io.v, "compositeopCustom") : mode);
+    for (let i = 0; i < d.length; i += 4) op(d, i, s[0], s[1], s[2], 255, opacity);
   },
 };
 
@@ -308,7 +275,8 @@ const gradientMap: FilterDef = {
   name: "Gradient Map",
   menu: "Gradient Map",
   group: "map",
-  widgets: [{ kind: "gradient", key: "gradient" }],
+  widgets: [{ kind: "gradient", key: "gradient" }, ditherPattern("dither/")],
+  hidden: ditherHidden("dither/"),
   rows: [{ k: "colorMode", t: "choice", label: "Color Mode", opts: [["0", "Blend"], ["1", "Nearest"], ["2", "Dither"]], def: "0" }, ...ditherRows("dither/", ["colorMode", "2"])],
   run(io) {
     const g = io.res["gradient"] as Gradient | null | undefined;
@@ -394,7 +362,8 @@ const palettize: FilterDef = {
   name: "Palettize",
   menu: "Palettize",
   group: "map",
-  widgets: [{ kind: "palette", key: "palette" }],
+  widgets: [{ kind: "palette", key: "palette" }, ditherPattern("dither/"), ditherPattern("alphaDither/")],
+  hidden: { ...ditherHidden("dither/"), ...ditherHidden("alphaDither/") },
   rows: [
     { k: "colorspace", t: "choice", label: "Color Space", opts: [["0", "Lab"], ["1", "RGB"]], def: "0" },
     { k: "ditherEnabled", t: "toggle", label: "Dither", def: false },
