@@ -459,6 +459,95 @@ test.describe("the Painting view", () => {
     expect((await state(p)).selection).toBe(false);
   });
 
+  test("the Image menu, as the original's: rotate (90° steps exact, any angle in its window), shear, mirror, offset, Resize Canvas with its anchor, Scale To New Size with its filter, Trim to Current Layer; each undone", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const isRed = async (x: number, y: number): Promise<boolean> => {
+      const px = await pixel(p, x, y);
+      return !!px && px[0]! > 200 && px[1]! < 60 && px[2]! < 60;
+    };
+    await stroke(p, [[100, 100, 1], [200, 100, 1]]);
+    expect(await isRed(150, 100)).toBe(true);
+    await p.getByRole("button", { name: "Image", exact: true }).click();
+    const menu = p.getByRole("menu", { name: "Image" });
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Convert Image Color Space…", "Trim to Image Size", "Trim to Current Layer", "Trim to Selection", "Purge Unused Image Data", "Rotate", "Shear Image…", "Mirror Image Horizontally", "Mirror Image Vertically", "Scale Image To New Size…", "Offset Image…", "Resize Canvas…"]);
+    await expect(menu.getByRole("menuitem", { name: "Trim to Image Size" })).toBeDisabled();
+    // Mirror from the menu: one step on the painting
+    await menu.getByRole("menuitem", { name: "Mirror Image Horizontally" }).click();
+    await expect.poll(() => isRed(800 - 1 - 150, 100)).toBe(true);
+    expect((await state(p)).undo).toBe("Mirror Image Horizontally");
+    await command(p, "painting.undo");
+    expect(await isRed(150, 100)).toBe(true);
+    // 90° right: the size swaps, each pixel exactly where it turns to; undone, as it was
+    await command(p, "painting.imageRotate", { angle: 90 });
+    expect([(await state(p)).width, (await state(p)).height]).toEqual([600, 800]);
+    expect(await isRed(600 - 1 - 100, 150)).toBe(true);
+    await command(p, "painting.undo");
+    expect([(await state(p)).width, (await state(p)).height]).toEqual([800, 600]);
+    expect(await isRed(150, 100)).toBe(true);
+    // its window: Left and 90 degrees
+    await command(p, "painting.imageRotate", { ask: true });
+    const win = p.getByTestId("painting-rotate-image");
+    await expect(win.getByRole("heading")).toHaveText("Rotate Image");
+    await win.getByRole("button", { name: "Left", exact: true }).click();
+    await win.getByRole("button", { name: "90 degrees" }).click();
+    await win.getByRole("button", { name: "OK" }).click();
+    await expect.poll(async () => (await state(p)).width).toBe(600);
+    expect(await isRed(100, 800 - 1 - 150)).toBe(true);
+    await command(p, "painting.undo");
+    // 30°: it grows to hold the turned painting
+    await command(p, "painting.imageRotate", { angle: 30 });
+    const c = Math.cos(Math.PI / 6), sn = Math.sin(Math.PI / 6);
+    expect(Math.abs((await state(p)).width - (800 * c + 600 * sn))).toBeLessThan(2);
+    await command(p, "painting.undo");
+    // Shear 30° across: wider by the height's slant
+    await command(p, "painting.imageShear", { x: 30 });
+    expect((await state(p)).width).toBe(Math.round(800 + 600 * Math.tan(Math.PI / 6)));
+    await command(p, "painting.undo");
+    // Offset: moved round, one step
+    await command(p, "painting.imageOffset", { x: 10, y: 0 });
+    expect(await isRed(205, 100)).toBe(true);
+    expect((await state(p)).undo).toBe("Offset Image");
+    await command(p, "painting.undo");
+    // Resize Canvas's window: 1000 wide, anchored in the middle, what was there moves 100 px right
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Control+Alt+C");
+    const cv = p.getByTestId("painting-resize-canvas");
+    await expect(cv.getByRole("heading")).toHaveText("Resize Canvas");
+    await cv.getByRole("spinbutton", { name: "Width value" }).fill("1000");
+    await cv.getByRole("spinbutton", { name: "Width value" }).press("Tab");
+    await expect(cv.getByRole("spinbutton", { name: "X value" })).toHaveValue("100");
+    await cv.getByRole("button", { name: "Top left" }).click();
+    await expect(cv.getByRole("spinbutton", { name: "X value" })).toHaveValue("0");
+    await cv.getByRole("button", { name: "Centre" }).click();
+    await cv.getByRole("button", { name: "OK" }).click();
+    await expect.poll(async () => (await state(p)).width).toBe(1000);
+    expect((await state(p)).height).toBe(600);
+    expect(await isRed(250, 100)).toBe(true);
+    await command(p, "painting.undo");
+    // Scale To New Size: half, nearest neighbour; its window links width and height and names Auto's pick
+    await command(p, "painting.imageScale", { width: 400, height: 300, filter: "NearestNeighbor" });
+    expect([(await state(p)).width, (await state(p)).height]).toEqual([400, 300]);
+    expect(await isRed(75, 50)).toBe(true);
+    await command(p, "painting.undo");
+    await command(p, "painting.imageScale", { ask: true });
+    const sc = p.getByTestId("painting-scale-image");
+    await sc.getByRole("spinbutton", { name: "Width value" }).first().fill("1600");
+    await sc.getByRole("spinbutton", { name: "Width value" }).first().press("Tab");
+    await expect(sc.getByRole("spinbutton", { name: "Height value" }).first()).toHaveValue("1200");
+    await expect(sc.getByRole("combobox", { name: "Filter" })).toHaveValue("auto");
+    await expect(sc.getByRole("combobox", { name: "Filter" }).locator("option").first()).toHaveText("Auto (Bicubic)");
+    await sc.getByRole("button", { name: "Cancel" }).click();
+    // Trim to Current Layer: cut to the stroke
+    await command(p, "painting.imageTrimLayer");
+    const st = await state(p);
+    expect(st.width).toBeGreaterThan(100);
+    expect(st.width).toBeLessThan(130);
+    expect(st.height).toBeLessThan(30);
+    await command(p, "painting.undo");
+    expect((await state(p)).width).toBe(800);
+  });
+
   test("the Fill tool and the colour selections, as the original's: a contiguous region, similar regions, the selection; up to a boundary colour; its options; Contiguous and Similar colour selection with each action", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

@@ -19,7 +19,7 @@ const png = (c: Canvas): Promise<Blob> => new Promise((ok, bad) => c.toBlob((b) 
 
 /** The parts of the painting's file, in the order a ZIP of it needs (`mimetype` first). `extras` are added at the end. */
 export async function oraParts(p: Painting, extras: readonly Part[] = []): Promise<Part[]> {
-  const parts: Part[] = [{ name: "mimetype", data: new Blob([ORA_MIME]) }, { name: "stack.xml", data: new Blob([stackXml(p.width, p.height, p.nodes, p.active)], { type: "text/xml" }) }];
+  const parts: Part[] = [{ name: "mimetype", data: new Blob([ORA_MIME]) }, { name: "stack.xml", data: new Blob([stackXml(p.width, p.height, p.nodes, p.active, p.resolution)], { type: "text/xml" }) }];
   for (const n of p.all()) {
     const c = n.kind === "paint" ? p.canvases.get(n.id) : n.kind !== "group" ? p.layerPicture(n.id) : undefined;
     if (c) parts.push({ name: layerFile(n.id), data: await png(c) });
@@ -72,6 +72,7 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
     }
   }
   return new Painting(st.w, st.h, (p) => {
+    p.resolution = st.res;
     if (assists) {
       p.assists = assists.layout;
       for (const [k, v] of assists.shared) p.assistShared.set(k, v);

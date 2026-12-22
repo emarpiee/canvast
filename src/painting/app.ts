@@ -22,6 +22,9 @@ import type { Pixels } from "./fill";
 import { FILTERS, FILTER_IDS, applyFilter, asks, defaultValues, type FilterId, type FilterRun } from "./filters";
 import { filterMenuRows, openFilterWindow, type FilterWindowCtx } from "./filter-window";
 import { openSelectWindow, type SelectWindow } from "./select-window";
+import * as imageOps from "./image-ops";
+import { openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
 import { BUILTIN_GRADIENTS, bake, colourAt as gradientColourAt, readGradientFile, type Gradient, type Rgba } from "./gradient";
@@ -591,7 +594,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     <div class="pt-bar" role="toolbar" aria-label="Painting">
       <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
-      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: painting assistants and their previews">${I("eye")}</button></div>
+      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: painting assistants and their previews">${I("eye")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
         ${actBtn("brushEditor", 'data-brush-editor aria-pressed="false"')}
         <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
@@ -1062,6 +1065,39 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("selectionBar", "Enable selection actions bar", { on: host.setting("selectionBar") === false }, { sep: true, checked: host.setting("selectionBar") !== false }),
     ];
   };
+  /** The Image menu, in the original's order (what it lists that has no use here is off, saying why). */
+  const imageMenuRows = (): PaintMenuRow[] => {
+    const row = (a: PaintingAction, name: string, o?: Record<string, unknown>, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => {
+      const s = PAINTING_ACTIONS[a];
+      return { name, icon: s.icon, hint: "keys" in s && s.keys ? s.keys : s.hint, does: o ? [a, o] : [a], ...extra };
+    };
+    const has = !!painting?.selection;
+    const off = (name: string, icon: string, why: string, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => ({ name, icon, hint: "", off: why, ...extra });
+    return [
+      off("Convert Image Color Space…", "droplets", "Paintings here are 8-bit sRGB; colour spaces come with colour management"),
+      off("Trim to Image Size", "crop", "Layers here hold nothing outside the image", { sep: true }),
+      row("imageTrimLayer", "Trim to Current Layer"),
+      row("cropToSelection", "Trim to Selection", undefined, has ? {} : { off: "Nothing is selected" }),
+      off("Purge Unused Image Data", "trash2", "Clear squares are never kept here"),
+      {
+        name: "Rotate", icon: PAINTING_ACTIONS.imageRotate.icon, hint: "The whole image", sep: true,
+        sub: [
+          row("imageRotate", "Rotate Image…", { ask: true }),
+          row("imageRotate", "Rotate Image 90° to the Right", { angle: 90 }, { icon: "rotateCwSquare", sep: true }),
+          row("imageRotate", "Rotate Image 90° to the Left", { angle: -90 }, { icon: "rotateCcw" }),
+          row("imageRotate", "Rotate Image 180°", { angle: 180 }, { icon: "iterationCcw" }),
+        ],
+      },
+      row("imageShear", "Shear Image…", { ask: true }),
+      row("imageMirror", "Mirror Image Horizontally", { axis: "horizontal" }, { sep: true }),
+      row("imageMirror", "Mirror Image Vertically", { axis: "vertical" }, { icon: "flipVertical" }),
+      row("imageScale", "Scale Image To New Size…", { ask: true }, { sep: true }),
+      row("imageOffset", "Offset Image…", { ask: true }),
+      row("imageCanvasSize", "Resize Canvas…", { ask: true }),
+    ];
+  };
+  const autoFilterOf = (p: Painting, w: number, h: number) => autoFilter({ w: p.width, h: p.height }, { w, h });
+  const imageCtx: ImageWindowCtx = { dialog: (o) => host.dialog(o), rows: (el, o) => host.settingRows(el, o), run: (a, o) => host.runCommand(a, o), icon: I };
   const selectCtx = { dialog: (o: Parameters<PaintingHost["dialog"]>[0]) => host.dialog(o), rows: (el: HTMLElement, o: SettingRowsOptions) => host.settingRows(el, o), run: (a: PaintingAction, o?: Record<string, unknown>) => host.runCommand(a, o) };
   /** The last filter run (Apply filter again), and what the filter window needs. */
   let lastFilter: FilterRun | null = null;
@@ -1197,11 +1233,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
 
   // ---- the bar and the touch bar
-  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.assistantView (the View menu), painting.gradientPick
+  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.image… (the Image menu), painting.assistantView (the View menu), painting.gradientPick
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
+    const im = t.closest<HTMLElement>("[data-image-menu]");
+    if (im) host.menu(im, "Image", imageMenuRows());
     const sm = t.closest<HTMLElement>("[data-select-menu]");
     if (sm) host.menu(sm, "Select", selectMenuRows());
     const vm = t.closest<HTMLElement>("[data-view-menu]");
@@ -4052,7 +4090,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (d) Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
   }
   /** Paintings a crop made, and the paintings before and after them (to undo and redo the crop). */
-  const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null; rect?: IRect }>();
+  const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null; rect?: IRect; title?: string }>();
   /** The painting shown, swapped for another in its tab (a crop, or a crop undone), seen whole. */
   function replacePainting(next: Painting): void {
     stash();
@@ -4188,13 +4226,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
           crops.set(before, { ...(crops.get(before) ?? { before: null }), after: p! });
           replacePainting(before);
           unsaved = true;
-          return { ok: true, what: "Crop to selection" };
+          return { ok: true, what: crop.title ?? "Crop to selection" };
         }
         if (a === "redo" && p!.canRedo === null && crop?.after) {
           const after = crop.after;
           replacePainting(after);
           unsaved = true;
-          return { ok: true, what: "Crop to selection" };
+          return { ok: true, what: crops.get(after)?.title ?? "Crop to selection" };
         }
         const t = a === "undo" ? p!.undo() : p!.redo();
         if (!t) return fail(a === "undo" ? "Nothing to undo." : "Nothing to redo.");
@@ -5432,6 +5470,51 @@ export function createPainting(host: PaintingHost): PaintingApp {
           changed();
         }
         return r;
+      }
+      case "imageRotate":
+      case "imageShear":
+      case "imageMirror":
+      case "imageOffset":
+      case "imageCanvasSize":
+      case "imageScale":
+      case "imageTrimLayer": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (tf) transformEnd();
+        const facts = { w: p!.width, h: p!.height, res: p!.resolution };
+        if (o["ask"] === true) {
+          if (a === "imageRotate") openRotateImage(imageCtx);
+          else if (a === "imageShear") openShearImage(imageCtx);
+          else if (a === "imageOffset") openOffsetImage(imageCtx, facts, imageOps.offsetBox(p!));
+          else if (a === "imageCanvasSize") openResizeCanvas(imageCtx, facts);
+          else if (a === "imageScale") openScaleImage(imageCtx, facts);
+          return { ok: true, what: "Asked" };
+        }
+        const number = (k: string, d: number): number => num(o[k]) ?? d;
+        let r: imageOps.ImageChange;
+        if (a === "imageRotate") r = imageOps.rotateImage(p!, (clamp(number("angle", 90), -360, 360) * Math.PI) / 180);
+        else if (a === "imageShear") r = imageOps.shearImage(p!, Math.trunc(clamp(number("x", 0), -45, 45)), Math.trunc(clamp(number("y", 0), -45, 45)));
+        else if (a === "imageMirror") {
+          const axis = str(o["axis"]);
+          if (axis !== "horizontal" && axis !== "vertical") return fail('"axis" is horizontal or vertical.');
+          r = imageOps.mirrorImage(p!, axis === "horizontal");
+        } else if (a === "imageOffset") {
+          const b = imageOps.offsetBox(p!);
+          r = imageOps.offsetImage(p!, number("x", Math.trunc(b.w / 2)), number("y", Math.trunc(b.h / 2)));
+        } else if (a === "imageCanvasSize") r = imageOps.resizeCanvas(p!, number("width", p!.width), number("height", p!.height), number("x", 0), number("y", 0));
+        else if (a === "imageScale") {
+          const w = Math.round(number("width", p!.width)), h = Math.round(number("height", p!.height)), fid = str(o["filter"]);
+          const filter = fid ? filterById(fid) : autoFilterOf(p!, w, h);
+          r = imageOps.scaleImage(p!, w, h, clamp(number("resolution", p!.resolution), 0.01, 100000), filter);
+        } else r = imageOps.trimToLayer(p!, layerArg(o));
+        if (!r.ok) return fail(r.error);
+        if (r.next) {
+          crops.set(r.next, { before: p!, after: null, title: r.title });
+          replacePainting(r.next);
+          unsaved = true;
+        } else changed();
+        return { ok: true, what: r.what ?? r.title };
       }
       case "cropToSelection": {
         const n = needs();

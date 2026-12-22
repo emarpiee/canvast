@@ -255,6 +255,8 @@ export class Painting {
   readonly canvases = new Map<string, Canvas>();
   /** What is selected (its alpha), or null: everything. */
   selection: Canvas | null = null;
+  /** Pixels per inch (what print sizes and the image's properties go by). */
+  resolution = 72;
   // (versions are kept as plain pixels in memory, not as canvases: the browser may throw a canvas's pixels away when the graphics card
   // runs short, and a version must never change; a layer's canvas that loses its pixels is drawn again from them)
   private readonly bank = new TileBank<ImageData>();
@@ -714,28 +716,36 @@ export class Painting {
     const r = { x0: Math.round(box.x0), y0: Math.round(box.y0), x1: Math.round(box.x1), y1: Math.round(box.y1) };
     const b = grow ? (r.x1 > r.x0 && r.y1 > r.y0 && r.x1 - r.x0 <= MAX_SIDE && r.y1 - r.y0 <= MAX_SIDE ? r : null) : clampBox(r, this.width, this.height);
     if (!b) return null;
-    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    return this.remade(b.x1 - b.x0, b.y1 - b.y0, (from, to) => ctxOf(to).drawImage(from, -b.x0, -b.y0));
+  }
+
+  /**
+   * The painting at a new size, each of its pixel canvases (layers, masks and the selection) drawn into a clear one by `draw`, and a
+   * transform mask's move changed by `retransform` when given. History starts again (the app keeps this one to go back to).
+   */
+  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>): Painting {
     const sel = this.selection;
     return new Painting(w, h, (p) => {
+      p.resolution = this.resolution;
       p.nodes = this.nodes.map((n) => {
         const out = { ...cloneMeta(n) };
         for (const m of walk([out])) {
+          if (m.transform) m.transform = retransform ? retransform({ ...m.transform }) : { ...m.transform };
           if (!m.tiles) continue;
           m.tiles = new Map();
-          const c = makeCanvas(w, h), from = this.canvases.get(m.id);
+          const c = makeCanvas(p.width, p.height), from = this.canvases.get(m.id);
           if (from) {
-            ctxOf(c).drawImage(from, -b.x0, -b.y0);
-            p.touched(m.id, { x0: 0, y0: 0, x1: w, y1: h });
+            draw(from, c);
+            p.touched(m.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
           }
           p.canvases.set(m.id, c);
-          if (m.transform) m.transform = { ...m.transform };
         }
         return out;
       });
       p.active = this.active;
       if (sel) {
-        const c = makeCanvas(w, h);
-        ctxOf(c).drawImage(sel, -b.x0, -b.y0);
+        const c = makeCanvas(p.width, p.height);
+        draw(sel, c);
         p.selection = c;
         if (!p.selectionAlpha()?.some((v) => v)) p.selection = null;
         p.keepSelection();

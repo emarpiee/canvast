@@ -40,6 +40,7 @@ export const KEY_GROUPS = {
   layers: "Painting: layers",
   selection: "Painting: selection",
   filters: "Painting: filters",
+  image: "Painting: image",
   pies: "Painting: pies",
   quick: "Painting: quick keys",
   under: "Painting: panels under the pointer",
@@ -168,6 +169,8 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("filter.levels", "Levels", G.filters, "Ctrl+L", "filter", { filter: "levels", ask: true }),
   k("filter.curves", "Curves", G.filters, "Ctrl+M", "filter", { filter: "curves", ask: true }),
   k("filter.balance", "Colour balance", G.filters, "Ctrl+B", "filter", { filter: "balance", ask: true }),
+  k("imageScale", "Scale Image To New Size", G.image, "Ctrl+Alt+I", "imageScale", { ask: true }),
+  k("imageCanvasSize", "Resize Canvas", G.image, "Ctrl+Alt+C", "imageCanvasSize", { ask: true }),
 ];
 
 /** Every key of the tool, from the quick keys kept (`stored`): the fixed ones, then each pie (the person's too), the other quick keys
