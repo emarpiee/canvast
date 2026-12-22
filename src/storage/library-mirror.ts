@@ -25,7 +25,7 @@ import { noteKindOf } from "../notes/note-file";
 import { UNFINISHED_FILE, numberedName, splitName } from "../doc/file-names";
 import { KIND_FOLDERS, MAX_LIBRARY_DIR, extOfBytes, fileExt, freePath, isFolderOf, isSafeRelativePath, keptFile, keptFits, keptPart, libraryDir, safeBase } from "./workspace-names";
 import type { FolderFile, TrashFile } from "./store";
-import { ITEM_KEY_RE, contentOf, copyKey } from "../assets/library-match";
+import { EMPTY_CONTENT, ITEM_KEY_RE, contentOf, copyKey } from "../assets/library-match";
 
 export const LIBRARY_JSON = ".canvast/library.json";
 export const LIBRARY_JSON_FORMAT = "canvast-library";
@@ -648,13 +648,10 @@ export class LibraryMirror {
     const foldersChanged = canonFolders(folders) !== (this.state.folders || "[]");
     // Places kept: every file of an item that is not moved (deleted items stay where they are until they are erased).
     const taken = new Set<string>();
-    /** Which item's file holds each name of `taken` kept by a file that stays (the file itself, as spelled). */
-    const claimedBy = new Map<string, string>();
-    const claim = (file: string): void => void (taken.add(file.toLowerCase()), claimedBy.set(file.toLowerCase(), file));
     let moves: Array<{ hash: string; from: string | null; dir: string; base: string; ext: string }> = [];
     const active = entries.filter((e) => e.state === "active").sort((a, b) => a.importedAt - b.importedAt || (a.hash < b.hash ? -1 : 1));
     const activeHashes = new Set(active.map((e) => e.hash));
-    for (const r of recs.values()) if (r.ext && r.file && !activeHashes.has(r.hash)) claim(r.file);
+    for (const r of recs.values()) if (r.ext && r.file && !activeHashes.has(r.hash)) taken.add(r.file.toLowerCase());
     const toSeal: string[] = [];
     /** Items whose file fits and is named otherwise: they take its name, in one write after the loop. */
     const toName: Array<{ hash: string; file: string }> = [];
@@ -721,16 +718,15 @@ export class LibraryMirror {
       // removed, B126 to B128).
       const asked = (changedNow.has(e.hash) && !this.unfiledOutside.has(e.hash)) || foldersChanged || this.unplaced.has(e.hash);
       if (!fits && rec.ext === 1 && rec.file && !sealed && !asked) {
-        claim(rec.file);
+        taken.add(rec.file.toLowerCase());
         // (the file is the truth: in its place under another name, the item takes the file's name, as with a file renamed outside the app)
         if (places.includes(parentOf(rec.file))) toName.push({ hash: e.hash, file: rec.file });
         continue;
       }
-      // (a name held only by an item whose file is not there, missing or deleted, is no clash: a file on the disk under it keeps it, never
-      // made `-2` for a file that is gone; owner, 2026-12-22: a new empty "work in progress.txt" renamed -2, -3, -4 for a missing one of that name)
-      const holder = fits ? claimedBy.get(rec.file!.toLowerCase()) : undefined;
-      if (fits && (!taken.has(rec.file!.toLowerCase()) || (holder !== undefined && holder !== rec.file && !(await this.bridge.exists(holder)) && (await this.bridge.exists(rec.file!))))) {
-        claim(rec.file!);
+      // (a file that fits stays, even when another item's name is the same in other capitals: a missing `WORK IN PROGRESS.txt` once moved a
+      // new `work in progress.txt` to `-2`, `-3`… each time it was put back, B146)
+      if (fits) {
+        taken.add(rec.file!.toLowerCase());
         // (looked at in this name first: a full pass of a big library asks the library nothing for an item that fits)
         if (!sealed && rec.file!.slice(rec.file!.lastIndexOf("/") + 1) !== e.name) toName.push({ hash: e.hash, file: rec.file! });
       } else {
@@ -884,6 +880,9 @@ export class LibraryMirror {
     const found: FolderFile[] = [];
     const follow: string[] = [];
     const gone: string[] = [];
+    /** New files that are copies of an item's content, taken in once the files of this look that are items are in (`addCopy`). */
+    const copies: Array<{ hash: string; path: string }> = [];
+    const newContent = new Map<string, string>();
     for (const [k, path] of lib.entries()) {
       this.onLooking?.(k, lib.length);
       const owner = await this.lib.calls.byFile(path);
@@ -902,16 +901,23 @@ export class LibraryMirror {
       const hash = await this.bridge.hash(path);
       if (!hash) continue;
       const rec = await this.recOf(hash);
-      if (rec) {
-        if (rec.ext && rec.file && !isHiddenFile(rec.file) && rec.file !== path && !(await this.bridge.exists(rec.file))) {
-          await this.relink(hash, await this.lib.entry(hash), rec.file, path);
-          changed.push(hash);
+      if (rec && hash !== EMPTY_CONTENT) {
+        const owner = await this.missingOf(hash, path);
+        if (owner) {
+          await this.relink(owner, await this.lib.entry(owner), (await this.lib.rec(owner))!.file!, path);
+          changed.push(owner);
         } else {
           const copy = await this.addCopy(hash, path);
           if (copy) changed.push(copy);
         }
         continue;
       }
+      if (rec) copies.push({ hash, path }); // (an empty file: an item's renamed in this look, found below by its folder, else see `missingOf`)
+      else if ([...newContent.values()].includes(hash)) {
+        copies.push({ hash, path }); // (a second new file of one content in this look: a copy of the first, once that is taken in)
+        continue;
+      }
+      newContent.set(path, hash);
       found.push({ path, name: path.slice(path.lastIndexOf("/") + 1), folderId: await this.folderFor(parentOf(path)), size: sizes[k]!, hash: async () => hash, read: async () => {
         const bytes = await this.bridge.read(path);
         return bytes && new Blob([bytes as Uint8Array<ArrayBuffer>]);
@@ -921,8 +927,20 @@ export class LibraryMirror {
     // An item's file gone and one new file of its kind in its folder, in the same moment: a program that saves under a new name (renamed
     // and changed in one step). The item follows the new file and takes its content as its new version, its tags and places kept (B91).
     const renamed = await this.savedUnderNewName(gone, found);
-    const fresh = found.filter((f) => !renamed.includes(f.path));
+    const copied = new Set(copies.map((c) => c.path));
+    const fresh = found.filter((f) => !renamed.includes(f.path) && !copied.has(f.path));
     if (fresh.length && this.importFiles) await this.importFiles(fresh);
+    for (const c of copies) {
+      if (renamed.includes(c.path)) continue;
+      const owner = await this.missingOf(c.hash, c.path);
+      if (owner) {
+        await this.relink(owner, await this.lib.entry(owner), (await this.lib.rec(owner))!.file!, c.path);
+        changed.push(owner);
+        continue;
+      }
+      const copy = await this.addCopy(c.hash, c.path);
+      if (copy) changed.push(copy);
+    }
     const followed = await this.followChanged(follow);
     changed.push(...(await this.takeOverCopies(gone)));
     return { changed, imported: fresh.length > 0 || followed || renamed.length > 0 };
@@ -967,23 +985,44 @@ export class LibraryMirror {
    * still) waits for the next look. Whether any was taken.
    */
   /**
+   * The item a new file of `content` at `path` is, its own file gone: renamed or moved outside the app, the item follows it. Of the items of
+   * that content (the first and its copies) whose file is gone, the one of the file's name first, then one in its folder, then any. An empty
+   * file is only the missing one of its name (in any capitals) in its folder: deleted and made again. Null: none (a new file, a copy).
+   */
+  private async missingOf(content: string, path: string): Promise<string | null> {
+    const dir = parentOf(path);
+    const name = path.slice(path.lastIndexOf("/") + 1).toLowerCase();
+    let best: { key: string; score: number } | null = null;
+    for (let n = 1, gap = 0; n < 1_000_000 && gap < 10; n++) {
+      const key = n === 1 ? content : copyKey(content, n);
+      const e = await this.lib.entry(key);
+      if (!e) {
+        if (n > 1) gap++;
+        continue;
+      }
+      gap = 0;
+      const rec = await this.lib.rec(key);
+      if (e.state !== "active" || meta(e).hidden || !rec?.ext || !rec.file || isHiddenFile(rec.file) || rec.file === path) continue;
+      const sameDir = parentOf(rec.file) === dir;
+      const sameName = sameDir && rec.file.slice(rec.file.lastIndexOf("/") + 1).toLowerCase() === name;
+      if (content === EMPTY_CONTENT && !sameName) continue;
+      const score = sameName ? 2 : sameDir ? 1 : 0;
+      if ((best && best.score >= score) || (await this.bridge.exists(rec.file))) continue;
+      best = { key, score };
+      if (score === 2) break;
+    }
+    return best?.key ?? null;
+  }
+
+  /**
    * A file with the content of an item, put in `library/` by the person or another program: an item of its own (a copy), with its own
    * name, folder, tags and the rest, never removed for being a copy. Not one the app is writing or moving (the item's own file is not
    * elsewhere then), nor bytes the library keeps only in its storage or sealed. Its key, or null when it is not a copy.
    */
   private async addCopy(hash: string, path: string): Promise<string | null> {
     const rec = await this.lib.rec(hash);
-    if (!rec?.ext || !rec.file || isHiddenFile(rec.file) || rec.file === path || !(await this.bridge.exists(rec.file))) return null;
-    // A copy of this content in that folder whose file is gone (deleted or renamed outside the app): the new file is it, back, and it follows
-    // it, as an item's own file does (owner, 2026-12-22: a new empty note beside a missing one of the same content was a new copy each time).
-    for (let n = 2; n < 1000; n++) {
-      const key = copyKey(hash, n), c = await this.lib.entry(key);
-      if (!c) break;
-      const cr = await this.lib.rec(key);
-      if (c.state !== "active" || !cr?.ext || !cr.file || isHiddenFile(cr.file) || parentOf(cr.file) !== parentOf(path) || (await this.bridge.exists(cr.file))) continue;
-      await this.relink(key, c, cr.file, path);
-      return key;
-    }
+    // (its first item's file may be gone: a file that was not taken as it, moved, is an item of its own; see `missingOf`)
+    if (!rec?.ext || !rec.file || isHiddenFile(rec.file) || rec.file === path) return null;
     const folderId = await this.folderFor(parentOf(path));
     return this.lib.serial(async () => {
       const e = await this.lib.entry(hash);
@@ -1173,6 +1212,8 @@ export class LibraryMirror {
     if (!fresh.length) return followed || tookOver;
     const relinked = new Set<string>();
     const found2: FolderFile[] = [];
+    const newContent = new Map<string, string>();
+    const twins: Array<{ hash: string; path: string }> = [];
     let changed = false;
     // Files the main process matched to an item whose file is gone (a case-only rename, or a folder renamed or moved: the same name and
     // size): the item follows at once, before any file is read whole, so nothing shows as missing while a big folder is read. Each is then
@@ -1196,13 +1237,20 @@ export class LibraryMirror {
       if (!hash) continue;
       const rec = await this.recOf(hash);
       if (rec) {
-        if (rec.ext && rec.file && !isHiddenFile(rec.file) && !relinked.has(hash) && !(await this.bridge.exists(rec.file))) {
-          await this.relink(hash, await this.lib.entry(hash), rec.file, f.path);
-          relinked.add(hash); // (a second copy of it is not relinked too)
+        const owner = await this.missingOf(hash, f.path);
+        if (owner && !relinked.has(owner)) {
+          await this.relink(owner, await this.lib.entry(owner), (await this.lib.rec(owner))!.file!, f.path);
+          relinked.add(owner); // (a second copy of it is not relinked too)
           changed = true;
         } else if (await this.addCopy(hash, f.path)) changed = true;
         continue;
       }
+      // (a second new file of one content: a copy of the first, once that is taken in)
+      if (found2.some((x) => newContent.get(x.path) === hash)) {
+        twins.push({ hash, path: f.path });
+        continue;
+      }
+      newContent.set(f.path, hash);
       const name = f.path.slice(f.path.lastIndexOf("/") + 1);
       found2.push({ path: f.path, name, folderId: await this.folderFor(parentOf(f.path)), size: f.size, hash: async () => hash, read: async () => {
         const bytes = await this.bridge.read(f.path);
@@ -1214,6 +1262,7 @@ export class LibraryMirror {
       await this.importFiles(found2);
       changed = true;
     }
+    for (const t of twins) if (await this.addCopy(t.hash, t.path)) changed = true;
     return changed || followed || tookOver;
   }
 
@@ -1232,7 +1281,7 @@ export class LibraryMirror {
       const rec = await this.lib.rec(h);
       if (!e || e.state !== "active" || meta(e).hidden || !rec?.ext || (rec.file && isHiddenFile(rec.file))) continue;
       if (rec.file && (await this.bridge.exists(rec.file))) continue; // (there after all: changed, not gone)
-      if (wanted.has(contentOf(h))) continue;
+      if (wanted.has(contentOf(h)) || contentOf(h) === EMPTY_CONTENT) continue; // (an empty file is no other empty file moved)
       wanted.set(contentOf(h), h);
       sizes.add(e.size);
     }
@@ -1318,6 +1367,7 @@ export class LibraryMirror {
   private async takeOverCopies(gone: readonly string[]): Promise<string[]> {
     const out: string[] = [];
     for (const hash of new Set(gone)) {
+      if (contentOf(hash) === EMPTY_CONTENT) continue; // (one empty file deleted and another there is no move)
       const rec = await this.lib.rec(hash);
       if (!rec?.ext || !rec.file || isHiddenFile(rec.file) || (await this.bridge.exists(rec.file))) continue;
       for (let n = 2; n < 1000; n++) {

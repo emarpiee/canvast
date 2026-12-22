@@ -1884,35 +1884,6 @@ test("moves outside the app made of a copy and a delete, or of letter case only,
   }
 });
 
-test("a file put back where a copy of its content went missing is that copy, under the name it is given: never renamed -2, -3 for a file that is gone", async () => {
-  const ws = tempDir("cv-gone-copy-");
-  const L = join(ws, "library");
-  mkdirSync(join(L, "art"), { recursive: true });
-  mkdirSync(join(L, "other"), { recursive: true });
-  writeFileSync(join(L, "other", "todo.txt"), ""); // (every empty file has one content: the first is the item, any other a copy of it)
-  const { app, page } = await launch(ws, "userdata");
-  const items = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.map((e) => `${e.name}${e.present ? "" : " missing"}`).sort()));
-  const art = () => readdirSync(join(L, "art")).sort();
-  try {
-    await expect.poll(items, { timeout: 20_000 }).toEqual(["todo.txt"]);
-    writeFileSync(join(L, "art", "WORK IN PROGRESS.txt"), "");
-    await expect.poll(items, { timeout: 20_000 }).toEqual(["WORK IN PROGRESS.txt", "todo.txt"]);
-    rmSync(join(L, "art", "WORK IN PROGRESS.txt"));
-    await expect.poll(items, { timeout: 20_000 }).toEqual(["WORK IN PROGRESS.txt missing", "todo.txt"]);
-    // Made again under another letter case, then renamed by hand twice: the copy follows the file, which keeps its name.
-    writeFileSync(join(L, "art", "work in progress.txt"), "");
-    await expect.poll(items, { timeout: 20_000 }).toEqual(["todo.txt", "work in progress.txt"]);
-    for (const name of ["wip.txt", "work in progress.txt"]) {
-      renameSync(join(L, "art", art()[0]!), join(L, "art", name));
-      await expect.poll(items, { timeout: 20_000 }).toEqual(["todo.txt", name].sort());
-    }
-    await page.evaluate(() => window.__canvastDebug.flushStorage());
-    expect(art()).toEqual(["work in progress.txt"]);
-  } finally {
-    await app.close();
-  }
-});
-
 test("a file past what the page can hold (300 MiB): imported by the button, hidden and shown again, kept in a backup and brought back, every time the same bytes", async () => {
   const ws = tempDir("canvast-ws-");
   const hugeAt = (path: string, seed: number): string => {
@@ -3771,4 +3742,46 @@ test("New kanban clicked four times fast: four at once in the list, never more o
   await expect.poll(() => inFolder(/^Untitled 2\.md$/).length, { timeout: 20_000 }).toBe(1);
   expect(most, "never listed twice").toBe(2);
   await app.close();
+});
+
+test("empty files are each a file of their own: put back, renamed or two at once they keep their names, nothing moves to -2, and none is a copy of another (B146)", async () => {
+  const ws = tempDir("cv-empty-");
+  const L = join(ws, "library");
+  mkdirSync(join(L, "art"), { recursive: true });
+  mkdirSync(join(L, "misc"), { recursive: true });
+  writeFileSync(join(L, "art/pic.png"), makePng(3, 2, () => [220, 30, 30, 255]));
+  // (four empty files at once, two named alike in other capitals: four items, as named)
+  for (const f of ["misc/jc.txt", "misc/sti.txt", "art/Notes.txt", "art/notes.txt"]) writeFileSync(join(L, f), "");
+  const txt = (): string[] => files(ws).filter((f) => f.endsWith(".txt"));
+  let { app, page } = await launch(ws);
+  const listing = () => page.evaluate(() => window.__canvastDebug.assetListing().then((l) => l.entries.filter((e) => e.name.endsWith(".txt")).map((e) => [e.name, e.present]).sort()));
+  try {
+    await expect.poll(listing, { timeout: 15_000 }).toEqual([["Notes.txt", true], ["jc.txt", true], ["notes.txt", true], ["sti.txt", true]]);
+    writeFileSync(join(L, "art/WORK IN PROGRESS.txt"), "");
+    await expect.poll(async () => (await listing()).length, { timeout: 10_000 }).toBe(5);
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+  } finally {
+    await app.close();
+  }
+  rmSync(join(L, "art/WORK IN PROGRESS.txt"));
+  rmSync(join(L, "misc/jc.txt"));
+  ({ app, page } = await launch(ws));
+  try {
+    // (jc.txt gone is missing: sti.txt is not taken for it)
+    await expect.poll(listing, { timeout: 15_000 }).toEqual([["Notes.txt", true], ["WORK IN PROGRESS.txt", false], ["jc.txt", false], ["notes.txt", true], ["sti.txt", true]]);
+    // Made again in other capitals: the missing one of that name is back under the new name, and the file stays as it was made.
+    writeFileSync(join(L, "art/work in progress.txt"), "");
+    await expect.poll(listing, { timeout: 10_000 }).toEqual([["Notes.txt", true], ["jc.txt", false], ["notes.txt", true], ["sti.txt", true], ["work in progress.txt", true]]);
+    // Renamed in the file manager: the item follows, no new one, none missing.
+    renameSync(join(L, "art/work in progress.txt"), join(L, "art/wip.txt"));
+    await expect.poll(listing, { timeout: 10_000 }).toEqual([["Notes.txt", true], ["jc.txt", false], ["notes.txt", true], ["sti.txt", true], ["wip.txt", true]]);
+    await page.evaluate(() => window.__canvastDebug.flushStorage());
+    await page.waitForTimeout(1500);
+    expect(txt()).toEqual(["library/art/Notes.txt", "library/art/notes.txt", "library/art/wip.txt", "library/misc/sti.txt"]);
+    await command(page, "go.library");
+    await page.getByTestId("assets-search").fill("is:copy");
+    await expect(page.locator('[data-testid="asset-card"]')).toHaveCount(0);
+  } finally {
+    await app.close();
+  }
 });

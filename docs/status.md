@@ -3499,12 +3499,12 @@ the next lever if needed.
 - **Committed:** v1.4.197.
 - **Next bounded task:** B140 (backslash names), then they can be offered too.
 
-## v1.4.224: pictures take the memory the screen needs; files keep their names beside a missing one (B144, B146, fix/duet, 2026-12-22)
+## v1.4.225: pictures take the memory the screen needs; files keep their names beside a missing one (B144, B146, fix/duet, 2026-12-22)
 
 - **Implemented:** `asset-library.ts`: copies of 512, 1024, 2048 and 4096 px picked by the size shown in device pixels (the drawing's own ratio, so previews and what is round the view ask for small copies); a copy a zoom passed by let go when over the budget; at rest only the copy each on-screen picture is shown from (`shownAssets()` in `canvas-view.ts`).
 - **Tested:** `assets.test.ts` (a copy passed by, a stand-in kept until idle, at rest), `frames.spec.ts` (ADR 0030 test: a picture near 1024 device px from its 1024 px copy); by hand with the desktop build under xvfb, 12 MP photos: 60 placed in one spot 3.5 to 2.8 GB while zooming (most of it all 60 drawn at once, deep in), a grid of 60 at rest 706 to 417 MB for the page, a board looked at a few at a time 968 to 590 MB at most while editing, 594 to 397 MB at rest.
-- **Implemented (B146):** `library-mirror.ts`: a name held only by a file that is gone no longer makes a file on the disk move to `-2`; `addCopy` relinks a missing copy of the same content in the file's folder. Reproduced first with the desktop build (an empty copy deleted, made again lowercase: `-2`, `-3`, `-4`, a copy more each time); `desktop.spec.ts` test fails on the old code.
+- **Implemented (B146):** `library-mirror.ts`: a file that fits stays whatever name another item holds; `missingOf` finds the missing item a new file is (an empty file only by its name in its folder); empty files are no copies of each other (`EMPTY_CONTENT`); a missing item's details point to Find moved files. Reproduced first with the desktop build (`-2`, `-3`, `-4`, a copy more each time); `desktop.spec.ts` test fails on 1.4.197.
 - **Known failures:** none.
 - **Unverified:** a computer with a graphics card (the measures ran without one); the owner's own board.
-- **Committed:** v1.4.224.
+- **Committed:** v1.4.225.
 - **Next bounded task:** pictures hidden behind others still decoded when zoomed in on a pile of them.

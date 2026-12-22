@@ -37,7 +37,7 @@ import type { SearchWay } from "../search/history";
 import { forget as forgetSaved, moved, parseSaved, renamed, sameSearch, withLook, type SavedLook, type SavedSearch } from "../search/saved";
 import { paintRecent, paintSaveToggle, saveToggleHtml, wireRecent, wireSaveToggle, type SavedStore } from "./search-recent";
 import { parseQuery, type Query } from "../search/query";
-import { asksMissing, concealedUnder, contentOf, countSide as countSideOf, folderScope, inScope as inScopeOf, libraryPaging, matcher, pickedKeys, propValue, propValues, scopeFolders, sortListed, toggleFolder, togglePicked, type LibraryQuery, type SideCounts, type SortKey, type UsageFilter } from "../assets/library-match";
+import { EMPTY_CONTENT, asksMissing, concealedUnder, contentOf, countSide as countSideOf, folderScope, inScope as inScopeOf, libraryPaging, matcher, pickedKeys, propValue, propValues, scopeFolders, sortListed, toggleFolder, togglePicked, type LibraryQuery, type SideCounts, type SortKey, type UsageFilter } from "../assets/library-match";
 import { LOOK_SIZE, lookOf, similarGroups, type Look } from "../assets/look";
 import type { AssetLibrary } from "../assets/asset-library";
 import { duplicateNotice } from "../assets/asset-library";
@@ -2644,7 +2644,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           <dt>Hash</dt><dd class="asset-hash">${selected}</dd>
         </dl>
       </details>
-      ${e && !e.present ? `<p class="asset-warn">The file is missing from storage. Import the same file again to restore it everywhere.</p>` : ""}
+      ${e && !e.present ? `<p class="asset-warn" data-testid="asset-gone">${session.storage?.folderSync ? "Its file is not in the workspace folder. Put it back, or use Find moved files under Missing." : "The file is missing from storage. Import the same file again to restore it everywhere."}</p>` : ""}
       ${m ? `<p class="asset-warn" data-testid="asset-missing-help">Instances use a file that is not stored. Import the same file again to restore all ${instances} of them.</p>` : ""}
       ${ui.detailSections.map((id) => `<div class="asset-dsec" data-dsec="${id}">${detail[id as (typeof DETAIL_SECTIONS)[number]]()}</div>`).join("")}
       <div class="asset-actions">
@@ -2996,13 +2996,15 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const copiesHtml = (e: CatalogEntry | null | undefined): string => {
     if (!e || !listing || pagesNow()) return "";
     const c = contentOf(e.hash);
+    // (empty files all have one content, and are no copies of each other, B146)
+    if (c === EMPTY_CONTENT) return "";
     const others = listing.entries.filter((x) => x.hash !== e.hash && x.state === "active" && contentOf(x.hash) === c && meta(x).hidden === meta(e).hidden);
     if (!others.length) return "";
     const where = (x: CatalogEntry): string => {
       const id = meta(x).folderIds[0];
       return id ? folderPath(listing!.folders, id).join(" › ") : "Unfiled";
     };
-    const rows = others.map((x) => `<li><button type="button" class="asset-link-row assets-link" data-action="go-copy" data-hash="${x.hash}" title="Show ${esc(x.name)}">${ICONS.fileCopies}<span class="asset-place-name">${esc(x.name)}</span><span class="asset-place-total">${esc(where(x))}</span></button></li>`);
+    const rows = others.map((x) => `<li><button type="button" class="asset-link-row assets-link" data-action="go-copy" data-hash="${x.hash}" title="Show ${esc(x.name)}">${ICONS.fileCopies}<span class="asset-place-name">${esc(x.name)}</span><span class="asset-place-total">${x.present ? esc(where(x)) : "Missing"}</span></button></li>`);
     return `<section class="asset-sec" data-testid="asset-copies"><h3>Same file as ${plural(others.length, "other item")}</h3><ul class="asset-places">${rows.join("")}</ul></section>`;
   };
   const marksHtml = (e: CatalogEntry): string => {

@@ -64,6 +64,8 @@ export interface MatchContext {
 
 /** The content an item's file has: its hash (a copy of a file elsewhere is `<hash>~<n>`, the same content; `#` is taken by a raster's key). */
 export const contentOf = (key: string): string => key.split("~")[0]!;
+/** The content of every empty file: it says nothing of which file one is, so empty files are never taken for one another (B146). */
+export const EMPTY_CONTENT = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
 /** An item's key: its content's hash, or a copy's `<hash>~<n>`. */
 export const ITEM_KEY_RE = /^[0-9a-f]{64}(~[1-9][0-9]{0,5})?$/;
 /** The key of the `n`th copy (from 2) of a content. */
@@ -79,7 +81,7 @@ export function twinsOf(entries: Iterable<CatalogEntry>): { contents: Set<string
     if (e.state !== "active") continue;
     const side = meta(e).hidden ? "h" : "s";
     const c = `${side}${contentOf(e.hash)}`, n = `${side}${e.name.toLowerCase()}`;
-    (seenC.has(c) ? contents : seenC).add(c);
+    if (contentOf(e.hash) !== EMPTY_CONTENT) (seenC.has(c) ? contents : seenC).add(c); // (empty files are no copies of each other)
     (seenN.has(n) ? names : seenN).add(n);
   }
   return { contents, names };
