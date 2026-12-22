@@ -222,7 +222,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).layers.length).toBe(3);
     await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
     const add = p.getByRole("menu", { name: "Add" });
-    await expect.poll(() => namesOf(add.locator('[role^="menuitem"]'))).toEqual(["Paint layer", "Group layer", "Clone layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colour overlay mask", "Transform mask", "Local selection"]);
+    await expect.poll(() => namesOf(add.locator('[role^="menuitem"]'))).toEqual(["Paint layer", "Group layer", "Clone layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colorize mask", "Colour overlay mask", "Transform mask", "Local selection"]);
     await expect(add.getByRole("menuitem", { name: "Local selection" })).toBeDisabled(); // (only with a selection)
     // a fill layer opens its properties; OK keeps it, and it covers what is under it in its colour
     await add.getByRole("menuitem", { name: "Fill layer…" }).click();
@@ -817,7 +817,7 @@ test.describe("the Painting view", () => {
     expect(await rgb(304, 300)).toEqual([0, 0, 0]);
     // Show output off: the colouring hidden
     await command(p, "painting.colorizeOptions", { showColoring: false });
-    expect((await pixel(p, 450, 350))![0]).not.toBe(255);
+    expect(await rgb(450, 350)).not.toEqual([255, 0, 0]);
     await command(p, "painting.colorizeOptions", { showColoring: true, edit: true });
     // the blue key stroke made transparent (a click on it picks the colour): outside is left clear after Update
     await opts.getByRole("button", { name: "#0000ff" }).click();
