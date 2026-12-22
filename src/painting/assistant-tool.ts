@@ -8,16 +8,25 @@ import type { PaintingAction } from "./actions";
 import type { Painting } from "./engine";
 import {
   EDITOR_BUTTONS,
+  ELLIPSE_KINDS,
   cloneLayout,
   drawAssistant,
   editorAt,
   effectiveColour,
+  followPerspective,
+  followTwoPoint,
   followVanishing,
   handlesOf,
+  kindName,
+  LOCAL_KINDS,
   keepLength,
   newAssistId,
   niceAngle,
+  perspectiveCorners,
   placed,
+  twoPointFrame,
+  twoPointSetUp,
+  twoPointSnap,
   vanishingSides,
   writeAssistants,
   SHARED_DEFAULTS,
@@ -52,11 +61,12 @@ export interface AssistToolCtx {
 const HANDLE = 17, PICK = 9, JOIN = 7;
 
 export function createAssistantTool(c: AssistToolCtx) {
-  /** The assistant being made: its kind, whether it is limited to an area, its handles so far (the last follows the pointer). */
-  let making: { id: string; kind: AssistantKind; local: boolean; pts: Pt[] } | null = null;
+  /** The assistant being made: its kind, whether it is limited to an area, its handles so far (the last follows the pointer); a
+   *  perspective drawn out of another's side: the points it shares (null: its own), and where the pointer was. */
+  let making: { id: string; kind: AssistantKind; local: boolean; pts: Pt[]; reuse?: Array<number | null>; spawn?: Pt } | null = null;
   let selected: string | null = null;
   /** A handle being dragged (a point's index), where it was, where the drag snaps from, the handle it would join. */
-  let drag: { index: number; prev: Pt; from: Pt; join: number | null } | null = null;
+  let drag: { index: number; prev: Pt; from: Pt; join: number | null; radius?: number; adjust?: Pt | null } | null = null;
   /** An assistant being moved by its Move button: from where, how far so far. */
   let moving: { id: string; start: Pt; done: Pt; dup: boolean; moved: boolean } | null = null;
   /** An editor being dragged by its grip (or by its background), and where the pointer was. */
@@ -102,17 +112,29 @@ export function createAssistantTool(c: AssistToolCtx) {
   function add(p: Painting): void {
     const m = making!;
     making = null;
-    const l = cloneLayout(p.assists), base = l.points.length;
-    l.points.push(...m.pts.map((q): Pt => [q[0], q[1]]));
-    const item: AssistItem = { id: m.id, kind: m.kind, h: m.pts.map((_, i) => base + i), side: [] };
+    const l = cloneLayout(p.assists);
+    const h = m.pts.map((q, i) => m.reuse?.[i] ?? l.points.push([q[0], q[1]]) - 1);
+    const item: AssistItem = { id: m.id, kind: m.kind, h, side: [] };
     if (m.kind === "vanishingPoint") {
       const s = vanishingSides(m.pts[0]!), b = l.points.length;
       l.points.push(...s);
       item.side = s.map((_, i) => b + i);
     }
+    if (m.kind === "twoPoint") {
+      // (handles on top of each other spread over a third of the view's width either side)
+      const r = c.layer.getBoundingClientRect(), span = c.toPainting(r.right, r.top)[0];
+      const hs = h.slice(0, 3).map((i) => l.points[i]!), sides = twoPointSetUp(hs, span);
+      hs.forEach((q, k) => (l.points[h[k]!] = q));
+      item.side = sides.map((q) => l.points.push(q) - 1);
+    }
+    if (m.kind === "perspective") {
+      item.side = [0, 1, 2, 3].map(() => l.points.push([0, 0]) - 1);
+      followPerspective(l, item);
+    }
     l.list.push(item);
     const sh = new Map(p.assistShared);
-    sh.set(m.id, { ...SHARED_DEFAULTS, local: m.local });
+    // (a perspective's grid: 8 lines each way to start with, as the original's)
+    sh.set(m.id, { ...SHARED_DEFAULTS, local: m.local, ...(m.kind === "perspective" ? { subdivisions: 8 } : {}) });
     c.run("assistants", { assistants: writeAssistants(l, sh), title: "Add Assistant" });
     pick(m.id);
   }
@@ -137,18 +159,50 @@ export function createAssistantTool(c: AssistToolCtx) {
       const pt = p.assists.points[h]!;
       // (where a key held snaps it from: a ruler's other end, a vanishing point's editor)
       let from: Pt = [pt[0], pt[1]];
-      if ((a.kind === "ruler" || a.kind === "infiniteRuler" || a.kind === "parallelRuler") && a.h.length > 1) {
+      let radius: number | undefined;
+      if (ELLIPSE_KINDS.includes(a.kind) && a.h.length > 2) {
+        // (an end of its axis from the other end; its third point round the editor at the distance it is from the first)
+        if (h === a.h[0]) from = [...p.assists.points[a.h[1]!]!] as Pt;
+        else if (h === a.h[1]) from = [...p.assists.points[a.h[0]!]!] as Pt;
+        else if (h === a.h[2]) {
+          from = editorAt(placed(p.assists, a, shared(p, a.id)));
+          const h0 = p.assists.points[a.h[0]!]!;
+          radius = Math.hypot(h0[0] - from[0], h0[1] - from[1]);
+        }
+      } else if ((a.kind === "ruler" || a.kind === "infiniteRuler" || a.kind === "parallelRuler" || a.kind === "spline") && a.h.length > 1) {
         const k = a.h.indexOf(h);
         const other = k === 0 ? a.h[1] : k === 1 ? a.h[0] : k === 2 ? a.h[0] : k === 3 ? a.h[1] : undefined;
         if (other !== undefined) from = [...p.assists.points[other]!] as Pt;
+      } else if (a.kind === "perspective" && a.h.length === 4) {
+        const corners = a.h.map((i) => p.assists.points[i]!), [tl, tr, bl, br] = perspectiveCorners(corners).map((k) => a.h[k]!) as [number, number, number, number];
+        const side = a.side.indexOf(h);
+        if (side >= 0) {
+          // (a side's middle drawn out: a new perspective sharing that side's corners, its other two copies of them that follow the
+          // pointer, as the original's)
+          const P = p.assists.points, at = (i: number): Pt => [P[i]![0], P[i]![1]];
+          const [order, reuse] =
+            side === 1 ? [[at(tl), at(tl), at(bl), at(bl)], [tl, null, null, bl]]
+            : side === 0 ? [[at(tr), at(tr), at(br), at(br)], [tr, null, null, br]]
+            : side === 3 ? [[at(tl), at(tr), at(tr), at(tl)], [null, null, tr, tl]]
+            : [[at(bl), at(br), at(br), at(bl)], [bl, br, null, null]];
+          making = { id: newAssistId(), kind: "perspective", local: false, pts: order as Pt[], reuse: reuse as Array<number | null>, spawn: [q[0], q[1]] };
+          return c.redraw();
+        }
+        // (a corner from its neighbour along the top or the bottom)
+        const other = h === tl ? tr : h === tr ? tl : h === bl ? br : bl;
+        from = [...p.assists.points[other]!] as Pt;
+      } else if (a.kind === "twoPoint" && a.h.length > 2) {
+        // (a vanishing point with its centre outside them: from its mirror across the centre, as the original's; otherwise its own place)
+        const [p1, p2, p3] = a.h.slice(0, 3).map((i) => p.assists.points[i]!) as [Pt, Pt, Pt], f = twoPointFrame(p1, p2, p3);
+        if (f.to(p1)[0] * f.to(p2)[0] > 0 && (h === a.h[0] || h === a.h[1])) from = f.from([-f.to(h === a.h[0] ? p1 : p2)[0], f.to(p1)[1]]);
       } else if (a.kind === "vanishingPoint" && h === a.h[0]) from = editorAt(placed(p.assists, a, shared(p, a.id)));
       // (a side handle: from the point itself, the original's own start being whatever was dragged before)
       else if (a.kind === "vanishingPoint" && a.side.includes(h)) from = [...p.assists.points[a.h[0]!]!] as Pt;
-      drag = { index: h, prev: [pt[0], pt[1]], from, join: null };
+      drag = { index: h, prev: [pt[0], pt[1]], from, join: null, ...(radius !== undefined ? { radius } : {}) };
       return c.redraw();
     }
     // a new assistant of the kind chosen, its first handle here (and its next following the pointer)
-    const kind = c.kind(), local = c.local() && (kind === "vanishingPoint" || kind === "parallelRuler");
+    const kind = c.kind(), local = c.local() && LOCAL_KINDS.includes(kind);
     making = { id: newAssistId(), kind, local, pts: [[q[0], q[1]]] };
     if (handlesOf(kind, local) <= 1) add(p);
     else making.pts.push([q[0], q[1]]);
@@ -157,25 +211,77 @@ export function createAssistantTool(c: AssistToolCtx) {
   /** With a key held, a new assistant's second handle at 15° steps from its first, as the original's. */
   function snapNew(e: PointerEvent | MouseEvent, q: Pt): boolean {
     if (!making || !(e.shiftKey || e.ctrlKey || e.altKey || e.metaKey)) return false;
-    if (making.pts.length !== 2) return false;
-    making.pts[1] = niceAngle(q, making.pts[0]!);
-    return true;
+    const n = making.pts.length;
+    if (n === 2) {
+      making.pts[1] = niceAngle(q, making.pts[0]!);
+      return true;
+    }
+    if (making.kind === "perspective") {
+      // (its third corner at 15° steps from its second, its fourth from its third)
+      making.pts[n - 1] = niceAngle(q, making.pts[n - 2]!);
+      return true;
+    }
+    if (making.kind === "spline") {
+      // (its handles at 15° steps from the end each belongs to)
+      making.pts[n - 1] = niceAngle(q, making.pts[n === 3 ? 0 : 1]!);
+      return true;
+    }
+    if (ELLIPSE_KINDS.includes(making.kind)) {
+      // (its third point at the distance the axis' ends are from its middle)
+      const [a, b] = [making.pts[0]!, making.pts[1]!], c: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], r = Math.hypot(a[0] - c[0], a[1] - c[1]);
+      const d: Pt = [q[0] - c[0], q[1] - c[1]], l = Math.hypot(d[0], d[1]) || 1;
+      making.pts[n - 1] = [c[0] + (d[0] / l) * r, c[1] + (d[1] / l) * r];
+      return true;
+    }
+    return false;
   }
   function move(e: PointerEvent): boolean {
     const p = c.painting();
     if (!p) return false;
     const q = c.toPainting(e.clientX, e.clientY);
+    if (making?.spawn) {
+      // (the new perspective's own two corners follow the pointer)
+      const d: Pt = [q[0] - making.spawn[0], q[1] - making.spawn[1]];
+      making.pts.forEach((pt, i) => {
+        if (making!.reuse?.[i] !== null) return;
+        pt[0] += d[0];
+        pt[1] += d[1];
+      });
+      making.spawn = q;
+      c.redraw();
+      return true;
+    }
     if (drag) {
       const keyed = e.shiftKey || e.ctrlKey || e.altKey || e.metaKey;
-      const at = keyed ? niceAngle(q, drag.from) : q, pt = p.assists.points[drag.index]!;
-      const was: Pt = [pt[0], pt[1]];
-      pt[0] = at[0];
-      pt[1] = at[1];
+      const radial = (): Pt => {
+        const d: Pt = [q[0] - drag!.from[0], q[1] - drag!.from[1]], l = Math.hypot(d[0], d[1]) || 1;
+        return [drag!.from[0] + (d[0] / l) * drag!.radius!, drag!.from[1] + (d[1] / l) * drag!.radius!];
+      };
+      const pt = p.assists.points[drag.index]!, was: Pt = [pt[0], pt[1]];
+      const two = keyed && !(e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) ? p.assists.list.find((a) => a.id === selected && a.kind === "twoPoint" && a.h.length >= 3 && a.h[2] !== drag!.index) : undefined;
+      if (two) {
+        // (a 2 point perspective's handle with Ctrl, Ctrl+Shift or Alt: its other vanishing point moves to keep its shape)
+        const P = p.assists.points, oi = drag.index === two.h[0] ? two.h[1]! : two.h[0]!;
+        const mode = e.ctrlKey && e.shiftKey ? "ratio" : e.ctrlKey && !e.altKey ? "distortion" : e.altKey && !e.ctrlKey && !e.shiftKey ? "horizon" : null;
+        const r = twoPointSnap(q, P[oi]!, P[two.h[2]!]!, drag.adjust ?? drag.from, drag.from, mode);
+        if (Number.isFinite(r.drag[0]) && Number.isFinite(r.drag[1])) {
+          [pt[0], pt[1]] = r.drag;
+          P[oi]![0] = r.opp[0];
+          P[oi]![1] = r.opp[1];
+          drag.adjust = r.prev;
+        }
+      } else {
+        const at = keyed ? (drag.radius !== undefined ? radial() : niceAngle(q, drag.from)) : q;
+        pt[0] = at[0];
+        pt[1] = at[1];
+      }
       // (Shift: no joining; otherwise the handle within 7 px it would join is marked, as the original's, though handles do not join)
       drag.join = e.shiftKey ? null : near(p, q, JOIN, drag.index);
       for (const a of p.assists.list) {
         if (!a.h.includes(drag.index) && !a.side.includes(drag.index)) continue;
         followVanishing(p.assists, a, drag.index);
+        followPerspective(p.assists, a);
+        followTwoPoint(p.assists, a, drag.index);
         keepLength(p.assists, a, shared(p, a.id), drag.index, was);
       }
       drag.prev = was;
@@ -216,6 +322,7 @@ export function createAssistantTool(c: AssistToolCtx) {
     if (!p) return;
     const q = c.toPainting(e.clientX, e.clientY);
     if (making) {
+      if (making.spawn) return;
       if (!snapNew(e, q)) making.pts[making.pts.length - 1] = q;
     } else hover = near(p, q, PICK);
     c.redraw();
@@ -223,6 +330,10 @@ export function createAssistantTool(c: AssistToolCtx) {
   function up(): boolean {
     const p = c.painting();
     if (!p) return false;
+    if (making?.spawn) {
+      add(p);
+      return true;
+    }
     if (drag) {
       drag = null;
       commit(p, "Edit Assistants");
@@ -330,7 +441,7 @@ export function createAssistantTool(c: AssistToolCtx) {
         el.setAttribute("role", "toolbar");
         c.layer.append(el);
       }
-      el.setAttribute("aria-label", `${pa.item.kind === "vanishingPoint" ? "Vanishing point" : pa.item.kind === "parallelRuler" ? "Parallel ruler" : pa.item.kind === "infiniteRuler" ? "Infinite ruler" : "Ruler"} editor`);
+      el.setAttribute("aria-label", `${kindName(pa.item.kind)} editor`);
       if (el.dataset["html"] !== html) {
         el.innerHTML = html;
         el.dataset["html"] = html;
@@ -414,7 +525,7 @@ export function createAssistantTool(c: AssistToolCtx) {
       return editing;
     },
     get busy(): boolean {
-      return !!(drag || moving || editorDrag);
+      return !!(drag || moving || editorDrag || making?.spawn);
     },
     get making(): boolean {
       return !!making;

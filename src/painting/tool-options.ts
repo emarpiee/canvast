@@ -154,6 +154,13 @@ function assistantSections(a: ReturnType<ToolOptionsCtx["assistant"]>): PaintSec
   if ((LOCAL_KINDS as readonly string[]).includes(a.type)) rows.push({ k: "local", t: "toggle", label: "Limit assistant to area", def: false, tip: "Two more points describe the area it works in" });
   const k = a.picked?.kind;
   if (k === "vanishingPoint") rows.push({ k: "density", t: "range", label: "Density", min: 1, max: 180, step: 1, def: 15, usual: [1, 180] });
+  if (k === "twoPoint")
+    rows.push(
+      { k: "gridDensity", t: "range", label: "Density", min: 0.1, max: 4, step: 0.1, def: 1, usual: [0.1, 4] },
+      { k: "vertical", t: "toggle", label: "Enable vertical ruler", def: true, tip: "Assistance for lines up and down, across the horizon" },
+    );
+  // (a perspective's grid lines each way: it keeps at least one)
+  if (k === "perspective") rows.push({ k: "subdivisions", t: "range", label: "Subdivisions", min: 1, max: 100, step: 1, def: 8, usual: [1, 20] });
   if (k === "ruler" || k === "infiniteRuler") {
     rows.push(
       { k: "subdivisions", t: "range", label: "Subdivisions", min: 0, max: 100, step: 1, def: 0, usual: [0, 20] },

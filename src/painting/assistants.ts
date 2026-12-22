@@ -9,16 +9,24 @@
 
 export type Pt = [number, number];
 
-export type AssistantKind = "infiniteRuler" | "parallelRuler" | "ruler" | "vanishingPoint";
+export type AssistantKind = "twoPoint" | "concentricEllipse" | "ellipse" | "fisheyePoint" | "infiniteRuler" | "parallelRuler" | "perspective" | "ruler" | "spline" | "vanishingPoint";
 /** The kinds by name, sorted by name as the original's Add list. */
 export const ASSISTANT_KINDS: ReadonlyArray<readonly [AssistantKind, string]> = [
+  ["twoPoint", "2 Point Perspective"],
+  ["concentricEllipse", "Concentric Ellipse"],
+  ["ellipse", "Ellipse"],
+  ["fisheyePoint", "Fish Eye Point"],
   ["infiniteRuler", "Infinite Ruler"],
   ["parallelRuler", "Parallel Ruler"],
+  ["perspective", "Perspective"],
   ["ruler", "Ruler"],
+  ["spline", "Spline"],
   ["vanishingPoint", "Vanishing Point"],
 ];
+/** The kinds made of an ellipse: two ends of an axis and a point on it. */
+export const ELLIPSE_KINDS: readonly AssistantKind[] = ["ellipse", "concentricEllipse", "fisheyePoint"];
 /** The kinds that can be limited to an area (Limit assistant to area shows for these). */
-export const LOCAL_KINDS: readonly AssistantKind[] = ["vanishingPoint", "parallelRuler"];
+export const LOCAL_KINDS: readonly AssistantKind[] = ["vanishingPoint", "parallelRuler", "twoPoint"];
 
 /** One assistant: its kind and its handles (indices into the layout's points). */
 export interface AssistItem {
@@ -48,10 +56,14 @@ export interface AssistShared {
   fixedLength: number;
   /** Vanishing point: an angle between reference lines, degrees. */
   density: number;
+  /** 2 point perspective: how close its grid lines are, 0.1 to 4. */
+  gridDensity: number;
+  /** 2 point perspective: Enable vertical ruler. */
+  vertical: boolean;
 }
 /** The original's default colour for assistants (and for a custom colour). */
 export const ASSIST_COLOUR = "#b0b0b0ff";
-export const SHARED_DEFAULTS: AssistShared = { snap: true, locked: false, local: false, custom: false, customColour: ASSIST_COLOUR, offset: [0, 0], subdivisions: 0, minorSubdivisions: 0, fixed: false, fixedLength: 0, density: 15 };
+export const SHARED_DEFAULTS: AssistShared = { snap: true, locked: false, local: false, custom: false, customColour: ASSIST_COLOUR, offset: [0, 0], subdivisions: 0, minorSubdivisions: 0, fixed: false, fixedLength: 0, density: 15, gridDensity: 1, vertical: true };
 
 export const emptyLayout = (): AssistLayout => ({ points: [], list: [] });
 export const cloneLayout = (l: AssistLayout): AssistLayout => ({ points: l.points.map((q) => [q[0], q[1]]), list: l.list.map((a) => ({ ...a, h: [...a.h], side: [...a.side] })) });
@@ -73,6 +85,8 @@ export function cleanShared(v: Partial<Record<keyof AssistShared, unknown>> | un
     fixed: o.fixed === true,
     fixedLength: num(o.fixedLength, d.fixedLength, 0),
     density: num(o.density, d.density, 1, 180),
+    gridDensity: num(o.gridDensity, d.gridDensity, 0.1, 4),
+    vertical: o.vertical !== false,
   };
 }
 
@@ -104,9 +118,16 @@ export function readAssistants(v: unknown): { layout: AssistLayout; shared: Map<
     if (h.length !== handlesOf(kind, sh.local)) return `A ${kindName(kind)} has ${handlesOf(kind, sh.local)} handles.`;
     let id = typeof r["id"] === "string" && /^[\w-]{1,40}$/.test(r["id"]) ? r["id"] : newAssistId();
     while (shared.has(id)) id = newAssistId();
-    list.push({ id, kind, h: [...h], side: [...side] });
+    const item: AssistItem = { id, kind, h: [...h], side: [...side] };
+    // (a perspective's side handles are its sides' middles: made when missing)
+    if (kind === "perspective" && item.side.length !== 4) {
+      item.side = [0, 1, 2, 3].map((k) => points.length + k);
+      points.push([0, 0], [0, 0], [0, 0], [0, 0]);
+    }
+    list.push(item);
     shared.set(id, sh);
   }
+  for (const a of list) followPerspective({ points, list }, a);
   return { layout: { points, list }, shared };
 }
 export function writeAssistants(l: AssistLayout, shared: ReadonlyMap<string, AssistShared>): AssistFile {
@@ -118,6 +139,9 @@ export const kindName = (k: AssistantKind): string => ASSISTANT_KINDS.find((x) =
 export function handlesOf(k: AssistantKind, local: boolean): number {
   if (k === "vanishingPoint") return local ? 3 : 1;
   if (k === "parallelRuler") return local ? 4 : 2;
+  if (k === "twoPoint") return local ? 5 : 3;
+  if (ELLIPSE_KINDS.includes(k)) return 3;
+  if (k === "spline" || k === "perspective") return 4;
   return 2;
 }
 
@@ -161,7 +185,12 @@ export const isComplete = (a: Placed): boolean => a.pts.length >= handlesOf(a.it
 /** Where the assistant's editor goes when not moved: its middle or its point, as the original's. */
 export function defaultEditor(a: Placed): Pt {
   const p = a.pts;
-  if (a.item.kind === "ruler" || a.item.kind === "parallelRuler") return p.length > 1 ? [(p[0]![0] + p[1]![0]) / 2, (p[0]![1] + p[1]![1]) / 2] : (p[0] ?? [0, 0]);
+  if (a.item.kind === "spline" && p.length >= 4) return bezierAt(0.5, p[0]!, p[2]!, p[3]!, p[1]!);
+  // (a perspective's: the middle of its four corners)
+  if (a.item.kind === "perspective" && p.length >= 4) return [(p[0]![0] + p[1]![0] + p[2]![0] + p[3]![0]) / 4, (p[0]![1] + p[1]![1] + p[2]![1] + p[3]![1]) / 4];
+  // (a 2 point perspective's: its centre of vision)
+  if (a.item.kind === "twoPoint") return p[2] ?? p[0] ?? [0, 0];
+  if (a.item.kind === "ruler" || a.item.kind === "parallelRuler" || ELLIPSE_KINDS.includes(a.item.kind)) return p.length > 1 ? [(p[0]![0] + p[1]![0]) / 2, (p[0]![1] + p[1]![1]) / 2] : (p[0] ?? [0, 0]);
   return p[0] ?? [0, 0];
 }
 export const editorAt = (a: Placed): Pt => {
@@ -171,7 +200,7 @@ export const editorAt = (a: Placed): Pt => {
 /** The area a limited assistant works in (null: everywhere). */
 export function localRect(a: Placed): { x0: number; y0: number; x1: number; y1: number } | null {
   if (!a.sh.local) return null;
-  const [i, j] = a.item.kind === "vanishingPoint" ? [1, 2] : a.item.kind === "parallelRuler" ? [2, 3] : [-1, -1];
+  const [i, j] = a.item.kind === "vanishingPoint" ? [1, 2] : a.item.kind === "parallelRuler" ? [2, 3] : a.item.kind === "twoPoint" ? [3, 4] : [-1, -1];
   const p = a.pts[i], q = a.pts[j];
   if (!p || !q) return null;
   return { x0: Math.min(p[0], q[0]), y0: Math.min(p[1], q[1]), x1: Math.max(p[0], q[0]), y1: Math.max(p[1], q[1]) };
@@ -181,12 +210,21 @@ const inRect = (r: { x0: number; y0: number; x1: number; y1: number }, p: Pt): b
 /** What a stroke learns about an assistant as it goes: whether it has been inside the assistant's area yet. */
 export interface RunState {
   inside: boolean;
+  /** A spline: where it last snapped on its curve, and the stroke that was (it stays near there while the stroke goes on). */
+  t?: number;
+  begin?: Pt;
+  /** A perspective: the grid line the stroke keeps to, once chosen. */
+  line?: [Pt, Pt];
+  /** A 2 point perspective: the vanishing point (2: the vertical) the stroke last kept to. */
+  last?: number;
 }
 
-/** Where the assistant takes `pt` (null: it does not snap there), the stroke having begun at `begin`, as the original's. */
-export function adjustPosition(a: Placed, pt: Pt, begin: Pt, threshold: number, run: RunState): Pt | null {
+/** Where the assistant takes `pt` (null: it does not snap there), the stroke having begun at `begin`, as the original's; `any`: the
+ *  stroke is not yet kept to one assistant (a perspective may still change its grid line). */
+export function adjustPosition(a: Placed, pt: Pt, begin: Pt, threshold: number, run: RunState, any = true): Pt | null {
   if (!isComplete(a)) return null;
   const p = a.pts;
+  if (a.item.kind === "twoPoint") return onTwoPoint(a, pt, begin, any, threshold, run);
   const local = localRect(a);
   if (local) {
     if (inRect(local, pt)) run.inside = true;
@@ -205,6 +243,16 @@ export function adjustPosition(a: Placed, pt: Pt, begin: Pt, threshold: number, 
     }
     case "vanishingPoint":
       return onLine(p[0]!, begin, pt);
+    case "ellipse":
+      return ellipseOf(p[0]!, p[1]!, p[2]!).project(pt);
+    case "concentricEllipse":
+      return concentric(p, pt, begin);
+    case "fisheyePoint":
+      return fisheye(p, pt, begin);
+    case "spline":
+      return onSpline(p, pt, begin, run);
+    case "perspective":
+      return onPerspective(p, pt, begin, any, threshold, run);
   }
 }
 /** A straight line's two ends as the assistant takes them (null: it does not snap there), as the original's. */
@@ -216,15 +264,419 @@ export function adjustLine(a: Placed, pt: Pt, begin: Pt, run: RunState): [Pt, Pt
       return [onSegment(p[0]!, p[1]!, pt), onSegment(p[0]!, p[1]!, begin)];
     case "infiniteRuler":
       return [onLine(p[0]!, p[1]!, pt), onLine(p[0]!, p[1]!, begin)];
+    case "ellipse": {
+      const e = ellipseOf(p[0]!, p[1]!, p[2]!);
+      return [e.project(pt), e.project(begin)];
+    }
     case "parallelRuler":
-    case "vanishingPoint": {
+    case "vanishingPoint":
+    case "concentricEllipse": {
       const q = adjustPosition(a, pt, begin, 0, run);
       return q ? [q, begin] : null;
     }
+    case "perspective": {
+      const q = onPerspective(p, pt, begin, true, 0, run);
+      return q ? [q, begin] : null;
+    }
+    case "twoPoint": {
+      const q = onTwoPoint(a, pt, begin, true, 0, run);
+      return q ? [q, begin] : null;
+    }
+    // (lines do not snap to these, as the original's)
+    case "fisheyePoint":
+    case "spline":
+      return null;
   }
 }
 
+/** An ellipse from the two ends of an axis and a point on it, as the original's: its middle, its turn, its two semi-axes (b ≤ 0: none). */
+export interface EllipseFit {
+  c: Pt;
+  ang: number;
+  a: number;
+  b: number;
+  valid: boolean;
+  /** A point taken to the ellipse along the line from its middle (unchanged when there is no ellipse). */
+  project(pt: Pt): Pt;
+  /** The box round it, roughly, as the original's. */
+  box(): Rect;
+}
+export function ellipseOf(p1: Pt, p2: Pt, p3: Pt): EllipseFit {
+  const a = len(sub(p1, p2)) / 2, c: Pt = [(p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2], ang = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+  const cs = Math.cos(ang), sn = Math.sin(ang);
+  const toLocal = (q: Pt): Pt => {
+    const d = sub(q, c);
+    return [d[0] * cs + d[1] * sn, -d[0] * sn + d[1] * cs];
+  };
+  const toWorld = (q: Pt): Pt => [c[0] + q[0] * cs - q[1] * sn, c[1] + q[0] * sn + q[1] * cs];
+  const q = toLocal(p3), div = 1 - (q[0] * q[0]) / (a * a);
+  const valid = div > 0 && a > 0;
+  const b = valid ? Math.sqrt((q[1] * q[1]) / div) : -1;
+  return {
+    c,
+    ang,
+    a,
+    b,
+    valid,
+    project(pt: Pt): Pt {
+      if (a <= 0 || b <= 0) return pt;
+      const l = toLocal(pt), d = Math.sqrt(a * a * l[1] * l[1] + b * b * l[0] * l[0]);
+      if (d <= 0) return toWorld([a, 0]);
+      return toWorld([(a * b * l[0]) / d, (a * b * l[1]) / d]);
+    },
+    box(): Rect {
+      const k = (0.5 * b) / a, d: Pt = [(p2[1] - p1[1]) * k, -(p2[0] - p1[0]) * k];
+      const xs = [p1[0] + d[0], p1[0] - d[0], p2[0] + d[0], p2[0] - d[0]], ys = [p1[1] + d[1], p1[1] - d[1], p2[1] + d[1], p2[1] - d[1]];
+      return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+    },
+  };
+}
+/** A concentric ellipse: the ellipse grown or shrunk about its middle to pass where the stroke began. */
+function concentricFor(p: readonly Pt[], at: Pt): EllipseFit {
+  const e = ellipseOf(p[0]!, p[1]!, p[2]!), on = e.project(at), r = len(sub(at, e.c)) / len(sub(on, e.c));
+  const grow = (q: Pt): Pt => [e.c[0] + (q[0] - e.c[0]) * r, e.c[1] + (q[1] - e.c[1]) * r];
+  return ellipseOf(grow(p[0]!), grow(p[1]!), grow(p[2]!));
+}
+const concentric = (p: readonly Pt[], pt: Pt, begin: Pt): Pt => concentricFor(p, begin).project(pt);
+/** A fish eye point: the ellipse through where the stroke began on the same axis, or on the axis' halves past either end. */
+function fisheye(p: readonly Pt[], pt: Pt, begin: Pt): Pt | null {
+  if (!ellipseOf(p[0]!, p[1]!, p[2]!).valid) return null;
+  const [h0, h1] = [p[0]!, p[1]!];
+  for (const [m1, m2] of [[h0, h1], [h1, [2 * h1[0] - h0[0], 2 * h1[1] - h0[1]]], [h0, [2 * h0[0] - h1[0], 2 * h0[1] - h1[1]]]] as Array<[Pt, Pt]>) {
+    const e = ellipseOf(m1, m2, begin);
+    if (e.valid) return e.project(pt);
+  }
+  return null;
+}
+/** The cubic curve from p0 to p3 with p1 and p2 its handles, at t. */
+export function bezierAt(t: number, p0: Pt, p1: Pt, p2: Pt, p3: Pt): Pt {
+  const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+  return [a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]];
+}
+/** Where on a spline (its ends the first two handles, its handles the last two) a point is nearest, as the original's: from the whole curve
+ *  at a stroke's start, then within a tenth of the curve of where it was, so a stroke does not jump to another part of it. */
+function onSpline(p: readonly Pt[], pt: Pt, begin: Pt, run: RunState): Pt {
+  const [p0, p3, p1, p2] = [p[0]!, p[1]!, p[2]!, p[3]!];
+  const d = (t: number): number => {
+    const q = bezierAt(t, p0, p1, p2, p3);
+    return (q[0] - pt[0]) ** 2 + (q[1] - pt[1]) ** 2;
+  };
+  const golden = (lo: number, hi: number, tol: number, iters: number): number => {
+    const r = 1 - 2 / (1 + Math.sqrt(5));
+    let x0 = 0, x1 = r, x2 = 1 - r, x3 = 1;
+    const at = (x: number): number => x * (hi - lo) + lo;
+    let f1 = d(at(x1)), f2 = d(at(x2));
+    for (let i = 0; Math.abs(at(x2) - at(x1)) > tol && i < iters; i++) {
+      if (f1 < f2) {
+        x3 = x2;
+        x2 = x1;
+        f2 = f1;
+        x1 = x0 + (x3 - x2);
+        f1 = d(at(x1));
+      } else {
+        x0 = x1;
+        x1 = x2;
+        f1 = f2;
+        x2 = x0 + (x3 - x1);
+        f2 = d(at(x2));
+      }
+    }
+    return (at(x1) + at(x2)) / 2;
+  };
+  let t: number;
+  if (run.begin && run.begin[0] === begin[0] && run.begin[1] === begin[1] && run.t !== undefined) {
+    t = golden(Math.max(0, Math.min(1, run.t - 0.1)), Math.max(0, Math.min(1, run.t + 0.1)), 1e-6, 100);
+  } else {
+    // (the nearest point of the whole curve: the best of many samples, then narrowed round it)
+    let best = 0, bd = Infinity;
+    for (let i = 0; i <= 200; i++) {
+      const v = d(i / 200);
+      if (v < bd) {
+        bd = v;
+        best = i / 200;
+      }
+    }
+    t = golden(Math.max(0, best - 1 / 200), Math.min(1, best + 1 / 200), 1e-9, 200);
+  }
+  run.t = t;
+  run.begin = [begin[0], begin[1]];
+  return bezierAt(t, p0, p1, p2, p3);
+}
+
 /** The snapping of the assistants together, as the original's decoration: the nearest that can snap, or the one a stroke chose first. */
+// ---- 2 point perspective
+
+/** The frame a 2 point perspective is worked out in, as the original's: its centre of vision at the origin, its horizon level; and the
+ *  distance of its station points from the horizon (NaN: its centre is not between its vanishing points). */
+export function twoPointFrame(a: Pt, b: Pt, c: Pt): { to(p: Pt): Pt; from(p: Pt): Pt; size: number } {
+  const ang = Math.atan2(-(b[1] - a[1]), b[0] - a[0]), cs = Math.cos(ang), sn = Math.sin(ang);
+  const to = (p: Pt): Pt => {
+    const x = p[0] - c[0], y = p[1] - c[1];
+    return [x * cs - y * sn, x * sn + y * cs];
+  };
+  const from = (q: Pt): Pt => [q[0] * cs + q[1] * sn + c[0], -q[0] * sn + q[1] * cs + c[1]];
+  const ta = to(a), tb = to(b), half = Math.abs(tb[0] - ta[0]) / 2, mid = (ta[0] + tb[0]) / 2;
+  return { to, from, size: Math.sqrt(half * half - mid * mid) };
+}
+/** A line's normal, as the original's: from its first point, turned a quarter. */
+const normal = (a: Pt, b: Pt): [Pt, Pt] => [a, [a[0] + (b[1] - a[1]), a[1] - (b[0] - a[0])]];
+/** A stroke on a 2 point perspective, as the original's: toward whichever vanishing point (or up and down, Enable vertical ruler) is
+ *  nearest the pointer, kept to that one once the stroke keeps to one assistant; a limited one only once the stroke has been in its area. */
+function onTwoPoint(a: Placed, pt: Pt, begin: Pt, any: boolean, threshold: number, run: RunState): Pt | null {
+  if (!isComplete(a)) return null;
+  const h = a.pts, vertical = a.sh.vertical;
+  const lastOk = run.last !== undefined && run.last >= 0 && (vertical ? run.last < 3 : run.last < 2);
+  const local = a.sh.local && h.length === 5 ? localRect(a) : null;
+  if (local) {
+    const inside = inRect(local, pt);
+    if (!inside && (!lastOk || !run.inside)) return null;
+    if (inside) run.inside = true;
+  }
+  if (!lastOk && len(sub(pt, begin)) < threshold) return begin;
+  const options = !any && lastOk ? [run.last!] : vertical ? [0, 1, 2] : [0, 1];
+  let best = pt, bestDist = Infinity;
+  for (const i of options) {
+    const vp = h[i]!;
+    let line: [Pt, Pt];
+    if (vp[0] !== h[2]![0] || vp[1] !== h[2]![1]) line = [vp, begin];
+    else {
+      const n = normal(h[0]!, h[1]!);
+      line = [begin, [begin[0] + n[1][0] - n[0][0], begin[1] + n[1][1] - n[0][1]]];
+    }
+    const q = onLine(line[0], line[1], pt), d = Math.abs(q[0] - pt[0]) + Math.abs(q[1] - pt[1]);
+    if (d < bestDist) {
+      best = q;
+      bestDist = d;
+      run.last = i;
+    }
+  }
+  return best;
+}
+/** A new 2 point perspective set up as the original's: handles on top of each other spread a third of `span` either side of its centre;
+ *  its centre put between its vanishing points when it is not; its eight side handles, two on each line from its station points to
+ *  its vanishing points. */
+export function twoPointSetUp(h: Pt[], span: number): Pt[] {
+  if ((h[0]![0] === h[1]![0] && h[0]![1] === h[1]![1]) || (h[1]![0] === h[2]![0] && h[1]![1] === h[2]![1])) {
+    h[0] = [h[2]![0] + span / 3, h[2]![1]];
+    h[1] = [h[2]![0] - span / 3, h[2]![1]];
+  }
+  const [p1, p2] = [h[0]!, h[1]!];
+  let f = twoPointFrame(p1, p2, h[2]!);
+  if (f.to(p1)[0] * f.to(p2)[0] > 0) {
+    h[2] = f.from([(f.to(p1)[0] + f.to(p2)[0]) / 2, 0]);
+    f = twoPointFrame(p1, p2, h[2]);
+  }
+  const y = f.to(p1)[1], sides: Pt[] = [];
+  for (const sp of [f.from([0, y + f.size]), f.from([0, y - f.size])])
+    for (const vp of [p1, p2]) for (const t of [0.8, 0.4]) sides.push([sp[0] + (vp[0] - sp[0]) * t, sp[1] + (vp[1] - sp[1]) * t]);
+  return sides;
+}
+/** When a handle of a 2 point perspective moved, its side handles follow as the original's: a far one moves its vanishing point to where
+ *  its two lines meet; otherwise each far one stays on the line from its vanishing point through its near one, as far from it as it was. */
+export function followTwoPoint(l: AssistLayout, a: AssistItem, moved: number): void {
+  if (a.kind !== "twoPoint" || a.h.length < 3 || a.side.length !== 8) return;
+  const P = l.points, h = a.h.map((i) => P[i]!), s = a.side.map((i) => P[i]!);
+  const set = (q: Pt, v: Pt): void => {
+    q[0] = v[0];
+    q[1] = v[1];
+  };
+  const k = a.side.indexOf(moved);
+  if (k === 1 || k === 3 || k === 5 || k === 7) {
+    const m = k === 1 || k === 5 ? meet(s[0]!, s[1]!, s[4]!, s[5]!) : meet(s[3]!, s[2]!, s[6]!, s[7]!);
+    if (m) set(k === 1 || k === 5 ? h[0]! : h[1]!, m);
+    return;
+  }
+  for (const [vp, near, far] of [[h[0]!, s[0]!, s[1]!], [h[0]!, s[4]!, s[5]!], [h[1]!, s[2]!, s[3]!], [h[1]!, s[6]!, s[7]!]] as const) {
+    const d = sub(near, vp), dl = len(d), l2 = len(sub(far, near));
+    if (dl) set(far, [near[0] + (d[0] / dl) * l2, near[1] + (d[1] / dl) * l2]);
+  }
+}
+/** A vanishing point of a 2 point perspective dragged with a key held, as the original's: Ctrl keeps its distortion, Ctrl+Shift the ratio
+ *  of its left and right, Alt its horizon, each moving the other vanishing point to fit; a drag that would break it goes back to where it
+ *  began. `prev`: where the dragged point was last set this way (or where it began). */
+export function twoPointSnap(drag: Pt, opp: Pt, centre: Pt, prev: Pt, start: Pt, mode: "distortion" | "ratio" | "horizon" | null): { drag: Pt; opp: Pt; prev: Pt | null } {
+  const f = twoPointFrame(prev, opp, centre), y = f.to(prev)[1], hz: [Pt, Pt] = [f.to(prev), [f.to(opp)[0], y]];
+  const sp: Pt = [0, y + f.size], td = f.to(drag);
+  let snap: Pt = [0, 0], oppLine: [Pt, Pt] | null = null;
+  if (mode === "distortion") {
+    oppLine = normal(sp, td);
+    snap = meet(sp, td, hz[0], hz[1]) ?? snap;
+  } else if (mode === "ratio") {
+    const dir = sub(hz[0], sp), line: [Pt, Pt] = [td, [td[0] + dir[0], td[1] + dir[1]]], nsp = meet(line[0], line[1], [0, 0], [0, 1]) ?? [0, 0];
+    const n = normal(line[0], line[1]);
+    oppLine = [nsp, [nsp[0] + n[1][0] - n[0][0], nsp[1] + n[1][1] - n[0][1]]];
+    snap = meet(line[0], line[1], hz[0], hz[1]) ?? snap;
+  } else if (mode === "horizon") {
+    snap = [td[0], y];
+    oppLine = normal(sp, [f.to(prev)[0], y]);
+  }
+  const oppSnap = oppLine ? meet(oppLine[0], oppLine[1], hz[0], hz[1]) : null, o = oppSnap ?? [0, 0];
+  const between = (snap[0] < 0 && o[0] > 0) || (snap[0] > 0 && o[0] < 0);
+  const nullOpp = Math.abs(o[0]) <= 1e-12 || Math.abs(o[1]) <= 1e-12;
+  const overlap = Math.abs(o[0] - snap[0]) * 1e12 <= Math.min(Math.abs(o[0]), Math.abs(snap[0]));
+  if (!between || !oppSnap || nullOpp || overlap) {
+    const ts = f.to(start);
+    let line: [Pt, Pt];
+    if (mode === "distortion") line = normal(sp, ts);
+    else {
+      const p2x = mode === "horizon" ? f.to(opp)[0] : -ts[0], half = Math.abs(p2x - ts[0]) / 2, mid = (ts[0] + p2x) / 2;
+      line = normal([0, y + Math.sqrt(half * half - mid * mid)], ts);
+    }
+    const os = meet(line[0], line[1], hz[0], hz[1]) ?? [0, 0], back = f.from(os);
+    // (a shape with no station point gives no point at all: the other vanishing point then stays)
+    return { drag: start, opp: Number.isFinite(back[0]) && Number.isFinite(back[1]) ? back : opp, prev: null };
+  }
+  const d = f.from(snap);
+  return { drag: d, opp: f.from(o), prev: d };
+}
+
+// ---- perspective
+
+/** A plane's mapping, row by row: x = (m0·u + m1·v + m2) / (m6·u + m7·v + m8), y likewise with m3..m5. */
+export type Homography = readonly number[];
+export const mapH = (m: Homography, u: number, v: number): Pt => {
+  const w = m[6]! * u + m[7]! * v + m[8]!;
+  return [(m[0]! * u + m[1]! * v + m[2]!) / w, (m[3]! * u + m[4]! * v + m[5]!) / w];
+};
+/** The unit square onto the four corners in order (null: they make no such mapping). */
+export function squareToQuad(q: readonly Pt[]): Homography | null {
+  const [p0, p1, p2, p3] = q as [Pt, Pt, Pt, Pt];
+  const ax = p0[0] - p1[0] + p2[0] - p3[0], ay = p0[1] - p1[1] + p2[1] - p3[1];
+  if (ax === 0 && ay === 0) return [p1[0] - p0[0], p2[0] - p1[0], p0[0], p1[1] - p0[1], p2[1] - p1[1], p0[1], 0, 0, 1];
+  const dx1 = p1[0] - p2[0], dx2 = p3[0] - p2[0], dy1 = p1[1] - p2[1], dy2 = p3[1] - p2[1], det = dx1 * dy2 - dx2 * dy1;
+  if (det === 0) return null;
+  const g = (ax * dy2 - dx2 * ay) / det, h = (dx1 * ay - ax * dy1) / det;
+  return [p1[0] - p0[0] + g * p1[0], p3[0] - p0[0] + h * p3[0], p0[0], p1[1] - p0[1] + g * p1[1], p3[1] - p0[1] + h * p3[1], p0[1], g, h, 1];
+}
+export function invertH(m: Homography): Homography | null {
+  const [a, b, c, d, e, f, g, h, i] = m as [number, number, number, number, number, number, number, number, number];
+  const A = e * i - f * h, B = f * g - d * i, C = d * h - e * g, det = a * A + b * B + c * C;
+  if (!det || !Number.isFinite(det)) return null;
+  return [A / det, (c * h - b * i) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, (c * d - a * f) / det, C / det, (b * g - a * h) / det, (a * e - b * d) / det];
+}
+const cross = (a: Pt, b: Pt): number => a[0] * b[1] - a[1] * b[0];
+const sign = (x: number): number => (x > 0 ? 1 : x < 0 ? -1 : 0);
+/** The corners as the grid reads them, as the original's: crossed ones uncrossed; a concave one, or a line, makes no grid (its outline
+ *  then drops the inner corner). */
+export function tetragon(handles: readonly Pt[], complete: boolean): { poly: Pt[]; ok: boolean } {
+  const poly = handles.map((q): Pt => [q[0], q[1]]);
+  if (!complete) return { poly, ok: false };
+  const signs = [0, 1, 2, 3].map((i) => {
+    const j = (i + 1) % 4, k = (j + 1) % 4;
+    return sign(cross(sub(poly[j]!, poly[i]!), sub(poly[k]!, poly[j]!)));
+  });
+  const sum = signs.reduce((x, y) => x + y, 0);
+  if (sum === 0) {
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      if (signs[i]! * signs[j]! === -1) {
+        [poly[i], poly[j]] = [poly[j]!, poly[i]!];
+        return { poly, ok: true };
+      }
+    }
+    return { poly, ok: false };
+  }
+  if (sum !== 4 && sum !== -4) {
+    if (sum === 2 || sum === -2) {
+      for (let i = 0; i < 4; i++)
+        if (signs[i] !== sign(sum)) {
+          poly.splice((i + 1) % 4, 1);
+          break;
+        }
+    }
+    return { poly, ok: false };
+  }
+  return { poly, ok: true };
+}
+/** A line's angle as the original measures it (degrees, counter-clockwise on screen, 0 to 360), folded to under 180. */
+const fold = (a: Pt, b: Pt): number => {
+  const d = (Math.atan2(-(b[1] - a[1]), b[0] - a[0]) * 180) / Math.PI;
+  return (d < 0 ? d + 360 : d) % 180;
+};
+/** The grid's vanishing points: where its opposite sides meet, unless they are within 2° of parallel. */
+export function vanishingPoints(poly: readonly Pt[]): Pt[] {
+  const out: Pt[] = [];
+  for (const [a, b, c, d] of [[0, 1, 2, 3], [1, 2, 3, 0]] as const) {
+    const f1 = fold(poly[a]!, poly[b]!), f2 = fold(poly[c]!, poly[d]!);
+    if (f1 < f2 + 2 && f1 > f2 - 2) continue;
+    const m = meet(poly[a]!, poly[b]!, poly[c]!, poly[d]!);
+    if (m) out.push(m);
+  }
+  return out;
+}
+export interface PerspectiveGrid {
+  poly: Pt[];
+  /** Square to painting, and back (null: no grid). */
+  H: Homography | null;
+  inv: Homography | null;
+}
+export function perspectiveGrid(handles: readonly Pt[], complete: boolean): PerspectiveGrid {
+  const t = tetragon(handles, complete);
+  const H = t.ok ? squareToQuad(t.poly) : null, inv = H ? invertH(H) : null;
+  return { poly: t.poly, H: inv ? H : null, inv };
+}
+/** Whether p is inside the polygon (odd-even). */
+export function inPoly(poly: readonly Pt[], p: Pt): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!, b = poly[j]!;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+const lineDist2 = (a: Pt, b: Pt, p: Pt): number => {
+  const q = onLine(a, b, p);
+  return (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2;
+};
+/** A stroke on a perspective, as the original's: it snaps only when it began inside the grid, after a little movement, along the grid line
+ *  through its start (across or along) that is nearer to the pointer; that line kept once the stroke keeps to one assistant. */
+function onPerspective(p: readonly Pt[], pt: Pt, begin: Pt, any: boolean, threshold: number, run: RunState): Pt | null {
+  if (any || !run.line) {
+    const g = perspectiveGrid(p, true);
+    if (!g.H || !g.inv || !inPoly(g.poly, begin)) return null;
+    if (len(sub(pt, begin)) < threshold) return begin;
+    const s = mapH(g.inv, begin[0], begin[1]);
+    const down: [Pt, Pt] = [begin, mapH(g.H, s[0], s[1] + 1)], across: [Pt, Pt] = [begin, mapH(g.H, s[0] + 1, s[1])];
+    run.line = lineDist2(down[0], down[1], pt) < lineDist2(across[0], across[1], pt) ? down : across;
+  }
+  return onLine(run.line[0], run.line[1], pt);
+}
+/** A perspective's corners by place, as the original sorts them: top left, top right, bottom left, bottom right (indices of its handles). */
+export function perspectiveCorners(q: readonly Pt[]): [number, number, number, number] {
+  // (the handle opposite the first: the one whose diagonal with it crosses the other diagonal, as whole pixels)
+  const r = q.map((p): Pt => [Math.round(p[0]), Math.round(p[1])]);
+  const crosses = (a: number, b: number, c: number, d: number): boolean => {
+    const s = sub(r[b]!, r[a]!), t = sub(r[d]!, r[c]!), den = cross(s, t);
+    if (den === 0) return false;
+    const u = cross(sub(r[c]!, r[a]!), t) / den, w = cross(sub(r[c]!, r[a]!), s) / den;
+    return u >= 0 && u <= 1 && w >= 0 && w <= 1;
+  };
+  const opp = crosses(0, 1, 2, 3) ? 1 : crosses(0, 2, 1, 3) ? 2 : 3;
+  const byX = [0, 1, 2, 3], byY = [0, 1, 2, 3];
+  // (stable sorts, as the original's insertion sorts)
+  byX.sort((a, b) => q[a]![0] - q[b]![0]);
+  byY.sort((a, b) => q[a]![1] - q[b]![1]);
+  let [tl, tr] = q[byY[0]!]![0] > q[byY[1]!]![0] ? [byY[1]!, byY[0]!] : [byY[0]!, byY[1]!];
+  let [bl, br] = q[byY[2]!]![0] > q[byY[3]!]![0] ? [byY[3]!, byY[2]!] : [byY[2]!, byY[3]!];
+  const fits = (tl === 0 && br === opp) || (tl === opp && br === 0) || (tr === 0 && bl === opp) || (tr === opp && bl === 0);
+  if (!fits) {
+    [tl, bl] = q[byX[0]!]![1] > q[byX[1]!]![1] ? [byX[1]!, byX[0]!] : [byX[0]!, byX[1]!];
+    [tr, br] = q[byX[2]!]![1] > q[byX[3]!]![1] ? [byX[3]!, byX[2]!] : [byX[2]!, byX[3]!];
+  }
+  return [tl, tr, bl, br];
+}
+/** A perspective's side handles put at the middles of its sides, as the original's: right, left, bottom, top. */
+export function followPerspective(l: AssistLayout, a: AssistItem): void {
+  if (a.kind !== "perspective" || a.h.length !== 4 || a.side.length !== 4) return;
+  const q = a.h.map((i) => l.points[i]!), [tl, tr, bl, br] = perspectiveCorners(q).map((k) => q[k]!) as [Pt, Pt, Pt, Pt];
+  const mid = (x: Pt, y: Pt): Pt => [(x[0] + y[0]) / 2, (x[1] + y[1]) / 2];
+  [mid(tr, br), mid(bl, tl), mid(bl, br), mid(tl, tr)].forEach((m, k) => {
+    const s = l.points[a.side[k]!]!;
+    s[0] = m[0];
+    s[1] = m[1];
+  });
+}
+
 export class Snapper {
   private first: string | null = null;
   private readonly runs = new Map<string, RunState>();
@@ -262,7 +714,7 @@ export class Snapper {
     } else {
       const a = list.find((x) => x.item.id === this.first);
       if (a?.sh.snap) {
-        const q = adjustPosition(a, pt, begin, threshold, this.run(a.item.id));
+        const q = adjustPosition(a, pt, begin, threshold, this.run(a.item.id), false);
         if (q && Number.isFinite(q[0]) && Number.isFinite(q[1])) best = q;
       }
     }
@@ -355,8 +807,11 @@ export function cutPoly(subject: Poly, clip: Poly): Pt[] {
 
 /** What the assistants are drawn with: the view's mapping, its size, and what is shown. */
 export interface DrawView {
-  /** Painting px to view px. */
+  /** Painting px to view px, and as a matrix. */
   toView(p: Pt): Pt;
+  matrix: DOMMatrix;
+  /** Where the pointer is, painting px (the ellipse's and the spline's previews show while it is over them), or null. */
+  pointer: Pt | null;
   width: number;
   height: number;
   /** The assistant tool is in use (handles and editors shown, previews hidden). */
@@ -439,6 +894,261 @@ export function drawAssistant(x: CanvasRenderingContext2D, a: Placed, v: DrawVie
     if (v.assistantVisible && P.length >= 2) main(line(P[0]!, P[1]!), on);
     return;
   }
+  if (ELLIPSE_KINDS.includes(kind)) {
+    const H = a.pts;
+    if (complete && on && v.previewVisible) {
+      const e = ellipseOf(H[0]!, H[1]!, H[2]!);
+      if (e.valid) {
+        if (kind === "ellipse") {
+          const b = e.box(), m = v.pointer;
+          if (m && m[0] >= b.x0 - 2 && m[0] <= b.x1 + 2 && m[1] >= b.y0 - 2 && m[1] <= b.y1 + 2) preview(ellipsePath(v.matrix, e));
+        } else {
+          const bp = v.brush(a);
+          const m = bp ? (() => { const q = v.matrix.inverse().transformPoint(new DOMPoint(bp[0], bp[1])); return [q.x, q.y] as Pt; })() : null;
+          if (m && kind === "concentricEllipse") {
+            const on2 = e.project(m), r = len(sub(m, e.c)) / len(sub(on2, e.c));
+            if (Number.isFinite(r)) preview(ellipsePath(v.matrix, { ...e, a: e.a * r, b: e.b * r }));
+          } else if (m) {
+            // (a fish eye point's: the ellipse through the pointer on its axis, and on the axis' halves past either end)
+            const [h0, h1] = [H[0]!, H[1]!];
+            const e1 = ellipseOf(h0, h1, m);
+            if (e1.valid) preview(ellipsePath(v.matrix, { ...e, a: e1.a, b: e1.b }));
+            for (const [m1, m2] of [[h1, [2 * h1[0] - h0[0], 2 * h1[1] - h0[1]]], [h0, [2 * h0[0] - h1[0], 2 * h0[1] - h1[1]]]] as Array<[Pt, Pt]>) {
+              const ex = ellipseOf(m1, m2, m);
+              if (ex.valid) preview(ellipsePath(v.matrix, ex));
+            }
+          }
+        }
+      }
+    }
+    if (!v.assistantVisible || H.length < 2) return;
+    if (H.length === 2) return main(line(P[0]!, P[1]!), on);
+    const e = ellipseOf(H[0]!, H[1]!, H[2]!);
+    if (!e.valid) return;
+    // (its axes and the ellipse; a fish eye point's: its major axis, and lines across at its ends and three times as far)
+    const local = new Path2D(), A = e.a, B = e.b;
+    if (kind === "fisheyePoint") {
+      for (const x of [-A, A, -3 * A, 3 * A]) {
+        local.moveTo(x, -B);
+        local.lineTo(x, B);
+      }
+      local.moveTo(-A, 0);
+      local.lineTo(A, 0);
+    } else {
+      local.moveTo(-A, 0);
+      local.lineTo(A, 0);
+      local.moveTo(0, -B);
+      local.lineTo(0, B);
+    }
+    local.ellipse(0, 0, A, Math.max(0, B), 0, 0, Math.PI * 2);
+    const path = new Path2D();
+    path.addPath(local, ellipseFrame(v.matrix, e));
+    return main(path, on);
+  }
+  if (kind === "spline") {
+    if (P.length < 2) return;
+    const H = a.pts, s2 = H.length >= 3 ? H[2]! : H[0]!, s3 = H.length >= 4 ? H[3]! : H.length >= 3 ? H[2]! : H[1]!;
+    const curve = new Path2D(), q0 = v.toView(H[0]!), q1 = v.toView(H[1]!), q2 = v.toView(s2), q3 = v.toView(s3);
+    curve.moveTo(q0[0], q0[1]);
+    curve.bezierCurveTo(q2[0], q2[1], q3[0], q3[1], q1[0], q1[1]);
+    if (on && v.previewVisible && v.pointer) {
+      // (while the pointer is within the curve's box, as the original's)
+      const xs = [H[0]![0], H[1]![0], s2[0], s3[0]], ys = [H[0]![1], H[1]![1], s2[1], s3[1]], m = v.pointer;
+      if (m[0] >= Math.min(...xs) && m[0] <= Math.max(...xs) && m[1] >= Math.min(...ys) && m[1] <= Math.max(...ys)) preview(curve);
+    }
+    if (H.length <= 2 || !v.assistantVisible) return;
+    if (v.editing) {
+      // (its handles' lines, dotted, while it is edited)
+      const bars = new Path2D();
+      bars.moveTo(q0[0], q0[1]);
+      bars.lineTo(q2[0], q2[1]);
+      if (complete) {
+        bars.moveTo(q1[0], q1[1]);
+        bars.lineTo(q3[0], q3[1]);
+      }
+      x.save();
+      x.setLineDash([2, 4]);
+      main(bars, on);
+      x.restore();
+    }
+    return main(curve, on);
+  }
+  if (kind === "twoPoint") {
+    const H = a.pts, editing = v.editing, ring = (c: Pt): void => {
+      const path = new Path2D();
+      path.ellipse(c[0], c[1], 15, 15, 0, 0, Math.PI * 2);
+      main(path, on);
+    };
+    if (editing) {
+      // (a ring round each handle, and round its centre of vision on the horizon)
+      for (const q of P) ring(q);
+      if (H.length === 3) {
+        const n = normal(H[0]!, H[1]!), d = sub(n[1], n[0]), cov = meet(H[2]!, [H[2]![0] + d[0], H[2]![1] + d[1]], H[0]!, H[1]!) ?? [(H[0]![0] + H[1]![0]) / 2, (H[0]![1] + H[1]![1]) / 2];
+        ring(v.toView(cov));
+      }
+      if (H.length <= 2) {
+        // (short reference lines round its vanishing points while it is placed)
+        const step = Math.max(1, Math.trunc(a.sh.gridDensity * 10)), spokes = new Path2D();
+        for (const q of P)
+          for (let deg = 0; deg <= 180; deg += step) {
+            const u: Pt = [100 * Math.cos((deg * Math.PI) / 180), 100 * Math.sin((deg * Math.PI) / 180)];
+            for (const e of [[q[0] + u[0], q[1] + u[1]], [q[0] - u[0], q[1] - u[1]]] as Pt[]) {
+              const c = clipLine(q, e, view, false, false);
+              if (c) {
+                spokes.moveTo(c[0][0], c[0][1]);
+                spokes.lineTo(c[1][0], c[1][1]);
+              }
+            }
+          }
+        preview(spokes);
+      }
+    }
+    if (H.length < 2) return;
+    const path = new Path2D(), pre = new Path2D(), m = v.brush(a);
+    if (v.assistantVisible || editing) {
+      const c = clipLine(P[0]!, P[1]!, area, true, true);
+      if (c) {
+        path.moveTo(c[0][0], c[0][1]);
+        path.lineTo(c[1][0], c[1][1]);
+      }
+    }
+    if (!editing && v.previewVisible && on && m) {
+      // (lines from both vanishing points through the brush)
+      for (const q of [P[0]!, P[1]!]) {
+        const c = clipLine(q, m, area, false, true);
+        if (c) {
+          pre.moveTo(c[0][0], c[0][1]);
+          pre.lineTo(c[1][0], c[1][1]);
+        }
+      }
+    }
+    if (editing && a.side.length === 8) {
+      const S = a.side.map((q) => v.toView(q));
+      for (const [vp, i, j] of [[P[0]!, 0, 1], [P[1]!, 2, 3], [P[0]!, 4, 5], [P[1]!, 6, 7]] as const) {
+        path.moveTo(vp[0], vp[1]);
+        path.lineTo(S[i]![0], S[i]![1]);
+        path.lineTo(S[j]![0], S[j]![1]);
+      }
+    }
+    if (localPoly && v.assistantVisible) {
+      path.moveTo(localPoly[0]![0], localPoly[0]![1]);
+      for (const q of [...localPoly.slice(1), localPoly[0]!]) path.lineTo(q[0], q[1]);
+    }
+    preview(pre);
+    main(path, on);
+    if (H.length < 3 || !on) return;
+    const f = twoPointFrame(H[0]!, H[1]!, H[2]!), A = f.to(H[0]!), B = f.to(H[1]!), toV = (q: Pt): Pt => v.toView(f.from(q));
+    if ((A[0] < 0 && B[0] > 0) || (A[0] > 0 && B[0] < 0)) {
+      if (a.sh.vertical) {
+        // (Enable vertical ruler: the line up and down through the brush, and a notch at its centre of vision)
+        const vert = new Path2D(), p1 = toV([0, 0]), p2 = toV([0, -1]);
+        const at = !editing && m ? m : p1, c = clipLine(at, [at[0] + p2[0] - p1[0], at[1] + p2[1] - p1[1]], area, true, true);
+        if (v.previewVisible && c && (editing || m)) {
+          vert.moveTo(c[0][0], c[0][1]);
+          vert.lineTo(c[1][0], c[1][1]);
+        }
+        if (v.assistantVisible) {
+          const n1 = toV([0, A[1] - 10]), n2 = toV([0, A[1] + 10]);
+          vert.moveTo(n1[0], n1[1]);
+          vert.lineTo(n2[0], n2[1]);
+        }
+        preview(vert);
+      }
+    }
+    // (its grid toward both vanishing points from above and below, fading out at the horizon)
+    if (!v.assistantVisible && !editing) return;
+    const up: Pt = [0, A[1] + f.size], down: Pt = [0, A[1] - f.size];
+    if (!Number.isFinite(f.size)) return;
+    const g0 = toV(up), g1 = toV(down), grad = x.createLinearGradient(g0[0], g0[1], g1[0], g1[1]);
+    grad.addColorStop(0.4, rgba(col));
+    grad.addColorStop(0.5, rgba(col, 0));
+    grad.addColorStop(0.6, rgba(col));
+    const grid = new Path2D();
+    for (const sp of [up, down])
+      for (const vp of [A, B]) {
+        const ang = (Math.atan2(-(vp[1] - sp[1]), vp[0] - sp[0]) * 180) / Math.PI, step = (f.size * a.sh.gridDensity) / Math.cos(((ang - 90) * Math.PI) / 180);
+        for (const dir of [-1, 1])
+          for (let i = 0; i <= 300; i++) {
+            const st: Pt = [sp[0] + step * i * dir, sp[1]];
+            let an = (Math.atan2(-(vp[1] - st[1]), vp[0] - st[0]) * 180) / Math.PI;
+            if (an < 0) an += 360;
+            if (an < 0.25 || an > 359.75 || (an < 180.25 && an > 179.75)) break;
+            const c = clipLine(toV(st), toV(vp), area, true, false);
+            if (c) {
+              grid.moveTo(c[1][0], c[1][1]);
+              grid.lineTo(c[0][0], c[0][1]);
+            }
+          }
+      }
+    x.save();
+    x.lineWidth = 1;
+    x.strokeStyle = grad;
+    x.stroke(grid);
+    x.restore();
+    return;
+  }
+  if (kind === "perspective") {
+    const g = perspectiveGrid(a.pts, complete);
+    const xMark = (q: Pt): Path2D => {
+      const s = v.toView(q), path = new Path2D();
+      path.moveTo(s[0] - 5, s[1] - 5);
+      path.lineTo(s[0] + 5, s[1] + 5);
+      path.moveTo(s[0] - 5, s[1] + 5);
+      path.lineTo(s[0] + 5, s[1] - 5);
+      return path;
+    };
+    // (its vanishing points, marked)
+    if (g.H && v.assistantVisible) for (const q of vanishingPoints(g.poly)) main(xMark(q));
+    if (g.H && on && v.previewVisible) {
+      // (while the brush is in the grid: lines from its vanishing points through the brush)
+      const bp = v.brush(a);
+      if (bp) {
+        const d = v.matrix.inverse().transformPoint(new DOMPoint(bp[0], bp[1]));
+        if (inPoly(g.poly, [d.x, d.y])) {
+          const path = new Path2D();
+          for (const q of vanishingPoints(g.poly)) {
+            const c = clipLine(v.toView(q), bp, view, false, true);
+            if (c) {
+              path.moveTo(c[1][0], c[1][1]);
+              path.lineTo(c[0][0], c[0][1]);
+            }
+          }
+          preview(path);
+        }
+      }
+    }
+    if (!v.assistantVisible) return;
+    const path = new Path2D();
+    if (!g.H) {
+      if (complete) {
+        // (no grid: its handles all joined, in red, as the original's)
+        const Q = a.pts.slice(0, 4).map((q) => v.toView(q)), order = [0, 1, 2, 3, 0, 2, 1, 3];
+        order.forEach((k, n) => (n ? path.lineTo(Q[k]![0], Q[k]![1]) : path.moveTo(Q[k]![0], Q[k]![1])));
+        x.save();
+        x.lineWidth = 2;
+        x.strokeStyle = "rgba(255,0,0,0.49)";
+        x.stroke(path);
+        x.restore();
+        return;
+      }
+      g.poly.forEach((q, n) => {
+        const s = v.toView(q);
+        if (n) path.lineTo(s[0], s[1]);
+        else path.moveTo(s[0], s[1]);
+      });
+      return main(path, on);
+    }
+    // (its grid: so many lines each way)
+    const n = Math.max(1, a.sh.subdivisions);
+    for (let k = 0; k <= n; k++) {
+      for (const [u0, v0, u1, v1] of [[0, k / n, 1, k / n], [k / n, 0, k / n, 1]] as const) {
+        const s = v.toView(mapH(g.H, u0, v0)), e = v.toView(mapH(g.H, u1, v1));
+        path.moveTo(s[0], s[1]);
+        path.lineTo(e[0], e[1]);
+      }
+    }
+    return main(path, on);
+  }
   // the vanishing point
   const p0 = P[0]!;
   if (!v.editing && complete && on && v.previewVisible) {
@@ -479,6 +1189,14 @@ export function drawAssistant(x: CanvasRenderingContext2D, a: Placed, v: DrawVie
   }
 }
 
+/** An ellipse's own frame (its middle, turned with its axis) on the view. */
+const ellipseFrame = (m: DOMMatrix, e: Pick<EllipseFit, "c" | "ang">): DOMMatrix => new DOMMatrix().multiply(m).translate(e.c[0], e.c[1]).rotate((e.ang * 180) / Math.PI);
+function ellipsePath(m: DOMMatrix, e: Pick<EllipseFit, "c" | "ang" | "a" | "b">): Path2D {
+  const local = new Path2D(), out = new Path2D();
+  local.ellipse(0, 0, Math.max(0, e.a), Math.max(0, e.b), 0, 0, Math.PI * 2);
+  out.addPath(local, ellipseFrame(m, e));
+  return out;
+}
 /** A ruler's marks along it, 16 px across (the minor ones half that), left out where they would be closer than 3 px. */
 function rulerTicks(p1: Pt, p2: Pt, sh: AssistShared, v: DrawView, stroke: (p: Path2D) => void): void {
   const scale = 8, minor = scale / 2, threshold = 3, n = sh.subdivisions, m = sh.minorSubdivisions;
