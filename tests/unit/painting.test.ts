@@ -476,7 +476,7 @@ describe("the Filter menu", () => {
     // (the release's filters, by id and group: 51 in nine groups)
     expect(Object.fromEntries(FILTER_GROUPS.map((g) => [g.id, g.ids]))).toEqual({
       adjust: ["asc-cdl", "autocontrast", "burn", "colorbalance", "crosschannel", "desaturate", "dodge", "hsvadjustment", "invert", "levels", "perchannel", "threshold"],
-      artistic: ["indexcolors", "oilpaint", "pixelize", "posterize", "raindrops"],
+      artistic: ["halftone", "indexcolors", "oilpaint", "pixelize", "posterize", "raindrops"],
       blur: ["blur", "gaussian blur", "lens blur", "motion blur"],
       color: ["colortoalpha", "colortransfer", "fastcoloroverlay", "maximize", "minimize", "propagatecolors"],
       edge: ["edge detection", "gaussianhighpass", "height to normal"],

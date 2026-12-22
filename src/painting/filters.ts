@@ -10,11 +10,12 @@ import { ADJUST_FILTERS } from "./filter-adjust";
 import { CONVOLVE_FILTERS } from "./filter-convolve";
 import { ART_FILTERS } from "./filter-art";
 import { MAP_FILTERS } from "./filter-map";
+import { HALFTONE_FILTERS } from "./filter-halftone";
 
 export type { FilterDef, FilterValues } from "./filter-kit";
 
 /** Every filter, by the original's id. */
-export const FILTERS: Readonly<Record<string, FilterDef>> = Object.fromEntries([...ADJUST_FILTERS, ...CONVOLVE_FILTERS, ...ART_FILTERS, ...MAP_FILTERS].map((d) => [d.id, d]));
+export const FILTERS: Readonly<Record<string, FilterDef>> = Object.fromEntries([...ADJUST_FILTERS, ...CONVOLVE_FILTERS, ...ART_FILTERS, ...HALFTONE_FILTERS, ...MAP_FILTERS].map((d) => [d.id, d]));
 export const FILTER_IDS: readonly string[] = Object.keys(FILTERS).sort();
 
 /** The Filter menu's groups in the original's order, each one's filters ordered by id as the original's menu (empty groups left out). */

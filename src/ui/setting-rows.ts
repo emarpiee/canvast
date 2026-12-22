@@ -136,8 +136,14 @@ export function mountSettings(host: HTMLElement, o: {
   /** A row's change: the owner's command when it has one. */
   const setRow = (k: string, v: SettingValue): void => void (o.command ? pressCommand(o.command.id, { key: k, value: v }) : setNow(k, v));
   const resetRows = (keys: readonly Setting[]): void => void (o.command ? pressCommand(`${o.command.id}Reset`, { keys: keys.map((x) => x.k) }) : resetNow(keys));
-  const shown = (s: Setting): boolean => !s.when || s.when.slice(1).includes(String(o.get(s.when[0]!))); // (a switch's value reads "true" or "false")
-  const items = (sec: Section): readonly Setting[] => sec.items.filter(shown);
+  // (a switch's value reads "true" or "false"; a row whose row it depends on is hidden is hidden too)
+  const shown = (s: Setting, depth = 0): boolean => {
+    if (!s.when) return true;
+    if (!s.when.slice(1).includes(String(o.get(s.when[0]!)))) return false;
+    const parent = depth < 8 ? all().find((x) => x.k === s.when![0]) : undefined;
+    return !parent || shown(parent, depth + 1);
+  };
+  const items = (sec: Section): readonly Setting[] => sec.items.filter((s) => shown(s));
   const changed = (sec: Section): boolean => sec.items.some((s) => o.get(s.k) !== s.def);
   const syncResets = (): void => {
     for (const sec of o.sections()) {
@@ -146,7 +152,7 @@ export function mountSettings(host: HTMLElement, o: {
     }
   };
   const build = (): void => {
-    host.innerHTML = o.sections().map((sec) => `<div class="adj-group${o.namesOver ? " is-names-over" : ""}">${o.noHeads ? "" : groupHeadHtml(sec.title, changed(sec))}${items(sec).map((s) => settingRowHtml(s, o.get(s.k), o.extra?.(s) ?? "", o.idPrefix)).join("")}</div>`).join("");
+    host.innerHTML = o.sections().filter((sec) => items(sec).length).map((sec) => `<div class="adj-group${o.namesOver ? " is-names-over" : ""}">${o.noHeads ? "" : groupHeadHtml(sec.title, changed(sec))}${items(sec).map((s) => settingRowHtml(s, o.get(s.k), o.extra?.(s) ?? "", o.idPrefix)).join("")}</div>`).join("");
     const all = o.sections().flatMap((x) => x.items);
     for (const r of host.querySelectorAll<HTMLElement>("[data-k]")) {
       const s = all.find((x) => x.k === r.dataset["k"])!;

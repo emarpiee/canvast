@@ -5,6 +5,11 @@
 - **Added:** the painting's **Patterns** panel, as the original's: every pattern of the resource folder shown repeated, the current one's name and size, a search and **Import patterns** ([The Painting view](MANUAL.md#the-painting-view))
 - **Added:** **Fill with Pattern** and **Fill with Pattern (Opacity)** in the painting's **Edit** menu
 
+## 1.4.220 — Painting: the Halftone filter (2026-12-22)
+
+- **Added:** the **Halftone** filter (Filter › Artistic), as the original's: Intensity, Independent Channels or Alpha, each screen made by a generator (Screentone, Color or Simplex Noise) with its own settings, its hardness, invert, and the foreground and background colours with their opacities; Screentone has every pattern, shape, interpolation and equalization of the original's, its size by resolution or pixels, shear, rotation and pixel-grid alignment (B133) ([Painting filters](MANUAL.md#painting-filters))
+- **Changed:** a setting that depends on another hidden setting is hidden too, and a group with nothing to show has no title
+
 ## 1.4.219 — Painting: Stroke Selection (2026-12-22)
 
 - **Added:** **Stroke Selection…** in the painting's **Edit** menu, as the original's: the selection's edge painted with the current brush, or as a solid line of a width with a fill of its inside ([The Painting view](MANUAL.md#the-painting-view))
