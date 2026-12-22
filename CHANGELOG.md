@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.226 — Painting: patterns in the filters (2026-12-22)
+
+- **Added:** Halftone's **Gradient**, **Pattern** and **Multigrid** screens, as the original's, with all their settings ([Painting filters](MANUAL.md#painting-filters))
+- **Added:** dithering by a pattern in Gradient Map and Palettize: a pattern picker under Threshold Mode, as the original's ([Painting filters](MANUAL.md#painting-filters))
+- **Changed:** Fast Color Overlay's **Custom** lists the original's 138 blend modes, in its order, with its maths ([Painting filters](MANUAL.md#painting-filters))
+
 ## 1.4.225 — Painting: the Overview panel (2026-12-22)
 
 - **Added:** the painting's **Overview** panel, as the original's: the whole painting small with the view's outline, a press or drag to move the view, the wheel to zoom; the view's zoom and angle, Mirror view, and Pin navigation controls ([The Painting view](MANUAL.md#the-painting-view))
