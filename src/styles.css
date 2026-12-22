@@ -4280,6 +4280,14 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-selbar .pt-btn { width: 30px; height: 30px; }
 .pt-selbar-grip { display: grid; place-items: center; width: 18px; height: 30px; cursor: grab; touch-action: none; color: var(--hud-muted); }
 .pt-selbar-grip:active { cursor: grabbing; }
+/* the Assistant tool's editors, one by each assistant (Move, Snapping, Lock, Duplicate, Delete, three to a row; a grip at the side) */
+.pt-assist-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.pt-assist-layer[hidden] { display: none; }
+.pt-assist { position: absolute; display: flex; align-items: stretch; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-sm); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); pointer-events: auto; touch-action: none; }
+.pt-assist[data-selected] { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--line-w) var(--hud-accent), var(--hud-lift); }
+.pt-assist-btns { display: grid; grid-template-columns: repeat(3, auto); gap: var(--s-1); }
+.pt-assist-grip { display: grid; place-items: center; cursor: grab; color: var(--hud-muted); }
+.pt-assist-grip:active { cursor: grabbing; }
 .pt-mode { position: absolute; left: 50%; bottom: var(--s-6); transform: translateX(-50%); padding: var(--s-2) var(--s-6); border-radius: var(--r-pill); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); pointer-events: none; white-space: nowrap; }
 /* the paintings open, as tabs over the painting */
 .pt-docs { display: flex; gap: var(--s-1); padding: var(--s-1) var(--s-4) 0; border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); overflow-x: auto; }

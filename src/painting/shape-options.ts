@@ -25,6 +25,9 @@ export interface ShapeOptions {
   sensors: boolean;
   preview: boolean;
   guideline: boolean;
+  /** The Line tool: its ends snap to the assistants, erasing too (Snap Eraser, only while snapping is on). */
+  snap: boolean;
+  snapEraser: boolean;
   /** The Bezier Curve tool: a corner's handles made from its neighbours; the line from the last point snapped to steps of `angleDelta`°. */
   autosmooth: boolean;
   angleSnap: boolean;
@@ -37,7 +40,7 @@ export interface ShapeOptions {
   combineAngle: number;
 }
 
-export const SHAPE_DEFAULTS: ShapeOptions = { fill: "none", outline: "brush", lockRatio: false, ratio: 0, lockWidth: false, width: 0, lockHeight: false, height: 0, roundX: 0, roundY: 0, roundLinked: true, sensors: true, preview: true, guideline: true, autosmooth: false, angleSnap: false, angleDelta: 15, precision: "curve", optimizeRaw: false, optimizeCurve: false, exactness: 5, combineAngle: 15 };
+export const SHAPE_DEFAULTS: ShapeOptions = { fill: "none", outline: "brush", lockRatio: false, ratio: 0, lockWidth: false, width: 0, lockHeight: false, height: 0, roundX: 0, roundY: 0, roundLinked: true, sensors: true, preview: true, guideline: true, snap: false, snapEraser: false, autosmooth: false, angleSnap: false, angleDelta: 15, precision: "curve", optimizeRaw: false, optimizeCurve: false, exactness: 5, combineAngle: 15 };
 
 const num = (v: unknown, lo: number, hi: number, def: number, step = 1): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v / step) * step)) : def);
 const pick = <T extends string>(v: unknown, of: readonly T[], def: T): T => ((of as readonly unknown[]).includes(v) ? (v as T) : def);
@@ -63,6 +66,8 @@ export function cleanShape(o: Partial<Record<keyof ShapeOptions, unknown>> | und
     sensors: v.sensors !== false,
     preview: v.preview !== false,
     guideline: v.guideline !== false,
+    snap: v.snap === true,
+    snapEraser: v.snapEraser === true,
     autosmooth: v.autosmooth === true,
     angleSnap: v.angleSnap === true,
     angleDelta: num(v.angleDelta, 1, 360, d.angleDelta),
@@ -81,7 +86,7 @@ export const SIZE_KEYS: ReadonlySet<string> = new Set(["width", "height", "ratio
 
 export function shapeSections(t: ShapeTool): PaintSection[] {
   const out: PaintSection[] = [];
-  if (t === "line") return [{ title: "Line", items: [{ k: "sensors", t: "toggle", label: "Use sensors", def: true }, { k: "preview", t: "toggle", label: "Show preview", def: true }, { k: "guideline", t: "toggle", label: "Show guideline", def: true }] }];
+  if (t === "line") return [{ title: "Line", items: [{ k: "sensors", t: "toggle", label: "Use sensors", def: true }, { k: "preview", t: "toggle", label: "Show preview", def: true }, { k: "guideline", t: "toggle", label: "Show guideline", def: true }, { k: "snap", t: "toggle", label: "Snap to Assistants", def: false }, { k: "snapEraser", t: "toggle", label: "Snap Eraser", def: false }] }];
   if (t !== "rect" && t !== "ellipse") {
     const items: PaintSetting[] = [];
     if (t !== "polyline") items.push({ k: "fill", t: "choice", label: "Fill", opts: [["none", "Not filled"], ["fg", "Foreground colour"], ["bg", "Background colour"]], def: "none", dropdown: true });

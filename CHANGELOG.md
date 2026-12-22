@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.208 — Painting: the Assistant tool and its rulers (2026-12-22)
+
+- **Added:** the **Assistant** tool, as the original's: Ruler, Infinite Ruler, Parallel Ruler and Vanishing Point assistants placed by clicks, each with its editor (Move, Snapping, Lock, Duplicate, Delete), Limit assistant to area, ruler subdivisions and fixed length, the vanishing point's density, global and custom colours, and saved with the painting ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Snap to Assistants** for the Freehand brush and the Multibrush (Magnetism, Snap to Single Line, Snap Eraser; `Ctrl`+`Shift`+`L`) and for the Line tool, and the **View** menu's Show Painting Assistants and Show Assistant Previews ([Painting brushes](MANUAL.md#painting-brushes))
+
 ## 1.4.207 — Painting: the colorize mask (2026-12-21)
 
 - **Added:** the **Colorize mask** tool and colorize masks, as the original's: key strokes of colour flow out over the line art to its lines on **Update**, with Edit key strokes, Show output, edge detection, gap close hint, clean up, limit to layer bounds, and Transparent and Remove for each key stroke ([Painting brushes](MANUAL.md#painting-brushes))

@@ -46,6 +46,8 @@ import { cleanMagnetic, greyOf, MagneticWorker, MAGNETIC_DEFAULTS, type Magnetic
 import { cleanDyna, Dyna, DYNA_DEFAULTS, type DynaOptions } from "./dyna";
 import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type MultiOptions } from "./hands";
 import { patternNames } from "./resources";
+import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
+import { createAssistantTool } from "./assistant-tool";
 
 /**
  * The painting tool's view and panels. It knows nothing of the app around it: what it needs of its host is in `PaintingHost` (icons,
@@ -174,6 +176,8 @@ interface Prefs {
   /** The Enclose and Fill tool's options. */
   enclose: EncloseOptions;
   smartPatch: SmartPatchOptions;
+  /** The Assistant tool's kind a click adds, and Limit assistant to area. */
+  assistTool: { type: AssistantKind; local: boolean };
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -181,7 +185,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -229,6 +233,7 @@ function readPrefs(raw: string): Prefs {
       magnetic: cleanMagnetic(o.magnetic as Partial<Record<keyof MagneticOptions, unknown>> | undefined),
       enclose: cleanEnclose(o.enclose as Partial<Record<keyof EncloseOptions, unknown>> | undefined),
       smartPatch: cleanSmartPatch(o.smartPatch as Partial<Record<keyof SmartPatchOptions, unknown>> | undefined),
+      assistTool: { type: ASSISTANT_KINDS.some((k) => k[0] === o.assistTool?.type) ? o.assistTool!.type : ASSISTANT_KINDS[0]![0], local: o.assistTool?.local === true },
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -258,7 +263,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "colorize" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "colorize" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "assistant" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -314,6 +319,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "enclose", name: "Enclose and fill", icon: "encloseFill", key: "", section: "fill", place: 15 },
   { id: "zoom", name: "Zoom", icon: "zoomIn", key: "", section: "navigation", place: 0 },
   { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
+  { id: "assistant", name: "Assistant", icon: "draftingCompass", key: "", section: "view", place: 0 },
   { id: "measure", name: "Measure", icon: "rulerIcon", key: "", section: "view", place: 1 },
   { id: "transform", name: "Transform", icon: "scaling", key: "Ctrl+T", section: "transform", place: 2 },
   { id: "move", name: "Move", icon: "move", key: "T", section: "transform", place: 3 },
@@ -504,6 +510,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let tag: string | null = null;
   let tool: Tool = "brush";
   let eraser = false;
+  /** Each freehand tool's Snap to Assistants (the original keeps them for the session only): on, how strongly (0 to 1000), one
+   *  assistant's line a stroke, erasing too. */
+  const assistSnap: Record<"brush" | "multibrush", { on: boolean; magnetism: number; singleLine: boolean; eraser: boolean }> = {
+    brush: { on: false, magnetism: 1000, singleLine: true, eraser: false },
+    multibrush: { on: false, magnetism: 1000, singleLine: true, eraser: false },
+  };
+  /** Show Painting Assistants and Show Assistant Previews (the view's, as the original's), and the editors' buttons shown. */
+  const assistView = { assistants: true, previews: true };
+  const assistButtons: Record<EditorButton, boolean> = { move: true, snap: true, lock: true, duplicate: true, delete: true };
   let selectMode: SelectMode = "replace";
   let pose: ViewPose = { cx: 0, cy: 0, zoom: 1, angle: 0, mirror: false };
   let shown = false;
@@ -576,7 +591,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     <div class="pt-bar" role="toolbar" aria-label="Painting">
       <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
-      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button></div>
+      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: painting assistants and their previews">${I("eye")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
         ${actBtn("brushEditor", 'data-brush-editor aria-pressed="false"')}
         <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
@@ -594,6 +609,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <canvas class="pt-surface" data-surface tabindex="0" aria-label="Painting. Paint with the pen or the mouse; Space and drag to move, the wheel to zoom, right-click for a pie."></canvas>
       <canvas class="pt-over" data-over aria-hidden="true"></canvas>
       <span class="pt-menu-at" data-menu-at aria-hidden="true"></span>
+      <div class="pt-assist-layer" data-assist-layer hidden></div>
       <div class="pt-mode" data-mode hidden></div>
       <div class="pt-selbar" role="toolbar" aria-label="Selection actions" data-selbar hidden>
         ${actBtn("selectAll")}${actBtn("selectInvert")}${actBtn("selectNone")}${actBtn("fill")}${actBtn("clear")}${actBtn("layerFromSelection")}${actBtn("cropToSelection")}
@@ -975,6 +991,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot };
     },
     crop: () => ({ options: prefs.crop, rect: cropBox.rect, locks: { width: cropBox.widthLocked, height: cropBox.heightLocked, ratio: cropBox.ratioLocked }, ratio: cropBox.ratio, typeOff: !cropTypeSelectable() }),
+    assistant: () => {
+      const p = painting, id = tool === "assistant" ? assistTool.selected() : null, a = id ? p?.assists.list.find((x) => x.id === id) : undefined;
+      return { type: prefs.assistTool.type, local: prefs.assistTool.local, colour: p?.assistColour ?? "#b0b0b0ff", picked: a && p ? { kind: a.kind, sh: p.assistShared.get(a.id) ?? SHARED_DEFAULTS } : null, buttons: assistButtons };
+    },
+    assistSnap: () => assistSnap[tool === "multibrush" ? "multibrush" : "brush"],
     blendNames: BLEND_NAMES,
     labelColours: LABEL_COLOURS,
     chooseColour: (anchor, name, value, pick) => host.chooseColour(anchor, name, value, pick),
@@ -1176,13 +1197,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
 
   // ---- the bar and the touch bar
-  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.gradientPick
+  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.assistantView (the View menu), painting.gradientPick
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
     const sm = t.closest<HTMLElement>("[data-select-menu]");
     if (sm) host.menu(sm, "Select", selectMenuRows());
+    const vm = t.closest<HTMLElement>("[data-view-menu]");
+    // (the original's View menu rows this app has: the assistants and their previews, ticked; it stays open as they are ticked)
+    const viewRows = (): PaintMenuRow[] => [
+      { name: "Show Painting Assistants", icon: "draftingCompass", hint: "", checked: assistView.assistants, does: ["assistantView", { assistants: !assistView.assistants }] },
+      { name: "Show Assistant Previews", icon: "eye", hint: "", checked: assistView.previews, does: ["assistantView", { previews: !assistView.previews }] },
+    ];
+    if (vm) host.menu(vm, "View", viewRows(), viewRows);
     if (t.closest("[data-gradient-btn]")) host.runCommand("gradientPick", { pick: true });
     // (a panel's or a bar's own buttons are theirs: judged by where the click was, as a bar can draw its buttons again before it gets here)
     if (e.composedPath().some((n) => n instanceof Element && n.matches(".pt-panel, .pt-actionbar"))) return;
@@ -1244,10 +1272,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ]);
   });
   for (const el of [...Object.values(panels), ...Object.values(bars)]) {
-    // commands: painting.<action>, painting.tool (a panel's buttons and its action bar's that name one; the toolbox's tools)
+    // commands: painting.<action>, painting.tool, painting.assistants (a panel's buttons and its action bar's that name one; the toolbox's tools)
     el.addEventListener("click", (e) => {
       const tl = (e.target as HTMLElement).closest<HTMLElement>("[data-tool]");
       if (tl) return host.runCommand("tool", { tool: tl.dataset["tool"] });
+      // (the Assistant tool's All: every assistant taken away, one step to undo, as the original's)
+      if ((e.target as HTMLElement).closest("[data-assist-clear]")) return host.runCommand("assistants", { assistants: { points: [], list: [] }, title: "Edit Assistants" });
       const a = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
       if (!a) return;
       const act = a.dataset["act"] as PaintingAction;
@@ -1341,7 +1371,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
    * clicked one by one (a point where each click lets go; double-click, Enter or Shift+click ends it, Escape drops it).
    */
   type Figure =
-    | { kind: "line"; start: [number, number]; end: [number, number]; pts: LinePoint[]; altHeld: boolean; preview: StrokeSession | null; shownAt: [number, number]; frame: number }
+    | { kind: "line"; start: [number, number]; end: [number, number]; pts: LinePoint[]; altHeld: boolean; preview: StrokeSession | null; shownAt: [number, number]; frame: number; origin: [number, number] }
     | { kind: "box"; tool: "rectangle" | "oval" | "rect" | "ellipse"; drag: BoxDrag; held: { shift: boolean; alt: boolean; ctrl: boolean } }
     | { kind: "gradient"; start: [number, number]; end: [number, number] }
     | { kind: "zoom"; start: [number, number]; end: [number, number]; out: boolean }
@@ -2143,6 +2173,64 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // commands: painting.viewZoom (the slider: the next level up or down)
   zoomSlider.addEventListener("input", () => host.runCommand("viewZoom", { percent: ZOOM_LEVELS[Number(zoomSlider.value)] ?? 100 }));
 
+  // ---- painting assistants, as the original's
+  const snapper = new Snapper();
+  const assistList = (): Placed[] => {
+    const p = painting;
+    return p ? p.assists.list.map((a) => placed(p.assists, a, p.assistShared.get(a.id) ?? SHARED_DEFAULTS)) : [];
+  };
+  const erasing = (): boolean => eraser || brush().blend === "erase";
+  const toStage = (q: Pt): Pt => {
+    const v = matrix().transformPoint(new DOMPoint(q[0], q[1]));
+    return [v.x, v.y];
+  };
+  /** A freehand stroke's point as the assistants take it, as the original's: moved toward where they put it by the magnetism. */
+  const snapPoint = (q: Pt, begin: Pt): Pt => {
+    const o = tool === "brush" || tool === "multibrush" ? assistSnap[tool] : null;
+    if (!o?.on || !painting?.assists.list.length || (!o.eraser && erasing())) return q;
+    const ap = snapper.adjust(assistList(), q, begin, 4 / pose.zoom, o.singleLine), m = Math.exp(o.magnetism / 1000) / Math.E;
+    const fp: Pt = [(1 - m) * q[0] + m * ap[0], (1 - m) * q[1] + m * ap[1]];
+    snapper.adjusted = fp;
+    return fp;
+  };
+  const assistLayer = stage.querySelector<HTMLElement>("[data-assist-layer]")!;
+  const assistTool = createAssistantTool({
+    painting: () => painting,
+    toPainting,
+    toStage,
+    zoom: () => pose.zoom,
+    layer: assistLayer,
+    kind: () => prefs.assistTool.type,
+    local: () => prefs.assistTool.local,
+    buttons: () => assistButtons,
+    run: (a, o) => host.runCommand(a, o),
+    icon: (n) => I(n),
+    redraw: () => redrawOver(),
+    picked: () => toolOptions.draw(),
+  });
+  /** The assistants on the view, as the original's decoration: the lines, and while the Assistant tool is in use, their handles. */
+  function drawAssists(): void {
+    const p = painting;
+    if (!p || (!p.assists.list.length && !assistTool.making)) return;
+    const dpr = window.devicePixelRatio || 1, r = stage.getBoundingClientRect();
+    const editing = tool === "assistant";
+    const view = {
+      toView: toStage,
+      width: r.width,
+      height: r.height,
+      editing,
+      assistantVisible: assistView.assistants,
+      previewVisible: assistView.previews && !editing && (freehand(tool) || tool === "line"),
+      brush: (a: Placed): Pt | null => (snapper.adjusted && snapper.following.has(a.item.id) ? toStage(snapper.adjusted) : cursor ? [cursor.x, cursor.y] : null),
+      colour: p.assistColour,
+    };
+    ox.save();
+    ox.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const a of assistList()) drawAssistant(ox, a, view);
+    assistTool.draw(ox, view);
+    ox.restore();
+  }
+
   /** The sheet over the painting: the selection's edge, the shape being drawn, the brush outline. */
   function paintOver(): void {
     const dpr = window.devicePixelRatio || 1, p = painting;
@@ -2201,6 +2289,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       brushArea(ox, encBrush, sizeOf(brush()));
       ox.restore();
     }
+    drawAssists();
+    assistTool.placeEditors();
     drawCrop();
     drawTransform();
     drawFigure();
@@ -2384,7 +2474,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   window.setInterval(() => shown && painting?.selection && !live && redrawOver(), 125);
 
   // ---- painting with the pen
-  let live: { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint } | null = null;
+  /** (begin: where the stroke began, unsnapped, as the assistants snap from it) */
+  let live: { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt } | null = null;
   /** The stroke just lifted, painted already, until its command keeps it (commands run a moment later). */
   let lifted: { s: StrokeSession; token: string } | null = null;
   let strokeCount = 0;
@@ -2474,7 +2565,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const why = painting?.whyNotPaint();
       if (why) return host.say(why);
       const pressure = prefs.shapes.line.sensors ? pressureOf(e) : 1;
-      figure = { kind: "line", start: q, end: q, pts: [[q[0], q[1], pressure]], altHeld: e.altKey, preview: null, shownAt: q, frame: 0 };
+      figure = { kind: "line", start: q, end: q, pts: [[q[0], q[1], pressure]], altHeld: e.altKey, preview: null, shownAt: q, frame: 0, origin: q };
+      snapper.end();
     } else if (tool === "rectangle" || tool === "oval" || tool === "rect" || tool === "ellipse") {
       // (a selection's keys at the press choose what it does: they count for its shape only once let go and pressed again)
       const sel = tool === "rect" || tool === "ellipse";
@@ -2514,15 +2606,25 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const dx = q[0] - f.end[0], dy = q[1] - f.end[1];
         for (const p of f.pts) (p[0] += dx), (p[1] += dy);
         f.start = [f.start[0] + dx, f.start[1] + dy];
+        f.origin = [f.origin[0] + dx, f.origin[1] + dy];
         f.end = q;
       } else if (shift && !alt && !ctrl) {
         const s = straightLine(f.start, q);
         addLinePoint(f.pts, [s[0], s[1], pressure]);
         f.end = s;
       } else {
-        addLinePoint(f.pts, [q[0], q[1], pressure]);
-        moveLineTo(f.pts, f.start, q);
-        f.end = q;
+        // (Snap to Assistants: both ends to the assistant's line, from where the line first began, as the original's)
+        let to = q;
+        const lo = prefs.shapes.line;
+        if (lo.snap && painting?.assists.list.length && (lo.snapEraser || !erasing())) {
+          const [a, b] = snapper.adjustLine(assistList(), q, f.origin);
+          snapper.adjusted = a;
+          f.start = b;
+          to = a;
+        }
+        addLinePoint(f.pts, [to[0], to[1], pressure]);
+        moveLineTo(f.pts, f.start, to);
+        f.end = to;
       }
       // (painted again once it has moved a screen pixel)
       if (Math.abs(f.end[0] - f.shownAt[0]) + Math.abs(f.end[1] - f.shownAt[1]) > 1 / pose.zoom) previewLine();
@@ -2607,6 +2709,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     } else if (f.kind === "line") {
       cancelAnimationFrame(f.frame);
       f.preview?.cancel();
+      snapper.end();
       redraw();
       if (f.start[0] === f.end[0] && f.start[1] === f.end[1]) return;
       const r2 = (v: number): number => Math.round(v * 100) / 100;
@@ -3018,7 +3121,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (the line calmed as Tool Options say; the stabilizer samples on a clock while the pen is down, so the line catches up when it rests)
     // (the Dynamic Brush smooths as the original's own defaults, not as the freehand brush's Tool Options say)
     const smooth = new Smoother(tool === "dyna" ? cleanSmoothing(undefined) : prefs.smoothing, pose.zoom);
-    const [x, y] = toPainting(e.clientX, e.clientY);
+    // (snapped to the assistants where Snap to Assistants is on, as the original's: from where the stroke began)
+    const begin = toPainting(e.clientX, e.clientY);
+    snapper.end();
+    const [x, y] = snapPoint(begin, begin);
     const dyna = tool === "dyna" ? new Dyna(prefs.dyna, p.width, p.height, x, y) : null;
     strokeT0 = e.timeStamp;
     const pt = [x, y, pressureOf(e), ...penRest(e)] as unknown as StrokePoint;
@@ -3033,7 +3139,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           live.s.add(smooth.push(q, performance.now()));
         }, Math.max(1, Math.floor((1000 / Math.max(1, air.rate)) * 0.5)))
       : 0;
-    live = { s, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt };
+    live = { s, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt, begin };
     s.add(smooth.start(pt, performance.now()));
     redraw();
   }
@@ -3042,7 +3148,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
     const pts: StrokePoint[] = [], now = performance.now();
     for (const ev of evs.length ? evs : [e]) {
-      let [x, y] = toPainting(ev.clientX, ev.clientY);
+      let [x, y] = snapPoint(toPainting(ev.clientX, ev.clientY), live.begin);
       if (live.dyna) {
         // (the stroke goes where the weight is pulled to, and not at all while it does not move)
         const w = live.dyna.push(x, y);
@@ -3063,8 +3169,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const l = live;
     window.clearInterval(l.ticker);
     window.clearInterval(l.airTimer);
-    const [x, y] = e ? (l.dyna ? [l.last[0], l.last[1]] : toPainting(e.clientX, e.clientY)) : [0, 0];
+    const [x, y] = e ? (l.dyna ? [l.last[0], l.last[1]] : snapPoint(toPainting(e.clientX, e.clientY), l.begin)) : [0, 0];
     l.s.add(l.smooth.finish(e ? ([x, y, l.last[2], ...penRest(e)] as unknown as StrokePoint) : null, performance.now()));
+    snapper.end();
     liftAt = performance.now();
     // the stroke is kept by its command: its points, and the token that says this view painted it already
     live = null;
@@ -3168,6 +3275,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (e.button !== 0) return;
     capture(e.pointerId);
+    if (tool === "assistant") return assistTool.press(e);
     if (tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize") {
       // (on a layer, as the original's: a press makes its colorize mask, or picks the one it has)
       host.runCommand("colorizeMask");
@@ -3340,6 +3448,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return redraw();
     }
     if (moving) return dragMove(e);
+    if (tool === "assistant") {
+      if (!assistTool.move(e) && !e.buttons) assistTool.hover(e);
+      return;
+    }
     if (tool === "magnetic" && mag) return magMove(e);
     if (multi.drag) {
       multi.origin = at(e);
@@ -3457,6 +3569,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       placeCursor();
       return;
     }
+    if (tool === "assistant" && assistTool.up()) return;
     if (sizing) {
       sizing = null;
       surface.classList.remove("is-sizing");
@@ -3511,6 +3624,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     encBrush = null;
     patchPts = null;
     if (figure && figure.kind !== "points") dropFigure();
+    if (tool === "assistant") assistTool.up();
     if (cropDrag) {
       cropDrag = null;
       cropBox.normalize();
@@ -3797,6 +3911,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redrawOver();
       }
       if (figure) dropFigure();
+      // (the assistant being made dropped, as the original's)
+      if (tool === "assistant") assistTool.escape();
       // commands: painting.magneticDiscard (Escape lets the path go, as the original's)
       if (tool === "magnetic" && mag) host.runCommand("magneticDiscard");
       // commands: painting.transformReset (Escape takes the transform back, as the original's)
@@ -4367,13 +4483,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (the Crop tool's Crop button, at the bottom of Tool Options)
         if (t !== "multibrush") (multi.picking = false), (multi.adding = false);
         if (t !== "magnetic" && mag) magCancel();
-        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic" && t !== "colorize";
-        const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : "";
+        assistTool.setEditing(t === "assistant");
+        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic" && t !== "colorize" && t !== "assistant";
+        const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : t === "assistant" ? "assistant" : "";
         if (t === "multibrush") syncMultiBar();
         else if (t === "magnetic") syncMagBar();
         else if (t === "colorize") (syncColorizeBar(), colorizeSoon());
         else if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
-          bars.toolOptions!.innerHTML = barFor === "crop" ? actBtn("crop") : actBtn("transformApply") + actBtn("transformReset");
+          // (the Assistant tool's: delete them all, as the original's All button)
+          bars.toolOptions!.innerHTML = barFor === "crop" ? actBtn("crop") : barFor === "assistant" ? `<button type="button" class="pt-btn" data-assist-clear aria-label="Delete all assistants" title="Delete all assistants">${I("trash")}</button>` : actBtn("transformApply") + actBtn("transformReset");
           bars.toolOptions!.dataset["for"] = barFor;
         }
         toolOptions.draw();
@@ -4930,6 +5048,92 @@ export function createPainting(host: PaintingHost): PaintingApp {
           toolOptions.draw();
         }
         return r;
+      }
+      case "assistants": {
+        const n = needs();
+        if (n) return n;
+        const r = readAssistants(o["assistants"]);
+        if (typeof r === "string") return fail(r);
+        const title = str(o["title"]) ?? "Edit Assistants";
+        if (!["Add Assistant", "Remove Assistant", "Edit Assistants"].includes(title)) return fail('"title" is Add Assistant, Remove Assistant or Edit Assistants.');
+        // (the handles and the list are one undo step; each one's own values are kept as given, not undone, as the original's)
+        p!.change(title, () => {
+          p!.assists = r.layout;
+        });
+        // (a removed one's values are kept, so an undo brings it back as it was, as the original's undo keeps the assistant itself)
+        for (const [id, v] of r.shared) p!.assistShared.set(id, v);
+        if (assistTool.selected() && !r.shared.has(assistTool.selected()!)) assistTool.pick(null);
+        unsaved = true;
+        refresh();
+        toolOptions.draw();
+        return ok;
+      }
+      case "assistantOptions": {
+        if ("type" in o) {
+          if (!ASSISTANT_KINDS.some((k) => k[0] === o["type"])) return fail(`"type" is one of ${ASSISTANT_KINDS.map((k) => k[0]).join(", ")}.`);
+          prefs.assistTool = { ...prefs.assistTool, type: o["type"] as AssistantKind };
+        }
+        if (typeof o["local"] === "boolean") prefs.assistTool = { ...prefs.assistTool, local: o["local"] };
+        for (const [k, b] of [["showMove", "move"], ["showSnap", "snap"], ["showLock", "lock"], ["showDuplicate", "duplicate"], ["showDelete", "delete"]] as const) if (typeof o[k] === "boolean") assistButtons[b] = o[k] as boolean;
+        if ("type" in o || "local" in o) keep();
+        const p2 = painting;
+        // (the assistants' colour and its opacity, kept with the painting, as the original's)
+        if (p2 && (str(o["colour"]) !== undefined || num(o["opacity"]) !== undefined)) {
+          const hex = str(o["colour"]);
+          if (hex !== undefined && !HEX.test(hex)) return fail('"colour" is #rrggbb.');
+          const a = num(o["opacity"]) !== undefined ? Math.round((clamp(num(o["opacity"])!, 0, 100) / 100) * 255) : parseInt(p2.assistColour.slice(7, 9), 16);
+          p2.assistColour = `${(hex ?? p2.assistColour.slice(0, 7)).toLowerCase()}${a.toString(16).padStart(2, "0")}`;
+          unsaved = true;
+        }
+        const own = ["snap", "locked", "custom", "customColour", "customOpacity", "density", "subdivisions", "minorSubdivisions", "fixed", "fixedLength", "offset"].filter((k) => k in o);
+        if (own.length) {
+          if (!p2) return fail("No painting is open.");
+          const id = str(o["id"]) ?? assistTool.selected();
+          const item = p2.assists.list.find((x) => x.id === id);
+          if (!id || !item) return fail("Pick an assistant (or give its id).");
+          const was = p2.assistShared.get(id) ?? SHARED_DEFAULTS, next: Record<string, unknown> = { ...was };
+          for (const k of own) next[k] = o[k];
+          if ("customColour" in o || "customOpacity" in o) {
+            const hex = str(o["customColour"]);
+            if (hex !== undefined && !HEX.test(hex)) return fail('"customColour" is #rrggbb.');
+            const a = num(o["customOpacity"]) !== undefined ? Math.round((clamp(num(o["customOpacity"])!, 0, 100) / 100) * 255) : parseInt(was.customColour.slice(7, 9), 16);
+            next["customColour"] = `${(hex ?? was.customColour.slice(0, 7)).toLowerCase()}${a.toString(16).padStart(2, "0")}`;
+          }
+          const sh = cleanShared(next);
+          sh.local = was.local;
+          // (a length kept: when it is turned on, the ruler's length now, as the original's; a new length puts the second handle there)
+          if (sh.fixed && !was.fixed && !("fixedLength" in o) && item.h.length >= 2) {
+            const a = p2.assists.points[item.h[0]!]!, b = p2.assists.points[item.h[1]!]!;
+            sh.fixedLength = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          }
+          p2.assistShared.set(id, sh);
+          if ("fixedLength" in o && sh.fixed) {
+            // (the handle moved is a change of the handles: one step to undo)
+            p2.change("Edit Assistants", () => ensureLength(p2.assists, item, sh));
+          }
+          unsaved = true;
+        }
+        toolOptions.draw();
+        redraw();
+        return ok;
+      }
+      case "assistantSnap": {
+        // (the Freehand Brush's or the Multibrush's own, as the original's: each tool has its own; the brush's for other tools)
+        const t = tool === "multibrush" ? "multibrush" : "brush", s = assistSnap[t];
+        const given = ["on", "magnetism", "singleLine", "eraser"].some((k) => k in o);
+        if (!given) s.on = !s.on;
+        if (typeof o["on"] === "boolean") s.on = o["on"];
+        if (num(o["magnetism"]) !== undefined) s.magnetism = Math.round(clamp(num(o["magnetism"])!, 0, 1000));
+        if (typeof o["singleLine"] === "boolean") s.singleLine = o["singleLine"];
+        if (typeof o["eraser"] === "boolean") s.eraser = o["eraser"];
+        toolOptions.draw();
+        return ok;
+      }
+      case "assistantView": {
+        if (typeof o["assistants"] === "boolean") assistView.assistants = o["assistants"];
+        if (typeof o["previews"] === "boolean") assistView.previews = o["previews"];
+        redraw();
+        return ok;
       }
       case "smartPatchOptions": {
         prefs.smartPatch = cleanSmartPatch({ ...prefs.smartPatch, ...o });
@@ -5753,6 +5957,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return cz ? { ...cz, needsUpdate: ops.colorizeNeedsUpdate(painting!, f.node.id), coloring: !!painting!.colorizing.get(f.node.id)?.coloring } : null;
         })(),
         magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
+        assistants: painting ? { ...writeAssistants(painting.assists, painting.assistShared), colour: painting.assistColour, selected: assistTool.selected(), making: assistTool.making, type: prefs.assistTool.type, local: prefs.assistTool.local, view: { ...assistView }, buttons: { ...assistButtons }, snap: { brush: { ...assistSnap.brush }, multibrush: { ...assistSnap.multibrush } } } : null,
         multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },
         measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,
         brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),

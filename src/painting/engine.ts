@@ -8,6 +8,7 @@ import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
 import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resources";
 import { handLook, mapPoint, type Hand } from "./hands";
+import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 import type { ColorizeMeta } from "./colorize";
 
@@ -102,6 +103,8 @@ interface Snapshot {
   nodes: LayerMeta[];
   active: string;
   selection: number | null;
+  /** The painting assistants' handles and list (what the original's undo keeps of them). */
+  assists: AssistLayout;
   refs: number;
 }
 
@@ -328,6 +331,10 @@ export class Painting {
   private scratchPair: [Canvas, Canvas] | null = null;
   /** The selection before the last Select none, for Reselect (Ctrl+Shift+D). */
   lastSel: Canvas | null = null;
+  /** The painting assistants: their handles and list (undone), each one's own values (not undone, as the original's), their colour. */
+  assists: AssistLayout = emptyLayout();
+  readonly assistShared = new Map<string, AssistShared>();
+  assistColour = ASSIST_COLOUR;
   private selAlphaCache: { canvas: Canvas; version: number | null; data: Uint8Array } | null = null;
   /** The selection's alpha, a byte a pixel (null: no selection), read from its sheet once for each selection. */
   selectionAlpha(): Uint8Array | null {
@@ -455,7 +462,7 @@ export class Painting {
     const nodes = this.nodes.map(cloneMeta);
     for (const n of walk(nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
     this.selBank.hold(this.selVersion ?? undefined);
-    return { nodes, active: this.active, selection: this.selVersion, refs: 1 };
+    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refs: 1 };
   }
   private drop(s: Snapshot): void {
     if (--s.refs > 0) return;
@@ -596,6 +603,7 @@ export class Painting {
     this.selBank.hold(s.selection ?? undefined);
     this.selVersion = s.selection;
     this.selection = s.selection === null ? null : canvasOf(this.selBank.get(s.selection)!);
+    this.assists = cloneLayout(s.assists);
     this.drop(this.head);
     s.refs++;
     this.head = s;

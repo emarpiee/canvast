@@ -1,6 +1,10 @@
 import { Painting, ctxOf, makeCanvas, type Canvas, type LayerMeta } from "./engine";
 import { ORA_MIME, layerFile, readStack, stackXml } from "./ora";
 import { colorizeSig } from "./colorize";
+import { readAssistants, writeAssistants } from "./assistants";
+
+/** Where canvast keeps a painting's assistants in its file (other programs skip it). */
+export const ASSISTANTS_PART = "canvast/assistants.json";
 
 /**
  * A painting to and from an OpenRaster file's parts. The host zips and unzips (it has a ZIP writer of its own); here are only the
@@ -27,6 +31,7 @@ export async function oraParts(p: Painting, extras: readonly Part[] = []): Promi
       if (coloring) parts.push({ name: layerFile(`${m.id}c`), data: await png(coloring) });
     }
   }
+  if (p.assists.list.length) parts.push({ name: ASSISTANTS_PART, data: new Blob([JSON.stringify({ ...writeAssistants(p.assists, p.assistShared), colour: p.assistColour })], { type: "application/json" }) });
   parts.push({ name: "mergedimage.png", data: await png(p.comp) });
   parts.push({ name: "Thumbnails/thumbnail.png", data: await png(p.picture(256)) });
   return [...parts, ...extras];
@@ -53,7 +58,25 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
   const walk = (ns: readonly LayerMeta[]): void => ns.forEach((n) => (all.push(n), n.masks && walk(n.masks), n.children && walk(n.children)));
   walk(st.nodes);
   if (!all.some((n) => n.kind === "paint")) return "It has no layers of pixels.";
+  // (its assistants, where it has them: a part that cannot be read is left out, the painting still opens)
+  let assists: Exclude<ReturnType<typeof readAssistants>, string> | null = null, assistColour: string | null = null;
+  const aj = await get(ASSISTANTS_PART);
+  if (aj) {
+    try {
+      const j = JSON.parse(await aj.text()) as Record<string, unknown>;
+      const r = readAssistants(j);
+      if (typeof r !== "string") assists = r;
+      if (typeof j["colour"] === "string" && /^#[0-9a-f]{8}$/i.test(j["colour"])) assistColour = j["colour"].toLowerCase();
+    } catch {
+      /* (unreadable: none) */
+    }
+  }
   return new Painting(st.w, st.h, (p) => {
+    if (assists) {
+      p.assists = assists.layout;
+      for (const [k, v] of assists.shared) p.assistShared.set(k, v);
+    }
+    if (assistColour) p.assistColour = assistColour;
     p.nodes = st.nodes;
     for (const n of all) {
       if (!n.tiles) continue;

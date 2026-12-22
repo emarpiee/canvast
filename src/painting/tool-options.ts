@@ -12,6 +12,7 @@ import type { BlendMode } from "./engine";
 import { GRADIENT_ROWS, type GradientOptions } from "./gradient-options";
 import { shapeSections, SHAPE_TOOLS, SIZE_KEYS, type ShapeOptions, type ShapeTool } from "./shape-options";
 import { CROP_ROWS, type CropOptions, type IRect } from "./crop";
+import { ASSISTANT_KINDS, EDITOR_BUTTONS, LOCAL_KINDS, type AssistantKind, type AssistShared, type EditorButton } from "./assistants";
 
 /**
  * The Tool Options panel: the options of the tool in use, as the original shows them, in the app's own rows of settings. The freehand
@@ -72,6 +73,11 @@ export interface ToolOptionsCtx {
   measure(): { distance: number; angle: number };
   /** The Crop tool's options, its rectangle and locks, and whether what it applies to cannot be chosen (the image only). */
   crop(): { options: CropOptions; rect: IRect; ratio: number; locks: { width: boolean; height: boolean; ratio: boolean }; typeOff: boolean };
+  /** The Assistant tool's: the kind a click adds, Limit assistant to area, the assistants' colour (#rrggbbaa), the assistant picked
+   *  (its kind and values), the editors' buttons shown. */
+  assistant(): { type: AssistantKind; local: boolean; colour: string; picked: { kind: AssistantKind; sh: AssistShared } | null; buttons: Readonly<Record<EditorButton, boolean>> };
+  /** The Freehand Brush's or the Multibrush's Snap to Assistants. */
+  assistSnap(): { on: boolean; magnetism: number; singleLine: boolean; eraser: boolean };
   /** The Transform tool's values as its fields show them (null: no box yet), and its switches. */
   transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number };
   blendNames: Readonly<Record<BlendMode, string>>;
@@ -133,6 +139,39 @@ const COLORIZE_ROWS: readonly PaintSetting[] = [
   { k: "gapClose", t: "range", label: "Gap close hint", min: 0, max: 1000, step: 1, def: 30, usual: [0, 1000], exp: 3, tip: "Closes contours with gaps smaller than this" },
   { k: "cleanUp", t: "range", label: "Clean up", min: 0, max: 100, step: 1, def: 70, usual: [0, 100], tip: "Removes key strokes outside closed contours" },
 ];
+/** Snap to Assistants under the brush's smoothing, as the original's: its other rows only while it is on. */
+const SNAP_ROWS: readonly PaintSetting[] = [
+  { k: "assistSnap", t: "toggle", label: "Snap to Assistants", def: false, tip: "You need to add Assistants before this tool will work." },
+  { k: "magnetism", t: "range", label: "Magnetism", min: 0, max: 1000, step: 1, def: 1000, usual: [0, 1000], tip: "Assistant Magnetism", when: ["assistSnap", "true"] },
+  { k: "singleLine", t: "toggle", label: "Snap to Single Line", def: true, tip: "Snap to one assistant line only", when: ["assistSnap", "true"] },
+  { k: "snapEraser", t: "toggle", label: "Snap Eraser", def: false, tip: "Enable snapping when using erasers", when: ["assistSnap", "true"] },
+];
+const SNAP_KEYS: Readonly<Record<string, string>> = { assistSnap: "on", magnetism: "magnetism", singleLine: "singleLine", snapEraser: "eraser" };
+/** The Assistant tool's rows, as the original's: the kind a click adds; the picked assistant's own values (a vanishing point's density, a
+ *  ruler's marks and fixed length); the assistants' colour, the picked one's own; the editors' buttons. */
+function assistantSections(a: ReturnType<ToolOptionsCtx["assistant"]>): PaintSection[] {
+  const rows: PaintSetting[] = [{ k: "type", t: "choice", label: "Add", opts: ASSISTANT_KINDS, def: ASSISTANT_KINDS[0]![0], dropdown: true }];
+  if ((LOCAL_KINDS as readonly string[]).includes(a.type)) rows.push({ k: "local", t: "toggle", label: "Limit assistant to area", def: false, tip: "Two more points describe the area it works in" });
+  const k = a.picked?.kind;
+  if (k === "vanishingPoint") rows.push({ k: "density", t: "range", label: "Density", min: 1, max: 180, step: 1, def: 15, usual: [1, 180] });
+  if (k === "ruler" || k === "infiniteRuler") {
+    rows.push(
+      { k: "subdivisions", t: "range", label: "Subdivisions", min: 0, max: 100, step: 1, def: 0, usual: [0, 20] },
+      { k: "minorSubdivisions", t: "range", label: "Minor Subdivisions", min: 1, max: 5, step: 1, def: 1, usual: [1, 5] },
+      { k: "fixed", t: "toggle", label: "Fixed Length", def: false },
+    );
+    if (a.picked!.sh.fixed) rows.push({ k: "fixedLength", t: "range", label: "Length", min: 0, max: 10000, step: 0.01, def: 0, usual: [0, 4000], exp: 3 });
+  }
+  rows.push({ k: "opacity", t: "range", label: "Global colour", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] });
+  if (a.picked) {
+    rows.push({ k: "custom", t: "toggle", label: "Custom colour", def: false });
+    if (a.picked.sh.custom) rows.push({ k: "customOpacity", t: "range", label: "Custom opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] });
+  }
+  return [
+    { title: "Assistant", items: rows },
+    { title: "Control Widget Options", items: EDITOR_BUTTONS.map(([b, label]) => ({ k: `show:${b}`, t: "toggle", label, def: true }) as PaintSetting) },
+  ];
+}
 const DYNA_ROWS: readonly PaintSetting[] = [
   { k: "mass", t: "range", label: "Mass", min: 0, max: 1, step: 0.01, def: 0.01, usual: [0, 1] },
   { k: "drag", t: "range", label: "Drag", min: 0, max: 1, step: 0.01, def: 0.98, usual: [0, 1] },
@@ -178,11 +217,12 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   let showing = "";
   const sections = (): PaintSection[] => {
     const t = c.tool();
-    if (t.id === "brush") return [{ title: t.name, items: smoothingRows(c.smoothing()) }];
+    if (t.id === "brush") return [{ title: t.name, items: [...smoothingRows(c.smoothing()), ...SNAP_ROWS] }];
+    if (t.id === "assistant") return assistantSections(c.assistant());
     if (t.id === "dyna") return [{ title: t.name, items: DYNA_ROWS }];
     if (t.id === "smartPatch") return [{ title: t.name, items: SMART_PATCH_ROWS }];
     if (t.id === "colorize") return [{ title: t.name, items: COLORIZE_ROWS }];
-    if (t.id === "multibrush") return [{ title: t.name, items: [...MULTI_ROWS, ...smoothingRows(c.smoothing())] }];
+    if (t.id === "multibrush") return [{ title: t.name, items: [...MULTI_ROWS, ...smoothingRows(c.smoothing()), ...SNAP_ROWS] }];
     if (t.id === "fill") return fillSections(c.fill(), c.blendNames);
     if (t.id === "enclose") return encloseSections(c.blendNames);
     if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
@@ -198,6 +238,17 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool().id;
     if (k === "selectAction") return c.selectAction();
     if (k === "zoomMode") return c.zoomMode();
+    if ((t === "brush" || t === "multibrush") && k in SNAP_KEYS) return c.assistSnap()[SNAP_KEYS[k] as "on"];
+    if (t === "assistant") {
+      const a = c.assistant(), sh = a.picked?.sh;
+      if (k.startsWith("show:")) return a.buttons[k.slice(5) as EditorButton];
+      if (k === "type") return a.type;
+      if (k === "local") return a.local;
+      if (k === "opacity") return Math.round((parseInt(a.colour.slice(7, 9), 16) / 255) * 100);
+      if (k === "customOpacity") return sh ? Math.ceil((parseInt(sh.customColour.slice(7, 9), 16) / 255) * 100) : 100;
+      if (k === "minorSubdivisions") return Math.max(1, sh?.minorSubdivisions ?? 1);
+      return sh ? (sh[k as keyof AssistShared] as number | boolean) : false;
+    }
     if (t === "dyna") return c.dyna()[k as keyof DynaOptions];
     if (t === "smartPatch") return c.smartPatch()[k as keyof SmartPatchOptions];
     if (t === "colorize") {
@@ -237,6 +288,12 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k in shaped)));
     }
     if (!Object.keys(rest).length) return;
+    if ((t === "brush" || t === "multibrush") && Object.keys(rest).some((k) => k in SNAP_KEYS)) {
+      c.run("assistantSnap", Object.fromEntries(Object.entries(rest).filter(([k]) => k in SNAP_KEYS).map(([k, v]) => [SNAP_KEYS[k], v])));
+      rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k in SNAP_KEYS)));
+      if (!Object.keys(rest).length) return;
+    }
+    if (t === "assistant") return c.run("assistantOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k.startsWith("show:") ? `show${k[5]!.toUpperCase()}${k.slice(6)}` : k, v])));
     if (t === "multibrush" && Object.keys(rest).some((k) => k === "multiType" || k in c.multibrush())) {
       const mine = Object.fromEntries(Object.entries(rest).filter(([k]) => k === "multiType" || k in c.multibrush()).map(([k, v]) => [k === "multiType" ? "type" : k, v]));
       c.run("multibrushOptions", mine);
@@ -273,10 +330,17 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
         if (!m || (s.k === "edgeSize" && !m.edgeDetection)) for (const b of r.querySelectorAll<HTMLInputElement>("input")) b.disabled = true;
         for (const b of r.querySelectorAll<HTMLButtonElement>("[data-cz-edge]")) b.disabled = !m;
       }
+      if (c.tool().id === "assistant") {
+        // (the global colour off while the picked assistant has its own; minor marks only with marks, as the original's)
+        const a = c.assistant();
+        if ((s.k === "opacity" && a.picked?.sh.custom) || (s.k === "minorSubdivisions" && !(a.picked?.sh.subdivisions ?? 0))) for (const b of r.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button")) b.disabled = true;
+      }
+      // (the Line tool's Snap Eraser, only while it snaps, as the original's)
+      if (s.k === "snapEraser" && c.tool().id === "line" && !c.shapeOptions("line").snap) for (const b of r.querySelectorAll<HTMLInputElement>("input")) b.disabled = true;
       if (s.k === "type" && c.tool().id === "crop" && c.crop().typeOff) for (const b of r.querySelectorAll<HTMLButtonElement | HTMLSelectElement>("button, select")) b.disabled = true;
     },
     get: value,
-    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.gradientOptions, painting.zoomMode, painting.cropOptions (a row changed)
+    // commands: painting.smoothing, painting.selectAction, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.gradientOptions, painting.zoomMode, painting.cropOptions, painting.assistantOptions, painting.assistantSnap (a row changed)
     set: (k, v) => change({ [k]: v }),
     reset: (keys) => change(Object.fromEntries(keys.map((s) => [s.k, s.def]))),
     extra: (s) => {
@@ -302,6 +366,11 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       if (s.k === "edgeSize" && t === "colorize") {
         const on = c.colorize().meta?.edgeDetection === true;
         return ` <button type="button" class="layer-btn" data-cz-edge aria-pressed="${on}" aria-label="Use edge detection" title="Use edge detection">${c.icon(on ? "squareCheckBig" : "squareIcon")}</button>`;
+      }
+      // (the assistants' colour, and the picked one's own, beside their opacities)
+      if (t === "assistant" && (s.k === "opacity" || s.k === "customOpacity")) {
+        const a = c.assistant(), own = s.k === "customOpacity", col = (own ? a.picked?.sh.customColour : a.colour)?.slice(0, 7) ?? "#b0b0b0";
+        return ` <button type="button" class="pg-swatch" ${own ? "data-assist-custom" : "data-assist-colour"} aria-label="${own ? "Custom colour" : "Global colour"}" title="${own ? "Custom colour" : "Global colour"}" style="background:${col}"${!own && a.picked?.sh.custom ? " disabled" : ""}></button>`;
       }
       // (beside Grow: stop at the darkest pixels, for the tools that look at colours)
       if (s.k === "grow" && (t === "fill" || t === "enclose" || t === "contiguous" || t === "similar")) {
@@ -352,7 +421,9 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const sh = isShapeTool(t.id) ? c.shapeOptions(t.id) : null;
     const extras = (o ? JSON.stringify([o.region, o.boundary, o.reference, o.labels, o.stopAtDarkest]) : "") + (en ? JSON.stringify([en.target, en.colour, en.reference, en.labels, en.stopAtDarkest]) : "") + (sh ? JSON.stringify([sh.lockWidth, sh.lockHeight, sh.lockRatio, sh.roundLinked]) : "");
     const cz = t.id === "colorize" ? c.colorize().meta : null;
-    const what = `${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "colorize" ? `|${!!cz}|${cz?.edgeDetection}` : ""}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
+    const as = t.id === "assistant" ? c.assistant() : null;
+    const asKey = as ? JSON.stringify([as.type, as.picked?.kind, as.picked?.sh.custom, as.picked?.sh.fixed, as.picked?.sh.subdivisions === 0, as.picked?.sh.customColour, as.colour]) : "";
+    const what = `${asKey}${t.id === "line" ? String(c.shapeOptions("line").snap) : ""}${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "colorize" ? `|${!!cz}|${cz?.edgeDetection}` : ""}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
     const cr = t.id === "crop" ? c.crop() : null;
     const what2 = cr ? `${what}|${JSON.stringify(cr.locks)}|${cr.typeOff}` : what;
     const { box, rows } = t.id === "brush" || t.id === "multibrush" || t.id === "dyna" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" || t.id === "transform" ? plain : headed;
@@ -381,7 +452,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   }
 
   // (the link between the two speed values; stop at the darkest pixels, a colour label, the boundary colour)
-  // commands: painting.smoothing, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.cropOptions, painting.colour, painting.colorizeOptions, painting.colorizeKeyStroke
+  // commands: painting.smoothing, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.cropOptions, painting.colour, painting.colorizeOptions, painting.colorizeKeyStroke, painting.assistantOptions
   c.el.addEventListener("click", (e) => {
     const el = e.target as HTMLElement, t = c.tool().id;
     if (t === "colorize") {
@@ -415,6 +486,10 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       const n = Number(el.closest<HTMLElement>("[data-ref-label]")!.dataset["refLabel"]);
       const now = (t === "fill" ? c.fill().labels : t === "enclose" ? c.enclose().labels : isSelectTool(t) ? c.selectOptions(t).labels : []) as number[];
       change({ labels: now.includes(n) ? now.filter((x) => x !== n) : [...now, n] });
+    } else if (t === "assistant" && el.closest("[data-assist-colour], [data-assist-custom]")) {
+      const b = el.closest<HTMLElement>("[data-assist-colour], [data-assist-custom]")!, own = b.hasAttribute("data-assist-custom"), a = c.assistant();
+      const now = (own ? a.picked?.sh.customColour : a.colour)?.slice(0, 7) ?? "#b0b0b0";
+      c.chooseColour(b, own ? "Custom colour" : "Global colour", now, (hex) => c.run("assistantOptions", own ? { customColour: hex } : { colour: hex }));
     } else if (el.closest("[data-region-colour]")) {
       const b = el.closest<HTMLElement>("[data-region-colour]")!;
       c.chooseColour(b, "Region colour", String(value("colour")), (hex) => change({ colour: hex }));
