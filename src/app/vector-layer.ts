@@ -1,7 +1,7 @@
 import * as D from "../core/dyadic";
 import { lookAt } from "../core/camera";
 import { DocumentStore } from "../doc/document-store";
-import { deserializeObject, serializeObject, type CanvasObject, type SerializedObject } from "../doc/model";
+import { deserializeObject, serializeWorld, type CanvasObject, type SerializedObject } from "../doc/model";
 import { FrameIndex } from "../scene/frame-index";
 import { syncIndex } from "../scene/spatial-index";
 import type { AssetLibrary } from "../assets/asset-library";
@@ -110,7 +110,7 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
       let loading = false;
       const offDoc = doc.subscribe((source) => {
         if (source !== "do" || loading) return;
-        o.commit([...doc.all()].map(serializeObject), doc.lastLabel ?? "Edit shapes");
+        o.commit([...doc.all()].map(serializeWorld), doc.lastLabel ?? "Edit shapes");
       });
       // (the floating toolbar comes with it, and goes back where it was)
       const home = d.toolbar.parentElement, next = d.toolbar.nextSibling;

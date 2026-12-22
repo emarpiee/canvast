@@ -222,7 +222,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).layers.length).toBe(3);
     await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
     const add = p.getByRole("menu", { name: "Add" });
-    await expect.poll(() => namesOf(add.locator('[role^="menuitem"]'))).toEqual(["Paint layer", "Group layer", "Clone layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colorize mask", "Colour overlay mask", "Transform mask", "Local selection"]);
+    await expect.poll(() => namesOf(add.locator('[role^="menuitem"]'))).toEqual(["Paint layer", "Group layer", "Clone layer", "Vector layer", "Filter layer…", "Fill layer…", "File layer…", "Transparency mask", "Filter mask…", "Colorize mask", "Colour overlay mask", "Transform mask", "Local selection"]);
     await expect(add.getByRole("menuitem", { name: "Local selection" })).toBeDisabled(); // (only with a selection)
     // a fill layer opens its properties; OK keeps it, and it covers what is under it in its colour
     await add.getByRole("menuitem", { name: "Fill layer…" }).click();
@@ -1237,6 +1237,26 @@ test.describe("the Painting view", () => {
     await place("perspectiveEllipse", [[650, 200], [760, 200], [760, 300], [650, 300]]);
     await expect.poll(async () => (await assists()).list.map((x) => x.kind)).toEqual(["perspective", "twoPoint", "curvilinear", "perspectiveEllipse"]);
   });
+  test("Paste into Active Layer, as the original's: what was copied is held by the Transform tool over the active layer, in its place; the selection goes; kept as one step", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 200, h: 100 } });
+    await command(p, "painting.fill", { colour: "#ff0000" });
+    await command(p, "painting.editCopy");
+    await command(p, "painting.layerNew");
+    const top = (await state(p)).active as string;
+    await command(p, "painting.editPasteInto");
+    await expect.poll(async () => (await state(p)).tool).toBe("transform");
+    expect(await selected(p)).toBe(0);
+    expect((await state(p) as unknown as { transform: unknown }).transform).not.toBeNull();
+    await command(p, "painting.transformApply");
+    await expect.poll(async () => (await state(p)).undo).toBe("Transform");
+    expect((await pixel(p, 400, 250, top))!.slice(0, 4)).toEqual([255, 0, 0, 255]);
+    expect((await pixel(p, 250, 250, top))![3]).toBe(0);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await pixel(p, 400, 250, top))![3]).toBe(0);
+  });
+
   test("a vector layer: made by Shift+Insert, its items drawn and edited by the canvas's own tools and floating toolbar over the painting; each change one undo step", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -1245,11 +1265,12 @@ test.describe("the Painting view", () => {
     const paper = (await layers())[0]!.id;
     await p.locator(".pt-surface").focus();
     await p.keyboard.press("Shift+Insert");
-    await expect.poll(async () => (await layers()).map((n) => [n.kind, n.name])).toEqual([["paint", (await layers())[0]!.name], ["vector", "Vector Layer 1"]]);
+    await expect.poll(async () => (await layers()).map((n) => n.kind)).toEqual(["paint", "paint", "vector"]);
+    expect((await layers()).at(-1)!.name).toBe("Vector Layer 1");
     expect((await state(p)).undo).toBe("Add Layer");
     const vec = p.getByTestId("painting-vector");
     await expect(vec).toBeVisible();
-    await expect.poll(async () => (await layers())[1]!.editing).toBe(true);
+    await expect.poll(async () => (await layers()).at(-1)!.editing).toBe(true);
     // (the canvas's floating toolbar, over the painting, without what a painting has no use for)
     await expect(vec.locator('#toolbar [data-tool="select"]')).toBeVisible();
     for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(vec.locator(`#toolbar ${hidden}`)).toBeHidden();
@@ -1260,22 +1281,32 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(b.x, b.y, { steps: 8 });
     await p.mouse.up();
-    await expect.poll(async () => (await layers())[1]!.items).toBe(1);
+    await expect.poll(async () => (await layers()).at(-1)!.items).toBe(1);
     await command(p, "paint.set", { which: "fill", paint: "#0000ff" });
     // another layer picked: the canvas's tools go, the toolbar goes back, and the painting shows the layer as the canvas draws it
     await command(p, "painting.layerPick", { layer: paper });
     await expect(vec).toHaveCount(0);
     await expect(p.locator("#canvas-host > #toolbar")).toHaveCount(1);
-    const vid = (await layers())[1]!.id;
+    const vid = (await layers()).at(-1)!.id;
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 4)).toEqual([0, 0, 255, 255]);
     await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([0, 0, 255]);
     // each change was one step of the painting's history
     await command(p, "painting.undo");
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 3)).not.toEqual([0, 0, 255]);
-    expect((await layers())[1]!.items).toBe(1);
+    expect((await layers()).at(-1)!.items).toBe(1);
     await command(p, "painting.undo");
-    await expect.poll(async () => (await layers())[1]!.items).toBe(0);
+    await expect.poll(async () => (await layers()).at(-1)!.items).toBe(0);
     await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([255, 255, 255]);
+    // the vector layer picked again: the canvas's Comic panel tool makes a page of six panels on it, as on the canvas
+    await command(p, "painting.layerPick", { layer: vid });
+    await expect(vec).toBeVisible();
+    await vec.locator('#toolbar [data-tool="panel"]').click();
+    const c = await screenOf(p, 100, 80), e = await screenOf(p, 700, 520);
+    await p.mouse.move(c.x, c.y);
+    await p.mouse.down();
+    await p.mouse.move(e.x, e.y, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => (await layers()).at(-1)!.items).toBe(7);
   });
 
   test("the Reference Images tool, as the original's: an image made from what shows, picked, moved, sized, its options, its menu, deleted; shown or not", async ({ app }) => {
@@ -1294,8 +1325,11 @@ test.describe("the Painting view", () => {
     await p.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Create Reference Image from Visible Canvas" }).click();
     await expect.poll(async () => (await refs()).list.map((r) => [r.w, r.h])).toEqual([[800, 600]]);
     expect((await state(p)).undo).toBe("Add reference image");
-    // (picked, at the painting's top left: its options show)
-    expect((await refs()).picked).toHaveLength(1);
+    // (not picked, as the original adds it, at the painting's top left; a click on it picks it and its options show)
+    expect((await refs()).picked).toHaveLength(0);
+    const inside = await screenOf(p, 400, 300);
+    await p.mouse.click(inside.x, inside.y);
+    await expect.poll(async () => (await refs()).picked).toHaveLength(1);
     await expect(opts.getByRole("spinbutton", { name: "Saturation value" })).toHaveValue("100");
     // a drag inside moves it
     const a = await screenOf(p, 100, 50), b = await screenOf(p, 200, 150);
@@ -3022,7 +3056,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Colorize mask", "Smart patch", "Fill", "Enclose and fill"], ["Assistant", "Measure"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Colorize mask", "Smart patch", "Fill", "Enclose and fill"], ["Assistant", "Measure", "Reference Images"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");

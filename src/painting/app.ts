@@ -127,6 +127,8 @@ export interface PaintingHost {
   askNumber(title: string, label: string, value: number, min: number, max: number): Promise<number | null>;
   /** A line for the person (a notice). */
   say(text: string): void;
+  /** A PNG put on the system clipboard, as the app copies pictures (false: it could not be). */
+  writeClipboard(png: Blob): Promise<boolean>;
   /** A vector layer's items (the app's JSON) drawn the painting's size, from its top left (null: they cannot be drawn). */
   vectorPicture?(items: string, width: number, height: number): Promise<Canvas | null>;
   /** The app's own tools on a vector layer's items, over the stage, seen as the painting is (null: they cannot be shown). */
@@ -1220,7 +1222,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       off("Copy Layer Style", "copy", "Layers here have no layer styles yet"),
       row("editPaste", "Paste"),
       row("editPaste", "Paste at Cursor", { at: true }, { hint: "Ctrl+Alt+V" }),
-      off("Paste into Active Layer", "clipboardPaste", "Comes with the Transform tool taking a pasted picture"),
+      row("editPasteInto", "Paste into Active Layer", undefined, { hint: "Ctrl+Shift+V" }),
       row("editPasteNew", "Paste into New Image"),
       row("referenceAdd", "Paste as Reference Image", { from: "clipboard", tool: true }, { hint: "Ctrl+Shift+R" }),
       off("Paste Shape Style", "clipboardPaste", "Comes with vector layers"),
@@ -3297,11 +3299,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
-  let tf: { ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null } | null = null;
+  let tf: { ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null } | null = null;
   /** What the Transform tool takes: the active layer's paint (a group's paint layers'), within the selection if there is one. */
-  function transformStart(): boolean {
+  function transformStart(paste?: Canvas): boolean {
     const p = painting, f = p?.find(p.active);
     if (!p || !f) return false;
+    if (paste) {
+      // (Paste into Active Layer, as the original's: the pasted picture, the painting's size, is what the tool takes, over the layer as it is)
+      if (f.node.kind !== "paint") return host.say("Paste into a paint layer."), false;
+      if (f.node.locked) return host.say(`“${f.node.name}” is locked.`), false;
+      const box = exactBox({ w: p.width, h: p.height, a: Uint8Array.from(ctxOf(paste).getImageData(0, 0, p.width, p.height).data.filter((_, i) => i % 4 === 3)) });
+      if (!box) return host.say("There is nothing to paste."), false;
+      const copy = makeCanvas(p.width, p.height);
+      ctxOf(copy).drawImage(p.canvases.get(f.node.id)!, 0, 0);
+      const args = tfm.freeArgs(box);
+      tf = { ids: [f.node.id], copies: new Map([[f.node.id, copy]]), sel: null, paste, bounds: box, args, start: args, drag: null, hover: null };
+      return true;
+    }
     const ids: string[] = [];
     const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
     add(f.node);
@@ -3337,7 +3351,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const p = painting, t = tf;
     if (!p || !t) return;
     const m = tfm.matrixOf(t.args);
-    for (const [id, copy] of t.copies) ops.transformPixels(p.canvases.get(id)!, t.sel, m, copy);
+    for (const [id, copy] of t.copies) {
+      if (!t.paste) {
+        ops.transformPixels(p.canvases.get(id)!, t.sel, m, copy);
+        continue;
+      }
+      const cx = ctxOf(p.canvases.get(id)!);
+      cx.clearRect(0, 0, p.width, p.height);
+      cx.drawImage(copy, 0, 0);
+      cx.drawImage(ops.transformedCopy(t.paste, m), 0, 0);
+    }
     p.recompose(null);
     redraw();
     toolOptions.draw();
@@ -3359,8 +3382,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!t) return ok;
     transformRestore();
     tf = null;
-    const r = tfm.isIdentity(t.args) ? ok : ops.transformLayer(painting!, painting!.active, tfm.matrixOf(t.args));
-    if (r.ok && !tfm.isIdentity(t.args)) changed();
+    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfm.matrixOf(t.args)) : tfm.isIdentity(t.args) ? ok : ops.transformLayer(painting!, painting!.active, tfm.matrixOf(t.args));
+    if (r.ok && (t.paste || !tfm.isIdentity(t.args))) changed();
     redraw();
     return r;
   }
@@ -5496,22 +5519,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return ok;
         }
         if (from === "clipboard") {
-          if (!navigator.clipboard?.read) return fail("Could not load reference image from clipboard");
-          void navigator.clipboard
-            .read()
-            .then(async (items) => {
-              for (const it of items) {
-                const type = it.types.find((t) => t.startsWith("image/"));
-                if (!type) continue;
-                const blob = await it.getType(type);
-                addPic(await createImageBitmap(blob), type === "image/png" ? blob : null, null);
-                if (o["tool"] === true) act("tool", { tool: "refImages" }, allowPaint);
-                return;
-              }
-              host.say("Could not load reference image from clipboard");
-            })
-            .catch(() => host.say("Could not load reference image from clipboard"));
-          return { ok: true, what: "Reading the clipboard" };
+          // (the host reads the clipboard, as for Paste: its picture comes with the action)
+          if (!(o["picture"] instanceof ImageBitmap)) return fail("Could not load reference image from clipboard");
+          addPic(o["picture"], o["png"] instanceof Blob ? o["png"] : null, null);
+          if (o["tool"] === true) act("tool", { tool: "refImages" }, allowPaint);
+          return ok;
         }
         if (from === "file") {
           const use = (hash: string): void =>
@@ -5590,7 +5602,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (its picture, at its own pixels, as the original copies it)
         const c = makeCanvas(got.pic.width, got.pic.height);
         ctxOf(c).drawImage(got.pic, 0, 0);
-        void new Promise<Blob | null>((res) => c.toBlob(res, "image/png")).then((b) => b && navigator.clipboard?.write?.([new ClipboardItem({ "image/png": b })]).catch(() => host.say("The clipboard could not take the picture.")));
+        void new Promise<Blob | null>((res) => c.toBlob(res, "image/png")).then(async (b) => void (b && !(await host.writeClipboard(b)) && host.say("The clipboard could not take the picture.")));
         if (str(o["act"]) === "cut") host.runCommand("referenceRemove", { which: "selected" });
         return ok;
       }
@@ -6003,6 +6015,29 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (n) return n;
         layerClip = editOps.copyMerged(p!);
         return { ok: true, what: "Copy merged" };
+      }
+      case "editPasteInto": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        // (as the original's: what was cut or copied here keeps its place, moved into the middle when it is off the painting; a picture
+        // from another program goes at the top left; the selection goes; the Transform tool then holds it until it is kept)
+        const pic = o["picture"] as (CanvasImageSource & { width: number; height: number }) | undefined;
+        const pc = pic ? null : layerClip && "merged" in layerClip ? (layerClip as editOps.PixelClip) : null;
+        if (!pic && !pc?.box) return fail("There is nothing to paste.");
+        const clip = makeCanvas(p!.width, p!.height);
+        if (pic) ctxOf(clip).drawImage(pic, 0, 0);
+        else {
+          const d = editOps.pasteOffset(p!, pc!.box, null);
+          ctxOf(clip).drawImage(pc!.merged, d.dx, d.dy);
+        }
+        if (tf) transformEnd();
+        if (p!.selection) ops.selectNone(p!);
+        if (!transformStart(clip)) return fail("Paste into a paint layer that is not locked.");
+        act("tool", { tool: "transform" }, allowPaint);
+        transformPreview();
+        refresh();
+        return { ok: true, what: "Transform" };
       }
       case "editPaste":
       case "editPasteNew": {

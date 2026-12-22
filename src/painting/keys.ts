@@ -174,6 +174,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("editCopyMerged", "Copy merged", G.edit, "Ctrl+Shift+C", "editCopyMerged"),
   k("editPaste", "Paste", G.edit, "Ctrl+V", "editPaste"),
   k("editPasteAt", "Paste at Cursor", G.edit, "Ctrl+Alt+V", "editPaste", { at: true }),
+  k("editPasteInto", "Paste into Active Layer", G.edit, "Ctrl+Shift+V", "editPasteInto"),
   k("editPasteNew", "Paste into New Image", G.edit, "Ctrl+Shift+N", "editPasteNew"),
   k("editPasteRef", "Paste as Reference Image", G.edit, "Ctrl+Shift+R", "referenceAdd", { from: "clipboard", tool: true }),
   k("fillOpacity", "Fill with Foreground Color (Opacity)", G.selection, "Ctrl+Shift+Backspace", "fill", { opacity: true }),

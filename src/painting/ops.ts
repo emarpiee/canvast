@@ -1037,6 +1037,26 @@ export function transformLayer(p: Painting, id: string, m: readonly [number, num
   return { ok: true };
 }
 
+/** A picture drawn through a matrix onto a new canvas of its size. */
+export function transformedCopy(from: Canvas, m: readonly [number, number, number, number, number, number]): Canvas {
+  const c = makeCanvas(from.width, from.height);
+  transformPixels(c, null, m, from);
+  return c;
+}
+
+/** A pasted picture (the painting's size), drawn through the Transform tool's matrix over a paint layer: one step, "Transform". */
+export function pasteInto(p: Painting, id: string, paste: Canvas, m: readonly [number, number, number, number, number, number]): Done {
+  const f = p.find(id);
+  if (f?.node.kind !== "paint") return no("Paste into a paint layer.");
+  if (!m.every(Number.isFinite) || Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9) return no("That transform squashes it flat.");
+  const moved = transformedCopy(paste, m);
+  p.change("Transform", () => {
+    ctxOf(p.canvases.get(id)!).drawImage(moved, 0, 0);
+    p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
+  return { ok: true };
+}
+
 /** A canvas's pixels (those of the selection, when there is one) drawn again through a matrix. Also shows a transform as it is dragged. */
 export function transformPixels(c: Canvas, sel: Canvas | null, m: readonly [number, number, number, number, number, number], from: Canvas = c): void {
   const w = c.width, hh = c.height, copy = makeCanvas(w, hh), cx = ctxOf(copy);

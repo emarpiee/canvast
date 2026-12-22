@@ -372,6 +372,7 @@ export const PAINTING_ACTIONS = {
   editCut: { title: "Cut", hint: "The selected pixels, or the picked layers", kind: "paint", icon: "scissors", keys: "Ctrl+X", options: [{ name: "sharp", type: "boolean", doc: "sharp: laid back over its place it leaves no seam (only with a selection)" }] },
   editCopy: { title: "Copy", hint: "The selected pixels, or the picked layers", kind: "view", icon: "clipboardCopy", keys: "Ctrl+C", options: [{ name: "sharp", type: "boolean", doc: "sharp (only with a selection)" }] },
   editCopyMerged: { title: "Copy merged", hint: "What shows, within the selection", kind: "view", icon: "copyPlus", keys: "Ctrl+Shift+C" },
+  editPasteInto: { title: "Paste into layer", hint: "Placed with the Transform tool, then kept", kind: "edit", icon: "clipboardPaste", keys: "Ctrl+Shift+V" },
   editPaste: { title: "Paste", hint: "What was cut or copied, or a picture", kind: "edit", icon: "clipboardPaste", keys: "Ctrl+V", options: [{ name: "at", type: "boolean", doc: "centred on the pointer (Paste at Cursor)" }] },
   editPasteNew: { title: "Paste new image", hint: "What was cut or copied, as a new painting", kind: "edit", icon: "imagePlus", keys: "Ctrl+Shift+N" },
   sampleScreen: { title: "Sample screen colour", hint: "Foreground colour from the screen", kind: "view", icon: "pipette" },

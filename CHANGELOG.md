@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.221 — Painting: Paste into Active Layer (2026-12-22)
+
+- **Added:** the painting's **Edit** > **Paste into Active Layer** (`Ctrl`+`Shift`+`V`), as the original's: what was copied is held by the Transform tool over the active layer, placed and sized there, then kept as one step ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** **Paste as Reference Image** and a reference image's **Copy** use the same system clipboard as the painting's Cut, Copy and Paste ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.220 — Painting: the Halftone filter (2026-12-22)
 
 - **Added:** the **Halftone** filter (Filter › Artistic), as the original's: Intensity, Independent Channels or Alpha, each screen made by a generator (Screentone, Color or Simplex Noise) with its own settings, its hardness, invert, and the foreground and background colours with their opacities; Screentone has every pattern, shape, interpolation and equalization of the original's, its size by resolution or pixels, shear, rotation and pixel-grid alignment (B133) ([Painting filters](MANUAL.md#painting-filters))

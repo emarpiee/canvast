@@ -192,6 +192,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
         say: d.say,
+        writeClipboard: async (png) => (await writeSystemClipboard({ image: png })) !== "failed",
         ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit } : {}),
       });
       section.append(made.root);
@@ -864,7 +865,18 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         d.say(made.length ? `${made.length} pieces saved to the library` : "Nothing saved");
         return { ok: true, made, what: `${made.length} pieces` };
       }
+      case "referenceAdd": {
+        // (from the clipboard: read here, as Paste reads it, and handed over as a picture)
+        if (o["from"] === "clipboard" && !(o["picture"] instanceof ImageBitmap)) {
+          const pic = (await readClipboardPictures().catch(() => []))[0];
+          const bmp = pic ? await createImageBitmap(pic.blob).catch(() => null) : null;
+          if (bmp) o = { ...o, picture: bmp, ...(pic!.type === "image/png" ? { png: pic!.blob } : {}) };
+        }
+        const r = ap.act(a, o, allowPaint);
+        return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+      }
       case "editPaste":
+      case "editPasteInto":
       case "editPasteNew": {
         // (a picture copied in another program is pasted as one; the one written by the last cut or copy here is that cut or copy, with its layers)
         if (!(o["picture"] instanceof ImageBitmap)) {
