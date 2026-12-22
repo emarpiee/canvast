@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.211 — Painting: the Image menu (2026-12-22)
+
+- **Added:** the painting's **Image** menu, as the original's: **Rotate** (90° right and left and 180° exactly, any angle in its window), **Shear Image**, **Mirror Image Horizontally** and **Vertically**, **Scale Image To New Size** (`Ctrl`+`Alt`+`I`, with the original's scaling filters and print size), **Offset Image**, **Resize Canvas** (`Ctrl`+`Alt`+`C`, with its anchor and picture) and **Trim to Current Layer**; every layer, mask and the selection change together ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** a painting keeps its resolution (pixels per inch) in its file
+
 ## 1.4.210 — Painting: the curvilinear perspective and perspective ellipse assistants (2026-12-22)
 
 - **Added:** the **Curvilinear Perspective** and **Perspective Ellipse** assistants, as the original's: strokes follow circles through two vanishing points, or the ellipse inside a square seen in perspective ([The Painting view](MANUAL.md#the-painting-view))
