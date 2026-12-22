@@ -2252,8 +2252,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!p || (!p.assists.list.length && !assistTool.making)) return;
     const dpr = window.devicePixelRatio || 1, r = stage.getBoundingClientRect();
     const editing = tool === "assistant";
+    const m = matrix();
     const view = {
       toView: toStage,
+      matrix: m,
+      pointer: cursor ? ((): Pt => { const q = m.inverse().transformPoint(new DOMPoint(cursor!.x, cursor!.y)); return [q.x, q.y]; })() : null,
       width: r.width,
       height: r.height,
       editing,
@@ -5123,7 +5126,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           p2.assistColour = `${(hex ?? p2.assistColour.slice(0, 7)).toLowerCase()}${a.toString(16).padStart(2, "0")}`;
           unsaved = true;
         }
-        const own = ["snap", "locked", "custom", "customColour", "customOpacity", "density", "subdivisions", "minorSubdivisions", "fixed", "fixedLength", "offset"].filter((k) => k in o);
+        const own = ["snap", "locked", "custom", "customColour", "customOpacity", "density", "gridDensity", "vertical", "subdivisions", "minorSubdivisions", "fixed", "fixedLength", "offset"].filter((k) => k in o);
         if (own.length) {
           if (!p2) return fail("No painting is open.");
           const id = str(o["id"]) ?? assistTool.selected();
@@ -5139,6 +5142,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
           }
           const sh = cleanShared(next);
           sh.local = was.local;
+          // (a perspective keeps at least one grid line each way)
+          if (item.kind === "perspective") sh.subdivisions = Math.max(1, sh.subdivisions);
           // (a length kept: when it is turned on, the ruler's length now, as the original's; a new length puts the second handle there)
           if (sh.fixed && !was.fixed && !("fixedLength" in o) && item.h.length >= 2) {
             const a = p2.assists.points[item.h[0]!]!, b = p2.assists.points[item.h[1]!]!;

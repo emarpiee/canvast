@@ -970,7 +970,7 @@ test.describe("the Painting view", () => {
     expect(r.list[0]!.kind).toBe("ruler");
     expect(r.points[r.list[0]!.h[1]!]!.map(Math.round)).toEqual([600, 300]);
     expect((await state(p)).undo).toBe("Add Assistant");
-    await expect(opts.getByRole("spinbutton", { name: "Subdivisions value" })).toHaveValue("0");
+    await expect(opts.getByRole("spinbutton", { name: "Subdivisions value", exact: true })).toHaveValue("0");
     // its editor: snapping turned off and on again
     const ed = p.locator("[data-assist-editor]");
     await expect(ed).toBeVisible();
@@ -1025,6 +1025,106 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await assists()).list.length).toBe(0);
     await command(p, "painting.undo");
     await expect.poll(async () => (await assists()).list.length).toBe(2);
+  });
+  test("the Assistant tool's ellipses and spline, as the original's: an ellipse placed by three clicks that a stroke follows; a spline by four", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    type A = { points: number[][]; list: Array<{ kind: string; h: number[] }> };
+    const assists = async (): Promise<A> => ((await state(p)) as unknown as { assistants: A }).assistants;
+    await command(p, "painting.tool", { tool: "assistant" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await opts.getByRole("combobox", { name: "Add" }).selectOption("ellipse");
+    const clicks = async (pts: number[][]): Promise<void> => {
+      for (const [x, y] of pts) {
+        const s = await screenOf(p, x!, y!);
+        await p.mouse.move(s.x, s.y, { steps: 3 });
+        await p.mouse.click(s.x, s.y);
+      }
+    };
+    // its axis' two ends, then a point on it: 200 by 100 across, round 400, 300
+    await clicks([[300, 300], [500, 300], [400, 250]]);
+    await expect.poll(async () => (await assists()).list.map((a) => a.kind)).toEqual(["ellipse"]);
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.assistantSnap", { on: true });
+    // a stroke above it, from the left of its top to the right: painted along the ellipse's top
+    const a = await screenOf(p, 380, 230), b = await screenOf(p, 420, 230);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).strokes).toBe(1);
+    expect((await pixel(p, 400, 250, layer))![3]).toBe(255);
+    expect((await pixel(p, 400, 228, layer))![3]).toBe(0);
+    // a spline: its two ends, then its two handles
+    await command(p, "painting.tool", { tool: "assistant" });
+    await opts.getByRole("combobox", { name: "Add" }).selectOption("spline");
+    await clicks([[100, 520], [700, 520], [300, 460], [500, 460]]);
+    await expect.poll(async () => (await assists()).list.map((x) => x.kind)).toEqual(["ellipse", "spline"]);
+  });
+  test("the Assistant tool's perspectives, as the original's: a grid of four corners that strokes keep to; a side's middle drawn out makes the next grid; a 2 point perspective", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    type A = { points: number[][]; list: Array<{ kind: string; h: number[]; side: number[]; subdivisions: number }> };
+    const assists = async (): Promise<A> => ((await state(p)) as unknown as { assistants: A }).assistants;
+    await command(p, "painting.tool", { tool: "assistant" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await opts.getByRole("combobox", { name: "Add" }).selectOption("perspective");
+    for (const [x, y] of [[200, 150], [600, 150], [600, 450], [200, 450]]) {
+      const s = await screenOf(p, x!, y!);
+      await p.mouse.move(s.x, s.y, { steps: 3 });
+      await p.mouse.click(s.x, s.y);
+    }
+    await expect.poll(async () => (await assists()).list.map((a) => [a.kind, a.side.length, a.subdivisions])).toEqual([["perspective", 4, 8]]);
+    // (its grid lines each way, for the one picked)
+    await expect(opts.getByRole("spinbutton", { name: "Subdivisions value", exact: true })).toHaveValue("8");
+    // its right side's middle drawn out: a second grid sharing that side's corners
+    const m = await screenOf(p, 600, 300), to = await screenOf(p, 800, 300);
+    await p.mouse.move(m.x, m.y);
+    await p.mouse.down();
+    await p.mouse.move(to.x, to.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await assists()).list.length).toBe(2);
+    const [first, second] = (await assists()).list;
+    expect(second!.h.filter((i) => first!.h.includes(i))).toHaveLength(2);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await assists()).list.length).toBe(1);
+    // a stroke inside the grid keeps to its line across
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.assistantSnap", { on: true });
+    const a = await screenOf(p, 300, 300), b = await screenOf(p, 500, 330);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 10 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).strokes).toBe(1);
+    expect((await pixel(p, 450, 300, layer))![3]).toBe(255);
+    expect((await pixel(p, 450, 328, layer))![3]).toBe(0);
+    // a 2 point perspective: its two vanishing points, then its centre of vision; eight side handles to line it up
+    await command(p, "painting.tool", { tool: "assistant" });
+    await opts.getByRole("combobox", { name: "Add" }).selectOption("twoPoint");
+    for (const [x, y] of [[100, 520], [700, 520], [400, 560]]) {
+      const s = await screenOf(p, x!, y!);
+      await p.mouse.move(s.x, s.y, { steps: 3 });
+      await p.mouse.click(s.x, s.y);
+    }
+    await expect.poll(async () => (await assists()).list.map((x) => [x.kind, x.side.length])).toEqual([["perspective", 4], ["twoPoint", 8]]);
+    await expect(opts.getByRole("checkbox", { name: "Enable vertical ruler" })).toBeChecked();
+    // a curvilinear perspective (two clicks) and a perspective ellipse (four)
+    const place = async (kind: string, pts: number[][]): Promise<void> => {
+      await opts.getByRole("combobox", { name: "Add" }).selectOption(kind);
+      for (const [x, y] of pts) {
+        const s = await screenOf(p, x!, y!);
+        await p.mouse.move(s.x, s.y, { steps: 3 });
+        await p.mouse.click(s.x, s.y);
+      }
+    };
+    await place("curvilinear", [[60, 60], [740, 60]]);
+    await place("perspectiveEllipse", [[650, 200], [760, 200], [760, 300], [650, 300]]);
+    await expect.poll(async () => (await assists()).list.map((x) => x.kind)).toEqual(["perspective", "twoPoint", "curvilinear", "perspectiveEllipse"]);
   });
   test("the Enclose and Fill tool, as the original's: an area drawn round line art fills the regions inside it that its target picks; its methods and options", async ({ app }) => {
     const p = app.page;
