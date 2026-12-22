@@ -1222,6 +1222,47 @@ test.describe("the Painting view", () => {
     await place("perspectiveEllipse", [[650, 200], [760, 200], [760, 300], [650, 300]]);
     await expect.poll(async () => (await assists()).list.map((x) => x.kind)).toEqual(["perspective", "twoPoint", "curvilinear", "perspectiveEllipse"]);
   });
+  test("a vector layer: made by Shift+Insert, its items drawn and edited by the canvas's own tools and floating toolbar over the painting; each change one undo step", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type L = { id: string; kind: string; name: string; items?: number; editing?: boolean };
+    const layers = async (): Promise<L[]> => (await state(p)).layers as unknown as L[];
+    const paper = (await layers())[0]!.id;
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Shift+Insert");
+    await expect.poll(async () => (await layers()).map((n) => [n.kind, n.name])).toEqual([["paint", (await layers())[0]!.name], ["vector", "Vector Layer 1"]]);
+    expect((await state(p)).undo).toBe("Add Layer");
+    const vec = p.getByTestId("painting-vector");
+    await expect(vec).toBeVisible();
+    await expect.poll(async () => (await layers())[1]!.editing).toBe(true);
+    // (the canvas's floating toolbar, over the painting, without what a painting has no use for)
+    await expect(vec.locator('#toolbar [data-tool="select"]')).toBeVisible();
+    for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(vec.locator(`#toolbar ${hidden}`)).toBeHidden();
+    // a shape dragged out with the canvas's Shape tool, then filled blue from the toolbar's command
+    await vec.locator('#toolbar [data-tool="shape"]').click();
+    const a = await screenOf(p, 200, 150), b = await screenOf(p, 400, 300);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => (await layers())[1]!.items).toBe(1);
+    await command(p, "paint.set", { which: "fill", paint: "#0000ff" });
+    // another layer picked: the canvas's tools go, the toolbar goes back, and the painting shows the layer as the canvas draws it
+    await command(p, "painting.layerPick", { layer: paper });
+    await expect(vec).toHaveCount(0);
+    await expect(p.locator("#canvas-host > #toolbar")).toHaveCount(1);
+    const vid = (await layers())[1]!.id;
+    await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 4)).toEqual([0, 0, 255, 255]);
+    await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([0, 0, 255]);
+    // each change was one step of the painting's history
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 3)).not.toEqual([0, 0, 255]);
+    expect((await layers())[1]!.items).toBe(1);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await layers())[1]!.items).toBe(0);
+    await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([255, 255, 255]);
+  });
+
   test("the Reference Images tool, as the original's: an image made from what shows, picked, moved, sized, its options, its menu, deleted; shown or not", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

@@ -127,6 +127,34 @@ export interface PaintingHost {
   askNumber(title: string, label: string, value: number, min: number, max: number): Promise<number | null>;
   /** A line for the person (a notice). */
   say(text: string): void;
+  /** A vector layer's items (the app's JSON) drawn the painting's size, from its top left (null: they cannot be drawn). */
+  vectorPicture?(items: string, width: number, height: number): Promise<Canvas | null>;
+  /** The app's own tools on a vector layer's items, over the stage, seen as the painting is (null: they cannot be shown). */
+  vectorEdit?(o: VectorEditOptions): VectorEditor | null;
+}
+
+/** What the app's tools on a vector layer are given: the items, where the painting is seen, and where their changes go. */
+export interface VectorEditOptions {
+  stage: HTMLElement;
+  items: string;
+  width: number;
+  height: number;
+  pose: ViewPose;
+  /** The items as a change left them, and its name: one undo step of the painting. */
+  commit(items: unknown[], title: string): void;
+  undo(): void;
+  redo(): void;
+  /** The view was moved, zoomed or turned by the app's tools. */
+  posed(p: ViewPose): void;
+}
+export interface VectorEditor {
+  /** The painting is seen from elsewhere now. */
+  pose(p: ViewPose): void;
+  /** The items changed outside it (undo, redo). */
+  items(json: string): void;
+  /** Whether the app's tools have the keys. */
+  keys(): boolean;
+  close(): void;
 }
 
 /** The view's own choices, kept with the host's settings. */
@@ -391,7 +419,7 @@ const fail = (error: string): Done => ({ ok: false, error });
 const ok: Done = { ok: true };
 
 /** Where the painting is on the screen: the painting's point at the stage's centre, the zoom, the turn and whether it is mirrored. */
-interface ViewPose {
+export interface ViewPose {
   cx: number;
   cy: number;
   zoom: number;
@@ -1309,6 +1337,66 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
   }
 
+  /** Vector layers' pictures, drawn by the app from their items (again whenever the items change), and the app's tools on the active one. */
+  const vectorWant = new Map<string, string>();
+  let vectorEd: { p: Painting; id: string; ed: VectorEditor; items: string } | null = null;
+  function syncVectors(): void {
+    const p = painting;
+    if (p && host.vectorPicture)
+      for (const n of p.all()) {
+        if (n.kind !== "vector") continue;
+        const want = n.vector ?? "[]";
+        if ((p.images.get(n.id) as (Canvas & { from?: string }) | undefined)?.from === want || vectorWant.get(n.id) === want) continue;
+        vectorWant.set(n.id, want);
+        void host.vectorPicture(want, p.width, p.height).then((c) => {
+          if (painting !== p || vectorWant.get(n.id) !== want) return;
+          vectorWant.delete(n.id);
+          if (!c) return;
+          (c as Canvas & { from?: string }).from = want;
+          p.images.set(n.id, c);
+          p.recompose(null);
+          redraw();
+          drawThumbs();
+        });
+      }
+    // (the active vector layer, shown and not locked, is edited by the app's own tools over the stage)
+    const n = p?.find(p.active)?.node;
+    const id = shown && p && n?.kind === "vector" && n.visible && !n.locked && host.vectorEdit ? n.id : null;
+    if (vectorEd && (vectorEd.id !== id || vectorEd.p !== p)) {
+      vectorEd.p.vectorEditing = null;
+      vectorEd.p.recompose(null);
+      vectorEd.ed.close();
+      vectorEd = null;
+    }
+    if (p && n && id && !vectorEd) {
+      const items = n.vector ?? "[]";
+      const ed = host.vectorEdit!({
+        stage, items, width: p.width, height: p.height, pose: { ...pose },
+        commit: (list, title) => {
+          if (!vectorEd || painting !== p) return;
+          vectorEd.items = JSON.stringify(list); // (the same text the command keeps: not sent back to the tools as a change from elsewhere)
+          host.runCommand("vectorItems", { layer: id, items: list, title });
+        },
+        undo: () => host.runCommand("undo"),
+        redo: () => host.runCommand("redo"),
+        posed: (q) => {
+          const [lo, hi] = zoomLimits();
+          pose = { ...q, zoom: clamp(q.zoom, lo, hi), angle: ((q.angle % 360) + 360) % 360 };
+          redraw();
+        },
+      });
+      if (ed) vectorEd = { p, id, ed, items };
+    } else if (vectorEd && n && (n.vector ?? "[]") !== vectorEd.items) {
+      vectorEd.items = n.vector ?? "[]";
+      vectorEd.ed.items(vectorEd.items);
+    }
+    if (p && p.vectorEditing !== (vectorEd?.id ?? null)) {
+      p.vectorEditing = vectorEd?.id ?? null;
+      p.recompose(null);
+      redraw();
+    }
+  }
+
   // versions
   function drawVersions(): void {
     const el = panels.versions, p = painting;
@@ -2123,6 +2211,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   // (drawnAt: the pose the painting was last drawn at in full; a box is drawn again on its own only while it holds)
   function paint(box: Box | null): void {
+    vectorEd?.ed.pose(pose);
     fitSurface();
     const dpr = window.devicePixelRatio || 1, p = painting;
     if (gl && gl.lost) {
@@ -4160,6 +4249,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- keys
   /** Whether a key is the view's: while it is shown, wherever the focus is but in a field, a dialog or a menu of the page's. */
   const ours = (e: KeyboardEvent): boolean => {
+    if (vectorEd?.ed.keys()) return false; // (the app's own tools on a vector layer have the keys: theirs, as on the canvas)
     const t = e.target as HTMLElement | null;
     if (!shown || !t) return false;
     // (a field typed in keeps its keys; a slider or a list keeps its arrows and letters, but Ctrl+Z and the other Ctrl keys are the view's,
@@ -4329,6 +4419,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     thumbTimer = window.setTimeout(drawThumbs, 250);
   }
   function refresh(): void {
+    syncVectors();
     syncColorizeBar();
     colorizeSoon();
     if (tool === "colorize") toolOptions.draw();
@@ -4889,6 +4980,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return r;
       }
       case "layerKind":
+      case "vectorLayerNew":
+      case "vectorItems":
       case "layerGroupNew":
       case "maskNew":
       case "layerConvert":
@@ -4906,7 +4999,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         let r: Done;
         if (a === "layerKind") {
           const kind = str(o["kind"]) as ops.NewKind | undefined;
-          if (!kind || !["fill", "filter", "clone", "file"].includes(kind)) return fail('"kind" is fill, filter, clone or file.');
+          if (!kind || !["fill", "filter", "clone", "file", "vector"].includes(kind)) return fail('"kind" is fill, filter, clone, file or vector.');
           if (kind === "file" && o["pick"] === true && !str(o["file"])) {
             void host.pickPicture(panels.layers).then((got) => {
               if (got) host.runCommand("layerKind", { kind: "file", file: got.hash, name: got.name });
@@ -4921,6 +5014,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(kind === "file" ? { file: str(o["file"]) ?? "" } : {}),
           });
           if (r.ok && kind === "file") loadFiles();
+        } else if (a === "vectorLayerNew") r = ops.addKindLayer(p!, "vector", str(o["name"]) ? { name: str(o["name"])! } : {});
+        else if (a === "vectorItems") {
+          if (!Array.isArray(o["items"])) return fail('"items" is a list of the app\'s items.');
+          r = ops.setVector(p!, id, JSON.stringify(o["items"]), str(o["title"]));
         } else if (a === "layerGroupNew") r = ops.addGroup(p!);
         else if (a === "maskNew") {
           const m = str(o["mask"]) as ops.NewMask | undefined;
@@ -6461,6 +6558,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     visible(on) {
       shown = on;
+      syncVectors(); // (the app's tools on a vector layer, and their toolbar, only while the view shows)
       if (!on) {
         cancelStroke();
         quick.close();
@@ -6508,7 +6606,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return gl ? gl.pixel(px, py, surface.height) : [...sx.getImageData(px, py, 1, 1).data];
     },
     pixel(x, y, layer) {
-      const p = painting, c = layer ? p?.canvases.get(layer) : p?.comp;
+      const p = painting, c = layer ? (p?.canvases.get(layer) ?? p?.images.get(layer)) : p?.comp;
       if (!p || !c || x < 0 || y < 0 || x >= p.width || y >= p.height) return null;
       const t = makeCanvas(1, 1), tx = t.getContext("2d", { willReadFrequently: true })!;
       tx.drawImage(c, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1);
@@ -6532,7 +6630,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         localPies,
         width: p?.width ?? 0,
         height: p?.height ?? 0,
-        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
+        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.kind === "vector" ? { items: (JSON.parse(n.vector ?? "[]") as unknown[]).length, editing: n.id === vectorEd?.id } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
         picked: layersPanel.picked(),
         isolated: !!isolated,
         active: p?.active ?? "",

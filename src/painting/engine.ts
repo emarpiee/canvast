@@ -65,9 +65,9 @@ export interface LayerMeta {
   name: string;
   /**
    * paint: pixels; group: layers; fill: one colour everywhere; filter: a filter of what is under it; clone: what another layer shows;
-   * file: a picture of the library; mask: one of a layer's masks (in its `masks`).
+   * file: a picture of the library; vector: the app's own vector items, drawn by the app; mask: one of a layer's masks (in its `masks`).
    */
-  kind: "paint" | "group" | "fill" | "filter" | "clone" | "file" | "mask";
+  kind: "paint" | "group" | "fill" | "filter" | "clone" | "file" | "vector" | "mask";
   /** A fill layer's colour, or a colour overlay mask's. */
   fill?: string;
   /** A filter layer's or filter mask's filter. */
@@ -76,6 +76,8 @@ export interface LayerMeta {
   source?: string;
   /** A file layer's library item. */
   file?: string;
+  /** A vector layer's items, as the app keeps them (JSON the package does not read: the host draws and edits them). */
+  vector?: string;
   /** A group drawn with the layers under it, not on its own first (its layers' blend modes reach what is under it). */
   passThrough?: boolean;
   /** A layer's masks, the lowest (first applied) first. */
@@ -339,6 +341,8 @@ export class Painting {
   private stand: { id: string; canvas: Canvas } | null = null;
   /** File layers' pictures, the painting's size, by layer id (the host reads them from the library). */
   readonly images = new Map<string, Canvas>();
+  /** The vector layer the app's own tools are editing now: its items are drawn by them over the painting, not here (null: none). */
+  vectorEditing: string | null = null;
   /** Layers hidden for a moment (Peek). */
   peek: ReadonlySet<string> = new Set();
   private readonly dirty = new Map<string, Set<string>>();
@@ -697,6 +701,15 @@ export class Painting {
 
   /** A layer as it shows on its own (its masks applied, a filter layer on what is under it), the painting's size. */
   layerPicture(id: string): Canvas {
+    const editing = this.vectorEditing;
+    this.vectorEditing = null; // (a vector layer being edited is left out of the view only: its picture is still its own)
+    try {
+      return this.layerPictureNow(id);
+    } finally {
+      this.vectorEditing = editing;
+    }
+  }
+  private layerPictureNow(id: string): Canvas {
     const out = makeCanvas(this.width, this.height), f = this.find(id);
     if (!f) return out;
     const full = { x0: 0, y0: 0, x1: this.width, y1: this.height };
@@ -951,7 +964,7 @@ export class Painting {
       cx.fillStyle = n.fill ?? "#000000";
       cx.fillRect(b.x0, b.y0, w, h);
       src = c;
-    } else if (n.kind === "file") src = this.images.get(n.id) ?? null;
+    } else if (n.kind === "file" || n.kind === "vector") src = n.id === this.vectorEditing ? null : (this.images.get(n.id) ?? null);
     else if (n.kind === "clone") {
       const from = n.source ? this.find(n.source)?.node : undefined;
       if (!from || from.id === n.id || from.kind === "mask" || this.cloneDepth > 4) return null;
