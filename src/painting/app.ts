@@ -63,6 +63,8 @@ import { patternNames, patternPicture } from "./resources";
 import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
 import { createAssistantTool } from "./assistant-tool";
 import { createRefTool } from "./ref-tool";
+import { createGuidesView } from "./guides-view";
+import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 
 /**
@@ -230,6 +232,11 @@ interface Prefs {
   smartPatch: SmartPatchOptions;
   /** The Assistant tool's kind a click adds, and Limit assistant to area. */
   assistTool: { type: AssistantKind; local: boolean };
+  /** How the grid and the guides look, what else snaps, the rulers and the pixel grid (the original keeps these for the whole program). */
+  gridLook: GridLook;
+  guidesLook: GuidesLook;
+  snap: SnapConfig;
+  rulers: { show: boolean; track: boolean; pixelGrid: boolean };
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -237,12 +244,17 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
 const knownBrush = (id: string): boolean => !!brushById(id) || id.startsWith("file:");
 
+/** A line's look kept in the workspace: its colour and type where they can be read, the default's otherwise. */
+function lineOf<L extends { colour: string; type: LineType }>(v: unknown, d: L, types: readonly L["type"][]): L {
+  const x = (v && typeof v === "object" ? v : {}) as { colour?: unknown; type?: unknown };
+  return { colour: typeof x.colour === "string" && /^#[0-9a-f]{6}$/i.test(x.colour) ? x.colour.toLowerCase() : d.colour, type: types.includes(x.type as L["type"]) ? (x.type as L["type"]) : d.type } as L;
+}
 function readPrefs(raw: string): Prefs {
   try {
     const o = JSON.parse(raw || "{}") as Partial<Prefs>;
@@ -287,6 +299,13 @@ function readPrefs(raw: string): Prefs {
       enclose: cleanEnclose(o.enclose as Partial<Record<keyof EncloseOptions, unknown>> | undefined),
       smartPatch: cleanSmartPatch(o.smartPatch as Partial<Record<keyof SmartPatchOptions, unknown>> | undefined),
       assistTool: { type: ASSISTANT_KINDS.some((k) => k[0] === o.assistTool?.type) ? o.assistTool!.type : ASSISTANT_KINDS[0]![0], local: o.assistTool?.local === true },
+      gridLook: ((): GridLook => {
+        const g = (o.gridLook ?? {}) as Partial<Record<keyof GridLook, unknown>>, t3 = ["solid", "dashed", "dotted"] as const;
+        return { main: lineOf(g.main, GRID_LOOK.main, t3), sub: lineOf(g.sub, GRID_LOOK.sub, t3), vertical: lineOf(g.vertical, GRID_LOOK.vertical, [...t3, "none"]) };
+      })(),
+      guidesLook: lineOf(o.guidesLook, GUIDES_LOOK, ["solid", "dashed", "dotted"]),
+      snap: { imageBounds: o.snap?.imageBounds === true, imageCenter: o.snap?.imageCenter === true, toPixel: o.snap?.toPixel === true },
+      rulers: { show: o.rulers?.show === true, track: o.rulers?.track !== false, pixelGrid: o.rulers?.pixelGrid !== false },
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -793,6 +812,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
   for (const c of [outA, outB]) c.setAttribute("aria-hidden", "true");
   over.after(outA, outB);
   const oa = outA.getContext("2d")!, ob = outB.getContext("2d")!;
+  // the grid, the guides, the pixel grid and the rulers (src/painting/guides-view.ts)
+  const guidesView = createGuidesView({
+    stage,
+    painting: () => painting,
+    matrix: () => matrix(),
+    pose: () => pose,
+    look: () => ({ grid: prefs.gridLook, guides: prefs.guidesLook, snap: prefs.snap, rulers: prefs.rulers.show, track: prefs.rulers.track, pixelGrid: prefs.rulers.pixelGrid }),
+    commit: (h, v, show) => host.runCommand("guides", { h, v, ...(show ? { show: true } : {}) }),
+    redrawOver: () => redrawOver(),
+    say: (t) => host.say(t),
+    placeCursor: () => placeCursor(),
+  });
   /** The painting shown through the graphics card when it can (WebGL2): the 2D sheet under the pointer then stays clear. */
   const glCanvas = document.createElement("canvas");
   glCanvas.className = "pt-gl";
@@ -834,7 +865,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -844,7 +875,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions") };
   bars.toolOptions!.hidden = true;
 
   // brushes
@@ -1163,6 +1194,85 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   /** Brush Preset History: the brushes marked to rise (Bubble Up on Repeated Use), for this session as in the original. */
   const bubbling = new Set<string>();
+  // ---- the Grid and Guides panel, as the original's docker: the grid's rows as its type has them, then the guides', in the app's own rows
+  const STYLES = [["solid", "Lines"], ["dashed", "Dashed"], ["dotted", "Dots"]] as const;
+  const ON = new Set(["xActive", "yActive", "spacingLocked", "angleLeftActive", "angleRightActive", "angleLocked", "offsetLocked"]);
+  const gridRow = (k: string, label: string, tip: string, when?: readonly string[]): PaintSetting => ({ k, t: "toggle", label, def: ON.has(k), tip, ...(when ? { when } : {}) });
+  const ANGLES = ["type", "isoLegacy", "iso"] as const, SUBS = ["type", "rectangle", "iso"] as const, RECT = ["type", "rectangle"] as const;
+  const gridPanel = host.settingRows(panels.gridGuides, {
+    sections: () => [
+      { title: "Grid", items: [
+        gridRow("show", "Show grid", "Show the grid over the painting"),
+        gridRow("snap", "Snap to grid", "Shapes, lines and gradients snap to it", RECT),
+        { k: "type", t: "choice", label: "Type", opts: [["rectangle", "Rectangle"], ["isoLegacy", "Isometric (Legacy)"], ["iso", "Isometric"]], def: "rectangle", dropdown: true, tip: "The grid's kind" },
+        gridRow("xActive", "Use X spacing", "Draw the lines down", RECT),
+        { k: "x", t: "range", label: "X spacing", min: 1, max: 10000, step: 1, def: 16, usual: [1, 500], tip: "Between the lines down, px", when: RECT },
+        gridRow("yActive", "Use Y spacing", "Draw the lines across", RECT),
+        { k: "y", t: "range", label: "Y spacing", min: 1, max: 10000, step: 1, def: 16, usual: [1, 500], tip: "Between the lines across, px", when: RECT },
+        gridRow("spacingLocked", "Lock spacing", "X and Y spacing keep their ratio", RECT),
+        gridRow("angleLeftActive", "Use left angle", "Draw the lines at the left angle", ANGLES),
+        { k: "angleLeft", t: "range", label: "Left Angle", min: 0, max: 89, step: 1, def: 45, usual: [0, 89], tip: "Degrees", when: ANGLES },
+        gridRow("angleRightActive", "Use right angle", "Draw the lines at the right angle", ANGLES),
+        { k: "angleRight", t: "range", label: "Right Angle", min: 0, max: 89, step: 1, def: 45, usual: [0, 89], tip: "Degrees", when: ANGLES },
+        gridRow("angleLocked", "Lock angles", "Both angles stay the same", ANGLES),
+        { k: "cellSpacing", t: "range", label: "Cell Spacing", min: 10, max: 1000, step: 1, def: 30, usual: [10, 200], tip: "Between the lines, px", when: ["type", "isoLegacy"] },
+        { k: "cellSize", t: "range", label: "Cell Size", min: 1, max: 500, step: 1, def: 30, usual: [1, 200], tip: "A cell's side, px", when: ["type", "iso"] },
+        { k: "subdivision", t: "range", label: "Subdivision", min: 1, max: 10, step: 1, def: 2, usual: [1, 10], tip: "Cells between two main lines", when: SUBS },
+        { k: "mainType", t: "choice", label: "Main Style", opts: STYLES, def: "solid", dropdown: true, tip: "The main lines" },
+        { k: "mainColour", t: "colour", label: "Main colour", def: GRID_LOOK.main.colour, tip: "The main lines' colour" },
+        { k: "subType", t: "choice", label: "Subdivision Style", opts: STYLES, def: "dashed", dropdown: true, tip: "The lines between", when: SUBS },
+        { k: "subColour", t: "colour", label: "Subdivision colour", def: GRID_LOOK.sub.colour, tip: "The lines between: their colour", when: SUBS },
+        { k: "verticalType", t: "choice", label: "Vertical Style", opts: [...STYLES, ["none", "None"]], def: "solid", dropdown: true, tip: "The upright lines", when: ["type", "iso"] },
+        { k: "verticalColour", t: "colour", label: "Vertical colour", def: GRID_LOOK.vertical.colour, tip: "The upright lines' colour", when: ["type", "iso"] },
+        gridRow("offsetActive", "Grid Offset", "Move the grid from the top left"),
+        { k: "offsetX", t: "range", label: "X", min: -10000, max: 10000, step: 1, def: 0, usual: [0, 500], tip: "Offset across, px", when: ["offsetActive", "true"] },
+        { k: "offsetY", t: "range", label: "Y", min: -10000, max: 10000, step: 1, def: 0, usual: [0, 500], tip: "Offset down, px", when: ["offsetActive", "true"] },
+        gridRow("offsetLocked", "Lock offset", "X and Y offset keep their ratio", ["offsetActive", "true"]),
+      ] },
+      { title: "Guides", items: [
+        gridRow("guidesShow", "Show guides", "Show the guides"),
+        gridRow("guidesSnap", "Snap to guides", "Shapes, lines and gradients snap to them"),
+        gridRow("guidesLock", "Lock guides", "Guides cannot be moved"),
+        gridRow("rulers", "Show rulers", "Rulers along the view's top and left"),
+        { k: "guidesType", t: "choice", label: "Guides", opts: STYLES, def: "solid", dropdown: true, tip: "The guides' lines" },
+        { k: "guidesColour", t: "colour", label: "Guides colour", def: GUIDES_LOOK.colour, tip: "The guides' colour" },
+      ] },
+    ],
+    get: (k) => {
+      const g = painting?.grid, d = painting?.guides, L = prefs.gridLook;
+      switch (k) {
+        case "x": return g?.spacing[0] ?? 16;
+        case "y": return g?.spacing[1] ?? 16;
+        case "offsetX": return g?.offset[0] ?? 0;
+        case "offsetY": return g?.offset[1] ?? 0;
+        case "mainType": case "subType": case "verticalType": return L[k.slice(0, -4) as keyof GridLook].type;
+        case "mainColour": case "subColour": case "verticalColour": return L[k.slice(0, -6) as keyof GridLook].colour;
+        case "guidesShow": return d?.show ?? false;
+        case "guidesSnap": return d?.snap ?? false;
+        case "guidesLock": return d?.lock ?? false;
+        case "rulers": return prefs.rulers.show;
+        case "guidesType": return prefs.guidesLook.type;
+        case "guidesColour": return prefs.guidesLook.colour;
+        default: return (g?.[k as keyof typeof g] as number | string | boolean | undefined) ?? false;
+      }
+    },
+    // commands: painting.grid, painting.guides, painting.rulers (each row of the panel)
+    set: (k, v) => {
+      if (k === "rulers") return void host.runCommand("rulers", { show: v === true });
+      if (k.startsWith("guides")) {
+        const key = k.slice(6).toLowerCase();
+        return void host.runCommand("guides", { [key]: v });
+      }
+      host.runCommand("grid", { [k]: v });
+    },
+    reset: (keys) => keys.forEach((st) => (st.k === "rulers" ? host.runCommand("rulers", { show: false }) : st.k.startsWith("guides") ? host.runCommand("guides", { [st.k.slice(6).toLowerCase()]: st.def }) : host.runCommand("grid", { [st.k]: st.def }))),
+  });
+  gridPanel.build();
+  bars.gridGuides!.innerHTML = `<button type="button" class="pt-btn" data-guides-clear aria-label="Delete all guides" title="Delete all guides">${I("trash2")}</button>`;
+  // commands: painting.guides (the panel's Delete all guides)
+  bars.gridGuides!.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-guides-clear]")) host.runCommand("guides", { h: [], v: [] });
+  });
   const patternsPanel = createPatternsPanel({
     el: panels.patterns,
     bar: bars.patterns!,
@@ -1506,7 +1616,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const vm = t.closest<HTMLElement>("[data-view-menu]");
     // (the original's View menu rows this app has: the assistants and their previews, ticked; it stays open as they are ticked)
     const viewRows = (): PaintMenuRow[] => [
-      { name: "Show Painting Assistants", icon: "draftingCompass", hint: "", checked: assistView.assistants, does: ["assistantView", { assistants: !assistView.assistants }] },
+      { name: "Show Rulers", icon: "rulerDimension", hint: "", checked: prefs.rulers.show, does: ["rulers", { show: !prefs.rulers.show }] },
+      { name: "Rulers Track Pointer", icon: "rulerDimension", hint: "", checked: prefs.rulers.track, does: ["rulers", { track: !prefs.rulers.track }] },
+      { name: "Show Guides", icon: "rulerIcon", hint: "", checked: !!painting?.guides.show, does: ["guides", { show: !painting?.guides.show }], ...(painting ? {} : { off: "Open a painting first" }) },
+      { name: "Lock Guides", icon: "lock", hint: "", checked: !!painting?.guides.lock, does: ["guides", { lock: !painting?.guides.lock }], ...(painting ? {} : { off: "Open a painting first" }) },
+      { name: "Show Grid", icon: "grid3x3", hint: "Ctrl+Shift+'", checked: !!painting?.grid.show, does: ["grid", { show: !painting?.grid.show }], ...(painting ? {} : { off: "Open a painting first" }) },
+      { name: "Show Pixel Grid", icon: "grid3x3", hint: "", checked: prefs.rulers.pixelGrid, does: ["rulers", { pixelGrid: !prefs.rulers.pixelGrid }] },
+      {
+        name: "Snap To", icon: "magnet", hint: "",
+        sub: [
+          { name: "Snap to Guides", icon: "magnet", hint: "", checked: !!painting?.guides.snap, does: ["guides", { snap: !painting?.guides.snap }], ...(painting ? {} : { off: "Open a painting first" }) },
+          { name: "Snap To Grid", icon: "magnet", hint: "Ctrl+Shift+;", checked: !!painting?.grid.snap && painting.grid.type === "rectangle", does: ["grid", { snap: !painting?.grid.snap }], ...(!painting ? { off: "Open a painting first" } : painting.grid.type !== "rectangle" ? { off: "A rectangular grid only" } : {}) },
+          { name: "Snap Pixel", icon: "magnet", hint: "", checked: prefs.snap.toPixel, does: ["snapTo", { pixel: !prefs.snap.toPixel }] },
+          { name: "Snap Image Bounds", icon: "magnet", hint: "", checked: prefs.snap.imageBounds, does: ["snapTo", { imageBounds: !prefs.snap.imageBounds }] },
+          { name: "Snap Image Center", icon: "magnet", hint: "", checked: prefs.snap.imageCenter, does: ["snapTo", { imageCenter: !prefs.snap.imageCenter }] },
+        ],
+      },
+      { name: "Show Painting Assistants", icon: "draftingCompass", hint: "", sep: true, checked: assistView.assistants, does: ["assistantView", { assistants: !assistView.assistants }] },
       { name: "Show Assistant Previews", icon: "eye", hint: "", checked: assistView.previews, does: ["assistantView", { previews: !assistView.previews }] },
       { name: "Show Reference Images", icon: "images", hint: "", checked: assistView.references, does: ["assistantView", { references: !assistView.references }] },
     ];
@@ -2606,6 +2732,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!p) return;
     ox.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(matrix()));
     drawRefs();
+    guidesView.draw(ox, dpr);
+    guidesView.rulers(cursor);
     if (p.selection) {
       // the edge as marching ants, a screen pixel wide at any zoom, made again when the selection changes
       const a = p.selectionAlpha()!;
@@ -2730,7 +2858,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -2871,6 +2999,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the shape tools (and the rectangle, ellipse and polygonal selections)
   /** The point where a pointer is, in the painting's px. */
   const at = (e: { clientX: number; clientY: number }): [number, number] => toPainting(e.clientX, e.clientY);
+  /** The tools whose points snap to the grid, the guides and the rest (Shift: none), as the original's: the shapes, the line, the
+   *  rectangle, ellipse and polygonal selections, the gradient. */
+  const SNAPS = new Set(["rectangle", "oval", "rect", "ellipse", "polygon", "polyline", "polygonal", "line", "gradient"]);
+  const snapAt = (e: PointerEvent): [number, number] => {
+    const q = at(e);
+    return SNAPS.has(tool) ? (guidesView.snap(q, e.shiftKey) as [number, number]) : q;
+  };
   /** A shape being drawn thrown away (its preview too). */
   function dropFigure(): void {
     if (figure?.kind === "line") {
@@ -2916,7 +3051,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     host.runCommand("encloseFill", area);
   }
   function startFigure(e: PointerEvent): void {
-    const q = at(e);
+    const q = snapAt(e);
     if (tool === "bezier" || tool === "bezierSelect") return bezierPress(e);
     if (tool === "path") {
       figure = { kind: "freepath", pts: [q] };
@@ -2968,7 +3103,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   function moveFigure(e: PointerEvent): void {
     const f = figure!;
-    const q = at(e);
+    const q = snapAt(e);
     if (f.kind === "line") {
       // (Alt held at the press does not move the line until it is let go and pressed again, as the original's)
       if (f.altHeld && !e.altKey) f.altHeld = false;
@@ -3056,8 +3191,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (f.kind === "points") {
       if (f.down) {
-        f.pts.push(at(e));
-        f.hover = at(e);
+        f.pts.push(snapAt(e));
+        f.hover = snapAt(e);
         f.down = false;
         f.lastUp = { t: e.timeStamp, x: e.clientX, y: e.clientY };
       }
@@ -3239,7 +3374,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   function cropMove(e: PointerEvent): void {
     const d = cropDrag!, q = at(e);
-    cropBox.moveHandle(d.handle, [qRound(q[0] + d.offset[0]) - d.start[0], qRound(q[1] + d.offset[1]) - d.start[1]], d.initial);
+    // (the handle's place snaps as a point does, as the original's)
+    const s = guidesView.snap([q[0] + d.offset[0], q[1] + d.offset[1]], e.shiftKey);
+    cropBox.moveHandle(d.handle, [qRound(s[0]) - d.start[0], qRound(s[1]) - d.start[1]], d.initial);
     cropSay(d.handle);
     toolOptions.draw();
     redrawOver();
@@ -3684,6 +3821,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (e.button !== 0) return;
     capture(e.pointerId);
+    // (a guide within reach is taken hold of, whatever the tool, as the original's)
+    if (guidesView.press(e)) return;
     if (tool === "assistant") return assistTool.press(e);
     if (tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize") {
       // (on a layer, as the original's: a press makes its colorize mask, or picks the one it has)
@@ -3816,6 +3955,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!sizing) cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
     cursorTilt = e.pointerType === "pen" ? [e.tiltX || 0, e.tiltY || 0] : [0, 0];
     ctrlHeld = e.ctrlKey || e.metaKey;
+    if (!pan && guidesView.move(e)) return;
     if (e.pointerType === "touch" && touches.has(e.pointerId)) {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pinch) return movePinch();
@@ -3929,6 +4069,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
+    if (guidesView.up(e)) return;
     if (e.button === 2 && figure?.kind === "zoom") return upFigure(e);
     if (e.button === 2 && refMenuPress) {
       refMenuPress = false;
@@ -4033,6 +4174,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   surface.addEventListener("pointerup", up);
   // view-state: (a stroke the system took away, a palm or a gesture of its own, is thrown away)
   surface.addEventListener("pointercancel", (e) => {
+    guidesView.cancel();
     touches.delete(e.pointerId);
     pinch = null;
     pan = null;
@@ -4278,7 +4420,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     let key = k === " " ? "Space" : k.length === 1 ? k.toUpperCase() : k;
     if (e.altKey && /^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
     else if (e.altKey && /^Digit[0-9]$/.test(e.code)) key = e.code.slice(5);
-    const shiftable = /^[A-Z0-9]$/.test(key) || key.length > 1;
+    // (Ctrl+Shift with ' or ; : the key itself, not what Shift makes of it, as the original's Show Grid and Snap To Grid are written)
+    const base = e.shiftKey && (e.ctrlKey || e.metaKey) ? ({ Quote: "'", Semicolon: ";" } as Record<string, string>)[e.code] : undefined;
+    if (base) key = base;
+    const shiftable = !!base || /^[A-Z0-9]$/.test(key) || key.length > 1;
     return [e.ctrlKey || e.metaKey ? "Ctrl" : "", e.altKey ? "Alt" : "", e.shiftKey && shiftable ? "Shift" : "", key].filter(Boolean).join("+");
   };
   /** Keys that repeat while held (a size, a zoom, a turn); the rest act once. */
@@ -4458,6 +4603,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   function refresh(): void {
     syncVectors();
+    gridPanel.sync();
     syncColorizeBar();
     colorizeSoon();
     if (tool === "colorize") toolOptions.draw();
@@ -5731,6 +5877,89 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redraw();
         return ok;
       }
+      case "grid": {
+        const n = needs();
+        if (n) return n;
+        const g = { ...p!.grid, spacing: [...p!.grid.spacing] as [number, number], offset: [...p!.grid.offset] as [number, number] }, b = (k: string): boolean | undefined => (typeof o[k] === "boolean" ? (o[k] as boolean) : undefined);
+        if (o["flip"] === "show" || o["flip"] === "snap") g[o["flip"]] = !g[o["flip"]];
+        for (const k of ["show", "snap", "xActive", "yActive", "spacingLocked", "offsetActive", "offsetLocked", "angleLeftActive", "angleRightActive", "angleLocked"] as const) if (b(k) !== undefined) g[k] = b(k)!;
+        if (o["type"] === "rectangle" || o["type"] === "isoLegacy" || o["type"] === "iso") g.type = o["type"];
+        // (a pair kept locked moves together, as the original's: spacing and offset keep their ratio, the two angles stay the same)
+        const pair = (v: [number, number], i: 0 | 1, to: number, locked: boolean, lo: number, hi: number): void => {
+          const was = v[i], other = (1 - i) as 0 | 1;
+          v[i] = Math.round(clamp(to, lo, hi));
+          if (locked && was) v[other] = Math.round(clamp((v[other] * v[i]) / was, lo, hi));
+        };
+        if (num(o["x"]) !== undefined) pair(g.spacing, 0, num(o["x"])!, g.spacingLocked, 1, 10000);
+        if (num(o["y"]) !== undefined) pair(g.spacing, 1, num(o["y"])!, g.spacingLocked, 1, 10000);
+        if (num(o["offsetX"]) !== undefined) pair(g.offset, 0, num(o["offsetX"])!, g.offsetLocked, -10000, 10000);
+        if (num(o["offsetY"]) !== undefined) pair(g.offset, 1, num(o["offsetY"])!, g.offsetLocked, -10000, 10000);
+        if (num(o["angleLeft"]) !== undefined) (g.angleLeft = clamp(num(o["angleLeft"])!, 0, 89)), g.angleLocked && (g.angleRight = g.angleLeft);
+        if (num(o["angleRight"]) !== undefined) (g.angleRight = clamp(num(o["angleRight"])!, 0, 89)), g.angleLocked && (g.angleLeft = g.angleRight);
+        if (num(o["subdivision"]) !== undefined) g.subdivision = Math.round(clamp(num(o["subdivision"])!, 1, 10));
+        if (num(o["cellSpacing"]) !== undefined) g.cellSpacing = Math.round(clamp(num(o["cellSpacing"])!, 10, 1000));
+        if (num(o["cellSize"]) !== undefined) g.cellSize = Math.round(clamp(num(o["cellSize"])!, 1, 500));
+        // (one of a pair's lines is always drawn: the other comes back on, as the original's)
+        if (!g.xActive && !g.yActive) g[b("xActive") === false ? "yActive" : "xActive"] = true;
+        if (!g.angleLeftActive && !g.angleRightActive) g[b("angleLeftActive") === false ? "angleRightActive" : "angleLeftActive"] = true;
+        p!.grid = g;
+        // (its look is the workspace's)
+        const L = prefs.gridLook, line = (k: keyof GridLook, types: readonly LineType[]): void => {
+          const c = str(o[`${k}Colour`]), t = str(o[`${k}Type`]);
+          if (c && /^#[0-9a-f]{6}$/i.test(c)) L[k] = { ...L[k], colour: c.toLowerCase() };
+          if (t && types.includes(t as LineType)) L[k] = { ...L[k], type: t as LineType };
+        };
+        line("main", ["solid", "dashed", "dotted"]);
+        line("sub", ["solid", "dashed", "dotted"]);
+        line("vertical", ["solid", "dashed", "dotted", "none"]);
+        keep();
+        unsaved = true;
+        redrawOver();
+        gridPanel.sync();
+        return { ok: true, what: `${g.show ? "Shown" : "Hidden"}, ${g.type}, ${g.type === "rectangle" ? `${g.spacing[0]} × ${g.spacing[1]} px` : g.type === "iso" ? `cell ${g.cellSize} px` : `cell spacing ${g.cellSpacing} px`}` };
+      }
+      case "guides": {
+        const n = needs();
+        if (n) return n;
+        const g = p!.guides, list = (v: unknown): number[] | null => (Array.isArray(v) && v.length <= 1000 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? (v as number[]).map((x) => Math.round(x * 100) / 100) : null);
+        if (o["h"] !== undefined && !list(o["h"])) return fail('"h" is a list of y px: [120, 300].');
+        if (o["v"] !== undefined && !list(o["v"])) return fail('"v" is a list of x px: [200].');
+        if (o["flip"] === "show" || o["flip"] === "snap" || o["flip"] === "lock") g[o["flip"]] = !g[o["flip"]];
+        for (const k of ["show", "snap", "lock"] as const) if (typeof o[k] === "boolean") g[k] = o[k] as boolean;
+        const h = list(o["h"]) ?? g.h, v = list(o["v"]) ?? g.v;
+        // (their places are one undo step, named as the original names it)
+        if (h.join() !== g.h.join() || v.join() !== g.v.join()) {
+          const title = guidesTitle(g, { h, v });
+          p!.change(title, () => {
+            p!.guides.h = [...h];
+            p!.guides.v = [...v];
+          });
+        }
+        const c = str(o["colour"]), t = str(o["type"]);
+        if (c && /^#[0-9a-f]{6}$/i.test(c)) prefs.guidesLook = { ...prefs.guidesLook, colour: c.toLowerCase() };
+        if (t === "solid" || t === "dashed" || t === "dotted") prefs.guidesLook = { ...prefs.guidesLook, type: t };
+        keep();
+        unsaved = true;
+        refresh();
+        gridPanel.sync();
+        return { ok: true, what: `${p!.guides.h.length} across, ${p!.guides.v.length} down` };
+      }
+      case "snapTo": {
+        const S = prefs.snap, map = { pixel: "toPixel", imageBounds: "imageBounds", imageCenter: "imageCenter" } as const;
+        if (o["flip"] === "pixel" || o["flip"] === "imageBounds" || o["flip"] === "imageCenter") S[map[o["flip"]]] = !S[map[o["flip"]]];
+        for (const k of ["pixel", "imageBounds", "imageCenter"] as const) if (typeof o[k] === "boolean") S[map[k]] = o[k] as boolean;
+        keep();
+        return ok;
+      }
+      case "rulers": {
+        const R = prefs.rulers;
+        if (o["flip"] === "show" || o["flip"] === "track" || o["flip"] === "pixelGrid") R[o["flip"]] = !R[o["flip"]];
+        for (const k of ["show", "track", "pixelGrid"] as const) if (typeof o[k] === "boolean") R[k] = o[k] as boolean;
+        keep();
+        redrawOver();
+        gridPanel.sync();
+        return ok;
+      }
       case "smartPatchOptions": {
         prefs.smartPatch = cleanSmartPatch({ ...prefs.smartPatch, ...o });
         keep();
@@ -6746,6 +6975,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return cz ? { ...cz, needsUpdate: ops.colorizeNeedsUpdate(painting!, f.node.id), coloring: !!painting!.colorizing.get(f.node.id)?.coloring } : null;
         })(),
         magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
+        grid: painting ? { ...painting.grid, look: prefs.gridLook } : null,
+        guides: painting ? { ...painting.guides, look: prefs.guidesLook } : null,
+        snap: { ...prefs.snap },
+        rulers: { ...prefs.rulers },
         references: painting ? { list: painting.refImages.map((r) => ({ ...r, m: [...r.m] })), picked: [...refTool.picked()], selT: [...refTool.selT()], pictures: [...painting.refPictures.keys()].filter((k) => painting!.refImages.some((r) => r.key === k)), view: assistView.references } : null,
         assistants: painting ? { ...writeAssistants(painting.assists, painting.assistShared), colour: painting.assistColour, selected: assistTool.selected(), making: assistTool.making, type: prefs.assistTool.type, local: prefs.assistTool.local, view: { ...assistView }, buttons: { ...assistButtons }, snap: { brush: { ...assistSnap.brush }, multibrush: { ...assistSnap.multibrush } } } : null,
         multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },

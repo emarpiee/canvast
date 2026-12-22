@@ -10,6 +10,7 @@ import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resourc
 import { handLook, mapPoint, type Hand } from "./hands";
 import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
+import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
 import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
 import type { ColorizeMeta } from "./colorize";
 
@@ -113,6 +114,8 @@ interface Snapshot {
   assists: AssistLayout;
   /** The reference images (their pictures are kept apart, by key). */
   refImages: RefImage[];
+  /** The guides' places (what the original's undo keeps of them: not whether they show, snap or are locked). */
+  guides: { h: number[]; v: number[] };
   /** The colour under the layers. */
   background: Rgba;
   refs: number;
@@ -358,6 +361,9 @@ export class Painting {
    *  when they came from no library item). */
   refImages: RefImage[] = [];
   readonly refPictures = new Map<string, { pic: Canvas | ImageBitmap; png: Blob | null }>();
+  /** The painting's grid and guides, kept with it, as the original's (how they look is the workspace's); the guides' places are undone. */
+  grid: GridConfig = { ...GRID_DEFAULTS, spacing: [...GRID_DEFAULTS.spacing], offset: [...GRID_DEFAULTS.offset] };
+  guides: GuidesConfig = { ...GUIDES_DEFAULTS, h: [], v: [] };
   private selAlphaCache: { canvas: Canvas; version: number | null; data: Uint8Array } | null = null;
   /** The selection's alpha, a byte a pixel (null: no selection), read from its sheet once for each selection. */
   selectionAlpha(): Uint8Array | null {
@@ -485,7 +491,7 @@ export class Painting {
     const nodes = this.nodes.map(cloneMeta);
     for (const n of walk(nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
     this.selBank.hold(this.selVersion ?? undefined);
-    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refImages: this.refImages.map(cloneRef), background: [...this.background], refs: 1 };
+    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refImages: this.refImages.map(cloneRef), guides: { h: [...this.guides.h], v: [...this.guides.v] }, background: [...this.background], refs: 1 };
   }
   private drop(s: Snapshot): void {
     if (--s.refs > 0) return;
@@ -628,6 +634,7 @@ export class Painting {
     this.selection = s.selection === null ? null : canvasOf(this.selBank.get(s.selection)!);
     this.assists = cloneLayout(s.assists);
     this.refImages = s.refImages.map(cloneRef);
+    this.guides = { ...this.guides, h: [...s.guides.h], v: [...s.guides.v] };
     this.background = [...s.background];
     this.drop(this.head);
     s.refs++;
@@ -748,18 +755,22 @@ export class Painting {
     const r = { x0: Math.round(box.x0), y0: Math.round(box.y0), x1: Math.round(box.x1), y1: Math.round(box.y1) };
     const b = grow ? (r.x1 > r.x0 && r.y1 > r.y0 && r.x1 - r.x0 <= MAX_SIDE && r.y1 - r.y0 <= MAX_SIDE ? r : null) : clampBox(r, this.width, this.height);
     if (!b) return null;
-    return this.remade(b.x1 - b.x0, b.y1 - b.y0, (from, to) => ctxOf(to).drawImage(from, -b.x0, -b.y0));
+    // (the guides and the grid's offset go with the pixels, as the original's image-wide moves take them)
+    return this.remade(b.x1 - b.x0, b.y1 - b.y0, (from, to) => ctxOf(to).drawImage(from, -b.x0, -b.y0), undefined, [-b.x0, -b.y0]);
   }
 
   /**
    * The painting at a new size, each of its pixel canvases (layers, masks and the selection) drawn into a clear one by `draw`, and a
    * transform mask's move changed by `retransform` when given. History starts again (the app keeps this one to go back to).
    */
-  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>): Painting {
+  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0]): Painting {
     const sel = this.selection;
     return new Painting(w, h, (p) => {
       p.resolution = this.resolution;
       p.background = [...this.background];
+      const [sx, sy] = this.grid.spacing, wrap = (v: number, s: number): number => ((v % s) + s) % s;
+      p.grid = { ...this.grid, spacing: [sx, sy], offset: [wrap(this.grid.offset[0] + shift[0], sx), wrap(this.grid.offset[1] + shift[1], sy)] };
+      p.guides = { ...this.guides, h: this.guides.h.map((y) => y + shift[1]), v: this.guides.v.map((x) => x + shift[0]) };
       p.nodes = this.nodes.map((n) => {
         const out = { ...cloneMeta(n) };
         for (const m of walk([out])) {

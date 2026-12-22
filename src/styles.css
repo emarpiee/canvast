@@ -4284,6 +4284,13 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-assist-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
 /* a vector layer edited with the canvas's own view and tools, over the painting; its floating toolbar inside it (contain: the rail and the bar stay on the stage) */
 .pt-vector { position: absolute; inset: 0; overflow: hidden; contain: layout; }
+/* the rulers along the view's top and left (Show Rulers), over the painting; a guide is dragged out of them */
+.pt-ruler, .pt-ruler-corner { position: absolute; z-index: 2; background: var(--hud-bg); color: var(--hud-fg); font: var(--font-meta); }
+.pt-ruler { touch-action: none; cursor: default; }
+.pt-ruler-top { top: 0; left: var(--s-10); right: 0; height: var(--s-10); width: calc(100% - var(--s-10)); border-bottom: var(--line-w) solid var(--hud-border); cursor: ns-resize; }
+.pt-ruler-left { left: 0; top: var(--s-10); bottom: 0; width: var(--s-10); height: calc(100% - var(--s-10)); border-right: var(--line-w) solid var(--hud-border); cursor: ew-resize; }
+.pt-ruler-corner { top: 0; left: 0; width: var(--s-10); height: var(--s-10); border-right: var(--line-w) solid var(--hud-border); border-bottom: var(--line-w) solid var(--hud-border); }
+.pt-ruler[hidden], .pt-ruler-corner[hidden] { display: none; }
 .pt-vector-canvas { position: absolute; touch-action: none; outline: none; transform-origin: 50% 50%; }
 .pt-vector > #toolbar { left: var(--edge); right: var(--edge); }
 .pt-vector > #toolbar > .rail { top: var(--edge); }

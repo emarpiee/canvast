@@ -1267,6 +1267,83 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await pixel(p, 400, 250, top))![3]).toBe(0);
   });
 
+  test("the grid, the guides and the rulers, as the original's: View menu rows and keys; the Grid and Guides panel's rows by its type; a guide dragged out of a ruler, moved and taken off; shapes snap; kept with the painting", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type G = { show: boolean; snap: boolean; type: string; spacing: number[] };
+    type Gd = { show: boolean; snap: boolean; lock: boolean; h: number[]; v: number[] };
+    const grid = async (): Promise<G> => ((await state(p)) as unknown as { grid: G }).grid;
+    const guides = async (): Promise<Gd> => ((await state(p)) as unknown as { guides: Gd }).guides;
+    // Show Grid and Snap To Grid by their keys
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Control+Shift+'");
+    await expect.poll(async () => (await grid()).show).toBe(true);
+    await p.keyboard.press("Control+Shift+;");
+    await expect.poll(async () => (await grid()).snap).toBe(true);
+    // the View menu: the original's rows; Show Rulers ticked there
+    await p.getByTestId("painting-view").locator("[data-view-menu]").click();
+    const menu = p.getByRole("menu", { name: "View" });
+    await expect(menu.locator('[role^="menuitem"]')).toContainText(["Show Rulers", "Rulers Track Pointer", "Show Guides", "Lock Guides", "Show Grid", "Show Pixel Grid", "Snap To", "Show Painting Assistants"]);
+    await menu.locator('[role^="menuitem"]', { hasText: "Show Rulers" }).click();
+    await expect(p.getByTestId("painting-ruler-top")).toBeVisible();
+    await p.keyboard.press("Escape");
+    // the panel: a rectangular grid's rows, an isometric grid's rows
+    await command(p, "painting.showPanel", { panel: "gridGuides", on: true });
+    const panel = p.getByTestId("painting-gridGuides");
+    await expect(panel.getByRole("spinbutton", { name: "X spacing value" })).toHaveValue("16");
+    await panel.getByRole("combobox", { name: "Type" }).selectOption("iso");
+    await expect.poll(async () => (await grid()).type).toBe("iso");
+    await expect(panel.getByRole("spinbutton", { name: "Cell Size value" })).toBeVisible();
+    await expect(panel.getByRole("spinbutton", { name: "X spacing value" })).toBeHidden();
+    await command(p, "painting.grid", { type: "rectangle", x: 100 });
+    await expect.poll(async () => (await grid()).spacing).toEqual([100, 100]); // (X and Y locked together)
+    // a guide dragged out of the top ruler: one across, Show guides on, one step
+    await command(p, "painting.zoomOut");
+    const top = (await p.getByTestId("painting-ruler-top").boundingBox())!;
+    const g1 = await screenOf(p, 300, 200);
+    await p.mouse.move(g1.x, top.y + top.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(g1.x, g1.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await guides()).h).toEqual([200]);
+    expect((await guides()).show).toBe(true);
+    expect((await state(p)).undo).toBe("Add Guide");
+    // a rectangle selection snaps to the grid and the guide (Snap to guides on)
+    await command(p, "painting.guides", { snap: true });
+    await command(p, "painting.tool", { tool: "rect" });
+    const a = await screenOf(p, 104, 196), b = await screenOf(p, 396, 304);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => selected(p)).toBeCloseTo((300 * 100) / (800 * 600), 3);
+    await command(p, "painting.selectNone");
+    // the guide taken hold of in any tool and moved; let go outside the painting, taken off
+    const on = await screenOf(p, 500, 200), to = await screenOf(p, 500, 250);
+    await p.mouse.move(on.x, on.y);
+    await p.mouse.down();
+    await p.mouse.move(to.x, to.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await guides()).h).toEqual([250]);
+    expect((await state(p)).undo).toBe("Edit Guides");
+    const out = await screenOf(p, 500, -40), back = await screenOf(p, 500, 250);
+    await p.mouse.move(back.x, back.y);
+    await p.mouse.down();
+    await p.mouse.move(out.x, out.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await guides()).h).toEqual([]);
+    expect((await state(p)).undo).toBe("Remove Guide");
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await guides()).h).toEqual([250]);
+    // kept with the painting
+    await command(p, "painting.save");
+    const hash = (await state(p)).hash as string;
+    await command(p, "painting.new", { width: 64, height: 64 });
+    expect((await guides()).h).toEqual([]);
+    await command(p, "painting.open", { hash });
+    await expect.poll(async () => (await guides()).h).toEqual([250]);
+    expect(await grid()).toMatchObject({ show: true, snap: true, type: "rectangle", spacing: [100, 100] });
+  });
   test("a vector layer: made by Shift+Insert, its items drawn and edited by the canvas's own tools and floating toolbar over the painting; each change one undo step", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

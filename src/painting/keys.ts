@@ -7,7 +7,7 @@ import type { PaintingAction } from "./actions";
 import { FIXED, defaultPies, readPies } from "./quick";
 import { FILTERS, FILTER_IDS, asks } from "./filters";
 
-export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns";
+export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides";
 export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; strip?: boolean }> = [
   { id: "tools", title: "Toolbox", side: "left", strip: true },
   { id: "brushes", title: "Brushes", side: "left" },
@@ -19,6 +19,7 @@ export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | 
   { id: "history", title: "Undo History", side: "right" },
   { id: "presetHistory", title: "Brush Preset History", side: "right" },
   { id: "patterns", title: "Patterns", side: "right" },
+  { id: "gridGuides", title: "Grid and Guides", side: "right" },
 ];
 
 export interface PaintKey {
@@ -137,6 +138,17 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("zoomInEq", "Zoom in (=)", G.view, "=", "zoomIn"),
   k("zoomOut", "Zoom out", G.view, "-", "zoomOut"),
   k("layerNew", "Add paint layer", G.layers, "Insert", "layerNew"),
+  k("viewRulers", "Show Rulers", G.view, null, "rulers", { flip: "show" }),
+  k("rulersTrack", "Rulers Track Pointer", G.view, null, "rulers", { flip: "track" }),
+  k("viewGuides", "Show Guides", G.view, null, "guides", { flip: "show" }),
+  k("lockGuides", "Lock Guides", G.view, null, "guides", { flip: "lock" }),
+  k("viewGrid", "Show Grid", G.view, "Ctrl+Shift+'", "grid", { flip: "show" }),
+  k("viewPixelGrid", "Show Pixel Grid", G.view, null, "rulers", { flip: "pixelGrid" }),
+  k("snapGuides", "Snap to Guides", G.view, null, "guides", { flip: "snap" }),
+  k("snapGrid", "Snap To Grid", G.view, "Ctrl+Shift+;", "grid", { flip: "snap" }),
+  k("snapPixel", "Snap Pixel", G.view, null, "snapTo", { flip: "pixel" }),
+  k("snapImageBounds", "Snap Image Bounds", G.view, null, "snapTo", { flip: "imageBounds" }),
+  k("snapImageCenter", "Snap Image Center", G.view, null, "snapTo", { flip: "imageCenter" }),
   k("vectorLayerNew", "Add vector layer", G.layers, "Shift+Insert", "vectorLayerNew"),
   k("layerDuplicate", "Duplicate layer or mask", G.layers, "Ctrl+J", "layerDuplicate"),
   k("layerCut", "Cut selection to new layer", G.layers, "Ctrl+Shift+J", "layerFromSelection", { cut: true }),
