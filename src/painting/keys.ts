@@ -7,7 +7,7 @@ import type { PaintingAction } from "./actions";
 import { FIXED, defaultPies, readPies } from "./quick";
 import { FILTERS, FILTER_IDS, asks } from "./filters";
 
-export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides";
+export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides" | "overview";
 export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; strip?: boolean }> = [
   { id: "tools", title: "Toolbox", side: "left", strip: true },
   { id: "brushes", title: "Brushes", side: "left" },
@@ -20,6 +20,7 @@ export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | 
   { id: "presetHistory", title: "Brush Preset History", side: "right" },
   { id: "patterns", title: "Patterns", side: "right" },
   { id: "gridGuides", title: "Grid and Guides", side: "right" },
+  { id: "overview", title: "Overview", side: "right" },
 ];
 
 export interface PaintKey {

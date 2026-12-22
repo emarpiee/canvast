@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.225 — Painting: the Overview panel (2026-12-22)
+
+- **Added:** the painting's **Overview** panel, as the original's: the whole painting small with the view's outline, a press or drag to move the view, the wheel to zoom; the view's zoom and angle, Mirror view, and Pin navigation controls ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.224 — Painting: the grid, guides and rulers (2026-12-22)
 
 - **Added:** the painting's grid, guides and rulers, as the original's: **Show Rulers**, **Rulers Track Pointer**, **Show Guides**, **Lock Guides**, **Show Grid** (`Ctrl`+`Shift`+`'`), **Show Pixel Grid** and the **Snap To** menu in **View**; guides dragged out of the rulers, moved in any tool and taken off by dragging them out, each one undo step ([The Painting view](MANUAL.md#the-painting-view))

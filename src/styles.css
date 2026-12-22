@@ -4532,6 +4532,13 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 .pt-ver-name small { color: var(--hud-muted); }
 .pt-film { display: grid; gap: var(--s-2); }
 .pt-film canvas { width: 100%; height: auto; border-radius: var(--r-sm); background: var(--hud-hover); }
+/* the Overview panel: the whole painting small, taking the panel's height, the view's outline in the accent colour */
+.pt-panel-overview { grid-template-rows: minmax(var(--s-15), 1fr) auto; align-content: stretch; }
+.pt-dbody > .pt-panel-overview { align-content: stretch; }
+.pt-overview { position: relative; min-height: var(--s-15); }
+.pt-overview-pic { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--hud-accent); touch-action: none; cursor: default; }
+.pt-overview-rows[hidden] { display: none; }
+.pt-actionbar.is-tucked > * { visibility: hidden; }
 .pt-film-line { margin: 0; color: var(--hud-muted); }
 /* the pop-up palette and the pies: a ring at the pen */
 .pt-under { position: fixed; z-index: var(--z-pop); width: min(300px, calc(100vw - var(--sp-8))); max-height: 70vh; overflow: auto; }

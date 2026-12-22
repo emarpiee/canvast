@@ -1344,6 +1344,43 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await guides()).h).toEqual([250]);
     expect(await grid()).toMatchObject({ show: true, snap: true, type: "rectangle", spacing: [100, 100] });
   });
+  test("the Overview panel, as the original's: the whole painting small with the view's outline; a press outside the outline brings the view there, a drag moves it, the wheel zooms; its zoom, angle and Mirror; unpinned, its controls show on hover", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await command(p, "painting.viewZoom", { percent: 400 });
+    await command(p, "painting.showPanel", { panel: "overview", on: true });
+    const panel = p.getByTestId("painting-overview"), pic = panel.locator("[data-overview-pic]");
+    await expect(pic).toBeVisible();
+    const box = (await pic.boundingBox())!;
+    // (the 800 × 600 painting fitted in the panel)
+    const k = Math.min(box.width / 800, box.height / 600), at = (x: number, y: number) => ({ x: box.x + (box.width - 800 * k) / 2 + x * k, y: box.y + (box.height - 600 * k) / 2 + y * k });
+    const c = at(100, 500);
+    await p.mouse.click(c.x, c.y);
+    await expect.poll(async () => Math.abs((await state(p)).pose.cx - 100)).toBeLessThan(4);
+    expect(Math.abs((await state(p)).pose.cy - 500)).toBeLessThan(4);
+    const d = at(150, 450);
+    await p.mouse.move(c.x, c.y);
+    await p.mouse.down();
+    await p.mouse.move(d.x, d.y, { steps: 4 });
+    await p.mouse.up();
+    await expect.poll(async () => Math.abs((await state(p)).pose.cx - 150)).toBeLessThan(6);
+    const z = (await state(p)).pose.zoom;
+    await p.mouse.move(d.x, d.y);
+    await p.mouse.wheel(0, -100);
+    await expect.poll(async () => (await state(p)).pose.zoom).toBeGreaterThan(z);
+    // its rows and buttons
+    await panel.getByRole("spinbutton", { name: "Angle value" }).fill("30");
+    await panel.getByRole("spinbutton", { name: "Angle value" }).press("Enter");
+    await expect.poll(async () => Math.round((await state(p)).pose.angle)).toBe(30);
+    await p.getByTestId("painting-overview-bar").getByRole("button", { name: "Mirror view" }).click();
+    await expect.poll(async () => (await state(p)).pose.mirror).toBe(true);
+    // unpinned: the controls go when the pointer leaves the panel
+    await p.getByTestId("painting-overview-bar").getByRole("button", { name: "Pin navigation controls" }).click();
+    await p.mouse.move(5, 5);
+    await expect(panel.locator("[data-overview-rows]")).toBeHidden();
+    await p.mouse.move(d.x, d.y);
+    await expect(panel.locator("[data-overview-rows]")).toBeVisible();
+  });
   test("a vector layer: made by Shift+Insert, its items drawn and edited by the canvas's own tools and floating toolbar over the painting; each change one undo step", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

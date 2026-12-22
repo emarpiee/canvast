@@ -64,6 +64,7 @@ import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, 
 import { createAssistantTool } from "./assistant-tool";
 import { createRefTool } from "./ref-tool";
 import { createGuidesView } from "./guides-view";
+import { createOverview } from "./overview-panel";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 
@@ -237,6 +238,8 @@ interface Prefs {
   guidesLook: GuidesLook;
   snap: SnapConfig;
   rulers: { show: boolean; track: boolean; pixelGrid: boolean };
+  /** The Overview panel's Pin navigation controls (the original keeps it for the whole program). */
+  overviewPin: boolean;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -244,7 +247,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -306,6 +309,7 @@ function readPrefs(raw: string): Prefs {
       guidesLook: lineOf(o.guidesLook, GUIDES_LOOK, ["solid", "dashed", "dotted"]),
       snap: { imageBounds: o.snap?.imageBounds === true, imageCenter: o.snap?.imageCenter === true, toPixel: o.snap?.toPixel === true },
       rulers: { show: o.rulers?.show === true, track: o.rulers?.track !== false, pixelGrid: o.rulers?.pixelGrid !== false },
+      overviewPin: o.overviewPin !== false,
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -865,7 +869,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -875,7 +879,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls") };
   bars.toolOptions!.hidden = true;
 
   // brushes
@@ -1273,6 +1277,32 @@ export function createPainting(host: PaintingHost): PaintingApp {
   bars.gridGuides!.addEventListener("click", (e) => {
     if ((e.target as HTMLElement).closest("[data-guides-clear]")) host.runCommand("guides", { h: [], v: [] });
   });
+  // ---- the Overview panel (src/painting/overview-panel.ts)
+  const overview = createOverview({
+    el: panels.overview,
+    bar: bars.overview!,
+    painting: () => painting,
+    matrix: () => matrix(),
+    stage: () => {
+      const r = stage.getBoundingClientRect();
+      return { width: r.width, height: r.height };
+    },
+    pose: () => pose,
+    panBy: (dx, dy) => {
+      pose = { ...pose, cx: pose.cx + dx, cy: pose.cy + dy };
+      redraw();
+    },
+    centre: (q) => {
+      pose = { ...pose, cx: q[0], cy: q[1] };
+      redraw();
+    },
+    run: (a, o) => host.runCommand(a, o),
+    rows: (el, o) => host.settingRows(el, o),
+    icon: (n) => I(n),
+    pinned: () => prefs.overviewPin,
+    zoomLimits: () => zoomLimits(),
+  });
+  let overviewAt = "";
   const patternsPanel = createPatternsPanel({
     el: panels.patterns,
     bar: bars.patterns!,
@@ -2734,6 +2764,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     drawRefs();
     guidesView.draw(ox, dpr);
     guidesView.rulers(cursor);
+    // (the Overview's outline, when the view moved)
+    const ovAt = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${over.width},${over.height}`;
+    if (ovAt !== overviewAt) (overviewAt = ovAt), overview.draw();
     if (p.selection) {
       // the edge as marching ants, a screen pixel wide at any zoom, made again when the selection changes
       const a = p.selectionAlpha()!;
@@ -4604,6 +4637,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function refresh(): void {
     syncVectors();
     gridPanel.sync();
+    overview.changed();
     syncColorizeBar();
     colorizeSoon();
     if (tool === "colorize") toolOptions.draw();
@@ -5944,6 +5978,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         gridPanel.sync();
         return { ok: true, what: `${p!.guides.h.length} across, ${p!.guides.v.length} down` };
       }
+      case "overview":
+        if (typeof o["pin"] !== "boolean") return fail('"pin" is true or false.');
+        prefs.overviewPin = o["pin"];
+        keep();
+        overview.draw();
+        return ok;
       case "snapTo": {
         const S = prefs.snap, map = { pixel: "toPixel", imageBounds: "imageBounds", imageCenter: "imageCenter" } as const;
         if (o["flip"] === "pixel" || o["flip"] === "imageBounds" || o["flip"] === "imageCenter") S[map[o["flip"]]] = !S[map[o["flip"]]];

@@ -186,6 +186,7 @@ export const PAINTING_ACTIONS = {
       { name: "colour", type: "colour", doc: "their colour (the workspace's)" }, { name: "type", type: "choice", doc: "their line: Lines, Dashed or Dots", choices: ["solid", "dashed", "dotted"] },
     ],
   },
+  overview: { title: "Overview panel", hint: "Its zoom and angle always shown, or on hover", kind: "view", icon: "pin", options: [{ name: "pin", type: "boolean", doc: "Pin navigation controls", required: true }] },
   snapTo: {
     title: "Snap to", hint: "What else a shape, line or gradient snaps to", kind: "view", icon: "magnet",
     options: [{ name: "flip", type: "choice", doc: "one turned the other way", choices: ["pixel", "imageBounds", "imageCenter"] }, { name: "pixel", type: "boolean", doc: "Snap Pixel" }, { name: "imageBounds", type: "boolean", doc: "Snap Image Bounds" }, { name: "imageCenter", type: "boolean", doc: "Snap Image Center" }],
