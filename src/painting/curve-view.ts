@@ -6,7 +6,8 @@ import { type Curve, curveAt, movePoint } from "./curve";
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
-export function drawCurve(c: HTMLCanvasElement, cur: Curve): void {
+/** Draw the curve (`at`: how its line is worked out, by default the pressure curves' own spline). */
+export function drawCurve(c: HTMLCanvasElement, cur: Curve, at: (cur: Curve, x: number) => number = curveAt): void {
   const x = c.getContext("2d")!, w = c.width, h = c.height;
   const css = getComputedStyle(c);
   x.clearRect(0, 0, w, h);
@@ -24,7 +25,7 @@ export function drawCurve(c: HTMLCanvasElement, cur: Curve): void {
   x.lineWidth = 2;
   x.beginPath();
   for (let i = 0; i <= 50; i++) {
-    const t = i / 50, y = curveAt(cur, t);
+    const t = i / 50, y = Math.max(0, Math.min(1, at(cur, t)));
     if (i) x.lineTo(t * w, h - y * h);
     else x.moveTo(0, h - y * h);
   }
@@ -59,7 +60,7 @@ export function pickPoint(cur: Curve, x: number, y: number, max = 8): { curve: C
  * Make the curves in `area` (those matching `sel`) bendable: a point dragged shows as it moves (`show`), and the curve is kept when it is
  * let go (`keep`). `get` gives the curve as it is kept.
  */
-export function editCurve(area: HTMLElement, sel: string, get: () => Curve, show: (c: HTMLCanvasElement, cur: Curve) => void, keep: (cur: Curve) => void): void {
+export function editCurve(area: HTMLElement, sel: string, get: () => Curve, show: (c: HTMLCanvasElement, cur: Curve) => void, keep: (cur: Curve) => void, /** The most points (a filter's curves: the original sets none; this keeps one usable). */ max = 8): void {
   let drag = -1;
   let live: Curve | null = null;
   // view-state: (a point of the curve picked, or added where the line is pressed)
@@ -67,7 +68,7 @@ export function editCurve(area: HTMLElement, sel: string, get: () => Curve, show
     const c = (e.target as HTMLElement).closest<HTMLCanvasElement>(sel);
     if (!c) return;
     const [x, y] = curvePoint(c, e);
-    const got = pickPoint(get(), x, y);
+    const got = pickPoint(get(), x, y, max);
     live = got.curve !== get() ? got.curve : null;
     drag = got.index;
     if (live) show(c, live);

@@ -184,6 +184,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const pkg = await import("../painting");
           return index ? pkg.indexedGradients(index).map((g) => ({ id: g.id, name: g.name, file: g.file, bytes: () => readSource(g.src) })) : [];
         },
+        paletteFiles: async () => {
+          const pkg = await import("../painting");
+          return index ? pkg.indexedPalettes(index).map((g) => ({ id: g.id, name: g.name, file: g.file, read: async () => { const b = await readSource(g.src); return b ? pkg.readPaletteFile(g.file, b, openBundle) : null; } })) : [];
+        },
         pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
         say: d.say,
       });
@@ -546,7 +550,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const pkg = await import("../painting");
     const where = await resourceFolders(false);
     if (!where) return null;
-    const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients").map(([k, id]) => [id, k as ResourceFile["kind"]]));
+    const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients" || k === "palettes").map(([k, id]) => [id, k as ResourceFile["kind"]]));
     const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
     const files: ResourceFile[] = [];
     let kept: { hash: string } | undefined;
@@ -560,7 +564,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const raw = await bytesOf(kept.hash);
       try {
         const o = raw ? (JSON.parse(new TextDecoder().decode(raw)) as ResourceIndex) : null;
-        if (o?.v === 2 && o.files) index = o;
+        if (o?.v === 3 && o.files) index = o;
       } catch {
         /* (unreadable: made again) */
       }

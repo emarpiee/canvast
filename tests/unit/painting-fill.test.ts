@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { adjustRegion, antiAliasMask, differencer, floodRegion, labOf, opacityOf, similarRegion, type Pixels } from "../../src/painting/fill";
+import { adjustRegion, antiAliasMask, differencer, floodRegion, opacityOf, similarRegion, type Pixels } from "../../src/painting/fill";
+import { labOf } from "../../src/painting/lab";
 
 const pic = (w: number, h: number, at: (x: number, y: number) => readonly [number, number, number, number]): Pixels => {
   const d = new Uint8ClampedArray(w * h * 4);

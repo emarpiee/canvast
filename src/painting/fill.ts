@@ -4,6 +4,7 @@
  * and the region grown, shrunk, softened or smoothed after. A region is a byte a pixel (0 not taken, 255 taken).
  */
 import { featherMask, growMask, shrinkMask, type SelMask } from "./select-filters";
+import { labOf } from "./lab";
 
 /** A picture's pixels, four bytes each (red, green, blue, alpha, not premultiplied), `w` by `h`. */
 export interface Pixels {
@@ -13,20 +14,6 @@ export interface Pixels {
 }
 
 // ---- how different two colours are: their distance in Lab (and in alpha), 0 to 255
-
-const lin = (c: number): number => {
-  const v = c / 255;
-  return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-};
-const LIN = Float64Array.from({ length: 256 }, (_, i) => lin(i));
-const fLab = (t: number): number => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
-/** A colour's L, a and b (white D50), as the original reads an sRGB colour. */
-export function labOf(r: number, g: number, b: number): [number, number, number] {
-  const R = LIN[r]!, G = LIN[g]!, B = LIN[b]!;
-  const x = (0.4360747 * R + 0.3850649 * G + 0.1430804 * B) / 0.9642, y = 0.2225045 * R + 0.7168786 * G + 0.0606169 * B, z = (0.0139322 * R + 0.0971045 * G + 0.7141733 * B) / 0.8249;
-  const fx = fLab(x), fy = fLab(y), fz = fLab(z);
-  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
-}
 
 /** How different a colour is from the reference: exactly the same or not with a threshold of 1, else their distance. */
 export function differencer(ref: readonly [number, number, number, number], threshold: number): (d: ArrayLike<number>, i: number) => number {

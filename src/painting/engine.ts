@@ -38,9 +38,10 @@ export const MAX_SIDE = 8192;
 export type MaskKind = "transparency" | "filter" | "overlay" | "transform" | "selection" | "colorize";
 /** A filter as a layer or mask keeps it: which, and its values. */
 export interface FilterSettings {
+  /** The original's id of the filter. */
   id: string;
-  values: Record<string, number>;
-  curve?: ReadonlyArray<readonly [number, number]>;
+  /** Its settings: numbers, choices, ticks, colours and curves (as the original writes them). */
+  values: Record<string, number | string | boolean>;
 }
 
 /** A colorize mask's results: its colouring (and what made it), its prefiltered source shown while editing (and what made that). */
@@ -243,6 +244,9 @@ function* walk(nodes: readonly LayerMeta[]): Generator<LayerMeta> {
 /** Runs a filter on a sheet's box (set by the filters' module, which needs the painting's types: kept apart to stay one way round). */
 let filterRunner: ((src: Canvas, f: FilterSettings, b: Box) => ImageData) | null = null;
 export const setFilterRunner = (f: typeof filterRunner): void => void (filterRunner = f);
+/** Whether a filter reads pixels round the box it changes (a blur): set by the filters' module too. */
+let filterReach: (f: FilterSettings) => boolean = () => false;
+export const setFilterReach = (f: typeof filterReach): void => void (filterReach = f);
 
 export const maskHasPixels = (m: MaskKind | undefined): boolean => m === "transparency" || m === "selection" || m === "colorize";
 
@@ -1030,7 +1034,7 @@ export class Painting {
     for (const n of walk(this.nodes)) {
       if (!n.visible) continue;
       if (n.kind === "mask" && n.mask === "transform") return true;
-      if (n.filter && (n.filter.id === "blur" || n.filter.id === "sharpen")) return true;
+      if (n.filter && filterReach(n.filter)) return true;
     }
     return false;
   }

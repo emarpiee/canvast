@@ -4465,6 +4465,7 @@ dialog.pt-filter-dlg:not(:modal), dialog.pt-brush-dlg:not(:modal) { position: fi
 .pt-filter-body.is-list-hidden { grid-template-columns: minmax(0, 1fr); }
 .pt-filter-list { height: auto; max-height: none; }
 .pt-filter-fields { display: grid; gap: var(--s-6); min-width: 0; }
+.pt-filter-fields > :empty { display: none; }
 .pt-filter-curve { width: 100%; aspect-ratio: 1; }
 /* the brush editor: the filter window's layout (the list of the brush's options beside the page of the one picked), under a head with
    the brush's picture, its name and engine, the sign that it was changed and Reload; an option's sensors beside its curve */

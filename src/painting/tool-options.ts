@@ -26,6 +26,7 @@ export type PaintSetting = { readonly k: string; readonly label: string; readonl
   | { readonly t: "range"; readonly min: number; readonly max: number; readonly step: number; readonly def: number; readonly usual: readonly [number, number]; readonly exp?: number }
   | { readonly t: "choice"; readonly opts: readonly (readonly [string, string])[]; readonly def: string; readonly dropdown?: true }
   | { readonly t: "toggle"; readonly def: boolean }
+  | { readonly t: "colour"; readonly def: string }
 );
 export interface PaintSection {
   readonly title: string;

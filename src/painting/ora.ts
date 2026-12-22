@@ -1,5 +1,6 @@
 import { BLEND_MODES, type BlendMode, type LayerMeta } from "./engine";
 import { cleanColorize, type ColorizeMeta } from "./colorize";
+import { cleanValues, defaultValues, filterIdOf } from "./filters";
 
 /**
  * OpenRaster (.ora), the open layered format that painting apps and PhotoCraft read: a ZIP with `mimetype` first, `stack.xml` (the
@@ -135,11 +136,10 @@ export function readStack(xml: string): OraStack | null {
     };
     const str = (v: unknown, max = 200): string | undefined => (typeof v === "string" && v ? v.slice(0, max) : undefined);
     const filt = (v: unknown): LayerMeta["filter"] | undefined => {
-      const f = v as { id?: unknown; values?: unknown; curve?: unknown } | null;
-      if (!f || typeof f.id !== "string" || !f.values || typeof f.values !== "object") return undefined;
-      const values = Object.fromEntries(Object.entries(f.values as Record<string, unknown>).filter(([, x]) => typeof x === "number" && Number.isFinite(x))) as Record<string, number>;
-      const curve = Array.isArray(f.curve) ? (f.curve as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && q.length === 2 && q.every((x) => typeof x === "number")).slice(0, 8) : undefined;
-      return { id: f.id.slice(0, 20), values, ...(curve ? { curve } : {}) };
+      const f = v as { id?: unknown; values?: unknown } | null;
+      const id = filterIdOf(f?.id);
+      // (an older file's filter is read by its id as the original names it; its old values are not, and a filter with none in the release is left out)
+      return id ? { id, values: id === f!.id ? cleanValues(id, f!.values) : defaultValues(id) } : undefined;
     };
     const kind = ["fill", "filter", "clone", "file"].includes(extra["kind"] as string) ? (extra["kind"] as LayerMeta["kind"]) : null;
     let node: LayerMeta;

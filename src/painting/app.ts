@@ -19,8 +19,17 @@ import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, LABEL_COLOURS, type LayersLook, type PaintMenuRow } from "./layers-panel";
 import type { Pixels } from "./fill";
-import { FILTERS, FILTER_IDS, applyFilter, asks, defaultValues, type FilterId, type FilterRun } from "./filters";
-import { filterMenuRows, openFilterWindow, type FilterWindowCtx } from "./filter-window";
+import { FILTERS, FILTER_IDS, applyFilter, asks, cleanValues, filterIdOf, setFilterResources, type FilterRun } from "./filters";
+import { filterMenuRows, openFilterWindow, FILTER_RESOURCE_READY, type FilterFieldsCtx, type FilterWindowCtx } from "./filter-window";
+import type { FilterImage, FilterPalette } from "./filter-kit";
+
+/** A filter layer's or mask's filter as a command gives it ({ id, values }), checked against the filters: by the original's id (an older id
+ *  of canvast's is read as the original's, with its defaults), its values kept where they fit. Undefined when it names no filter. */
+function filterOf(v: unknown): LayerMeta["filter"] | undefined {
+  const f = v && typeof v === "object" ? (v as { id?: unknown; values?: unknown }) : null;
+  const id = filterIdOf(f?.id);
+  return id ? { id, values: cleanValues(id, id === f!.id ? f!.values : undefined) } : undefined;
+}
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import * as imageOps from "./image-ops";
 import * as editOps from "./edit-ops";
@@ -110,6 +119,8 @@ export interface PaintingHost {
   loadBrush(id: string): Promise<string | null>;
   /** The gradients of the resource folder (and its bundles): each one's id, name, file name, and its bytes when wanted. */
   gradientFiles(): Promise<Array<{ id: string; name: string; file: string; bytes: () => Promise<Uint8Array | null> }>>;
+  /** The palettes of the resource folder (and its bundles): each one's id, name, file name, and its colours when wanted. */
+  paletteFiles(): Promise<Array<{ id: string; name: string; file: string; read: () => Promise<FilterPalette | null> }>>;
   /** One of these chosen in the app's picker of library items, by its picture and name; null when it is closed. */
   pickResource(anchor: HTMLElement, items: ReadonlyArray<{ id: string; name: string; thumb: () => Promise<Blob | undefined> }>, noun: [string, string]): Promise<string | null>;
   /** A whole number asked for in a small window (`title`, the line `label`), from `min` to `max`; null when it is closed. */
@@ -495,6 +506,87 @@ export function createPainting(host: PaintingHost): PaintingApp {
       x.fillRect(i, 0, 1, 24);
     }
     return new Promise((res) => c.toBlob((blob) => res(blob ?? undefined)));
+  };
+
+  // ---- what filters' widgets name: gradients (baked with the colours of the moment), palettes and Library pictures, each read when first
+  // wanted; once read, the painting and an open filter window draw again
+  const palettesRead = new Map<string, FilterPalette | null>(), imagesRead = new Map<string, FilterImage | null>(), resNames = new Map<string, string>();
+  const resReading = new Set<string>();
+  const resourceReady = (): void => {
+    painting?.recompose(null);
+    document.dispatchEvent(new Event(FILTER_RESOURCE_READY));
+  };
+  const readOnce = (key: string, work: () => Promise<unknown>): void => {
+    if (resReading.has(key)) return;
+    resReading.add(key);
+    void work().then(resourceReady, () => undefined);
+  };
+  setFilterResources((kind, id) => {
+    if (!id) return null;
+    if (kind === "gradient") {
+      const g = gradientsRead.get(id);
+      if (g) return gradientBaked(g);
+      readOnce(`g:${id}`, () => readGradient(id));
+      return null;
+    }
+    if (kind === "palette") {
+      if (palettesRead.has(id)) return palettesRead.get(id);
+      readOnce(`p:${id}`, async () => {
+        const f = (await host.paletteFiles()).find((x) => x.id === id);
+        palettesRead.set(id, f ? await f.read() : null);
+      });
+      return null;
+    }
+    if (imagesRead.has(id)) return imagesRead.get(id);
+    readOnce(`i:${id}`, async () => {
+      const bmp = await host.loadPicture(id);
+      if (!bmp) return void imagesRead.set(id, null);
+      const c = makeCanvas(bmp.width, bmp.height), x = ctxOf(c);
+      x.drawImage(bmp, 0, 0);
+      bmp.close();
+      const d = x.getImageData(0, 0, c.width, c.height);
+      imagesRead.set(id, { data: d.data, width: d.width, height: d.height });
+    });
+    return null;
+  });
+  /** A palette's picture for the list it is chosen from: its colours side by side. */
+  const paletteThumb = async (read: () => Promise<FilterPalette | null>): Promise<Blob | undefined> => {
+    const pl = await read();
+    if (!pl?.colours.length) return undefined;
+    const n = Math.min(48, pl.colours.length), c = makeCanvas(96, 24), x = ctxOf(c);
+    for (let i = 0; i < n; i++) {
+      const [r, g, b] = pl.colours[i]!;
+      x.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      x.fillRect(Math.floor((i * 96) / n), 0, Math.ceil(96 / n), 24);
+    }
+    return new Promise((res) => c.toBlob((blob) => res(blob ?? undefined)));
+  };
+  /** What a filter's settings need of the app (the filter window's and a filter layer's properties). */
+  const filterFields: FilterFieldsCtx = {
+    rows: (el, o) => host.settingRows(el, o),
+    icon: I,
+    chooseColour: (anchor, n, v, pick) => host.chooseColour(anchor, n, v, pick),
+    pick: async (kind, anchor) => {
+      if (kind === "image") {
+        const got = await host.pickPicture(anchor);
+        if (got) resNames.set(got.hash, got.name);
+        return got?.hash ?? null;
+      }
+      if (kind === "gradient") {
+        const files = await host.gradientFiles();
+        for (const f of files) resNames.set(f.id, f.name);
+        const items = [...BUILTIN_GRADIENTS.map((g, i) => ({ id: `builtin:${i}`, name: g.name, thumb: () => gradientThumb(g) })), ...files.map((f) => ({ id: f.id, name: f.name, thumb: async () => ((await readGradient(f.id)) ? undefined : gradientThumb(gradientsRead.get(f.id)!)) }))];
+        return host.pickResource(anchor, items, ["gradient", "gradients"]);
+      }
+      const files = await host.paletteFiles();
+      if (!files.length) {
+        host.say("No palettes in the resource folder yet: bring in .kpl or .gpl palettes.");
+        return null;
+      }
+      for (const f of files) resNames.set(f.id, f.name);
+      return host.pickResource(anchor, files.map((f) => ({ id: f.id, name: f.name, thumb: () => paletteThumb(f.read) })), ["palette", "palettes"]);
+    },
+    nameOf: (kind, id) => (kind === "gradient" ? gradientsRead.get(id)?.name : kind === "palette" ? palettesRead.get(id)?.name : undefined) ?? resNames.get(id) ?? "",
   };
 
   /** Each open painting's own timelapse. */
@@ -959,6 +1051,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     isolated: () => !!isolated,
     rows: (el, o) => host.settingRows(el, o),
     dialog: (o) => host.dialog(o),
+    filterFields,
     thumb: (slot, id, size) => {
       const p = painting;
       const n = p?.find(id)?.node;
@@ -1159,6 +1252,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The last filter run (Apply filter again), and what the filter window needs. */
   let lastFilter: FilterRun | null = null;
   const filterCtx: FilterWindowCtx = {
+    ...filterFields,
     painting: () => painting,
     run: (a, o) => host.runCommand(a, o),
     listShown: () => prefs.filterList,
@@ -1167,9 +1261,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       prefs[what] = on;
       keep();
     },
-    icon: I,
     dialog: (o) => host.dialog(o),
-    rows: (el, o) => host.settingRows(el, o),
     treeGuides: (d, l, c) => host.treeGuides(d, l, c),
     treeSlot: (at, attrs) => host.treeSlot(at, attrs),
   };
@@ -4758,7 +4850,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(blend !== undefined ? { blend: blend as BlendMode } : {}),
             ...(num(o["label"]) !== undefined ? { label: Math.round(num(o["label"])!) } : {}),
             ...(str(o["fill"]) !== undefined ? { fill: str(o["fill"])! } : {}),
-            ...(o["filter"] && typeof o["filter"] === "object" ? { filter: o["filter"] as LayerMeta["filter"] } : {}),
+            ...(filterOf(o["filter"]) ? { filter: filterOf(o["filter"])! } : {}),
             ...(str(o["source"]) !== undefined ? { source: str(o["source"])! } : {}),
             ...(str(o["file"]) !== undefined ? { file: str(o["file"])! } : {}),
             ...(typeof o["passThrough"] === "boolean" ? { passThrough: o["passThrough"] } : {}),
@@ -4806,7 +4898,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         const id = layerArg(o);
-        const filterOf = (v: unknown): LayerMeta["filter"] | undefined => (v && typeof v === "object" && typeof (v as { id?: unknown }).id === "string" ? (v as LayerMeta["filter"]) : undefined);
         let r: Done;
         if (a === "layerKind") {
           const kind = str(o["kind"]) as ops.NewKind | undefined;
@@ -4820,7 +4911,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           r = ops.addKindLayer(p!, kind, {
             ...(str(o["name"]) ? { name: str(o["name"])! } : {}),
             ...(kind === "fill" ? { fill: str(o["fill"]) ?? prefs.colour } : {}),
-            ...(kind === "filter" ? { filter: filterOf(o["filter"]) ?? { id: "hsv", values: {} } } : {}),
+            ...(kind === "filter" ? { filter: filterOf(o["filter"]) ?? { id: "levels", values: cleanValues("levels", undefined) } } : {}),
             ...(kind === "clone" ? { source: str(o["source"]) ?? p!.active } : {}),
             ...(kind === "file" ? { file: str(o["file"]) ?? "" } : {}),
           });
@@ -4832,7 +4923,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           r = ops.addMask(p!, m, {
             ...(str(o["name"]) ? { name: str(o["name"])! } : {}),
             ...(m === "overlay" ? { fill: str(o["fill"]) ?? prefs.colour } : {}),
-            ...(m === "filter" ? { filter: filterOf(o["filter"]) ?? { id: "hsv", values: {} } } : {}),
+            ...(m === "filter" ? { filter: filterOf(o["filter"]) ?? { id: "levels", values: cleanValues("levels", undefined) } } : {}),
             ...(m === "transform" ? { transform: (o["transform"] && typeof o["transform"] === "object" ? o["transform"] : { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 }) as NonNullable<LayerMeta["transform"]> } : {}),
           });
         } else if (a === "layerConvert") {
@@ -5768,18 +5859,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (!lastFilter) return fail("No filter has been used yet.");
           run = lastFilter;
         } else {
-          const id = str(o["filter"]) as FilterId | undefined;
-          if (!id || !FILTERS[id]) return fail(`"filter" is one of: ${FILTER_IDS.join(", ")}.`);
-          const values = o["values"] && typeof o["values"] === "object" ? Object.fromEntries(Object.entries(o["values"] as Record<string, unknown>).filter((e): e is [string, number] => typeof e[1] === "number")) : {};
-          const curve = cleanCurve(o["curve"]);
-          if (o["curve"] !== undefined && !curve) return fail('"curve" is [[x,y],…] from 0 to 1, x going up.');
-          run = { filter: id, values: { ...defaultValues(id), ...values }, ...(curve ? { curve } : FILTERS[id].curve ? { curve: DEFAULT_CURVE } : {}) };
+          const id = filterIdOf(o["filter"]);
+          if (!id) return fail(`"filter" is one of: ${FILTER_IDS.join(", ")}.`);
+          // (an older id's own values are not the original's: its defaults)
+          run = { filter: id, values: id === o["filter"] ? cleanValues(id, o["values"]) : cleanValues(id, undefined) };
         }
         const layer = layerArg(o), f = p!.find(layer);
         if (!f || f.node.kind !== "paint") return fail("Pick a paint layer: a filter changes its pixels.");
         if (o["ask"] === true && asks(run.filter)) {
           openFilterWindow(filterCtx, run, layer);
-          return { ok: true, what: `${FILTERS[run.filter].title}: its window` };
+          return { ok: true, what: `${FILTERS[run.filter]!.name}: its window` };
         }
         const r = applyFilter(p!, layer, run);
         if (r.ok) {
