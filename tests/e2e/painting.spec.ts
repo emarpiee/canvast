@@ -1131,7 +1131,7 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     type R = { list: Array<{ id: string; w: number; h: number; m: number[]; opacity: number; saturation: number }>; picked: string[]; view: boolean };
     const refs = async (): Promise<R> => ((await state(p)) as unknown as { references: R }).references;
-    // a red square in the middle: what shows is that square
+    // a red square in the middle; the image is all that shows, the whole painting (as the original's)
     await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 200, h: 100 } });
     await command(p, "painting.fill", { colour: "#ff0000" });
     await command(p, "painting.selectNone");
@@ -1140,7 +1140,7 @@ test.describe("the Painting view", () => {
     const opts = p.getByTestId("painting-toolOptions");
     await expect(opts).toContainText("Add/Select an image to show options");
     await p.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Create Reference Image from Visible Canvas" }).click();
-    await expect.poll(async () => (await refs()).list.map((r) => [r.w, r.h])).toEqual([[200, 100]]);
+    await expect.poll(async () => (await refs()).list.map((r) => [r.w, r.h])).toEqual([[800, 600]]);
     expect((await state(p)).undo).toBe("Add reference image");
     // (picked, at the painting's top left: its options show)
     expect((await refs()).picked).toHaveLength(1);
@@ -1153,21 +1153,21 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await expect.poll(async () => (await refs()).list[0]!.m.slice(4).map(Math.round)).toEqual([100, 100]);
     expect((await state(p)).undo).toBe("Move shapes");
-    // its bottom right handle dragged down: it keeps its shape
-    const c = await screenOf(p, 300, 200), d = await screenOf(p, 300, 250);
+    // its top left handle dragged up: it keeps its shape
+    const c = await screenOf(p, 100, 100), d = await screenOf(p, 100, 25);
     await p.mouse.move(c.x, c.y);
     await p.mouse.down();
     await p.mouse.move(d.x, d.y, { steps: 6 });
     await p.mouse.up();
-    await expect.poll(async () => (await refs()).list[0]!.h).toBeCloseTo(150, 0);
-    expect((await refs()).list[0]!.w).toBeCloseTo(300, 0);
+    await expect.poll(async () => (await refs()).list[0]!.h).toBeCloseTo(675, 0);
+    expect((await refs()).list[0]!.w).toBeCloseTo(900, 0);
     await command(p, "painting.undo");
-    await expect.poll(async () => (await refs()).list[0]!.w).toBe(200);
+    await expect.poll(async () => (await refs()).list[0]!.w).toBe(800);
     await command(p, "painting.referenceOptions", { saturation: 0.5, opacity: 0.4 });
     await expect.poll(async () => (await refs()).list[0]!.saturation).toBe(0.5);
     expect((await refs()).list[0]!.opacity).toBe(0.4);
     // the right button's menu: Transform > Rotate 90° CW
-    const mid = await screenOf(p, 200, 150);
+    const mid = await screenOf(p, 500, 400);
     await p.mouse.click(mid.x, mid.y, { button: "right" });
     const menu = p.getByRole("menu", { name: "Reference Image Actions" });
     await expect(menu).toBeVisible();
