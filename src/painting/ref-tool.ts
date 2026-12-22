@@ -1,0 +1,326 @@
+/**
+ * The Reference Images tool, as the original's (its shape selection tool on the reference images): a click picks the image under it (Shift
+ * adds or takes away, Ctrl the next one under it), a drag elsewhere picks with a rectangle (to the right: those wholly inside; to the
+ * left: those it touches); the picked are moved by a drag inside, sized by their handles (Ctrl from the middle, Shift keeping their shape),
+ * turned just outside a corner (Alt or Ctrl in 45° steps; with the right button round the hot point, which Ctrl+click on a handle sets)
+ * and slanted just outside a side's middle. Arrow keys nudge them, Delete removes them; the right button's menu transforms and orders.
+ */
+import type { PaintingAction } from "./actions";
+import type { Painting } from "./engine";
+import type { PaintMenuRow } from "./layers-panel";
+import {
+  HANDLE_AT,
+  IDENTITY,
+  boxOf,
+  boxPoint,
+  cornersOf,
+  handleAt,
+  moved,
+  nudge,
+  refAt,
+  refsInRect,
+  resized,
+  rotated,
+  sheared,
+  type Box,
+  type Handle,
+  type M,
+  type Pt,
+  type RefImage,
+} from "./ref-images";
+
+export interface RefToolCtx {
+  painting(): Painting | null;
+  toPainting(cx: number, cy: number): Pt;
+  toStage(p: Pt): Pt;
+  zoom(): number;
+  run(action: PaintingAction, options?: Record<string, unknown>): void;
+  redraw(): void;
+  /** The picked images changed (Tool Options show their values). */
+  picked(): void;
+}
+
+type Drag =
+  | { kind: "move"; start: RefImage[]; from: Pt; done: boolean }
+  | { kind: "resize"; start: RefImage[]; box: Box; handle: Handle }
+  | { kind: "rotate"; start: RefImage[]; selT: M; centre: Pt; from: Pt }
+  | { kind: "shear"; start: RefImage[]; selT: M; box: Box; handle: Handle; from: Pt }
+  | { kind: "rubber"; a: Pt; b: Pt; last: Pt; add: boolean };
+
+export function createRefTool(c: RefToolCtx) {
+  let picked: string[] = [];
+  /** The selection's own transform (several picked: level when picked, turned and slanted with them after), as the original's. */
+  let selT: M = [...IDENTITY];
+  /** The hot point: the handle Ctrl+click set (null: the middle). */
+  let hot: Handle | null = null;
+  let drag: Drag | null = null;
+  let hover: Handle | null = null, hoverInside = false;
+
+  const refs = (): RefImage[] => c.painting()?.refImages ?? [];
+  const setPicked = (ids: string[]): void => {
+    const was = picked;
+    picked = ids.filter((id) => refs().some((r) => r.id === id));
+    const one = picked.length === 1 ? refs().find((r) => r.id === picked[0]) : undefined;
+    // (the same ones picked again, as after an undo step: several keep their selection's turn)
+    const same = was.length === picked.length && was.every((id) => picked.includes(id));
+    if (one) selT = [...one.m] as M;
+    else if (!same) selT = [...IDENTITY];
+    c.picked();
+  };
+  const box = (): Box | null => boxOf(refs(), picked, selT);
+  const hotPoint = (b: Box): Pt => boxPoint(b, hot ? HANDLE_AT[hot] : [0.5, 0.5]);
+  const commit = (list: RefImage[], title: string): void => c.run("references", { references: list, title });
+
+  function press(e: PointerEvent): void {
+    const p = c.painting();
+    if (!p) return;
+    const q = c.toPainting(e.clientX, e.clientY), b = box();
+    const { handle, inside } = b ? handleAt(b, q, c.toStage) : { handle: null, inside: false };
+    const shift = e.shiftKey, ctrl = e.ctrlKey || e.metaKey, alt = e.altKey, right = e.button === 2;
+    if (ctrl && !right) {
+      // (Ctrl on a handle or the middle: that point becomes the hot point)
+      let next = hot;
+      if (handle) next = handle;
+      else if (b) {
+        const m = c.toStage(boxPoint(b, [0.5, 0.5])), v = c.toStage(q);
+        if ((m[0] - v[0]) ** 2 + (m[1] - v[1]) ** 2 < 100) next = null;
+      }
+      if (next !== hot) {
+        hot = next;
+        return c.redraw();
+      }
+    }
+    if (!alt && picked.length && b) {
+      if (handle) {
+        if (inside && !right) {
+          drag = { kind: "resize", start: refs().map((r) => ({ ...r })), box: b, handle };
+          return;
+        }
+        if (!inside && ["top", "right", "bottom", "left"].includes(handle) && !right) {
+          drag = { kind: "shear", start: refs().map((r) => ({ ...r })), selT, box: b, handle, from: q };
+          return;
+        }
+        if (!inside && !["top", "right", "bottom", "left"].includes(handle)) {
+          // (turned round the middle; with the right button round the hot point)
+          drag = { kind: "rotate", start: refs().map((r) => ({ ...r })), selT, centre: right ? hotPoint(b) : boxPoint(b, [0.5, 0.5]), from: q };
+          return;
+        }
+      }
+      if (!shift && !ctrl && inside && !right) {
+        drag = { kind: "move", start: refs().map((r) => ({ ...r })), from: q, done: false };
+        return;
+      }
+    }
+    if (right) return;
+    const hit = refAt(refs(), q, ctrl ? picked : []);
+    if (alt || (!hit && !handle)) {
+      if (!shift) setPicked([]);
+      drag = { kind: "rubber", a: q, b: q, last: q, add: shift };
+      return c.redraw();
+    }
+    if (!hit) return;
+    if (picked.includes(hit.id)) {
+      if (shift) setPicked(picked.filter((id) => id !== hit.id));
+    } else if (!handle) {
+      setPicked(shift ? [...picked, hit.id] : [hit.id]);
+      // (a pen's press is not precise: it picks without moving, as the original's)
+      if (e.pointerType !== "pen") drag = { kind: "move", start: refs().map((r) => ({ ...r })), from: q, done: false };
+    }
+    c.redraw();
+  }
+  function move(e: PointerEvent): boolean {
+    const p = c.painting();
+    if (!p || !drag) return false;
+    const q = c.toPainting(e.clientX, e.clientY), d = drag;
+    if (d.kind === "rubber") {
+      if (e.ctrlKey || e.metaKey) {
+        // (Ctrl moves the rectangle)
+        const dx = q[0] - d.last[0], dy = q[1] - d.last[1];
+        d.a = [d.a[0] + dx, d.a[1] + dy];
+        d.b = [d.b[0] + dx, d.b[1] + dy];
+      } else d.b = q;
+      d.last = q;
+    } else if (d.kind === "move") {
+      p.refImages = moved(d.start, picked, d.from, q, e.shiftKey);
+      d.done ||= q[0] !== d.from[0] || q[1] !== d.from[1];
+    } else if (d.kind === "resize") p.refImages = resized(d.start, picked, d.box, d.handle, q, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, 1 / c.zoom());
+    else if (d.kind === "rotate") {
+      const r = rotated(d.start, picked, d.selT, d.centre, d.from, q, e.altKey || e.ctrlKey || e.metaKey);
+      p.refImages = r.refs;
+      selT = r.selT;
+    } else {
+      const r = sheared(d.start, picked, d.selT, d.box, d.handle, d.from, q);
+      if (r) {
+        p.refImages = r.refs;
+        selT = r.selT;
+      }
+    }
+    if (picked.length === 1) selT = [...(p.refImages.find((r) => r.id === picked[0])?.m ?? selT)] as M;
+    c.redraw();
+    return true;
+  }
+  function hoverAt(e: PointerEvent): void {
+    const b = box();
+    const got = b ? handleAt(b, c.toPainting(e.clientX, e.clientY), c.toStage) : { handle: null, inside: false };
+    if (got.handle !== hover || got.inside !== hoverInside) {
+      hover = got.handle;
+      hoverInside = got.inside;
+      c.redraw();
+    }
+  }
+  function up(): boolean {
+    const p = c.painting(), d = drag;
+    drag = null;
+    if (!p || !d) return false;
+    if (d.kind === "rubber") {
+      const got = refsInRect(p.refImages, d.a, d.b);
+      setPicked(d.add ? [...new Set([...picked, ...got])] : got);
+      c.redraw();
+      return true;
+    }
+    if (d.kind === "move" && !d.done) return true;
+    const list = p.refImages;
+    // (the live state back to the press's, so the command's step goes from it to the new one)
+    p.refImages = d.start;
+    commit(list, d.kind === "move" ? "Move shapes" : d.kind === "resize" ? "Resize" : d.kind === "rotate" ? "Rotate" : "Shear");
+    if (picked.length === 1) selT = [...(p.refImages.find((r) => r.id === picked[0])?.m ?? selT)] as M;
+    return true;
+  }
+  /** Arrow keys and Delete, as the original's; true when the key was the tool's. */
+  function key(e: KeyboardEvent): boolean {
+    const p = c.painting();
+    if (!p || drag || !picked.length) return false;
+    if (e.key === "Delete" || e.key === "Backspace") {
+      c.run("referenceRemove", { which: "selected" });
+      return true;
+    }
+    const d = nudge(e.key, e.shiftKey, e.altKey);
+    if (!d) return false;
+    commit(p.refImages.map((r) => (picked.includes(r.id) ? { ...r, m: [r.m[0], r.m[1], r.m[2], r.m[3], r.m[4] + d[0], r.m[5] + d[1]] as M } : r)), "Move shapes");
+    return true;
+  }
+  /** The right button's menu, as the original's Reference Image Actions. */
+  const menuRows = (): PaintMenuRow[] => {
+    const none = picked.length ? undefined : "Pick a reference image first";
+    const t = (name: string, icon: string, hint: string, act: string, sep = false): PaintMenuRow => ({ name, icon, hint, sep, ...(none ? { off: none } : {}), does: ["referenceTransform", { act }] });
+    const o = (name: string, icon: string, hint: string, act: string, sep = false): PaintMenuRow => ({ name, icon, hint, sep, ...(none ? { off: none } : {}), does: ["referenceOrder", { act }] });
+    return [
+      {
+        name: "Transform",
+        icon: "rotate3d",
+        hint: "Turn, mirror or reset the picked images",
+        sub: [t("Rotate 90° CW", "rotateCwSquare", "Rotate object 90° clockwise", "cw"), t("Rotate 90° CCW", "rotateCcw", "Rotate object 90° counterclockwise", "ccw"), t("Rotate 180°", "rotate3d", "Rotate object 180°", "half"), t("Mirror Horizontally", "flipHorizontal", "Mirror object horizontally", "mirrorX", true), t("Mirror Vertically", "flipVertical", "Mirror object vertically", "mirrorY"), t("Reset Transformations", "resetFlip", "Reset object transformations", "reset", true)],
+      },
+      { name: "Cut", icon: "clipboardCopy", hint: "The picked image to the clipboard, removed", sep: true, ...(none ? { off: none } : {}), does: ["referenceClipboard", { act: "cut" }] },
+      { name: "Copy", icon: "copy", hint: "The picked image to the clipboard", ...(none ? { off: none } : {}), does: ["referenceClipboard", { act: "copy" }] },
+      { name: "Paste", icon: "clipboardPaste", hint: "A new reference image from the clipboard", does: ["referenceAdd", { from: "clipboard" }] },
+      o("Bring to Front", "bringToFront", "Bring to Front", "front", true),
+      o("Raise", "arrowUp", "Raise", "raise"),
+      o("Lower", "chevronUp", "Lower", "lower"),
+      o("Send to Back", "sendToBack", "Send to Back", "back"),
+    ];
+  };
+
+  /** The picked images' outlines, the box and its handles (the hot one marked), the rectangle being dragged, the turning point. */
+  function draw(x: CanvasRenderingContext2D): void {
+    const p = c.painting();
+    if (!p) return;
+    const poly = (pts: Pt[]): Path2D => {
+      const path = new Path2D();
+      pts.map((q) => c.toStage(q)).forEach((s, i) => (i ? path.lineTo(s[0], s[1]) : path.moveTo(s[0], s[1])));
+      path.closePath();
+      return path;
+    };
+    const stroke = (path: Path2D, dashed = false): void => {
+      // (canvast's handles: a wide light line under a thin dark one, as the Transform tool draws its box)
+      x.save();
+      if (dashed) x.setLineDash([4, 4]);
+      x.lineWidth = 2;
+      x.strokeStyle = "#c0c0c0";
+      x.stroke(path);
+      x.lineWidth = 1;
+      x.strokeStyle = "#000000";
+      x.stroke(path);
+      x.restore();
+    };
+    const sel = p.refImages.filter((r) => picked.includes(r.id));
+    for (const r of sel) stroke(poly(cornersOf(r)), sel.length > 1);
+    const b = box();
+    if (b) {
+      if (sel.length > 1) stroke(poly([[0, 0], [1, 0], [1, 1], [0, 1]].map((f) => boxPoint(b, f as Pt))));
+      for (const h of Object.keys(HANDLE_AT) as Handle[]) {
+        const s = c.toStage(boxPoint(b, HANDLE_AT[h])), on = h === hover || (!!drag && "handle" in drag && drag.handle === h);
+        x.save();
+        x.fillStyle = on ? "#c0c0c0" : "#ffffff";
+        x.strokeStyle = "#000000";
+        x.lineWidth = 1;
+        x.fillRect(s[0] - 4, s[1] - 4, 8, 8);
+        x.strokeRect(s[0] - 4, s[1] - 4, 8, 8);
+        x.restore();
+      }
+      const hs = c.toStage(hotPoint(b));
+      x.save();
+      x.fillStyle = "#000000";
+      x.fillRect(hs[0] - 3, hs[1] - 3, 6, 6);
+      x.restore();
+    }
+    if (drag?.kind === "rotate") {
+      // (the point it turns round, in red, as the original's)
+      const s = c.toStage(drag.centre);
+      x.save();
+      x.fillStyle = "#ff0000";
+      x.beginPath();
+      x.arc(s[0], s[1], 4, 0, Math.PI * 2);
+      x.fill();
+      x.restore();
+    }
+    if (drag?.kind === "rubber") {
+      // (blue: those wholly inside; green: those it touches, as the original's)
+      const cover = drag.a[0] < drag.b[0];
+      x.save();
+      x.fillStyle = cover ? "rgba(8,60,167,0.4)" : "rgba(80,130,8,0.4)";
+      x.strokeStyle = cover ? "rgba(8,60,167,0.8)" : "rgba(80,130,8,0.8)";
+      x.lineWidth = 1;
+      const path = poly([drag.a, [drag.b[0], drag.a[1]], drag.b, [drag.a[0], drag.b[1]]]);
+      x.fill(path);
+      x.stroke(path);
+      x.restore();
+    }
+  }
+
+  return {
+    press,
+    move,
+    hover: hoverAt,
+    up,
+    key,
+    draw,
+    menuRows,
+    get busy(): boolean {
+      return !!drag;
+    },
+    picked: (): readonly string[] => picked,
+    setPicked,
+    /** The selection's own transform (several picked), and set after a Transform action turned them. */
+    selT: (): M => selT,
+    setSelT(t: M): void {
+      if (picked.length > 1) selT = [...t] as M;
+    },
+    /** The tool came into use or went out of it. */
+    reset(): void {
+      drag = null;
+      hover = null;
+    },
+    /** The cursor over the box, as the original's: sizing on a handle, turning just outside a corner, slanting outside a side. */
+    cursor(): string {
+      const b = box();
+      if (!hover || !b) return "default";
+      if (!hoverInside && !["top", "right", "bottom", "left"].includes(hover)) return "alias";
+      const m = boxPoint(b, [0.5, 0.5]), q = boxPoint(b, HANDLE_AT[hover]), s0 = c.toStage(m), s1 = c.toStage(q);
+      let ang = Math.atan2(s1[1] - s0[1], s1[0] - s0[0]);
+      if (!hoverInside) ang += Math.PI / 2;
+      const oct = ((Math.round((ang * 4) / Math.PI) % 4) + 4) % 4;
+      return ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"][oct]!;
+    },
+  };
+}

@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.4.213 — Painting: the original's Filter menu (2026-12-22)
+
+- **Changed:** the painting's **Filter** menu is the original's release: Apply Filter Again (`Ctrl`+`F`), Apply Filter Again (Reprompt), then Adjust, Artistic, Blur, Colors, Edge Detection, Emboss, Enhance, Map and Other, each filter with the original's name, settings, defaults and maths, and its shortcuts (`Ctrl`+`I`, `Ctrl`+`Shift`+`U`, `Ctrl`+`U`, `Ctrl`+`L`, `Ctrl`+`M`, `Ctrl`+`B`); Brightness and contrast, which the release does not have, is gone (B133) ([Painting filters](MANUAL.md#painting-filters))
+- **Added:** 50 of the release's 51 filters, among them Auto Contrast, Dodge, Burn, Color Adjustment curves per channel, Cross-channel, Slope Offset Power, Index Colors, Oilpaint, Pixelize, Raindrops, Blur, Motion Blur, Lens Blur, Color Transfer, Color to Alpha, Fast Color Overlay, Propagate Colors, Edge Detection, Gaussian High Pass, Height to Normal Map, the six Emboss filters, Sharpen, Mean Removal, both noise reducers, Gradient Map, Normalize, Palettize, Phong Bumpmap, Round Corners, Small Tiles, Random Noise, Random Pick, Wave and Reset Transparent; the filter window picks a gradient, a palette or a library picture where a filter needs one ([Painting filters](MANUAL.md#painting-filters))
+- **Added:** palettes (`.kpl` and `.gpl`) in the painting's resource folder are listed for Palettize ([Painting filters](MANUAL.md#painting-filters))
+
+## 1.4.212 — Painting: the Reference Images tool (2026-12-22)
+
+- **Added:** the **Reference Images** tool, as the original's: pictures over the painting added from the library, the clipboard, the active layer or what shows; picked, moved, sized, turned and slanted on the canvas, with Opacity, Saturation, Keep aspect ratio and Save Location, its right-click menu, and saved with the painting; **Show Reference Images** in the View menu ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.211 — Painting: the Image menu (2026-12-22)
+
+- **Added:** the painting's **Image** menu, as the original's: **Rotate** (90° right and left and 180° exactly, any angle in its window), **Shear Image**, **Mirror Image Horizontally** and **Vertically**, **Scale Image To New Size** (`Ctrl`+`Alt`+`I`, with the original's scaling filters and print size), **Offset Image**, **Resize Canvas** (`Ctrl`+`Alt`+`C`, with its anchor and picture) and **Trim to Current Layer**; every layer, mask and the selection change together ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** a painting keeps its resolution (pixels per inch) in its file
+
+## 1.4.210 — Painting: the curvilinear perspective and perspective ellipse assistants (2026-12-22)
+
+- **Added:** the **Curvilinear Perspective** and **Perspective Ellipse** assistants, as the original's: strokes follow circles through two vanishing points, or the ellipse inside a square seen in perspective ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.209 — Painting: the ellipse, spline and perspective assistants (2026-12-22)
+
+- **Added:** the **Ellipse**, **Concentric Ellipse**, **Fish Eye Point** and **Spline** assistants, as the original's, that strokes snap to, with their handles' snaps while a key is held ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the **Perspective** assistant, as the original's: a grid from four corners with its vanishing points, strokes kept to its lines, its **Subdivisions**, and a side's middle drawn out to make the next grid ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the **2 Point Perspective** assistant, as the original's: two vanishing points and a centre of vision, a fading grid with its **Density**, **Enable vertical ruler**, side handles that line it up, and `Ctrl`, `Ctrl`+`Shift` and `Alt` drags that keep its shape ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.208 — Painting: the Assistant tool and its rulers (2026-12-22)
 
 - **Added:** the **Assistant** tool, as the original's: Ruler, Infinite Ruler, Parallel Ruler and Vanishing Point assistants placed by clicks, each with its editor (Move, Snapping, Lock, Duplicate, Delete), Limit assistant to area, ruler subdivisions and fixed length, the vanishing point's density, global and custom colours, and saved with the painting ([The Painting view](MANUAL.md#the-painting-view))

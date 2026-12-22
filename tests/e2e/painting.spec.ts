@@ -459,6 +459,95 @@ test.describe("the Painting view", () => {
     expect((await state(p)).selection).toBe(false);
   });
 
+  test("the Image menu, as the original's: rotate (90° steps exact, any angle in its window), shear, mirror, offset, Resize Canvas with its anchor, Scale To New Size with its filter, Trim to Current Layer; each undone", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const isRed = async (x: number, y: number): Promise<boolean> => {
+      const px = await pixel(p, x, y);
+      return !!px && px[0]! > 200 && px[1]! < 60 && px[2]! < 60;
+    };
+    await stroke(p, [[100, 100, 1], [200, 100, 1]]);
+    expect(await isRed(150, 100)).toBe(true);
+    await p.getByRole("button", { name: "Image", exact: true }).click();
+    const menu = p.getByRole("menu", { name: "Image" });
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Convert Image Color Space…", "Trim to Image Size", "Trim to Current Layer", "Trim to Selection", "Purge Unused Image Data", "Rotate", "Shear Image…", "Mirror Image Horizontally", "Mirror Image Vertically", "Scale Image To New Size…", "Offset Image…", "Resize Canvas…"]);
+    await expect(menu.getByRole("menuitem", { name: "Trim to Image Size" })).toBeDisabled();
+    // Mirror from the menu: one step on the painting
+    await menu.getByRole("menuitem", { name: "Mirror Image Horizontally" }).click();
+    await expect.poll(() => isRed(800 - 1 - 150, 100)).toBe(true);
+    expect((await state(p)).undo).toBe("Mirror Image Horizontally");
+    await command(p, "painting.undo");
+    expect(await isRed(150, 100)).toBe(true);
+    // 90° right: the size swaps, each pixel exactly where it turns to; undone, as it was
+    await command(p, "painting.imageRotate", { angle: 90 });
+    expect([(await state(p)).width, (await state(p)).height]).toEqual([600, 800]);
+    expect(await isRed(600 - 1 - 100, 150)).toBe(true);
+    await command(p, "painting.undo");
+    expect([(await state(p)).width, (await state(p)).height]).toEqual([800, 600]);
+    expect(await isRed(150, 100)).toBe(true);
+    // its window: Left and 90 degrees
+    await command(p, "painting.imageRotate", { ask: true });
+    const win = p.getByTestId("painting-rotate-image");
+    await expect(win.getByRole("heading")).toHaveText("Rotate Image");
+    await win.getByRole("button", { name: "Left", exact: true }).click();
+    await win.getByRole("button", { name: "90 degrees" }).click();
+    await win.getByRole("button", { name: "OK" }).click();
+    await expect.poll(async () => (await state(p)).width).toBe(600);
+    expect(await isRed(100, 800 - 1 - 150)).toBe(true);
+    await command(p, "painting.undo");
+    // 30°: it grows to hold the turned painting
+    await command(p, "painting.imageRotate", { angle: 30 });
+    const c = Math.cos(Math.PI / 6), sn = Math.sin(Math.PI / 6);
+    expect(Math.abs((await state(p)).width - (800 * c + 600 * sn))).toBeLessThan(2);
+    await command(p, "painting.undo");
+    // Shear 30° across: wider by the height's slant
+    await command(p, "painting.imageShear", { x: 30 });
+    expect((await state(p)).width).toBe(Math.round(800 + 600 * Math.tan(Math.PI / 6)));
+    await command(p, "painting.undo");
+    // Offset: moved round, one step
+    await command(p, "painting.imageOffset", { x: 10, y: 0 });
+    expect(await isRed(205, 100)).toBe(true);
+    expect((await state(p)).undo).toBe("Offset Image");
+    await command(p, "painting.undo");
+    // Resize Canvas's window: 1000 wide, anchored in the middle, what was there moves 100 px right
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Control+Alt+C");
+    const cv = p.getByTestId("painting-resize-canvas");
+    await expect(cv.getByRole("heading")).toHaveText("Resize Canvas");
+    await cv.getByRole("spinbutton", { name: "Width value" }).fill("1000");
+    await cv.getByRole("spinbutton", { name: "Width value" }).press("Tab");
+    await expect(cv.getByRole("spinbutton", { name: "X value" })).toHaveValue("100");
+    await cv.getByRole("button", { name: "Top left" }).click();
+    await expect(cv.getByRole("spinbutton", { name: "X value" })).toHaveValue("0");
+    await cv.getByRole("button", { name: "Centre" }).click();
+    await cv.getByRole("button", { name: "OK" }).click();
+    await expect.poll(async () => (await state(p)).width).toBe(1000);
+    expect((await state(p)).height).toBe(600);
+    expect(await isRed(250, 100)).toBe(true);
+    await command(p, "painting.undo");
+    // Scale To New Size: half, nearest neighbour; its window links width and height and names Auto's pick
+    await command(p, "painting.imageScale", { width: 400, height: 300, filter: "NearestNeighbor" });
+    expect([(await state(p)).width, (await state(p)).height]).toEqual([400, 300]);
+    expect(await isRed(75, 50)).toBe(true);
+    await command(p, "painting.undo");
+    await command(p, "painting.imageScale", { ask: true });
+    const sc = p.getByTestId("painting-scale-image");
+    await sc.getByRole("spinbutton", { name: "Width value" }).first().fill("1600");
+    await sc.getByRole("spinbutton", { name: "Width value" }).first().press("Tab");
+    await expect(sc.getByRole("spinbutton", { name: "Height value" }).first()).toHaveValue("1200");
+    await expect(sc.getByRole("combobox", { name: "Filter" })).toHaveValue("auto");
+    await expect(sc.getByRole("combobox", { name: "Filter" }).locator("option").first()).toHaveText("Auto (Bicubic)");
+    await sc.getByRole("button", { name: "Cancel" }).click();
+    // Trim to Current Layer: cut to the stroke
+    await command(p, "painting.imageTrimLayer");
+    const st = await state(p);
+    expect(st.width).toBeGreaterThan(100);
+    expect(st.width).toBeLessThan(130);
+    expect(st.height).toBeLessThan(30);
+    await command(p, "painting.undo");
+    expect((await state(p)).width).toBe(800);
+  });
+
   test("the Fill tool and the colour selections, as the original's: a contiguous region, similar regions, the selection; up to a boundary colour; its options; Contiguous and Similar colour selection with each action", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -881,7 +970,7 @@ test.describe("the Painting view", () => {
     expect(r.list[0]!.kind).toBe("ruler");
     expect(r.points[r.list[0]!.h[1]!]!.map(Math.round)).toEqual([600, 300]);
     expect((await state(p)).undo).toBe("Add Assistant");
-    await expect(opts.getByRole("spinbutton", { name: "Subdivisions value" })).toHaveValue("0");
+    await expect(opts.getByRole("spinbutton", { name: "Subdivisions value", exact: true })).toHaveValue("0");
     // its editor: snapping turned off and on again
     const ed = p.locator("[data-assist-editor]");
     await expect(ed).toBeVisible();
@@ -936,6 +1025,165 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await assists()).list.length).toBe(0);
     await command(p, "painting.undo");
     await expect.poll(async () => (await assists()).list.length).toBe(2);
+  });
+  test("the Assistant tool's ellipses and spline, as the original's: an ellipse placed by three clicks that a stroke follows; a spline by four", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    type A = { points: number[][]; list: Array<{ kind: string; h: number[] }> };
+    const assists = async (): Promise<A> => ((await state(p)) as unknown as { assistants: A }).assistants;
+    await command(p, "painting.tool", { tool: "assistant" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await opts.getByRole("combobox", { name: "Add" }).selectOption("ellipse");
+    const clicks = async (pts: number[][]): Promise<void> => {
+      for (const [x, y] of pts) {
+        const s = await screenOf(p, x!, y!);
+        await p.mouse.move(s.x, s.y, { steps: 3 });
+        await p.mouse.click(s.x, s.y);
+      }
+    };
+    // its axis' two ends, then a point on it: 200 by 100 across, round 400, 300
+    await clicks([[300, 300], [500, 300], [400, 250]]);
+    await expect.poll(async () => (await assists()).list.map((a) => a.kind)).toEqual(["ellipse"]);
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.assistantSnap", { on: true });
+    // a stroke above it, from the left of its top to the right: painted along the ellipse's top
+    const a = await screenOf(p, 380, 230), b = await screenOf(p, 420, 230);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).strokes).toBe(1);
+    expect((await pixel(p, 400, 250, layer))![3]).toBe(255);
+    expect((await pixel(p, 400, 228, layer))![3]).toBe(0);
+    // a spline: its two ends, then its two handles
+    await command(p, "painting.tool", { tool: "assistant" });
+    await opts.getByRole("combobox", { name: "Add" }).selectOption("spline");
+    await clicks([[100, 520], [700, 520], [300, 460], [500, 460]]);
+    await expect.poll(async () => (await assists()).list.map((x) => x.kind)).toEqual(["ellipse", "spline"]);
+  });
+  test("the Assistant tool's perspectives, as the original's: a grid of four corners that strokes keep to; a side's middle drawn out makes the next grid; a 2 point perspective", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    type A = { points: number[][]; list: Array<{ kind: string; h: number[]; side: number[]; subdivisions: number }> };
+    const assists = async (): Promise<A> => ((await state(p)) as unknown as { assistants: A }).assistants;
+    await command(p, "painting.tool", { tool: "assistant" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await opts.getByRole("combobox", { name: "Add" }).selectOption("perspective");
+    for (const [x, y] of [[200, 150], [600, 150], [600, 450], [200, 450]]) {
+      const s = await screenOf(p, x!, y!);
+      await p.mouse.move(s.x, s.y, { steps: 3 });
+      await p.mouse.click(s.x, s.y);
+    }
+    await expect.poll(async () => (await assists()).list.map((a) => [a.kind, a.side.length, a.subdivisions])).toEqual([["perspective", 4, 8]]);
+    // (its grid lines each way, for the one picked)
+    await expect(opts.getByRole("spinbutton", { name: "Subdivisions value", exact: true })).toHaveValue("8");
+    // its right side's middle drawn out: a second grid sharing that side's corners
+    const m = await screenOf(p, 600, 300), to = await screenOf(p, 800, 300);
+    await p.mouse.move(m.x, m.y);
+    await p.mouse.down();
+    await p.mouse.move(to.x, to.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await assists()).list.length).toBe(2);
+    const [first, second] = (await assists()).list;
+    expect(second!.h.filter((i) => first!.h.includes(i))).toHaveLength(2);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await assists()).list.length).toBe(1);
+    // a stroke inside the grid keeps to its line across
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.assistantSnap", { on: true });
+    const a = await screenOf(p, 300, 300), b = await screenOf(p, 500, 330);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 10 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).strokes).toBe(1);
+    expect((await pixel(p, 450, 300, layer))![3]).toBe(255);
+    expect((await pixel(p, 450, 328, layer))![3]).toBe(0);
+    // a 2 point perspective: its two vanishing points, then its centre of vision; eight side handles to line it up
+    await command(p, "painting.tool", { tool: "assistant" });
+    await opts.getByRole("combobox", { name: "Add" }).selectOption("twoPoint");
+    for (const [x, y] of [[100, 520], [700, 520], [400, 560]]) {
+      const s = await screenOf(p, x!, y!);
+      await p.mouse.move(s.x, s.y, { steps: 3 });
+      await p.mouse.click(s.x, s.y);
+    }
+    await expect.poll(async () => (await assists()).list.map((x) => [x.kind, x.side.length])).toEqual([["perspective", 4], ["twoPoint", 8]]);
+    await expect(opts.getByRole("checkbox", { name: "Enable vertical ruler" })).toBeChecked();
+    // a curvilinear perspective (two clicks) and a perspective ellipse (four)
+    const place = async (kind: string, pts: number[][]): Promise<void> => {
+      await opts.getByRole("combobox", { name: "Add" }).selectOption(kind);
+      for (const [x, y] of pts) {
+        const s = await screenOf(p, x!, y!);
+        await p.mouse.move(s.x, s.y, { steps: 3 });
+        await p.mouse.click(s.x, s.y);
+      }
+    };
+    await place("curvilinear", [[60, 60], [740, 60]]);
+    await place("perspectiveEllipse", [[650, 200], [760, 200], [760, 300], [650, 300]]);
+    await expect.poll(async () => (await assists()).list.map((x) => x.kind)).toEqual(["perspective", "twoPoint", "curvilinear", "perspectiveEllipse"]);
+  });
+  test("the Reference Images tool, as the original's: an image made from what shows, picked, moved, sized, its options, its menu, deleted; shown or not", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type R = { list: Array<{ id: string; w: number; h: number; m: number[]; opacity: number; saturation: number }>; picked: string[]; view: boolean };
+    const refs = async (): Promise<R> => ((await state(p)) as unknown as { references: R }).references;
+    // a red square in the middle; the image is all that shows, the whole painting (as the original's)
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 200, h: 100 } });
+    await command(p, "painting.fill", { colour: "#ff0000" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "refImages" });
+    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    const opts = p.getByTestId("painting-toolOptions");
+    await expect(opts).toContainText("Add/Select an image to show options");
+    await p.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Create Reference Image from Visible Canvas" }).click();
+    await expect.poll(async () => (await refs()).list.map((r) => [r.w, r.h])).toEqual([[800, 600]]);
+    expect((await state(p)).undo).toBe("Add reference image");
+    // (picked, at the painting's top left: its options show)
+    expect((await refs()).picked).toHaveLength(1);
+    await expect(opts.getByRole("spinbutton", { name: "Saturation value" })).toHaveValue("100");
+    // a drag inside moves it
+    const a = await screenOf(p, 100, 50), b = await screenOf(p, 200, 150);
+    await p.mouse.move(a.x, a.y);
+    await p.mouse.down();
+    await p.mouse.move(b.x, b.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await refs()).list[0]!.m.slice(4).map(Math.round)).toEqual([100, 100]);
+    expect((await state(p)).undo).toBe("Move shapes");
+    // its top left handle dragged up: it keeps its shape
+    const c = await screenOf(p, 100, 100), d = await screenOf(p, 100, 25);
+    await p.mouse.move(c.x, c.y);
+    await p.mouse.down();
+    await p.mouse.move(d.x, d.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await refs()).list[0]!.h).toBeCloseTo(675, 0);
+    expect((await refs()).list[0]!.w).toBeCloseTo(900, 0);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await refs()).list[0]!.w).toBe(800);
+    await command(p, "painting.referenceOptions", { saturation: 0.5, opacity: 0.4 });
+    await expect.poll(async () => (await refs()).list[0]!.saturation).toBe(0.5);
+    expect((await refs()).list[0]!.opacity).toBe(0.4);
+    // the right button's menu: Transform > Rotate 90° CW
+    const mid = await screenOf(p, 500, 400);
+    await p.mouse.click(mid.x, mid.y, { button: "right" });
+    const menu = p.getByRole("menu", { name: "Reference Image Actions" });
+    await expect(menu).toBeVisible();
+    await p.keyboard.press("Escape");
+    await command(p, "painting.referenceTransform", { act: "cw" });
+    await expect.poll(async () => (await refs()).list[0]!.m.slice(0, 4).map(Math.round)).toEqual([0, 1, -1, 0]);
+    // View: Show Reference Images
+    await command(p, "painting.assistantView", { references: false });
+    await expect.poll(async () => (await refs()).view).toBe(false);
+    await command(p, "painting.assistantView", { references: true });
+    // Delete takes the picked away
+    await p.mouse.move(mid.x, mid.y);
+    await p.keyboard.press("Delete");
+    await expect.poll(async () => (await refs()).list.length).toBe(0);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await refs()).list.length).toBe(1);
   });
   test("the Enclose and Fill tool, as the original's: an area drawn round line art fills the regions inside it that its target picks; its methods and options", async ({ app }) => {
     const p = app.page;

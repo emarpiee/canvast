@@ -31,6 +31,9 @@ function filterOf(v: unknown): LayerMeta["filter"] | undefined {
   return id ? { id, values: cleanValues(id, id === f!.id ? f!.values : undefined) } : undefined;
 }
 import { openSelectWindow, type SelectWindow } from "./select-window";
+import * as imageOps from "./image-ops";
+import { openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
 import { BUILTIN_GRADIENTS, bake, colourAt as gradientColourAt, readGradientFile, type Gradient, type Rgba } from "./gradient";
@@ -57,6 +60,8 @@ import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type M
 import { patternNames } from "./resources";
 import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
 import { createAssistantTool } from "./assistant-tool";
+import { createRefTool } from "./ref-tool";
+import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 
 /**
  * The painting tool's view and panels. It knows nothing of the app around it: what it needs of its host is in `PaintingHost` (icons,
@@ -274,7 +279,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "colorize" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "assistant" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "colorize" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "assistant" | "refImages" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -332,6 +337,7 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
   { id: "assistant", name: "Assistant", icon: "draftingCompass", key: "", section: "view", place: 0 },
   { id: "measure", name: "Measure", icon: "rulerIcon", key: "", section: "view", place: 1 },
+  { id: "refImages", name: "Reference Images", icon: "images", key: "", section: "view", place: 2 },
   { id: "transform", name: "Transform", icon: "scaling", key: "Ctrl+T", section: "transform", place: 2 },
   { id: "move", name: "Move", icon: "move", key: "T", section: "transform", place: 3 },
   { id: "crop", name: "Crop", icon: "crop", key: "C", section: "transform", place: 11 },
@@ -609,7 +615,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     multibrush: { on: false, magnetism: 1000, singleLine: true, eraser: false },
   };
   /** Show Painting Assistants and Show Assistant Previews (the view's, as the original's), and the editors' buttons shown. */
-  const assistView = { assistants: true, previews: true };
+  const assistView = { assistants: true, previews: true, references: true };
   const assistButtons: Record<EditorButton, boolean> = { move: true, snap: true, lock: true, duplicate: true, delete: true };
   let selectMode: SelectMode = "replace";
   let pose: ViewPose = { cx: 0, cy: 0, zoom: 1, angle: 0, mirror: false };
@@ -623,6 +629,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let cropHover: Handle = "none";
   let cropLastUp = { t: 0, x: 0, y: 0 };
   let cropMenuPress = false;
+  /** The right button pressed with the Reference Images tool away from a corner: its menu opens when it is let go. */
+  let refMenuPress = false;
   /** The right button pressed with a selection tool: its menu opens when the button is let go. */
   let selectMenuPress = false;
   let transformMenuPress = false;
@@ -683,7 +691,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     <div class="pt-bar" role="toolbar" aria-label="Painting">
       <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
-      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: painting assistants and their previews">${I("eye")}</button></div>
+      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
         ${actBtn("brushEditor", 'data-brush-editor aria-pressed="false"')}
         <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
@@ -1084,6 +1092,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot };
     },
     crop: () => ({ options: prefs.crop, rect: cropBox.rect, locks: { width: cropBox.widthLocked, height: cropBox.heightLocked, ratio: cropBox.ratioLocked }, ratio: cropBox.ratio, typeOff: !cropTypeSelectable() }),
+    references: () => {
+      const p = painting, sel = p ? p.refImages.filter((r) => refTool.picked().includes(r.id)) : [];
+      if (!sel.length) return null;
+      const same = <T,>(f: (r: RefImage) => T): T | null => (sel.every((r) => f(r) === f(sel[0]!)) ? f(sel[0]!) : null);
+      return { opacity: same((r) => r.opacity) ?? sel[0]!.opacity, saturation: same((r) => r.saturation) ?? sel[0]!.saturation, keepAspect: same((r) => r.keepAspect), link: sel.every((r) => r.link), linkable: sel.every((r) => !!r.file) };
+    },
     assistant: () => {
       const p = painting, id = tool === "assistant" ? assistTool.selected() : null, a = id ? p?.assists.list.find((x) => x.id === id) : undefined;
       return { type: prefs.assistTool.type, local: prefs.assistTool.local, colour: p?.assistColour ?? "#b0b0b0ff", picked: a && p ? { kind: a.kind, sh: p.assistShared.get(a.id) ?? SHARED_DEFAULTS } : null, buttons: assistButtons };
@@ -1155,6 +1169,39 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("selectionBar", "Enable selection actions bar", { on: host.setting("selectionBar") === false }, { sep: true, checked: host.setting("selectionBar") !== false }),
     ];
   };
+  /** The Image menu, in the original's order (what it lists that has no use here is off, saying why). */
+  const imageMenuRows = (): PaintMenuRow[] => {
+    const row = (a: PaintingAction, name: string, o?: Record<string, unknown>, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => {
+      const s = PAINTING_ACTIONS[a];
+      return { name, icon: s.icon, hint: "keys" in s && s.keys ? s.keys : s.hint, does: o ? [a, o] : [a], ...extra };
+    };
+    const has = !!painting?.selection;
+    const off = (name: string, icon: string, why: string, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => ({ name, icon, hint: "", off: why, ...extra });
+    return [
+      off("Convert Image Color Space…", "droplets", "Paintings here are 8-bit sRGB; colour spaces come with colour management"),
+      off("Trim to Image Size", "crop", "Layers here hold nothing outside the image", { sep: true }),
+      row("imageTrimLayer", "Trim to Current Layer"),
+      row("cropToSelection", "Trim to Selection", undefined, has ? {} : { off: "Nothing is selected" }),
+      off("Purge Unused Image Data", "trash2", "Clear squares are never kept here"),
+      {
+        name: "Rotate", icon: PAINTING_ACTIONS.imageRotate.icon, hint: "The whole image", sep: true,
+        sub: [
+          row("imageRotate", "Rotate Image…", { ask: true }),
+          row("imageRotate", "Rotate Image 90° to the Right", { angle: 90 }, { icon: "rotateCwSquare", sep: true }),
+          row("imageRotate", "Rotate Image 90° to the Left", { angle: -90 }, { icon: "rotateCcw" }),
+          row("imageRotate", "Rotate Image 180°", { angle: 180 }, { icon: "iterationCcw" }),
+        ],
+      },
+      row("imageShear", "Shear Image…", { ask: true }),
+      row("imageMirror", "Mirror Image Horizontally", { axis: "horizontal" }, { sep: true }),
+      row("imageMirror", "Mirror Image Vertically", { axis: "vertical" }, { icon: "flipVertical" }),
+      row("imageScale", "Scale Image To New Size…", { ask: true }, { sep: true }),
+      row("imageOffset", "Offset Image…", { ask: true }),
+      row("imageCanvasSize", "Resize Canvas…", { ask: true }),
+    ];
+  };
+  const autoFilterOf = (p: Painting, w: number, h: number) => autoFilter({ w: p.width, h: p.height }, { w, h });
+  const imageCtx: ImageWindowCtx = { dialog: (o) => host.dialog(o), rows: (el, o) => host.settingRows(el, o), run: (a, o) => host.runCommand(a, o), icon: I };
   const selectCtx = { dialog: (o: Parameters<PaintingHost["dialog"]>[0]) => host.dialog(o), rows: (el: HTMLElement, o: SettingRowsOptions) => host.settingRows(el, o), run: (a: PaintingAction, o?: Record<string, unknown>) => host.runCommand(a, o) };
   /** The last filter run (Apply filter again), and what the filter window needs. */
   let lastFilter: FilterRun | null = null;
@@ -1289,11 +1336,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
 
   // ---- the bar and the touch bar
-  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.assistantView (the View menu), painting.gradientPick
+  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.image… (the Image menu), painting.assistantView (the View menu), painting.gradientPick
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
+    const im = t.closest<HTMLElement>("[data-image-menu]");
+    if (im) host.menu(im, "Image", imageMenuRows());
     const sm = t.closest<HTMLElement>("[data-select-menu]");
     if (sm) host.menu(sm, "Select", selectMenuRows());
     const vm = t.closest<HTMLElement>("[data-view-menu]");
@@ -1301,6 +1350,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const viewRows = (): PaintMenuRow[] => [
       { name: "Show Painting Assistants", icon: "draftingCompass", hint: "", checked: assistView.assistants, does: ["assistantView", { assistants: !assistView.assistants }] },
       { name: "Show Assistant Previews", icon: "eye", hint: "", checked: assistView.previews, does: ["assistantView", { previews: !assistView.previews }] },
+      { name: "Show Reference Images", icon: "images", hint: "", checked: assistView.references, does: ["assistantView", { references: !assistView.references }] },
     ];
     if (vm) host.menu(vm, "View", viewRows(), viewRows);
     if (t.closest("[data-gradient-btn]")) host.runCommand("gradientPick", { pick: true });
@@ -1370,6 +1420,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (tl) return host.runCommand("tool", { tool: tl.dataset["tool"] });
       // (the Assistant tool's All: every assistant taken away, one step to undo, as the original's)
       if ((e.target as HTMLElement).closest("[data-assist-clear]")) return host.runCommand("assistants", { assistants: { points: [], list: [] }, title: "Edit Assistants" });
+      // (the Reference Images tool's buttons, as the original's: add one four ways, delete the picked or all)
+      const ref = (e.target as HTMLElement).closest<HTMLElement>("[data-ref-add], [data-ref-remove]");
+      if (ref) return ref.dataset["refAdd"] ? host.runCommand("referenceAdd", { from: ref.dataset["refAdd"] }) : host.runCommand("referenceRemove", { which: ref.dataset["refRemove"] });
       const a = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
       if (!a) return;
       const act = a.dataset["act"] as PaintingAction;
@@ -2300,14 +2353,75 @@ export function createPainting(host: PaintingHost): PaintingApp {
     redraw: () => redrawOver(),
     picked: () => toolOptions.draw(),
   });
+  const refTool = createRefTool({
+    painting: () => painting,
+    toPainting,
+    toStage,
+    zoom: () => pose.zoom,
+    run: (a, o) => host.runCommand(a, o),
+    redraw: () => redrawOver(),
+    picked: () => toolOptions.draw(),
+  });
+  /** Each reference image's picture as it shows at its saturation, made once for each (a grey picture under the colour one at the
+   *  saturation's opacity, as the original's). */
+  const refLooks = new Map<string, { sat: number; pic: CanvasImageSource }>();
+  function refLook(r: RefImage, pic: Canvas | ImageBitmap): CanvasImageSource {
+    if (r.saturation >= 1) return pic;
+    const k = `${r.key}`, have = refLooks.get(`${k}:${r.saturation}`);
+    if (have) return have.pic;
+    const c = makeCanvas(pic.width, pic.height), x = ctxOf(c);
+    x.filter = "grayscale(1)";
+    x.drawImage(pic, 0, 0);
+    x.filter = "none";
+    if (r.saturation > 0) {
+      x.globalAlpha = r.saturation;
+      x.drawImage(pic, 0, 0);
+    }
+    if (refLooks.size > 64) refLooks.clear();
+    refLooks.set(`${k}:${r.saturation}`, { sat: r.saturation, pic: c });
+    return c;
+  }
+  /** The reference images over the painting (Show Reference Images), the last on top, as the original's decoration. */
+  function drawRefs(): void {
+    const p = painting;
+    if (!p || !assistView.references || !p.refImages.length) return;
+    for (const r of p.refImages) {
+      const got = p.refPictures.get(r.key);
+      if (!got) continue;
+      ox.save();
+      ox.transform(...r.m);
+      ox.globalAlpha = r.opacity;
+      ox.imageSmoothingQuality = "high";
+      ox.beginPath();
+      ox.rect(0, 0, r.w, r.h);
+      ox.clip();
+      ox.drawImage(refLook(r, got.pic), 0, 0, r.w, r.h);
+      ox.restore();
+    }
+  }
+  /** Linked reference images' pictures, read from the library when the painting is opened. */
+  function loadRefPictures(p: Painting): void {
+    for (const r of p.refImages) {
+      if (p.refPictures.has(r.key) || !r.file) continue;
+      const k = r.key;
+      void host.loadPicture(r.file).then((bm) => {
+        if (!bm || p.refPictures.has(k)) return;
+        p.refPictures.set(k, { pic: bm, png: null });
+        redrawOver();
+      });
+    }
+  }
   /** The assistants on the view, as the original's decoration: the lines, and while the Assistant tool is in use, their handles. */
   function drawAssists(): void {
     const p = painting;
     if (!p || (!p.assists.list.length && !assistTool.making)) return;
     const dpr = window.devicePixelRatio || 1, r = stage.getBoundingClientRect();
     const editing = tool === "assistant";
+    const m = matrix();
     const view = {
       toView: toStage,
+      matrix: m,
+      pointer: cursor ? ((): Pt => { const q = m.inverse().transformPoint(new DOMPoint(cursor!.x, cursor!.y)); return [q.x, q.y]; })() : null,
       width: r.width,
       height: r.height,
       editing,
@@ -2332,6 +2446,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     drawStatus();
     if (!p) return;
     ox.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(matrix()));
+    drawRefs();
     if (p.selection) {
       // the edge as marching ants, a screen pixel wide at any zoom, made again when the selection changes
       const a = p.selectionAlpha()!;
@@ -2382,6 +2497,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ox.restore();
     }
     drawAssists();
+    if (tool === "refImages") {
+      ox.save();
+      ox.setTransform(dpr, 0, 0, dpr, 0, 0);
+      refTool.draw(ox);
+      ox.restore();
+    }
     assistTool.placeEditors();
     drawCrop();
     drawTransform();
@@ -2450,7 +2571,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -3149,6 +3270,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const oct = ((Math.round((ang * 4) / Math.PI) % 4) + 4) % 4;
     return ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"][oct]!;
   };
+  /** The Reference Images tool's menu at the pointer, as the original's Reference Image Actions. */
+  function refMenu(e: PointerEvent): void {
+    const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
+    at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
+    at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
+    host.menu(at0, "Reference Image Actions", refTool.menuRows());
+  }
   function transformMenu(e: PointerEvent): void {
     const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
     at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
@@ -3325,6 +3453,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
       e.preventDefault();
       capture(e.pointerId);
       transformMenuPress = true;
+      return;
+    }
+    if (tool === "refImages" && !space && (e.button === 0 || e.button === 2)) {
+      // (the Reference Images tool: a press picks, moves, sizes, turns or slants; the right button turns round the hot point on a
+      // corner, and elsewhere opens its menu when let go, as the original's)
+      e.preventDefault();
+      capture(e.pointerId);
+      refTool.press(e);
+      if (e.button === 2 && !refTool.busy) refMenuPress = true;
       return;
     }
     if (e.button === 2 && tool === "crop" && !space) {
@@ -3544,6 +3681,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (!assistTool.move(e) && !e.buttons) assistTool.hover(e);
       return;
     }
+    if (tool === "refImages") {
+      if (!refTool.move(e) && !e.buttons) refTool.hover(e);
+      return;
+    }
     if (tool === "magnetic" && mag) return magMove(e);
     if (multi.drag) {
       multi.origin = at(e);
@@ -3609,6 +3750,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
     if (e.button === 2 && figure?.kind === "zoom") return upFigure(e);
+    if (e.button === 2 && refMenuPress) {
+      refMenuPress = false;
+      return refMenu(e);
+    }
     if (e.button === 2 && cropMenuPress) {
       cropMenuPress = false;
       return cropMenu(e);
@@ -3662,6 +3807,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (tool === "assistant" && assistTool.up()) return;
+    if (tool === "refImages" && refTool.up()) return;
     if (sizing) {
       sizing = null;
       surface.classList.remove("is-sizing");
@@ -3717,6 +3863,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     patchPts = null;
     if (figure && figure.kind !== "points") dropFigure();
     if (tool === "assistant") assistTool.up();
+    if (tool === "refImages") refTool.up();
     if (cropDrag) {
       cropDrag = null;
       cropBox.normalize();
@@ -3993,6 +4140,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       e.preventDefault();
       return;
     }
+    // (the Reference Images tool's arrow keys and Delete, as the original's, while no field has the keys)
+    if (tool === "refImages" && !mod && !(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]") && refTool.key(e)) {
+      e.preventDefault();
+      return;
+    }
     if (k === "escape") {
       // view-state: (Escape closes a pie or a panel under the pointer, and drops a selection being drawn)
       quick.close();
@@ -4144,7 +4296,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (d) Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
   }
   /** Paintings a crop made, and the paintings before and after them (to undo and redo the crop). */
-  const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null; rect?: IRect }>();
+  const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null; rect?: IRect; title?: string }>();
   /** The painting shown, swapped for another in its tab (a crop, or a crop undone), seen whole. */
   function replacePainting(next: Painting): void {
     stash();
@@ -4280,13 +4432,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
           crops.set(before, { ...(crops.get(before) ?? { before: null }), after: p! });
           replacePainting(before);
           unsaved = true;
-          return { ok: true, what: "Crop to selection" };
+          return { ok: true, what: crop.title ?? "Crop to selection" };
         }
         if (a === "redo" && p!.canRedo === null && crop?.after) {
           const after = crop.after;
           replacePainting(after);
           unsaved = true;
-          return { ok: true, what: "Crop to selection" };
+          return { ok: true, what: crops.get(after)?.title ?? "Crop to selection" };
         }
         const t = a === "undo" ? p!.undo() : p!.redo();
         if (!t) return fail(a === "undo" ? "Nothing to undo." : "Nothing to redo.");
@@ -4576,14 +4728,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (t !== "multibrush") (multi.picking = false), (multi.adding = false);
         if (t !== "magnetic" && mag) magCancel();
         assistTool.setEditing(t === "assistant");
-        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic" && t !== "colorize" && t !== "assistant";
-        const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : t === "assistant" ? "assistant" : "";
+        refTool.reset();
+        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic" && t !== "colorize" && t !== "assistant" && t !== "refImages";
+        const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : t === "assistant" ? "assistant" : t === "refImages" ? "refImages" : "";
         if (t === "multibrush") syncMultiBar();
         else if (t === "magnetic") syncMagBar();
         else if (t === "colorize") (syncColorizeBar(), colorizeSoon());
         else if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
           // (the Assistant tool's: delete them all, as the original's All button)
-          bars.toolOptions!.innerHTML = barFor === "crop" ? actBtn("crop") : barFor === "assistant" ? `<button type="button" class="pt-btn" data-assist-clear aria-label="Delete all assistants" title="Delete all assistants">${I("trash")}</button>` : actBtn("transformApply") + actBtn("transformReset");
+          const refBtn = (attr: string, icon: string, tip: string): string => `<button type="button" class="pt-btn" ${attr} aria-label="${tip}" title="${tip}">${I(icon)}</button>`;
+          bars.toolOptions!.innerHTML = barFor === "refImages" ? [refBtn('data-ref-add="file"', "imagePlus", "Add Reference Image From File"), refBtn('data-ref-add="clipboard"', "clipboardPaste", "Paste Reference Image From System Clipboard"), refBtn('data-ref-add="layer"', "layers", "Create Reference Image from Active Layer"), refBtn('data-ref-add="visible"', "image", "Create Reference Image from Visible Canvas"), refBtn('data-ref-remove="selected"', "trash", "Delete Selected Reference Images"), refBtn('data-ref-remove="all"', "trash2", "Delete all Reference Images")].join("") : barFor === "crop" ? actBtn("crop") : barFor === "assistant" ? `<button type="button" class="pt-btn" data-assist-clear aria-label="Delete all assistants" title="Delete all assistants">${I("trash")}</button>` : actBtn("transformApply") + actBtn("transformReset");
           bars.toolOptions!.dataset["for"] = barFor;
         }
         toolOptions.draw();
@@ -5140,6 +5294,152 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         return r;
       }
+      case "references": {
+        const n = needs();
+        if (n) return n;
+        const r = readRefs(o["references"], new Set(p!.refPictures.keys()));
+        if (typeof r === "string") return fail(r);
+        const title = str(o["title"]) ?? "Move shapes";
+        if (title.length > 40) return fail('"title" is a short name for the undo step.');
+        p!.change(title, () => {
+          p!.refImages = r;
+        });
+        refTool.setPicked([...refTool.picked()]);
+        unsaved = true;
+        redrawOver();
+        toolOptions.draw();
+        return ok;
+      }
+      case "referenceAdd": {
+        const n = needs();
+        if (n) return n;
+        const from = str(o["from"]);
+        // (a picture added as a new reference image, at the painting's top left at its own size, picked, as the original's)
+        const addPic = (pic: Canvas | ImageBitmap, png: Blob | null, file: string | null): void => {
+          const pp = painting;
+          if (!pp) return;
+          const key = file ? `f${file.replace(/[^\w-]/g, "").slice(0, 40)}` : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+          if (!pp.refPictures.has(key)) pp.refPictures.set(key, { pic, png });
+          const id = `ref${Date.now().toString(36)}${pp.refImages.length}`;
+          host.runCommand("references", { references: [...pp.refImages, newRef(id, key, pic.width, pic.height, file)], title: "Add reference image" });
+          refTool.setPicked([id]);
+          toolOptions.draw();
+        };
+        const cropped = (src: Canvas): Canvas | null => {
+          // (its pixels' own box, as the original's from a layer: placed at the top left whatever the box)
+          const d = ctxOf(src).getImageData(0, 0, src.width, src.height).data, a = new Uint8Array(src.width * src.height);
+          for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]!;
+          const b = exactBox({ w: src.width, h: src.height, a });
+          if (!b) return null;
+          const c = makeCanvas(b.x1 - b.x0, b.y1 - b.y0);
+          ctxOf(c).drawImage(src, -b.x0, -b.y0);
+          return c;
+        };
+        if (from === "layer" || from === "visible") {
+          const src = from === "layer" ? p!.layerPicture(p!.active) : p!.comp;
+          const c = cropped(src);
+          if (!c) return fail(from === "layer" ? "The active layer is empty." : "Nothing shows.");
+          addPic(c, null, null);
+          return ok;
+        }
+        if (from === "clipboard") {
+          if (!navigator.clipboard?.read) return fail("Could not load reference image from clipboard");
+          void navigator.clipboard
+            .read()
+            .then(async (items) => {
+              for (const it of items) {
+                const type = it.types.find((t) => t.startsWith("image/"));
+                if (!type) continue;
+                const blob = await it.getType(type);
+                addPic(await createImageBitmap(blob), type === "image/png" ? blob : null, null);
+                return;
+              }
+              host.say("Could not load reference image from clipboard");
+            })
+            .catch(() => host.say("Could not load reference image from clipboard"));
+          return { ok: true, what: "Reading the clipboard" };
+        }
+        if (from === "file") {
+          const use = (hash: string): void =>
+            void host.loadPicture(hash).then((bm) => {
+              if (bm) addPic(bm, null, hash);
+              else host.say("Could not load that picture.");
+            });
+          const h = str(o["file"]);
+          if (h) {
+            use(h);
+            return { ok: true, what: "Loading the picture" };
+          }
+          void host.pickPicture(bars.toolOptions ?? stage).then((got) => got && use(got.hash));
+          return { ok: true, what: "Choose the picture" };
+        }
+        return fail('"from" is file, clipboard, layer or visible.');
+      }
+      case "referenceRemove": {
+        const n = needs();
+        if (n) return n;
+        const all = str(o["which"]) === "all", sel = refTool.picked();
+        const gone = all ? p!.refImages : p!.refImages.filter((r) => sel.includes(r.id));
+        if (!gone.length) return fail(all ? "There are no reference images." : "Pick a reference image first.");
+        host.runCommand("references", { references: p!.refImages.filter((r) => !gone.includes(r)), title: gone.length === 1 ? "Delete shape" : "Delete shapes" });
+        refTool.setPicked([]);
+        return ok;
+      }
+      case "referenceOptions": {
+        const n = needs();
+        if (n) return n;
+        if (Array.isArray(o["pick"])) refTool.setPicked((o["pick"] as unknown[]).filter((x): x is string => typeof x === "string"));
+        const sel = refTool.picked();
+        const set = (title: string, f: (r: RefImage) => RefImage, undone = true): void => {
+          const next = p!.refImages.map((r) => (sel.includes(r.id) ? f(r) : r));
+          if (undone) host.runCommand("references", { references: next, title });
+          else {
+            p!.refImages = next;
+            unsaved = true;
+          }
+        };
+        if (num(o["opacity"]) !== undefined) set("Set opacity", (r) => ({ ...r, opacity: clamp(num(o["opacity"])!, 0, 1) }));
+        if (num(o["saturation"]) !== undefined) set("Set saturation", (r) => ({ ...r, saturation: clamp(num(o["saturation"])!, 0, 1) }));
+        if (typeof o["keepAspect"] === "boolean") set("Keep Aspect Ratio", (r) => ({ ...r, keepAspect: o["keepAspect"] as boolean }));
+        if (typeof o["link"] === "boolean") {
+          // (a link only to a library picture: otherwise it stays embedded, as the original's; not an undo step)
+          if (o["link"] && p!.refImages.some((r) => sel.includes(r.id) && !r.file)) return fail("Only a reference image from the library can be linked.");
+          set("", (r) => ({ ...r, link: o["link"] as boolean }), false);
+        }
+        redrawOver();
+        toolOptions.draw();
+        return ok;
+      }
+      case "referenceTransform":
+      case "referenceOrder": {
+        const n = needs();
+        if (n) return n;
+        const sel = refTool.picked(), act = str(o["act"]) ?? "";
+        if (!sel.length) return fail("Pick a reference image first.");
+        if (a === "referenceOrder") {
+          if (!["front", "raise", "lower", "back"].includes(act)) return fail('"act" is front, raise, lower or back.');
+          host.runCommand("references", { references: reordered(p!.refImages, sel, act as OrderAction), title: "Reorder shapes" });
+          return ok;
+        }
+        const names: Record<string, string> = { cw: "Rotate Object 90° CW", ccw: "Rotate Object 90° CCW", half: "Rotate Object 180°", mirrorX: "Mirror Object Horizontally", mirrorY: "Mirror Object Vertically", reset: "Reset Object Transformations" };
+        if (!names[act]) return fail('"act" is cw, ccw, half, mirrorX, mirrorY or reset.');
+        const r = transformed(p!.refImages, sel, refTool.selT(), act as TransformAction);
+        host.runCommand("references", { references: r.refs, title: names[act] });
+        refTool.setSelT(r.selT);
+        return ok;
+      }
+      case "referenceClipboard": {
+        const n = needs();
+        if (n) return n;
+        const first = p!.refImages.find((r) => refTool.picked().includes(r.id)), got = first ? p!.refPictures.get(first.key) : undefined;
+        if (!first || !got) return fail("Pick a reference image first.");
+        // (its picture, at its own pixels, as the original copies it)
+        const c = makeCanvas(got.pic.width, got.pic.height);
+        ctxOf(c).drawImage(got.pic, 0, 0);
+        void new Promise<Blob | null>((res) => c.toBlob(res, "image/png")).then((b) => b && navigator.clipboard?.write?.([new ClipboardItem({ "image/png": b })]).catch(() => host.say("The clipboard could not take the picture.")));
+        if (str(o["act"]) === "cut") host.runCommand("referenceRemove", { which: "selected" });
+        return ok;
+      }
       case "assistants": {
         const n = needs();
         if (n) return n;
@@ -5176,7 +5476,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           p2.assistColour = `${(hex ?? p2.assistColour.slice(0, 7)).toLowerCase()}${a.toString(16).padStart(2, "0")}`;
           unsaved = true;
         }
-        const own = ["snap", "locked", "custom", "customColour", "customOpacity", "density", "subdivisions", "minorSubdivisions", "fixed", "fixedLength", "offset"].filter((k) => k in o);
+        const own = ["snap", "locked", "custom", "customColour", "customOpacity", "density", "gridDensity", "vertical", "subdivisions", "minorSubdivisions", "fixed", "fixedLength", "offset"].filter((k) => k in o);
         if (own.length) {
           if (!p2) return fail("No painting is open.");
           const id = str(o["id"]) ?? assistTool.selected();
@@ -5192,6 +5492,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
           }
           const sh = cleanShared(next);
           sh.local = was.local;
+          // (a perspective keeps at least one grid line each way)
+          if (item.kind === "perspective") sh.subdivisions = Math.max(1, sh.subdivisions);
           // (a length kept: when it is turned on, the ruler's length now, as the original's; a new length puts the second handle there)
           if (sh.fixed && !was.fixed && !("fixedLength" in o) && item.h.length >= 2) {
             const a = p2.assists.points[item.h[0]!]!, b = p2.assists.points[item.h[1]!]!;
@@ -5223,6 +5525,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "assistantView": {
         if (typeof o["assistants"] === "boolean") assistView.assistants = o["assistants"];
         if (typeof o["previews"] === "boolean") assistView.previews = o["previews"];
+        if (typeof o["references"] === "boolean") assistView.references = o["references"];
         redraw();
         return ok;
       }
@@ -5521,6 +5824,51 @@ export function createPainting(host: PaintingHost): PaintingApp {
           changed();
         }
         return r;
+      }
+      case "imageRotate":
+      case "imageShear":
+      case "imageMirror":
+      case "imageOffset":
+      case "imageCanvasSize":
+      case "imageScale":
+      case "imageTrimLayer": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (tf) transformEnd();
+        const facts = { w: p!.width, h: p!.height, res: p!.resolution };
+        if (o["ask"] === true) {
+          if (a === "imageRotate") openRotateImage(imageCtx);
+          else if (a === "imageShear") openShearImage(imageCtx);
+          else if (a === "imageOffset") openOffsetImage(imageCtx, facts, imageOps.offsetBox(p!));
+          else if (a === "imageCanvasSize") openResizeCanvas(imageCtx, facts);
+          else if (a === "imageScale") openScaleImage(imageCtx, facts);
+          return { ok: true, what: "Asked" };
+        }
+        const number = (k: string, d: number): number => num(o[k]) ?? d;
+        let r: imageOps.ImageChange;
+        if (a === "imageRotate") r = imageOps.rotateImage(p!, (clamp(number("angle", 90), -360, 360) * Math.PI) / 180);
+        else if (a === "imageShear") r = imageOps.shearImage(p!, Math.trunc(clamp(number("x", 0), -45, 45)), Math.trunc(clamp(number("y", 0), -45, 45)));
+        else if (a === "imageMirror") {
+          const axis = str(o["axis"]);
+          if (axis !== "horizontal" && axis !== "vertical") return fail('"axis" is horizontal or vertical.');
+          r = imageOps.mirrorImage(p!, axis === "horizontal");
+        } else if (a === "imageOffset") {
+          const b = imageOps.offsetBox(p!);
+          r = imageOps.offsetImage(p!, number("x", Math.trunc(b.w / 2)), number("y", Math.trunc(b.h / 2)));
+        } else if (a === "imageCanvasSize") r = imageOps.resizeCanvas(p!, number("width", p!.width), number("height", p!.height), number("x", 0), number("y", 0));
+        else if (a === "imageScale") {
+          const w = Math.round(number("width", p!.width)), h = Math.round(number("height", p!.height)), fid = str(o["filter"]);
+          const filter = fid ? filterById(fid) : autoFilterOf(p!, w, h);
+          r = imageOps.scaleImage(p!, w, h, clamp(number("resolution", p!.resolution), 0.01, 100000), filter);
+        } else r = imageOps.trimToLayer(p!, layerArg(o));
+        if (!r.ok) return fail(r.error);
+        if (r.next) {
+          crops.set(r.next, { before: p!, after: null, title: r.title });
+          replacePainting(r.next);
+          unsaved = true;
+        } else changed();
+        return { ok: true, what: r.what ?? r.title };
       }
       case "cropToSelection": {
         const n = needs();
@@ -5919,6 +6267,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         blank.p.dispose();
       }
       p.undoKept = Number(host.setting("undoSteps") ?? 200) || 200;
+      loadRefPictures(p);
       const d: Doc = { p, name: n, unsaved: false, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };
       d.recorder.reset(p);
       docs.push(d);
@@ -6046,6 +6395,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return cz ? { ...cz, needsUpdate: ops.colorizeNeedsUpdate(painting!, f.node.id), coloring: !!painting!.colorizing.get(f.node.id)?.coloring } : null;
         })(),
         magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
+        references: painting ? { list: painting.refImages.map((r) => ({ ...r, m: [...r.m] })), picked: [...refTool.picked()], selT: [...refTool.selT()], pictures: [...painting.refPictures.keys()].filter((k) => painting!.refImages.some((r) => r.key === k)), view: assistView.references } : null,
         assistants: painting ? { ...writeAssistants(painting.assists, painting.assistShared), colour: painting.assistColour, selected: assistTool.selected(), making: assistTool.making, type: prefs.assistTool.type, local: prefs.assistTool.local, view: { ...assistView }, buttons: { ...assistButtons }, snap: { brush: { ...assistSnap.brush }, multibrush: { ...assistSnap.multibrush } } } : null,
         multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },
         measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,

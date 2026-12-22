@@ -77,6 +77,9 @@ export interface ToolOptionsCtx {
   /** The Assistant tool's: the kind a click adds, Limit assistant to area, the assistants' colour (#rrggbbaa), the assistant picked
    *  (its kind and values), the editors' buttons shown. */
   assistant(): { type: AssistantKind; local: boolean; colour: string; picked: { kind: AssistantKind; sh: AssistShared } | null; buttons: Readonly<Record<EditorButton, boolean>> };
+  /** The Reference Images tool's: the picked images' values (null: none picked), each value or null where they differ, and whether
+   *  every one picked came from a library item (only then can it be linked). */
+  references(): { opacity: number | null; saturation: number | null; keepAspect: boolean | null; link: boolean; linkable: boolean } | null;
   /** The Freehand Brush's or the Multibrush's Snap to Assistants. */
   assistSnap(): { on: boolean; magnetism: number; singleLine: boolean; eraser: boolean };
   /** The Transform tool's values as its fields show them (null: no box yet), and its switches. */
@@ -155,6 +158,13 @@ function assistantSections(a: ReturnType<ToolOptionsCtx["assistant"]>): PaintSec
   if ((LOCAL_KINDS as readonly string[]).includes(a.type)) rows.push({ k: "local", t: "toggle", label: "Limit assistant to area", def: false, tip: "Two more points describe the area it works in" });
   const k = a.picked?.kind;
   if (k === "vanishingPoint") rows.push({ k: "density", t: "range", label: "Density", min: 1, max: 180, step: 1, def: 15, usual: [1, 180] });
+  if (k === "twoPoint")
+    rows.push(
+      { k: "gridDensity", t: "range", label: "Density", min: 0.1, max: 4, step: 0.1, def: 1, usual: [0.1, 4] },
+      { k: "vertical", t: "toggle", label: "Enable vertical ruler", def: true, tip: "Assistance for lines up and down, across the horizon" },
+    );
+  // (a perspective's grid lines each way: it keeps at least one)
+  if (k === "perspective") rows.push({ k: "subdivisions", t: "range", label: "Subdivisions", min: 1, max: 100, step: 1, def: 8, usual: [1, 20] });
   if (k === "ruler" || k === "infiniteRuler") {
     rows.push(
       { k: "subdivisions", t: "range", label: "Subdivisions", min: 0, max: 100, step: 1, def: 0, usual: [0, 20] },
@@ -173,6 +183,13 @@ function assistantSections(a: ReturnType<ToolOptionsCtx["assistant"]>): PaintSec
     { title: "Control Widget Options", items: EDITOR_BUTTONS.map(([b, label]) => ({ k: `show:${b}`, t: "toggle", label, def: true }) as PaintSetting) },
   ];
 }
+/** The Reference Images tool's rows for the picked images, as the original's (Link to Image only for images from the library). */
+const REF_ROWS = (linkable: boolean): PaintSetting[] => [
+  { k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] },
+  { k: "saturation", t: "range", label: "Saturation", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] },
+  { k: "keepAspect", t: "toggle", label: "Keep aspect ratio", def: true },
+  { k: "location", t: "choice", label: "Save Location", opts: linkable ? [["embed", "Embed in File"], ["link", "Link to Image"]] : [["embed", "Embed in File"]], def: "embed", dropdown: true },
+];
 const DYNA_ROWS: readonly PaintSetting[] = [
   { k: "mass", t: "range", label: "Mass", min: 0, max: 1, step: 0.01, def: 0.01, usual: [0, 1] },
   { k: "drag", t: "range", label: "Drag", min: 0, max: 1, step: 0.01, def: 0.98, usual: [0, 1] },
@@ -220,6 +237,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool();
     if (t.id === "brush") return [{ title: t.name, items: [...smoothingRows(c.smoothing()), ...SNAP_ROWS] }];
     if (t.id === "assistant") return assistantSections(c.assistant());
+    if (t.id === "refImages") return c.references() ? [{ title: t.name, items: REF_ROWS(c.references()!.linkable) }] : [];
     if (t.id === "dyna") return [{ title: t.name, items: DYNA_ROWS }];
     if (t.id === "smartPatch") return [{ title: t.name, items: SMART_PATCH_ROWS }];
     if (t.id === "colorize") return [{ title: t.name, items: COLORIZE_ROWS }];
@@ -249,6 +267,13 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       if (k === "customOpacity") return sh ? Math.ceil((parseInt(sh.customColour.slice(7, 9), 16) / 255) * 100) : 100;
       if (k === "minorSubdivisions") return Math.max(1, sh?.minorSubdivisions ?? 1);
       return sh ? (sh[k as keyof AssistShared] as number | boolean) : false;
+    }
+    if (t === "refImages") {
+      const r = c.references();
+      if (k === "location") return r?.link ? "link" : "embed";
+      const v = r?.[k as "opacity" | "saturation" | "keepAspect"];
+      // (where the picked images differ: the first's, as the original's slider shows one value marked as varying)
+      return typeof v === "number" ? Math.round(v * 100) : typeof v === "boolean" ? v : k === "keepAspect" ? false : 100;
     }
     if (t === "dyna") return c.dyna()[k as keyof DynaOptions];
     if (t === "smartPatch") return c.smartPatch()[k as keyof SmartPatchOptions];
@@ -301,6 +326,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       rest = Object.fromEntries(Object.entries(rest).filter(([k]) => !(k === "multiType" || k in c.multibrush())));
       if (!Object.keys(rest).length) return;
     }
+    if (t === "refImages") return c.run("referenceOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => (k === "location" ? ["link", v === "link"] : k === "keepAspect" ? [k, v] : [k, (v as number) / 100]))));
     if (t === "dyna") return c.run("dynaOptions", rest);
     if (t === "smartPatch") return c.run("smartPatchOptions", rest);
     if (t === "colorize") return c.run("colorizeOptions", rest);
@@ -412,7 +438,8 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     }
     if (!list.length) {
       showing = "";
-      c.el.innerHTML = `<p class="op-note">${t.name} has no options.</p>`;
+      // (the Reference Images tool with nothing picked, as the original's)
+      c.el.innerHTML = `<p class="op-note">${t.id === "refImages" ? "Add/Select an image to show options" : `${t.name} has no options.`}</p>`;
       return;
     }
     // (made again when the tool, its kind of smoothing or the link changes; otherwise only the values follow, so a slider in use keeps following the pointer)
@@ -424,7 +451,8 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const cz = t.id === "colorize" ? c.colorize().meta : null;
     const as = t.id === "assistant" ? c.assistant() : null;
     const asKey = as ? JSON.stringify([as.type, as.picked?.kind, as.picked?.sh.custom, as.picked?.sh.fixed, as.picked?.sh.subdivisions === 0, as.picked?.sh.customColour, as.colour]) : "";
-    const what = `${asKey}${t.id === "line" ? String(c.shapeOptions("line").snap) : ""}${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "colorize" ? `|${!!cz}|${cz?.edgeDetection}` : ""}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
+    const refKey = t.id === "refImages" ? String(c.references()?.linkable) : "";
+    const what = `${refKey}${asKey}${t.id === "line" ? String(c.shapeOptions("line").snap) : ""}${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "colorize" ? `|${!!cz}|${cz?.edgeDetection}` : ""}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
     const cr = t.id === "crop" ? c.crop() : null;
     const what2 = cr ? `${what}|${JSON.stringify(cr.locks)}|${cr.typeOff}` : what;
     const { box, rows } = t.id === "brush" || t.id === "multibrush" || t.id === "dyna" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" || t.id === "transform" ? plain : headed;

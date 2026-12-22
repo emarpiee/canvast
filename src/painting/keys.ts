@@ -41,6 +41,7 @@ export const KEY_GROUPS = {
   layers: "Painting: layers",
   selection: "Painting: selection",
   filters: "Painting: filters",
+  image: "Painting: image",
   pies: "Painting: pies",
   quick: "Painting: quick keys",
   under: "Painting: panels under the pointer",
@@ -78,6 +79,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("tool.colorize", "Colorize mask tool", G.tools, null, "tool", { tool: "colorize" }),
   k("tool.pan", "Pan tool", G.tools, null, "tool", { tool: "pan" }),
   k("tool.assistant", "Assistant tool", G.tools, null, "tool", { tool: "assistant" }),
+  k("tool.refImages", "Reference Images tool", G.tools, null, "tool", { tool: "refImages" }),
   k("tool.measure", "Measure tool", G.tools, null, "tool", { tool: "measure" }),
   k("tool.transform", "Transform tool", G.tools, "Ctrl+T", "tool", { tool: "transform" }),
   k("tool.move", "Move tool", G.tools, "T", "tool", { tool: "move" }),
@@ -165,6 +167,8 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("filterAgainAsk", "Apply Filter Again (Reprompt)", G.filters, null, "filterAgain", { ask: true }),
   // (the filters the original gives a key of their own; shortcut: the others have none to set here, as the spare internal keys would run out)
   ...FILTER_IDS.filter((id) => FILTERS[id]!.keys).map((id) => k(`filter.${id}`, FILTERS[id]!.menu, G.filters, FILTERS[id]!.keys!, "filter", { filter: id, ...(asks(id) ? { ask: true } : {}) })),
+  k("imageScale", "Scale Image To New Size", G.image, "Ctrl+Alt+I", "imageScale", { ask: true }),
+  k("imageCanvasSize", "Resize Canvas", G.image, "Ctrl+Alt+C", "imageCanvasSize", { ask: true }),
 ];
 
 /** Every key of the tool, from the quick keys kept (`stored`): the fixed ones, then each pie (the person's too), the other quick keys
