@@ -18,7 +18,7 @@ import { setCodeNumbers } from "../markdown-editor";
 import { moodboardsToCanvases } from "../pins/migrate";
 import { createCanvasView } from "../canvas/canvas-view";
 import { LIBRARY_DRAG } from "../ui/assets-view";
-import { addCanvasView, type CanvasView, docInUse, editorInUse, focusCanvasView, focusedCanvasView, keepStage, mainOrStaged, onStage, partsInUse, routedActions, routedBarActions, setBarActions, setViewActions, staged } from "../canvas/focus";
+import { addCanvasView, type CanvasView, docInUse, holdStage, editorInUse, focusCanvasView, focusedCanvasView, keepStage, mainOrStaged, onStage, partsInUse, routedActions, routedBarActions, setBarActions, setViewActions, staged } from "../canvas/focus";
 import { PINS_MENU_ROWS, mountPins } from "../pins/pins";
 import { FrameIndex } from "../scene/frame-index";
 import type { Choice } from "../canvas/canvas-view";
@@ -2623,6 +2623,13 @@ async function start(): Promise<void> {
       textEditor: (host, v, dc, ed) => mountTextEditor(host, v, dc, ed, libraryFonts, () => "bar"),
       actionsFor: (...a) => canvasActionsFor(...a),
       barActionsFor,
+      hold: (v, actions) => {
+        const it: CanvasView = {
+          id: "painting-vector", doc: v.doc, editor: v.editor, view: v.view, index: v.index, actions, bar: barActionsFor(v.doc, v.editor, v.view),
+          draw: drawHostFor(v.doc, v.editor, v.view, v.index, (fn) => onStage(it, fn)), texture: createTextureHost({ doc: v.doc, index: v.index, assets: filesAssets, theme: () => theme, editor: v.editor }),
+        };
+        return holdStage(it);
+      },
     }),
   });
   const paintingTab = (): void => {

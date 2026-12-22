@@ -32,6 +32,17 @@ export function onStage<T>(v: CanvasView | null, fn: () => T): T {
   }
 }
 export const staged = (): CanvasView | null => stage;
+/** Every command, bar and panel on this view until the function it gives back lets go (a painting's vector layer while it is edited:
+ *  the floating toolbar and its commands act on it, not on the canvas behind the Painting view). */
+export function holdStage(v: CanvasView): () => void {
+  stage = v;
+  tell();
+  return () => {
+    if (stage !== v) return;
+    stage = null;
+    tell();
+  };
+}
 /** What runs a later part of a command where its first part ran. */
 export const keepStage = (): (<T>(fn: () => T) => T) => {
   const v = stage;

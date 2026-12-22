@@ -1257,7 +1257,7 @@ test.describe("the Painting view", () => {
     const top = (await state(p)).active as string;
     await command(p, "painting.editPasteInto");
     await expect.poll(async () => (await state(p)).tool).toBe("transform");
-    expect(await selected(p)).toBe(0);
+    expect(await selected(p)).toBe(1); // (no selection: the whole painting)
     expect((await state(p) as unknown as { transform: unknown }).transform).not.toBeNull();
     await command(p, "painting.transformApply");
     await expect.poll(async () => (await state(p)).undo).toBe("Transform");

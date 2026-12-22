@@ -5590,8 +5590,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (n) return n;
         if (Array.isArray(o["pick"])) refTool.setPicked((o["pick"] as unknown[]).filter((x): x is string => typeof x === "string"));
         const sel = refTool.picked();
+        // (each change goes on from the one before it: the commands run later, each with the whole list)
+        let cur = p!.refImages;
         const set = (title: string, f: (r: RefImage) => RefImage, undone = true): void => {
-          const next = p!.refImages.map((r) => (sel.includes(r.id) ? f(r) : r));
+          const next = (cur = cur.map((r) => (sel.includes(r.id) ? f(r) : r)));
           if (undone) host.runCommand("references", { references: next, title });
           else {
             p!.refImages = next;

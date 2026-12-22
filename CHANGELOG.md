@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.223 — Painting: vector layers' toolbar fixed (2026-12-22)
+
+- **Fixed:** on a painting's vector layer, the floating toolbar's tools, colours and commands now act on that layer, not on the canvas behind the Painting view ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** a reference image's opacity and saturation changed together are both kept, each as its own undo step ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.222 — Painting: Paste into Active Layer (2026-12-22)
 
 - **Added:** the painting's **Edit** > **Paste into Active Layer** (`Ctrl`+`Shift`+`V`), as the original's: what was copied is held by the Transform tool over the active layer, placed and sized there, then kept as one step ([The Painting view](MANUAL.md#the-painting-view))

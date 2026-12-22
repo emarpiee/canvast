@@ -34,6 +34,8 @@ export interface VectorLayerDeps {
   textEditor(host: HTMLElement, view: ViewState, doc: DocumentStore, editor: EditorState): TextEditor;
   actionsFor(doc: DocumentStore, editor: EditorState, view: ViewState, index: FrameIndex, focus: ReturnType<typeof createFocusCycle>): CanvasActions;
   barActionsFor(doc: DocumentStore, editor: EditorState, view: ViewState): object;
+  /** The view every command and the floating toolbar act on until let go (the canvas's toolbar is the main view's otherwise). */
+  hold(p: VectorViewParts, actions: CanvasActions): () => void;
   /** The floating toolbar (`#toolbar`): shown over the painting while its vector layer is edited, then put back. */
   toolbar: HTMLElement;
 }
@@ -105,8 +107,10 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
       const offTools = d.wire(canvas, () => parts, (t, at, b) => text.open(t, at, b))(parts);
       // (its history is the painting's: undo and redo there; each change here is one step of it)
       const actions = d.actionsFor(doc, editor, view, engine.index, focus);
-      const offView = addCanvasView(id, { ...actions, undo: o.undo, redo: o.redo, canUndo: () => true, canRedo: () => true }, editor, doc);
+      const own: CanvasActions = { ...actions, undo: o.undo, redo: o.redo, canUndo: () => true, canRedo: () => true };
+      const offView = addCanvasView(id, own, editor, doc);
       setBarActions(id, d.barActionsFor(doc, editor, view));
+      const offStage = d.hold(parts, own);
       let loading = false;
       const offDoc = doc.subscribe((source) => {
         if (source !== "do" || loading) return;
@@ -181,6 +185,7 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
           offFollow();
           offDoc();
           offTools();
+          offStage();
           offView();
           dropBarActions(id);
           if (home) home.insertBefore(d.toolbar, next);
