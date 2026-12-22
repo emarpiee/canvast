@@ -468,20 +468,22 @@ const resetTransparent = (io: FilterIO): void =>
 
 const pct = (k: string, label: string, def: number) => ({ k, t: "range", label, min: 0, max: 100, step: 1, def, usual: [0, 100] }) as const;
 const SHAPES = [["0", "Sinusoidal"], ["1", "Triangle"]] as const;
-const waveRows = (side: "horizontal" | "vertical") =>
-  [
-    { ...pct(`${side}wavelength`, "Wavelength", 50) },
-    { ...pct(`${side}shift`, "Shift", 50) },
-    { ...pct(`${side}amplitude`, "Amplitude", 4) },
-    { k: `${side}shape`, t: "choice", label: "Shape", opts: SHAPES, def: "0", dropdown: true },
+const waveRows = (side: "horizontal" | "vertical") => {
+  const section = side === "horizontal" ? "Horizontal Wave" : "Vertical Wave";
+  return [
+    { ...pct(`${side}wavelength`, "Wavelength", 50), section },
+    { ...pct(`${side}shift`, "Shift", 50), section },
+    { ...pct(`${side}amplitude`, "Amplitude", 4), section },
+    { k: `${side}shape`, t: "choice", label: "Shape", opts: SHAPES, def: "0", dropdown: true, section },
   ] as const;
+};
 // The original's default seeds are fresh random numbers each time; these are the C library's first unseeded draws.
 const SEEDS = [1804289383, 846930886, 1681692777, 1714636915];
 
 export const ART_FILTERS: readonly FilterDef[] = [
   {
     id: "indexcolors", name: "Index Colors", menu: "Index Colors", group: "artistic",
-    widgets: [{ kind: "colours", key: "colors" }],
+    widgets: [{ kind: "colours", key: "colors", grid: { rows: ["Bright", "Light", "Base", "Shadow"], cols: 4 } }],
     hidden: { colors: INDEX_COLOURS_DEFAULT },
     rows: [
       { k: "diag", t: "toggle", label: "Diagonal Gradients", def: false },
@@ -515,6 +517,7 @@ export const ART_FILTERS: readonly FilterDef[] = [
     ],
     // the original links the two sizes with a chain button beside them (on by default)
     hidden: { keepAspect: true },
+    links: [{ key: "keepAspect", a: "pixelWidth", b: "pixelHeight", ratio: true }],
     margin: (v) => 2 * Math.max(1, Math.trunc(num(v, "pixelWidth")), Math.trunc(num(v, "pixelHeight"))),
     run: pixelize,
   },

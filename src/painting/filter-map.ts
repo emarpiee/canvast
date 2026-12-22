@@ -6,6 +6,7 @@ import { compositeOf } from "./colour-smudge";
 import { BLEND_MODES, BLEND_NAMES } from "./engine";
 import { type FilterDef, type FilterImage, type FilterIO, type FilterPalette, type FilterValues, bool, clamp, num, rgbOf, f2i, str, toU8, u16To8, u8To16 } from "./filter-kit";
 import { cacheGradient, type Gradient, type Rgba } from "./gradient";
+import { Random2D } from "./filter-random";
 import { lab16Into, labInto, rgb8OfLab16Into } from "./lab";
 import type { PaintSetting } from "./tool-options";
 
@@ -45,14 +46,18 @@ const lightnessAt = (d: Uint8ClampedArray, i: number): number => Math.round(((Ma
 
 /**
  * The dither threshold at a pixel, 0 to 1, as the original's: a pattern's lightness or alpha there (Auto takes whichever ranges more
- * over the pattern), or 0.5 with no pattern; spread round 0.5 by Spread.
- * shortcut: Noise needs the original's 2D random generator and its 256×256 salt table, and the pattern (`io.res["dither/pattern"]`) needs a
- * pattern picker the window lacks; until both exist they take the original's own no-pattern value (0.5).
+ * over the pattern), the original's 2D random value at the pixel (Noise, from its seed), or 0.5 with no pattern; spread round 0.5 by Spread.
+ * shortcut: the pattern (`io.res["dither/pattern"]`) needs a pattern picker the window lacks; until patterns exist Pattern takes the
+ * original's own no-pattern value (0.5).
  */
 type Threshold = ((x: number, y: number) => number) & { flat?: true };
 function ditherOf(io: FilterIO, p: string): Threshold {
   const v = io.v, pattern = (io.res[`${p}pattern`] as FilterImage | null | undefined) ?? null, spread = num(v, `${p}spread`), lo = 0.5 - spread / 2;
-  if (str(v, `${p}thresholdMode`) !== "0" || !pattern || !pattern.width || !pattern.height) return Object.assign(() => lo + 0.5 * spread, { flat: true as const });
+  if (str(v, `${p}thresholdMode`) === "1") {
+    const random = new Random2D(num(v, `${p}noiseSeed`));
+    return (x, y) => lo + random.at(x, y) * spread;
+  }
+  if (!pattern || !pattern.width || !pattern.height) return Object.assign(() => lo + 0.5 * spread, { flat: true as const });
   const { data, width, height } = pattern, mode = str(v, `${p}patternValueMode`);
   let useAlpha = mode === "2";
   if (mode === "0") {
@@ -482,21 +487,21 @@ const phongBumpmap: FilterDef = {
   menu: "Phong Bumpmap",
   group: "map",
   rows: [
-    { k: "heightChannel", t: "choice", label: "Heightmap channel", opts: [["Blue", "Blue"], ["Green", "Green"], ["Red", "Red"]], def: "Blue", when: ["useNormalMapIsEnabled", "false"] },
-    { k: "useNormalMapIsEnabled", t: "toggle", label: "Use Normal map", def: false },
-    { k: "ambientReflectivity", t: "range", label: "Ambient reflectivity", min: 0, max: 1, step: 0.01, def: 0.2, usual: [0, 1] },
-    { k: "diffuseReflectivityIsEnabled", t: "toggle", label: "Diffuse", def: true },
-    { k: "diffuseReflectivity", t: "range", label: "Reflectivity", min: 0, max: 1, step: 0.01, def: 0.5, usual: [0, 1], when: ["diffuseReflectivityIsEnabled", "true"] },
-    { k: "specularReflectivityIsEnabled", t: "toggle", label: "Specular", def: true },
-    { k: "specularReflectivity", t: "range", label: "Reflectivity", min: 0, max: 1, step: 0.01, def: 0.3, usual: [0, 1], when: ["specularReflectivityIsEnabled", "true"] },
-    { k: "shinynessExponent", t: "range", label: "Shinyness exponent", min: 1, max: 200, step: 1, def: 2, usual: [1, 200], when: ["specularReflectivityIsEnabled", "true"] },
+    { k: "heightChannel", t: "choice", label: "Heightmap channel", opts: [["Blue", "Blue"], ["Green", "Green"], ["Red", "Red"]], def: "Blue", when: ["useNormalMapIsEnabled", "false"], section: "General settings" },
+    { k: "useNormalMapIsEnabled", t: "toggle", label: "Use Normal map", def: false, section: "General settings" },
+    { k: "ambientReflectivity", t: "range", label: "Ambient reflectivity", min: 0, max: 1, step: 0.01, def: 0.2, usual: [0, 1], section: "Material properties" },
+    { k: "diffuseReflectivityIsEnabled", t: "toggle", label: "Diffuse", def: true, section: "Material properties" },
+    { k: "diffuseReflectivity", t: "range", label: "Reflectivity", min: 0, max: 1, step: 0.01, def: 0.5, usual: [0, 1], when: ["diffuseReflectivityIsEnabled", "true"], section: "Material properties" },
+    { k: "specularReflectivityIsEnabled", t: "toggle", label: "Specular", def: true, section: "Material properties" },
+    { k: "specularReflectivity", t: "range", label: "Reflectivity", min: 0, max: 1, step: 0.01, def: 0.3, usual: [0, 1], when: ["specularReflectivityIsEnabled", "true"], section: "Material properties" },
+    { k: "shinynessExponent", t: "range", label: "Shinyness exponent", min: 1, max: 200, step: 1, def: 2, usual: [1, 200], when: ["specularReflectivityIsEnabled", "true"], section: "Material properties" },
     ...LIGHTS.flatMap((l, i): PaintSetting[] => {
       const on = [`illuminantIsEnabled${i}`, "true"];
       return [
-        { k: `illuminantIsEnabled${i}`, t: "toggle", label: `Light Source ${i + 1}`, def: l.on },
-        { k: `illuminantColor${i}`, t: "colour", label: "Color", def: l.colour, when: on },
-        { k: `Azimuth${i}`, t: "range", label: "Azimuth", min: 0, max: 359, step: 1, def: l.azimuth, usual: [0, 359], tip: AZIMUTH_TIP, when: on },
-        { k: `Inclination${i}`, t: "range", label: "Inclination", min: 0, max: 90, step: 1, def: l.inclination, usual: [0, 90], tip: INCLINATION_TIP, when: on },
+        { k: `illuminantIsEnabled${i}`, t: "toggle", label: `Light Source ${i + 1}`, def: l.on, section: "Light Sources" },
+        { k: `illuminantColor${i}`, t: "colour", label: "Color", def: l.colour, when: on, section: "Light Sources" },
+        { k: `Azimuth${i}`, t: "range", label: "Azimuth", min: 0, max: 359, step: 1, def: l.azimuth, usual: [0, 359], tip: AZIMUTH_TIP, when: on, section: "Light Sources" },
+        { k: `Inclination${i}`, t: "range", label: "Inclination", min: 0, max: 90, step: 1, def: l.inclination, usual: [0, 90], tip: INCLINATION_TIP, when: on, section: "Light Sources" },
       ];
     }),
   ],

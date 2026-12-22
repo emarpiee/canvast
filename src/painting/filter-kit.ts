@@ -24,8 +24,9 @@ export type FilterWidget =
   | { kind: "gradient"; key: string }
   /** A palette resource picked by name into `key` (Palettize). */
   | { kind: "palette"; key: string }
-  /** A list of colours edited in the window, kept in `key` as "#rrggbb,#rrggbb,…" (Index Colors). */
-  | { kind: "colours"; key: string }
+  /** A list of colours edited in the window, kept in `key` as "#rrggbb,#rrggbb,…"; with `grid`, a fixed grid read row by row, each cell
+   *  with its tick ("-#rrggbb" when off), as Index Colors' window. */
+  | { kind: "colours"; key: string; grid?: { rows: readonly string[]; cols: number } }
   /** An image from the Library picked into `key` (Color Transfer). */
   | { kind: "image"; key: string };
 
@@ -67,6 +68,9 @@ export interface FilterDef {
   rows?: readonly PaintSetting[];
   /** Settings drawn by the window itself. */
   widgets?: readonly FilterWidget[];
+  /** Two sizes linked by the chain button beside the first (its tick kept in `key`, no row of its own): the same value (as the original's
+   *  blur radii), or the same ratio as when they were linked (`ratio`, as its multi-number widgets). */
+  links?: readonly { key: string; a: string; b: string; ratio?: true }[];
   /** Values kept that no row shows (seeds, an active channel). */
   hidden?: FilterValues;
   /** It shows its window even with no settings (the original asks: "No configuration options"). */

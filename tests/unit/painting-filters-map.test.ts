@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FilterIO, FilterValues } from "../../src/painting/filter-kit";
 import { MAP_FILTERS } from "../../src/painting/filter-map";
+import { Random2D } from "../../src/painting/filter-random";
 import type { Gradient } from "../../src/painting/gradient";
 
 const def = (id: string) => MAP_FILTERS.find((d) => d.id === id)!;
@@ -77,6 +78,10 @@ describe("Map filters", () => {
     const pattern = { data: new Uint8ClampedArray([255, 255, 255, 255]), width: 1, height: 1 };
     expect(gmap({ colorMode: "2" }, { gradient: bw, "dither/pattern": pattern })).toEqual([0, 0, 0, 255, 0, 0, 0, 90]);
     expect(gmap({}, { gradient: null })).toEqual([128, 128, 128, 255, 100, 100, 100, 90]);
+    // Noise: the threshold at each pixel is the original's 2D random value for the seed there (spread 1): right stop when 10/19 (7/19)
+    // is past it.
+    const r = new Random2D(7), want = [10 / 19 >= r.at(0, 0) ? 255 : 0, 7 / 19 >= r.at(1, 0) ? 255 : 0];
+    expect(gmap({ colorMode: "2", "dither/thresholdMode": "1", "dither/noiseSeed": 7 })).toEqual([want[0], want[0], want[0], 255, want[1], want[1], want[1], 90]);
   });
 
   it("Normalize makes the colour a unit direction, cutting to 8 bits", () => {

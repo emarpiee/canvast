@@ -12,7 +12,7 @@ import type { FilterWidget } from "./filter-kit";
 import { FILTERS, FILTER_GROUPS, type FilterRun, asks, defaultValues, filterBox, previewSheet } from "./filters";
 import type { PaintingAction } from "./actions";
 import type { PaintMenuRow } from "./layers-panel";
-import type { PaintSetting, SettingRowsOptions } from "./tool-options";
+import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 
 const esc = (s: string): string => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
@@ -38,7 +38,7 @@ const WIDGET_LABEL: Record<"gradient" | "palette" | "colours" | "image", string>
  * then its rows, or "No configuration options". `run` gives the run whose values they change; `changed` runs after each change.
  */
 export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: () => FilterRun, changed: () => void): { build(): void } {
-  el.innerHTML = `<div data-f-wrows></div><div data-f-widgets></div><div data-f-rows></div>`;
+  el.innerHTML = `<div data-f-wrows></div><div data-f-widgets></div><div data-f-rows></div><div data-f-rows-h></div>`;
   const q = <T extends HTMLElement>(sel: string): T => el.querySelector<T>(sel)!;
   const def = () => FILTERS[run().filter]!;
   const curveW = (): Extract<FilterWidget, { kind: "curves" | "crossCurves" }> | undefined => def().widgets?.find((w): w is Extract<FilterWidget, { kind: "curves" | "crossCurves" }> => w.kind === "curves" || w.kind === "crossCurves");
@@ -71,21 +71,55 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
       changed();
     },
   });
-  const rows = ctx.rows(q("[data-f-rows]"), {
-    sections: () => [{ title: def().name, items: def().rows ?? [] }],
-    noHeads: true,
+  const links = () => def().links ?? [];
+  /** The ratio of a `ratio` link's two values, taken when it was linked. */
+  const ratios = new Map<string, number>();
+  const linked = (l: { key: string }): boolean => run().values[l.key] === true;
+  /** The rows in their groups: consecutive rows of the same `section` under one title (none: no titles); a link's tick has no row. */
+  const sections = (): PaintSection[] => {
+    const out: Array<{ title: string; items: PaintSetting[] }> = [], hidden = new Set(links().map((l) => l.key));
+    for (const r of def().rows ?? []) {
+      if (hidden.has(r.k)) continue;
+      const title = r.section ?? def().name, last = out[out.length - 1];
+      if (last && last.title === title) last.items.push(r);
+      else out.push({ title, items: [r] });
+    }
+    return out;
+  };
+  /** The rows with group titles (where the original groups them) or without: two of the app's rows, one shown. */
+  const grouped = (): boolean => (def().rows ?? []).some((r) => r.section);
+  const rowOptions = (noHeads: boolean): SettingRowsOptions => ({
+    sections,
+    noHeads,
     get: (k) => run().values[k] ?? (def().rows?.find((r) => r.k === k)?.def as number | string | boolean) ?? 0,
+    extra: (s) => {
+      const l = links().find((x) => x.a === s.k);
+      return l ? ` <button type="button" class="layer-btn" data-f-link="${esc(l.key)}" aria-pressed="${linked(l)}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${ctx.icon(linked(l) ? "textLink" : "unlink")}</button>` : "";
+    },
     set: (k, v) => {
-      run().values[k] = v;
-      rows.sync();
+      const vals = run().values;
+      // (a ratio link keeps the ratio the two had when first moved while linked, as the original's locker takes it from the values it holds)
+      for (const l of links()) if (l.ratio && linked(l) && !ratios.has(l.key)) ratios.set(l.key, Number(vals[l.b]) / (Number(vals[l.a]) || 1));
+      vals[k] = v;
+      // (a linked size moves the other with it)
+      for (const l of links())
+        if (linked(l) && (k === l.a || k === l.b)) {
+          const other = k === l.a ? l.b : l.a, r = ratios.get(l.key) ?? 1, spec = def().rows?.find((x) => x.k === other);
+          let w = l.ratio ? (k === l.a ? Number(v) * r : Number(v) / r) : Number(v);
+          if (spec?.t === "range") w = Math.min(spec.max, Math.max(spec.min, l.ratio ? Math.round(w / spec.step) * spec.step : w));
+          vals[other] = w;
+        }
+      rows().sync();
       changed();
     },
     reset: (keys) => {
       for (const s of keys) run().values[s.k] = s.def;
-      rows.build();
+      rows().build();
       changed();
     },
   });
+  const plain = ctx.rows(q("[data-f-rows]"), rowOptions(true)), titled = ctx.rows(q("[data-f-rows-h]"), rowOptions(false));
+  const rows = (): { build(): void; sync(): void } => (grouped() ? titled : plain);
   /** The curve of the channel shown, as its points. */
   const curveNow = (): Curve => parseCurve(String(run().values[`curve${active()}`] ?? ""));
   const curveCanvas = (): string =>
@@ -97,6 +131,16 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
       .map((w) => {
         if (w.kind === "curves" || w.kind === "crossCurves") return curveCanvas();
         const v = String(run().values[w.key] ?? "");
+        if (w.kind === "colours" && w.grid) {
+          // (a row a shade, each cell its tick and its colour, the colour off while not ticked, as the original's)
+          const cells = v.split(","), g = w.grid;
+          return `<div class="adj-group" data-f-grid="${esc(w.key)}">${g.rows
+            .map((name, y) => `<div class="adj-row pg-line"><span class="adj-label">${esc(name)}</span><div class="pg-colour">${Array.from({ length: g.cols }, (_, x) => {
+              const i = y * g.cols + x, c = cells[i] ?? "-#000000", on = !c.startsWith("-"), hex = c.replace(/^-/, "");
+              return `<input type="checkbox" data-f-cell="${i}" aria-label="${esc(name)} ${x + 1}"${on ? " checked" : ""}><button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="${esc(name)} ${x + 1} color" title="${esc(hex.toUpperCase())}" style="background:${esc(hex)}"${on ? "" : " disabled"}></button>`;
+            }).join("")}</div></div>`)
+            .join("")}</div>`;
+        }
         if (w.kind === "colours") {
           const list = v ? v.split(",") : [];
           return `<div class="adj-row pg-line" data-f-colours="${esc(w.key)}"><span class="adj-label">${WIDGET_LABEL.colours}</span><div class="pg-colour">${list.map((c, i) => `<button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="Color ${i + 1}" title="${esc(c.toUpperCase())}" style="background:${esc(c)}"></button>`).join("")}<button type="button" class="layer-btn" data-f-add aria-label="Add color" title="Add color">${ctx.icon("plus")}</button><button type="button" class="layer-btn" data-f-remove aria-label="Remove color" title="Remove the last color"${list.length ? "" : " disabled"}>${ctx.icon("minus")}</button></div></div>`;
@@ -109,9 +153,11 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     if (c) drawCurve(c, curveNow(), curveValue);
   };
   const build = (): void => {
+    ratios.clear();
     wrows.build();
     widgets();
-    rows.build();
+    q(grouped() ? "[data-f-rows]" : "[data-f-rows-h]").innerHTML = "";
+    rows().build();
     if (!def().rows?.length && !def().widgets?.length) q("[data-f-rows]").innerHTML = `<p class="op-note">No configuration options</p>`;
   };
   // view-state: (a point of the channel's curve dragged: the run's value follows, kept as the original writes curves)
@@ -130,9 +176,43 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     },
     64,
   );
+  // view-state: (a grid cell's tick: the run's value only; the window's OK or the properties' OK runs the command)
+  el.addEventListener("change", (e) => {
+    const box = e.target as HTMLInputElement, grid = box.closest<HTMLElement>("[data-f-grid]");
+    if (!grid || !box.matches("[data-f-cell]")) return;
+    const k = grid.dataset["fGrid"]!, cells = String(run().values[k] ?? "").split(","), i = Number(box.dataset["fCell"]), hex = (cells[i] ?? "#000000").replace(/^-/, "");
+    cells[i] = box.checked ? hex : `-${hex}`;
+    run().values[k] = cells.join(",");
+    grid.querySelector<HTMLButtonElement>(`[data-f-swatch="${i}"]`)!.disabled = !box.checked;
+    changed();
+  });
   // commands: (the run's values only; the window's OK or the properties' OK runs the command) a colour of the list changed, added or removed; a gradient, palette or picture chosen
   el.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    const link = t.closest<HTMLElement>("[data-f-link]");
+    const l = link && links().find((x) => x.key === link.dataset["fLink"]);
+    if (l) {
+      const vals = run().values, on = !linked(l);
+      vals[l.key] = on;
+      // (linked: the same value (the second takes the first's), or the ratio as it stands, as the original's)
+      if (on && !l.ratio) vals[l.b] = vals[l.a]!;
+      if (on && l.ratio) ratios.set(l.key, Number(vals[l.b]) / (Number(vals[l.a]) || 1));
+      rows().build();
+      changed();
+      return;
+    }
+    const grid = t.closest<HTMLElement>("[data-f-grid]");
+    const sw0 = grid && t.closest<HTMLButtonElement>("[data-f-swatch]");
+    if (grid && sw0 && !sw0.disabled) {
+      const k = grid.dataset["fGrid"]!, cells = String(run().values[k] ?? "").split(","), i = Number(sw0.dataset["fSwatch"]);
+      ctx.chooseColour(sw0, sw0.getAttribute("aria-label") ?? "Color", (cells[i] ?? "#000000").replace(/^-/, ""), (hex) => {
+        cells[i] = hex.slice(0, 7);
+        run().values[k] = cells.join(",");
+        sw0.style.background = cells[i]!;
+        changed();
+      });
+      return;
+    }
     const cols = t.closest<HTMLElement>("[data-f-colours]");
     if (cols) {
       const k = cols.dataset["fColours"]!, list = String(run().values[k] ?? "").split(",").filter(Boolean);

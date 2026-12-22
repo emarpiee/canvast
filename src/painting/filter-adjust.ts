@@ -587,8 +587,9 @@ function hsvAdjust(io: FilterIO): void {
 const BANDS = [["shadows", "Shadows"], ["midtones", "Midtones"], ["highlights", "Highlights"]] as const;
 const PAIRS = [["cyan_red", "Cyan–Red"], ["magenta_green", "Magenta–Green"], ["yellow_blue", "Yellow–Blue"]] as const;
 const BALANCE_ROWS: readonly PaintSetting[] = [
-  ...BANDS.flatMap(([band, bandName]) => PAIRS.map(([pair, pairName]): PaintSetting => ({ k: `${pair}_${band}`, t: "range", label: `${bandName}: ${pairName}`, min: -100, max: 100, step: 1, def: 0, usual: [-100, 100] }))),
-  { k: "preserve_luminosity", t: "toggle", label: "Preserve Luminosity", def: true },
+  ...BANDS.flatMap(([band, bandName]) => PAIRS.map(([pair, pairName]): PaintSetting => ({ k: `${pair}_${band}`, t: "range", label: pairName, min: -100, max: 100, step: 1, def: 0, usual: [-100, 100], section: bandName }))),
+  // (in the Highlights box, as the original's window has it)
+  { k: "preserve_luminosity", t: "toggle", label: "Preserve Luminosity", def: true, section: "Highlights" },
 ];
 function balanceOne(value: number, l: number, sh: number, mid: number, hi: number): number {
   const a = 0.25, b = 0.333, scale = 0.7, c = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
