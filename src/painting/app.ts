@@ -11,6 +11,7 @@ import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
 import { createToolOptions, type PaintSetting, type SettingRowsOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
+import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
 import { GlLayers, GlView } from "./gl-view";
 import { GlStrokes } from "./gl-stroke";
@@ -58,7 +59,7 @@ import { combinePoints, fitCurve } from "./fit";
 import { cleanMagnetic, greyOf, MagneticWorker, MAGNETIC_DEFAULTS, type MagneticOptions } from "./magnetic";
 import { cleanDyna, Dyna, DYNA_DEFAULTS, type DynaOptions } from "./dyna";
 import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type MultiOptions } from "./hands";
-import { patternNames } from "./resources";
+import { patternNames, patternPicture } from "./resources";
 import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
 import { createAssistantTool } from "./assistant-tool";
 import { createRefTool } from "./ref-tool";
@@ -119,6 +120,8 @@ export interface PaintingHost {
   loadBrush(id: string): Promise<string | null>;
   /** The gradients of the resource folder (and its bundles): each one's id, name, file name, and its bytes when wanted. */
   gradientFiles(): Promise<Array<{ id: string; name: string; file: string; bytes: () => Promise<Uint8Array | null> }>>;
+  /** The patterns of the resource folder (and its bundles): each one's id, file name, and its bytes when wanted. */
+  patternFiles(): Promise<Array<{ id: string; name: string; bytes: () => Promise<Uint8Array | null> }>>;
   /** The palettes of the resource folder (and its bundles): each one's id, name, file name, and its colours when wanted. */
   paletteFiles(): Promise<Array<{ id: string; name: string; file: string; read: () => Promise<FilterPalette | null> }>>;
   /** One of these chosen in the app's picker of library items, by its picture and name; null when it is closed. */
@@ -182,6 +185,8 @@ interface Prefs {
   pressure: Record<string, { size?: number | null; opacity?: number | null }>;
   /** The brushes panel's tag ("": all). */
   tag: string;
+  /** The current pattern (the Patterns panel's pick), by its file name ("grain": the app's own paper grain). */
+  pattern: string;
   /** How far the selection bar was dragged from its place, px. */
   barAt: { dx: number; dy: number };
   /** The brushes listed as pictures alone (the original's Thumbnails) or with their names (Details). */
@@ -230,7 +235,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -257,6 +262,7 @@ function readPrefs(raw: string): Prefs {
       angles: nums(o.angles, 0, 360),
       last: typeof o.last === "string" && knownBrush(o.last) ? o.last : DEFAULT_PREFS.last,
       tag: typeof o.tag === "string" ? o.tag.slice(0, 80) : "",
+      pattern: typeof o.pattern === "string" && o.pattern ? o.pattern.slice(0, 200) : "grain",
       filterList: o.filterList === true,
       brushView: o.brushView === "details" ? "details" : "thumbnails",
       presetHistory: cleanPresetHistory(o.presetHistory, knownBrush),
@@ -826,7 +832,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -836,7 +842,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions") };
   bars.toolOptions!.hidden = true;
 
   // brushes
@@ -1155,6 +1161,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   /** Brush Preset History: the brushes marked to rise (Bubble Up on Repeated Use), for this session as in the original. */
   const bubbling = new Set<string>();
+  const patternsPanel = createPatternsPanel({
+    el: panels.patterns,
+    bar: bars.patterns!,
+    list: () => host.patternFiles(),
+    current: () => prefs.pattern,
+    pick: (name) => host.runCommand("pattern", { name }),
+    importButton: () => actBtn("patternsImport"),
+  });
+  void patternsPanel.draw();
   const presetHistory = createPresetHistoryPanel({
     el: panels.presetHistory,
     history: () => prefs.presetHistory,
@@ -1228,13 +1243,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("clear", "Clear", undefined, { sep: true }),
       row("fill", "Fill with Foreground Color", undefined, { sep: true, hint: "Shift+Backspace" }),
       row("fill", "Fill with Background Color", { second: true }, { hint: "Backspace" }),
-      off("Fill with Pattern", "paintBucket", "Comes with patterns"),
+      row("fill", "Fill with Pattern", { pattern: true }),
       {
         name: "Fill Special", icon: PAINTING_ACTIONS.fill.icon, hint: "At the brush's opacity",
         sub: [
           row("fill", "Fill with Foreground Color (Opacity)", { opacity: true }, { hint: "Ctrl+Shift+Backspace" }),
           row("fill", "Fill with Background Color (Opacity)", { second: true, opacity: true }, { hint: "Ctrl+Backspace" }),
-          off("Fill with Pattern (Opacity)", "paintBucket", "Comes with patterns"),
+          row("fill", "Fill with Pattern (Opacity)", { pattern: true, opacity: true }),
         ],
       },
       off("Stroke selected shapes", "penLine", "Vector layers use the canvas's own styles", { sep: true }),
@@ -4546,6 +4561,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
         lift = { stroke: Math.round(t1 - t0), prefs: Math.round(t2 - t1), panels: Math.round(performance.now() - t2), sent: Math.round(t0 - liftAt) };
         return ok;
       }
+      case "pattern": {
+        const name = str(o["name"]);
+        if (!name) return fail('"name" is the pattern\'s file name.');
+        prefs.pattern = name;
+        keep();
+        patternsPanel.refresh();
+        void patternsPanel.ensure(name).then(() => patternsPanel.refresh());
+        return { ok: true, what: name };
+      }
       case "fill":
       case "clear": {
         if (!allowPaint) return fail("Fill and clear are for people; AI agents may change pixels only in a test setup.");
@@ -4553,9 +4577,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (n) return n;
         const colour = str(o["colour"]) ?? (o["second"] === true ? prefs.second : prefs.colour);
         if (!HEX.test(colour)) return fail('"colour" is #rrggbb.');
+        // (Fill with Pattern: the current pattern repeated from the painting's top left, as the original's)
+        let fillWith: string | CanvasPattern = colour;
+        if (a === "fill" && o["pattern"] === true) {
+          const pic = patternPicture(prefs.pattern);
+          if (!pic) {
+            void patternsPanel.ensure(prefs.pattern);
+            return fail("The pattern is still being read; try again in a moment.");
+          }
+          fillWith = ctxOf(makeCanvas(1, 1)).createPattern(pic, "repeat")!;
+        }
         // (the brush's blending mode, at full opacity, or at the brush's for Fill Special, as the original's)
         const b = brush(), blend = b ? blendOf(b) : "normal";
-        const r = a === "fill" ? editOps.fillSelection(p!, layerArg(o), colour, o["opacity"] === true && b ? opacityOf(b) : 1, blend) : ops.clear(p!, layerArg(o));
+        const r = a === "fill" ? editOps.fillSelection(p!, layerArg(o), fillWith, o["opacity"] === true && b ? opacityOf(b) : 1, blend) : ops.clear(p!, layerArg(o));
         if (r.ok) changed();
         return r;
       }
@@ -6606,6 +6640,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       previews.clear();
       if (brushById(prefs.brush)?.stub) readBrush(prefs.brush);
       drawBrushes();
+      void patternsPanel.draw();
       syncValues();
     },
     gpuStrokesOnAnyCard(on) {

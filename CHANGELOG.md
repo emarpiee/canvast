@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.221 — Painting: the Patterns panel and Fill with Pattern (2026-12-22)
+
+- **Added:** the painting's **Patterns** panel, as the original's: every pattern of the resource folder shown repeated, the current one's name and size, a search and **Import patterns** ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Fill with Pattern** and **Fill with Pattern (Opacity)** in the painting's **Edit** menu
+
 ## 1.4.219 — Painting: Stroke Selection (2026-12-22)
 
 - **Added:** **Stroke Selection…** in the painting's **Edit** menu, as the original's: the selection's edge painted with the current brush, or as a solid line of a width with a fill of its inside ([The Painting view](MANUAL.md#the-painting-view))
