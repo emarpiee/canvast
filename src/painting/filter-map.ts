@@ -2,9 +2,8 @@
  * The Filter menu's Colors and Map filters, each as the original works inside: Color Transfer, Color to Alpha, Maximize and Minimize
  * Channel, Fast Color Overlay, Propagate Colors (Colors); Gradient Map, Normalize, Palettize, Phong Bumpmap, Round Corners, Small Tiles (Map).
  */
-import { compositeOf } from "./colour-smudge";
-import { BLEND_MODES, BLEND_NAMES } from "./engine";
-import { type FilterDef, type FilterImage, type FilterIO, type FilterPalette, type FilterValues, bool, clamp, num, rgbOf, f2i, str, toU8, u16To8, u8To16 } from "./filter-kit";
+import { COMPOSITE_DEFAULT, COMPOSITE_LIST, pixelOp } from "./composite-ops";
+import { type FilterDef, type FilterImage, type FilterIO, type FilterPalette, type FilterValues, bool, clamp, num, rgbOf, str, toU8, u16To8, u8To16 } from "./filter-kit";
 import { cacheGradient, type Gradient, type Rgba } from "./gradient";
 import { Random2D } from "./filter-random";
 import { lab16Into, labInto, rgb8OfLab16Into } from "./lab";
@@ -22,12 +21,6 @@ function normalize3(v: Float32Array): void {
   v[2] = f32(v[2]! * k);
 }
 const dot3 = (a: Float32Array, b: Float32Array): number => f32(f32(f32(a[0]! * b[0]!) + f32(a[1]! * b[1]!)) + f32(a[2]! * b[2]!));
-
-/** The original's 8-bit blend of two values (`a` toward `b` by `t` of 255), as its integer maths rounds it. */
-const blend8 = (a: number, b: number, t: number): number => {
-  const c = (b - a) * t + 0x80;
-  return (((c >> 8) + c) >> 8) + a;
-};
 
 // ---- dithering's threshold (shared by Gradient Map and Palettize)
 
@@ -161,10 +154,8 @@ const minMax = (id: "maximize" | "minimize", name: string, max: boolean): Filter
   },
 });
 
-/** The blend modes the overlay's Custom offers: the app's own, as its brushes mix them (Erase left out: it cannot keep the alpha). */
-const CUSTOM_MODES = BLEND_MODES.filter((b) => b !== "erase").map((b) => [b, BLEND_NAMES[b]] as const);
-
-/** Fast Color Overlay: lays one colour over the layer's pixels, keeping their alpha (the original composites with alpha locked). */
+/** Fast Color Overlay: lays one colour over the layer's pixels with alpha locked, as the original composites it (Normal, Tint, or any blend mode
+ *  of its blend-mode box, each run as the original's 8-bit composite op). */
 const fastColorOverlay: FilterDef = {
   id: "fastcoloroverlay",
   name: "Fast Color Overlay",
@@ -173,44 +164,15 @@ const fastColorOverlay: FilterDef = {
   rows: [
     { k: "color", t: "colour", label: "Color", def: "#3e8cec" },
     { k: "compositeop", t: "choice", label: "Blend Mode", opts: [["normal", "Normal (layers with transparency)"], ["tint", "Tint (opaque layers)"], ["custom", "Custom"]], def: "normal" },
-    { k: "compositeopCustom", t: "choice", label: "Custom", opts: CUSTOM_MODES, def: "normal", dropdown: true, tip: "Set the blend mode for the layer", when: ["compositeop", "custom"] },
+    { k: "compositeopCustom", t: "choice", label: "Custom", opts: COMPOSITE_LIST, def: COMPOSITE_DEFAULT, dropdown: true, tip: "Set the blend mode for the layer", when: ["compositeop", "custom"] },
     { k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100], tip: "Set the master opacity for the overlay color" },
   ],
   run(io) {
     const s = rgbOf(str(io.v, "color")), opacity = f32(num(io.v, "opacity") / 100), d = io.out;
-    let mode = str(io.v, "compositeop");
-    if (mode === "custom") mode = str(io.v, "compositeopCustom");
-    if (mode === "normal") {
-      // Over, alpha locked: each colour moved toward the overlay by the opacity, rounded as the original's float path rounds.
-      const blend = f32(f32(255 * opacity) * f32(1 / 255));
-      if (!blend) return;
-      for (let i = 0; i < d.length; i += 4)
-        for (let c = 0; c < 3; c++) d[i + c] = blend === 1 ? s[c]! : f2i(f32(f32(f32(s[c]! - d[i + c]!) * blend) + d[i + c]!));
-      return;
-    }
-    const op8 = toU8(opacity);
-    const mix = mode === "tint" ? null : compositeOf(mode), dd = new Float32Array(4), ss = new Float32Array([s[0] / 255, s[1] / 255, s[2] / 255, 1]);
-    const sf = [f32(s[0] / 255), f32(s[1] / 255), f32(s[2] / 255)];
-    for (let i = 0; i < d.length; i += 4) {
-      // The original's generic modes clear a pixel with no alpha before they work, and then leave it.
-      if (!d[i + 3]) {
-        d[i] = d[i + 1] = d[i + 2] = 0;
-        continue;
-      }
-      if (!mix) {
-        // Tint: black takes the overlay colour, white stays, lightness (0.299, 0.587, 0.114) keeps the rest in between.
-        const r = f32(d[i]! / 255), g = f32(d[i + 1]! / 255), b = f32(d[i + 2]! / 255);
-        const light = f32(f32(f32(f32(0.299) * r) + f32(f32(0.587) * g)) + f32(f32(0.114) * b)), dark = f32(1 - light);
-        for (let c = 0; c < 3; c++) d[i + c] = blend8(d[i + c]!, toU8(f32(light + f32(sf[c]! * dark))), op8);
-        continue;
-      }
-      dd[0] = d[i]! / 255;
-      dd[1] = d[i + 1]! / 255;
-      dd[2] = d[i + 2]! / 255;
-      dd[3] = 1;
-      mix(dd, 0, ss, 0, op8 / 255);
-      for (let c = 0; c < 3; c++) d[i + c] = toU8(dd[c]!);
-    }
+    // "normal" and "tint" are the original's own ids for its two radio choices; a file of the original keeps the chosen mode's id itself
+    const mode = str(io.v, "compositeop");
+    const op = pixelOp(mode === "custom" ? str(io.v, "compositeopCustom") : mode);
+    for (let i = 0; i < d.length; i += 4) op(d, i, s[0], s[1], s[2], 255, opacity);
   },
 };
 
