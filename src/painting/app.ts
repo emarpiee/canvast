@@ -822,7 +822,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   root.innerHTML = `
     <div class="pt-bar" role="toolbar" aria-label="Painting">
-      <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}${actBtn("place")}<span class="pt-name" data-name></span></div>
+      <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-save-menu aria-label="Save options" title="Save As, a numbered version or a backup">${I("chevronDown")}</button>${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
       <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
@@ -1894,6 +1894,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
         { name: `Hide Mirror ${ax} Line`, icon: "eyeOff", hint: "It still mirrors", checked: hide, does: [cmd, { hide: !hide }] },
         { name: `Lock ${ax} Line`, icon: "lock", hint: "Its handle hidden", checked: lock, does: [cmd, { lock: !lock }] },
         { name: `Move to Canvas Center ${ax}`, icon: "locateFixed", hint: "", does: [cmd, { center: true }], ...(painting ? {} : { off: "Open a painting first" }) },
+      ]);
+    }
+    const svm = t.closest<HTMLElement>("[data-save-menu]");
+    if (svm) {
+      // (the original's File menu's saves)
+      const off = painting ? {} : { off: "Open a painting first" };
+      host.menu(svm, "Save", [
+        { name: "Save As…", icon: "save", hint: "Ctrl+Shift+S", does: ["saveAs"], ...off },
+        { name: "Save Incremental Version", icon: "save", hint: "As name_001, then _002", does: ["saveVersion"], ...off },
+        { name: "Save Incremental Backup", icon: "save", hint: "F4", does: ["saveBackup"], ...off },
       ]);
     }
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
@@ -4863,7 +4873,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (undo, redo and saving keep their keys: the app's own)
     if (mod && k === "z") host.runCommand(e.shiftKey ? "redo" : "undo");
     else if (mod && k === "y") host.runCommand("redo");
-    else if (mod && k === "s") host.runCommand(e.altKey ? "checkpoint" : "save");
+    else if (mod && k === "s") host.runCommand(e.altKey ? "checkpoint" : e.shiftKey ? "saveAs" : "save");
+    else if (k === "f4" && !mod && !e.shiftKey && !e.altKey) host.runCommand("saveBackup");
     else {
       const pk = keyTable.get(comboOf(e));
       if (!pk) return;

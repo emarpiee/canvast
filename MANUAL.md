@@ -1265,6 +1265,7 @@ Share how a painting grew: a small picture every few strokes, not a video of the
 | The file | OpenRaster (`.ora`), the open layered format that painting apps and PhotoCraft read: every layer with its name, blend, opacity and locks, the groups, the whole picture and a thumbnail |
 | Where | The Library, in the Paintings folder (Settings › Painting), tagged `painting`. Saved again, it is a new version in its place everywhere, the older one in the trash |
 | When | **Save** (`Ctrl`+`S`), when you leave the view, before a new painting or another one is opened, when the app closes, and every 5 minutes while it has changes (Settings › Painting) |
+| Save as, versions, backups | The arrow beside **Save**: **Save As…** (`Ctrl`+`Shift`+`S`) saves a new file by the name you give, and the painting is that file from then on; **Save Incremental Version** saves the next numbered file beside it (`name_001.ora`, then `_002`), a letter added when that name is taken; **Save Incremental Backup** (`F4`) saves the painting and keeps the file as it was before as `name~000.ora` (the next free number) |
 | Open | **Open painting** lists the Library's OpenRaster files, those made elsewhere too; the last one is opened again with the view |
 | Place on canvas | Saves it and puts it on the open canvas as a picture of its file: paint more and save, and every canvas that shows it shows the new version |
 | Open in PhotoCraft | `painting.photocraft` in the command palette saves it and opens it in PhotoCraft, for photo tools or a PSD |

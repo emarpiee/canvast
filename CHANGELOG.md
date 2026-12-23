@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.252 — Painting: Save As, incremental versions and backups (2026-12-23)
+
+- **Added:** the painting's Save button has a menu: Save As… (`Ctrl`+`Shift`+`S`), Save Incremental Version (`name_001.ora`) and Save Incremental Backup (`F4`, the old file kept as `name~000.ora`) ([Saving paintings](MANUAL.md#saving-paintings))
+
 ## 1.4.251 — Painting: Color Range (2026-12-23)
 
 - **Added:** the painting's Select menu has Color Range…: select a kind of colour, or the highlights, midtones or shadows, with a fuzziness ([Painting](MANUAL.md#painting))

@@ -487,12 +487,36 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   }
   let saving: Promise<string | null> = Promise.resolve(null);
   /** Save the painting into the library (a new version of its item, or a new item in the paintings' folder). Its hash, or null. */
-  function save(a: PaintingApp): Promise<string | null> {
-    const next = saving.then(() => saveNow(a));
+  function save(a: PaintingApp, as?: string, backup?: string): Promise<string | null> {
+    const next = saving.then(() => saveNow(a, as, backup));
     saving = next.catch(() => null);
     return next;
   }
-  async function saveNow(a: PaintingApp): Promise<string | null> {
+  /** The open painting's library folder (its first), or undefined when it has none or was never saved. */
+  async function folderOf(a: PaintingApp): Promise<string | undefined> {
+    const e = a.tag ? await session.catalog?.entry(a.tag).catch(() => undefined) : undefined;
+    return e && !e.deletedAt ? e.folderIds?.[0] : undefined;
+  }
+  /** Whether a file of that name is already in the painting's folder (Save Incremental's names step past it). */
+  async function takenIn(a: PaintingApp): Promise<(n: string) => boolean> {
+    const fid = await folderOf(a);
+    const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+    const names = new Set(list.filter((e) => e.present && !e.deletedAt && e.folderIds?.[0] === fid).map((e) => e.name.toLowerCase()));
+    return (n) => names.has(n.toLowerCase());
+  }
+  /** A new file saved as `name` beside the painting (its folder, or the paintings' folder); its hash. */
+  async function keepBeside(a: PaintingApp, file: File): Promise<string> {
+    const fid = await folderOf(a);
+    const { record } = await assets.importFileDetailed(file, true);
+    if (fid) await session.organize((c) => c.updateMeta(record.hash, { addFolders: [fid] }), "Save painting");
+    else d.say(`“${file.name}” saved to ${await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["painting"])}`);
+    return record.hash;
+  }
+  /**
+   * Save the painting: as a new version of its library item; with `as`, as a new file of that name beside it, which the painting is
+   * from then on (Save As, Save Incremental Version); with `backup`, the file as it was kept first under that name (Save Incremental Backup).
+   */
+  async function saveNow(a: PaintingApp, as?: string, backup?: string): Promise<string | null> {
     const p = a.painting;
     if (!p) return null;
     const pkg = await import("../painting");
@@ -505,11 +529,16 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     ];
     const parts = await pkg.oraParts(p, extras);
     const blob = await writeZip(parts.map((x) => ({ name: x.name, data: x.data })));
-    const file = new File([blob], a.name, { type: pkg.ORA_MIME });
+    const file = new File([blob], as ?? a.name, { type: pkg.ORA_MIME });
     let h: string | null;
     const hash = a.tag;
     const had = hash ? await session.catalog?.entry(hash).catch(() => undefined) : undefined;
-    if (hash && had && !had.deletedAt) h = await session.saveVersion(hash, file);
+    if (backup && hash && had && !had.deletedAt) {
+      const old = await assets.record(hash).catch(() => undefined);
+      if (old) await keepBeside(a, new File([old.blob], backup, { type: pkg.ORA_MIME }));
+    }
+    if (as) h = await keepBeside(a, file);
+    else if (hash && had && !had.deletedAt) h = await session.saveVersion(hash, file);
     else {
       const { record } = await assets.importFileDetailed(file, true);
       h = record.hash;
@@ -519,7 +548,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!h) return null;
     if (a.painting === p) {
       a.tag = h;
-      a.saved(a.name);
+      a.saved(as ?? a.name);
     }
     setSetting("painting.last", h);
     return h;
@@ -731,6 +760,28 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       case "save": {
         const h = await save(ap);
         return h ? { ok: true, changed: [h], what: ap.name } : { ok: false, error: "The painting was not saved." };
+      }
+      case "saveAs":
+      case "saveVersion":
+      case "saveBackup": {
+        // (as the original's: a painting never saved is saved as a new file first, its name asked)
+        const fresh = !ap.tag || !(await session.catalog?.entry(ap.tag).catch(() => undefined));
+        if (a === "saveAs" || fresh) {
+          let name = typeof o["name"] === "string" ? o["name"] : "";
+          if (!name.trim()) {
+            if (ctx.caller === "agent") return { ok: false, error: '"name" is the new file\'s name.' };
+            name = (await promptDialog({ title: "Save As", lines: ["File name:"], value: ap.name, confirmLabel: "Save" })) ?? "";
+            if (!name.trim()) return { ok: true, unseen: true };
+          }
+          const stem = cleanName(splitName(name.trim()).ext.toLowerCase() === "ora" ? splitName(name.trim()).stem : name.trim(), "kept", "painting");
+          const h = await save(ap, `${stem}.ora`);
+          return h ? { ok: true, made: [h], what: ap.name } : { ok: false, error: "The painting was not saved." };
+        }
+        const pkg = await import("../painting"), taken = await takenIn(ap);
+        const next = a === "saveVersion" ? pkg.versionName(ap.name, taken) : pkg.backupName(ap.name, taken);
+        if (!next) return { ok: false, error: "Every name of that number is taken: save it with a higher number by Save As." };
+        const h = a === "saveVersion" ? await save(ap, next) : await save(ap, undefined, next);
+        return h ? { ok: true, changed: [h], what: a === "saveVersion" ? next : `${ap.name}, its backup ${next}` } : { ok: false, error: "The painting was not saved." };
       }
       case "place": {
         const h = await save(ap);

@@ -2438,6 +2438,17 @@ test.describe("the Painting view", () => {
     const items = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries;
     const item = items.find((e) => e.hash === s.hash)!;
     expect(item.name).toMatch(/^Painting .+\.ora$/);
+    // Save Incremental Version: the next numbered file, which the painting is from then on; Backup keeps the old file by ~000; Save As a new name
+    const names = async (): Promise<string[]> => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.map((e) => e.name);
+    const stem = item.name.replace(/\.ora$/, "");
+    await command(p, "painting.saveVersion");
+    await expect.poll(async () => (await state(p)).name).toBe(`${stem}_001.ora`);
+    expect((await state(p)).hash).not.toBe(s.hash);
+    await command(p, "painting.saveBackup");
+    await expect.poll(names).toContain(`${stem}_001~000.ora`);
+    expect((await state(p)).name).toBe(`${stem}_001.ora`);
+    await command(p, "painting.saveAs", { name: "Night study" });
+    await expect.poll(async () => (await state(p)).name).toBe("Night study.ora");
     await command(p, "painting.new", { width: 64, height: 64 });
     expect((await state(p)).width).toBe(64);
     await command(p, "painting.open", { hash: s.hash });
