@@ -13,6 +13,7 @@
 - **Added:** Settings › Painting › Tablet: Maximum brush speed, Brush speed smoothing and Tilt direction offset, as the original's ([Painting](MANUAL.md#painting))
 - **Changed:** the pen's speed (the Speed sensor and the stabilizer) is read as the original reads it: over the last few moves at the pen's steady time between them, so it no longer jumps on an uneven move ([Painting](MANUAL.md#painting))
 - **Added:** Settings › Painting › Touch painting (Auto, Enabled, Disabled), as the original's; a finger that does not paint moves the view ([Painting](MANUAL.md#painting))
+- **Added:** Settings › Tablet Tester, as the original's: a box to draw in and a log of what the pen and mouse report ([Painting](MANUAL.md#painting))
 
 ### For developers
 

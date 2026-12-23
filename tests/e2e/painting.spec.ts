@@ -3917,7 +3917,17 @@ test.describe("the Painting view", () => {
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "on"));
     await line("touch", 34);
     await expect.poll(strokes).toBe(s0 + 3);
-    await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "auto"));
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "auto"));    // Settings › Tablet Tester: a pen line drawn in its box is written in its log, with its pressure and tilt
+    await command(p, "painting.tabletTester");
+    const tester = p.getByTestId("painting-tablet-tester");
+    await tester.locator("[data-tt-pad]").evaluate((el) => {
+      const b = el.getBoundingClientRect();
+      const ev = (type: string, i: number): PointerEvent => new PointerEvent(type, { pointerId: 35, pointerType: "pen", pressure: type === "pointerup" ? 0 : 0.5, tiltX: 20, buttons: type === "pointerup" ? 0 : 1, bubbles: true, clientX: b.left + 20 + i * 30, clientY: b.top + 40 });
+      for (const [t, i] of [["pointerdown", 0], ["pointermove", 1], ["pointermove", 2], ["pointerup", 2]] as const) el.dispatchEvent(ev(t, i));
+    });
+    await expect(tester.locator("[data-tt-log]")).toHaveValue(/Stylus move X=[\d.]+ Y=[\d.]+ B=1 P=50\.0% TX=20 TY=0 S=[\d.]+ \(DRAW\)/);
+    await tester.getByRole("button", { name: "Close" }).click();
+    await expect(tester).toBeHidden();
   });
   test("on a small screen the touch bar shows and the panels are tabs of one sheet under the painting", async ({ app }) => {
     const p = app.page;

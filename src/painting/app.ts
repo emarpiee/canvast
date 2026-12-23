@@ -43,7 +43,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openAsk, openCumulativeUndo, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openAsk, openCumulativeUndo, openTabletTester, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, exactBounds, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -2436,6 +2436,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       { name: "Manage Resource Libraries…", icon: "library", hint: "Bundles: their facts, on or off", does: ["bundles", {}] },
       { name: "Manage Resources…", icon: "library", hint: "List, delete and bring in resources", does: ["resources", {}] },
       { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
+      { name: "Tablet Tester…", icon: "tabletTest", hint: "What the pen and mouse report", does: ["tabletTester", {}] },
       {
         name: "Active Author Profile", icon: "userPen", hint: "Saved into paintings",
         sub: [
@@ -6951,6 +6952,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
         presetHistory.draw();
         return ok;
       }
+      case "tabletTester":
+        openTabletTester(imageCtx);
+        return ok;
       case "cumulativeUndo": {
         if (o["ask"] === true) {
           openCumulativeUndo(imageCtx, prefs.cumulative);

@@ -4,6 +4,7 @@
  */
 import { AUTHOR_FIELDS, type DocInfo, type Painting } from "./engine";
 import { attachPad, type Scratchpad } from "./scratchpad";
+import { SpeedSmoother } from "./smoothing";
 import type { PaintingAction } from "./actions";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 import { FILTERS, autoFilter } from "./resample";
@@ -54,6 +55,8 @@ interface Form {
   testid: string;
   /** One width step wider (what sits side by side needs it). */
   wide?: boolean;
+  /** Nothing to keep: one Close button in place of Cancel and OK. */
+  closeOnly?: boolean;
   values: Values;
   sections(v: Values): readonly PaintSection[];
   /** A change: may change other values (the rows are drawn again). */
@@ -81,7 +84,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     testid: f.testid,
     titleId: "pt-image-title",
     html: `<h2 id="pt-image-title">${f.title}</h2>${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}
-      <div class="confirm-actions"><button type="button" value="cancel" data-i-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-i-ok>OK</button></div>`,
+      <div class="confirm-actions">${f.closeOnly ? `<button type="button" class="is-primary" value="cancel" data-i-cancel>Close</button>` : `<button type="button" value="cancel" data-i-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-i-ok>OK</button>`}</div>`,
   });
   const defs = new Map<string, number | string | boolean>(Object.entries(v));
   const rows = ctx.rows(dlg.querySelector<HTMLElement>("[data-i-rows]")!, {
@@ -309,6 +312,100 @@ export function openSavePreset(ctx: ImageWindowCtx, o: { name: string; existing:
       ctx.run("brushSave", { name: String(v["name"] ?? "").trim() || o.name, icon: out.toDataURL("image/png") });
     },
   });
+}
+
+// ---- Tablet Tester
+
+/**
+ * Settings › Tablet Tester, as the original's: a grid to draw on, the mouse's line red and the pen's blue, and a log of what each
+ * reports (place, buttons, pressure, tilt and the pen speed the brushes see).
+ */
+export function openTabletTester(ctx: ImageWindowCtx): void {
+  const W = 500, H = 200;
+  const dlg = openForm(ctx, {
+    title: "Tablet Tester",
+    testid: "painting-tablet-tester",
+    wide: true,
+    closeOnly: true,
+    values: {},
+    sections: () => [],
+    above: `<div class="pt-tablet-test"><canvas width="${W}" height="${H}" data-tt-pad aria-label="Draw here"></canvas>
+      <textarea readonly rows="8" data-tt-log aria-label="What the pen reports"></textarea>
+      <div class="pt-thumb-btns"><button type="button" data-tt-clear>Clear</button></div></div>`,
+    clicked: (el) => {
+      if (el.closest("[data-tt-clear]")) {
+        log.value = "";
+        lines.length = 0;
+        mouse = [];
+        pen = [];
+        draw();
+      }
+      return false;
+    },
+    ok: () => undefined,
+  });
+  const pad = dlg.querySelector<HTMLCanvasElement>("[data-tt-pad]")!, g = pad.getContext("2d")!;
+  const log = dlg.querySelector<HTMLTextAreaElement>("[data-tt-log]")!;
+  const lines = ["## Legend:", "# X,Y - event coordinate", "# B - buttons pressed", "# P - pressure", "# TX,TY - tilt", "# S - speed", ""];
+  let mouse: Array<[number, number]> = [], pen: Array<[number, number]> = [];
+  const speed = new SpeedSmoother();
+  const line = (pts: Array<[number, number]>, colour: string, width: number): void => {
+    if (pts.length < 2) return;
+    g.strokeStyle = colour;
+    g.lineWidth = width;
+    g.beginPath();
+    pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+    g.stroke();
+  };
+  const draw = (): void => {
+    g.fillStyle = "rgb(200,200,200)";
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = "rgb(128,128,128)";
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let i = W / 8; i < W; i += W / 8) g.moveTo(Math.round(i) + 0.5, 0), g.lineTo(Math.round(i) + 0.5, H);
+    for (let i = H / 8; i < H; i += H / 8) g.moveTo(0, Math.round(i) + 0.5), g.lineTo(W, Math.round(i) + 0.5);
+    g.stroke();
+    line(mouse, "red", 3);
+    line(pen, "blue", 2);
+  };
+  const report = (t: string): void => {
+    lines.push(t);
+    if (lines.length > 500) lines.splice(0, lines.length - 500);
+    log.value = lines.join("\n");
+    log.scrollTop = log.scrollHeight;
+  };
+  const at = (e: PointerEvent): [number, number] => {
+    const r = pad.getBoundingClientRect();
+    return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height];
+  };
+  const seen = (e: PointerEvent): void => {
+    const [x, y] = at(e), down = e.buttons !== 0, kind = e.type === "pointerdown" ? "press" : e.type === "pointerup" ? "release" : "move";
+    if (e.type === "pointerdown") {
+      pad.setPointerCapture(e.pointerId);
+      speed.clear();
+      if (e.pointerType === "pen") pen = [];
+      else mouse = [];
+    }
+    const s = speed.next(x, y, e.timeStamp);
+    if (e.pointerType === "pen") {
+      report(`Stylus ${kind} X=${x.toFixed(2)} Y=${y.toFixed(2)} B=${e.buttons} P=${(e.pressure * 100).toFixed(1)}% TX=${e.tiltX} TY=${e.tiltY} S=${s.toFixed(1)}${kind === "move" ? (down ? " (DRAW)" : " (HOVER)") : ""}`);
+      if (kind === "move" && down) pen.push([x, y]);
+    } else if (kind === "release") report(`${e.pointerType === "touch" ? "Touch" : "Mouse"} release`);
+    else if (down) {
+      report(`${e.pointerType === "touch" ? "Touch" : "Mouse"} ${kind} X=${Math.round(x)} Y=${Math.round(y)} B=${e.buttons} S=${s.toFixed(1)}`);
+      if (kind === "move") mouse.push([x, y]);
+    }
+    if (kind !== "release" || e.pointerType === "pen") draw();
+  };
+  // view-state: the tester only draws its own lines and writes its log (nothing of the painting changes)
+  for (const t of ["pointerdown", "pointermove", "pointerup"]) pad.addEventListener(t, seen as EventListener);
+  // view-state: a pen brought near or taken away is written in the log, as the original's
+  pad.addEventListener("pointerover", (e) => e.pointerType === "pen" && report("Pen tip brought near"));
+  // view-state: (as above)
+  pad.addEventListener("pointerout", (e) => e.pointerType === "pen" && report("Pen tip taken away"));
+  log.value = lines.join("\n");
+  draw();
 }
 
 // ---- Configure Cumulative Undo
