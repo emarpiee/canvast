@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.316 — Painting: fill layer Pattern generator (2026-12-28)
+
+- **Added:** a fill layer's Pattern generator, as the original's: a pattern repeated over the layer at its size, position, shear and rotation, aligned to the pixel grid if you like; kept in the painting's file ([Painting](MANUAL.md#painting)).
+
 ## 1.4.315 — Painting: load and save reference images (2026-12-28)
 
 - **Added:** Load and Save at the bottom of the Reference Images tool's options, as the original's: the reference images as its reference images file in the Library, and a file's images added to the painting's ([Painting](MANUAL.md#painting)).

@@ -11,7 +11,8 @@ import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslT
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
-import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resources";
+import { type FillGen, genMatrix } from "./fill-gen";
+import { type Mask, gpuTexture, hasPattern, maskOf, patternPicture, textureFn, textureMode } from "./resources";
 import { handLook, mapPoint, type Hand } from "./hands";
 import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
@@ -80,6 +81,8 @@ export interface LayerMeta {
   kind: "paint" | "group" | "fill" | "filter" | "clone" | "file" | "vector" | "mask";
   /** A fill layer's colour, or a colour overlay mask's. */
   fill?: string;
+  /** A fill layer's generator in place of its colour (the original's Pattern generator). */
+  gen?: FillGen;
   /** A filter layer's or filter mask's filter. */
   filter?: FilterSettings;
   /** The layer a clone layer shows. */
@@ -395,6 +398,22 @@ export class Painting {
   gpu: GpuStrokes | null = null;
   /** A layer shown in place of a layer's own pixels while a stroke is painted. */
   private stand: { id: string; canvas: Canvas } | null = null;
+  private genPics = new Map<string, { key: string; c: Canvas }>();
+  /** A generated fill layer's picture, the painting's size: its pattern repeated under its transform (null: no generator, or its
+   *  pattern is not read yet: the app reads it and draws again). */
+  fillPicture(n: LayerMeta): Canvas | null {
+    if (!n.gen) return null;
+    const key = `${JSON.stringify(n.gen)}|${this.width}x${this.height}`, had = this.genPics.get(n.id);
+    if (had?.key === key) return had.c;
+    const pat = hasPattern(n.gen.pattern) || n.gen.pattern === "grain" ? patternPicture(n.gen.pattern) : null;
+    if (!pat) return null;
+    const c = makeCanvas(this.width, this.height), x = ctxOf(c), fill = x.createPattern(pat, "repeat")!;
+    fill.setTransform(new DOMMatrix(genMatrix(n.gen, pat.width, pat.height)));
+    x.fillStyle = fill;
+    x.fillRect(0, 0, this.width, this.height);
+    this.genPics.set(n.id, { key, c });
+    return c;
+  }
   /** File layers' pictures, the painting's size, by layer id (the host reads them from the library). */
   readonly images = new Map<string, Canvas>();
   /** The vector layer the app's own tools are editing now: its items are drawn by them over the painting, not here (null: none). */
@@ -1129,7 +1148,8 @@ export class Painting {
       const [c, cx] = sheet();
       this.drawStack(cx, n.children ?? [], b);
       src = c;
-    } else if (n.kind === "fill") {
+    } else if (n.kind === "fill" && n.gen) src = this.fillPicture(n);
+    else if (n.kind === "fill") {
       const [c, cx] = sheet();
       cx.fillStyle = n.fill ?? "#000000";
       cx.fillRect(b.x0, b.y0, w, h);

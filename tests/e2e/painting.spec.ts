@@ -8,7 +8,7 @@ import type { App } from "./harness";
  * test (a mouse presses at 1), so strokes with pressure are sent as the stroke command's points.
  */
 
-type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
+type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; gen?: Record<string, unknown>; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
 type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; docs: string[]; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; opacity: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]>; brushTip: Record<string, unknown>; brushSmudge: { dulling: boolean; smearAlpha: boolean; newEngine: boolean; overlay: boolean } | null; palette: { name: string; file: string; modified: boolean; locked: boolean; groups: string[]; swatches: Array<{ group: string; col: number; row: number; hex: string; name: string }> } | null };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
@@ -276,6 +276,19 @@ test.describe("the Painting view", () => {
     let s = await state(p);
     expect(s.layers.at(-1)).toMatchObject({ kind: "fill", fill: "#808080", name: "Fill layer 1" });
     expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([128, 128, 128]);
+    // its Pattern generator, as the original's: the Patterns panel's pattern (the app's grain, 256 px) at Size 50 %, so it repeats
+    // every 128 px; Size Y follows with the aspect kept
+    await command(p, "painting.layerProperties");
+    await props.getByRole("group", { name: "Generator" }).getByRole("button", { name: "Pattern" }).click();
+    await expect(props.getByRole("button", { name: "Choose pattern" })).toHaveText("grain");
+    await props.getByRole("spinbutton", { name: "Size X value" }).fill("50");
+    await props.getByRole("spinbutton", { name: "Size X value" }).press("Enter");
+    await props.getByRole("button", { name: "OK" }).click();
+    await expect.poll(async () => (await state(p)).layers.at(-1)!.gen).toMatchObject({ kind: "pattern", pattern: "grain", scaleX: 0.5, scaleY: 0.5 });
+    expect(await pixel(p, 10, 10)).toEqual(await pixel(p, 138, 138));
+    expect(await pixel(p, 10, 10)).not.toEqual(await pixel(p, 74, 74));
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await state(p)).layers.at(-1)!.gen).toBeUndefined();
     // a filter layer cancelled in its properties goes again
     await bar.getByRole("button", { name: "Add a layer or mask of a kind" }).click();
     await p.getByRole("menu", { name: "Add" }).getByRole("menuitem", { name: "Filter layer…" }).click();

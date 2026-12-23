@@ -64,6 +64,7 @@ import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type M
 import { hasPattern, patternNames, patternPicture } from "./resources";
 import { assistantsXml, readAssistantsXml } from "./assistant-file";
 import { picturePng } from "./file";
+import { cleanGen } from "./fill-gen";
 import { readReferencesXml, referencesXml } from "./ref-file";
 import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
 import { createAssistantTool } from "./assistant-tool";
@@ -1469,6 +1470,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     dialog: (o) => host.dialog(o),
     filterFields,
     styleCopied: () => !!styleClip,
+    pattern: () => prefs.pattern,
+    ensurePattern: (name) => ensurePattern(name),
     thumb: (slot, id, size) => {
       const p = painting;
       const n = p?.find(id)?.node;
@@ -2013,10 +2016,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
     p.peek = new Set(p.all().filter((n) => !keep.has(n.id)).map((n) => n.id));
     p.recompose(null);
   }
-  /** File layers' pictures, read from the library once each (drawn the painting's size, from the top left). */
+  /** File layers' pictures, read from the library once each (drawn the painting's size, from the top left); and the patterns that
+   *  generated fill layers need, read, then the painting drawn again. */
   function loadFiles(): void {
     const p = painting;
     if (!p) return;
+    for (const n of p.all())
+      if (n.kind === "fill" && n.gen && !hasPattern(n.gen.pattern))
+        void ensurePattern(n.gen.pattern).then((got) => {
+          if (!got || painting !== p) return;
+          p.recompose(null);
+          redraw();
+          drawThumbs();
+        });
     for (const n of p.all()) {
       if (n.kind !== "file" || !n.file || (p.images.get(n.id) as (Canvas & { from?: string }) | undefined)?.from === n.file) continue;
       const want = n.file;
@@ -6404,6 +6416,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(blend !== undefined ? { blend: blend as BlendMode } : {}),
             ...(num(o["label"]) !== undefined ? { label: Math.round(num(o["label"])!) } : {}),
             ...(str(o["fill"]) !== undefined ? { fill: str(o["fill"])! } : {}),
+            ...(o["gen"] !== undefined ? { gen: o["gen"] === null ? null : cleanGen(o["gen"])! } : {}),
             ...(filterOf(o["filter"]) ? { filter: filterOf(o["filter"])! } : {}),
             ...(str(o["source"]) !== undefined ? { source: str(o["source"])! } : {}),
             ...(str(o["file"]) !== undefined ? { file: str(o["file"])! } : {}),
@@ -6411,7 +6424,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(tf ? { transform: tf as LayerMeta["transform"] } : {}),
             ...(chs ? { channels: chs as boolean[] } : {}),
           });
-          if (r.ok && str(o["file"]) !== undefined) loadFiles();
+          if (r.ok && (str(o["file"]) !== undefined || o["gen"])) loadFiles();
         } else if (a === "select") {
           const s = o["shape"] as Record<string, unknown> | undefined;
           const kind = str(s?.["kind"]);
@@ -6467,12 +6480,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
           }
           r = ops.addKindLayer(p!, kind, {
             ...(str(o["name"]) ? { name: str(o["name"])! } : {}),
-            ...(kind === "fill" ? { fill: str(o["fill"]) ?? prefs.colour } : {}),
+            ...(kind === "fill" ? { fill: str(o["fill"]) ?? prefs.colour, ...(cleanGen(o["gen"]) ? { gen: cleanGen(o["gen"])! } : {}) } : {}),
             ...(kind === "filter" ? { filter: filterOf(o["filter"]) ?? { id: "levels", values: cleanValues("levels", undefined) } } : {}),
             ...(kind === "clone" ? { source: str(o["source"]) ?? p!.active } : {}),
             ...(kind === "file" ? { file: str(o["file"]) ?? "" } : {}),
           });
-          if (r.ok && kind === "file") loadFiles();
+          if (r.ok && (kind === "file" || kind === "fill")) loadFiles();
         } else if (a === "vectorLayerNew") r = ops.addKindLayer(p!, "vector", str(o["name"]) ? { name: str(o["name"])! } : {});
         else if (a === "vectorItems") {
           if (!Array.isArray(o["items"])) return fail('"items" is a list of the app\'s items.');
@@ -8809,7 +8822,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         localPies,
         width: p?.width ?? 0,
         height: p?.height ?? 0,
-        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(hasEffects(n.style) ? { styled: true } : {}), ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.info ? { info: n.info } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.kind === "vector" ? { items: (JSON.parse(n.vector ?? "[]") as unknown[]).length, editing: n.id === vectorEd?.id } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
+        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(hasEffects(n.style) ? { styled: true } : {}), ...(n.fill ? { fill: n.fill } : {}), ...(n.gen ? { gen: n.gen } : {}), ...(n.source ? { source: n.source } : {}), ...(n.info ? { info: n.info } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.kind === "vector" ? { items: (JSON.parse(n.vector ?? "[]") as unknown[]).length, editing: n.id === vectorEd?.id } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
         picked: layersPanel.picked(),
         isolated: !!isolated,
         active: p?.active ?? "",

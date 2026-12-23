@@ -1,6 +1,7 @@
 import { type PaintingAction } from "./actions";
 import { BLEND_MODES, BLEND_NAMES, maskHasPixels, type LayerMeta, type Painting, type MaskKind } from "./engine";
 import { FILTERS, FILTER_IDS, defaultValues } from "./filters";
+import { cleanGen, GEN_ROWS, PATTERN_GEN, type PatternGen } from "./fill-gen";
 import { mountFilterFields, type FilterFieldsCtx } from "./filter-window";
 import { MASK_NAMES } from "./ops";
 import type { PaintSetting, SettingRowsOptions } from "./tool-options";
@@ -86,6 +87,9 @@ export interface LayersCtx {
   dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
   /** What a filter layer's or filter mask's settings need (as the filter window's). */
   filterFields: FilterFieldsCtx;
+  /** The Patterns panel's pattern (a new Pattern generator's), and a pattern read so it can be drawn. */
+  pattern(): string;
+  ensurePattern(name: string): Promise<boolean>;
   /** Whether a layer style was copied (Paste Layer Style is listed then, as the original's). */
   styleCopied(): boolean;
 }
@@ -570,7 +574,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     const f = p?.find(id);
     if (!p || !f) return;
     document.querySelector<HTMLDialogElement>("dialog.pt-props-dlg")?.close();
-    const n = f.node, was = JSON.stringify({ fill: n.fill, filter: n.filter, transform: n.transform, opacity: n.opacity, blend: n.blend, source: n.source, channels: n.channels });
+    const n = f.node, was = JSON.stringify({ fill: n.fill, gen: n.gen, filter: n.filter, transform: n.transform, opacity: n.opacity, blend: n.blend, source: n.source, channels: n.channels });
     const draft: LayerMeta = { ...n, ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}), ...(n.transform ? { transform: { ...n.transform } } : {}) };
     // (a filter layer or mask whose filter could not be read, as one an older file names that the release has not: Levels, to choose another)
     if (!(draft.filter && FILTERS[draft.filter.id]) && (n.kind === "filter" || n.mask === "filter")) draft.filter = { id: "levels", values: defaultValues("levels") };
@@ -583,6 +587,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         <div class="adj-row pt-props-name"><label class="adj-label" for="pt-p-name">Name</label><input type="text" id="pt-p-name" class="prompt-input" data-p-name maxlength="120" autocomplete="off" spellcheck="false" value="${esc(draft.name)}"></div>
         <div data-p-rows></div>
         ${n.kind === "file" ? `<div class="adj-row pg-line"><span class="adj-label">Picture</span><button type="button" data-p-file>Choose…</button></div>` : ""}
+        ${n.kind === "fill" ? `<div class="adj-row pg-line" data-p-gen-pattern hidden><span class="adj-label">Pattern</span><button type="button" data-p-pattern aria-label="Choose pattern" title="Choose pattern"></button></div>` : ""}
         <div data-p-filter></div>
         <div class="confirm-actions"><button type="button" value="cancel" data-p-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-p-ok>OK</button></div>`,
     });
@@ -599,6 +604,15 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       if (n.kind === "group") out.push({ k: "pass", t: "toggle", label: "Pass through", def: false });
       // (the original's Active Channels, for a layer: red, green, blue and alpha, in its order)
       if (n.kind !== "mask") CHANNEL_NAMES.forEach((name, i) => out.push({ k: `ch:${i}`, t: "toggle", label: name, def: true }));
+      // (a fill layer's generator, as the original's: Color, or Pattern with its pattern and transform)
+      if (n.kind === "fill") {
+        out.push({ k: "gen", t: "choice", label: "Generator", opts: [["colour", "Color"], ["pattern", "Pattern"]], def: "colour" });
+        const on = ["gen", "pattern"] as const;
+        for (const [k, label, min, max, lo, hi] of GEN_ROWS) {
+          if (k === "alignX") out.push({ k: "g:keepAspect", t: "toggle", label: "Keep aspect ratio", def: true, when: on }, { k: "g:align", t: "toggle", label: "Align to pixels", def: false, when: on, tip: "Every so many repetitions end on whole pixels (not with a turn round X or Y)" });
+          out.push({ k: `g:${k}`, t: "range", label, min, max, step: k.startsWith("scale") || k.startsWith("shear") ? 0.01 : 1, def: k.startsWith("scale") ? 100 : k.startsWith("align") ? 1 : 0, usual: [lo, hi], when: on });
+        }
+      }
       if (n.kind === "clone" && others.length) out.push({ k: "source", t: "choice", label: "Shows", opts: others.map((x) => [x.id, x.name] as const), def: others[0]!.id, dropdown: true });
       if (draft.filter) {
         const fl = draft.filter;
@@ -619,6 +633,11 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         if (k === "pass") return !!draft.passThrough;
         if (k.startsWith("ch:")) return draft.channels?.[Number(k.slice(3))] !== false;
         if (k === "source") return draft.source ?? others[0]?.id ?? "";
+        if (k === "gen") return draft.gen ? "pattern" : "colour";
+        if (k.startsWith("g:")) {
+          const g = draft.gen ?? PATTERN_GEN, key = k.slice(2) as keyof PatternGen, row = GEN_ROWS.find((r) => r[0] === key);
+          return typeof g[key] === "boolean" ? (g[key] as boolean) : Math.round((g[key] as number) * (row?.[6] ?? 1) * 100) / 100;
+        }
         if (k === "filter") return draft.filter?.id ?? "levels";
         if (k.startsWith("t:")) return draft.transform?.[k.slice(2) as "dx"] ?? 0;
         return 0;
@@ -631,6 +650,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         else if (k === "pass") draft.passThrough = v === true;
         else if (k.startsWith("ch:")) setChannel(Number(k.slice(3)), v === true);
         else if (k === "source") draft.source = String(v);
+        else if (k === "gen" || k.startsWith("g:")) setGen(k, v);
         else if (k === "filter") {
           const fid = String(v);
           draft.filter = { id: fid, values: defaultValues(fid) };
@@ -645,7 +665,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         preview();
       },
       // (a fill layer's or an overlay mask's colour: the app's swatch beside its name)
-      extra: (st) => (st.k === "opacity" && (n.kind === "fill" || n.mask === "overlay") ? ` <button type="button" class="pg-swatch" data-p-fill aria-label="Colour" style="background:${esc(draft.fill ?? "#000000")}"></button>` : ""),
+      extra: (st) => (st.k === "opacity" && ((n.kind === "fill" && !draft.gen) || n.mask === "overlay") ? ` <button type="button" class="pg-swatch" data-p-fill aria-label="Colour" style="background:${esc(draft.fill ?? "#000000")}"></button>` : ""),
     });
     const rowsSet = (k: string, v: number | string | boolean): void => {
       if (k === "label") draft.label = Number(v);
@@ -653,7 +673,31 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       else if (k === "opacity") draft.opacity = Number(v) / 100;
       else if (k === "pass") draft.passThrough = v === true;
       else if (k.startsWith("ch:")) setChannel(Number(k.slice(3)), v === true);
+      else if (k === "gen" || k.startsWith("g:")) setGen(k, v);
       else if (k.startsWith("t:") && draft.transform) draft.transform[k.slice(2) as "dx"] = Number(v);
+    };
+    /** The generator's rows into the draft: Pattern starts with the Patterns panel's pattern; Size Y follows Size X with the aspect kept. */
+    function setGen(k: string, v: number | string | boolean): void {
+      if (k === "gen") {
+        if (v === "pattern") draft.gen = { ...PATTERN_GEN, pattern: draft.gen?.pattern ?? c.pattern() };
+        else delete draft.gen;
+        if (draft.gen) void c.ensurePattern(draft.gen.pattern).then(() => preview());
+        showGen();
+        rows.build();
+        return;
+      }
+      if (!draft.gen) return;
+      const key = k.slice(2) as keyof PatternGen, row = GEN_ROWS.find((r) => r[0] === key);
+      const g = { ...draft.gen, [key]: typeof v === "boolean" ? v : Number(v) / (row?.[6] ?? 1) } as PatternGen;
+      if (g.keepAspect && (key === "scaleX" || key === "keepAspect")) g.scaleY = g.scaleX;
+      draft.gen = cleanGen(g) ?? draft.gen;
+      if (key === "scaleX" || key === "keepAspect") rows.sync();
+    }
+    const showGen = (): void => {
+      const row = dlg.querySelector<HTMLElement>("[data-p-gen-pattern]");
+      if (!row) return;
+      row.hidden = !draft.gen;
+      row.querySelector("[data-p-pattern]")!.textContent = draft.gen?.pattern ?? "";
     };
     function setChannel(i: number, on: boolean): void {
       const c = [...(draft.channels ?? [true, true, true, true])];
@@ -661,18 +705,19 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       draft.channels = c;
     }
     rows.build();
+    showGen();
     // (a filter layer's or mask's own settings: the filter window's, on the draft's filter)
     const fields = draft.filter && FILTERS[draft.filter.id] ? mountFilterFields(dlg.querySelector<HTMLElement>("[data-p-filter]")!, c.filterFields, () => ({ filter: draft.filter!.id, values: draft.filter!.values }), () => preview()) : null;
     fields?.build();
     // (the painting shows the draft: its pixels are not changed until OK)
     const preview = (): void => {
-      Object.assign(n, { fill: draft.fill, filter: draft.filter, transform: draft.transform, opacity: draft.opacity, blend: draft.blend, source: draft.source, channels: draft.channels });
-      for (const k of ["fill", "filter", "transform", "source", "channels"] as const) if (n[k] === undefined) delete n[k];
+      Object.assign(n, { fill: draft.fill, gen: draft.gen, filter: draft.filter, transform: draft.transform, opacity: draft.opacity, blend: draft.blend, source: draft.source, channels: draft.channels });
+      for (const k of ["fill", "gen", "filter", "transform", "source", "channels"] as const) if (n[k] === undefined) delete n[k];
       p.recompose(null);
     };
     const restore = (): void => {
       const w = JSON.parse(was) as Partial<LayerMeta>;
-      for (const k of ["fill", "filter", "transform", "source", "channels"] as const) {
+      for (const k of ["fill", "gen", "filter", "transform", "source", "channels"] as const) {
         if (w[k] === undefined) delete n[k];
         else (n as unknown as Record<string, unknown>)[k] = w[k];
       }
@@ -701,6 +746,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       if (draft.blend !== n.blend) set["blend"] = draft.blend;
       if (draft.opacity !== n.opacity) set["opacity"] = draft.opacity;
       if (draft.fill !== n.fill && draft.fill) set["fill"] = draft.fill;
+      if (JSON.stringify(draft.gen ?? null) !== JSON.stringify(n.gen ?? null)) set["gen"] = draft.gen ?? null;
       if (draft.filter && JSON.stringify(draft.filter) !== JSON.stringify(n.filter)) set["filter"] = draft.filter;
       if (draft.source && draft.source !== n.source) set["source"] = draft.source;
       if (draft.file && draft.file !== n.file) set["file"] = draft.file;
@@ -717,6 +763,14 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         c.chooseColour(b, "Colour", draft.fill ?? "#000000", (hex) => {
           draft.fill = hex;
           b.style.background = hex;
+          preview();
+        });
+      } else if (el.closest("[data-p-pattern]") && draft.gen) {
+        void c.filterFields.pick("pattern", el.closest<HTMLElement>("[data-p-pattern]")!).then(async (name) => {
+          if (!name || !draft.gen) return;
+          draft.gen = { ...draft.gen, pattern: name };
+          showGen();
+          await c.ensurePattern(name);
           preview();
         });
       } else if (el.closest("[data-p-file]")) {

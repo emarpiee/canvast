@@ -526,8 +526,8 @@ export class GlLayers {
     const walk = (list: readonly LayerMeta[]): void => {
       for (const n of list) {
         if (n.kind === "paint") need(n.id, p.sourceOf(n.id), p.width, p.height);
-        else if (n.kind === "file" || n.kind === "vector") {
-          const img = n.id === p.vectorEditing ? null : (p.images.get(n.id) ?? null);
+        else if (n.kind === "file" || n.kind === "vector" || (n.kind === "fill" && n.gen)) {
+          const img = n.kind === "fill" ? p.fillPicture(n) : n.id === p.vectorEditing ? null : (p.images.get(n.id) ?? null);
           if (img) need(n.id, img, img.width, img.height);
         }
         for (const mk of n.masks ?? []) if (mk.mask === "transparency") need(mk.id, p.sourceOf(mk.id), p.width, p.height);
@@ -600,7 +600,7 @@ export class GlLayers {
       gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.uniform1i(u(name), unit);
     };
-    const t = n.kind === "paint" || ((n.kind === "file" || n.kind === "vector") && n.id !== p.vectorEditing) ? this.texs.get(n.id) : undefined;
+    const t = n.kind === "paint" || (n.kind === "fill" && n.gen) || ((n.kind === "file" || n.kind === "vector") && n.id !== p.vectorEditing) ? this.texs.get(n.id) : undefined;
     bind(0, group ? group.tex : (t?.tex ?? this.empty), "u_src");
     bind(1, back.tex, "u_back");
     const masks = (n.masks ?? []).filter((mk) => mk.visible && mk.opacity > 0 && mk.mask !== "selection" && !p.peeked(mk.id));
@@ -616,7 +616,7 @@ export class GlLayers {
     gl.uniform2f(u("u_size"), p.width, p.height);
     gl.uniform2f(u("u_srcSize"), t?.w ?? p.width, t?.h ?? p.height);
     gl.uniform1f(u("u_vh"), vh);
-    gl.uniform1i(u("u_kind"), group ? 2 : n.kind === "fill" ? 1 : 0);
+    gl.uniform1i(u("u_kind"), group ? 2 : n.kind === "fill" && !n.gen ? 1 : 0);
     const f = rgb(n.fill ?? "#000000");
     gl.uniform4f(u("u_fill"), f[0]!, f[1]!, f[2]!, 1);
     gl.uniform1i(u("u_mode"), BLEND_MODES.indexOf(n.blend));

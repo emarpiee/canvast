@@ -306,6 +306,8 @@ export interface LayerProps {
   opacity?: number;
   blend?: BlendMode;
   fill?: string;
+  /** A fill layer's generator; null: back to its colour. */
+  gen?: LayerMeta["gen"] | null;
   filter?: LayerMeta["filter"];
   source?: string;
   file?: string;
@@ -322,7 +324,8 @@ export function setLayer(p: Painting, id: string, props: LayerProps): Done {
   if (props.name !== undefined && !name) return no("A layer's name cannot be empty.");
   if (props.source !== undefined && (props.source === id || !p.find(props.source))) return no("A clone shows another layer of the painting.");
   if (props.fill !== undefined && !/^#[0-9a-f]{6}$/i.test(props.fill)) return no('A colour is "#rrggbb".');
-  const what = props.fill !== undefined ? "Colour" : props.filter !== undefined ? "Filter settings" : props.source !== undefined ? "Clone of" : props.file !== undefined ? "Picture of the file layer" : props.passThrough !== undefined ? "Pass through" : props.transform !== undefined ? "Transform" : props.label !== undefined ? "Colour label" : props.inherit !== undefined ? (props.inherit ? "Inherit alpha" : "Stop inheriting alpha") : name !== undefined ? "Rename layer" : props.visible !== undefined ? (props.visible ? "Show layer" : "Hide layer") : props.opacity !== undefined ? "Layer opacity" : props.blend !== undefined ? "Blend mode" : props.locked !== undefined ? (props.locked ? "Lock layer" : "Unlock layer") : props.alphaLock ? "Lock transparency" : "Unlock transparency";
+  if (props.gen !== undefined && f.node.kind !== "fill") return no("Only a fill layer has a generator.");
+  const what = props.gen !== undefined ? "Change Filter" : props.fill !== undefined ? "Colour" : props.filter !== undefined ? "Filter settings" : props.source !== undefined ? "Clone of" : props.file !== undefined ? "Picture of the file layer" : props.passThrough !== undefined ? "Pass through" : props.transform !== undefined ? "Transform" : props.label !== undefined ? "Colour label" : props.inherit !== undefined ? (props.inherit ? "Inherit alpha" : "Stop inheriting alpha") : name !== undefined ? "Rename layer" : props.visible !== undefined ? (props.visible ? "Show layer" : "Hide layer") : props.opacity !== undefined ? "Layer opacity" : props.blend !== undefined ? "Blend mode" : props.locked !== undefined ? (props.locked ? "Lock layer" : "Unlock layer") : props.alphaLock ? "Lock transparency" : "Unlock transparency";
   // (the opacity alone, changed again and again as its slider moves: one step, as the original's)
   const merge = props.opacity !== undefined && Object.keys(props).length === 1 ? `opacity:${id}` : undefined;
   p.change(what, () => {
@@ -336,6 +339,8 @@ export function setLayer(p: Painting, id: string, props: LayerProps): Done {
     if (props.inherit !== undefined) n.inherit = props.inherit;
     if (props.label !== undefined) n.label = Math.max(0, Math.min(8, Math.round(props.label)));
     if (props.fill !== undefined) n.fill = props.fill;
+    if (props.gen === null) delete n.gen;
+    else if (props.gen !== undefined) n.gen = props.gen;
     if (props.filter !== undefined) n.filter = props.filter;
     if (props.source !== undefined) n.source = props.source;
     if (props.file !== undefined) n.file = props.file;
@@ -1247,7 +1252,7 @@ export type NewKind = "fill" | "filter" | "clone" | "file" | "vector";
 const KIND_NAMES: Record<NewKind, string> = { fill: "Fill layer", filter: "Filter layer", clone: "Clone layer", file: "File layer", vector: "Vector Layer" };
 
 /** A fill, filter, clone, file or vector layer above the active one (a vector layer starts with no items). */
-export function addKindLayer(p: Painting, kind: NewKind, props: Pick<LayerMeta, "fill" | "filter" | "source" | "file" | "vector"> & { name?: string }, title?: string): Done {
+export function addKindLayer(p: Painting, kind: NewKind, props: Pick<LayerMeta, "fill" | "gen" | "filter" | "source" | "file" | "vector"> & { name?: string }, title?: string): Done {
   if (kind === "clone" && !(props.source && p.find(props.source))) return no("A clone layer needs a layer to show.");
   if (kind === "file" && !props.file) return no("A file layer needs a picture of the library.");
   if (kind === "filter" && !props.filter) return no("A filter layer needs a filter.");
@@ -1255,6 +1260,7 @@ export function addKindLayer(p: Painting, kind: NewKind, props: Pick<LayerMeta, 
     const { list, index } = slot(p);
     const n: LayerMeta = { ...base(newId("l"), props.name?.trim() || nextName(p, kind === "clone" ? `${p.find(props.source!)!.node.name} (clone)` : KIND_NAMES[kind]), kind) };
     if (kind === "fill") n.fill = props.fill ?? "#000000";
+    if (kind === "fill" && props.gen) n.gen = props.gen;
     if (kind === "filter") n.filter = props.filter!;
     if (kind === "clone") n.source = props.source!;
     if (kind === "file") n.file = props.file!;
