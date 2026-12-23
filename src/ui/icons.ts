@@ -252,6 +252,8 @@ import propDatetimeIcon from "lucide-static/icons/calendar-clock.svg";
 import grid2x2Icon from "lucide-static/icons/grid-2x2.svg";
 import cameraIcon from "lucide-static/icons/camera.svg";
 import tagIcon from "lucide-static/icons/tag.svg";
+import tagPlusSvg from "lucide-static/icons/tag-plus.svg";
+import tagXSvg from "lucide-static/icons/tag-x.svg";
 import minus from "lucide-static/icons/minus.svg";
 import infinity from "lucide-static/icons/infinity.svg";
 import images from "lucide-static/icons/images.svg";
@@ -656,6 +658,8 @@ export const ICONS = {
   tabDevelop: clean(tabDevelopSvg),
   settingReset: clean(settingResetSvg),
   tag: clean(tagIcon),
+  tagPlus: clean(tagPlusSvg),
+  tagX: clean(tagXSvg),
   minus: clean(minus),
   infinity: clean(infinity),
   images: clean(images),

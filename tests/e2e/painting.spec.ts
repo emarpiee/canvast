@@ -4202,6 +4202,22 @@ test.describe("the Painting view", () => {
     // by tag, and by name
     await panel.getByRole("combobox", { name: "Brush tag" }).selectOption("Stamps");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Dot Stamp"]);
+    // tags of your own, as the original's: New tag (shown at once, empty), a brush's menu puts it in; Rename; Delete and Undo deletion
+    await command(p, "painting.brushTagNew", { name: "Inks" });
+    await expect(panel.getByRole("combobox", { name: "Brush tag" })).toHaveValue("Inks");
+    await expect(panel.locator(".pt-brush")).toHaveCount(0);
+    await command(p, "painting.brushTag", { tag: "Stamps" });
+    await panel.locator(".pt-brush", { hasText: "Dot Stamp" }).click({ button: "right" });
+    await p.getByRole("menuitem", { name: /Assign to tag/ }).click();
+    await p.getByRole("menuitem", { name: /^Inks/ }).click();
+    await command(p, "painting.brushTagRename", { tag: "Inks", to: "Ink brushes" });
+    await command(p, "painting.brushTag", { tag: "Ink brushes" });
+    await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Dot Stamp"]);
+    await panel.getByRole("button", { name: "Tags" }).click();
+    await p.getByRole("menuitem", { name: /Delete tag/ }).click();
+    await expect(panel.getByRole("combobox", { name: "Brush tag" })).toHaveValue("");
+    await command(p, "painting.brushTagUndo");
+    await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Dot Stamp"]);
     await command(p, "painting.brushTag", { tag: "" });
     await p.getByTestId("painting-brushes-bar").getByRole("searchbox", { name: "Find brushes by name" }).fill("square");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Test Square"]);

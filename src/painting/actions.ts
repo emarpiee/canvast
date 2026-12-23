@@ -88,6 +88,11 @@ export const PAINTING_ACTIONS = {
   brushSave: { title: "Save new preset", hint: "The brush as it is now, by a new name", kind: "file", icon: "save", options: [{ name: "name", type: "text", doc: "its name (default: asked, with its thumbnail, in the Save window)" }, { name: "icon", type: "text", doc: "its thumbnail, a PNG data URL (default: its preview)" }] },
   brushReload: { title: "Reload brush preset", hint: "Its settings as they were read", kind: "edit", icon: "refresh", options: [{ name: "brush", type: "text", doc: "the brush's id (default: the brush in use)" }] },
   brushView: { title: "Brush view", hint: "Brushes as pictures, or with names", kind: "view", icon: "layoutGrid", options: [{ name: "view", type: "choice", doc: "thumbnails or details", choices: ["thumbnails", "details"], required: true }] },
+  brushTagNew: { title: "New tag", hint: "A tag of your own for brushes", kind: "edit", icon: "tagPlus", options: [{ name: "name", type: "text", doc: "the tag's name" }, { name: "brush", type: "text", doc: "a brush to put in it (its id)" }, ASK] },
+  brushTagRename: { title: "Rename tag", hint: "A brush tag's new name", kind: "edit", icon: "textCursorInput", options: [{ name: "tag", type: "text", doc: "the tag (default: the one shown)" }, { name: "to", type: "text", doc: "its new name" }, ASK] },
+  brushTagDelete: { title: "Delete tag", hint: "The tag only: its brushes stay", kind: "edit", icon: "tagX", options: [{ name: "tag", type: "text", doc: "the tag (default: the one shown)" }] },
+  brushTagUndo: { title: "Undo deletion", hint: "The tag deleted last, back", kind: "edit", icon: "undo" },
+  brushTagAssign: { title: "Assign to tag", hint: "A brush put in a tag, or taken out", kind: "edit", icon: "tag", options: [{ name: "tag", type: "text", doc: "the tag", required: true }, { name: "brush", type: "text", doc: "the brush's id (default: the brush in use)" }, { name: "remove", type: "boolean", doc: "taken out of the tag" }] },
   brushTag: { title: "Brush tag", hint: "The brushes of one tag", kind: "view", icon: "tag", options: [{ name: "tag", type: "text", doc: "a tag's name (empty: all brushes)" }] },
   // strokes
   stroke: {
@@ -627,7 +632,7 @@ export const PAINTING_ACTIONS = {
   sessions: { title: "Session manager", hint: "Sets of open paintings, by name", kind: "file", icon: "sessions", options: [] },
   sessionSave: { title: "Save session", hint: "The open paintings under a name", kind: "file", icon: "sessions", options: [{ name: "name", type: "text", doc: "the session's name (one of that name is replaced)", required: true }] },
   sessionOpen: { title: "Switch session", hint: "Close the paintings, open the session's", kind: "file", icon: "sessions", options: [{ name: "name", type: "text", doc: "the session's name", required: true }] },
-  sessionRename: { title: "Rename session", hint: "A session's new name", kind: "file", icon: "rename", options: [{ name: "name", type: "text", doc: "its name now", required: true }, { name: "to", type: "text", doc: "its new name", required: true }] },
+  sessionRename: { title: "Rename session", hint: "A session's new name", kind: "file", icon: "textCursorInput", options: [{ name: "name", type: "text", doc: "its name now", required: true }, { name: "to", type: "text", doc: "its new name", required: true }] },
   sessionDelete: { title: "Delete session", hint: "The list only: paintings stay", kind: "file", icon: "trash", options: [{ name: "name", type: "text", doc: "the session's name", required: true }] },
   recentClear: { title: "Clear recent", hint: "Empty File › Open Recent", kind: "file", icon: "listX", options: [] },
   docReload: { title: "Reload painting", hint: "As last saved; changes dropped", kind: "file", icon: "reloadFile", options: [{ name: "discard", type: "boolean", doc: "its changes dropped without asking" }] },

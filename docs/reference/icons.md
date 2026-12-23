@@ -305,6 +305,8 @@ One icon per function: two buttons that do different things never share an icon,
 | `squares-unite` | Union |
 | `star` | Favourites0; Add to favourites |
 | `tag` | Tags panel; Tag the selection |
+| `tag-plus` | New tag: a brush tag of your own (painting Brushes panel) |
+| `tag-x` | Delete tag: a brush tag, its brushes kept (painting Brushes panel) |
 | `text-cursor-input` | Rename the selected layer (double-click its name t; Rename canvas Canvas 1 |
 | `trash-2` | Delete selection; Delete canvas Canvas 1; Delete from library |
 | `type` | Text |

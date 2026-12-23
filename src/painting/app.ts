@@ -286,6 +286,10 @@ interface Prefs {
   pressure: Record<string, { size?: number | null; opacity?: number | null }>;
   /** The brushes panel's tag ("": all). */
   tag: string;
+  /** Brush tags of your own, as the original's: each its brushes by id (a bundle's tag, once changed, is one of these, by its name). */
+  ownTags: Array<{ name: string; brushes: string[] }>;
+  /** Bundles' tags deleted. */
+  hiddenTags: string[];
   /** The current pattern (the Patterns panel's pick), by its file name ("grain": the app's own paper grain). */
   pattern: string;
   /** How far the selection bar was dragged from its place, px. */
@@ -380,7 +384,7 @@ function cleanCumulative(o: unknown): Prefs["cumulative"] {
 }
 /** The largest Maximum brush size can be set to (the original's). */
 const MAX_BRUSH_SIZE = 10000;
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, ownTags: [], hiddenTags: [], brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -412,6 +416,8 @@ function readPrefs(raw: string): Prefs {
       angles: nums(o.angles, 0, 360),
       last: typeof o.last === "string" && knownBrush(o.last) ? o.last : DEFAULT_PREFS.last,
       tag: typeof o.tag === "string" ? o.tag.slice(0, 80) : "",
+      ownTags: Array.isArray(o.ownTags) ? o.ownTags.filter((t): t is { name: string; brushes: string[] } => !!t && typeof t.name === "string" && Array.isArray(t.brushes)).slice(0, 500).map((t) => ({ name: t.name.slice(0, 80), brushes: t.brushes.filter((x): x is string => typeof x === "string").slice(0, 5000) })) : [],
+      hiddenTags: Array.isArray(o.hiddenTags) ? o.hiddenTags.filter((x): x is string => typeof x === "string").slice(0, 500) : [],
       pattern: typeof o.pattern === "string" && o.pattern ? o.pattern.slice(0, 200) : "grain",
       filterList: o.filterList === true,
       brushView: o.brushView === "details" ? "details" : "thumbnails",
@@ -1256,10 +1262,44 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** Every tag a brush has, in order of first use. */
   /** The brushes the lists show: not an engine's own preset, not one taken out with Delete preset. */
   const listedBrushes = (): Brush[] => allBrushes().filter((x) => !isEngineDefault(x.id) && !prefs.removed.includes(x.id));
-  const brushTags = (): string[] => [...new Set(listedBrushes().flatMap((x) => x.tags))];
+  /** A brush's tags: its bundle's (those not deleted, nor made your own) and yours. */
+  const tagsOf = (b: Brush): string[] => [...b.tags.filter((t) => !prefs.hiddenTags.includes(t) && !prefs.ownTags.some((o) => o.name === t)), ...prefs.ownTags.filter((o) => o.brushes.includes(b.id)).map((o) => o.name)];
+  /** Every tag, in order of first use (yours with no brush yet too). */
+  const brushTags = (): string[] => [...new Set([...listedBrushes().flatMap(tagsOf), ...prefs.ownTags.map((o) => o.name)])];
+  /** Whether a brush is shown in the tag chosen. */
+  const inTag = (b: Brush): boolean => !prefs.tag || tagsOf(b).includes(prefs.tag);
   const shownBrushes = (): Brush[] => {
     const q = brushFind.trim().toLowerCase();
-    return listedBrushes().filter((x) => (!prefs.tag || x.tags.includes(prefs.tag)) && (!q || x.name.toLowerCase().includes(q)));
+    return listedBrushes().filter((x) => inTag(x) && (!q || x.name.toLowerCase().includes(q)));
+  }
+  /** A tag as one of your own (a bundle's tag taken over with its brushes), to be changed. */
+  const ownTag = (name: string): { name: string; brushes: string[] } => {
+    let t = prefs.ownTags.find((o) => o.name === name);
+    if (!t) prefs.ownTags.push((t = { name, brushes: listedBrushes().filter((b) => tagsOf(b).includes(name)).map((b) => b.id) }));
+    return t;
+  };
+  /** The tag deleted last (Undo deletion), not kept. */
+  let tagDeleted: { name: string; brushes: string[] } | null = null;
+  /** The tag button's menu, as the original's tag tool. */
+  function tagMenu(anchor: HTMLElement): void {
+    const t = prefs.tag, off = t ? {} : { off: "Choose a tag first" };
+    host.menu(anchor, "Tags", [
+      { name: "New tag…", icon: "tagPlus", hint: "A tag of your own", does: ["brushTagNew", { ask: true }] },
+      { name: "Rename tag…", icon: "textCursorInput", hint: "The tag shown", does: ["brushTagRename", { ask: true }], ...off },
+      { name: "Delete tag", icon: "tagX", hint: "The tag only: its brushes stay", does: ["brushTagDelete", {}], ...off },
+      { name: "Undo deletion", icon: "undo", hint: tagDeleted ? `“${tagDeleted.name}” back` : "The tag deleted last", does: ["brushTagUndo", {}], ...(tagDeleted ? {} : { off: "No tag deleted yet" }) },
+    ]);
+  }
+  /** A brush's menu (right-click in a list), as the original's: Assign to tag, Remove from this tag. */
+  function brushCardMenu(anchor: HTMLElement, id: string): void {
+    const b = brushById(id);
+    if (!b) return;
+    const has = tagsOf(b);
+    const assign = (tag: string): PaintMenuRow => ({ name: tag, icon: "tag", hint: has.includes(tag) ? "In it already" : "Put it in this tag", does: ["brushTagAssign", { tag, brush: id }], ...(has.includes(tag) ? { off: "In it already" } : {}) });
+    host.menu(anchor, b.name, [
+      { name: "Assign to tag", icon: "tag", hint: "Put it in a tag", sub: [...brushTags().map(assign), { name: "New tag…", icon: "tagPlus", hint: "A new tag with this brush", does: ["brushTagNew", { ask: true, brush: id }], sep: true }] },
+      ...(prefs.tag && has.includes(prefs.tag) ? [{ name: "Remove from this tag", icon: "tagX", hint: `Out of “${prefs.tag}”`, does: ["brushTagAssign", { tag: prefs.tag, brush: id, remove: true }] } as PaintMenuRow] : []),
+    ]);
   };
   /** Brush pictures drawn as they come into sight (a long list of brushes is not painted all at once). */
   const picWatch = typeof IntersectionObserver === "function"
@@ -1309,7 +1349,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const el = panels.brushes;
     const tags = brushTags();
     el.innerHTML = `
-      <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
+      <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" class="pt-btn" data-tag-menu aria-haspopup="menu" aria-label="Tags" title="Tags: new, rename, delete">${I("tag")}</button><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
       <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}"></div>
       <div class="pt-brush-rows" data-brush-rows role="group" aria-label="Brush values"></div>
       <div class="pt-curve-box"><div class="pt-curve-head"><span>Pressure</span><button type="button" class="pt-btn" data-curve-reset aria-label="Reset the pressure curve" title="Reset the pressure curve">${I("rotateCcw")}</button></div>
@@ -1394,6 +1434,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (t.closest("[data-curve-reset]")) host.runCommand("curve", { points: [] });
     const bm = t.closest<HTMLElement>("[data-brush-menu]");
     if (bm) brushListMenu(bm);
+    const tm = t.closest<HTMLElement>("[data-tag-menu]");
+    if (tm) tagMenu(tm);
+  });
+  // commands: painting.brushTagAssign (a brush's menu: Assign to tag, Remove from this tag)
+  panels.brushes.addEventListener("contextmenu", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-brush]");
+    if (!b) return;
+    e.preventDefault();
+    brushCardMenu(b, b.dataset["brush"]!);
   });
   /** The brush list's menu (the Brushes panel's and the brush editor's presets'). */
   function brushListMenu(bm: HTMLElement): void {
@@ -5760,7 +5809,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     catalogue: (kind): QuickItem[] => {
       switch (kind) {
         case "brush":
-          return listedBrushes().map((b) => ({ value: b.id, label: b.name, tags: b.tags, pic: () => brushPreview(b, 64, 64) }));
+          return listedBrushes().map((b) => ({ value: b.id, label: b.name, tags: tagsOf(b), pic: () => brushPreview(b, 64, 64) }));
         case "tool":
           return TOOLS.map((t) => ({ value: t.id, label: t.name, icon: t.icon }));
         case "blend":
@@ -9189,7 +9238,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             presets: (grid) => {
               const eng = prefs.editorPanels.engine;
               grid.dataset["view"] = prefs.brushView;
-              grid.innerHTML = brushCards(listedBrushes().filter((x) => (!prefs.tag || x.tags.includes(prefs.tag)) && (eng === "all" || settingsOf(x).engine === eng)), "No brush of this engine in this tag.");
+              grid.innerHTML = brushCards(listedBrushes().filter((x) => inTag(x) && (eng === "all" || settingsOf(x).engine === eng)), "No brush of this engine in this tag.");
               watchPics(grid);
             },
             patterns: patternNames,
@@ -9494,9 +9543,87 @@ export function createPainting(host: PaintingHost): PaintingApp {
         document.querySelector<HTMLElement>("[data-b-presets]")?.setAttribute("data-view", v);
         return { ok: true, what: v === "thumbnails" ? "Thumbnails" : "Details" };
       }
+      case "brushTagNew": {
+        // (as the original's tag tool: Create new tag; with a brush, from its menu, the brush put in it)
+        if (o["ask"] === true && o["name"] === undefined) {
+          const id = str(o["brush"]);
+          void host.askText("New tag", "Its name:", "New tag").then((v) => v?.trim() && host.runCommand("brushTagNew", { name: v.trim(), ...(id ? { brush: id } : {}) }));
+          return { ok: true, what: "New tag" };
+        }
+        const name = str(o["name"])?.trim();
+        if (!name) return fail('"name" is the tag\'s name.');
+        if (name.length > 80) return fail("A tag's name is at most 80 letters.");
+        if (brushTags().includes(name)) return fail(`There is a tag “${name}” already.`);
+        const id = str(o["brush"]);
+        if (id && !brushById(id)) return fail(`There is no brush “${id}”.`);
+        prefs.hiddenTags = prefs.hiddenTags.filter((t) => t !== name);
+        prefs.ownTags.push({ name, brushes: id ? [id] : [] });
+        if (!id) prefs.tag = name;
+        keep();
+        drawBrushes();
+        refreshEditor();
+        return { ok: true, what: name };
+      }
+      case "brushTagRename": {
+        const tag = str(o["tag"]) ?? prefs.tag;
+        if (!tag || !brushTags().includes(tag)) return fail("Choose a tag first.");
+        if (o["ask"] === true && o["to"] === undefined) {
+          void host.askText("Rename tag", "Its new name:", tag).then((v) => v?.trim() && host.runCommand("brushTagRename", { tag, to: v.trim() }));
+          return { ok: true, what: "Rename tag" };
+        }
+        const to = str(o["to"])?.trim();
+        if (!to) return fail('"to" is the new name.');
+        if (to === tag) return { ok: true };
+        if (to.length > 80) return fail("A tag's name is at most 80 letters.");
+        if (brushTags().includes(to)) return fail(`There is a tag “${to}” already.`);
+        ownTag(tag).name = to;
+        if (!prefs.hiddenTags.includes(tag) && allBrushes().some((b) => b.tags.includes(tag))) prefs.hiddenTags.push(tag);
+        if (prefs.tag === tag) prefs.tag = to;
+        keep();
+        drawBrushes();
+        refreshEditor();
+        return { ok: true, what: to };
+      }
+      case "brushTagDelete": {
+        // (as the original's: no question asked, Undo deletion brings it back)
+        const tag = str(o["tag"]) ?? prefs.tag;
+        if (!tag || !brushTags().includes(tag)) return fail("Choose a tag first.");
+        tagDeleted = { ...ownTag(tag) };
+        prefs.ownTags = prefs.ownTags.filter((t) => t.name !== tag);
+        if (!prefs.hiddenTags.includes(tag) && allBrushes().some((b) => b.tags.includes(tag))) prefs.hiddenTags.push(tag);
+        if (prefs.tag === tag) prefs.tag = "";
+        keep();
+        drawBrushes();
+        refreshEditor();
+        return { ok: true, what: tag };
+      }
+      case "brushTagUndo": {
+        const t = tagDeleted;
+        if (!t) return fail("No tag was deleted.");
+        if (brushTags().includes(t.name)) return fail(`There is a tag “${t.name}” again.`);
+        tagDeleted = null;
+        prefs.ownTags.push(t);
+        prefs.tag = t.name;
+        keep();
+        drawBrushes();
+        refreshEditor();
+        return { ok: true, what: t.name };
+      }
+      case "brushTagAssign": {
+        const tag = str(o["tag"]);
+        if (!tag || !brushTags().includes(tag)) return fail(`There is no tag “${tag ?? ""}”. The tags: ${brushTags().join(", ") || "none"}.`);
+        const id = str(o["brush"]) ?? brush().id;
+        if (!brushById(id)) return fail(`There is no brush “${id}”.`);
+        const t = ownTag(tag);
+        t.brushes = o["remove"] === true ? t.brushes.filter((x) => x !== id) : [...new Set([...t.brushes, id])];
+        keep();
+        drawBrushGrid();
+        refreshEditor();
+        return { ok: true, what: tag };
+      }
       case "brushTag": {
         const tag = str(o["tag"]) ?? "";
-        if (tag && !allBrushes().some((x) => x.tags.includes(tag))) return fail(`No brush has the tag “${tag}”. The tags: ${brushTags().join(", ") || "none"}.`);
+        if (tag && !brushTags().includes(tag)) return fail(`No brush has the tag “${tag}”. The tags: ${brushTags().join(", ") || "none"}.`);
         prefs.tag = tag;
         keep();
         const sel = panels.brushes.querySelector<HTMLSelectElement>("[data-brush-tag]");
