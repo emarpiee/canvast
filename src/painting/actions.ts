@@ -414,7 +414,10 @@ export const PAINTING_ACTIONS = {
   transformOptions: {
     title: "Transform tool options", hint: "Mode, place, turn, scale, shear, flips", kind: "view", icon: "scaling",
     options: [
-      { name: "mode", type: "choice", doc: "free, perspective (the free transform so far becomes its start), warp, cage or liquify (these start again)", choices: ["free", "perspective", "warp", "cage", "liquify"] },
+      { name: "mode", type: "choice", doc: "free, perspective (the free transform so far becomes its start), warp, cage, liquify or mesh (these start again)", choices: ["free", "perspective", "warp", "cage", "liquify", "mesh"] },
+      { name: "meshColumns", type: "number", doc: "the mesh's patches across (its shape kept)", min: 1, max: 999 }, { name: "meshRows", type: "number", doc: "the mesh's patches down (its shape kept)", min: 1, max: 999 },
+      { name: "meshShowHandles", type: "boolean", doc: "the mesh's handles shown and draggable" }, { name: "meshSymmetrical", type: "boolean", doc: "a mesh handle turns its opposite with it" },
+      { name: "meshScaleHandles", type: "boolean", doc: "a moved mesh node scales its curves' handles" },
       { name: "liquifyMode", type: "choice", doc: "what the Liquify brush does", choices: ["move", "rotate", "scale", "offset", "undo"] },
       { name: "size", type: "number", doc: "the Liquify brush's size, px", min: 5, max: 1000 }, { name: "amount", type: "number", doc: "the Liquify brush's amount (Undo: at most 1)", min: 0, max: 5 },
       { name: "spacing", type: "number", doc: "between the Liquify brush's dabs, times a third of its size", min: 0, max: 3 }, { name: "flow", type: "number", doc: "Wash: how fast it reaches its limit", min: 0, max: 1 },

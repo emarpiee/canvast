@@ -114,6 +114,23 @@ export function gridWarp(src: Uint8ClampedArray, w: number, h: number, box: { x0
     return got.length ? [got.reduce((a, q) => a + q[0], 0) / got.length, got.reduce((a, q) => a + q[1], 0) / got.length] : null;
   };
   const at = (c: number, r: number): Pt | null => dst[r * nc + c] ?? carried(c, r);
+  const cells: Array<[Pt[], Pt[]]> = [];
+  for (let ri = 1; ri < rows.length; ri++)
+    for (let ci = 1; ci < nc; ci++) {
+      if (inside && !ok(ci - 1, ri - 1) && !ok(ci, ri - 1) && !ok(ci, ri) && !ok(ci - 1, ri)) continue;
+      const d0 = at(ci - 1, ri - 1), d1 = at(ci, ri - 1), d2 = at(ci, ri), d3 = at(ci - 1, ri);
+      if (!d0 || !d1 || !d2 || !d3) continue;
+      const pc = cols[ci - 1]!, c = cols[ci]!, pr = rows[ri - 1]!, row = rows[ri]!;
+      cells.push([[[pc, pr], [c, pr], [c, row], [pc, row]], [d0, d1, d2, d3]]);
+    }
+  warpCells(src, w, h, cells, out);
+}
+
+/**
+ * Cells of a picture drawn where they land: each pair is a cell where it came from and where it goes (four corners, in turn), filled
+ * back through the four-point map, mixed from the four pixels round by their opacity. Shared by the grid above and the Mesh mode.
+ */
+export function warpCells(src: Uint8ClampedArray, w: number, h: number, cells: Iterable<readonly [readonly Pt[], readonly Pt[]]>, out: Uint8ClampedArray): void {
   const read = (u: number, v: number, o: number): void => {
     const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
     let r = 0, g = 0, b = 0, a = 0;
@@ -132,31 +149,25 @@ export function gridWarp(src: Uint8ClampedArray, w: number, h: number, box: { x0
     out[o + 2] = b / a;
     out[o + 3] = a;
   };
-  for (let ri = 1; ri < rows.length; ri++)
-    for (let ci = 1; ci < nc; ci++) {
-      if (inside && !ok(ci - 1, ri - 1) && !ok(ci, ri - 1) && !ok(ci, ri) && !ok(ci - 1, ri)) continue;
-      const d0 = at(ci - 1, ri - 1), d1 = at(ci, ri - 1), d2 = at(ci, ri), d3 = at(ci - 1, ri);
-      if (!d0 || !d1 || !d2 || !d3) continue;
-      const pc = cols[ci - 1]!, c = cols[ci]!, pr = rows[ri - 1]!, row = rows[ri]!;
-      const s: Pt[] = [[pc, pr], [c, pr], [c, row], [pc, row]], d: Pt[] = [d0, d1, d2, d3];
-      const xs = d.map((p) => p[0]), ys = d.map((p) => p[1]);
-      const bx0 = Math.max(0, Math.floor(Math.min(...xs))), by0 = Math.max(0, Math.floor(Math.min(...ys)));
-      const bx1 = Math.min(w - 1, Math.ceil(Math.max(...xs))), by1 = Math.min(h - 1, Math.ceil(Math.max(...ys)));
-      if (bx1 < bx0 || by1 < by0) continue;
-      const same = s.every((p, i) => Math.abs(p[0] - d[i]![0]) < 1e-3 && Math.abs(p[1] - d[i]![1]) < 1e-3);
-      const back = same ? null : backward(s, d);
-      if (!same && !back) continue;
-      for (let y = by0; y <= by1; y++)
-        for (let x = bx0; x <= bx1; x++) {
-          if (!insidePoly(d, x, y)) continue;
-          const o = (y * w + x) * 4;
-          if (same) for (let k = 0; k < 4; k++) out[o + k] = src[o + k]!;
-          else {
-            const [u, v] = back!(x, y);
-            read(u, v, o);
-          }
+  for (const [s, d] of cells) {
+    const xs = d.map((p) => p[0]), ys = d.map((p) => p[1]);
+    const bx0 = Math.max(0, Math.floor(Math.min(...xs))), by0 = Math.max(0, Math.floor(Math.min(...ys)));
+    const bx1 = Math.min(w - 1, Math.ceil(Math.max(...xs))), by1 = Math.min(h - 1, Math.ceil(Math.max(...ys)));
+    if (bx1 < bx0 || by1 < by0) continue;
+    const same = s.every((p, i) => Math.abs(p[0] - d[i]![0]) < 1e-3 && Math.abs(p[1] - d[i]![1]) < 1e-3);
+    const back = same ? null : backward(s, d);
+    if (!same && !back) continue;
+    for (let y = by0; y <= by1; y++)
+      for (let x = bx0; x <= bx1; x++) {
+        if (!insidePoly(d, x, y)) continue;
+        const o = (y * w + x) * 4;
+        if (same) for (let k = 0; k < 4; k++) out[o + k] = src[o + k]!;
+        else {
+          const [u, v] = back!(x, y);
+          read(u, v, o);
         }
-    }
+      }
+  }
 }
 
 // ---- the Warp mode's maths, as the original's three kinds (moving least squares: each place follows its nearby points the most)

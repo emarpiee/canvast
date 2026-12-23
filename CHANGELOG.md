@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.323 — Painting: Transform tool's Mesh mode (2026-12-23)
+
+- **Added:** the Transform tool's Mesh mode, as the original's: a grid of patches with curved sides, bent by dragging its nodes, handles, sides or patches; `Shift` on a border node drags its line, `Ctrl` picks nodes, `Alt` adds or moves a line, and outside it turns, moves or scales; Columns, Rows, Show handles, Lock handles symmetrically and Scale handles proportionally in Tool Options ([Painting](MANUAL.md#painting)).
+
+### For developers
+
+- `src/painting/mesh.ts`: the mesh (curves, patches, splitting and removing lines, the drags), drawn by `warpCells`, now shared by the grid warp in `src/painting/grid-warp.ts`; unit tests in `tests/unit/painting-mesh.test.ts`.
+- New icon `bezierMesh`.
+
 ## 1.4.322 — Painting: Transform tool's Liquify mode (2026-12-23)
 
 - **Added:** the Transform tool's Liquify mode, as the original's: a brush that moves, rotates, scales, offsets or undoes the paint along the stroke, with Size (`Shift` and a drag), Amount, Spacing, pen pressure, Reverse (or `Ctrl`), Build Up or Wash at a Flow, each brush mode keeping its own settings ([Painting](MANUAL.md#painting)).

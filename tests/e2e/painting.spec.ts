@@ -2291,7 +2291,7 @@ test.describe("the Painting view", () => {
     const m = await screenOf(p, 600, 500);
     await p.mouse.click(m.x, m.y, { button: "right" });
     const menu = p.getByRole("menu", { name: "Transform Tool Actions" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Perspective", "Warp", "Cage", "Liquify", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Perspective", "Warp", "Cage", "Liquify", "Mesh", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
     await expect(p.getByTestId("painting-pie")).toBeHidden();
     await menu.getByRole("menuitem", { name: "Mirror Horizontal" }).click();
     await expect.poll(async () => (await tf())?.args.sx).toBe(-1);
@@ -2382,6 +2382,25 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Transform");
     expect((await pixel(p, 104, 250, layer))![3]).toBe(0);
     expect((await pixel(p, 420, 250, layer))![3]).toBeGreaterThan(200);
+    // Mesh mode, as the original's: two columns of patches over the paint; the top middle node dragged up bends the top edge up with it
+    await opts.getByRole("combobox", { name: "Mode" }).selectOption("mesh");
+    await command(p, "painting.transformOptions", { meshColumns: 2 });
+    type Ms = { mesh?: { w: number; h: number; nodes: { n: [number, number] }[] } };
+    await expect.poll(async () => ((await tf()) as unknown as Ms | null)?.mesh?.w).toBe(3);
+    await expect(opts.getByRole("spinbutton", { name: "Columns value" })).toHaveValue("2");
+    const [mx, my] = ((await tf()) as unknown as Ms).mesh!.nodes[1]!.n.map(Math.round) as [number, number];
+    expect((await pixel(p, mx, my - 20, layer))![3]).toBe(0);
+    const n0 = await screenOf(p, mx, my), n1 = await screenOf(p, mx, my - 60);
+    await p.mouse.move(n0.x, n0.y);
+    await p.mouse.down();
+    await p.mouse.move(n1.x, n1.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => ((await tf()) as unknown as Ms | null)?.mesh?.nodes[1]?.n[1]).toBeLessThan(my - 40);
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => await tf()).toBeNull();
+    expect((await state(p)).undo).toBe("Transform");
+    expect((await pixel(p, mx, my - 20, layer))![3]).toBeGreaterThan(200);
     await command(p, "painting.transformOptions", { mode: "free", size: 60, amount: 0.05 });
     await command(p, "painting.tool", { tool: "brush" });
   });

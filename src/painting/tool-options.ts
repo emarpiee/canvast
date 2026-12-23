@@ -86,7 +86,7 @@ export interface ToolOptionsCtx {
   /** The Freehand Brush's or the Multibrush's Snap to Assistants. */
   assistSnap(): { on: boolean; magnetism: number; singleLine: boolean; eraser: boolean };
   /** The Transform tool's values as its fields show them (null: no box yet), and its switches. */
-  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number; mode: TransformMode; warp: { warpType: string; alpha: number; density: number; custom: boolean; granularity: number; previewGranularity: number }; cage: { ready: boolean; editing: boolean }; liquify: LiquifyOptions & { mode: string } };
+  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number; mode: TransformMode; warp: { warpType: string; alpha: number; density: number; custom: boolean; granularity: number; previewGranularity: number }; cage: { ready: boolean; editing: boolean }; liquify: LiquifyOptions & { mode: string }; mesh: MeshValues };
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -97,7 +97,9 @@ export interface ToolOptionsCtx {
 }
 
 /** The Transform tool's modes, as the original's buttons (the others come later). */
-export const TRANSFORM_MODES = ["free", "perspective", "warp", "cage", "liquify"] as const;
+export const TRANSFORM_MODES = ["free", "perspective", "warp", "cage", "liquify", "mesh"] as const;
+/** The Mesh mode's values, by their rows' keys: its size in patches and how its handles move. */
+export type MeshValues = { meshColumns: number; meshRows: number; meshShowHandles: boolean; meshSymmetrical: boolean; meshScaleHandles: boolean };
 /** The Liquify brush's settings, kept for each of its modes, as the original's. */
 export type LiquifyOptions = { size: number; amount: number; spacing: number; flow: number; sizePressure: boolean; amountPressure: boolean; reverse: boolean; wash: boolean };
 export const LIQUIFY_DEFAULTS: LiquifyOptions = { size: 60, amount: 0.05, spacing: 0.2, flow: 0.2, sizePressure: false, amountPressure: false, reverse: false, wash: false };
@@ -112,7 +114,15 @@ export function cleanLiquify(v: unknown): LiquifyOptions {
 export const GRANULARITIES: readonly number[] = [4, 8, 16, 32];
 export const WARP_TYPES = ["affine", "rigid", "similitude"] as const;
 export type TransformMode = (typeof TRANSFORM_MODES)[number];
-const MODE_ROW: PaintSetting = { k: "mode", t: "choice", label: "Mode", def: "free", opts: [["free", "Free"], ["perspective", "Perspective"], ["warp", "Warp"], ["cage", "Cage"], ["liquify", "Liquify"]], dropdown: true, tip: "How the box changes the paint" };
+const MODE_ROW: PaintSetting = { k: "mode", t: "choice", label: "Mode", def: "free", opts: [["free", "Free"], ["perspective", "Perspective"], ["warp", "Warp"], ["cage", "Cage"], ["liquify", "Liquify"], ["mesh", "Mesh"]], dropdown: true, tip: "How the box changes the paint" };
+/** The Mesh mode's rows, as the original's: its size, and whether handles show, turn together and scale with their node. */
+const MESH_ROWS: readonly PaintSetting[] = [
+  { k: "meshColumns", t: "range", label: "Columns", min: 1, max: 999, step: 1, def: 1, usual: [1, 20], tip: "Patches across" },
+  { k: "meshRows", t: "range", label: "Rows", min: 1, max: 999, step: 1, def: 1, usual: [1, 20], tip: "Patches down" },
+  { k: "meshShowHandles", t: "toggle", label: "Show handles", def: true },
+  { k: "meshSymmetrical", t: "toggle", label: "Lock handles symmetrically", def: true, tip: "A handle turns its opposite with it (Shift swaps)" },
+  { k: "meshScaleHandles", t: "toggle", label: "Scale handles proportionally", def: false, tip: "A moved node scales its curves' handles" },
+];
 const BRUSHING = ["liquifyMode", "move", "rotate", "scale", "offset"];
 /** The Liquify mode's rows, as the original's: what the brush does, its size, amount and spacing, and how it builds up. */
 const LIQUIFY_ROWS: readonly PaintSetting[] = [
@@ -324,7 +334,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
     if (t.id === "transform") {
       const m = c.transform().mode;
-      return m === "perspective" ? [{ title: "Perspective", items: [MODE_ROW] }] : m === "warp" ? [{ title: "Warp", items: [MODE_ROW, ...WARP_ROWS] }] : m === "cage" ? [{ title: "Cage", items: [MODE_ROW, ...CAGE_ROWS] }] : m === "liquify" ? [{ title: "Liquify", items: [MODE_ROW, ...LIQUIFY_ROWS] }] : [{ title: "Free Transform", items: [MODE_ROW, ...TRANSFORM_ROWS] }];
+      return m === "perspective" ? [{ title: "Perspective", items: [MODE_ROW] }] : m === "warp" ? [{ title: "Warp", items: [MODE_ROW, ...WARP_ROWS] }] : m === "cage" ? [{ title: "Cage", items: [MODE_ROW, ...CAGE_ROWS] }] : m === "liquify" ? [{ title: "Liquify", items: [MODE_ROW, ...LIQUIFY_ROWS] }] : m === "mesh" ? [{ title: "Mesh", items: [MODE_ROW, ...MESH_ROWS] }] : [{ title: "Free Transform", items: [MODE_ROW, ...TRANSFORM_ROWS] }];
     }
     if (t.id === "zoom") return [{ title: t.name, items: [{ k: "zoomMode", t: "choice", label: "Zoom", opts: [["in", "Zoom in"], ["out", "Zoom out"]], def: "in" }] }];
     if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : []), ...(t.id === "magnetic" ? [{ title: "Path options", items: MAGNETIC_ROWS }] : [])];
@@ -372,6 +382,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       if (k === "mode") return tr.mode;
       if (k === "custom") return tr.warp.custom ? "draw" : "grid";
       if (k === "cageReady") return tr.cage.ready ? "yes" : "no";
+      if (k in tr.mesh) return tr.mesh[k as keyof MeshValues];
       if (k === "liquifyMode") return tr.liquify.mode;
       if (k === "buildUp") return tr.liquify.wash ? "wash" : "build";
       if (k in LIQUIFY_DEFAULTS) return tr.liquify[k as keyof LiquifyOptions];

@@ -9,7 +9,7 @@ import { colourName, splitColours } from "./split-layer";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershed, type ColorizeMeta } from "./colorize";
 import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
 import * as tfm from "./transform";
-import { gridWarp } from "./grid-warp";
+import { gridWarp, warpCells } from "./grid-warp";
 import type { StrokePoint } from "./stroke";
 import { maskRings, paintGradient, splitDisjoint, type Gradient, type GradientPaint } from "./gradient";
 
@@ -1206,8 +1206,8 @@ export function pasteInto(p: Painting, id: string, paste: Canvas, m: AnyMatrix):
   return { ok: true };
 }
 
-/** A bend: where each place of the box goes (the Warp mode's, drawn by the shared grid). */
-export type Bend = {
+/** A bend: where each place of the box goes (the Warp mode's, drawn by the shared grid), or the Mesh mode's cells, each where it came from and where it goes. */
+export type Bend = MeshBend | {
   readonly fn: (x: number, y: number) => readonly [number, number];
   readonly box: Box;
   /** The Cage mode's: only the inside of this polygon is bent (the rest stays), its grid places counted only inside. */
@@ -1216,13 +1216,21 @@ export type Bend = {
   /** The grid's step, px (8 by default). */
   readonly step?: number;
 };
+type MeshBend = { readonly cells: () => Iterable<readonly [readonly (readonly [number, number])[], readonly (readonly [number, number])[]]> };
 /** An affine matrix (a, b, c, d, e, f, as the canvas's), a projective one (nine numbers, row by row: the Perspective mode's) or a bend. */
 export type AnyMatrix = tfm.Matrix | tfm.Projective | Bend;
-const flat = (m: AnyMatrix): boolean => !("fn" in m) && (!m.every(Number.isFinite) || (m.length === 6 ? Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9 : !tfm.invertP(m)));
+const isBend = (m: AnyMatrix): m is Bend => !Array.isArray(m);
+const flat = (m: AnyMatrix): boolean => !isBend(m) && (!m.every(Number.isFinite) || (m.length === 6 ? Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9 : !tfm.invertP(m)));
 
 /** A picture bent over a canvas through the shared grid, as the original's warp worker (every 8th pixel mapped). */
 function drawBend(x: CanvasRenderingContext2D, from: Canvas, b: Bend): void {
   const w = from.width, h = from.height, out = new ImageData(w, h);
+  if ("cells" in b) {
+    warpCells(ctxOf(from).getImageData(0, 0, w, h).data, w, h, b.cells(), out.data);
+    const sheet = makeCanvas(w, h);
+    ctxOf(sheet).putImageData(out, 0, 0);
+    return void x.drawImage(sheet, 0, 0);
+  }
   // (the box's far edge is one past its last pixel, so every pixel of the box is inside a cell)
   const box = { x0: Math.max(0, Math.floor(b.box.x0)), y0: Math.max(0, Math.floor(b.box.y0)), x1: Math.min(w, Math.ceil(b.box.x1)), y1: Math.min(h, Math.ceil(b.box.y1)) };
   if (box.x1 <= box.x0 || box.y1 <= box.y0) return;
@@ -1312,7 +1320,7 @@ export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, fro
     x.drawImage(sel, 0, 0);
     x.globalCompositeOperation = "source-over";
   } else x.clearRect(0, 0, w, hh);
-  if ("fn" in m) return drawBend(x, copy, m);
+  if (isBend(m)) return drawBend(x, copy, m);
   if (m.length === 9 && !tfm.isAffine(m)) return drawProjective(x, copy, m);
   const a = m.length === 9 ? tfm.toAffine(m) : m;
   x.save();
