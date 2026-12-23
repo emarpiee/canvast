@@ -1022,6 +1022,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         <label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
       </div>
       <span class="pt-bar-fill"></span>
+      <div class="pt-group" role="group" aria-label="Tool options" data-tool-opts-bar hidden>${actBtn("toolOptionsPop", 'aria-haspopup="dialog"')}</div>
     </div>
     <div class="pt-docs" role="tablist" aria-label="Open paintings" data-docs></div>
     <div class="pt-stage" data-stage>
@@ -5852,6 +5853,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   flowLook();
   host.onSetting((n) => (n === "maxBrushSpeed" || n === "speedSmoothing" || n === "tiltOffset") && penLook());
   host.onSetting((n) => n === "flowMode" && flowLook());
+  const toolOptsPlace = (): void => void (root.querySelector<HTMLElement>("[data-tool-opts-bar]")!.hidden = host.setting("toolOptionsPlace") !== "toolbar");
+  toolOptsPlace();
+  host.onSetting((n) => n === "toolOptionsPlace" && toolOptsPlace());
   host.onSetting((n) => n === "maxBrushSize" && (syncValues(), toolOptions.draw()));
   host.onSetting((n) => n.startsWith("canvasOnly") && (canvasOnlyParts(), redraw()));
   host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());
@@ -6953,6 +6957,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         keep();
         presetHistory.draw();
+        return ok;
+      }
+      case "toolOptionsPop": {
+        // (Tool options location In the toolbar, as the original's: the Tool Options panel opens under the bar's button, and again goes back)
+        const b = root.querySelector<HTMLElement>("[data-tool-opts-bar] button")!.getBoundingClientRect();
+        quick.float("toolOptions", b.right, b.bottom);
         return ok;
       }
       case "tabletTester":

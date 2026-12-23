@@ -227,6 +227,7 @@ export const SETTINGS = {
   "painting.maxBrushSpeed": { scope: "workspace", default: 30, validate: range(1, 100), effect: "immediate" } as Def<number>,
   "painting.speedSmoothing": { scope: "workspace", default: 3, validate: range(3, 100), effect: "immediate" } as Def<number>,
   "painting.tiltOffset": { scope: "workspace", default: 0, validate: range(-180, 180), effect: "immediate" } as Def<number>,
+  "painting.toolOptionsPlace": { scope: "workspace", default: "docker", validate: oneOf("docker", "toolbar"), effect: "immediate" } as Def<"docker" | "toolbar">,
   "painting.flowMode": { scope: "workspace", default: "creamy", validate: oneOf("creamy", "hard"), effect: "immediate" } as Def<"creamy" | "hard">,
   "painting.touchPainting": { scope: "workspace", default: "auto", validate: oneOf("auto", "on", "off"), effect: "immediate" } as Def<"auto" | "on" | "off">,
   "painting.maxBrushSize": { scope: "workspace", default: 1000, validate: range(100, 10000), effect: "immediate" } as Def<number>,

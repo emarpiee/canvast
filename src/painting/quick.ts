@@ -246,6 +246,8 @@ export interface Quick {
   readonly fixed: readonly Fixed[];
   /** A quick key was pressed (`down`) or let go, with the pointer at x, y (client px). Answers whether it was one. */
   key(id: string, down: boolean, x: number, y: number): boolean;
+  /** A panel floated under a button (its right edge at the point), or put back when it already floats, as its key does. */
+  float(id: string, x: number, y: number): void;
   /** The right button (or a long press) opens a pie at the pointer; letting go picks. */
   openPie(id: string, x: number, y: number): void;
   release(): void;
@@ -807,7 +809,7 @@ export function createQuick(h: QuickHost): Quick {
   // (the pin key, the pointer over it) stays where it is: its key brings it to the pointer and takes it back to its pinned place.
   // Three settings: the pointer's place in the panel remembered for the next time; the panel kept inside the window; the panel put
   // back (or back to its pinned place) when the pointer leaves it.
-  interface Floating { id: string; el: HTMLElement; pinned: boolean; away: boolean; pinAt: { x: number; y: number } | null }
+  interface Floating { id: string; el: HTMLElement; pinned: boolean; away: boolean; pinAt: { x: number; y: number } | null; under?: boolean }
   const floats = new Map<string, Floating>();
   /** The pointer's place in each panel, when it is remembered. */
   const offsets = new Map<string, { x: number; y: number }>();
@@ -842,7 +844,9 @@ export function createQuick(h: QuickHost): Quick {
     // (a place remembered is used only while Remember pointer place is on)
     const off = on("panelRemember") ? offsets.get(f.id) : undefined;
     const r = f.el.getBoundingClientRect();
-    place(f, off ? x - off.x : x - r.width / 2, off ? y - off.y : y - r.height / 2);
+    // (from a button: hanging under it, its right edge at the point; from a key: centred on the pointer)
+    if (f.under) place(f, x - r.width, y);
+    else place(f, off ? x - off.x : x - r.width / 2, off ? y - off.y : y - r.height / 2);
   };
   const remember = (f: Floating, x: number, y: number): void => {
     if (!on("panelRemember")) return;
@@ -873,12 +877,12 @@ export function createQuick(h: QuickHost): Quick {
     }
     marks(f);
   }
-  function toggleUnder(id: string, x: number, y: number): void {
+  function toggleUnder(id: string, x: number, y: number, under = false): void {
     const f = live(id);
     if (f) return f.pinned ? swapPinned(f, x, y) : putBack(f, x, y);
     const el = h.panelUnder(id);
     if (!el) return;
-    const g: Floating = { id, el, pinned: false, away: false, pinAt: null };
+    const g: Floating = { id, el, pinned: false, away: false, pinAt: null, under };
     floats.set(id, g);
     toPointer(g, x, y);
     // (placed again while its content settles (a panel drawn as it is shown grows then), until it is first pressed: from then on it stays
@@ -1084,6 +1088,7 @@ export function createQuick(h: QuickHost): Quick {
     },
     fixed: FIXED,
     key,
+    float: (id, x, y) => toggleUnder(id, x, y, true),
     openPie(id, x, y) {
       held = { id, at: Date.now() };
       openPieAt(id, x, y);

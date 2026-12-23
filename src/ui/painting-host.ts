@@ -355,6 +355,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       // (the resource folder's brushes, read a moment later, and again when the folder named in Settings changes)
       void readResources(made).catch(() => null);
       settings.subscribe((k) => k === "painting.resources" && void readResources(made).catch(() => null));
+      // commands: painting.showPanel (Tool options location, as the original's: in the toolbar, the Tool Options panel leaves its dock and opens from the bar's button)
+      settings.subscribe((k) => k === "painting.toolOptionsPlace" && void commands.press("painting.showPanel", { panel: "toolOptions", on: settings.get("painting.toolOptionsPlace") !== "toolbar" }));
       return made;
     })();
     return loading;

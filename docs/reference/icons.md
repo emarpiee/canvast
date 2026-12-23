@@ -413,3 +413,4 @@ One icon per function: two buttons that do different things never share an icon,
 | `gamutMask` | A gamut mask: the Artistic Color Selector's mask switch, Gamut Mask Behavior, the gamutMask command (painting) |
 | `newView` | New View: another tab of the same painting (painting) |
 | `touchpad` | The Tablet Tester: a box to draw in and the log of what the pen and mouse report (painting) |
+| `settings-2` | Tool options in the toolbar: the button at the end of the Painting bar that opens the tool's options under it (painting) |

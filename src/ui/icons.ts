@@ -305,6 +305,7 @@ import copy from "lucide-static/icons/copy.svg";
 import bringToFront from "lucide-static/icons/bring-to-front.svg";
 import activity from "lucide-static/icons/activity.svg";
 import touchpadSvg from "lucide-static/icons/touchpad.svg";
+import settings2Svg from "lucide-static/icons/settings-2.svg";
 import historySvg from "lucide-static/icons/history.svg";
 import boxSelect from "lucide-static/icons/box-select.svg";
 import bookmarkCheck from "lucide-static/icons/bookmark-check.svg";
@@ -713,6 +714,7 @@ export const ICONS = {
   eraser: clean(eraser),
   activity: clean(activity),
   tabletTest: clean(touchpadSvg),
+  toolOptions: clean(settings2Svg),
   history: clean(historySvg),
   boxSelect: clean(boxSelect),
   swatchBook: clean(swatchBookSvg),

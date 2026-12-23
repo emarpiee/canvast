@@ -3640,6 +3640,20 @@ test.describe("the Painting view", () => {
     b = await box();
     await q("dock.layers");
     await expect(pop).toBeHidden();
+    // Tool options location In the toolbar, as the original's: the panel leaves its dock, and the bar's button opens it under itself
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.toolOptionsPlace", "toolbar"));
+    const optBtn = p.locator("[data-tool-opts-bar] button");
+    await expect(optBtn).toBeVisible();
+    await expect(p.getByTestId("painting-panel-toolOptions")).toBeHidden();
+    await optBtn.click();
+    const opts = p.locator('[data-testid="painting-under"][data-panel="toolOptions"]');
+    await expect(opts).toBeVisible();
+    const [ob, pb] = [(await optBtn.boundingBox())!, (await opts.boundingBox())!];
+    expect(pb.y).toBeGreaterThanOrEqual(ob.y + ob.height - 1);
+    await optBtn.click();
+    await expect(opts).toBeHidden();
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.toolOptionsPlace", "docker"));
+    await expect(optBtn).toBeHidden();
   });
 
   test("keys: the original's defaults (6, 4, 5, M, [ ], O, I, D, X, Ctrl+Shift+I); a key given in Settings > Shortcuts works and is kept with the workspace", async ({ app }) => {
