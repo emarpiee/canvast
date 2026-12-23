@@ -904,7 +904,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const picked = ap.act("docPick", { index: i }, allowPaint);
           if (!picked.ok) return { ok: false, error: picked.error };
         }
-        if (o["discard"] !== true && ap.unsaved) {
+        if (o["discard"] !== true && ap.unsaved && !ap.otherView) {
           if (ctx.caller === "agent") return { ok: false, error: `“${ap.name}” has changes not saved: save it first, or close it with "discard".` };
           const how = await chooseDialog({ title: `Close “${ap.name}”?`, lines: ["It has changes that are not saved."], choices: [{ value: "save", label: "Save", help: "Saved into the library, then closed" }, { value: "discard", label: "Discard", help: "Closed without its changes" }], confirmLabel: "Close" });
           if (!how) return { ok: true, unseen: true };

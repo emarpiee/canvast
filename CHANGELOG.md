@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.318 — Painting: two fixes (2026-12-23)
+
+- **Fixed before release:** a group taken off the painting's bar in Configure Toolbars stayed shown ([Painting](MANUAL.md#painting)).
+- **Fixed before release:** closing one view of a painting that has another view open asked to save its changes; it closes at once, as the original's ([Painting](MANUAL.md#painting)).
+
+### For developers
+
+- Two painting tests fixed: the Color Sampler's wide radius takes in the paper round the line; the Artistic Color Selector test makes room for the selector.
+
 ## 1.4.317 — Painting: every fill layer generator (2026-12-23)
 
 - **Added:** a fill layer's Gradient, Multigrid, Screentone and Simplex Noise generators, beside Color and Pattern: the original's generators that Halftone already uses, with their own settings in the layer's Properties ([Painting](MANUAL.md#painting)).

@@ -572,6 +572,8 @@ export interface PaintingApp {
   clipPicture(): HTMLCanvasElement | null;
   /** Whether it has changes not saved. */
   readonly unsaved: boolean;
+  /** Whether the painting shown has another view open (closing this one then loses nothing). */
+  readonly otherView: boolean;
   /** The pies' values kept with this painting (its own pies: pie id → values). */
   localPies: Record<string, string[]>;
   /** Run an action (the command's `exec`). File actions are the host's: this answers false for them. */
@@ -8667,6 +8669,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     get painting() {
       return painting;
+    },
+    get otherView() {
+      return !!current && viewsOf(current).length > 0;
     },
     get unsaved() {
       return unsaved;
