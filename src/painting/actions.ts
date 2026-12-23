@@ -186,6 +186,14 @@ export const PAINTING_ACTIONS = {
       { name: "colour", type: "colour", doc: "their colour (the workspace's)" }, { name: "type", type: "choice", doc: "their line: Lines, Dashed or Dots", choices: ["solid", "dashed", "dotted"] },
     ],
   },
+  channels: {
+    title: "Show channels", hint: "Blue, green, red or alpha on the view", kind: "view", icon: "eye", words: "channel red green blue alpha",
+    options: [
+      { name: "channel", type: "choice", doc: "blue, green, red or alpha", choices: ["blue", "green", "red", "alpha"], required: true },
+      { name: "on", type: "boolean", doc: "shown or hidden (its tick)" },
+      { name: "only", type: "boolean", doc: "that colour channel alone, alpha left as it is (a double-click on its row)" },
+    ],
+  },
   overview: { title: "Overview panel", hint: "Its zoom and angle always shown, or on hover", kind: "view", icon: "pin", options: [{ name: "pin", type: "boolean", doc: "Pin navigation controls", required: true }] },
   composition: {
     title: "Composition", hint: "Saved sets of which layers show", kind: "view", icon: "layers", words: "compositions layer visibility sets",

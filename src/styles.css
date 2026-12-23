@@ -2,6 +2,7 @@
   --disabled-opacity: 0.38;
   --pt-histogram-ground: oklch(0.2 0 0); /* (the painting Histogram's dark ground, fixed: its colours are added onto it) */
   --pt-histogram-grid: oklch(0.42 0 0);
+  --pt-channel-thumb: 4rem; /* (the Channels panel's pictures: 64 px at most, as the original's) */
   --dev-panel-max-h: 6.5rem;
   color-scheme: light dark;
   /* The two dials of the colour system (Settings > Appearance): the hue every tint is built on, and how much colour it carries.
@@ -4434,10 +4435,14 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-layer { display: flex; align-items: center; gap: var(--s-2); min-height: var(--tree-row-h); padding: var(--s-1) var(--s-2) var(--s-1) calc(var(--s-2) + var(--pt-depth, 0) * var(--pt-indent, var(--tree-indent, var(--s-10)))); border-radius: var(--r-sm); cursor: pointer; min-width: 0; overflow: hidden; }
 .pt-layer:hover { background: var(--hud-hover); }
 .pt-layer.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }
-/* the Compositions panel: a row each, its export tick and its name; the one picked as a picked layer */
-.pt-comps { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
-.pt-comp { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); cursor: default; }
-.pt-comp:hover { background: var(--hud-hover); }
+/* the Compositions panel: a row each, its export tick and its name; the one picked as a picked layer. The Channels panel's rows are the same:
+   its tick, the channel's small picture and its name */
+.pt-comps, .pt-channels { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
+.pt-comp, .pt-channel { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); cursor: default; }
+.pt-comp:hover, .pt-channel:hover { background: var(--hud-hover); }
+.pt-channels[hidden] { display: none; }
+.pt-channel-pic { flex: none; max-width: var(--pt-channel-thumb); max-height: var(--pt-channel-thumb); border-radius: var(--r-xs); background: var(--pt-histogram-ground); }
+.pt-channel-name { flex: 1; min-width: 0; }
 .pt-comp.is-picked { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pt-comp-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-comps-none { padding: var(--s-2) var(--s-4); color: var(--hud-muted); }

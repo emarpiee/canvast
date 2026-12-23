@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.232 — Painting: the Channels panel (2026-12-23)
+
+- **Added:** the painting's **Channels** panel, as the original's: Blue, Green, Red and Alpha with a small picture each; a tick shows or hides a channel on the view, one colour alone shows in grey, a double-click keeps one colour ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- New Channels unit and end-to-end tests; the panel lists in the painting tests have Channels.
+- A saved brush preset's file name comes from the shared name rules (`src/doc/file-names.ts`), as `check:name-rules` asks.
+
 ## 1.4.231 — Painting: the Histogram panel; vector layer tools (2026-12-23)
 
 - **Added:** the painting's **Histogram** panel, as the original's: blue, green and red counted over the whole painting, drawn in their colours over a dark ground with a grid, again a moment after the painting changes ([The Painting view](MANUAL.md#the-painting-view))

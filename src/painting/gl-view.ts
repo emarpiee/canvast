@@ -7,6 +7,23 @@
 import { hasEffects } from "./layer-style";
 import { BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting } from "./engine";
 
+/**
+ * Which channels the view shows (the Channels panel, as the original's canvas): only one colour channel ticked shows it in grey, its alpha
+ * kept; else the channels not ticked are shown as 0 (no alpha: clear). The painting itself is not changed. Set before each frame.
+ */
+export const channelShow: { mask: [number, number, number, number]; one: number } = { mask: [1, 1, 1, 1], one: -1 };
+/** The same on straight colour, for a shader: `u_chan` the mask (r, g, b, a), `u_one` the one channel shown in grey (0 r, 1 g, 2 b) or -1. */
+const CHANNELS_GLSL = `uniform vec4 u_chan;
+uniform int u_one;
+vec4 channels(vec4 c) {
+  if (u_one >= 0) return vec4(vec3(u_one == 0 ? c.r : u_one == 1 ? c.g : c.b), c.a);
+  return c * u_chan;
+}`;
+const setChannels = (gl: WebGL2RenderingContext, prog: WebGLProgram): void => {
+  gl.uniform4fv(gl.getUniformLocation(prog, "u_chan"), channelShow.mask);
+  gl.uniform1i(gl.getUniformLocation(prog, "u_one"), channelShow.one);
+};
+
 const VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_pos;
@@ -28,6 +45,7 @@ uniform vec2 u_size;
 uniform float u_zoom;
 uniform float u_nearest;
 out vec4 o;
+${CHANNELS_GLSL}
 void main() {
   // the painting's edge: a thin line one screen pixel wide, as the 2D view draws it
   float edge = 1.0 / u_zoom;
@@ -43,7 +61,7 @@ void main() {
   vec3 check = mix(vec3(230.0), vec3(207.0), dark) / 255.0;
   vec2 uv = v_px / u_size;
   if (u_nearest > 0.5) uv = (floor(v_px) + 0.5) / u_size;
-  vec4 c = texture(u_tex, uv);
+  vec4 c = channels(texture(u_tex, uv));
   // (the texture holds straight colour; over the checks)
   o = vec4(mix(check, c.rgb, c.a), 1.0);
 }`;
@@ -191,6 +209,7 @@ export class GlView {
     gl.uniform1f(this.u.zoom, Math.max(1e-3, Math.hypot(m.a, m.b)));
     gl.uniform1f(this.u.nearest, zoom >= 6 ? 1 : 0);
     gl.uniform1i(this.u.tex, 0);
+    setChannels(gl, this.prog);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -313,6 +332,7 @@ uniform vec2 u_size;
 uniform float u_vh;
 uniform float u_zoom;
 out vec4 o;
+${CHANNELS_GLSL}
 void main() {
   vec2 fc = gl_FragCoord.xy;
   vec2 p = (u_toPaint * vec3(fc.x, u_vh - fc.y, 1.0)).xy;
@@ -326,6 +346,11 @@ void main() {
   vec2 cell = floor(p / 8.0);
   vec3 check = mix(vec3(230.0), vec3(207.0), mod(cell.x + cell.y, 2.0) < 0.5 ? 1.0 : 0.0) / 255.0;
   vec4 c = texelFetch(u_pic, ivec2(fc), 0);
+  // (premultiplied here: the channels are picked on straight colour)
+  if (u_one >= 0 || u_chan != vec4(1.0)) {
+    vec4 s = channels(c.a > 0.0 ? vec4(c.rgb / c.a, c.a) : vec4(0.0));
+    c = vec4(s.rgb * s.a, s.a);
+  }
   o = vec4(check * (1.0 - c.a) + c.rgb, 1.0);
 }`;
 export const FULL_VS = `#version 300 es
@@ -441,6 +466,7 @@ export class GlLayers {
     gl.uniform2f(u("u_size"), p.width, p.height);
     gl.uniform1f(u("u_vh"), vh);
     gl.uniform1f(u("u_zoom"), Math.max(1e-3, Math.hypot(m.a, m.b)));
+    setChannels(gl, this.finalProg);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(0, 0, 0, 0);

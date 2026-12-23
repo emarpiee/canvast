@@ -1430,6 +1430,24 @@ test.describe("the Painting view", () => {
     // (every pixel green: blue and red full at 0, green at 255; a painting under 1M pixels is counted whole)
     await expect.poll(hist).toEqual({ fullest: [0, 255, 0], counted: width * height });
   });
+  test("the Channels panel, as the original's: Blue, Green, Red and Alpha with their pictures; a tick hides one on the view, a double-click keeps one colour alone; the painting keeps them all", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const shown = async (): Promise<boolean[]> => ((await state(p)) as unknown as { channels: boolean[] }).channels;
+    await command(p, "painting.fill", { colour: "#ff8040" });
+    await command(p, "painting.showPanel", { panel: "channels", on: true });
+    const panel = p.locator("[data-channels]");
+    await expect(panel.locator(".pt-channel-name")).toHaveText(["Blue", "Green", "Red", "Alpha"]);
+    await expect.poll(() => panel.locator('[data-channel-pic="2"]').evaluate((c) => (c as HTMLCanvasElement).width)).toBeGreaterThan(0);
+    await panel.getByRole("checkbox", { name: "Show Red" }).uncheck();
+    await expect.poll(shown).toEqual([true, true, false, true]);
+    await panel.locator(".pt-channel-name", { hasText: "Green" }).dblclick();
+    await expect.poll(shown).toEqual([false, true, false, true]);
+    await expect(panel.getByRole("checkbox", { name: "Show Blue" })).not.toBeChecked();
+    expect((await pixel(p, 10, 10))!.slice(0, 3)).toEqual([255, 128, 64]); // (only the view: the painting keeps every channel)
+    for (const c of ["blue", "red"]) await command(p, "painting.channels", { channel: c, on: true });
+    await expect.poll(shown).toEqual([true, true, true, true]);
+  });
   test("Compositions, as the original's: the layers as they show kept by a name (001 when none is given), applied by a double-click, updated and renamed from its menu, moved, exported as pictures, kept with the painting", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -3331,7 +3349,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2" });
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);
@@ -3563,7 +3581,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own

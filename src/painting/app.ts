@@ -13,7 +13,7 @@ import { createToolOptions, type PaintSetting, type SettingRowsOptions } from ".
 import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
-import { GlLayers, GlView } from "./gl-view";
+import { GlLayers, GlView, channelShow } from "./gl-view";
 import { GlStrokes } from "./gl-stroke";
 import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
 import { type Done } from "./ops";
@@ -66,6 +66,7 @@ import { createRefTool } from "./ref-tool";
 import { createGuidesView } from "./guides-view";
 import { createOverview } from "./overview-panel";
 import { createHistogram } from "./histogram-panel";
+import { ALL_CHANNELS, CHANNEL_NAMES, channelView, createChannels, showChannels, type ChannelFlags } from "./channels-panel";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
@@ -914,7 +915,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -1378,6 +1379,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let overviewAt = "";
   // ---- the Histogram panel (src/painting/histogram-panel.ts)
   const histogram = createHistogram({ el: panels.histogram, painting: () => painting });
+  // ---- the Channels panel (src/painting/channels-panel.ts): which channels the view shows, for each open painting (not saved, as the view's)
+  const shownChannels = new WeakMap<Painting, ChannelFlags>();
+  const channelsOf = (p: Painting | null): ChannelFlags => (p && shownChannels.get(p)) || ALL_CHANNELS;
+  const channelsPanel = createChannels({ el: panels.channels, painting: () => painting, flags: () => channelsOf(painting), run: (a, o) => host.runCommand(a, o) });
+  /** The 2D view's picture with only the channels shown (made again after a change: the graphics card's view does it as it draws). */
+  let channelPic: { of: Painting; key: string; pic: Canvas } | null = null;
+  const channelPicOf = (p: Painting): Canvas => {
+    const f = channelsOf(p), key = f.join();
+    if (channelPic?.of === p && channelPic.key === key) return channelPic.pic;
+    const pic = makeCanvas(p.width, p.height), x = ctxOf(pic), img = ctxOf(p.comp).getImageData(0, 0, p.width, p.height);
+    showChannels(img.data, f);
+    x.putImageData(img, 0, 0);
+    channelPic = { of: p, key, pic };
+    return pic;
+  };
   // ---- the Compositions panel (src/painting/compositions.ts)
   const compositionsPanel = createCompositionsPanel({
     el: panels.compositions,
@@ -2491,6 +2507,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       if (!p) return gl.draw(new DOMMatrix(), 1, 1, 1, false);
       const toDevice = new DOMMatrix().scale(dpr, dpr).multiply(matrix());
+      Object.assign(channelShow, channelView(channelsOf(p)));
       // (the layers put together on the graphics card when it can: the picture is then composed only when something reads it)
       if (GlLayers.can(p)) {
         if (glOf !== p) glOf = null;
@@ -2545,7 +2562,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       sx.strokeRect(-0.5 / pose.zoom, -0.5 / pose.zoom, p.width + 1 / pose.zoom, p.height + 1 / pose.zoom);
     }
     drawChecks(p);
-    sx.drawImage(p.comp, 0, 0);
+    sx.drawImage(channelsOf(p) === ALL_CHANNELS ? p.comp : channelPicOf(p), 0, 0);
     sx.restore();
     drawnAt = at;
   }
@@ -4724,6 +4741,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     gridPanel.sync();
     overview.changed();
     histogram.changed();
+    channelsPanel.changed();
+    channelPic = null;
     compositionsPanel.draw();
     syncColorizeBar();
     colorizeSoon();
@@ -6157,6 +6176,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
         compositionsPanel.draw();
         return { ok: true, what: what === "new" ? list.at(-1)!.name : (c?.name ?? "") };
       }
+      case "channels": {
+        const n = needs();
+        if (n) return n;
+        const at = CHANNEL_NAMES.findIndex((c) => c.toLowerCase() === str(o["channel"]));
+        if (at < 0) return fail('"channel" is blue, green, red or alpha.');
+        const f = [...channelsOf(p)] as ChannelFlags;
+        // (a double-click: that colour channel alone, as the original's; on Alpha's row no colour is left)
+        if (o["only"] === true) for (let i = 0; i < 3; i++) f[i] = i === at;
+        else if (typeof o["on"] === "boolean") f[at] = o["on"];
+        else return fail('"on" (true or false) or "only": true.');
+        if (f.every(Boolean)) shownChannels.delete(p!);
+        else shownChannels.set(p!, f);
+        channelPic = null;
+        channelsPanel.draw();
+        redraw();
+        return ok;
+      }
       case "overview":
         if (typeof o["pin"] !== "boolean") return fail('"pin" is true or false.');
         prefs.overviewPin = o["pin"];
@@ -7213,6 +7249,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         compositions: painting ? painting.compositions.map((c) => ({ ...c })) : [],
         vector: vectorEd?.ed.info?.() ?? null,
         histogram: histogram.peaks(),
+        channels: [...channelsOf(p ?? null)],
         grid: painting ? { ...painting.grid, look: prefs.gridLook } : null,
         guides: painting ? { ...painting.guides, look: prefs.guidesLook } : null,
         snap: { ...prefs.snap },
