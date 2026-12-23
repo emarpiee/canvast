@@ -52,6 +52,8 @@ const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;"
 interface Form {
   title: string;
   testid: string;
+  /** One width step wider (what sits side by side needs it). */
+  wide?: boolean;
   values: Values;
   sections(v: Values): readonly PaintSection[];
   /** A change: may change other values (the rows are drawn again). */
@@ -75,7 +77,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
   document.querySelector<HTMLDialogElement>("dialog.pt-image-dlg")?.close();
   const v = f.values;
   const dlg = ctx.dialog({
-    className: "confirm pt-selop-dlg pt-image-dlg",
+    className: `confirm pt-selop-dlg pt-image-dlg${f.wide ? " is-wide" : ""}`,
     testid: f.testid,
     titleId: "pt-image-title",
     html: `<h2 id="pt-image-title">${f.title}</h2>${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}
@@ -270,6 +272,7 @@ export function openSavePreset(ctx: ImageWindowCtx, o: { name: string; existing:
   openForm(ctx, {
     title: "Save New Brush Preset",
     testid: "painting-save-preset",
+    wide: true,
     values: { name: o.name },
     sections: () => [{ title: "", items: [{ k: "name", t: "text", label: "Brush Name", def: o.name, max: 120 }] }],
     below: `<div class="pt-thumb-edit"><canvas class="pt-brush-pad is-checker" data-thumb width="${T}" height="${T}" aria-label="Paint in this area" title="Paint in this area"></canvas>
