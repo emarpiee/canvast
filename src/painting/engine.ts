@@ -262,7 +262,8 @@ export const setFilterRunner = (f: typeof filterRunner): void => void (filterRun
 let filterReach: (f: FilterSettings) => boolean = () => false;
 export const setFilterReach = (f: typeof filterReach): void => void (filterReach = f);
 
-export const maskHasPixels = (m: MaskKind | undefined): boolean => m === "transparency" || m === "selection" || m === "colorize";
+/** A mask kind that keeps pixels (a filter mask, where its filter shows: white everywhere, or the selection it was made with, as the original). */
+export const maskHasPixels = (m: MaskKind | undefined): boolean => m === "transparency" || m === "selection" || m === "colorize" || m === "filter";
 
 let idCounter = 0;
 export const newId = (prefix: string): string => `${prefix}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
@@ -485,7 +486,8 @@ export class Painting {
     if (!f) return "Pick a layer to paint on.";
     if (f.node.kind === "group") return "A group holds layers; pick a layer in it to paint.";
     if (f.node.mask === "colorize" && !f.node.colorize?.edit) return `“${f.node.name}” shows no key strokes; turn on Edit key strokes to paint them.`;
-    if (f.node.kind === "mask" && !maskHasPixels(f.node.mask)) return `“${f.node.name}” has nothing to paint on; its properties (F3) change it.`;
+    // (a filter mask from an older file keeps no pixels: its filter shows everywhere)
+    if (f.node.kind === "mask" && (!maskHasPixels(f.node.mask) || !f.node.tiles)) return `“${f.node.name}” has nothing to paint on; its properties (F3) change it.`;
     if (f.node.kind !== "paint" && f.node.kind !== "mask") return `“${f.node.name}” is not a paint layer; convert it to one to paint on it.`;
     if (f.node.locked) return `“${f.node.name}” is locked.`;
     if (!this.shown(id)) return `“${f.node.name}” is hidden.`;
@@ -1032,7 +1034,17 @@ export class Painting {
         cx.putImageData(img, b.x0, b.y0);
       } else if (m.mask === "filter" && m.filter && filterRunner) {
         const out = filterRunner(c, m.filter, b);
-        if (m.opacity >= 1) cx.putImageData(out, b.x0, b.y0);
+        const mc = (this.stand?.id === m.id ? this.stand.canvas : this.canvases.get(m.id)) ?? null;
+        if (mc) {
+          // (where it shows: the mask's brightness times its alpha, as a transparency mask's, times its opacity)
+          const img = cx.getImageData(b.x0, b.y0, w, h), px = img.data, fp = out.data, mp = ctxOf(mc).getImageData(b.x0, b.y0, w, h).data, k = m.opacity;
+          for (let i = 0; i < px.length; i += 4) {
+            const v = k * ((mp[i]! * 0.299 + mp[i + 1]! * 0.587 + mp[i + 2]! * 0.114) / 255) * (mp[i + 3]! / 255);
+            if (v <= 0) continue;
+            for (let j = i; j < i + 4; j++) px[j] = px[j]! + (fp[j]! - px[j]!) * v;
+          }
+          cx.putImageData(img, b.x0, b.y0);
+        } else if (m.opacity >= 1) cx.putImageData(out, b.x0, b.y0);
         else {
           const [t, tx] = sheet();
           tx.putImageData(out, b.x0, b.y0);

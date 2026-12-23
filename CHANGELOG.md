@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.239 — Painting: a filter mask keeps its selection (2026-12-23)
+
+- **Added:** a painting's filter mask made while something is selected shows its filter only there, and is painted on like a transparency mask (white shows the filter, black hides it); it is kept in the file (B133) ([Painting filters](MANUAL.md#painting-filters))
+
 ## 1.4.238 — Painting: commands that check what they are given (2026-12-23)
 
 - **Fixed before release:** the painting's commands refuse settings of the wrong kind (a layer's filter or transform, a layer style's parts, a brush setting it does not have, the Fill and Enclose tools' options, the reference images to pick) instead of taking them; deleting a brush preset or reference images asks first when an outside caller does it; the Brush Editor's **Save** shows its icon ([Painting](MANUAL.md#painting))

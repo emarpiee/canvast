@@ -3271,6 +3271,13 @@ test.describe("the Painting view", () => {
     expect(await rgb(400, 300, layer)).toEqual([0x33, 0x66, 0x99]);
     expect(await rgb()).toEqual([0, 0, 0]); // (dark blue is under the threshold of 128: black)
     await command(p, "painting.undo");
+    // made with a selection, the filter mask keeps it: its filter shows only there
+    await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 200, h: 200 } });
+    await command(p, "painting.maskNew", { mask: "filter", filter: { id: "invert", values: {} } });
+    await expect.poll(() => rgb()).toEqual([0xcc, 0x99, 0x66]);
+    expect(await rgb(100, 100)).toEqual([0x33, 0x66, 0x99]);
+    await command(p, "painting.undo");
+    await command(p, "painting.selectNone");
     // Color Adjustment curves (Ctrl+M): a point of the all-channels curve dragged up makes the view lighter; OK keeps it
     await p.locator(".pt-surface").focus();
     await p.keyboard.press("Control+m");

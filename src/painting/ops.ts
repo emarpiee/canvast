@@ -1172,6 +1172,7 @@ export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMet
     const m: LayerMeta = { ...base(newId("m"), props.name?.trim().slice(0, 120) || MASK_NAMES[kind], "mask"), mask: kind };
     if (kind === "overlay") m.fill = props.fill ?? "#ff0000";
     if (kind === "filter") m.filter = props.filter!;
+    // (a filter mask shows its filter where it is white: everywhere, or in the selection it was made with, as the original)
     if (kind === "transform") m.transform = props.transform ?? { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 };
     if (kind === "colorize") {
       // (behind the line art when much of the layer is clear, else multiplied with it, as the original chooses)
@@ -1181,7 +1182,7 @@ export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMet
       m.colorize = { ...COLORIZE_DEFAULTS, strokes: [], op: n && clear / n > 0.3 ? "behind" : "multiply" };
       p.givePixels(m);
     }
-    if (kind === "transparency" || kind === "selection") {
+    if (kind === "transparency" || kind === "selection" || kind === "filter") {
       const c = p.givePixels(m, p.selection ? undefined : "#ffffff");
       if (p.selection) {
         const x = ctxOf(c);
@@ -1189,8 +1190,8 @@ export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMet
         x.fillRect(0, 0, p.width, p.height);
         x.globalCompositeOperation = "destination-in";
         x.drawImage(p.selection, 0, 0);
-        x.globalCompositeOperation = kind === "transparency" ? "destination-over" : "source-over";
-        if (kind === "transparency") {
+        x.globalCompositeOperation = kind !== "selection" ? "destination-over" : "source-over";
+        if (kind !== "selection") {
           // (what is not selected: black, so it is hidden)
           x.fillStyle = "#000000";
           x.fillRect(0, 0, p.width, p.height);

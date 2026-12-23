@@ -1,5 +1,5 @@
 import { cleanStyle } from "./layer-style";
-import { BLEND_MODES, type BlendMode, type LayerMeta } from "./engine";
+import { BLEND_MODES, type BlendMode, type LayerMeta, maskHasPixels } from "./engine";
 import { cleanColorize, type ColorizeMeta } from "./colorize";
 import { cleanValues, defaultValues, filterIdOf } from "./filters";
 
@@ -177,7 +177,7 @@ export function readStack(xml: string): OraStack | null {
           mk.colorize = cleanColorize(m["colorize"] as Partial<Record<keyof ColorizeMeta, unknown>> | undefined);
           if (str(m["coloring"])) files.set(`${mk.id}:coloring`, { src: str(m["coloring"])!, x: 0, y: 0 });
         }
-        if ((mk.mask === "transparency" || mk.mask === "selection" || mk.mask === "colorize") && str(m["src"])) {
+        if (maskHasPixels(mk.mask) && str(m["src"])) {
           mk.tiles = new Map();
           files.set(mk.id, { src: str(m["src"])!, x: 0, y: 0 });
         }

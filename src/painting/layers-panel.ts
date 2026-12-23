@@ -183,7 +183,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       const isGroup = n.kind === "group", isMask = n.kind === "mask";
       const folded = isGroup && !open.has(n.id) && !n.children?.some((x) => x.id === p.active) && !find && !labels.size;
       const kindIcon = isMask ? MASK_ICON[n.mask ?? "transparency"] : KIND_ICON[n.kind];
-      const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask)) || n.kind === "fill" || n.kind === "clone" || n.kind === "file" || n.kind === "vector";
+      const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask) && !!n.tiles) || n.kind === "fill" || n.kind === "clone" || n.kind === "file" || n.kind === "vector";
       const label = n.label ? `;--pt-label:${LABEL_COLOURS[n.label]}` : "";
       const info = infoText(n);
       return `<li class="pt-layer${n.id === p.active ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth}${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
