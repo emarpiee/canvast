@@ -1871,7 +1871,10 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await own()).items).toBe(2);
     // (the Colour panel and the selected shapes in step: selected, their fill shows there; a colour picked there fills them, by the
     // canvas's own fill, one step)
-    // (a colour picked with nothing selected fills nothing)
+    // (a colour picked with nothing selected fills nothing; with the Shape tool still picked it is the next shape's, as on the canvas: so
+    // the Select tool, as an artist picks it)
+    await tools.locator('[data-tool="select"]').click();
+    await expect.poll(async () => (await own()).tool).toBe("select");
     await command(p, "select.none");
     await command(p, "painting.colour", { hex: "#123456" });
     await command(p, "edit.selectAll");
@@ -2857,7 +2860,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
     // its settings show the painting's own rows under the eyedropper's
     await p.locator(".pt-panel-colour [data-settings-toggle]").click();
-    await expect(p.locator(".pt-panel-colour .cp-settings .cp-set-name")).toHaveText(["Radius", "Blend", "Update colour", "Sample", "Add to palette"]);
+    await expect(p.locator(".pt-panel-colour .cp-settings .cp-set-name")).toHaveText(["Square kind", "Radius", "Blend", "Update colour", "Sample", "Add to palette"]);
     await p.locator(".pt-panel-colour [data-settings-toggle]").click();
     // its options, as the original's: Blend 50 mixes the sample half into red; a wide radius takes in the white paper round the line
     // too (the picture's pixels averaged): a light blue
