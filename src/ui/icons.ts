@@ -179,6 +179,10 @@ import symmetrySvg from "lucide-static/icons/loader-pinwheel.svg";
 import perspectiveSvg from "lucide-static/icons/move-diagonal-2.svg";
 import newspaperSvg from "lucide-static/icons/newspaper.svg";
 import printerSvg from "lucide-static/icons/printer.svg";
+import printerCheckSvg from "lucide-static/icons/printer-check.svg";
+import monitorDotSvg from "lucide-static/icons/monitor-dot.svg";
+import fileClockSvg from "lucide-static/icons/file-clock.svg";
+import folderOpenDotSvg from "lucide-static/icons/folder-open-dot.svg";
 import filmSvg from "lucide-static/icons/clapperboard.svg";
 import torusSvg from "lucide-static/icons/torus.svg";
 import scanEyeSvg from "lucide-static/icons/scan-eye.svg";
@@ -542,6 +546,10 @@ export const ICONS = {
   lassoSelect: clean(lassoSelectSvg),
   torus: clean(torusSvg),
   printer: clean(printerSvg),
+  printSize: clean(printerCheckSvg),
+  refreshView: clean(monitorDotSvg),
+  reloadFile: clean(fileClockSvg),
+  openAsNew: clean(folderOpenDotSvg),
   film: clean(filmSvg),
   perspective: clean(perspectiveSvg),
   newspaper: clean(newspaperSvg),

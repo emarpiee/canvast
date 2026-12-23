@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.259 — Painting: print size, refresh, reload, open as untitled (2026-12-23)
+
+- **Added:** View › Zoom, Rotate, and Mirror › View Print Size (100% is the printed size), a Refresh canvas command, and in the File menu Reload and Open existing Document as Untitled Document ([Saving paintings](MANUAL.md#saving-paintings))
+
 ## 1.4.258 — Painting: Clones Array (2026-12-23)
 
 - **Added:** the Layers panel's menu has Clones array…: clone layers of a layer in a grid, as the original's; clone layers can now be moved by an offset, kept in the file ([Painting](MANUAL.md#painting))

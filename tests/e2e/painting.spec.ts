@@ -2472,6 +2472,14 @@ test.describe("the Painting view", () => {
     expect((await state(p)).name).toBe(`${stem}_001.ora`);
     await command(p, "painting.saveAs", { name: "Night study" });
     await expect.poll(async () => (await state(p)).name).toBe("Night study.ora");
+    // Reload: as last saved, the stroke after it dropped; Open as Untitled: not tied to its file (Save makes a new one)
+    await stroke(p, [[100, 400, 1], [200, 400, 1]]);
+    await command(p, "painting.docReload");
+    await expect.poll(async () => (await state(p)).unsaved).toBe(false);
+    expect((await state(p)).name).toBe("Night study.ora");
+    const saved = (await state(p)).hash!;
+    await command(p, "painting.docOpenCopy", { hash: saved });
+    await expect.poll(async () => (await state(p)).hash).toBeNull();
     // Create Copy From Current Image: a new tab, "(Copy)", its layers, not saved
     await command(p, "painting.docCopy");
     await expect.poll(async () => (await state(p)).name).toBe("Night study (Copy).ora");
@@ -2917,6 +2925,12 @@ test.describe("the Painting view", () => {
     expect((await state(p)).pose.mirror).toBe(true);
     const after = await screenOf(p, 150, 120);
     expect(Math.abs(after.x - under.x) + Math.abs(after.y - under.y)).toBeLessThan(1.5);
+    // View Print Size: the zoom's number kept, the painting shown at its printed size (96 / 72 at 72 px an inch); off again, as it was
+    const z0 = (await state(p)).pose.zoom;
+    await command(p, "painting.printSize", { on: true });
+    expect((await state(p)).pose.zoom / z0).toBeCloseTo(96 / 72, 3);
+    await command(p, "painting.printSize", { on: false });
+    expect((await state(p)).pose.zoom).toBeCloseTo(z0, 6);
     // Reset Display: upright and not mirrored again, whatever was turned
     await p.keyboard.press("Ctrl+]");
     await command(p, "painting.viewReset");

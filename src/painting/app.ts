@@ -926,6 +926,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (on === !!d.fullscreenElement) return Promise.resolve();
     return (on ? d.documentElement.requestFullscreen() : d.exitFullscreen()).catch(() => undefined);
   };
+  /** View Print Size: zoom 100% is the painting at its printed size (its resolution against the screen's 96 px an inch), as the original's mode. */
+  let printSize = false;
+  const zoomUnit = (): number => (printSize && painting ? 96 / painting.resolution : 1);
   /** Display Selection: the selection's outline shown (the view's, as the original's). */
   let selShown = true;
   /** Wrap Around Mode and its direction (the view's, as the original's). */
@@ -1903,7 +1906,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (the original's File menu's saves)
       const off = painting ? {} : { off: "Open a painting first" };
       host.menu(svm, "File", [
-        { name: "Save As…", icon: "save", hint: "Ctrl+Shift+S", does: ["saveAs"], ...off },
+        { name: "Open existing Document as Untitled Document…", icon: "openAsNew", hint: "Save makes a new file", does: ["docOpenCopy"] },
+        { name: "Reload", icon: "reloadFile", hint: "As last saved", does: ["docReload"], ...(painting && tag ? {} : { off: "It was never saved" }) },
+        { name: "Save As…", icon: "save", hint: "Ctrl+Shift+S", does: ["saveAs"], sep: true, ...off },
         { name: "Save Incremental Version", icon: "save", hint: "As name_001, then _002", does: ["saveVersion"], ...off },
         { name: "Save Incremental Backup", icon: "save", hint: "F4", does: ["saveBackup"], ...off },
         { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
@@ -1935,6 +1940,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           { name: "Mirror View Around Cursor", icon: "mirrorView", hint: "Alt+M", checked: pose.mirror, does: ["mirror", { around: "cursor" }] },
           { name: "Mirror View Around Canvas", icon: "mirrorView", hint: "", checked: pose.mirror, does: ["mirror", { around: "canvas" }] },
           { name: "Reset Display", icon: "straighten", hint: "Zoom, rotation and mirroring as they start", does: ["viewReset"], sep: true },
+          { name: "View Print Size", icon: "printSize", hint: "100% is its printed size", checked: printSize, does: ["printSize", { on: !printSize }] },
         ],
       },
       { name: "Show Rulers", icon: "rulerDimension", hint: "", checked: prefs.rulers.show, does: ["rulers", { show: !prefs.rulers.show }] },
@@ -2851,7 +2857,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   let statusAt = "";
   function drawStatus(): void {
-    const p = painting, a = viewAngle(), z = pose.zoom * 100;
+    const p = painting, a = viewAngle(), z = (pose.zoom / zoomUnit()) * 100;
     const key = `${p?.width}|${p?.height}|${a}|${z}`;
     if (key === statusAt) return;
     statusAt = key;
@@ -6126,9 +6132,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "viewZoom": {
         const f = str(o["fit"]), v = num(o["percent"]);
         if (f === "page" || f === "width" || f === "height") fit(f);
-        else if (v !== undefined) zoomAt(clamp(v, 1, 9000) / 100 / pose.zoom);
+        else if (v !== undefined) zoomAt((clamp(v, 1, 9000) / 100) * zoomUnit() / pose.zoom);
         else return fail('Give "percent" or "fit".');
-        return { ok: true, what: pct(pose.zoom * 100) };
+        return { ok: true, what: pct((pose.zoom / zoomUnit()) * 100) };
       }
       case "rotateReset":
         pose.angle = 0;
@@ -6160,7 +6166,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
         fit();
         return ok;
       case "actualSize":
-        zoomAt(1 / pose.zoom);
+        zoomAt(zoomUnit() / pose.zoom);
+        return ok;
+      case "printSize": {
+        // (the zoom's number kept, its meaning changed: the painting shows bigger or smaller, as the original's mode)
+        const before = zoomUnit();
+        printSize = typeof o["on"] === "boolean" ? o["on"] : !printSize;
+        zoomAt(zoomUnit() / before);
+        statusAt = "";
+        return { ok: true, what: printSize ? "Print size" : "Pixel size" };
+      }
+      case "refreshCanvas":
+        painting?.recompose(null);
+        redraw();
         return ok;
       case "zoomMode": {
         const m = str(o["mode"]);

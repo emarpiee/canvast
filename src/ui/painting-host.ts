@@ -19,7 +19,7 @@ import { toolCursor } from "./tool-cursor";
 import { mountSettings } from "./setting-rows";
 import { makeModal } from "./modal";
 import { treeGuides, treeSlot } from "./tree";
-import { chooseDialog, promptDialog } from "./confirm";
+import { chooseDialog, confirmDialog, promptDialog } from "./confirm";
 import { downloadOriginal } from "./file-actions";
 import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
@@ -776,6 +776,29 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
         d.say(`“${record.name}” saved to ${where}`);
         return { ok: true, made: [record.hash], what: record.name };
+      }
+      case "docReload": {
+        // (as the original's Reload: the painting as last saved, its changes dropped after asking)
+        const h = ap.tag;
+        if (!h || !(await session.catalog?.entry(h).catch(() => undefined))) return { ok: false, error: "It was never saved: there is nothing to reload." };
+        if (ap.unsaved && ctx.caller !== "agent" && !(await confirmDialog({ title: `Reload “${ap.name}”?`, lines: ["Its changes since it was saved are lost."], confirmLabel: "Reload" }))) return { ok: true, unseen: true };
+        const closed = ap.act("docClose", { discard: true }, allowPaint);
+        if (!closed.ok) return { ok: false, error: closed.error };
+        return (await load(ap, h)) ? { ok: true, what: ap.name } : { ok: false, error: "It could not be read again." };
+      }
+      case "docOpenCopy": {
+        // (as the original's Open existing Document as Untitled Document: opened, not tied to its file: Save makes a new one)
+        let h = typeof o["hash"] === "string" ? o["hash"] : null;
+        if (!h) {
+          if (ctx.caller === "agent") return { ok: false, error: '"hash" names the library item to open.' };
+          const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+          const items = list.filter((e) => e.present && !meta(e).hidden && /\.ora$/i.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          h = await openLibraryPicker(null, items, { noun: ["painting", "paintings"] });
+          if (!h) return { ok: true, unseen: true };
+        }
+        if (!(await load(ap, h))) return { ok: false, error: "That item is not a painting this can open (OpenRaster, .ora)." };
+        ap.tag = null;
+        return { ok: true, what: ap.name };
       }
       case "docCloseAll": {
         // (as the original's Close All: each painting closed in turn, its changes asked about; Cancel keeps the rest open)

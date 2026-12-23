@@ -396,4 +396,8 @@ One icon per function: two buttons that do different things never share an icon,
 | `move-diagonal-2` | Onto a wall, a floor or a ceiling (Actions bar, Path tools) |
 | `newspaper` | Print looks (Actions bar, Path tools) |
 | `printer` | Export for print (Actions bar, Export) |
+| `printer-check` | View Print Size: zoom 100% is the printed size (painting View menu) |
+| `monitor-dot` | Refresh canvas: the painting drawn again (painting View menu) |
+| `file-clock` | Reload: the painting as last saved (painting File menu) |
+| `folder-open-dot` | Open existing Document as Untitled Document (painting File menu) |
 | `clapperboard` | Film a drawing (Actions bar, Export) |
