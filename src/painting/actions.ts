@@ -245,6 +245,7 @@ export const PAINTING_ACTIONS = {
       { name: "on", type: "boolean", doc: "export: its tick" }, { name: "ask", type: "boolean", doc: "rename: ask for the name" },
     ],
   },
+  helpAbout: { title: "About canvast", hint: "Its version, this system, its errors", kind: "view", icon: "tabAbout" },
   taskRecord: { title: "Record tasks", hint: "Keep each command used in the list", kind: "view", icon: "recordTasks", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
   taskClear: { title: "Clear tasks", hint: "The Task Sets list emptied", kind: "view", icon: "trash" },
   taskRun: { title: "Run task", hint: "A command of the list, again", kind: "view", icon: "taskSet", options: [{ name: "index", type: "number", doc: "its place in the list, from 0", required: true, min: 0, max: 499 }] },

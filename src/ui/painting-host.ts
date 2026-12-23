@@ -876,6 +876,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         d.say(`“${record.name}” saved to ${where}`);
         return { ok: true, made: [record.hash], what: record.name };
       }
+      case "helpAbout":
+        // (the original's Help menu: About, and the system's information for a bug report, are the app's About and diagnostics page)
+        return commands.press("settings.tab:about", {}, ctx.caller) ? { ok: true } : { ok: false, error: "The About page cannot open now." };
       case "docReload": {
         // (as the original's Reload: the painting as last saved, its changes dropped after asking)
         const h = ap.tag;

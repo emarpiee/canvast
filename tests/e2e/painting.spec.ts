@@ -3025,6 +3025,9 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("y");
     expect((await state(p)).pose.mirror).toBe(true);
     expect(await p.evaluate(() => window.__canvastDebug.getSetting("keys.custom"))).not.toContain("painting.");
+    // Help: About opens the app's About and diagnostics page
+    await command(p, "painting.helpAbout");
+    await expect(p.getByTestId("about-version")).toBeVisible();
   });
 
   test("undo and redo after every kind of change: strokes, smudge, blur, erase, fill, clear, selections, layer changes, locks, blending, checkpoints, flatten; fast Ctrl+Z; inside a selection; across layers", async ({ app }) => {
