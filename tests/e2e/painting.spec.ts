@@ -2323,7 +2323,7 @@ test.describe("the Painting view", () => {
     const pa = (await state(p)).active;
     await stroke(p, [[300, 560, 1], [320, 560, 1], [340, 560, 1]], { colour: "#000000" });
     expect((await pixel(p, 300, 560, pa))![3]).toBeGreaterThan(0);
-    expect((await pixel(p, 300, 620, pa))![3]).toBe(0);
+    expect((await pixel(p, 600, 560, pa))![3]).toBe(0);
     // the Hatching engine: its pages; a dab is lines with gaps between them, cut to the tip, and nothing outside the tip
     await command(p, "painting.brushNew", { engine: "hatchingbrush" });
     await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Hatching options", "Hatching preferences", "Blending Mode", "Separation", "Thickness", "Angle", "Crosshatching", "Opacity", "Size", "Mirror", "Painting Mode"]);
@@ -2356,9 +2356,9 @@ test.describe("the Painting view", () => {
     await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush", "Blending Mode", "Size", "Spacing"]);
     await command(p, "painting.layerNew", {});
     const qk = (await state(p)).active;
-    await stroke(p, [[300, 650, 1], [400, 650, 1], [500, 650, 1]], { size: 30, opacity: 1, colour: "#000000" });
-    expect((await pixel(p, 450, 650, qk))![3]).toBe(255);
-    expect((await pixel(p, 450, 675, qk))![3]).toBe(0);
+    await stroke(p, [[300, 540, 1], [400, 540, 1], [500, 540, 1]], { size: 30, opacity: 1, colour: "#000000" });
+    expect((await pixel(p, 450, 540, qk))![3]).toBe(255);
+    expect((await pixel(p, 450, 565, qk))![3]).toBe(0);
     // the Shape engine: its pages; the pen's way, closed, is filled, and nothing is laid outside it
     await command(p, "painting.brushNew", { engine: "experimentbrush" });
     await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Experiment Option", "Blending Mode"]);
@@ -2388,8 +2388,8 @@ test.describe("the Painting view", () => {
     await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Tangent Tilt", "Spacing", "Mirror", "Softness", "Sharpness", "Scatter", "Rotation", "Airbrush", "Rate", "Painting Mode"]);
     await command(p, "painting.layerNew", {});
     const tn = (await state(p)).active;
-    await stroke(p, [[300, 750, 1], [400, 750, 1]], { size: 30, opacity: 1, colour: "#ff0000" });
-    expect(await pixel(p, 350, 750, tn)).toEqual([128, 128, 255, 255]);
+    await stroke(p, [[300, 580, 1], [400, 580, 1]], { size: 30, opacity: 1, colour: "#ff0000" });
+    expect(await pixel(p, 350, 580, tn)).toEqual([128, 128, 255, 255]);
     // the Bristle engine: its pages (its ink curve drawn on its page); its hairs paint along the stroke, nothing far from it
     await command(p, "painting.brushNew", { engine: "hairybrush" });
     await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Bristle options", "Blending Mode", "Opacity", "Size", "Rotation", "Ink depletion", "Painting Mode"]);

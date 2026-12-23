@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.291 — Painting: test fixes (2026-12-23)
+
+### For developers
+
+- The brush editor test reads its pixels inside its 800 × 600 painting (the Particle, Quick and Tangent Normal checks read below it)
+
 ## 1.4.290 — Painting: the Bristle brush engine (2026-12-23)
 
 - **Added:** the Bristle brush engine, as the original's: the tip made into hairs that paint along their own ways, with Bristle options (scale, random offset, shear, density, mouse pressure, threshold, connected hairs, anti-aliasing, compositing) and Ink depletion (ink amount, its own curve, opacity, saturation, weights, soak ink); its presets brought in from brush files ([Painting](MANUAL.md#painting))
