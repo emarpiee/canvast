@@ -107,7 +107,17 @@ async function openPainting(app: App): Promise<void> {
 async function screenOf(p: Page, x: number, y: number): Promise<{ x: number; y: number }> {
   const s = await state(p);
   const r = (await p.locator(".pt-stage").boundingBox())!;
-  return { x: r.x + r.width / 2 + (x - s.pose.cx) * s.pose.zoom, y: r.y + r.height / 2 + (y - s.pose.cy) * s.pose.zoom };
+  // (as the view's matrix: mirrored, then turned)
+  const dx = (x - s.pose.cx) * s.pose.zoom * (s.pose.mirror ? -1 : 1), dy = (y - s.pose.cy) * s.pose.zoom, t = (s.pose.angle * Math.PI) / 180;
+  return { x: r.x + r.width / 2 + dx * Math.cos(t) - dy * Math.sin(t), y: r.y + r.height / 2 + dx * Math.sin(t) + dy * Math.cos(t) };
+}
+
+/** A mouse drag on the painting (the app's `drag` is for the endless canvas). */
+async function dragOn(p: Page, from: { x: number; y: number }, to: { x: number; y: number }, steps = 8): Promise<void> {
+  await p.mouse.move(from.x, from.y);
+  await p.mouse.down();
+  await p.mouse.move(to.x, to.y, { steps });
+  await p.mouse.up();
 }
 
 test.describe("the Painting view", () => {
@@ -296,7 +306,7 @@ test.describe("the Painting view", () => {
     // the right-click menu, as in the original
     await panel.locator(`[data-layer="${src}"] .pt-layer-name`).click({ button: "right" });
     const op = p.getByRole("menu", { name: "Layer" });
-    await expect.poll(() => namesOf(op.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Layer style…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
+    await expect.poll(() => namesOf(op.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Layer style…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Transform", "Transform All Layers", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
     await p.keyboard.press("Escape");
     // several picked: Ctrl+click picks one more, the quick group holds both, Remove takes both away
     const names = (await state(p)).layers.map((l) => l.name);
@@ -3094,7 +3104,7 @@ test.describe("the Painting view", () => {
     await expect(p.getByRole("button", { name: "Horizontal Mirror Tool" })).toHaveAttribute("aria-pressed", "true");
     expect(await mirror()).toMatchObject({ x: true, y: false, at: [width / 2, height / 2] });
     // a stroke left of the line, painted again as far right of it
-    await app.drag(await screenOf(p, width / 2 - 150, 200), await screenOf(p, width / 2 - 100, 260));
+    await dragOn(p, await screenOf(p, width / 2 - 150, 200), await screenOf(p, width / 2 - 100, 260));
     await expect.poll(async () => (await pixel(p, width / 2 + 125, 230))?.[3] ?? 0).toBeGreaterThan(0);
     expect((await pixel(p, width / 2 + 125, 100))?.[3] ?? 0).toBe(0);
     // its handle, 64 px down the line from the view's top edge, moves it
@@ -3122,7 +3132,7 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Shift+W");
     await expect.poll(async () => ((await state(p)) as unknown as { wrap: { on: boolean } }).wrap.on).toBe(true);
     await command(p, "painting.zoomOut");
-    await app.drag(await screenOf(p, width - 40, height - 60), await screenOf(p, width + 40, height - 60));
+    await dragOn(p, await screenOf(p, width - 40, height - 60), await screenOf(p, width + 40, height - 60));
     await expect.poll(async () => (await pixel(p, 20, height - 60))?.[3] ?? 0).toBeGreaterThan(0);
   });
 
@@ -3137,7 +3147,7 @@ test.describe("the Painting view", () => {
     await bar.getByRole("button", { name: "Create snapshot" }).click();
     await expect.poll(snaps).toEqual(["Snapshot 1"]);
     const a = await screenOf(p, 300, 300), b = await screenOf(p, 500, 300);
-    await app.drag(a, b);
+    await dragOn(p, a, b);
     await expect.poll(alpha).toBeGreaterThan(0);
     await bar.getByRole("button", { name: "Switch to snapshot" }).click();
     await expect.poll(async () => (await state(p)).undo).toBe("Switch to Snapshot 1");

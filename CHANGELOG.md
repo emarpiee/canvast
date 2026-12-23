@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.260 — Painting: test-run fixes (2026-12-23)
+
+- **Fixed before release:** Save As, Save Incremental Version and Save Incremental Backup of an unchanged painting now make a file of their own, not the same library item again ([Saving paintings](MANUAL.md#saving-paintings))
+
+### For developers
+
+- The painting package no longer imports the app's count words (`check:painting`); the painting spec's `screenOf` follows a mirrored or turned view, its drags use a drag of its own (the harness's is for the endless canvas), and the Layers menu test lists the Transform groups.
+
 ## 1.4.259 — Painting: print size, refresh, reload, open as untitled (2026-12-23)
 
 - **Added:** View › Zoom, Rotate, and Mirror › View Print Size (100% is the printed size), a Refresh canvas command, and in the File menu Reload and Open existing Document as Untitled Document ([Saving paintings](MANUAL.md#saving-paintings))

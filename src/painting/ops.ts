@@ -6,7 +6,6 @@ import { brushArea, encloseRegions } from "./enclose";
 import { inpaint } from "./inpaint";
 import { colorRangeMask, type ColorRange } from "./color-range";
 import { colourName, splitColours } from "./split-layer";
-import { plural } from "../doc/plural";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershed, type ColorizeMeta } from "./colorize";
 import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
 import type { StrokePoint } from "./stroke";
@@ -205,7 +204,7 @@ export function clonesArray(p: Painting, id: string, o: { negCols: number; posCo
         (plus ? pos : neg!).children!.unshift(c);
       }
   });
-  return { ok: true, what: `${plural(count, "clone")} made` };
+  return { ok: true, what: count === 1 ? "1 clone made" : `${count} clones made` };
 }
 
 export interface SplitOptions {
@@ -272,7 +271,7 @@ export function splitLayer(p: Painting, id: string, o: SplitOptions): Done {
     }
     if (!o.masks && o.hideOriginal) f.node.visible = false;
   });
-  return { ok: true, what: `Split into ${plural(parts.length, o.masks ? "mask" : "layer")}` };
+  return { ok: true, what: `Split into ${parts.length} ${o.masks ? "mask" : "layer"}${parts.length === 1 ? "" : "s"}` };
 }
 
 /** Move a layer one place up or down; past a group's edge it goes into or out of the group. */
