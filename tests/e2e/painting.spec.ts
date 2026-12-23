@@ -200,6 +200,13 @@ test.describe("the Painting view", () => {
     expect(split.map((l) => l.name).slice(3)).toEqual(["Layer 1", "Shadows"]);
     expect((await state(p)).undo).toBe("Split Layer");
     await command(p, "painting.undo");
+    // Clones Array: one clone 400 px to the right, in "+ Array of Shadows" above it; the stroke shows there too
+    const shadows = (await state(p)).layers[2]!.id;
+    expect((await pixel(p, 600, 100))![1]).toBeGreaterThan(200);
+    await command(p, "painting.clonesArray", { layer: shadows, posCols: 2, posRows: 1, colX: 400, colY: 0 });
+    expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows", "+ Array of Shadows", "Clone 1, 0"]);
+    await expect.poll(async () => (await pixel(p, 600, 100))![1]).toBeLessThan(60);
+    await command(p, "painting.undo");
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows"]);
   });
 

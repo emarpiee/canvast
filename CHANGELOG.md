@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.258 — Painting: Clones Array (2026-12-23)
+
+- **Added:** the Layers panel's menu has Clones array…: clone layers of a layer in a grid, as the original's; clone layers can now be moved by an offset, kept in the file ([Painting](MANUAL.md#painting))
+
 ## 1.4.257 — Painting: Split Alpha › Save Merged (2026-12-23)
 
 - **Added:** Split alpha › Save merged… on a transparency mask saves its layer with the mask as alpha, as a PNG in the Library ([Painting](MANUAL.md#painting))

@@ -36,7 +36,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -5495,6 +5495,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return r;
         })();
         return { ok: true, wait };
+      }
+      case "clonesArray": {
+        const n = needs();
+        if (n) return n;
+        const id = str(o["layer"]) ?? p!.active, size = imageOps.shownSize(p!, id);
+        if (o["ask"] === true) {
+          openClonesArray(imageCtx, size);
+          return { ok: true, what: "Asked" };
+        }
+        const k = (name: string, d: number): number => Math.round(num(o[name]) ?? d);
+        const r = ops.clonesArray(p!, id, { negCols: k("negCols", 0), posCols: k("posCols", 2), negRows: k("negRows", 0), posRows: k("posRows", 2), colX: k("colX", size.w), colY: k("colY", 0), rowX: k("rowX", 0), rowY: k("rowY", size.h), columnsFirst: o["columnsFirst"] === true });
+        if (!r.ok) return fail(r.error);
+        changed();
+        return { ok: true, what: r.what ?? "Create Clones Array" };
       }
       case "layerSplit": {
         const n = needs();

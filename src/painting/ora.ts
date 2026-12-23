@@ -31,6 +31,7 @@ const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
     ...(n.fill ? { fill: n.fill } : {}),
     ...(n.filter ? { filter: n.filter } : {}),
     ...(n.source ? { source: n.source } : {}),
+    ...(n.cloneAt ? { cloneAt: n.cloneAt } : {}),
     ...(n.file ? { file: n.file } : {}),
     ...(n.vector ? { vector: n.vector } : {}),
     ...(n.passThrough ? { passThrough: true } : {}),
@@ -156,6 +157,8 @@ export function readStack(xml: string): OraStack | null {
       const f = filt(extra["filter"]);
       if (f) node.filter = f;
       if (str(extra["source"], 40)) node.source = str(extra["source"], 40)!;
+      const at = extra["cloneAt"] as { x?: unknown; y?: unknown } | undefined;
+      if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) node.cloneAt = { x: Math.round(at.x as number), y: Math.round(at.y as number) };
       if (str(extra["file"], 100)) node.file = str(extra["file"], 100)!;
       if (kind === "vector") node.vector = typeof extra["vector"] === "string" && extra["vector"].length <= 32e6 ? extra["vector"] : "[]"; // (never cut: cut JSON reads as nothing)
     } else if (t.name === "layer" && a["src"]) {

@@ -411,6 +411,22 @@ export const PAINTING_ACTIONS = {
       { name: "name", type: "text", doc: "the new layer's name (default: the file's name)" },
     ],
   },
+  clonesArray: {
+    title: "Clones array", hint: "Clones of the layer in a grid", kind: "edit", icon: "copy",
+    options: [
+      LAYER,
+      { name: "negCols", type: "number", doc: "columns before it (default 0)", min: 0, max: 99 },
+      { name: "posCols", type: "number", doc: "columns, it included (default 2)", min: 1, max: 99 },
+      { name: "negRows", type: "number", doc: "rows before it (default 0)", min: 0, max: 99 },
+      { name: "posRows", type: "number", doc: "rows, it included (default 2)", min: 1, max: 99 },
+      { name: "colX", type: "number", doc: "a column's step, px across (default: the layer's width)", min: -10000, max: 10000 },
+      { name: "colY", type: "number", doc: "a column's step, px down", min: -10000, max: 10000 },
+      { name: "rowX", type: "number", doc: "a row's step, px across", min: -10000, max: 10000 },
+      { name: "rowY", type: "number", doc: "a row's step, px down (default: the layer's height)", min: -10000, max: 10000 },
+      { name: "columnsFirst", type: "boolean", doc: "Column Preference: which clones go in the + group" },
+      ASK,
+    ],
+  },
   layerSplit: {
     title: "Split layer", hint: "A layer or mask for each colour", kind: "edit", icon: "layers",
     options: [

@@ -180,6 +180,34 @@ export function importLayer(p: Painting, pic: Canvas, name: string): Done {
   return { ok: true, id };
 }
 
+/**
+ * Create Clones Array, as the original's: clones of the layer in a grid, "Clone col, row" each moved by col · the column offset −
+ * row · the row offset; those after it (by rows, or by columns first) in "+ Array of" above it, the rest in "- Array of" under it.
+ */
+export function clonesArray(p: Painting, id: string, o: { negCols: number; posCols: number; negRows: number; posRows: number; colX: number; colY: number; rowX: number; rowY: number; columnsFirst: boolean }): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind === "mask") return no("Pick a layer to clone.");
+  const count = (o.negCols + o.posCols) * (o.negRows + o.posRows) - 1;
+  if (count < 1) return no("The array has no clones: give it more columns or rows.");
+  if (count > 1000) return no("That is more than 1000 clones.");
+  const g = (name: string): LayerMeta => ({ ...base(newId("g"), name, "group"), children: [] });
+  p.change("Create Clones Array", () => {
+    const pos = g(`+ Array of ${f.node.name}`), neg = o.negCols > 0 || o.negRows > 0 ? g(`- Array of ${f.node.name}`) : null;
+    const at = f.list.indexOf(f.node);
+    f.list.splice(at + 1, 0, pos);
+    if (neg) f.list.splice(at, 0, neg);
+    for (let row = o.posRows - 1; row >= -o.negRows; row--)
+      for (let col = o.posCols - 1; col >= -o.negCols; col--) {
+        if (!col && !row) continue;
+        const plus = o.columnsFirst ? col > 0 || (col === 0 && row > 0) : row > 0 || (row === 0 && col > 0);
+        const c: LayerMeta = { ...base(newId("l"), `Clone ${col}, ${row}`, "clone"), source: id, cloneAt: { x: -row * o.rowX + col * o.colX, y: -row * o.rowY + col * o.colY } };
+        // (each new one at the bottom of its group, as the original adds them)
+        (plus ? pos : neg!).children!.unshift(c);
+      }
+  });
+  return { ok: true, what: `${plural(count, "clone")} made` };
+}
+
 export interface SplitOptions {
   masks: boolean;
   fuzziness: number;

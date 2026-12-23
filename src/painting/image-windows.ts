@@ -117,7 +117,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     close();
     f.ok(v);
   };
-  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
+  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.clonesArray, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
   dlg.addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
     if (el.closest("[data-i-cancel]")) return cancel();
@@ -176,6 +176,41 @@ export function openRotateImage(ctx: ImageWindowCtx, layer?: LayerWindow): void 
       const deg = v["angle"] === "custom" ? Number(v["custom"]) : Number(v["angle"]);
       ctx.run("imageRotate", { angle: v["direction"] === "left" ? -deg : deg, ...targetOf(layer) });
     },
+  });
+}
+
+// ---- Create Clones Array
+
+/**
+ * Layer › Split › Clones Array, as the original's: columns and rows before and after the layer, each step's offset as X and Y or as a
+ * distance and angle (one follows the other), and Column Preference (offered only when there are some before).
+ */
+export function openClonesArray(ctx: ImageWindowCtx, size: { w: number; h: number }): void {
+  const polar = (x: number, y: number): [number, number] => [Math.round(Math.hypot(x, y) * 100) / 100, Math.round((Math.atan2(y, x) * 180) / Math.PI * 100) / 100];
+  const [cd, ca] = polar(size.w, 0), [rd, ra] = polar(0, size.h);
+  const count = (k: string, label: string, def: number, min: number): PaintSetting => ({ k, t: "range", label, min, max: 99, step: 1, def, usual: [min, 10] });
+  const px = (k: string, label: string, def: number): PaintSetting => ({ k, t: "range", label, min: -10000, max: 10000, step: 1, def, usual: [-500, 500], exp: 3 });
+  openForm(ctx, {
+    title: "Create Clones Array",
+    testid: "painting-clones-array",
+    values: { negCols: 0, posCols: 2, colX: size.w, colY: 0, colDist: cd, colAngle: ca, negRows: 0, posRows: 2, rowX: 0, rowY: size.h, rowDist: rd, rowAngle: ra, columnsFirst: false },
+    sections: (v) => [
+      { title: "Columns", items: [count("negCols", "Columns: - Elements", 0, 0), count("posCols", "Columns: + Elements", 2, 1), px("colX", "Column X offset", size.w), px("colY", "Column Y offset", 0), { k: "colDist", t: "range", label: "Column distance", min: 0, max: 10000, step: 0.01, def: cd, usual: [0, 500], exp: 3 }, { k: "colAngle", t: "range", label: "Column angle", min: -360, max: 360, step: 0.01, def: ca, usual: [-180, 180] }] },
+      { title: "Rows", items: [count("negRows", "Rows: - Elements", 0, 0), count("posRows", "Rows: + Elements", 2, 1), px("rowX", "Row X offset", 0), px("rowY", "Row Y offset", size.h), { k: "rowDist", t: "range", label: "Row distance", min: 0, max: 10000, step: 0.01, def: rd, usual: [0, 500], exp: 3 }, { k: "rowAngle", t: "range", label: "Row angle", min: -360, max: 360, step: 0.01, def: ra, usual: [-180, 180] }] },
+      ...(Number(v["negCols"]) > 0 || Number(v["negRows"]) > 0 ? [{ title: "Order", items: [{ k: "columnsFirst", t: "toggle", label: "Column Preference", def: false } as PaintSetting] }] : []),
+    ],
+    // (X and Y set the distance and angle, and the other way round, as the original's)
+    set: (k, _x, v) => {
+      for (const s of ["col", "row"] as const) {
+        if (k === `${s}X` || k === `${s}Y`) [v[`${s}Dist`], v[`${s}Angle`]] = polar(Number(v[`${s}X`]), Number(v[`${s}Y`]));
+        if (k === `${s}Dist` || k === `${s}Angle`) {
+          const d = Number(v[`${s}Dist`]), a = (Number(v[`${s}Angle`]) * Math.PI) / 180;
+          v[`${s}X`] = Math.round(d * Math.cos(a));
+          v[`${s}Y`] = Math.round(d * Math.sin(a));
+        }
+      }
+    },
+    ok: (v) => ctx.run("clonesArray", { negCols: v["negCols"], posCols: v["posCols"], negRows: v["negRows"], posRows: v["posRows"], colX: v["colX"], colY: v["colY"], rowX: v["rowX"], rowY: v["rowY"], columnsFirst: v["columnsFirst"] === true }),
   });
 }
 

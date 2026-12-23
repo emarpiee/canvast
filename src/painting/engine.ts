@@ -77,6 +77,8 @@ export interface LayerMeta {
   filter?: FilterSettings;
   /** The layer a clone layer shows. */
   source?: string;
+  /** Where a clone layer shows it, px from where it is (a Clones Array's clones). */
+  cloneAt?: { x: number; y: number };
   /** A file layer's library item. */
   file?: string;
   /** A vector layer's items, as the app keeps them (JSON the package does not read: the host draws and edits them). */
@@ -1026,8 +1028,12 @@ export class Painting {
       const [c, cx] = sheet();
       this.cloneDepth++;
       const inner: Canvas[] = [];
-      const pic = this.layerImage(from, b, under, inner);
-      if (pic) cx.drawImage(pic, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+      // (moved by its offset: the part of the source that lands in the box; shortcut: a filter layer as the source sees what is under
+      // the box, not under where it moved from)
+      const dx = Math.round(n.cloneAt?.x ?? 0), dy = Math.round(n.cloneAt?.y ?? 0);
+      const s: Box = { x0: Math.max(0, b.x0 - dx), y0: Math.max(0, b.y0 - dy), x1: Math.min(this.width, b.x1 - dx), y1: Math.min(this.height, b.y1 - dy) };
+      const pic = s.x1 > s.x0 && s.y1 > s.y0 ? this.layerImage(from, s, under, inner) : null;
+      if (pic) cx.drawImage(pic, s.x0, s.y0, s.x1 - s.x0, s.y1 - s.y0, s.x0 + dx, s.y0 + dy, s.x1 - s.x0, s.y1 - s.y0);
       for (const t of inner) this.give(t);
       this.cloneDepth--;
       src = c;
@@ -1127,6 +1133,8 @@ export class Painting {
       if (n.kind === "mask" && n.mask === "transform") return true;
       if (n.filter && filterReach(n.filter)) return true;
       if (hasEffects(n.style)) return true;
+      // (a moved clone shows a change of its source somewhere else)
+      if (n.kind === "clone" && (n.cloneAt?.x || n.cloneAt?.y)) return true;
     }
     return false;
   }

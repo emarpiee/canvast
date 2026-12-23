@@ -350,6 +350,12 @@ export function scaleSelection(p: Painting, w: number, h: number, filter: Filter
 /** The selection's box size (Scale Selection opens at it), or null. */
 export const selectionSize = (p: Painting): { w: number; h: number } | null => selectedRect(p);
 
+/** The size of what a layer shows (its exact bounds; the painting's size when it shows nothing). */
+export function shownSize(p: Painting, id: string): { w: number; h: number } {
+  const e = exactBounds(devOfCanvas(p.layerPicture(id)));
+  return e ? { w: e.w, h: e.h } : { w: p.width, h: p.height };
+}
+
 /** The size Resize Layer opens at: what the layers hold, or the selection's box. */
 export const layersSize = (p: Painting, ids: LayerTarget): { w: number; h: number } => layersBox(p, canvasesOf(p, ids)) ?? { w: p.width, h: p.height };
 
