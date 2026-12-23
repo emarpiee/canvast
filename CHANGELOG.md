@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.314 — Painting: load and save assistants (2026-12-28)
+
+- **Added:** Load and Save at the bottom of the Assistant tool's options, as the original's: the assistants as its assistants file, saved into the Library, and a file's assistants added to the painting's ([Painting](MANUAL.md#painting)).
+
 ## 1.4.313 — Painting: Measure units (2026-12-28)
 
 - **Added:** the Measure tool's unit list, as the original's: lengths in mm, cm, dm, in, pica, cicero, points or px, by the painting's resolution ([Painting](MANUAL.md#painting)).

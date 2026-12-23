@@ -1291,6 +1291,17 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await assists()).list.length).toBe(0);
     await command(p, "painting.undo");
     await expect.poll(async () => (await assists()).list.length).toBe(2);
+    // Save: the assistants as an assistants file in the Library; Load: a file as the original writes it (its assistants inside its
+    // side handles, a vanishing point without side handles) adds them, one step to undo
+    await expect(p.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Save assistants" })).toBeVisible();
+    await command(p, "painting.assistantsSave");
+    const xml = `<?xml version="1.0"?><paintingassistant color="176,176,176,255"><handles><handle id="0" x="100.000" y="100.000"/><handle id="1" x="300.000" y="120.000"/><handle id="2" x="200.000" y="200.000"/></handles><sidehandles><assistants><assistant type="vanishing point" useCustomColor="1" customColor="255,0,0,255"><angleDensity value="20"/><isLocal value="0"/><handles><handle ref="2"/></handles></assistant><assistant type="ruler" useCustomColor="0" customColor="176,176,176,255"><subdivisions value="4"/><minorSubdivisions value="2"/><fixedLength value="0" enabled="0" unit="px"/><handles><handle ref="0"/><handle ref="1"/></handles></assistant><assistant type="unknown"/></assistants></sidehandles></paintingassistant>`;
+    await command(p, "painting.assistantsLoad", { xml });
+    await expect.poll(async () => (await assists()).list.map((a) => a.kind)).toEqual(["ruler", "vanishingPoint", "vanishingPoint", "ruler"]);
+    const vp = (await assists()).list[2]!;
+    expect([vp.density, vp.side.length]).toEqual([20, 4]);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await assists()).list.length).toBe(2);
   });
   test("the Assistant tool's ellipses and spline, as the original's: an ellipse placed by three clicks that a stroke follows; a spline by four", async ({ app }) => {
     const p = app.page;

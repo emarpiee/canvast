@@ -930,6 +930,16 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         d.say(`“${kept.name}” saved to ${kept.where}`);
         return { ok: true, made: [kept.hash], what: kept.name };
       }
+      case "assistantsSave": {
+        // (as the original's Save of the Assistant tool: the assistants as its file; here into the library, named after the painting)
+        if (!ap.painting) return { ok: false, error: "Open a painting first." };
+        const xml = ap.assistantsXml();
+        if (!xml) return { ok: false, error: "There are no assistants to save." };
+        const { record } = await assets.importFileDetailed(new File([xml], `${cleanName(ap.name, "kept", "assistants")}.paintingassistant`, { type: "application/xml" }), true);
+        const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["assistants"]);
+        d.say(`“${record.name}” saved to ${where}`);
+        return { ok: true, made: [record.hash], what: record.name };
+      }
       case "vectorSaveSvg": {
         // (as the original's Save Vector Layer as SVG: the layer's shapes on a page of the painting's size; here into the library)
         const p = ap.painting;
