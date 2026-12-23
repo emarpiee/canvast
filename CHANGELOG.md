@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.247 — Painting: mirror the view round the cursor or the canvas (2026-12-23)
+
+- **Added:** in the painting, Mirror View Around Cursor (`Alt`+`M`) and Mirror View Around Canvas (View › Zoom, Rotate, and Mirror) keep the point under the pointer, or the painting's middle, where it was ([Painting](MANUAL.md#painting))
+
 ## 1.4.246 — Painting: Wrap Around Mode (2026-12-23)
 
 - **Added:** Wrap Around Mode in the painting (`Shift`+`W`): the painting shown repeated round itself, strokes past an edge coming in at the other, in both directions or one ([Painting](MANUAL.md#painting))

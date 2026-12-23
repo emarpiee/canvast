@@ -2820,6 +2820,14 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("m");
     expect((await state(p)).pose.mirror).toBe(true);
     await p.keyboard.press("m");
+    // Alt+M: mirrored round the point under the cursor, which stays where it was
+    const under = await screenOf(p, 150, 120);
+    await p.mouse.move(under.x, under.y);
+    await p.keyboard.press("Alt+M");
+    expect((await state(p)).pose.mirror).toBe(true);
+    const after = await screenOf(p, 150, 120);
+    expect(Math.abs(after.x - under.x) + Math.abs(after.y - under.y)).toBeLessThan(1.5);
+    await p.keyboard.press("Alt+M");
     const s0 = (await state(p)).size;
     await p.keyboard.press("]");
     expect((await state(p)).size).toBeGreaterThan(s0);

@@ -1898,6 +1898,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
         name: "Wrap Around Mode Direction", icon: "wrapAround", hint: "",
         sub: ([["both", "Wrap Around Both Directions"], ["horizontal", "Wrap Around Horizontally"], ["vertical", "Wrap Around Vertically"]] as const).map(([d, name]) => ({ name, icon: "wrapAround", hint: "", checked: wrap.dir === d, does: ["wrapAround", { direction: d }] }) as PaintMenuRow),
       },
+      {
+        name: "Zoom, Rotate, and Mirror", icon: "mirrorView", hint: "",
+        sub: [
+          { name: "Mirror View", icon: "mirrorView", hint: "M", checked: pose.mirror, does: ["mirror", {}] },
+          { name: "Mirror View Around Cursor", icon: "mirrorView", hint: "Alt+M", checked: pose.mirror, does: ["mirror", { around: "cursor" }] },
+          { name: "Mirror View Around Canvas", icon: "mirrorView", hint: "", checked: pose.mirror, does: ["mirror", { around: "canvas" }] },
+        ],
+      },
       { name: "Show Rulers", icon: "rulerDimension", hint: "", checked: prefs.rulers.show, does: ["rulers", { show: !prefs.rulers.show }] },
       { name: "Rulers Track Pointer", icon: "rulerDimension", hint: "", checked: prefs.rulers.track, does: ["rulers", { track: !prefs.rulers.track }] },
       { name: "Show Guides", icon: "rulerIcon", hint: "", checked: !!painting?.guides.show, does: ["guides", { show: !painting?.guides.show }], ...(painting ? {} : { off: "Open a painting first" }) },
@@ -5980,11 +5988,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
         pose.angle = 0;
         redraw();
         return ok;
-      case "mirror":
+      case "mirror": {
+        // (as the original's: the view's middle stays; around the cursor, the point under it when it is on the view; around the canvas, the painting's middle)
+        const around = str(o["around"]) ?? "view", r = stage.getBoundingClientRect();
+        const still = around === "cursor" && cursor && cursor.x >= 0 && cursor.y >= 0 && cursor.x <= r.width && cursor.y <= r.height ? new DOMPoint(cursor.x, cursor.y) : around === "canvas" && painting ? matrix().transformPoint(new DOMPoint(painting.width / 2, painting.height / 2)) : null;
+        const q = still ? matrix().inverse().transformPoint(still) : null;
         pose.mirror = !pose.mirror;
+        if (still && q) {
+          // (moved so that point is where it was)
+          const inv = matrix().inverse(), now = matrix().transformPoint(q), a = inv.transformPoint(now), b = inv.transformPoint(still);
+          pose.cx += a.x - b.x;
+          pose.cy += a.y - b.y;
+        }
         syncValues();
         redraw();
         return ok;
+      }
       case "fit":
         fit();
         return ok;

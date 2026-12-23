@@ -418,7 +418,10 @@ export const PAINTING_ACTIONS = {
   rotateLeft: { title: "Turn view left", hint: "15° (the painting is not changed)", kind: "view", icon: "rotateCcw", keys: "4" },
   rotateRight: { title: "Turn view right", hint: "15° (the painting is not changed)", kind: "view", icon: "rotateCwSquare", keys: "6" },
   rotateReset: { title: "Straighten view", hint: "Back to upright", kind: "view", icon: "straighten", keys: "5" },
-  mirror: { title: "Mirror view", hint: "To check the drawing with fresh eyes", kind: "view", icon: "mirrorView", keys: "M" },
+  mirror: {
+    title: "Mirror view", hint: "To check the drawing with fresh eyes", kind: "view", icon: "mirrorView", keys: "M (Alt+M: around the cursor)",
+    options: [{ name: "around", type: "choice", doc: "what stays in place: view (its middle), cursor (the point under it) or canvas (the painting's middle)", choices: ["view", "cursor", "canvas"] }],
+  },
   fit: { title: "Fit to window", hint: "The whole painting in view", kind: "view", icon: "maximize", keys: "0" },
   viewAngle: { title: "View angle", hint: "The view turned to an angle, or flipped", kind: "view", icon: "rotateCcw", options: [{ name: "degrees", type: "number", doc: "-360 to 360, clockwise", min: -360, max: 360 }, { name: "flip", type: "choice", doc: "horizontal, vertical or both: the angle flipped", choices: ["horizontal", "vertical", "both"] }] },
   viewZoom: { title: "View zoom", hint: "A zoom level, or the painting fitted", kind: "view", icon: "search", options: [{ name: "percent", type: "number", doc: "1 to 3200", min: 1, max: 3200 }, { name: "fit", type: "choice", doc: "page, width or height", choices: ["page", "width", "height"] }] },

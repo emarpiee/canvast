@@ -137,6 +137,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("rotateRight", "Rotate canvas right", G.view, "6", "rotateRight"),
   k("rotateReset", "Reset canvas rotation", G.view, "5", "rotateReset"),
   k("mirror", "Mirror view", G.view, "M", "mirror"),
+  k("mirrorCursor", "Mirror view around cursor", G.view, "Alt+M", "mirror", { around: "cursor" }),
   k("wrapAround", "Wrap Around Mode", G.view, "Shift+W", "wrapAround"),
   k("assistantSnap", "Toggle Snap To Assistants", G.brush, "Ctrl+Shift+L", "assistantSnap"),
   k("fit", "Fit to window", G.view, "0", "fit"),
