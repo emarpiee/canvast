@@ -1963,8 +1963,9 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(d.x, d.y, { steps: 6 });
     await p.mouse.up();
-    await expect.poll(async () => (await refs()).list[0]!.h).toBeCloseTo(675, 0);
-    expect((await refs()).list[0]!.w).toBeCloseTo(900, 0);
+    // (within a screen pixel: Firefox moves the pointer by whole pixels)
+    await expect.poll(async () => Math.abs((await refs()).list[0]!.h - 675)).toBeLessThan(1);
+    expect(Math.abs((await refs()).list[0]!.w - 900)).toBeLessThan(1.4);
     await command(p, "painting.undo");
     await expect.poll(async () => (await refs()).list[0]!.w).toBe(800);
     await command(p, "painting.referenceOptions", { saturation: 0.5, opacity: 0.4 });

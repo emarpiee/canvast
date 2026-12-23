@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.346 — Painting: the brush editor's presets column (2026-12-24)
+
+- **Fixed:** the brush editor's presets stand in their own column again, whole, instead of under the scratchpad with only their top showing ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The curve's shape buttons have their own class (`pt-brush-shapes`): they shared `pt-brush-presets` with the presets column, whose rule placed it.
+- Tests: the Reference Images resize allows a screen pixel of rounding (Firefox moves the pointer by whole pixels).
+
 ## 1.4.345 — Painting: vector shapes snap to the painting (2026-12-24)
 
 - **Changed:** on a vector layer, moving, sizing and drawing shapes catches on the painting's edges and on the box of what each other shown layer holds (a paint layer's pixels, another vector layer's shapes), as well as on the layer's own shapes ([Painting](MANUAL.md#painting))

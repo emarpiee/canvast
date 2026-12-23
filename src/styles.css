@@ -4642,8 +4642,8 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 .pt-brush-page.is-off { opacity: var(--disabled-opacity); }
 .pt-brush-curve { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-6); align-items: start; }
 .pt-brush-sensors { height: auto; max-height: none; }
-.pt-brush-graph { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: ". presets" "y curve" ". x"; gap: var(--s-2); }
-.pt-brush-presets { grid-area: presets; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.pt-brush-graph { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: ". shapes" "y curve" ". x"; gap: var(--s-2); }
+.pt-brush-shapes { grid-area: shapes; display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .pt-brush-y { grid-area: y; display: flex; flex-direction: column; justify-content: space-between; color: var(--hud-muted); }
 .pt-brush-graph .pt-curve { grid-area: curve; aspect-ratio: 1; }
 .pt-brush-x { grid-area: x; display: flex; justify-content: space-between; color: var(--hud-muted); }

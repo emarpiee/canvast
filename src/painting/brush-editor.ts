@@ -432,7 +432,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     return `<div class="pt-brush-curve">
       <ul class="choice-list pt-brush-sensors" aria-label="Sensors">${sensorsHtml}</ul>
       <div class="pt-brush-graph">
-        <div class="pt-brush-presets" role="group" aria-label="Curve shapes">${presets}</div>
+        <div class="pt-brush-shapes" role="group" aria-label="Curve shapes">${presets}</div>
         <span class="pt-brush-y"><small>${esc(pg.curve!.hi)}</small><small>${esc(pg.curve!.lo)}</small></span>
         <canvas class="pt-curve" data-b-curve width="200" height="200" aria-label="${esc(SENSORS.find((s) => s.id === now.id)!.name)} curve: drag a point" data-points="${esc(JSON.stringify(curve))}"></canvas>
         <span class="pt-brush-x"><small>${esc(range.lo)}</small><small>${esc(range.hi)}</small></span>
