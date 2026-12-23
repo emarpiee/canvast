@@ -1,52 +1,52 @@
 # Changelog
 
-## 1.4.317 — Painting: every fill layer generator (2026-12-28)
+## 1.4.317 — Painting: every fill layer generator (2026-12-23)
 
 - **Added:** a fill layer's Gradient, Multigrid, Screentone and Simplex Noise generators, beside Color and Pattern: the original's generators that Halftone already uses, with their own settings in the layer's Properties ([Painting](MANUAL.md#painting)).
 
-## 1.4.316 — Painting: fill layer Pattern generator (2026-12-28)
+## 1.4.316 — Painting: fill layer Pattern generator (2026-12-23)
 
 - **Added:** a fill layer's Pattern generator, as the original's: a pattern repeated over the layer at its size, position, shear and rotation, aligned to the pixel grid if you like; kept in the painting's file ([Painting](MANUAL.md#painting)).
 
-## 1.4.315 — Painting: load and save reference images (2026-12-28)
+## 1.4.315 — Painting: load and save reference images (2026-12-23)
 
 - **Added:** Load and Save at the bottom of the Reference Images tool's options, as the original's: the reference images as its reference images file in the Library, and a file's images added to the painting's ([Painting](MANUAL.md#painting)).
 - **Changed:** Load assistants chooses its file in the Library, as Load references does ([Painting](MANUAL.md#painting)).
 
-## 1.4.314 — Painting: load and save assistants (2026-12-28)
+## 1.4.314 — Painting: load and save assistants (2026-12-23)
 
 - **Added:** Load and Save at the bottom of the Assistant tool's options, as the original's: the assistants as its assistants file, saved into the Library, and a file's assistants added to the painting's ([Painting](MANUAL.md#painting)).
 
-## 1.4.313 — Painting: Measure units (2026-12-28)
+## 1.4.313 — Painting: Measure units (2026-12-23)
 
 - **Added:** the Measure tool's unit list, as the original's: lengths in mm, cm, dm, in, pica, cicero, points or px, by the painting's resolution ([Painting](MANUAL.md#painting)).
 
-## 1.4.312 — Painting: fill with a pattern (2026-12-28)
+## 1.4.312 — Painting: fill with a pattern (2026-12-23)
 
 - **Added:** Pattern as a Fill with choice of the Fill and Enclose and fill tools, as the original's: the Patterns panel's pattern, with its scale and rotation ([Painting](MANUAL.md#painting)).
 
-## 1.4.311 — Painting: Color Sampler options (2026-12-28)
+## 1.4.311 — Painting: Color Sampler options (2026-12-23)
 
 - **Added:** the Colour sampler's options in Tool Options, as the original's: sample all visible layers or the current one, a radius whose pixels are mixed by their opacity, Blend into the current colour, Update color and Add to palette ([Painting](MANUAL.md#painting)).
 - **Fixed before release:** two painting tests: the Text tip stroke at half pressure (the size curve is reversed before it), and the Artistic selector with the column's other panels hidden.
 
-## 1.4.310 — Painting: New View (2026-12-28)
+## 1.4.310 — Painting: New View (2026-12-23)
 
 - **Added:** New View (View menu of the painting): another tab of the same painting with its own zoom, turn and place ([Painting](MANUAL.md#painting))
 
-## 1.4.309 — Painting: Configure Toolbars (2026-12-28)
+## 1.4.309 — Painting: Configure Toolbars (2026-12-23)
 
 - **Added:** Configure Toolbars (Settings menu of the painting): add any action to the painting's bar, take groups off, put them in order; Defaults brings the bar back ([Painting](MANUAL.md#painting))
 
-## 1.4.308 — Painting: Manage Resource Libraries (2026-12-28)
+## 1.4.308 — Painting: Manage Resource Libraries (2026-12-23)
 
 - **Added:** Manage Resource Libraries (Settings menu of the painting): each bundle's preview and facts, Import, and Deactivate or Activate to take its resources out of the lists or put them back ([Painting](MANUAL.md#painting))
 
-## 1.4.307 — Painting: Manage Resources (2026-12-28)
+## 1.4.307 — Painting: Manage Resources (2026-12-23)
 
 - **Added:** Manage Resources (Settings menu of the painting): every brush preset, pattern, gradient, palette and gamut mask with its details; Delete and Undelete Resources, Import Resources, Open Resource Folder ([Painting](MANUAL.md#painting))
 
-## 1.4.306 — Painting: On-Canvas Brush Editor (2026-12-28)
+## 1.4.306 — Painting: On-Canvas Brush Editor (2026-12-23)
 
 - **Added:** the On-Canvas Brush Editor panel: the brush preset's picture and name, Reload Original Preset, and each engine's main properties as sliders, switches and lists, chosen per engine ([Painting](MANUAL.md#painting))
 - **Fixed before release:** two painting tests read the Artistic Color Selector's strip and the text tip's stroke at the wrong place
