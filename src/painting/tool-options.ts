@@ -86,7 +86,7 @@ export interface ToolOptionsCtx {
   /** The Freehand Brush's or the Multibrush's Snap to Assistants. */
   assistSnap(): { on: boolean; magnetism: number; singleLine: boolean; eraser: boolean };
   /** The Transform tool's values as its fields show them (null: no box yet), and its switches. */
-  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number };
+  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number; mode: TransformMode };
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -96,6 +96,10 @@ export interface ToolOptionsCtx {
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
 }
 
+/** The Transform tool's modes, as the original's buttons (the others come later). */
+export const TRANSFORM_MODES = ["free", "perspective"] as const;
+export type TransformMode = (typeof TRANSFORM_MODES)[number];
+const MODE_ROW: PaintSetting = { k: "mode", t: "choice", label: "Mode", def: "free", opts: [["free", "Free"], ["perspective", "Perspective"]], tip: "Free transform, or Perspective (its corners and vanishing points)" };
 /** The Transform tool's free transform fields, as the original's (its rotation about X and Y, a perspective, is not here). */
 const PIVOT_NAMES: ReadonlyArray<readonly [string, string]> = [["8", "Centre"], ["0", "Right"], ["1", "Top right"], ["2", "Top"], ["3", "Top left"], ["4", "Left"], ["5", "Bottom left"], ["6", "Bottom"], ["7", "Bottom right"], ["-1", "Elsewhere"]];
 const TRANSFORM_ROWS: readonly PaintSetting[] = [
@@ -278,7 +282,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "enclose") return encloseSections(c.blendNames);
     if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
     if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
-    if (t.id === "transform") return [{ title: "Free Transform", items: TRANSFORM_ROWS }];
+    if (t.id === "transform") return c.transform().mode === "perspective" ? [{ title: "Perspective", items: [MODE_ROW] }] : [{ title: "Free Transform", items: [MODE_ROW, ...TRANSFORM_ROWS] }];
     if (t.id === "zoom") return [{ title: t.name, items: [{ k: "zoomMode", t: "choice", label: "Zoom", opts: [["in", "Zoom in"], ["out", "Zoom out"]], def: "in" }] }];
     if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : []), ...(t.id === "magnetic" ? [{ title: "Path options", items: MAGNETIC_ROWS }] : [])];
     if (isShapeTool(t.id)) return shapeSections(t.id);
@@ -322,6 +326,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t === "gradient") return c.gradient()[k as keyof GradientOptions];
     if (t === "transform") {
       const tr = c.transform();
+      if (k === "mode") return tr.mode;
       if (k === "keepAspect") return tr.keepAspect;
       if (k === "aroundPivot") return tr.aroundPivot;
       if (k === "pivot") return String(tr.pivot);

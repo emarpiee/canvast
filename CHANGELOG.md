@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.319 — Painting: Transform tool's Perspective mode (2026-12-23)
+
+- **Added:** the Transform tool's Perspective mode, as the original's: corners, sides' middles and the two vanishing points dragged, the box moved; in Tool Options and the tool's menu ([Painting](MANUAL.md#painting)).
+- **Fixed before release:** closing one of two views of a painting kept showing the painting, not the next tab ([Painting](MANUAL.md#painting)).
+
+### For developers
+
+- The Artistic Color Selector test runs in a taller window, and checks the Brushes panel hides.
+
 ## 1.4.318 — Painting: two fixes (2026-12-23)
 
 - **Fixed before release:** a group taken off the painting's bar in Configure Toolbars stayed shown ([Painting](MANUAL.md#painting)).

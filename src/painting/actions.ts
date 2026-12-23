@@ -412,8 +412,9 @@ export const PAINTING_ACTIONS = {
     options: [LAYER, { name: "matrix", type: "json", doc: "[a, b, c, d, e, f]: x' = a x + c y + e, y' = b x + d y + f (default: the Transform tool's)" }],
   },
   transformOptions: {
-    title: "Transform tool options", hint: "Position, turn, scale, shear, pivot, flips", kind: "view", icon: "scaling",
+    title: "Transform tool options", hint: "Mode, place, turn, scale, shear, flips", kind: "view", icon: "scaling",
     options: [
+      { name: "mode", type: "choice", doc: "free or perspective (the whole transform so far becomes the perspective's)", choices: ["free", "perspective"] },
       { name: "x", type: "number", doc: "the pivot's place across, px" }, { name: "y", type: "number", doc: "the pivot's place down, px" },
       { name: "rotation", type: "number", doc: "degrees, clockwise" }, { name: "width", type: "number", doc: "horizontal scale, %" }, { name: "height", type: "number", doc: "vertical scale, %" },
       { name: "shearX", type: "number", doc: "horizontal shear, %", min: -500, max: 500 }, { name: "shearY", type: "number", doc: "vertical shear, %", min: -500, max: 500 },

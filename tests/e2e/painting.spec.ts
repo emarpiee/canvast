@@ -1573,8 +1573,11 @@ test.describe("the Painting view", () => {
     type A = { pieces: number; rings: number; model: string; piece: number; ring: number; light: number; second: string };
     const art = async (): Promise<A> => ((await state(p)) as unknown as { artistic: A }).artistic;
     // (the column's other panels hidden: the selector whole in the window)
+    // (a taller window: the column holds the selector whole)
+    await p.setViewportSize({ width: 1280, height: 1000 });
     await command(p, "painting.showPanel", { panel: "artistic", on: true });
     for (const panel of ["colour", "brushes", "toolOptions"]) await command(p, "painting.showPanel", { panel, on: false });
+    await expect.poll(async () => ((await state(p)) as unknown as { panels: Record<string, boolean> }).panels["brushes"]).toBe(false);
     const cv = p.locator("[data-artistic]");
     await expect(cv).toBeVisible();
     await expect.poll(async () => { const b = (await cv.boundingBox())!; return b.y + b.height <= (p.viewportSize()?.height ?? 0) - 30 && b.height > 150; }).toBe(true);
@@ -2284,7 +2287,7 @@ test.describe("the Painting view", () => {
     const m = await screenOf(p, 600, 500);
     await p.mouse.click(m.x, m.y, { button: "right" });
     const menu = p.getByRole("menu", { name: "Transform Tool Actions" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Perspective", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
     await expect(p.getByTestId("painting-pie")).toBeHidden();
     await menu.getByRole("menuitem", { name: "Mirror Horizontal" }).click();
     await expect.poll(async () => (await tf())?.args.sx).toBe(-1);
@@ -2295,6 +2298,26 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Escape");
     await expect.poll(async () => await tf()).toBeNull();
     expect((await state(p)).undo).toBe("Transform");
+    // Perspective mode, as the original's: the top right corner dragged in, so the top side is shorter; its X vanishing point shows;
+    // Enter keeps it as one step (the paint now 100 to 500 across, 100 to 300 down)
+    await opts.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Perspective" }).click();
+    await expect(opts.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Perspective" })).toHaveAttribute("aria-pressed", "true");
+    const c0 = await screenOf(p, 500, 100), c1 = await screenOf(p, 440, 160);
+    await p.mouse.move(c0.x, c0.y);
+    await p.mouse.down();
+    await p.mouse.move(c1.x, c1.y, { steps: 6 });
+    await p.mouse.up();
+    type Persp = { persp: number[]; options: { mode: string } };
+    await expect.poll(async () => ((await tf()) as unknown as Persp | null)?.options.mode).toBe("perspective");
+    const h = ((await tf()) as unknown as Persp).persp;
+    expect(Math.abs(h[6]!) + Math.abs(h[7]!)).toBeGreaterThan(1e-6);
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => await tf()).toBeNull();
+    expect((await state(p)).undo).toBe("Transform");
+    expect((await pixel(p, 490, 110, layer))![3]).toBe(0);
+    expect((await pixel(p, 300, 250, layer))![1]).toBeGreaterThan(200);
+    await command(p, "painting.transformOptions", { mode: "free" });
     await command(p, "painting.tool", { tool: "brush" });
   });
 

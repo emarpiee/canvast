@@ -8,6 +8,7 @@ import { colorRangeMask, type ColorRange } from "./color-range";
 import { colourName, splitColours } from "./split-layer";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershed, type ColorizeMeta } from "./colorize";
 import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
+import * as tfm from "./transform";
 import type { StrokePoint } from "./stroke";
 import { maskRings, paintGradient, splitDisjoint, type Gradient, type GradientPaint } from "./gradient";
 
@@ -1164,10 +1165,10 @@ export function shiftLayer(p: Painting, id: string, dx: number, dy: number): Don
  * The Transform tool's change, as one step to undo: the layer's pixels (a group's: each of its unlocked paint layers'; with a selection,
  * only the selected pixels, and the selection with them) drawn again through the matrix (x' = a x + c y + e, y' = b x + d y + f).
  */
-export function transformLayer(p: Painting, id: string, m: readonly [number, number, number, number, number, number]): Done {
+export function transformLayer(p: Painting, id: string, m: AnyMatrix): Done {
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
-  if (!m.every(Number.isFinite) || Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9) return no("That transform squashes it flat.");
+  if (flat(m)) return no("That transform squashes it flat.");
   const ids: string[] = [];
   const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
   add(f.node);
@@ -1176,10 +1177,7 @@ export function transformLayer(p: Painting, id: string, m: readonly [number, num
     const sel = p.selection;
     for (const i of ids) transformPixels(p.canvases.get(i)!, sel, m);
     if (sel) {
-      const moved = makeCanvas(p.width, p.height), mx = ctxOf(moved);
-      mx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
-      mx.drawImage(sel, 0, 0);
-      p.selection = moved;
+      p.selection = transformedCopy(sel, m);
       p.keepSelection();
     }
     for (const i of ids) p.touched(i, { x0: 0, y0: 0, x1: p.width, y1: p.height });
@@ -1188,17 +1186,17 @@ export function transformLayer(p: Painting, id: string, m: readonly [number, num
 }
 
 /** A picture drawn through a matrix onto a new canvas of its size. */
-export function transformedCopy(from: Canvas, m: readonly [number, number, number, number, number, number]): Canvas {
+export function transformedCopy(from: Canvas, m: AnyMatrix): Canvas {
   const c = makeCanvas(from.width, from.height);
   transformPixels(c, null, m, from);
   return c;
 }
 
 /** A pasted picture (the painting's size), drawn through the Transform tool's matrix over a paint layer: one step, "Transform". */
-export function pasteInto(p: Painting, id: string, paste: Canvas, m: readonly [number, number, number, number, number, number]): Done {
+export function pasteInto(p: Painting, id: string, paste: Canvas, m: AnyMatrix): Done {
   const f = p.find(id);
   if (f?.node.kind !== "paint") return no("Paste into a paint layer.");
-  if (!m.every(Number.isFinite) || Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9) return no("That transform squashes it flat.");
+  if (flat(m)) return no("That transform squashes it flat.");
   const moved = transformedCopy(paste, m);
   p.change("Transform", () => {
     ctxOf(p.canvases.get(id)!).drawImage(moved, 0, 0);
@@ -1207,8 +1205,59 @@ export function pasteInto(p: Painting, id: string, paste: Canvas, m: readonly [n
   return { ok: true };
 }
 
+/** An affine matrix (a, b, c, d, e, f, as the canvas's) or a projective one (nine numbers, row by row: the Perspective mode's). */
+export type AnyMatrix = tfm.Matrix | tfm.Projective;
+const flat = (m: AnyMatrix): boolean => !m.every(Number.isFinite) || (m.length === 6 ? Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9 : !tfm.invertP(m));
+
+/**
+ * A picture drawn through a projective matrix over a canvas (each pixel read back through the inverse, mixed from the four round it by
+ * their opacity): the canvas's own drawing cannot bend a picture so.
+ */
+function drawProjective(x: CanvasRenderingContext2D, from: Canvas, h: tfm.Projective): void {
+  const inv = tfm.invertP(h), W = x.canvas.width, H = x.canvas.height, sw = from.width, sh = from.height;
+  if (!inv) return;
+  // (only the box the picture lands in; a corner going to infinity: the whole canvas)
+  const box: tfm.Pt[] = [[0, 0], [sw, 0], [0, sh], [sw, sh]], ends = box.map((q) => tfm.applyP(h, q)), w0 = h[8];
+  const corners = box.map(([u, v]) => h[6] * u + h[7] * v + h[8]);
+  const whole = ends.some((q) => !q) || corners.some((w) => Math.sign(w) !== Math.sign(w0));
+  const xs = whole ? [0, W] : ends.map((q) => q![0]), ys = whole ? [0, H] : ends.map((q) => q![1]);
+  const x0 = Math.max(0, Math.floor(Math.min(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys))), x1 = Math.min(W, Math.ceil(Math.max(...xs))), y1 = Math.min(H, Math.ceil(Math.max(...ys)));
+  if (x1 <= x0 || y1 <= y0) return;
+  const src = ctxOf(from).getImageData(0, 0, sw, sh).data, bw = x1 - x0, out = new ImageData(bw, y1 - y0), o = out.data;
+  for (let y = y0; y < y1; y++)
+    for (let xx = x0; xx < x1; xx++) {
+      const px = xx + 0.5, py = y + 0.5, w = inv[6] * px + inv[7] * py + inv[8];
+      if (Math.abs(w) < 1e-12) continue;
+      const su = (inv[0] * px + inv[1] * py + inv[2]) / w, sv = (inv[3] * px + inv[4] * py + inv[5]) / w;
+      // (a point that comes from behind the horizon is not the picture's)
+      if (Math.sign(h[6] * su + h[7] * sv + h[8]) !== Math.sign(w0)) continue;
+      const u = su - 0.5, v = sv - 0.5;
+      if (u <= -1 || v <= -1 || u >= sw || v >= sh) continue;
+      const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
+      let r = 0, g = 0, b = 0, a = 0;
+      for (const [dx, dy, wt] of [[0, 0, (1 - fu) * (1 - fv)], [1, 0, fu * (1 - fv)], [0, 1, (1 - fu) * fv], [1, 1, fu * fv]] as const) {
+        const sx = iu + dx, sy = iv + dy;
+        if (sx < 0 || sy < 0 || sx >= sw || sy >= sh || !wt) continue;
+        const k = (sy * sw + sx) * 4, al = src[k + 3]! * wt;
+        r += src[k]! * al;
+        g += src[k + 1]! * al;
+        b += src[k + 2]! * al;
+        a += al;
+      }
+      if (a <= 0) continue;
+      const k = ((y - y0) * bw + (xx - x0)) * 4;
+      o[k] = r / a;
+      o[k + 1] = g / a;
+      o[k + 2] = b / a;
+      o[k + 3] = a;
+    }
+  const sheet = makeCanvas(bw, y1 - y0);
+  ctxOf(sheet).putImageData(out, 0, 0);
+  x.drawImage(sheet, x0, y0);
+}
+
 /** A canvas's pixels (those of the selection, when there is one) drawn again through a matrix. Also shows a transform as it is dragged. */
-export function transformPixels(c: Canvas, sel: Canvas | null, m: readonly [number, number, number, number, number, number], from: Canvas = c): void {
+export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, from: Canvas = c): void {
   const w = c.width, hh = c.height, copy = makeCanvas(w, hh), cx = ctxOf(copy);
   cx.drawImage(from, 0, 0);
   const x = ctxOf(c);
@@ -1223,10 +1272,12 @@ export function transformPixels(c: Canvas, sel: Canvas | null, m: readonly [numb
     x.drawImage(sel, 0, 0);
     x.globalCompositeOperation = "source-over";
   } else x.clearRect(0, 0, w, hh);
+  if (m.length === 9 && !tfm.isAffine(m)) return drawProjective(x, copy, m);
+  const a = m.length === 9 ? tfm.toAffine(m) : m;
   x.save();
   x.imageSmoothingEnabled = true;
   x.imageSmoothingQuality = "high";
-  x.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  x.setTransform(a[0], a[1], a[2], a[3], a[4], a[5]);
   x.drawImage(copy, 0, 0);
   x.restore();
 }

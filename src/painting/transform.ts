@@ -310,3 +310,104 @@ export function positionTo(a: FreeArgs, x: number, y: number): FreeArgs {
   const [px, py] = positionOf(a);
   return { ...a, tc: [a.tc[0] + x - px, a.tc[1] + y - py] };
 }
+
+// ---- the perspective transform, as the original's Perspective mode: four corners, the middles of the sides and the two vanishing points
+// dragged; a projective matrix (x' = (a x + b y + c) / (g x + h y + i), row by row), applied after the free transform's
+
+export type Projective = readonly [number, number, number, number, number, number, number, number, number];
+export const P_IDENTITY: Projective = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+export const fromAffine = (m: Matrix): Projective => [m[0], m[2], m[4], m[1], m[3], m[5], 0, 0, 1];
+export const isAffine = (h: Projective): boolean => Math.abs(h[6]) < 1e-12 && Math.abs(h[7]) < 1e-12;
+export const toAffine = (h: Projective): Matrix => [h[0] / h[8], h[3] / h[8], h[1] / h[8], h[4] / h[8], h[2] / h[8], h[5] / h[8]];
+export const isPIdentity = (h: Projective): boolean => h.every((v, i) => Math.abs(v - P_IDENTITY[i]!) < 1e-9);
+export function mulP(a: Projective, b: Projective): Projective {
+  const o: number[] = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) o.push(a[r * 3]! * b[c]! + a[r * 3 + 1]! * b[3 + c]! + a[r * 3 + 2]! * b[6 + c]!);
+  return o as unknown as Projective;
+}
+export function invertP(h: Projective): Projective | null {
+  const [a, b, c, d, e, f, g, k, i] = h;
+  const A = e * i - f * k, B = -(d * i - f * g), C = d * k - e * g, det = a * A + b * B + c * C;
+  if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
+  return [A / det, -(b * i - c * k) / det, (b * f - c * e) / det, B / det, (a * i - c * g) / det, -(a * f - c * d) / det, C / det, -(a * k - b * g) / det, (a * e - b * d) / det];
+}
+/** A point through the matrix; null where it goes to infinity (or behind). */
+export function applyP(h: Projective, p: Pt): [number, number] | null {
+  const w = h[6] * p[0] + h[7] * p[1] + h[8];
+  if (Math.abs(w) < 1e-12) return null;
+  return [(h[0] * p[0] + h[1] * p[1] + h[2]) / w, (h[3] * p[0] + h[4] * p[1] + h[5]) / w];
+}
+/** The original's transition matrix of four points (top left, top right, bottom left, bottom right): the square's corners onto them. */
+function transition(q: readonly Pt[]): Projective | null {
+  const [tl, tr, bl, br] = q as [Pt, Pt, Pt, Pt];
+  const A: Projective = [tl[0], tr[0], bl[0], tl[1], tr[1], bl[1], 1, 1, 1], inv = invertP(A);
+  if (!inv) return null;
+  const k = [0, 1, 2].map((r) => inv[r * 3]! * br[0] + inv[r * 3 + 1]! * br[1] + inv[r * 3 + 2]!);
+  return [tl[0] * k[0]!, tr[0] * k[1]!, bl[0] * k[2]!, tl[1] * k[0]!, tr[1] * k[1]!, bl[1] * k[2]!, k[0]!, k[1]!, k[2]!];
+}
+/** The projective matrix taking four points onto four others (both top left, top right, bottom left, bottom right). */
+export function quadMap(src: readonly Pt[], dst: readonly Pt[]): Projective | null {
+  const a = transition(src), b = transition(dst), ai = a && invertP(a);
+  return ai && b ? mulP(b, ai) : null;
+}
+/** Whether a polygon is truly convex (every turn the same way, none straight), as the original refuses a drag that would fold it. */
+export function trulyConvex(poly: readonly Pt[]): boolean {
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i]!, b = poly[(i + 1) % poly.length]!, c = poly[(i + 2) % poly.length]!;
+    const cr = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(cr) < 1e-9) return false;
+    if (sign && Math.sign(cr) !== sign) return false;
+    sign = Math.sign(cr);
+  }
+  return true;
+}
+/** The perspective's eight handles in the original's order: the corners (TL, TR, BL, BR), then the middles (top, bottom, left, right). */
+export const perspSrc = (b: Bounds): Pt[] => {
+  const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+  return [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1], [mx, b.y0], [mx, b.y1], [b.x0, my], [b.x1, my]];
+};
+/** Where the box's X and Y directions meet (the vanishing points), null when a direction stays parallel. */
+export function vanishing(h: Projective): { x: [number, number] | null; y: [number, number] | null } {
+  const at = (u: number, v: number): [number, number] | null => (Math.abs(h[6] * u + h[7] * v) < 1e-12 ? null : [(h[0] * u + h[1] * v) / (h[6] * u + h[7] * v), (h[3] * u + h[4] * v) / (h[6] * u + h[7] * v)]);
+  return { x: at(1, 0), y: at(0, 1) };
+}
+/** Where two lines (through a, b and through c, d, both unbounded) cross; null when parallel. */
+function cross(a: Pt, b: Pt, c: Pt, d: Pt): [number, number] | null {
+  const den = (a[0] - b[0]) * (c[1] - d[1]) - (a[1] - b[1]) * (c[0] - d[0]);
+  if (Math.abs(den) < 1e-12) return null;
+  const t = ((a[0] - c[0]) * (c[1] - d[1]) - (a[1] - c[1]) * (c[0] - d[0])) / den;
+  return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+}
+export type PerspHandle = { kind: "move" } | { kind: "handle"; i: number } | { kind: "vanish"; axis: "x" | "y" };
+/**
+ * One drag of the Perspective mode, as the original's: a corner goes where the pointer is, a side's middle moves its two corners, a
+ * vanishing point moves the far side's corners along their lines; refused (the matrix as it was) when the box would fold.
+ */
+export function perspDrag(fn: PerspHandle, click: Projective, b: Bounds, from: Pt, to: Pt): Projective {
+  if (fn.kind === "move") return mulP([1, 0, to[0] - from[0], 0, 1, to[1] - from[1], 0, 0, 1], click);
+  const src = perspSrc(b);
+  if (fn.kind === "handle") {
+    const dst = src.map((p) => applyP(click, p));
+    if (dst.some((p) => !p)) return click;
+    const d = dst as [number, number][];
+    if (fn.i < 4) d[fn.i] = [to[0], to[1]];
+    else {
+      // (a middle: the pointer's move from where the middle is, given to its side's two corners)
+      const at = d[fn.i]!, dx = to[0] - at[0], dy = to[1] - at[1], pair = [[0, 1], [2, 3], [0, 2], [1, 3]][fn.i - 4]!;
+      for (const j of pair) d[j] = [d[j]![0] + dx, d[j]![1] + dy];
+    }
+    if (!trulyConvex([d[0]!, d[1]!, d[3]!, d[2]!])) return click;
+    return quadMap(src.slice(0, 4), d.slice(0, 4)) ?? click;
+  }
+  const [tl, tr, bl, br] = src as [Pt, Pt, Pt, Pt], m = (p: Pt): [number, number] => applyP(click, p) ?? [0, 0];
+  const tlD = m(tl), trD = m(tr), blD = m(bl), brD = m(br), v = vanishing(click);
+  // (the other direction's vanishing point; at infinity it is the origin, as the original's affine vector of a zero weight)
+  const vD = (fn.axis === "x" ? v.x : v.y) ?? [0, 0], otherD = (fn.axis === "x" ? v.y : v.x) ?? [0, 0];
+  const d2 = (p: Pt, q: Pt): number => (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2;
+  let s: Pt[], d: Pt[];
+  if (fn.axis === "x") [s, d] = d2(vD, tlD) > d2(vD, trD) ? [[tl, bl, tr, br], [tlD, blD, trD, brD]] : [[tr, br, tl, bl], [trD, brD, tlD, blD]];
+  else [s, d] = d2(vD, tlD) > d2(vD, blD) ? [[tl, tr, bl, br], [tlD, trD, blD, brD]] : [[bl, br, tl, tr], [blD, brD, tlD, trD]];
+  const near1 = cross(d[0]!, to, otherD, d[2]!) ?? d[2]!, near2 = cross(d[1]!, to, otherD, d[2]!) ?? d[3]!;
+  return quadMap(s, [d[0]!, d[1]!, near1, near2]) ?? click;
+}

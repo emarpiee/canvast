@@ -9,7 +9,7 @@ import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
-import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAULTS, type MeasureUnit, type PaintSetting, type SamplerOptions, type SettingRowsOptions } from "./tool-options";
+import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAULTS, type MeasureUnit, type PaintSetting, type SamplerOptions, type SettingRowsOptions, TRANSFORM_MODES, type TransformMode } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
@@ -275,7 +275,7 @@ interface Prefs {
   /** Brushes taken out of the lists (Delete preset, as the original's: its file is kept). */
   removed: string[];
   /** The Transform tool's switches: scale keeps its ratio; scale and the like go about the pivot (Alt the other way). */
-  transformTool: { keepAspect: boolean; aroundPivot: boolean };
+  transformTool: { keepAspect: boolean; aroundPivot: boolean; mode: TransformMode };
   multibrush: MultiOptions;
   dyna: DynaOptions;
   magnetic: MagneticOptions;
@@ -323,7 +323,7 @@ const CURVES: Record<string, Curve> = {
 };
 /** Strings of a kept list (anything else dropped). */
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free" }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -373,7 +373,7 @@ function readPrefs(raw: string): Prefs {
       gradientTool: cleanGradientOptions(o.gradientTool as Partial<Record<keyof GradientOptions, unknown>> | undefined),
       crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
       editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false, presets: o.editorPanels?.presets !== false, engine: typeof o.editorPanels?.engine === "string" && (o.editorPanels.engine === "all" || o.editorPanels.engine in ENGINE_NAMES) ? o.editorPanels.engine : "all" },
-      transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true },
+      transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true, mode: (TRANSFORM_MODES as readonly unknown[]).includes(o.transformTool?.mode) ? o.transformTool!.mode! : "free" },
       magnetic: cleanMagnetic(o.magnetic as Partial<Record<keyof MagneticOptions, unknown>> | undefined),
       enclose: cleanEnclose(o.enclose as Partial<Record<keyof EncloseOptions, unknown>> | undefined),
       smartPatch: cleanSmartPatch(o.smartPatch as Partial<Record<keyof SmartPatchOptions, unknown>> | undefined),
@@ -1514,12 +1514,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     measure: () => ({ ...measured(), unit: prefs.measureUnit, ppi: painting?.resolution ?? 72 }),
     transform: () => {
       const t = tf, tt = prefs.transformTool;
-      if (!t) return { values: null, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot: 8 };
+      if (!t) return { values: null, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot: 8, mode: tt.mode };
       const a = t.args, [x, y] = tfm.positionOf(a), r2 = (v: number): number => Math.round(v * 100) / 100;
       const hw = (t.bounds.x1 - t.bounds.x0) / 2, hh = (t.bounds.y1 - t.bounds.y0) / 2;
       const pivot = tfm.PIVOT_DIRS.findIndex(([dx, dy]) => Math.abs(dx * hw - a.pivot[0]) < 1e-6 && Math.abs(dy * hh - a.pivot[1]) < 1e-6);
       const deg = ((((a.az * 180) / Math.PI) % 360) + 360) % 360;
-      return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot };
+      return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot, mode: tt.mode };
     },
     crop: () => ({ options: prefs.crop, rect: cropBox.rect, locks: { width: cropBox.widthLocked, height: cropBox.heightLocked, ratio: cropBox.ratioLocked }, ratio: cropBox.ratio, typeOff: !cropTypeSelectable() }),
     references: () => {
@@ -4209,7 +4209,35 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
-  let tf: { ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null } | null = null;
+  // (Perspective mode: its projective matrix, after the free transform's; its handles and drag of their own, as the original's strategies)
+  type Tf = { ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null };
+  let tf: Tf | null = null;
+  /** The whole transform: the free one, then the perspective. */
+  const tfFinal = (t: Tf): tfm.Projective => tfm.mulP(t.persp, tfm.fromAffine(tfm.matrixOf(t.args)));
+  const tfChanged = (t: Tf): boolean => !tfm.isIdentity(t.args) || !tfm.isPIdentity(t.persp);
+  /** Where a point is before the perspective: the free transform's handles work there. */
+  const prePersp = (t: Tf, q: tfm.Pt): tfm.Pt => (tfm.isPIdentity(t.persp) ? q : (tfm.applyP(tfm.invertP(t.persp) ?? tfm.P_IDENTITY, q) ?? q));
+  /** What a press there drags in Perspective mode: the nearest handle or vanishing point within reach, inside the box a move, else nothing. */
+  function perspHandleAt(t: Tf, q: tfm.Pt, r: number): tfm.PerspHandle | null {
+    const h = tfFinal(t), v = tfm.vanishing(h), src = tfm.perspSrc(t.bounds);
+    let best: tfm.PerspHandle | null = null, bd = r * r;
+    const near = (p: [number, number] | null, fn: tfm.PerspHandle): void => {
+      const d = p ? (p[0] - q[0]) ** 2 + (p[1] - q[1]) ** 2 : Infinity;
+      if (d < bd) (bd = d), (best = fn);
+    };
+    near(v.x, { kind: "vanish", axis: "x" });
+    near(v.y, { kind: "vanish", axis: "y" });
+    src.forEach((s, i) => near(tfm.applyP(h, s), { kind: "handle", i }));
+    if (best) return best;
+    const poly = [0, 1, 3, 2].map((i) => tfm.applyP(h, src[i]!));
+    if (poly.some((p) => !p)) return null;
+    let inside = false;
+    for (let i = 0, j = 3; i < 4; j = i++) {
+      const a = poly[i]!, b = poly[j]!;
+      if (a[1] > q[1] !== b[1] > q[1] && q[0] < ((b[0] - a[0]) * (q[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+    }
+    return inside ? { kind: "move" } : null;
+  }
   /** What the Transform tool takes: the active layer's paint (a group's paint layers'), within the selection if there is one. */
   function transformStart(paste?: Canvas): boolean {
     const p = painting, f = p?.find(p.active);
@@ -4223,7 +4251,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const copy = makeCanvas(p.width, p.height);
       ctxOf(copy).drawImage(p.canvases.get(f.node.id)!, 0, 0);
       const args = tfm.freeArgs(box);
-      tf = { ids: [f.node.id], copies: new Map([[f.node.id, copy]]), sel: null, paste, bounds: box, args, start: args, drag: null, hover: null };
+      tf = { ids: [f.node.id], copies: new Map([[f.node.id, copy]]), sel: null, paste, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
       return true;
     }
     const ids: string[] = [];
@@ -4253,14 +4281,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ctxOf(selCopy).drawImage(sel, 0, 0);
     }
     const args = tfm.freeArgs(box);
-    tf = { ids, copies, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null };
+    tf = { ids, copies, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
     return true;
   }
   /** The layers shown as the transform would leave them. */
   function transformPreview(): void {
     const p = painting, t = tf;
     if (!p || !t) return;
-    const m = tfm.matrixOf(t.args);
+    const m = tfFinal(t);
     for (const [id, copy] of t.copies) {
       if (!t.paste) {
         ops.transformPixels(p.canvases.get(id)!, t.sel, m, copy);
@@ -4292,8 +4320,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!t) return ok;
     transformRestore();
     tf = null;
-    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfm.matrixOf(t.args)) : tfm.isIdentity(t.args) ? ok : ops.transformLayer(painting!, painting!.active, tfm.matrixOf(t.args));
-    if (r.ok && (t.paste || !tfm.isIdentity(t.args))) changed();
+    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfFinal(t)) : !tfChanged(t) ? ok : ops.transformLayer(painting!, painting!.active, tfFinal(t));
+    if (r.ok && (t.paste || tfChanged(t))) changed();
     redraw();
     return r;
   }
@@ -4301,10 +4329,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function drawTransform(): void {
     const t = tf;
     if (tool !== "transform" || !t || !painting) return;
+    if (prefs.transformTool.mode === "perspective") return drawPerspective(t);
     const z = pose.zoom, m = tfm.matrixOf(t.args), b = t.bounds;
     const sx = Math.hypot(m[0], m[1]) * z || 1, sy = Math.hypot(m[2], m[3]) * z || 1, maxD = 0.2 * Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0));
     const dX = Math.min(maxD, 12 / sx), dY = Math.min(maxD, 12 / sy);
-    const path = new Path2D(), map = (q: tfm.Pt): [number, number] => tfm.apply(m, q);
+    const path = new Path2D(), map = (q: tfm.Pt): [number, number] => tfm.applyP(t.persp, tfm.apply(m, q)) ?? [0, 0];
     const poly = (pts: tfm.Pt[]): void => {
       pts.forEach((q, i) => (i ? path.lineTo(...map(q)) : path.moveTo(...map(q))));
       path.closePath();
@@ -4330,8 +4359,49 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ox.stroke(path);
     ox.restore();
   }
+  /** Perspective mode's box, its eight handles (squares in the painting, bent with it) and its vanishing points (red), as the original's. */
+  function drawPerspective(t: Tf): void {
+    const z = pose.zoom, h = tfFinal(t), b = t.bounds, path = new Path2D();
+    const map = (q: tfm.Pt): [number, number] => tfm.applyP(h, q) ?? [0, 0];
+    const poly = (pts: tfm.Pt[]): void => {
+      pts.forEach((q, i) => (i ? path.lineTo(...map(q)) : path.moveTo(...map(q))));
+      path.closePath();
+    };
+    poly([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]);
+    for (const [hx, hy] of tfm.perspSrc(b)) {
+      // (as big on screen as the free transform's, measured where the handle lands)
+      const at = map([hx, hy]), dx = map([hx + 1, hy]), dy = map([hx, hy + 1]);
+      const sx = Math.hypot(dx[0] - at[0], dx[1] - at[1]) * z || 1, sy = Math.hypot(dy[0] - at[0], dy[1] - at[1]) * z || 1, rx = 6 / sx, ry = 6 / sy;
+      poly([[hx - rx, hy - ry], [hx + rx, hy - ry], [hx + rx, hy + ry], [hx - rx, hy + ry]]);
+    }
+    ox.save();
+    if (t.pdrag) ox.globalAlpha = 0.1;
+    ox.lineWidth = 2 / z;
+    ox.strokeStyle = "#c0c0c0";
+    ox.stroke(path);
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "#000000";
+    ox.stroke(path);
+    ox.restore();
+    const v = tfm.vanishing(h), dots = new Path2D();
+    for (const p of [v.x, v.y]) if (p) dots.ellipse(p[0], p[1], 6 / z, 6 / z, 0, 0, Math.PI * 2);
+    ox.save();
+    ox.fillStyle = "#ff0000";
+    ox.fill(dots);
+    ox.lineWidth = 2 / z;
+    ox.strokeStyle = "#c0c0c0";
+    ox.stroke(dots);
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "#000000";
+    ox.stroke(dots);
+    ox.restore();
+  }
   /** The cursor over the box: what a press would drag (the original's scale cursors by direction, a hand on the pivot). */
   const transformCursor = (): string => {
+    if (tf && prefs.transformTool.mode === "perspective") {
+      const ph = tf.pdrag?.fn ?? tf.phover;
+      return !ph ? "default" : ph.kind === "move" ? "move" : "pointer";
+    }
     const h = tf?.drag?.fn ?? tf?.hover ?? null;
     if (!h) return host.toolCursor("scaling");
     if (h === "move") return "move";
@@ -4357,7 +4427,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
     at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
     host.menu(at0, "Transform Tool Actions", [
-      { name: "Free", icon: "scaling", hint: "", checked: true, does: ["tool", { tool: "transform" }] },
+      { name: "Free", icon: "scaling", hint: "", checked: prefs.transformTool.mode === "free", does: ["transformOptions", { mode: "free" }] },
+      { name: "Perspective", icon: "perspective", hint: "", checked: prefs.transformTool.mode === "perspective", does: ["transformOptions", { mode: "perspective" }] },
       { name: "Mirror Horizontal", icon: "flipHorizontal", hint: "", sep: true, does: ["transformOptions", { flip: "x" }] },
       { name: "Mirror Vertical", icon: "flipVertical", hint: "", does: ["transformOptions", { flip: "y" }] },
       { name: "Rotate 90 degrees Clockwise", icon: "rotateCwSquare", hint: "", does: ["transformOptions", { turn: "cw" }] },
@@ -4633,8 +4704,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (tool === "move") return startMove(e);
     if (tool === "transform" && e.button === 0) {
       if (!tf && !transformStart()) return;
-      const q = at(e), fn = tfm.handleAt(tf!.args, tf!.bounds, q, 8 / pose.zoom);
-      tf!.drag = { fn, from: q, click: tf!.args };
+      if (prefs.transformTool.mode === "perspective") {
+        const q = at(e), fn = perspHandleAt(tf!, q, 8 / pose.zoom);
+        if (!fn) return;
+        tf!.pdrag = { fn, from: q, click: tf!.persp };
+      } else {
+        const q = prePersp(tf!, at(e)), fn = tfm.handleAt(tf!.args, tf!.bounds, q, 8 / pose.zoom);
+        tf!.drag = { fn, from: q, click: tf!.args };
+      }
       capture(e.pointerId);
       placeCursor();
       return redrawOver();
@@ -4803,12 +4880,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tf?.drag) {
       const d = tf.drag;
-      tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, at(e), { shift: e.shiftKey, alt: e.altKey }, prefs.transformTool);
+      tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, prePersp(tf, at(e)), { shift: e.shiftKey, alt: e.altKey }, prefs.transformTool);
       transformPreview();
       return redrawOver();
     }
-    if (tool === "transform" && tf) {
-      const h = tfm.handleAt(tf.args, tf.bounds, at(e), 8 / pose.zoom);
+    if (tf?.pdrag) {
+      const d = tf.pdrag;
+      tf.persp = tfm.perspDrag(d.fn, d.click, tf.bounds, d.from, at(e));
+      transformPreview();
+      return redrawOver();
+    }
+    if (tool === "transform" && tf && prefs.transformTool.mode === "perspective") {
+      const h = perspHandleAt(tf, at(e), 8 / pose.zoom);
+      if (JSON.stringify(h) !== JSON.stringify(tf.phover)) {
+        tf.phover = h;
+        placeCursor();
+      }
+    } else if (tool === "transform" && tf) {
+      const h = tfm.handleAt(tf.args, tf.bounds, prePersp(tf, at(e)), 8 / pose.zoom);
       if (h !== tf.hover) {
         tf.hover = h;
         placeCursor();
@@ -4893,8 +4982,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand("multibrushOrigin", { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 });
       return;
     }
-    if (tf?.drag) {
+    if (tf?.drag || tf?.pdrag) {
       tf.drag = null;
+      tf.pdrag = null;
       placeCursor();
       return redrawOver();
     }
@@ -6659,9 +6749,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         docs.splice(docs.indexOf(d), 1);
         if (others) {
           if (was) {
+            // (the painting stays shown, in its other view)
             current = null;
             painting = null;
-            load(docs[Math.min(Math.round(i), docs.length - 1)]!);
+            load(viewsOf(d)[0]!);
           } else drawDocs();
           return { ok: true, what: `Closed a view of “${d.name}”` };
         }
@@ -8515,11 +8606,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "transformReset": {
         // (the original's: a change taken back to how it started; with no change, the box let go)
         if (!tf) return ok;
-        if (tfm.isIdentity(tf.args)) {
+        if (!tfChanged(tf)) {
           transformRestore();
           tf = null;
         } else {
           tf.args = tf.start;
+          tf.persp = tfm.P_IDENTITY;
           transformPreview();
         }
         redrawOver();
@@ -8529,6 +8621,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const tt = prefs.transformTool;
         if (typeof o["keepAspect"] === "boolean") tt.keepAspect = o["keepAspect"] as boolean;
         if (typeof o["aroundPivot"] === "boolean") tt.aroundPivot = o["aroundPivot"] as boolean;
+        const mode = str(o["mode"]);
+        if (mode !== undefined && !(TRANSFORM_MODES as readonly string[]).includes(mode)) return fail(`"mode" is ${TRANSFORM_MODES.join(" or ")}.`);
+        if (mode && mode !== tt.mode) {
+          tt.mode = mode as TransformMode;
+          // (into Perspective mode, as the original's: the whole transform so far becomes its matrix)
+          if (tf && mode === "perspective") (tf.persp = tfFinal(tf)), (tf.args = tfm.freeArgs(tf.bounds));
+        }
         keep();
         const shaping = ["x", "y", "rotation", "width", "height", "shearX", "shearY", "pivot", "flip", "turn"].some((k) => o[k] !== undefined);
         if (shaping && !tf && (tool !== "transform" || !transformStart())) return fail("Pick the Transform tool with paint on the layer first.");
@@ -8843,7 +8942,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         selectAction: prefs.selectAction,
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
         brushEdited: edited.has(prefs.brush),
-        transform: tf ? { bounds: tf.bounds, args: tf.args, options: prefs.transformTool } : null,
+        transform: tf ? { bounds: tf.bounds, args: tf.args, persp: tf.persp, options: prefs.transformTool } : null,
         dyna: prefs.dyna,
         bezier: figure?.kind === "bezier" ? figure.nodes.map((n) => n.p) : null,
         colorize: ((): Record<string, unknown> | null => {
