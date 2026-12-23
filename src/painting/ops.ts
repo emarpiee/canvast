@@ -127,6 +127,43 @@ export function mergeDown(p: Painting, id = p.active): Done {
   return { ok: true };
 }
 
+/**
+ * Merge Selected Layers, as the original's: the picked layers (a picked group whole) drawn bottom to top as they show, each with its
+ * opacity and blend, into one paint layer where the top one was, named after the bottom one with " Merged"; hidden ones add nothing.
+ */
+export function mergeLayers(p: Painting, ids: readonly string[]): Done {
+  const want = new Set(ids);
+  // (a layer inside a picked group comes with its group)
+  const inPicked = (id: string): boolean => {
+    for (let up = p.find(id)?.parent; up; up = p.find(up.id)?.parent) if (want.has(up.id)) return true;
+    return false;
+  };
+  const picked = p.all().filter((n) => want.has(n.id) && !inPicked(n.id));
+  if (picked.length < 2) return no("Pick at least two layers to merge.");
+  const locked = picked.find((n) => n.locked);
+  if (locked) return no(`“${locked.name}” is locked.`);
+  const pics = picked.map((n) => ({ n, pic: p.layerPicture(n.id) }));
+  const out = p.change("Merge Selected Nodes", () => {
+    const top = p.find(picked.at(-1)!.id)!;
+    const name = picked[0]!.name.endsWith(" Merged") ? picked[0]!.name : `${picked[0]!.name} Merged`;
+    const m = p.addPaintNode(name, []), x = ctxOf(p.canvases.get(m.id)!);
+    for (const { n, pic } of pics) {
+      if (!n.visible) continue;
+      x.globalAlpha = n.opacity;
+      x.globalCompositeOperation = n.blend === "normal" ? "source-over" : gco(n.blend);
+      x.drawImage(pic, 0, 0);
+    }
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = "source-over";
+    top.list.splice(top.index + 1, 0, m);
+    for (const n of picked) p.remove(n.id);
+    p.touched(m.id, FULL(p));
+    p.active = m.id;
+    return m.id;
+  });
+  return { ok: true, id: out };
+}
+
 /** Move a layer one place up or down; past a group's edge it goes into or out of the group. */
 export function moveLayer(p: Painting, id: string, dir: "up" | "down"): Done {
   const f = p.find(id);

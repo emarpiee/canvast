@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.254 — Painting: Reset Display and Merge Selected Layers (2026-12-23)
+
+- **Added:** View › Zoom, Rotate, and Mirror › Reset Display puts the painting's view upright, not mirrored, all in view ([Painting](MANUAL.md#painting))
+- **Added:** Merge with Layer Below (`Ctrl`+`E`) with several layers picked merges them into one, as the original's Merge Selected Layers ([Painting](MANUAL.md#painting))
+
 ## 1.4.253 — Painting: Create Copy and Close All (2026-12-23)
 
 - **Added:** the painting's File menu (the arrow beside Save) has Create Copy From Current Image (a copy in a new tab) and Close All (`Ctrl`+`Shift`+`W`, changes asked about) ([Saving paintings](MANUAL.md#saving-paintings))

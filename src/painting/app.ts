@@ -1933,6 +1933,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           { name: "Mirror View", icon: "mirrorView", hint: "M", checked: pose.mirror, does: ["mirror", {}] },
           { name: "Mirror View Around Cursor", icon: "mirrorView", hint: "Alt+M", checked: pose.mirror, does: ["mirror", { around: "cursor" }] },
           { name: "Mirror View Around Canvas", icon: "mirrorView", hint: "", checked: pose.mirror, does: ["mirror", { around: "canvas" }] },
+          { name: "Reset Display", icon: "straighten", hint: "Zoom, rotation and mirroring as they start", does: ["viewReset"], sep: true },
         ],
       },
       { name: "Show Rulers", icon: "rulerDimension", hint: "", checked: prefs.rulers.show, does: ["rulers", { show: !prefs.rulers.show }] },
@@ -5764,7 +5765,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           r = ops.addLayer(p!, BLEND_NAMES[m], m); // (one undo step: the layer comes in its mode)
         } else if (a === "layerUngroup") r = ops.ungroup(p!, p!.find(id)?.node.kind === "group" ? id : (p!.find(id)?.parent?.id ?? id));
         else if (a === "layerDuplicate") r = ops.duplicateLayer(p!, id);
-        else if (a === "layerMerge") r = ops.mergeDown(p!, id);
+        else if (a === "layerMerge") r = o["layer"] === undefined && layersPanel.picked().length > 1 ? ops.mergeLayers(p!, layersPanel.picked()) : ops.mergeDown(p!, id);
         else if (a === "layerDelete") r = o["layer"] === undefined && layersPanel.picked().length > 1 ? ops.deleteLayers(p!, layersPanel.picked()) : ops.deleteLayer(p!, id);
         else if (a === "layerUp" || a === "layerDown") r = ops.moveLayer(p!, id, a === "layerUp" ? "up" : "down");
         else if (a === "layerSet") {
@@ -6089,6 +6090,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return ok;
       }
       case "fit":
+        fit();
+        return ok;
+      case "viewReset":
+        // (as the original's Reset Display: upright, not mirrored, the whole painting in view)
+        pose.angle = 0;
+        pose.mirror = false;
         fit();
         return ok;
       case "actualSize":

@@ -185,6 +185,13 @@ test.describe("the Painting view", () => {
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows"]);
     // the layers panel lists them, the top one first
     await expect(p.locator(".pt-layer .pt-layer-name")).toHaveText(["Shadows", "Layer 1", "Paper"]);
+    // several picked: Merge makes one layer of them where the top one was, named after the bottom one; the stroke still shows
+    await command(p, "painting.layersPick", { which: "all" });
+    await command(p, "painting.layerMerge");
+    expect([(await state(p)).layers.map((l) => l.name), (await state(p)).undo]).toEqual([["Paper Merged"], "Merge Selected Nodes"]);
+    expect((await pixel(p, 200, 100))![0]).toBe(255);
+    await command(p, "painting.undo");
+    expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows"]);
   });
 
   test("the Layers panel: its bottom bar, Add menu and right-click menu as in the original; fill, filter, clone and file layers; masks; several picked layers; cut and paste; clipping group; isolate; find", async ({ app }) => {
@@ -2878,7 +2885,10 @@ test.describe("the Painting view", () => {
     expect((await state(p)).pose.mirror).toBe(true);
     const after = await screenOf(p, 150, 120);
     expect(Math.abs(after.x - under.x) + Math.abs(after.y - under.y)).toBeLessThan(1.5);
-    await p.keyboard.press("Alt+M");
+    // Reset Display: upright and not mirrored again, whatever was turned
+    await p.keyboard.press("Ctrl+]");
+    await command(p, "painting.viewReset");
+    expect([(await state(p)).pose.angle, (await state(p)).pose.mirror]).toEqual([0, false]);
     // Tab: the painting alone, its bars and panels hidden; Tab again brings them back
     await p.keyboard.press("Tab");
     await expect(p.getByTestId("painting-area-right")).toBeHidden();
