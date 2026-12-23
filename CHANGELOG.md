@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.294 — Painting: import rule fix (2026-12-23)
+
+### For developers
+
+- The Clone source command's hint no longer ends in a word the painting import check reads as an import
+
 ## 1.4.293 — Painting: Show Global Selection Mask (2026-12-23)
 
 - **Added:** Show Global Selection Mask in the Select menu, as the original's: the selection as a row at the top of the Layers panel; picked, brush strokes paint on the selection itself ([Painting](MANUAL.md#painting))
