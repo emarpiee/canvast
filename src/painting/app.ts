@@ -2392,6 +2392,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
         { name: "Document Information", icon: "info", hint: "Its title, dates and author", does: ["docInfo", { ask: true }], sep: true, ...off },
         { name: "Close All", icon: "x", hint: "Ctrl+Shift+W", does: ["docCloseAll"], ...off },
+        { name: "Quit", icon: "quit", hint: "Ctrl+Q", does: ["quit"], sep: true },
       ]));
     }
     const fm = t.closest<HTMLElement>("[data-filter-menu]");

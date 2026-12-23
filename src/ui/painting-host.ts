@@ -1178,6 +1178,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         keepSessions(all.filter((x) => x.name !== o["name"]));
         return { ok: true };
       }
+      case "quit": {
+        // (as the original's Quit: every painting closed, each asked about when it has changes (Cancel stays); here the app stays open,
+        // and the canvas is shown)
+        const closed = await exec("docCloseAll", {}, ctx);
+        if (!closed.ok || closed.unseen) return closed;
+        return commands.press("go.canvas", {}, ctx.caller) ? { ok: true } : { ok: false, error: "The canvas cannot open now." };
+      }
       case "recentClear":
         // (File › Open Recent › Clear, as the original's)
         setSetting("painting.recent", "[]");

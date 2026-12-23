@@ -415,3 +415,4 @@ One icon per function: two buttons that do different things never share an icon,
 | `touchpad` | The Tablet Tester: a box to draw in and the log of what the pen and mouse report (painting) |
 | `settings-2` | Tool options in the toolbar: the button at the end of the Painting bar that opens the tool's options under it (painting) |
 | `briefcase-business` | Sessions: sets of open paintings kept under a name, the Session Manager (painting File menu) |
+| `power` | Quit: every painting closed, back to the canvas (painting File menu) |

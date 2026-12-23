@@ -149,6 +149,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("selectDisplay", "Display Selection", G.view, "Ctrl+H", "selectDisplay"),
   k("helpWhatsThis", "What's This?", G.view, "Shift+F1", "helpWhatsThis"),
   k("docCloseAll", "Close All", G.file, "Ctrl+Shift+W", "docCloseAll"),
+  k("quit", "Quit", G.file, "Ctrl+Q", "quit"),
   k("assistantSnap", "Toggle Snap To Assistants", G.brush, "Ctrl+Shift+L", "assistantSnap"),
   k("fit", "Fit to window", G.view, "0", "fit"),
   k("actualSize", "Zoom to 100%", G.view, "1", "actualSize"),

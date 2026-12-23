@@ -3263,6 +3263,12 @@ test.describe("the Painting view", () => {
     await command(p, "painting.place");
     await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("canvas");
     await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.objects())).length).toBe(before + 1);
+    // Quit, as the original's: every painting closed (nothing unsaved here), then the canvas
+    await command(p, "go.painting");
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("painting");
+    await command(p, "painting.quit");
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("canvas");
+    expect((await state(p)).hash).toBeNull();
   });
 
   test("several paintings open, each in a tab: each keeps its layers and undo; closing one with changes asks first", async ({ app }) => {
