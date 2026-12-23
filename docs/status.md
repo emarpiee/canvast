@@ -3508,3 +3508,12 @@ the next lever if needed.
 - **Unverified:** a computer with a graphics card (the measures ran without one); the owner's own board.
 - **Committed:** v1.4.228.
 - **Next bounded task:** pictures hidden behind others still decoded when zoomed in on a pile of them.
+
+## v1.4.229: notes named by their title (B147, fix/duet, 2026-12-23)
+
+- **Implemented:** `notes.nameFromTitle` (Settings > Notes > Name from title, on by default): a save of a markdown note renames its own file by its title property, else its first heading, as written (`cleanNoteName`: only what a system refuses and `# ^ [ ]` become `-`); never a `.txt`, a day note, another file or another folder.
+- **Tested:** `prop-types.test.ts` (the name's rules: title first, refused characters, reserved names, day notes, clashes, length, off); `notes.spec.ts` (off keeps the name, on renames at the next save, the words stay). The E2E harness and two desktop tests start with it off.
+- **Known failures:** none known; GitHub Tests not yet run on it.
+- **Unverified:** by hand in the desktop app.
+- **Committed:** v1.4.229.
+- **Next bounded task:** the painting work (feat/painting).

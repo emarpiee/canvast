@@ -880,6 +880,7 @@ test("copying the whole note takes its words, and its properties as the file's Y
 test("a note's created and modified are automatic: a save writes them, under the names and in the format of the settings, and the panel does not edit them", async ({ app }) => {
   const p = app.page;
   await p.evaluate(() => window.__canvastDebug.setSetting("notes.autoDates", true));
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (Name from title, on by default: at the end)
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "d.md", mimeType: "text/markdown", buffer: Buffer.from("---\ncreated: 2000-01-02T03:04\nmodified: 2000-01-02T03:04\n---\n# Dated\n") });
   await p.locator('[data-testid="asset-card"][data-name="d.md"]').dblclick();
@@ -914,8 +915,16 @@ test("a note's created and modified are automatic: a save writes them, under the
   await p.keyboard.type(": z");
   await p.keyboard.press("Control+s");
   await expect.poll(async () => (await saved()).find((f) => f.key === "title")?.value).toBe("Datedxy: z");
-  // A save never renames the note's file (Rename on save was removed, B128).
-  expect(await p.evaluate(async () => (await window.__canvastDebug.assetListing()).entries.map((e) => e.name))).toEqual(["d.md"]);
+  // Name from title off: a save keeps the file's name. On: the next save names it by its title, as written but for what a file or a link cannot hold.
+  const named = () => p.evaluate(async () => (await window.__canvastDebug.assetListing()).entries.map((e) => e.name));
+  expect(await named()).toEqual(["d.md"]);
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", true));
+  expect(await named(), "turned on: nothing until a save").toEqual(["d.md"]);
+  await endOf(p, heading(p));
+  await p.keyboard.type("!");
+  await p.keyboard.press("Control+s");
+  await expect.poll(named).toEqual(["Datedxy- z!.md"]);
+  expect(await text(p), "the words stay as written").toContain("Datedxy: z!");
 });
 
 test("Copy, by kind of file: words of notes, joined when several; only a name where that is all there can be; a note card on a canvas is its note, and pastes back as the card", async ({ app, browserName }) => {

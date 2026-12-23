@@ -258,6 +258,8 @@ export const SETTINGS = {
   "notes.dateFormat": { scope: "workspace", default: "YYYY-MM-DDTHH:mm", validate: text(60), effect: "immediate" } as Def<string>,
   "notes.titleKey": { scope: "workspace", default: "title", validate: text(64), effect: "immediate" } as Def<string>,
   "notes.titleFrom": { scope: "workspace", default: "off", validate: oneOf("off", "h1"), effect: "immediate" } as Def<"off" | "h1">,
+  /** A save names a note's own file by its title (or first heading), as written; on by default (the owner's choice). Never another file. */
+  "notes.nameFromTitle": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "notes.cardProps": { scope: "workspace", default: "", validate: text(200), effect: "immediate" } as Def<string>,
   "notes.name": { scope: "workspace", default: "Note {yyyy}-{mm}-{dd} {hhmmss}", validate: text(120), effect: "immediate" } as Def<string>,
   "notes.cardWidth": { scope: "workspace", default: 320, validate: range(120, 1200), effect: "immediate" } as Def<number>,

@@ -1821,19 +1821,20 @@ Keep the notes beside the picture they are about, and edit them there.
 
 | Situation | What happens |
 | --- | --- |
-| Saving | The note's own file is rewritten in place (in the desktop app, the same file in `library/`, so other programs see it); it keeps its name, folder, tags, note and fields |
+| Saving | The note's own file is rewritten in place (in the desktop app, the same file in `library/`, so other programs see it); it keeps its folder, tags, note and fields, and its name unless **Name from title** gives it a new one |
 | Leaving with unsaved changes | It asks: *Save them*, *Don't save* or Cancel (or saves without asking, with **Save on close** on); so does closing the desktop app's window, and the browser asks before the page is left |
 | Changed in another app since it was opened | Saving asks before putting your version in their place |
 | A `.note.html` file | Rich text notes of older versions are pages of the library now: they keep their name and folder, and open as pages, not notes |
 
-| What a save may change by itself (Settings > Notes, all off by default) | |
+| What a save may change by itself (Settings > Notes) | |
 | --- | --- |
-| **Write note properties** | Writes what is changed in the library into the file too; off, the file changes only when you save its text, and what its YAML says is still read into the library |
-| **Automatic dates** | Both properties are always there, not editable or removable in the details panel (also before the first save). A save writes the time into modified, and into created when the note has none (from when it came into the library). Their names (`created-on`, say) and the **Date format** (`YYYY-MM-DDTHH:mm`) are settings; sorting and date searches need the numbers in that order |
-| **Title** | *First heading*: a save writes the first H1 into the title property, which is then not editable or removable there. With no H1 the title stays. The title shown for a note is the file's name (as in Obsidian); a `title:` property is one of its properties |
+| **Name from title** (on by default) | A save names the note's own file by its title property, or its first heading when it has none, as written: `My Plan: Part 1` becomes `My Plan- Part 1.md`. Only what a system refuses (`/ \ : * ? " < > \|`) and what a link cannot hold (`# ^ [ ]`) becomes `-`; a name Windows keeps for itself (`CON`) gets `_file`; a long title is cut to fit every system. Only that note's file is renamed, in its own folder, and links to it follow; another note with that name already makes it `-2`. Day notes keep their date names. Off: the file keeps its name |
+| **Write note properties** (off by default) | Writes what is changed in the library into the file too; off, the file changes only when you save its text, and what its YAML says is still read into the library |
+| **Automatic dates** (off by default) | Both properties are always there, not editable or removable in the details panel (also before the first save). A save writes the time into modified, and into created when the note has none (from when it came into the library). Their names (`created-on`, say) and the **Date format** (`YYYY-MM-DDTHH:mm`) are settings; sorting and date searches need the numbers in that order |
+| **Title** (off by default) | *First heading*: a save writes the first H1 into the title property, which is then not editable or removable there. With no H1 the title stays. The title shown for a note is the file's name (as in Obsidian); a `title:` property is one of its properties |
 | **Pasted notes** | A title or created pasted with a note is kept over what the note had for that save; modified becomes the time of the save. Links rewritten after a rename do not count as a save |
 
-Plain text notes are left alone by all of these. A save never renames the note's file: rename it in the library.
+Plain text notes are left alone by all of these. A save never renames any other file, and never moves a note to another folder.
 
 ### Links and tags
 

@@ -106,7 +106,7 @@ export const test = base.extend<{ app: App }>({
         if (sessionStorage.getItem("harness.barPlaces")) return;
         sessionStorage.setItem("harness.barPlaces", "1");
         const saved = JSON.parse(localStorage.getItem("canvast.settings") ?? "{}") as Record<string, unknown>;
-        const want: Record<string, unknown> = { "ui.barPlaces": 1, "ui.properties": "bar", "ui.groupNames": "bottom", "notes.editorMode": "live" }; // (notes open in preview at first; the specs write in them: live)
+        const want: Record<string, unknown> = { "ui.barPlaces": 1, "ui.properties": "bar", "ui.groupNames": "bottom", "notes.editorMode": "live", "notes.nameFromTitle": false }; // (notes open in preview at first; the specs write in them: live. A save keeps a note's name: Name from title is notes.spec's)
         if (Object.keys(want).some((k) => !(k in saved))) localStorage.setItem("canvast.settings", JSON.stringify({ ...want, ...saved }));
       } catch { /* (no storage: the app's own places) */ }
     });

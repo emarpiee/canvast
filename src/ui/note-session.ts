@@ -11,7 +11,7 @@ import { desktopBridge } from "../storage/desktop-bridge";
 import { WIKI, linkTarget, newNoteFile, noteKindOf, wikiTarget, wikiKeyOf } from "../notes/note-file";
 import { newNoteName } from "../app/frames";
 import type { NoteKind } from "../notes/note-file";
-import { autoDates, stampNote } from "../notes/note-dates";
+import { autoDates, noteFileName, stampNote } from "../notes/note-dates";
 import { splitFrontmatter, underProps, wholeMarkdown, withFileMeta, withPastedProps, type NoteMeta } from "../notes/frontmatter";
 import { chooseDialog, confirmDialog } from "./confirm";
 import { openLibraryPicker } from "./library-picker";
@@ -332,6 +332,16 @@ export class OpenNote {
     return host;
   }
 
+  /** Name from title: after the save, so a name that is refused never costs the note its words (the library says why). Only this note's file. */
+  private async renameFromNote(hash: string, text: string): Promise<void> {
+    const { session } = this.deps;
+    const e = await session.catalog?.entry(hash).catch(() => undefined);
+    if (!e) return;
+    const itemTitle = e.fields?.find((f) => f.key.toLowerCase() === autoDates().title.toLowerCase())?.value;
+    const name = noteFileName(this.kind, text, e.name, itemTitle);
+    if (name && (await session.renameAssets([{ hash, name }]))) this.name = name;
+  }
+
   /** The file and the item's properties, ready for a copy (which cannot wait for them). */
   private fileNow = "";
   private metaNow: NoteMeta | null = null;
@@ -373,6 +383,7 @@ export class OpenNote {
         this.hash = hash;
         this.place.moved(was, hash);
       }
+      await this.renameFromNote(hash, text);
       void this.readWhole();
       session.editor.message = `Saved “${this.name}”.`;
       session.editor.changed();

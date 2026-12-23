@@ -82,6 +82,9 @@ export function cleanName(words: string, style: "kept" | "clean", fallback = "fi
   return s;
 }
 
+/** A note's words as its file's name, as written: only what a system forbids, and what a link to it could not hold, changes. */
+export const cleanNoteName = (words: string): string => cleanName(words.replace(LINK_MARKS, "-"), "kept");
+
 const isNoteName = (name: string): boolean => /\.(md|markdown|txt|note\.html)$/i.test(name);
 
 /** A name typed for an item, extension and all: what it shows in the library, and so what its file is called. */

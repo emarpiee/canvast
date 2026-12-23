@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.229 — Notes named by their title (2026-12-23)
+
+- **Added:** *Name from title* in Settings > Notes, on by default: saving a note names its file by the note's title, or by its first heading when it has none, as written (`My Plan: Part 1` becomes `My Plan- Part 1.md`). Only characters other systems refuse (`/ \ : * ? " < > |`) and those a link cannot hold (`# ^ [ ]`) change. Only that note's own file is renamed, in its own folder, and links to it follow; text files and day notes keep their names, and no other file is ever renamed or moved (B147) ([Saving notes](MANUAL.md#saving-notes))
+
+### For developers
+
+- `noteFileName` (`notes/note-dates.ts`) and `cleanNoteName` (`doc/file-names.ts`) back, as written only (no clean style, no day notes, never a `.txt`); setting `notes.nameFromTitle` (default on), read into `AutoDates.rename`; `OpenNote.renameFromNote` after the save, through `session.renameAssets` (a rename of that item in the app, ADR 0212). The E2E harness starts with it off (as `notes.editorMode`); `notes.spec.ts` turns it on and checks the rename; `prop-types.test.ts` has the name's rules
+
 ## 1.4.228 — Pictures take the memory the screen needs, files keep their names (2026-12-22)
 
 - **Fixed:** a big picture on a canvas (a photo, a scan) shown bigger than a quarter of the screen was unpacked with all its pixels (48 MB for a 12-megapixel photo), and the pictures on the screen were never let go, so a board of photos used gigabytes while you worked on it and kept much of it once you stopped. Each picture is now drawn from a copy of 512, 1024, 2048 or 4096 pixels that is as big as it is shown on your screen (all its pixels only when you zoom in past that), a copy a zoom has passed by is let go at once when memory is short, and at rest only the copy each picture on the screen is shown from stays. A board of 60 photos looked at a few at a time: the page at most 968 MB before, 590 MB now, while editing; 594 to 397 MB at rest. Pictures look the same: none is drawn from fewer pixels than the screen shows (B144) ([How it works](MANUAL.md#how-it-works))

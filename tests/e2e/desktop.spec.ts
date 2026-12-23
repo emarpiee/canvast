@@ -2035,6 +2035,7 @@ test("a note saved in the notes editor is written over its own file (same name, 
   const ws = tempDir("canvast-ws-");
   const { app, page } = await launch(ws);
   try {
+    await page.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (the name it has: Name from title is notes.spec's)
     await command(page, "go.library");
     await page.getByTestId("assets-import-input").setInputFiles({ name: "todo.md", mimeType: "text/markdown", buffer: Buffer.from("# Todo\n") });
     await expect(page.getByTestId("asset-card")).toHaveCount(1);
@@ -2436,6 +2437,7 @@ test("a note's pictures are found by their files: pasted ones (the disk's name n
   const shown = () => words.locator(".me-media img").evaluateAll((l) => l.map((i) => (i as HTMLImageElement).naturalWidth > 0));
   const entry = (name: string) => page.locator(`[data-testid="asset-card"][data-name="${name}"]`).first();
   const png = (seed: number): Buffer => makePng(6, 4, () => [seed, 90, 40, 255]);
+  await page.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (the name it has: Name from title is notes.spec's)
   await command(page, "go.library");
   await page.getByTestId("assets-import-input").setInputFiles({ name: "note.md", mimeType: "text/markdown", buffer: Buffer.from("# Note\n\nWords.\n") });
   await entry("note.md").dblclick();
