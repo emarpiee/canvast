@@ -85,6 +85,20 @@ export interface CloneSettings {
   fromAll: boolean;
 }
 export const CLONE_DEFAULTS: CloneSettings = { healing: false, moveSource: true, resetSource: false, fromAll: false };
+/** The filters a Filter brush can paint with: those the original marks as able to paint, by its ids. */
+export const FILTER_BRUSH_IDS: readonly string[] = [
+  "asc-cdl", "blur", "burn", "colorbalance", "colortoalpha", "crosschannel", "desaturate", "dodge", "edge detection", "gaussian blur", "gaussianhighpass", "gradientmap", "halftone", "height to normal",
+  "hsvadjustment", "indexcolors", "invert", "lens blur", "levels", "maximize", "minimize", "motion blur", "noise", "normalize", "oilpaint", "palettize", "perchannel", "phongbumpmap", "pixelize",
+  "posterize", "randompick", "sharpen", "smalltiles", "unsharp",
+];
+/** The Filter engine's own settings: its filter, the filter's settings (as the preset keeps them, words by name), and Smudge mode
+ *  (each dab's result kept under the next, as the original's). */
+export interface FilterBrushSettings {
+  id: string;
+  values: Readonly<Record<string, string | number | boolean>>;
+  smudge: boolean;
+}
+export const FILTER_BRUSH_DEFAULTS: FilterBrushSettings = { id: "blur", values: {}, smudge: false };
 /** The shape engine's own settings (the original's defaults): how the outline is made from the pen's way, and how it is filled. */
 export interface ShapeSettings {
   speed: boolean;
@@ -316,6 +330,7 @@ export interface Brush {
   clone?: CloneSettings;
   tangent?: TangentSettings;
   bristle?: BristleSettings;
+  filter?: FilterBrushSettings;
   /** The MyPaint engine's brush: the brush file's whole JSON (its settings' base values and their inputs' points), as the original keeps it. */
   mypaint?: { json: string };
   /** Its tip's width in px at full size. */

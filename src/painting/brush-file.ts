@@ -3,7 +3,7 @@
  * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, BRISTLE_DEFAULTS, CLONE_DEFAULTS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, BRISTLE_DEFAULTS, CLONE_DEFAULTS, FILTER_BRUSH_IDS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { myPaintBase, myPaintMappings } from "./mypaint";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
@@ -58,12 +58,17 @@ export function readPresetXml(xml: string): PresetText | null {
   const head = /<Preset\b([^>]*)>/.exec(xml);
   if (!head) return null;
   const attr = (k: string): string => unesc(new RegExp(`\\b${k}="([^"]*)"`).exec(head[1]!)?.[1] ?? "");
+  return { name: attr("name"), engine: attr("paintopid"), params: paramsOf(xml) };
+}
+/** The params of the original's settings text (a preset's, or a filter's configuration inside one): each param's name and words; text
+ *  held in pieces to keep a "]]>" inside is joined again. */
+export function paramsOf(xml: string): Map<string, string> {
   const params = new Map<string, string>();
   for (const m of xml.matchAll(/<param\b([^>]*?)(?:\/>|>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]*))<\/param>)/g)) {
     const name = /\bname="([^"]*)"/.exec(m[1]!)?.[1];
-    if (name !== undefined) params.set(unesc(name), m[2] ?? unesc(m[3] ?? ""));
+    if (name !== undefined) params.set(unesc(name), m[2] !== undefined ? m[2].replace(/\]\]\]\]><!\[CDATA\[>/g, "]]>") : unesc(m[3] ?? ""));
   }
-  return { name: attr("name"), engine: attr("paintopid"), params };
+  return params;
 }
 
 // ---- settings into a brush
@@ -255,7 +260,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     else if (src !== "plain") notes.push(`its ${src === "total_random" ? "Total random" : "pattern"} colour source is painted as the plain colour`);
   }
   const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
-  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"], grid: Brush["grid"], particle: Brush["particle"], hatching: Brush["hatching"], deform: Brush["deform"], shape: Brush["shape"], clone: Brush["clone"], tangent: Brush["tangent"], bristle: Brush["bristle"], mypaint: Brush["mypaint"];
+  let kind: Brush["kind"] = "paint", filter: Brush["filter"], smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"], grid: Brush["grid"], particle: Brush["particle"], hatching: Brush["hatching"], deform: Brush["deform"], shape: Brush["shape"], clone: Brush["clone"], tangent: Brush["tangent"], bristle: Brush["bristle"], mypaint: Brush["mypaint"];
   if (engine === "colorsmudge") {
     kind = "smudge";
     // (as the original reads them: the smudge length's mode and two ticks, the overlay mode, and the radius kept in hundredths before)
@@ -374,12 +379,14 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     };
     if (num(p.get("Experiment/fillType"), 0) === 1) notes.push("it fills with the pattern, which this app does not do yet: the colour stands in");
   } else if (engine === "filter") {
-    if (!/blur/i.test(p.get("Filter/id") ?? "")) return { brush: null, notes: [`its ${p.get("Filter/id") ?? "filter"} filter is not a brush in this app yet`], missing };
+    const fid = p.get("Filter/id") ?? "";
+    if (!FILTER_BRUSH_IDS.includes(fid)) return { brush: null, notes: [`its ${fid || "missing"} filter is not one a brush paints with`], missing };
     kind = "blur";
+    filter = { id: fid, values: Object.fromEntries(paramsOf(p.get("Filter/configuration") ?? "")), smudge: yes(p.get("Filter/smudgeMode")) };
   }
   const id = `file:${file}`;
   const brush = makeBrush({
-    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), ...(curve ? { curve } : {}), ...(grid ? { grid } : {}), ...(particle ? { particle } : {}), ...(hatching ? { hatching } : {}), ...(deform ? { deform } : {}), ...(shape ? { shape } : {}), ...(clone ? { clone } : {}), ...(tangent ? { tangent } : {}), ...(bristle ? { bristle } : {}), ...(mypaint ? { mypaint } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
+    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), ...(curve ? { curve } : {}), ...(grid ? { grid } : {}), ...(particle ? { particle } : {}), ...(hatching ? { hatching } : {}), ...(deform ? { deform } : {}), ...(shape ? { shape } : {}), ...(clone ? { clone } : {}), ...(tangent ? { tangent } : {}), ...(bristle ? { bristle } : {}), ...(mypaint ? { mypaint } : {}), ...(filter ? { filter } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
     // (the quick brush's stroke is one even shape, as washing makes it, at full flow)
     isotropic: yes(p.get("Spacing/Isotropic")), wash: kind === "quick" || num(p.get("PaintOpAction"), 2) !== 1, opacity, flow: kind === "quick" ? 1 : flow, options,
     scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
@@ -660,7 +667,7 @@ async function indexPreset(bytes: Uint8Array, file: string, tags: string[], src:
   if (!t) return null;
   const engine = t.engine || t.params.get("paintop") || "";
   const filter = t.params.get("Filter/id") ?? "";
-  const off = !ENGINES.has(engine) ? `its ${engine || "unknown"} engine is not in this app yet` : engine === "filter" && !/blur/i.test(filter) ? `its ${filter || "filter"} filter is not a brush in this app yet` : undefined;
+  const off = !ENGINES.has(engine) ? `its ${engine || "unknown"} engine is not in this app yet` : engine === "filter" && !FILTER_BRUSH_IDS.includes(filter) ? `its ${filter || "filter"} filter is not a brush in this app yet` : undefined;
   const icon = await presetIcon(bytes);
   return { id: `file:${file}`, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, file, tags: tags.length ? tags : ["brought in"], engine, src, ...(icon ? { icon } : {}), ...(off ? { off } : {}) };
 }

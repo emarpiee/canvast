@@ -9,7 +9,7 @@
  * one curve (`<Id>UseSameCurve`, `<Id>commonCurve`), how several are put together (`<Id>curveMode`), and its strength (`<Id>Value`).
  */
 import { type Curve, LINEAR } from "./curve";
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, BRISTLE_DEFAULTS, CLONE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, FILTER_BRUSH_DEFAULTS, BRISTLE_DEFAULTS, CLONE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import { MYPAINT_DEFAULT_JSON, myPaintBase, myPaintSetBase } from "./mypaint";
 import type { AutoTip, ImageTip, TextTip } from "./tip";
 
@@ -370,7 +370,12 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("PaintOpSettings/rate", String(b.airbrush?.rate ?? 20));
     p.set("PaintOpSettings/ignoreSpacing", bool(!!b.airbrush?.ignoreSpacing));
   }
-  if (engine === "filter") p.set("Filter/id", "blur");
+  if (engine === "filter") {
+    const f = b.filter ?? FILTER_BRUSH_DEFAULTS;
+    p.set("Filter/id", f.id);
+    p.set("Filter/configuration", paramsXml(f.values));
+    p.set("Filter/smudgeMode", bool(f.smudge));
+  }
   if (engine === "paintbrush") {
     const m = b.masking;
     p.set("MaskingBrush/Enabled", bool(!!m));
@@ -418,9 +423,12 @@ export { LINEAR };
 
 // ---- a preset file
 
+const cdata = (v: string): string => `<![CDATA[${v.replace(/]]>/g, "]]]]><![CDATA[>")}]]>`;
+/** Settings as the original's settings text keeps them (each a param of words): a Filter brush's filter settings. */
+export const paramsXml = (values: Readonly<Record<string, string | number | boolean>>): string =>
+  `<!DOCTYPE params>\n<params version="1">${Object.entries(values).map(([k, v]) => `<param name="${esc(k)}" type="string">${cdata(String(v))}</param>`).join("")}</params>`;
 /** The settings as a preset file keeps them (the original's preset XML: its engine, its name, each setting as text). */
 export function presetXml(s: PresetSettings): string {
-  const cdata = (v: string): string => `<![CDATA[${v.replace(/]]>/g, "]]]]><![CDATA[>")}]]>`;
   const params = [...s.params].map(([k, v]) => `<param type="string" name="${esc(k)}">${cdata(v)}</param>`).join("");
   return `<Preset paintopid="${esc(s.engine)}" name="${esc(s.name)}">${params}</Preset>`;
 }

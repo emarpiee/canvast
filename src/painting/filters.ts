@@ -83,7 +83,9 @@ export function defaultValues(id: string): FilterValues {
 export function cleanValues(id: string, raw: unknown): FilterValues {
   const out = defaultValues(id), d = filterDef(id);
   if (!d || !raw || typeof raw !== "object") return out;
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [k, w] of Object.entries(raw as Record<string, unknown>)) {
+    // (a value read from the original's settings text is words: a number or a switch is read from them)
+    const v = typeof w === "string" && typeof out[k] === "number" && w.trim() !== "" && Number.isFinite(Number(w)) ? Number(w) : typeof w === "string" && typeof out[k] === "boolean" && /^(true|false|1|0)$/.test(w) ? w === "true" || w === "1" : w;
     if (!(k in out) || typeof v !== typeof out[k]) continue;
     const row = d.rows?.find((r) => r.k === k);
     if (typeof v === "number") {
@@ -180,5 +182,5 @@ setFilterRunner((src, f, b) => {
 setFilterReach((f) => {
   const id = filterIdOf(f.id);
   const m = id ? FILTERS[id]!.margin?.(cleanValues(id, f.values)) ?? 0 : 0;
-  return m === "all" || m > 0;
+  return m === "all" ? Infinity : m;
 });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.329 — Painting: the Filter brush engine (2026-12-23)
+
+- **Changed:** Painting: a Filter brush paints with any of the 34 filters the original allows (not only blur), with its filter's settings and Smudge mode, read from and saved to brush presets ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `engine.ts`: `filterDab` runs the filter on the layer as it was before the stroke, round the dab by the filter's reach, through the tip (`throughTip`, shared with the clone brush); the old canvas-blur dab is removed. `FILTER_BRUSH_IDS`, `FilterBrushSettings`; `paramsOf`/`paramsXml` read and write the original's settings text; `cleanValues` reads numbers and switches from words. The brush editor's Filter page is not made yet.
+
 ## 1.4.328 — Painting: saved layer styles (2026-12-23)
 
 - **Added:** Painting: saved layer styles: New Style, Import Style and Export Style in the Layer Styles window, and its Styles page listing the style libraries (.asl) of the resource folder ([Painting](MANUAL.md#painting))
