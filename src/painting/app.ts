@@ -4985,7 +4985,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** How long the last lift took, in ms: the command reaching the view, the stroke kept, the preferences, the panels (for the speed test). */
   let lift = { sent: 0, stroke: 0, prefs: 0, panels: 0 };
   let liftAt = 0;
+  /** The colorize mask's switch turned the other way while a stroke is painted (Ctrl+Shift, Alt+Shift), put back when it ends. */
+  let czFlip: { cz: ColorizeMeta; key: "edit" | "showColoring"; was: boolean } | null = null;
   function endStroke(e: PointerEvent | null): void {
+    try {
+      strokeEnd(e);
+    } finally {
+      // (put back after the stroke is kept: one painted with Edit key strokes turned on is kept as a key stroke)
+      if (czFlip) {
+        czFlip.cz[czFlip.key] = czFlip.was;
+        czFlip = null;
+        colorizeSoon();
+        redraw();
+      }
+    }
+  }
+  function strokeEnd(e: PointerEvent | null): void {
     if (!live) return;
     const l = live;
     window.clearInterval(l.ticker);
@@ -5138,6 +5153,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (tool === "multibrush" && multiPress(e)) return;
+    if (tool === "colorize" && e.shiftKey && (e.ctrlKey || e.metaKey || e.altKey)) {
+      // (as the original's: Ctrl+Shift paints with Edit key strokes turned the other way, Alt+Shift with Show output, until let go;
+      // only the view: nothing is kept)
+      const cz = painting?.find(painting.active)?.node.colorize;
+      if (cz) {
+        const key = e.altKey ? "showColoring" : "edit";
+        // (Edit key strokes turned off while painting: the stroke starts first, as one may only start on key strokes shown)
+        const after = key === "edit" && cz.edit;
+        const flip = (): void => {
+          czFlip = { cz, key, was: cz[key] };
+          cz[key] = !cz[key];
+          colorizeSoon();
+          redraw();
+        };
+        if (!after) flip();
+        startStroke(e);
+        if (after && live) flip();
+        return;
+      }
+    }
     if (freehand(tool) && e.shiftKey) {
       sizing = { x: e.clientX, size: sizeOf(brush()) };
       surface.classList.add("is-sizing");

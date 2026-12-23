@@ -1271,6 +1271,28 @@ test.describe("the Painting view", () => {
     await command(p, "painting.colorizeOptions", { edit: true });
     await command(p, "painting.colorizeKeyStroke", { colour: "#ff0000", remove: true });
     expect((await cz())!.strokes.map((s) => s.colour)).toEqual(["#0000ff"]);
+    // Ctrl+Shift paints with Edit key strokes turned the other way until let go, Alt+Shift with Show output; the stroke is a key stroke
+    const quick = async (mods: string[], colour: string, y: number, during: (c: Cz) => boolean): Promise<void> => {
+      await command(p, "painting.colour", { hex: colour });
+      const a = await screenOf(p, 240, y), b = await screenOf(p, 280, y);
+      for (const m of mods) await p.keyboard.down(m);
+      await p.mouse.move(a.x, a.y);
+      await p.mouse.down();
+      await p.mouse.move(b.x, b.y, { steps: 4 });
+      expect(during(await cz())).toBe(true);
+      await p.mouse.up();
+      for (const m of mods) await p.keyboard.up(m);
+    };
+    await quick(["Control", "Shift"], "#00ff00", 120, (c) => c!.edit === false);
+    await expect.poll(async () => (await cz())!.strokes.map((s) => s.colour)).toEqual(["#0000ff", "#00ff00"]);
+    expect((await cz())!.edit).toBe(true);
+    await command(p, "painting.colorizeOptions", { edit: false });
+    await quick(["Control", "Shift"], "#ffff00", 100, (c) => c!.edit === true);
+    await expect.poll(async () => (await cz())!.strokes.length).toBe(3);
+    expect((await cz())!.edit).toBe(false);
+    await command(p, "painting.colorizeOptions", { edit: true });
+    await quick(["Alt", "Shift"], "#ff00ff", 80, (c) => c!.showColoring === false);
+    expect((await cz())!.showColoring).toBe(true);
   });
   test("the Smart Patch tool, as the original's: what the brush paints over is filled from the picture round it; Accuracy and Patch Radius", async ({ app }) => {
     const p = app.page;
