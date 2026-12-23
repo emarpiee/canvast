@@ -37,13 +37,15 @@ export const isAutoDate = (kind: string | null, key: string): boolean => hasProp
 /** Whether this name is one the app alone writes: it stays on the note and is not edited in the panel. */
 export const isAutoKey = (kind: string | null, key: string): boolean => isAutoDate(kind, key) || (hasProps(kind) && auto.titleFrom === "h1" && same(auto.title, key));
 
+/** Bold, italic, struck and code marks around words (a lone `*` or `_` is a character of the title, kept); `_` only outside a word. */
+const MARKS = /(\*\*|\*|~~|`)(?=\S)(.+?)(?<=\S)\1/g, UNDERSCORES = /(?<![\p{L}\p{N}])(__|_)(?=\S)(.+?)(?<=\S)\1(?![\p{L}\p{N}])/gu;
 /** The words of a note's first heading, without their marks; "" when it has none. */
 export function firstHeading(file: string): string {
   let fence = false;
   for (const line of splitFrontmatter(file).body.split(/\r?\n/)) {
     if (/^\s{0,3}(```|~~~)/.test(line)) fence = !fence;
     const m = fence ? null : /^ {0,3}#[ \t]+(.+?)[ \t]*#*[ \t]*$/.exec(line);
-    if (m) return m[1]!.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/[*_`~]/g, "").trim();
+    if (m) return m[1]!.replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(MARKS, "$2").replace(UNDERSCORES, "$2").trim();
   }
   return "";
 }

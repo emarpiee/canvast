@@ -2,6 +2,7 @@
 
 ## 1.4.235 — Painting: curves with numbers (2026-12-23)
 
+- **Fixed before release:** *Name from title* kept a lone `*` or `_` of a heading out of the file name instead of turning it into `-`; only bold, italic, struck and code marks around words are left out now ([Saving notes](MANUAL.md#saving-notes))
 - **Added:** the painting's curves windows (Color Adjustment, Cross-channel) as the original's: the point pressed as **Input** and **Output** numbers to type, the channel's histogram behind the curve (**Logarithmic** or not), **Reset**, and the black-to-white strips along the curve ([Painting filters](MANUAL.md#painting-filters))
 
 ## 1.4.234 — Painting: the Levels window (2026-12-23)

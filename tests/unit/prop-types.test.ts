@@ -117,6 +117,7 @@ describe("what a save changes by itself", () => {
     expect(title("---\ntitle: By hand\n---\nNo heading\n")).toBe("By hand");
     expect(stampNote("md", "No heading\n", 1, now)).toBe("No heading\n");
     expect(firstHeading("text\n# A **B** & C\n")).toBe("A B & C");
+    expect(firstHeading("# _A_ snake_case ~~x~~ `y` 2*3\n"), "a lone mark is part of the title").toBe("A snake_case x y 2*3");
     expect(isAutoKey("md", "Title")).toBe(true);
     expect(isAutoKey("txt", "Title")).toBe(false);
     setAutoDates(off);
