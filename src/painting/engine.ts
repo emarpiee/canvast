@@ -1,6 +1,7 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
-import { type Brush, type DabInput, type DabLook, type Texture, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { sprayDists, dabFill, dabPlot } from "./spray";
+import { type Brush, type DabInput, type DabLook, type Texture, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
@@ -1414,8 +1415,8 @@ export class StrokeSession {
       });
     }
     this.erase = style.erase || style.brush.blend === "erase";
-    // (the sketch engine draws its lines on the layer itself, erasing too)
-    this.onLayer = style.brush.kind === "sketch" || (style.brush.kind !== "paint" && !this.erase);
+    // (the sketch and spray engines draw on the layer itself, erasing too)
+    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || (style.brush.kind !== "paint" && !this.erase);
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1482,6 +1483,7 @@ export class StrokeSession {
 
   /** How far to the next dab, going in `angle` (from the last dab's spacing, which may differ along and across it). */
   private step(angle: number): number {
+    if (this.style.brush.kind === "spray") return this.sprayStep();
     if (!this.space) return Math.max(0.5, this.style.size * 0.1);
     const [sx, sy, turn] = this.space, a = angle + turn, c = Math.cos(a), s = Math.sin(a);
     if (sx <= 0 || sy <= 0) return 0.5;
@@ -1550,6 +1552,7 @@ export class StrokeSession {
 
   /** One dab: its look from the brush's options, then painted (or pushed, for smudge and blur). */
   private dab(d: Dab): void {
+    if (this.style.brush.kind === "spray") return this.sprayDab(d);
     const b = this.style.brush, input = this.input(d), look = dabLook(b, input), ds = this.shapeOf(look);
     if (b.airbrush) this.airInterval = airbrushInterval(b, input);
     const turn = -ds.angle;
@@ -1663,8 +1666,14 @@ export class StrokeSession {
     if (!box) return;
     const bw = box.x1 - box.x0, bh = box.y1 - box.y0, dab = new Float32Array(bw * bh * 4);
     for (const l of lines) sketchLine(dab, bw, bh, l.x0 - box.x0, l.y0 - box.y0, l.x1 - box.x0, l.y1 - box.y0, lineWidth, k.antiAliasing, l.c, l.o);
+    this.layDab(dab, box, look.opacity * this.style.opacity);
+  }
+
+  /** A dab made in its own buffer (premultiplied RGBA, 0 to 1, over `box`) laid on the layer at an opacity: in the selection, alpha lock and erasing kept. */
+  private layDab(dab: Float32Array, box: Box, opacityOf: number): void {
+    const W = this.p.width, bw = box.x1 - box.x0, bh = box.y1 - box.y0;
     const lx = ctxOf(this.canvas), img = lx.getImageData(box.x0, box.y0, bw, bh), d = img.data, sel = this.p.selectionAlpha();
-    const opacity = Math.max(0, Math.min(1, look.opacity * this.style.opacity)), lock = this.layer.alphaLock;
+    const opacity = Math.max(0, Math.min(1, opacityOf)), lock = this.layer.alphaLock;
     for (let y = 0; y < bh; y++)
       for (let x = 0; x < bw; x++) {
         const i = (y * bw + x) * 4;
@@ -1693,6 +1702,106 @@ export class StrokeSession {
       }
     lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
+  }
+
+  // ---- the spray engine (the original's): each dab scatters particles over the spray area, by its two distributions
+  private sprayD: ReturnType<typeof sprayDists> | null = null;
+
+  /** The spray area's diameter: the stroke's size (a spray brush's size is its area, as the original's size slider). */
+  private sprayDiameter(): number {
+    return this.style.size;
+  }
+
+  /** As the original's: a part of the radius, never under a pixel. */
+  private sprayStep(): number {
+    const k = this.style.brush.spray ?? SPRAY_DEFAULTS, r = this.sprayDiameter() * 0.5;
+    return Math.max(0.5, r > 1 ? r * k.spacing : 1);
+  }
+
+  private sprayDab(d: Dab): void {
+    const b = this.style.brush, k = b.spray ?? SPRAY_DEFAULTS, input = this.input(d), look = dabLook(b, input);
+    if (b.airbrush) this.airInterval = airbrushInterval(b, input);
+    this.lastScale = look.scale;
+    const dists = (this.sprayD ??= sprayDists(k));
+    if (!dists.angular || !dists.radial) return;
+    const rand = this.rand, r = this.sprayDiameter() * 0.5 * look.scale;
+    let x = d.x, y = d.y;
+    if (k.jitter) {
+      x += (2 * r * rand() - r) * k.jitterAmount;
+      y += (2 * r * rand() - r) * k.jitterAmount;
+    }
+    const count = Math.trunc(k.useDensity ? k.coverage * Math.PI * r * r : k.count);
+    const sh = k.shape, ew = sh.proportional ? Math.round((sh.w * this.style.size * k.scale) / 100) : sh.w, eh = sh.proportional ? Math.round((sh.h * this.style.size * k.scale) / 100) : sh.h;
+    const tipSize = sh.enabled ? 0 : k.tip;
+    const reach = r * Math.max(1, k.aspect) * Math.max(1, k.scale) + Math.max(ew, eh, tipSize) + 3;
+    const box = clampBox({ x0: Math.floor(x - reach), y0: Math.floor(y - reach), x1: Math.ceil(x + reach), y1: Math.ceil(y + reach) }, this.p.width, this.p.height);
+    if (!box) return;
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, dab = new Float32Array(bw * bh * 4), ox = box.x0, oy = box.y0;
+    const [fr, fg, fb] = rgbOf(this.style.colour), [br, bgg, bb] = rgbOf(this.style.second ?? "#ffffff"), bg = [br / 255, bgg / 255, bb / 255] as const;
+    if (k.colour.fillBackground) dabFill(dab, bw, bh, "ellipse", x - ox, y - oy, r, r, 0, bg, 1);
+    // (the area turned by the rotation option against its own angle, and scaled)
+    const turn = -look.rotation + (k.rotation * Math.PI) / 180, cos = Math.cos(turn) * k.scale, sin = Math.sin(turn) * k.scale;
+    const under = k.colour.sample ? ctxOf(this.canvas).getImageData(box.x0, box.y0, bw, bh).data : null;
+    const lerp = (a: number, c: number, t: number): number => a + (c - a) * t, dy = k.dyn;
+    let ink: [number, number, number] = [fr / 255, fg / 255, fb / 255], inkA = 1, paintA = 1, colour = true;
+    for (let i = 0; i < count; i++) {
+      const angle = dists.angular(rand) * Math.PI * 2, length = dists.radial(rand);
+      let rotZ = 0, particleScale = 1;
+      if (dy.enabled) {
+        if (dy.fixedRotation) rotZ = (dy.fixedAngle * Math.PI) / 180;
+        if (dy.randomRotation) rotZ = lerp(rotZ, Math.PI * 2 * rand(), dy.randomWeight);
+        if (dy.followCursor) rotZ = lerp(rotZ, angle, dy.followCursorWeight);
+        if (dy.followAngle) rotZ = lerp(rotZ, d.angle, dy.followAngleWeight);
+        if (dy.randomSize) particleScale = rand();
+      }
+      const ux = r * Math.cos(angle) * length, uy = r * Math.sin(angle) * length * k.aspect;
+      const px = x + ux * cos - uy * sin - ox, py = y + ux * sin + uy * cos - oy;
+      if (colour) {
+        const c = k.colour;
+        if (under) {
+          const sx = Math.floor(px), sy = Math.floor(py);
+          if (sx >= 0 && sy >= 0 && sx < bw && sy < bh) {
+            const j = (sy * bw + sx) * 4;
+            ink = [under[j]! / 255, under[j + 1]! / 255, under[j + 2]! / 255];
+            inkA = under[j + 3]! / 255;
+          }
+        }
+        if (c.mixBackground) {
+          const t = d.p;
+          ink = [ink[0] * t + bg[0] * (1 - t), ink[1] * t + bg[1] * (1 - t), ink[2] * t + bg[2] * (1 - t)];
+        }
+        if (c.randomHSV) hsvAdjust(ink, (c.hue / 180) * rand(), (c.saturation / 100) * rand(), (c.value / 100) * rand());
+        if (c.randomOpacity) inkA = paintA = rand();
+        if (!c.perParticle) colour = false;
+      }
+      const jw = Math.max(1, ew * particleScale), jh = Math.max(1, eh * particleScale), a = inkA * paintA;
+      if (!sh.enabled) {
+        // (no spray shape: the brush tip stamped, at its own size times the particle's, turned by it)
+        const ds = this.shapeOf({ ...look, scale: 1, ratio: 1, rotation: -rotZ }, b, k.tip * particleScale);
+        const hr = Math.hypot(ds.shape.hw, ds.shape.hh) + 1, tc = Math.cos(ds.angle), ts = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1;
+        for (let yy = Math.max(0, Math.floor(py - hr)); yy <= Math.min(bh - 1, Math.ceil(py + hr)); yy++)
+          for (let xx = Math.max(0, Math.floor(px - hr)); xx <= Math.min(bw - 1, Math.ceil(px + hr)); xx++) {
+            const dx = xx + 0.5 - px, dy2 = yy + 0.5 - py, v = ds.shape.at((dx * tc + dy2 * ts) * fx, (-dx * ts + dy2 * tc) * fy);
+            if (v > 0) dabPlot(dab, bw, bh, xx, yy, ink, a * v);
+          }
+      } else if (sh.kind === 1) dabFill(dab, bw, bh, "rect", px, py, Math.round(jw), Math.round(jh), rotZ, ink, a);
+      else if (sh.kind === 2) {
+        // (an anti-aliased pixel: four pixels put in place, each its share of the point)
+        const ix = Math.trunc(px), iy = Math.trunc(py), fx = px - ix, fy = py - iy;
+        dabPlot(dab, bw, bh, ix, iy, ink, (1 - fx) * (1 - fy), true);
+        dabPlot(dab, bw, bh, ix + 1, iy, ink, fx * (1 - fy), true);
+        dabPlot(dab, bw, bh, ix, iy + 1, ink, (1 - fx) * fy, true);
+        dabPlot(dab, bw, bh, ix + 1, iy + 1, ink, fx * fy, true);
+      } else if (sh.kind === 3) dabPlot(dab, bw, bh, Math.round(px), Math.round(py), ink, inkA, true);
+      // (an ellipse, and in place of a picture this app does not read)
+      else if (ew === eh) dabFill(dab, bw, bh, "ellipse", px, py, jw * 0.5, jw * 0.5, 0, ink, a);
+      else dabFill(dab, bw, bh, "ellipse", px, py, jw * 0.5, jh * 0.5, rotZ, ink, a);
+      if (k.colour.perParticle) {
+        ink = [fr / 255, fg / 255, fb / 255];
+        inkA = 1;
+      }
+    }
+    this.layDab(dab, box, look.opacity * this.style.opacity);
   }
 
   /** A paint dab, its coverage added up exactly (`Coverage`). */

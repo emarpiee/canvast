@@ -9,7 +9,7 @@
  * one curve (`<Id>UseSameCurve`, `<Id>commonCurve`), how several are put together (`<Id>curveMode`), and its strength (`<Id>Value`).
  */
 import { type Curve, LINEAR } from "./curve";
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, MASKING_OPS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, TEXTURE_MODES } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type SpraySettings, MASKING_OPS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import type { AutoTip, ImageTip } from "./tip";
 
 export type Params = Map<string, string>;
@@ -250,10 +250,10 @@ function optionToState(o: BrushOption | undefined, key: string, strength: number
 /** A brush's settings as the original would keep them (for a brush of the app's own, or to save one changed in the editor). */
 export function presetOf(b: Brush): PresetSettings {
   const p: Params = new Map();
-  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : "paintbrush";
+  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : b.kind === "spray" ? "spraybrush" : "paintbrush";
   p.set("paintop", engine);
   const tip: TipDef = {
-    tip: b.tip, diameter: b.tip.type === "auto" ? b.size : 0, spacing: b.spacing, autoSpacing: b.autoSpacing !== null, autoSpacingCoeff: b.autoSpacing ?? 1,
+    tip: b.tip, diameter: b.tip.type !== "auto" ? 0 : b.kind === "spray" ? (b.spray?.tip ?? b.size) : b.size, spacing: b.spacing, autoSpacing: b.autoSpacing !== null, autoSpacingCoeff: b.autoSpacing ?? 1,
     brushAttrs: {}, maskAttrs: {},
   };
   p.set("brush_definition", writeTip(tip));
@@ -294,6 +294,7 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("Sketch/lineWidth", String(k.lineWidth));
     for (const f of ["simpleMode", "makeConnection", "magnetify", "randomRGB", "randomOpacity", "distanceDensity", "distanceOpacity", "antiAliasing"] as const) p.set(`Sketch/${f}`, bool(k[f]));
   }
+  if (engine === "spraybrush") for (const [k, v] of sprayParams({ ...(b.spray ?? SPRAY_DEFAULTS), diameter: Math.round(b.size) })) p.set(k, v);
   if (engine === "paintbrush") p.set("ColorSource/Type", b.colourSource ?? "plain");
   if (engine !== "filter") {
     p.set("PaintOpSettings/isAirbrushing", bool(!!b.airbrush));
@@ -389,4 +390,24 @@ export function pngWithText(png: Uint8Array, texts: ReadonlyArray<readonly [stri
   for (const c of chunks) (out.set(c, at), (at += c.length));
   out.set(png.subarray(end), at);
   return out;
+}
+
+/** The spray engine's settings as the original writes them (shape dynamics under ShapeDynamics/, version 2.3). */
+export function sprayParams(s: SpraySettings): Array<[string, string]> {
+  const radial = ({ uniform: "uniform", gaussian: "gaussian", cluster: "clusterBased", curve: "curveBased" } as const)[s.radial.type];
+  return [
+    ["Spray/diameter", String(s.diameter)], ["Spray/aspect", String(s.aspect)], ["Spray/rotation", String(s.rotation)], ["Spray/scale", String(s.scale)], ["Spray/spacing", String(s.spacing)],
+    ["Spray/jitterMovement", bool(s.jitter)], ["Spray/jitterMoveAmount", String(s.jitterAmount)], ["Spray/useDensity", bool(s.useDensity)], ["Spray/particleCount", String(s.count)], ["Spray/coverage", String(s.coverage * 100)],
+    ["Spray/angularDistributionType", s.angular.type === "curve" ? "curveBased" : "uniform"], ["Spray/angularDistributionCurve", s.angular.curve], ["Spray/angularDistributionCurveRepeat", String(s.angular.repeat)],
+    ["Spray/radialDistributionType", radial], ["Spray/radialDistributionStdDeviation", String(s.radial.std)], ["Spray/radialDistributionClusteringAmount", String(s.radial.cluster)],
+    ["Spray/radialDistributionCurve", s.radial.curve], ["Spray/radialDistributionCurveRepeat", String(s.radial.repeat)], ["Spray/radialDistributionCenterBiased", bool(s.radial.centerBiased)],
+    ["SprayShape/enabled", bool(s.shape.enabled)], ["SprayShape/shape", String(s.shape.kind)], ["SprayShape/width", String(s.shape.w)], ["SprayShape/height", String(s.shape.h)], ["SprayShape/proportional", bool(s.shape.proportional)],
+    ["ShapeDynamicsVersion", "2.3"], ["ShapeDynamics/enabled", bool(s.dyn.enabled)], ["ShapeDynamics/randomSize", bool(s.dyn.randomSize)], ["ShapeDynamics/fixedRotation", bool(s.dyn.fixedRotation)],
+    ["ShapeDynamics/fixedAngle", String(Math.round(s.dyn.fixedAngle))], ["ShapeDynamics/randomRotation", bool(s.dyn.randomRotation)], ["ShapeDynamics/randomRotationWeight", String(s.dyn.randomWeight)],
+    ["ShapeDynamics/followCursor", bool(s.dyn.followCursor)], ["ShapeDynamics/followCursorWeigth", String(s.dyn.followCursorWeight)], ["ShapeDynamics/followDrawingAngle", bool(s.dyn.followAngle)],
+    ["ShapeDynamics/followDrawingAngleWeigth", String(s.dyn.followAngleWeight)],
+    ["ColorOption/useRandomHSV", bool(s.colour.randomHSV)], ["ColorOption/hue", String(Math.round(s.colour.hue))], ["ColorOption/saturation", String(Math.round(s.colour.saturation))], ["ColorOption/value", String(Math.round(s.colour.value))],
+    ["ColorOption/useRandomOpacity", bool(s.colour.randomOpacity)], ["ColorOption/colorPerParticle", bool(s.colour.perParticle)], ["ColorOption/fillBackground", bool(s.colour.fillBackground)],
+    ["ColorOption/sampleInputColor", bool(s.colour.sample)], ["ColorOption/mixBgColor", bool(s.colour.mixBackground)],
+  ];
 }

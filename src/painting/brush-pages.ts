@@ -124,6 +124,49 @@ const OFFSET_SCALE: BrushPage = { id: "offsetScale", label: "Offset scale", cate
 const DENSITY: BrushPage = { id: "density", label: "Density", category: "General", kind: "curve", curve: curve("Density") };
 const SKETCH_MODE: BrushPage = { ...MODE, rows: [{ k: "PaintOpAction", t: "choice", label: "Painting mode", def: "1", opts: [["1", "Build up"], ["2", "Wash"]] }] };
 
+// (the spray engine's own pages, with the original's names, rows and ranges)
+const range = (k: string, label: string, min: number, max: number, step: number, def: number): PaintSetting => ({ k, t: "range", label, min, max, step, def, usual: [min, max] });
+const tick = (k: string, label: string, def = false): PaintSetting => ({ k, t: "toggle", label, def });
+const SPRAY_AREA: BrushPage = {
+  id: "sprayArea", label: "Spray Area", category: "General", kind: "mode",
+  rows: [
+    range("Spray/diameter", "Diameter", 1, 1000, 1, 100), range("Spray/aspect", "Aspect ratio", 0, 2, 0.01, 1), range("Spray/rotation", "Angle", -180, 180, 1, 0),
+    range("Spray/scale", "Scale", 0, 10, 0.01, 1), range("Spray/spacing", "Spacing", 0, 5, 0.01, 0.5),
+    tick("Spray/jitterMovement", "Jitter Movement"), range("Spray/jitterMoveAmount", "Jitter amount", 0, 5, 0.1, 1),
+    { k: "Spray/useDensity", t: "choice", label: "Particles", def: "false", opts: [["false", "Count"], ["true", "Density"]] },
+    range("Spray/particleCount", "Count", 1, 1000, 1, 12), range("Spray/coverage", "Density", 0.1, 2, 0.1, 0.3),
+    { k: "Spray/angularDistributionType", t: "choice", label: "Angular distribution", def: "uniform", opts: [["uniform", "Uniform"], ["curveBased", "Curve"]], dropdown: true },
+    range("Spray/angularDistributionCurveRepeat", "Angular repeat", 1, 10, 1, 1),
+    { k: "Spray/radialDistributionType", t: "choice", label: "Radial distribution", def: "uniform", opts: [["uniform", "Uniform"], ["gaussian", "Gaussian"], ["clusterBased", "Cluster"], ["curveBased", "Curve"]], dropdown: true },
+    range("Spray/radialDistributionStdDeviation", "Standard deviation", 0.01, 1, 0.01, 0.5), range("Spray/radialDistributionClusteringAmount", "Clustering amount", -100, 100, 0.01, 0),
+    range("Spray/radialDistributionCurveRepeat", "Radial repeat", 1, 10, 1, 1), tick("Spray/radialDistributionCenterBiased", "Center-biased spread (legacy)"),
+  ],
+};
+const SPRAY_SHAPE: BrushPage = {
+  id: "sprayShape", label: "Spray Shape", category: "General", kind: "mode", enabledKey: "SprayShape/enabled",
+  rows: [
+    { k: "SprayShape/shape", t: "choice", label: "Shape", def: "0", opts: [["0", "Ellipse"], ["1", "Rectangle"], ["2", "Anti-aliased pixel"], ["3", "Pixel"]], dropdown: true },
+    range("SprayShape/width", "Width", 1, 1000, 1, 6), range("SprayShape/height", "Height", 1, 1000, 1, 6), tick("SprayShape/proportional", "Proportional"),
+  ],
+};
+const SHAPE_DYNAMICS: BrushPage = {
+  id: "shapeDynamics", label: "Shape dynamics", category: "General", kind: "mode", enabledKey: "ShapeDynamics/enabled",
+  rows: [
+    tick("ShapeDynamics/randomSize", "Random size"), tick("ShapeDynamics/fixedRotation", "Fixed rotation"), range("ShapeDynamics/fixedAngle", "Fixed angle", 0, 360, 1, 0),
+    tick("ShapeDynamics/randomRotation", "Randomize rotation"), range("ShapeDynamics/randomRotationWeight", "Rotation weight", 0, 1, 0.01, 0),
+    tick("ShapeDynamics/followCursor", "Follow cursor"), range("ShapeDynamics/followCursorWeigth", "Follow cursor weight", 0, 1, 0.01, 0),
+    tick("ShapeDynamics/followDrawingAngle", "Drawing angle"), range("ShapeDynamics/followDrawingAngleWeigth", "Angle weight", 0, 1, 0.01, 0),
+  ],
+};
+const COLOR_OPTIONS: BrushPage = {
+  id: "colorOptions", label: "Color options", category: "Colour", kind: "mode",
+  rows: [
+    tick("ColorOption/useRandomHSV", "Random HSV"), range("ColorOption/hue", "Hue", -180, 180, 1, 0), range("ColorOption/saturation", "Saturation", -100, 100, 1, 0), range("ColorOption/value", "Value", -100, 100, 1, 0),
+    tick("ColorOption/useRandomOpacity", "Random opacity"), tick("ColorOption/colorPerParticle", "Color per particle"), tick("ColorOption/fillBackground", "Fill background"),
+    tick("ColorOption/sampleInputColor", "Sample Input layer"), tick("ColorOption/mixBgColor", "Mix with background color"),
+  ],
+};
+
 // (the masked brush: a pixel brush of its own under its prefix, its tip with the mode it masks the stroke by, and its own options)
 const MP = "MaskingBrush/Preset/";
 const MASK_TIP: BrushPage = {
@@ -152,16 +195,18 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH, ...MASK_PAGES],
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
+  spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
   sketchbrush: [TIP, SKETCH, BLEND, OPACITY, SIZE, ROTATION, LINE_WIDTH, OFFSET_SCALE, DENSITY, AIRBRUSH, RATE, SKETCH_MODE],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */
-export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch" };
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray" };
 
 /** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
  * it turns on; every other setting at the option's default). */
 export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Readonly<Record<string, string>> }>> = {
   paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
   colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
+  spraybrush: { name: "Spray", params: { CompositeOp: "normal", PressureOpacity: "true", ShapeDynamicsVersion: "2.3", "SprayShape/enabled": "true", "SprayShape/width": "6", "SprayShape/height": "6", "Spray/diameter": "100", "Spray/particleCount": "12", "Spray/spacing": "0.5", "Spray/radialDistributionCenterBiased": "false", brush_definition: autoTipXml(5, 0.5) } },
   sketchbrush: { name: "Sketch", params: { CompositeOp: "normal", PressureOpacity: "true", PaintOpAction: "1", brush_definition: autoTipXml(40, 0.5) } },
   filter: { name: "DFP", params: { CompositeOp: "copy", PressureSize: "true", brush_definition: autoTipXml(5, 0.5) } },
 };

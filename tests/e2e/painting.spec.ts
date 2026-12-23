@@ -2278,6 +2278,22 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushSettings", { set: { "Sketch/probability": "1", "Sketch/distanceDensity": "false" } });
     await stroke(p, [[300, 480, 1], [310, 480, 1], [320, 480, 1], [330, 480, 1]], { size: 40, colour: "#000000" });
     expect((await pixel(p, 315, 480, sk))![3]).toBeGreaterThan(0);
+    // the Spray engine: its pages in the original's order; one dab of 50 pixel particles lands inside its area (the brush's size), no more
+    // than 50 pixels and none outside
+    await command(p, "painting.brushNew", { engine: "spraybrush" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Spray Area", "Spray Shape", "Brush Tip", "Opacity", "Size", "Blending Mode", "Shape dynamics", "Color options", "Rotation", "Airbrush", "Rate", "Painting Mode"]);
+    await command(p, "painting.brushSettings", { set: { "SprayShape/shape": "3", "Spray/particleCount": "50" } });
+    await command(p, "painting.layerNew", {});
+    const sp = (await state(p)).active;
+    await stroke(p, [[400, 480, 1]], { size: 40, colour: "#000000" });
+    const lit = await p.evaluate((l) => {
+      const out: number[][] = [];
+      for (let y = 450; y <= 510; y++) for (let x = 370; x <= 430; x++) if ((window.__canvastDebug.paintingPixel(x, y, l)?.[3] ?? 0) > 0) out.push([x, y]);
+      return out;
+    }, sp);
+    expect(lit.length).toBeGreaterThan(10);
+    expect(lit.length).toBeLessThanOrEqual(50);
+    expect(lit.every(([x, y]) => Math.hypot(x! - 400, y! - 480) <= 21.5)).toBe(true);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

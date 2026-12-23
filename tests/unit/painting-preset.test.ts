@@ -90,3 +90,33 @@ describe("the sketch engine's brushes", () => {
     expect(wu[(1 * w + 3) * 4 + 3]! + wu[(2 * w + 3) * 4 + 3]!).toBeCloseTo(1, 5);
   });
 });
+
+describe("the spray engine's brushes", () => {
+  it("are read from a preset (its size the area's diameter, its tip's kept), and written back the same; an older file's spread read as it was", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const d = ENGINE_DEFAULTS["spraybrush"]!;
+    const b = brushFromPreset({ name: d.name, engine: "spraybrush", params: new Map([["paintop", "spraybrush"], ...Object.entries(d.params), ["Spray/coverage", "0.5"], ["Spray/radialDistributionType", "clusterBased"]]) }, "s.kpp").brush!;
+    expect(b.kind).toBe("spray");
+    expect(b.size).toBe(100);
+    expect(b.spray).toMatchObject({ tip: 5, count: 12, coverage: 0.005, spacing: 0.5, radial: { type: "cluster", centerBiased: false }, shape: { enabled: true, kind: 0, w: 6, h: 6 } });
+    const back = brushFromPreset({ name: "s", engine: "spraybrush", params: presetOf(b).params }, "s2.kpp").brush!;
+    expect(back.spray).toEqual(b.spray);
+    expect(back.size).toBe(100);
+    const old = brushFromPreset({ name: "o", engine: "spraybrush", params: new Map([["paintop", "spraybrush"], ["brush_definition", d.params["brush_definition"]!], ["Spray/gaussianDistribution", "true"], ["SprayShape/randomSize", "true"]]) }, "o.kpp").brush!;
+    expect(old.spray?.radial).toMatchObject({ type: "gaussian", centerBiased: true });
+    expect(old.spray?.dyn).toMatchObject({ enabled: false, randomSize: true });
+  });
+  it("spread their particles by the original's distributions: uniform over the area, a flat curve the same, clustering toward the centre", async () => {
+    const { densityDist, sprayDists } = await import("../../src/painting/spray");
+    const { SPRAY_DEFAULTS } = await import("../../src/painting/brushes");
+    const at = (u: number) => () => u;
+    const polar = densityDist(1000, 0, 1, (x) => 2 * x)!;
+    expect(polar(at(0.25))).toBeCloseTo(0.5, 3);
+    const uni = sprayDists(SPRAY_DEFAULTS);
+    expect(uni.radial!(at(0.25))).toBeCloseTo(0.5, 6);
+    const curve = sprayDists({ ...SPRAY_DEFAULTS, radial: { ...SPRAY_DEFAULTS.radial, type: "curve" } });
+    expect(curve.radial!(at(0.25))).toBeCloseTo(0.5, 3);
+    const cluster = sprayDists({ ...SPRAY_DEFAULTS, radial: { ...SPRAY_DEFAULTS.radial, type: "cluster", cluster: 10 } });
+    expect(cluster.radial!(at(0.99))).toBeLessThanOrEqual(0.4);
+  });
+});

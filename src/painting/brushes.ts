@@ -14,7 +14,43 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray";
+/** How the spray engine spreads its particles: round the centre (angular) and out from it (radial), as the original's. */
+export type SprayRadial = "uniform" | "gaussian" | "cluster" | "curve";
+/** The spray engine's own settings, as brush files keep them (the original's defaults). */
+export interface SpraySettings {
+  /** The spray area: its diameter (px), aspect ratio, angle (degrees), scale, spacing (a part of the radius), jitter. */
+  diameter: number;
+  aspect: number;
+  rotation: number;
+  scale: number;
+  spacing: number;
+  jitter: boolean;
+  jitterAmount: number;
+  /** Particles: a count, or a density (a part of the area's pixels). */
+  useDensity: boolean;
+  count: number;
+  coverage: number;
+  angular: { type: "uniform" | "curve"; curve: string; repeat: number };
+  radial: { type: SprayRadial; std: number; cluster: number; curve: string; repeat: number; centerBiased: boolean };
+  /** Spray Shape: on, its shape (0 ellipse, 1 rectangle, 2 anti-aliased pixel, 3 pixel, 4 image), size and Proportional; off, the brush tip. */
+  shape: { enabled: boolean; kind: number; w: number; h: number; proportional: boolean };
+  /** Shape dynamics. */
+  dyn: { enabled: boolean; randomSize: boolean; fixedRotation: boolean; fixedAngle: number; randomRotation: boolean; randomWeight: number; followCursor: boolean; followCursorWeight: number; followAngle: boolean; followAngleWeight: number };
+  /** Color options. */
+  colour: { randomHSV: boolean; hue: number; saturation: number; value: number; randomOpacity: boolean; perParticle: boolean; fillBackground: boolean; sample: boolean; mixBackground: boolean };
+  /** The brush tip's own size (the particles with Spray Shape off): the brush's size is the area's diameter, as the original's size slider. */
+  tip: number;
+}
+export const SPRAY_DEFAULTS: SpraySettings = {
+  diameter: 100, aspect: 1, rotation: 0, scale: 1, spacing: 0.5, jitter: false, jitterAmount: 1, useDensity: false, count: 12, coverage: 0.003,
+  angular: { type: "uniform", curve: "0,1;1,1;", repeat: 1 },
+  radial: { type: "uniform", std: 0.5, cluster: 0, curve: "0,1;1,1;", repeat: 1, centerBiased: false },
+  shape: { enabled: true, kind: 0, w: 6, h: 6, proportional: false },
+  dyn: { enabled: false, randomSize: false, fixedRotation: false, fixedAngle: 0, randomRotation: false, randomWeight: 0, followCursor: false, followCursorWeight: 0, followAngle: false, followAngleWeight: 0 },
+  colour: { randomHSV: false, hue: 0, saturation: 0, value: 0, randomOpacity: false, perParticle: false, fillBackground: false, sample: false, mixBackground: false },
+  tip: 5,
+};
 /** The sketch engine's own settings, as brush files keep them (the original's defaults). */
 export interface SketchSettings {
   /** Offset scale, % (0 to 200). */
@@ -111,6 +147,7 @@ export interface Brush {
   kind: BrushKind;
   smudge?: SmudgeSettings;
   sketch?: SketchSettings;
+  spray?: SpraySettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;

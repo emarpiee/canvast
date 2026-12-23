@@ -240,7 +240,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     const s = pg.rows?.find((r) => r.k === k);
     if (!s) return;
     if (s.t === "range" && k.startsWith("%")) return put({ [k.slice(1)]: String(Math.round(Number(v)) / 100) });
-    put({ [k]: s.t === "toggle" ? bool(v === true) : String(s.t === "range" ? Math.round(Number(v)) : v) });
+    // (a range kept to its step: whole numbers for most, hundredths for the spray's ratios and weights)
+    put({ [k]: s.t === "toggle" ? bool(v === true) : String(s.t === "range" ? +(Math.round(Number(v) / s.step) * s.step).toFixed(6) : v) });
   };
   /** The sensor whose curve and settings a page shows: the one picked, else its first that is on. */
   const sensorNow = (pg: BrushPage): SensorState => {

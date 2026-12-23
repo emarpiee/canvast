@@ -3,7 +3,7 @@
  * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, MASKING_OPS, SENSOR_IDS, SKETCH_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type SprayRadial, type SpraySettings, MASKING_OPS, SENSOR_IDS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
@@ -245,7 +245,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     else if (src !== "plain") notes.push(`its ${src === "total_random" ? "Total random" : "pattern"} colour source is painted as the plain colour`);
   }
   const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
-  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"];
+  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"];
   if (engine === "colorsmudge") {
     kind = "smudge";
     // (as the original reads them: the smudge length's mode and two ticks, the overlay mode, and the radius kept in hundredths before)
@@ -274,13 +274,18 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     put("lineWidth", optionOf(p, "Line width", false));
     put("offsetScale", optionOf(p, "Offset scale", false));
     put("density", optionOf(p, "Density", false));
+  } else if (engine === "spraybrush") {
+    kind = "spray";
+    spray = { ...sprayOf(p), tip: size };
+    size = spray.diameter;
+    if (spray.shape.enabled && spray.shape.kind === 4) notes.push("its particles are a picture file, which this app does not read: ellipses stand in");
   } else if (engine === "filter") {
     if (!/blur/i.test(p.get("Filter/id") ?? "")) return { brush: null, notes: [`its ${p.get("Filter/id") ?? "filter"} filter is not a brush in this app yet`], missing };
     kind = "blur";
   }
   const id = `file:${file}`;
   const brush = makeBrush({
-    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
+    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
     isotropic: yes(p.get("Spacing/Isotropic")), wash: num(p.get("PaintOpAction"), 2) !== 1, opacity, flow, options,
     scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
     // (Eraser on its blending page makes it an eraser, whatever its mode, as the original's)
@@ -294,6 +299,39 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     sharpSoftness: p.has("Sharpness/factor") && !p.has("SharpnessValue") ? Math.trunc(num(p.get("Sharpness/factor"), 0) * 100) : Math.trunc(num(p.get("Sharpness/softness"), 0)),
   });
   return { brush, notes, missing };
+}
+
+/** The spray engine's settings from a brush file, as the original reads them (an older file's keys and its center-biased spread too). */
+export function sprayOf(p: Map<string, string>): SpraySettings {
+  const d = SPRAY_DEFAULTS, b = (k: string, v: boolean): boolean => (p.has(k) ? yes(p.get(k)) : v), n = (k: string, v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, num(p.get(k), v)));
+  const radialText = p.get("Spray/radialDistributionType") ?? "";
+  const radial: SprayRadial = radialText === "gaussian" || radialText === "uniform" || radialText === "curveBased" || radialText === "clusterBased"
+    ? (({ gaussian: "gaussian", uniform: "uniform", curveBased: "curve", clusterBased: "cluster" }) as const)[radialText]
+    : b("Spray/gaussianDistribution", false) ? "gaussian" : "uniform";
+  // (shape dynamics: version 2.2 kept them under SprayShape/, later ones under ShapeDynamics/)
+  const old = (p.get("ShapeDynamicsVersion") ?? "2.2") === "2.2", D = old ? "SprayShape/" : "ShapeDynamics/";
+  return {
+    diameter: Math.round(n("Spray/diameter", d.diameter, 1, 1000)), aspect: n("Spray/aspect", d.aspect, 0, 2), rotation: n("Spray/rotation", d.rotation, -360, 360), scale: n("Spray/scale", d.scale, 0, 10),
+    spacing: n("Spray/spacing", d.spacing, 0, 5), jitter: b("Spray/jitterMovement", d.jitter), jitterAmount: n("Spray/jitterMoveAmount", d.jitterAmount, 0, 5),
+    useDensity: b("Spray/useDensity", d.useDensity), count: Math.round(n("Spray/particleCount", d.count, 1, 1000)), coverage: n("Spray/coverage", d.coverage * 100, 0.001, 100) / 100,
+    angular: { type: p.get("Spray/angularDistributionType") === "curveBased" ? "curve" : "uniform", curve: p.get("Spray/angularDistributionCurve") || d.angular.curve, repeat: Math.round(n("Spray/angularDistributionCurveRepeat", 1, 1, 10)) },
+    radial: {
+      type: radial, std: n("Spray/radialDistributionStdDeviation", d.radial.std, 0.01, 1), cluster: n("Spray/radialDistributionClusteringAmount", d.radial.cluster, -100, 100),
+      curve: p.get("Spray/radialDistributionCurve") || d.radial.curve, repeat: Math.round(n("Spray/radialDistributionCurveRepeat", 1, 1, 10)), centerBiased: b("Spray/radialDistributionCenterBiased", true),
+    },
+    shape: { enabled: b("SprayShape/enabled", true), kind: Math.round(n("SprayShape/shape", d.shape.kind, 0, 4)), w: Math.round(n("SprayShape/width", d.shape.w, 1, 1000)), h: Math.round(n("SprayShape/height", d.shape.h, 1, 1000)), proportional: b("SprayShape/proportional", d.shape.proportional) },
+    dyn: {
+      enabled: old ? false : b("ShapeDynamics/enabled", false), randomSize: b(`${D}randomSize`, false), fixedRotation: b(`${D}fixedRotation`, false), fixedAngle: n(`${D}fixedAngle`, 0, 0, 360),
+      randomRotation: b(`${D}randomRotation`, false), randomWeight: n(`${D}randomRotationWeight`, 0, 0, 1), followCursor: b(`${D}followCursor`, false), followCursorWeight: n(`${D}followCursorWeigth`, 0, 0, 1),
+      followAngle: b(`${D}followDrawingAngle`, false), followAngleWeight: n(`${D}followDrawingAngleWeigth`, 0, 0, 1),
+    },
+    colour: {
+      randomHSV: b("ColorOption/useRandomHSV", false), hue: n("ColorOption/hue", 0, -180, 180), saturation: n("ColorOption/saturation", 0, -100, 100), value: n("ColorOption/value", 0, -100, 100),
+      randomOpacity: b("ColorOption/useRandomOpacity", false), perParticle: b("ColorOption/colorPerParticle", false), fillBackground: b("ColorOption/fillBackground", false),
+      sample: b("ColorOption/sampleInputColor", false), mixBackground: b("ColorOption/mixBgColor", false),
+    },
+    tip: d.tip,
+  };
 }
 
 // ---- tip pictures and patterns
@@ -466,7 +504,7 @@ export interface ResourceIndex {
   files: Record<string, IndexedFile>;
 }
 export const emptyIndex = (): ResourceIndex => ({ v: 3, files: {} });
-const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush"]);
+const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
 export async function presetIcon(bytes: Uint8Array): Promise<string | null> {
