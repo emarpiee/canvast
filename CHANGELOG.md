@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.249 — Painting: Transform layers and Transform All Layers (2026-12-23)
+
+- **Added:** the Layers panel's menu has the original's Transform and Transform All Layers: mirror, scale, rotate, shear and offset the picked layers or every layer, the painting's size kept ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- An older layer turn function that nothing called is removed; the layer transforms share the Image menu's commands (`target`).
+
 ## 1.4.248 — Painting: Show Canvas Only and Full Screen Mode (2026-12-23)
 
 - **Added:** in the painting, Show Canvas Only (`Tab`) hides the bars and panels and takes the window full screen; Full Screen Mode (`Ctrl`+`Shift`+`F`) ([Painting](MANUAL.md#painting))

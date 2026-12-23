@@ -1166,6 +1166,7 @@ Keep the sketch, the colours and the light apart, and change one without spoilin
 | Find | The funnel: layers by name and colour label |
 | On each | Show or hide (the eye), lock, and lock its transparency (paint only where it has paint, for shading inside a shape) |
 | Blend and opacity | Normal, Multiply, Screen, Overlay, Darken, Lighten, Colour dodge and burn, Hard and Soft light, Difference, Exclusion, Hue, Saturation, Colour and Luminosity |
+| Transform layers | The Layers panel's menu (the arrow beside its properties button): **Transform** mirrors, scales, rotates (by an angle, 90° or 180°), shears or offsets the picked layers, round the middle of what they hold, keeping the painting's size; with a selection, only the selected pixels change. **Transform All Layers** does the same to every layer. Locked layers are left as they are |
 | Keys | New paint layer (`Insert`), Group (`Ctrl`+`G`), Ungroup (`Ctrl`+`Alt`+`G`), Duplicate (`Ctrl`+`J`), Merge down (`Ctrl`+`E`), Flatten image (`Ctrl`+`Shift`+`E`), Remove (`Shift`+`Delete`), up and down (`Ctrl`+`Page Up` and `Page Down`: past a group's edge it goes in or out), the layer above or below (`Page Up`, `Page Down`), the one active before (`;`). Copy or cut the selection to a new layer: `Ctrl`+`Alt`+`J`, `Ctrl`+`Shift`+`J` |
 
 ### Painting selections

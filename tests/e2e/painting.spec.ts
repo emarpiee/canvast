@@ -627,6 +627,18 @@ test.describe("the Painting view", () => {
     expect(st.height).toBeLessThan(30);
     await command(p, "painting.undo");
     expect((await state(p)).width).toBe(800);
+    // the Layer menu's Transform: round the middle of what the layer holds, the painting's size kept
+    await command(p, "painting.imageRotate", { angle: 90, target: "layers" });
+    expect((await state(p)).undo).toBe("Rotate Layer");
+    expect([(await state(p)).width, await isRed(150, 60), await isRed(110, 100)]).toEqual([800, true, false]);
+    await command(p, "painting.undo");
+    // Transform All Layers: about the painting's middle; its window under the original's title
+    await command(p, "painting.imageMirror", { axis: "horizontal", target: "all" });
+    expect([(await state(p)).undo, await isRed(800 - 1 - 150, 100)]).toEqual(["Mirror All Layers Horizontally", true]);
+    await command(p, "painting.undo");
+    await command(p, "painting.imageShear", { ask: true, target: "layers" });
+    await expect(p.getByTestId("painting-shear-image")).toContainText("Shear Layer");
+    await p.getByTestId("painting-shear-image").getByRole("button", { name: "Cancel" }).click();
   });
 
   test("the Edit menu, as the original's: copy and cut a selection (as one step), paste it back where it was, at the pointer, as a new painting, a picture from another program as a new layer, and the fills with the two colours", async ({ app, browserName }) => {

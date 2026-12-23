@@ -237,3 +237,115 @@ export function splitRects(w: number, h: number, horizontal: number, vertical: n
     }
   return out;
 }
+
+// ---- the Layer menu's Transform and Transform All Layers
+
+/**
+ * The pixel canvases a layer transform changes, as the original's: each node given and everything in it (a group's layers, a layer's
+ * masks), locked ones left out; null: every layer of the painting (Transform All Layers).
+ */
+function canvasesOf(p: Painting, ids: readonly string[] | null): Array<[string, Canvas]> {
+  const out = new Map<string, Canvas>();
+  const add = (n: LayerMeta): void => {
+    if (n.locked) return;
+    const c = p.canvases.get(n.id);
+    if (c && n.tiles) out.set(n.id, c);
+    n.children?.forEach(add);
+    n.masks?.forEach(add);
+  };
+  if (ids === null) p.nodes.forEach(add);
+  else for (const id of ids) {
+    const f = p.find(id);
+    if (f) add(f.node);
+  }
+  return [...out];
+}
+
+/** Each canvas changed by `f` where it is; with a selection (unless `whole`), only its selected pixels, put back over the rest. */
+function eachLayer(p: Painting, title: string, list: Array<[string, Canvas]>, f: (v: Dev) => Dev, whole = false): ImageChange {
+  if (!list.length) return no("There is no unlocked layer with pixels to change.");
+  const sel = whole ? null : p.selection;
+  p.change(title, () => {
+    for (const [id, c] of list) {
+      if (!sel) putDev(c, f(devOfCanvas(c)));
+      else {
+        const part = makeCanvas(p.width, p.height), px = ctxOf(part), cx = ctxOf(c);
+        px.drawImage(c, 0, 0);
+        px.globalCompositeOperation = "destination-in";
+        px.drawImage(sel, 0, 0);
+        cx.globalCompositeOperation = "destination-out";
+        cx.drawImage(sel, 0, 0);
+        cx.globalCompositeOperation = "source-over";
+        const moved = makeCanvas(p.width, p.height);
+        putDev(moved, f(devOfCanvas(part)));
+        cx.drawImage(moved, 0, 0);
+      }
+      p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    }
+  });
+  return { ok: true, title };
+}
+
+/** The box a layer transform turns round: the selection's, else what the layers hold (null: nothing). */
+function layersBox(p: Painting, list: Array<[string, Canvas]>): { x: number; y: number; w: number; h: number } | null {
+  const s = selectedRect(p);
+  if (s) return s;
+  let b: { x: number; y: number; w: number; h: number } | null = null;
+  for (const [, c] of list) {
+    const e = exactBounds(devOfCanvas(c));
+    if (!e) continue;
+    b = b ? { x: Math.min(b.x, e.x), y: Math.min(b.y, e.y), w: Math.max(b.x + b.w, e.x + e.w) - Math.min(b.x, e.x), h: Math.max(b.y + b.h, e.y + e.h) - Math.min(b.y, e.y) } : e;
+  }
+  return b;
+}
+
+export type LayerTarget = readonly string[] | null;
+const layerTitle = (ids: LayerTarget, one: string, many: string, all: string): string => (ids === null ? all : ids.length > 1 ? many.replace("%1", String(ids.length)) : one);
+
+/** Rotate Layer (radians, clockwise) round the middle of what it holds (or of the selection), the painting's size kept; Bicubic. */
+export function rotateLayers(p: Painting, ids: LayerTarget, radians: number): ImageChange {
+  const list = canvasesOf(p, ids), box = layersBox(p, list), title = layerTitle(ids, "Rotate Layer", "Rotate %1 Layers", "Rotate All Layers");
+  if (!box) return { ok: true, title, what: "Nothing to rotate" };
+  const m = workerMatrix({ turn: radians }), ox = box.x + box.w / 2, oy = box.y + box.h / 2, filter = filterById("Bicubic");
+  const tx = ox - (m[0] * ox + m[2] * oy + m[4]), ty = oy - (m[1] * ox + m[3] * oy + m[5]);
+  return eachLayer(p, title, list, (v) => transformDev(v, { turn: radians, tx, ty, filter }));
+}
+
+/** Shear Layer (whole degrees) round the middle of what it holds; nothing when its size would not change, as the original's. Bilinear. */
+export function shearLayers(p: Painting, ids: LayerTarget, angleX: number, angleY: number): ImageChange {
+  const list = canvasesOf(p, ids), box = layersBox(p, list), title = layerTitle(ids, "Shear Layer", "Shear %1 Layers", "Shear All Layers");
+  if (!box) return { ok: true, title, what: "Nothing to shear" };
+  const shx = Math.tan((angleX * 3.1415926535897932385) / 180), shy = Math.tan((angleY * 3.1415926535897932385) / 180);
+  const m = workerMatrix({ shx, shy }), r = mapRect(m, box);
+  if (r.w === box.w && r.h === box.h) return { ok: true, title, what: "Nothing to shear" };
+  const ox = box.x + box.w / 2, oy = box.y + box.h / 2, filter = filterById("Bilinear");
+  const tx = ox - (m[0] * ox + m[2] * oy + m[4]), ty = oy - (m[1] * ox + m[3] * oy + m[5]);
+  return eachLayer(p, title, list, (v) => transformDev(v, { shx, shy, tx, ty, filter }));
+}
+
+/** Resize Layer: what it holds (or the selection's box) to w × h px round its middle, with the filter. */
+export function scaleLayers(p: Painting, ids: LayerTarget, w: number, h: number, filter: FilterStrategy): ImageChange {
+  const list = canvasesOf(p, ids), box = layersBox(p, list), title = layerTitle(ids, "Scale Layer", "Scale %1 Layers", "Scale All Layers");
+  if (!box) return { ok: true, title, what: "Nothing to scale" };
+  const sx = Math.max(1, Math.round(w)) / box.w, sy = Math.max(1, Math.round(h)) / box.h;
+  if (sx === 1 && sy === 1) return { ok: true, title, what: "No change" };
+  const ox = box.x + box.w / 2, oy = box.y + box.h / 2;
+  return eachLayer(p, title, list, (v) => transformDev(v, { sx, sy, tx: ox - sx * ox, ty: oy - sy * oy, filter }));
+}
+
+/** The size Resize Layer opens at: what the layers hold, or the selection's box. */
+export const layersSize = (p: Painting, ids: LayerTarget): { w: number; h: number } => layersBox(p, canvasesOf(p, ids)) ?? { w: p.width, h: p.height };
+
+/** Offset Layer: the layers' pixels moved round inside the selection's box (the painting when nothing is selected). */
+export function offsetLayers(p: Painting, ids: LayerTarget, dx: number, dy: number): ImageChange {
+  const list = canvasesOf(p, ids), box = selectedRect(p) ?? { x: 0, y: 0, w: p.width, h: p.height };
+  // (the whole box moves round: the selection does not cut it again)
+  return eachLayer(p, layerTitle(ids, "Offset Layer", "Offset %1 Layers", "Offset All Layers"), list, (v) => offsetIn(v, Math.round(dx), Math.round(dy), box), true);
+}
+
+/** Mirror Layer (or All Layers) Horizontally (across) or Vertically: about the painting's middle, or with a selection its selected pixels about its box's middle. */
+export function mirrorLayers(p: Painting, ids: LayerTarget, across: boolean): ImageChange {
+  const title = ids === null ? (across ? "Mirror All Layers Horizontally" : "Mirror All Layers Vertically") : across ? "Mirror Layer Horizontally" : "Mirror Layer Vertically";
+  const box = selectedRect(p) ?? { x: 0, y: 0, w: p.width, h: p.height };
+  return eachLayer(p, title, canvasesOf(p, ids), (v) => mirrored(v, across ? box.x + box.w / 2 : box.y + box.h / 2, across));
+}

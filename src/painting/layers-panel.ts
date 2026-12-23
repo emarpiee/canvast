@@ -281,6 +281,26 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       { name: "Local selection", icon: "boxSelect", hint: sel ? "Keeps the selection with the layer" : "Select something first", does: ["maskNew", { mask: "selection" }], ...(sel ? {} : { off: "Select something first" }) },
     ];
   }
+  /** The original's Layer › Transform rows (`all`: Transform All Layers), each the Image menu's command on the layers. */
+  function transformRows(all: boolean): PaintMenuRow[] {
+    const t = { target: all ? "all" : "layers" }, L = all ? "All Layers" : "Layers";
+    return [
+      { name: `Mirror ${L} Horizontally`, icon: "flipHorizontal", hint: "Left and right swapped", does: ["imageMirror", { axis: "horizontal", ...t }] },
+      { name: `Mirror ${L} Vertically`, icon: "flipVertical", hint: "Top and bottom swapped", does: ["imageMirror", { axis: "vertical", ...t }] },
+      { name: `Scale ${L} to new Size...`, icon: "imageUpscale", hint: "What they hold, to a size", does: ["imageScale", { ask: true, ...t }] },
+      {
+        name: "Rotate", icon: "iterationCw", hint: "Round the middle of what they hold",
+        sub: [
+          { name: `Rotate ${L}...`, icon: "iterationCw", hint: "By an angle", does: ["imageRotate", { ask: true, ...t }] },
+          { name: `Rotate ${L} 90° to the Right`, icon: "rotateCwSquare", hint: "", does: ["imageRotate", { angle: 90, ...t }] },
+          { name: `Rotate ${L} 90° to the Left`, icon: "rotateCcw", hint: "", does: ["imageRotate", { angle: -90, ...t }] },
+          { name: `Rotate ${L} 180°`, icon: "rotate3d", hint: "", does: ["imageRotate", { angle: 180, ...t }] },
+        ],
+      },
+      { name: `Shear ${L}...`, icon: "reshape", hint: "Slanted by angles", does: ["imageShear", { ask: true, ...t }] },
+      ...(all ? [] : [{ name: "Offset Layers...", icon: "move", hint: "Moved round: what leaves comes back", does: ["imageOffset", { ask: true, ...t }] } as PaintMenuRow]),
+    ];
+  }
   function opRows(): PaintMenuRow[] {
     const p = c.painting();
     const n = p?.find(p.active)?.node;
@@ -334,6 +354,14 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
           { name: "To filter mask", icon: "slidersHorizontal", hint: "A filter mask of the layer under it", does: ["layerConvert", { to: "filter", filter: filt("levels") }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
           { name: "To selection mask", icon: "boxSelect", hint: "A selection of the layer under it", does: ["layerConvert", { to: "selection" }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
         ],
+      },
+      {
+        name: "Transform", icon: "scaling", hint: "The picked layers turned, mirrored, scaled",
+        sub: transformRows(false),
+      },
+      {
+        name: "Transform All Layers", icon: "scaling", hint: "Every layer; the image's size kept",
+        sub: transformRows(true),
       },
       {
         name: "Split alpha", icon: "droplets", hint: "Its transparency and a mask",

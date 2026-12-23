@@ -966,36 +966,6 @@ export function selectionToLayer(p: Painting, cut: boolean): Done {
   return { ok: true, id };
 }
 
-export type Turn = "mirrorX" | "mirrorY" | "rotateCW" | "rotateCCW" | "rotate180";
-const TURN_TITLE: Record<Turn, string> = { mirrorX: "Mirror layer across", mirrorY: "Mirror layer up and down", rotateCW: "Turn layer right", rotateCCW: "Turn layer left", rotate180: "Turn layer around" };
-
-/** Mirror or turn a layer (every paint layer in a group) about the painting's centre. */
-export function turnLayer(p: Painting, id: string, turn: Turn): Done {
-  const f = p.find(id);
-  if (!f) return no("There is no such layer.");
-  const ids: string[] = [];
-  const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
-  add(f.node);
-  if (!ids.length) return no(`“${f.node.name}” is locked.`);
-  p.change(TURN_TITLE[turn], () => {
-    for (const i of ids) {
-      const c = p.canvases.get(i)!, copy = makeCanvas(p.width, p.height);
-      ctxOf(copy).drawImage(c, 0, 0);
-      const x = ctxOf(c);
-      x.clearRect(0, 0, p.width, p.height);
-      x.save();
-      x.translate(p.width / 2, p.height / 2);
-      if (turn === "mirrorX") x.scale(-1, 1);
-      else if (turn === "mirrorY") x.scale(1, -1);
-      else x.rotate(turn === "rotateCW" ? Math.PI / 2 : turn === "rotateCCW" ? -Math.PI / 2 : Math.PI);
-      x.drawImage(copy, -p.width / 2, -p.height / 2);
-      x.restore();
-      p.touched(i, { x0: 0, y0: 0, x1: p.width, y1: p.height });
-    }
-  });
-  return { ok: true };
-}
-
 /**
  * The layer's pixels moved by (dx, dy) px (a group's: each of its unlocked paint layers'), one step to undo. With a selection, only the
  * selected pixels move, and the selection with them. What goes past the edge is cut off.

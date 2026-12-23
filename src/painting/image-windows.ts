@@ -137,12 +137,22 @@ const linkBtn = (ctx: ImageWindowCtx, attr: string, on: boolean, off = false): s
 const lockBtn = (ctx: ImageWindowCtx, attr: string, on: boolean, what: string): string =>
   ` <button type="button" class="layer-btn" ${attr} aria-pressed="${on}" aria-label="Lock ${what}" title="Lock ${what}">${ctx.icon(on ? "lock" : "lockOpen")}</button>`;
 
+/** The Layer menu's Transform (`target` layers, `count` of them) or Transform All Layers, opening the Image window under its own title. */
+export interface LayerWindow {
+  target: string;
+  all: boolean;
+  count: number;
+}
+/** The original's title for a layer window: "Rotate Layer", "Rotate 2 Layers" (all of them: the painting's root, one). */
+const layerCaption = (verb: string, l: LayerWindow): string => (!l.all && l.count > 1 ? `${verb} ${l.count} Layers` : `${verb} Layer`);
+const targetOf = (l?: LayerWindow): Record<string, unknown> => (l ? { target: l.target } : {});
+
 // ---- Rotate Image
 
-/** Rotate Image: Right or Left; 90, 180 or 270 degrees, or a custom angle (moving it picks Custom). */
-export function openRotateImage(ctx: ImageWindowCtx): void {
+/** Rotate Image (or Rotate Layer): Right or Left; 90, 180 or 270 degrees, or a custom angle (moving it picks Custom). */
+export function openRotateImage(ctx: ImageWindowCtx, layer?: LayerWindow): void {
   openForm(ctx, {
-    title: "Rotate Image",
+    title: layer ? layerCaption("Rotate", layer) : "Rotate Image",
     testid: "painting-rotate-image",
     values: { direction: "right", angle: "custom", custom: 0 },
     sections: () => [
@@ -155,23 +165,23 @@ export function openRotateImage(ctx: ImageWindowCtx): void {
     set: (k, _x, v) => void (k === "custom" && (v["angle"] = "custom")),
     ok: (v) => {
       const deg = v["angle"] === "custom" ? Number(v["custom"]) : Number(v["angle"]);
-      ctx.run("imageRotate", { angle: v["direction"] === "left" ? -deg : deg });
+      ctx.run("imageRotate", { angle: v["direction"] === "left" ? -deg : deg, ...targetOf(layer) });
     },
   });
 }
 
 // ---- Shear Image
 
-export function openShearImage(ctx: ImageWindowCtx): void {
+export function openShearImage(ctx: ImageWindowCtx, layer?: LayerWindow): void {
   openForm(ctx, {
-    title: "Shear Image",
+    title: layer ? layerCaption("Shear", layer) : "Shear Image",
     testid: "painting-shear-image",
     values: { x: 0, y: 0 },
     sections: () => [{ title: "Shear Image", items: [
       { k: "x", t: "range", label: "Shear angle X", min: -45, max: 45, step: 1, def: 0, usual: [-45, 45] },
       { k: "y", t: "range", label: "Shear angle Y", min: -45, max: 45, step: 1, def: 0, usual: [-45, 45] },
     ] }],
-    ok: (v) => ctx.run("imageShear", { x: Math.trunc(Number(v["x"])), y: Math.trunc(Number(v["y"])) }),
+    ok: (v) => ctx.run("imageShear", { x: Math.trunc(Number(v["x"])), y: Math.trunc(Number(v["y"])), ...targetOf(layer) }),
   });
 }
 
@@ -181,7 +191,7 @@ export function openShearImage(ctx: ImageWindowCtx): void {
 const keptUnits: Record<string, string> = {};
 
 /** Offset Image: X and Y (from 0, in a unit), opening at half the box's size; "Offset by x/2, y/2" puts them back there. */
-export function openOffsetImage(ctx: ImageWindowCtx, f: ImageFacts, box: { w: number; h: number }): void {
+export function openOffsetImage(ctx: ImageWindowCtx, f: ImageFacts, box: { w: number; h: number }, layer?: LayerWindow): void {
   const half = (): Values => ({ x: Math.trunc(box.w / 2), y: Math.trunc(box.h / 2) });
   const v: Values = { ...half(), xUnit: keptUnits["offX"] ?? "px", yUnit: keptUnits["offY"] ?? "px" };
   // (values are kept in px: shown in their units)
@@ -191,7 +201,7 @@ export function openOffsetImage(ctx: ImageWindowCtx, f: ImageFacts, box: { w: nu
     v["y"] = rounded(toUnit(px.y, String(v["yUnit"]), f, true), decimals(String(v["yUnit"])));
   };
   openForm(ctx, {
-    title: "Offset Image",
+    title: layer ? layerCaption("Offset", layer) : "Offset Image",
     testid: "painting-offset-image",
     values: v,
     sections: (vv) => [{ title: "Offset", items: [
@@ -215,7 +225,7 @@ export function openOffsetImage(ctx: ImageWindowCtx, f: ImageFacts, box: { w: nu
     ok: (vv) => {
       keptUnits["offX"] = String(vv["xUnit"]);
       keptUnits["offY"] = String(vv["yUnit"]);
-      ctx.run("imageOffset", { x: Math.round(px.x), y: Math.round(px.y) });
+      ctx.run("imageOffset", { x: Math.round(px.x), y: Math.round(px.y), ...targetOf(layer) });
     },
   });
 }
@@ -353,7 +363,7 @@ let lastFilter = "";
  * Scale To New Size: Pixel Dimensions (width, height in px, %, vw or vh, linked; the filter, Auto naming the one it picks) and Print
  * Size (width, height, resolution in pixels per inch or per centimetre); Constrain proportions; Adjust print size separately.
  */
-export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts): void {
+export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts, layer?: LayerWindow): void {
   const st = { w: f.w, h: f.h, res: f.res, keep: keptUnits["scaleKeep"] !== "0", separate: keptUnits["scaleSeparate"] === "1", printW: f.w / f.res, printH: f.h / f.res };
   const aspect = f.w / f.h, printAspect = aspect;
   const v: Values = { pxUnit: keptUnits["scalePx"] ?? "px", printUnit: keptUnits["scalePrint"] ?? "cm", resUnit: keptUnits["scaleRes"] ?? "in", filter: lastFilter || "auto" };
@@ -376,7 +386,7 @@ export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts): void {
   const filterOpts = (): ReadonlyArray<readonly [string, string]> => [["auto", `Auto (${auto()})`], ...[...FILTERS].sort((a, b) => a.name.localeCompare(b.name)).map((x) => [x.id, x.name] as const)];
   const maxPx = 100000000;
   openForm(ctx, {
-    title: "Scale To New Size",
+    title: layer ? layerCaption("Resize", layer) : "Scale To New Size",
     testid: "painting-scale-image",
     values: v,
     sections: (vv) => {
@@ -388,7 +398,7 @@ export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts): void {
           { k: "pxUnit", t: "choice", label: "Pixel unit", opts: unitOpts(IMLENGTH_UNITS), def: "px", dropdown: true },
           { k: "filter", t: "choice", label: "Filter", opts: filterOpts(), def: "auto", dropdown: true, tip: FILTERS.filter((x) => x.description).map((x) => `${x.name}: ${x.description}`).join("\n") },
         ] },
-        { title: "Print Size", items: [
+        ...(layer ? [] : [{ title: "Print Size", items: [
           { k: "pw", t: "range", label: "Width", min: 0.0001, max: maxPx / st.res / (IN_PER_UNIT[pr] ?? 1), step: 0.0001, def: Number(vv["pw"]), usual: [0.0001, (f.w * 2) / f.res / (IN_PER_UNIT[pr] ?? 1)] },
           { k: "ph", t: "range", label: "Height", min: 0.0001, max: maxPx / st.res / (IN_PER_UNIT[pr] ?? 1), step: 0.0001, def: Number(vv["ph"]), usual: [0.0001, (f.h * 2) / f.res / (IN_PER_UNIT[pr] ?? 1)] },
           { k: "printUnit", t: "choice", label: "Print unit", opts: unitOpts(LENGTH_UNITS.slice(0, 7)), def: "cm", dropdown: true },
@@ -396,7 +406,7 @@ export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts): void {
           { k: "resUnit", t: "choice", label: "Resolution unit", opts: [["in", "Pixels/Inch"], ["cm", "Pixels/Centimeter"]], def: "in", dropdown: true },
           { k: "keep", t: "toggle", label: "Constrain proportions", def: true, tip: "Constrain aspect ratio" },
           { k: "separate", t: "toggle", label: "Adjust print size separately", def: false },
-        ] },
+        ] }] as PaintSection[]),
       ];
     },
     extra: (s) => (s.k === "w" ? linkBtn(ctx, "data-sc-link=px", st.keep) : s.k === "pw" ? linkBtn(ctx, "data-sc-link=print", st.separate ? true : st.keep, st.separate) : ""),
@@ -438,7 +448,9 @@ export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts): void {
       // (a filter picked by name is remembered for the next time; Auto is not, as the original's)
       if (vv["filter"] !== "auto") lastFilter = String(vv["filter"]);
       const w = Math.round(st.w), h = Math.round(st.h);
-      ctx.run("imageScale", { width: w, height: h, resolution: st.res, filter: vv["filter"] === "auto" ? autoFilter({ w: f.w, h: f.h }, { w, h }).id : String(vv["filter"]) });
+      const filter = vv["filter"] === "auto" ? autoFilter({ w: f.w, h: f.h }, { w, h }).id : String(vv["filter"]);
+      // (a layer's size has no print size: its resolution is the painting's)
+      ctx.run("imageScale", layer ? { width: w, height: h, filter, ...targetOf(layer) } : { width: w, height: h, resolution: st.res, filter });
     },
   });
 }

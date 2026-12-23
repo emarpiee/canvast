@@ -7158,17 +7158,32 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (live) return fail("Lift the pen first.");
         if (tf) transformEnd();
         const facts = { w: p!.width, h: p!.height, res: p!.resolution };
+        // (the Layer menu's Transform: the picked layers; Transform All Layers: every one; else the image)
+        const target = str(o["target"]) ?? "image", ids: imageOps.LayerTarget = target === "all" ? null : layersPanel.picked().length ? layersPanel.picked() : [p!.active];
         if (o["ask"] === true) {
-          if (a === "imageRotate") openRotateImage(imageCtx);
-          else if (a === "imageShear") openShearImage(imageCtx);
-          else if (a === "imageOffset") openOffsetImage(imageCtx, facts, imageOps.offsetBox(p!));
+          const layer = target === "image" ? undefined : { target, all: target === "all", count: ids?.length ?? 0 };
+          if (a === "imageRotate") openRotateImage(imageCtx, layer);
+          else if (a === "imageShear") openShearImage(imageCtx, layer);
+          else if (a === "imageOffset") openOffsetImage(imageCtx, facts, imageOps.offsetBox(p!), layer);
           else if (a === "imageCanvasSize") openResizeCanvas(imageCtx, facts);
-          else if (a === "imageScale") openScaleImage(imageCtx, facts);
+          else if (a === "imageScale") openScaleImage(imageCtx, layer ? { ...facts, ...((s) => ({ w: s.w, h: s.h }))(imageOps.layersSize(p!, ids)) } : facts, layer);
           return { ok: true, what: "Asked" };
         }
         const number = (k: string, d: number): number => num(o[k]) ?? d;
         let r: imageOps.ImageChange;
-        if (a === "imageRotate") r = imageOps.rotateImage(p!, (clamp(number("angle", 90), -360, 360) * Math.PI) / 180);
+        if (target !== "image" && (a === "imageRotate" || a === "imageShear" || a === "imageOffset" || a === "imageScale" || a === "imageMirror")) {
+          if (a === "imageRotate") r = imageOps.rotateLayers(p!, ids, (clamp(number("angle", 90), -360, 360) * Math.PI) / 180);
+          else if (a === "imageShear") r = imageOps.shearLayers(p!, ids, Math.trunc(clamp(number("x", 0), -45, 45)), Math.trunc(clamp(number("y", 0), -45, 45)));
+          else if (a === "imageOffset") r = imageOps.offsetLayers(p!, ids, number("x", Math.trunc(imageOps.offsetBox(p!).w / 2)), number("y", Math.trunc(imageOps.offsetBox(p!).h / 2)));
+          else if (a === "imageScale") {
+            const s = imageOps.layersSize(p!, ids), w = Math.round(number("width", s.w)), h = Math.round(number("height", s.h)), fid = str(o["filter"]);
+            r = imageOps.scaleLayers(p!, ids, w, h, fid ? filterById(fid) : filterById("Bicubic"));
+          } else {
+            const axis = str(o["axis"]);
+            if (axis !== "horizontal" && axis !== "vertical") return fail('"axis" is horizontal or vertical.');
+            r = imageOps.mirrorLayers(p!, ids, axis === "horizontal");
+          }
+        } else if (a === "imageRotate") r = imageOps.rotateImage(p!, (clamp(number("angle", 90), -360, 360) * Math.PI) / 180);
         else if (a === "imageShear") r = imageOps.shearImage(p!, Math.trunc(clamp(number("x", 0), -45, 45)), Math.trunc(clamp(number("y", 0), -45, 45)));
         else if (a === "imageMirror") {
           const axis = str(o["axis"]);
