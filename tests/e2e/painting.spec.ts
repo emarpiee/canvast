@@ -3995,7 +3995,8 @@ test.describe("the Painting view", () => {
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "on"));
     await line("touch", 34);
     await expect.poll(strokes).toBe(s0 + 3);
-    await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "auto"));    // Settings › Tablet Tester: a pen line drawn in its box is written in its log, with its pressure and tilt
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "auto"));
+    // Settings › Tablet Tester: a pen line drawn in its box is written in its log, with its pressure and tilt
     await command(p, "painting.tabletTester");
     const tester = p.getByTestId("painting-tablet-tester");
     await tester.locator("[data-tt-pad]").evaluate((el) => {
@@ -4006,6 +4007,13 @@ test.describe("the Painting view", () => {
     await expect(tester.locator("[data-tt-log]")).toHaveValue(/Stylus move X=[\d.]+ Y=[\d.]+ B=1 P=50\.0% TX=20 TY=0 S=[\d.]+ \(DRAW\)/);
     await tester.getByRole("button", { name: "Close" }).click();
     await expect(tester).toBeHidden();
+    // the Touch panel, as the original's touch docker: big buttons, each its command (Size up: the brush a step bigger)
+    await command(p, "painting.showPanel", { panel: "touch", on: true });
+    const touch = p.getByTestId("painting-touch");
+    await expect(touch.getByRole("button")).toHaveCount(18);
+    const size0 = (await state(p)).size;
+    await touch.getByRole("button", { name: "Size up" }).click();
+    await expect.poll(async () => (await state(p)).size).toBeGreaterThan(size0);
   });
   test("on a small screen the touch bar shows and the panels are tabs of one sheet under the painting", async ({ app }) => {
     const p = app.page;

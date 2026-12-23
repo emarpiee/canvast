@@ -4701,6 +4701,12 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 .pt-zoom-slider { width: calc(var(--ctl) * 4); }
 .pt-touch { display: none; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-top: var(--line-w) solid var(--hud-border); background: var(--hud-bg); overflow-x: auto; }
 .pt-touch .pt-value input[type="range"] { width: calc(var(--size-slider-w) * 0.8); }
+/* the Touch panel, as the original's touch docker: big buttons in rows, each its icon over its name */
+.pt-touch-panel { display: flex; flex-direction: column; gap: var(--s-4); padding: var(--s-4); }
+.pt-touch-row { display: flex; gap: var(--s-4); }
+.pt-touch-btn { flex: 1; min-width: 0; min-height: calc(var(--ctl) * 1.6); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-2); border: var(--line-w) solid var(--hud-border); border-radius: var(--ctl-r); background: var(--hud-bg); color: var(--hud-fg); font-size: var(--text-xs); cursor: pointer; }
+.pt-touch-btn:hover { background: var(--hud-hover); }
+.pt-touch-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 @media (pointer: coarse) { .pt-touch { display: flex; } }
 @media (max-width: 640px) {
   .pt-touch { display: flex; }

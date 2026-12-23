@@ -86,6 +86,7 @@ import { createPalettePanel, openNewPalette, openPaletteEditor, openRemoveGroup,
 import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, removeGroup, removeSwatch, setColumns, setSwatch, swatchAt, swatchesOf, type PaletteDoc } from "./palette-file";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
+import { createTouchPanel } from "./touch-panel";
 import { cleanMixer, createMixer, mixerStart, mixesOf, type MixerState } from "./mixer-panel";
 import { cleanHud, createBrushHud, hudShown } from "./brush-hud";
 import { openBundleManager } from "./bundle-manager";
@@ -1194,7 +1195,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer"), artistic: panel("artistic"), gamut: panel("gamut"), brushHud: panel("brushHud"), taskSets: panel("taskSets") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer"), artistic: panel("artistic"), gamut: panel("gamut"), brushHud: panel("brushHud"), taskSets: panel("taskSets"), touch: panel("touch") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -2002,6 +2003,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     tasks.list.push({ a, o: JSON.parse(JSON.stringify(o)) as Record<string, unknown> });
     taskPanel.draw();
   };
+  // ---- the Touch panel (src/painting/touch-panel.ts)
+  createTouchPanel(panels.touch, (a, o) => host.runCommand(a, o), (n) => I(n));
   // ---- the Snapshot panel (src/painting/snapshots.ts)
   const snapshotsPanel = createSnapshotsPanel({ el: panels.snapshot, bar: bars.snapshot!, painting: () => painting, run: (o) => host.runCommand("snapshot", o), icon: (n) => I(n) });
   const patternsPanel = createPatternsPanel({
