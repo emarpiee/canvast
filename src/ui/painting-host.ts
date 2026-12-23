@@ -560,6 +560,39 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     setSetting("painting.last", h);
     return h;
   }
+  /** A picture of the painting as a file in the library (by `name`, cleaned, with the type's extension), tagged; its item, or null when it could not be made. */
+  async function keepPicture(pic: HTMLCanvasElement | OffscreenCanvas, name: string, tag: string, type: "png" | "jpeg" | "webp" = "png", quality?: number): Promise<{ hash: string; name: string; where: string } | null> {
+    const mime = `image/${type}`, q = quality === undefined ? undefined : quality / 100;
+    const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, mime, q)) : await (pic as OffscreenCanvas).convertToBlob({ type: mime, ...(q === undefined ? {} : { quality: q }) });
+    if (!blob || blob.type !== mime) return null;
+    const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(name, "kept", "picture")}.${type === "jpeg" ? "jpg" : type}`, { type: mime }), true);
+    return { hash: record.hash, name: record.name, where: await fileInLibrary(session, record.hash, settings.get("painting.folder"), [tag]) };
+  }
+  /**
+   * Export and Export Advanced, as the original's: the picture as its layers make it, as a PNG (Export) or as the type and options its
+   * window gives (Export Advanced): here into the library. A JPEG has no transparency: it is filled with the colour given, white at first.
+   */
+  async function exportPicture(ap: PaintingApp, o: Record<string, unknown>): Promise<Result> {
+    const p = ap.painting;
+    if (!p) return { ok: false, error: "Open a painting first." };
+    const type = o["type"] === "jpeg" || o["type"] === "webp" ? o["type"] : "png";
+    const quality = typeof o["quality"] === "number" ? Math.min(100, Math.max(0, Math.round(o["quality"]))) : undefined;
+    let pic: HTMLCanvasElement | OffscreenCanvas = p.comp;
+    if (type === "jpeg") {
+      const c = document.createElement("canvas");
+      c.width = p.width;
+      c.height = p.height;
+      const g = c.getContext("2d")!;
+      g.fillStyle = typeof o["background"] === "string" && /^#[0-9a-f]{6}$/i.test(o["background"]) ? o["background"] : "#ffffff";
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(p.comp, 0, 0);
+      pic = c;
+    }
+    const kept = await keepPicture(pic, typeof o["name"] === "string" && o["name"].trim() ? o["name"].trim() : baseName(ap), "painting", type, type === "png" ? undefined : quality ?? 80);
+    if (!kept) return { ok: false, error: `This browser cannot write ${type.toUpperCase()} pictures.` };
+    d.say(`“${kept.name}” saved to ${kept.where}`);
+    return { ok: true, made: [kept.hash], what: kept.name };
+  }
   /**
    * Save Group Layers, as the original's: each group layer (only the top ones unless asked; invisible ones only when asked) as a
    * picture of the painting's size, named "<name>_<group name, spaces as _>": here PNG files into the library. The original stops
@@ -582,12 +615,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!groups.length) return { ok: false, error: invisible ? "The painting has no group layers." : "The painting has no visible group layers." };
     const made: string[] = [];
     for (const g of groups) {
-      const pic = p.layerPicture(g.id);
-      const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
-      if (!blob) return { ok: false, error: "The picture could not be made here." };
-      const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(`${base}_${g.name.replace(/ /g, "_")}`, "kept", "layer")}.png`, { type: "image/png" }), true);
-      await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
-      made.push(record.hash);
+      const kept = await keepPicture(p.layerPicture(g.id), `${base}_${g.name.replace(/ /g, "_")}`, "layer");
+      if (!kept) return { ok: false, error: "The picture could not be made here." };
+      made.push(kept.hash);
     }
     d.say(`${made.length === 1 ? "1 group" : `${made.length} groups`} saved to the library`);
     return { ok: true, made, what: made.length === 1 ? "1 group saved" : `${made.length} groups saved` };
@@ -762,16 +792,14 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
     // (Save Group Layers' window is the painting's own; it then comes back here without "ask")
     if (a === "groupsSave" && o["ask"] !== true) return saveGroups(ap, o);
+    if (a === "docExport" && o["ask"] !== true) return exportPicture(ap, o);
     if (a === "layerToFile" && typeof o["file"] !== "string") {
       // (as the original's Convert to File Layer: the layer saved as "<painting>_<layer>.png", here into the library, then shown by a file layer)
       const p = ap.painting, node = p?.find(typeof o["layer"] === "string" ? o["layer"] : p.active)?.node;
       if (!p || !node || node.kind === "mask") return { ok: false, error: "Pick a layer to convert." };
-      const pic = p.layerPicture(node.id);
-      const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
-      if (!blob) return { ok: false, error: "The picture could not be made here." };
-      const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(`${splitName(ap.name).stem}_${node.name}`, "kept", "layer")}.png`, { type: "image/png" }), true);
-      await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
-      return ap.act("layerToFile", { layer: node.id, file: record.hash }, allowPaint);
+      const kept = await keepPicture(p.layerPicture(node.id), `${baseName(ap)}_${node.name}`, "layer");
+      if (!kept) return { ok: false, error: "The picture could not be made here." };
+      return ap.act("layerToFile", { layer: node.id, file: kept.hash }, allowPaint);
     }
     if (a === "layerInfo" && o["ask"] === true) {
       // (the original's Dublin Core page; its Exif and List pages left out: a layer made here has nothing else)
@@ -830,13 +858,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const pkg = await import("../painting");
         const merged = a === "splitAlphaSave" ? pkg.alphaMerged(p, id) : null;
         if (typeof merged === "string") return { ok: false, error: merged };
-        const pic = merged?.pic ?? p.layerPicture(id), node = { name: merged?.name ?? found.name };
-        const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
-        if (!blob) return { ok: false, error: "The picture could not be made here." };
-        const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(node.name, "kept", "layer")}.png`, { type: "image/png" }), true);
-        const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
-        d.say(`“${record.name}” saved to ${where}`);
-        return { ok: true, made: [record.hash], what: record.name };
+        const kept = await keepPicture(merged?.pic ?? p.layerPicture(id), merged?.name ?? found.name, "layer");
+        if (!kept) return { ok: false, error: "The picture could not be made here." };
+        d.say(`“${kept.name}” saved to ${kept.where}`);
+        return { ok: true, made: [kept.hash], what: kept.name };
       }
       case "vectorSaveSvg": {
         // (as the original's Save Vector Layer as SVG: the layer's shapes on a page of the painting's size; here into the library)

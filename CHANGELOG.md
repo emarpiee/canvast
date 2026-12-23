@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.266 — Painting: Export and Export Advanced (2026-12-23)
+
+- **Added:** the painting's File menu has Export (a PNG in the Library) and Export Advanced… (PNG, JPEG or WebP with its quality and a JPEG's background), as the original's ([Saving paintings](MANUAL.md#saving-paintings))
+
 ## 1.4.265 — Painting: Convert to Shape (2026-12-23)
 
 - **Added:** the Select menu › Convert to Shape: the selection's outline as a vector shape on a vector layer, as the original's ([Painting](MANUAL.md#painting))

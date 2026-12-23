@@ -411,6 +411,16 @@ export const PAINTING_ACTIONS = {
       { name: "name", type: "text", doc: "the new layer's name (default: the file's name)" },
     ],
   },
+  docExport: {
+    title: "Export", hint: "The picture as a PNG, JPEG or WebP file", kind: "file", icon: "imageDown",
+    options: [
+      { name: "type", type: "choice", doc: "the file type (default png)", choices: ["png", "jpeg", "webp"] },
+      { name: "quality", type: "number", doc: "JPEG and WebP quality, 0 to 100 (default 80)", min: 0, max: 100 },
+      { name: "background", type: "text", doc: "what a JPEG's transparency is filled with, #rrggbb (default white)" },
+      { name: "name", type: "text", doc: "the file's name (default: the painting's)" },
+      ASK,
+    ],
+  },
   selectToShape: { title: "Convert to shape", hint: "The selection's outline as a vector shape", kind: "edit", icon: "shapes" },
   layerToFile: { title: "To file layer", hint: "Saved as a picture it then shows", kind: "edit", icon: "fileImage", options: [LAYER, { name: "file", type: "text", doc: "the library picture it shows (default: the layer saved as a PNG first)" }] },
   layerInfo: {

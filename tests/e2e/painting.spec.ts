@@ -2542,6 +2542,10 @@ test.describe("the Painting view", () => {
     const group = (await state(p)).layers.find((l) => l.kind === "group")!.name;
     await command(p, "painting.groupsSave", { name: "Night" });
     await expect.poll(names).toContain(`Night_${group.replace(/ /g, "_")}.png`);
+    // Export: the picture as a PNG; Export Advanced: as the type its window gives (JPEG, its quality)
+    await command(p, "painting.docExport", { name: "Final" });
+    await command(p, "painting.docExport", { name: "Final", type: "jpeg", quality: 90 });
+    await expect.poll(names).toEqual(expect.arrayContaining(["Final.png", "Final.jpg"]));
     await command(p, "painting.undo");
     await command(p, "painting.new", { width: 64, height: 64 });
     expect((await state(p)).width).toBe(64);

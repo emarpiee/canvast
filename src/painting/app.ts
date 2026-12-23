@@ -36,7 +36,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -1914,6 +1914,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         { name: "Save As…", icon: "save", hint: "Ctrl+Shift+S", does: ["saveAs"], sep: true, ...off },
         { name: "Save Incremental Version", icon: "save", hint: "As name_001, then _002", does: ["saveVersion"], ...off },
         { name: "Save Incremental Backup", icon: "save", hint: "F4", does: ["saveBackup"], ...off },
+        { name: "Export", icon: "imageDown", hint: "As a PNG in the Library", does: ["docExport"], sep: true, ...off },
+        { name: "Export Advanced…", icon: "imageDown", hint: "Its type and options first", does: ["docExport", { ask: true }], ...off },
         { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
         { name: "Close All", icon: "x", hint: "Ctrl+Shift+W", does: ["docCloseAll"], ...off },
       ]);
@@ -5544,6 +5546,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         });
         changed();
         return { ok: true, what: "Edit metadata" };
+      }
+      case "docExport": {
+        // (only Export Advanced's window here: the file is made by the host)
+        const n = needs();
+        if (n) return n;
+        openExportAdvanced(imageCtx, name.replace(/\.ora$/i, ""));
+        return { ok: true, what: "Asked" };
       }
       case "groupsSave": {
         // (only its window here: the files are saved by the host)

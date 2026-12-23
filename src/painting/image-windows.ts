@@ -117,7 +117,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     close();
     f.ok(v);
   };
-  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.clonesArray, painting.groupsSave, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
+  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.clonesArray, painting.groupsSave, painting.docExport, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
   dlg.addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
     if (el.closest("[data-i-cancel]")) return cancel();
@@ -176,6 +176,22 @@ export function openRotateImage(ctx: ImageWindowCtx, layer?: LayerWindow): void 
       const deg = v["angle"] === "custom" ? Number(v["custom"]) : Number(v["angle"]);
       ctx.run("imageRotate", { angle: v["direction"] === "left" ? -deg : deg, ...targetOf(layer) });
     },
+  });
+}
+
+// ---- Export Advanced
+
+/** File › Export Advanced, as the original's export with its options window: the type and what that type takes (the file goes into the library). */
+export function openExportAdvanced(ctx: ImageWindowCtx, name: string): void {
+  openForm(ctx, {
+    title: "Export Advanced",
+    testid: "painting-export",
+    values: { type: "png", quality: 80, background: "#ffffff" },
+    sections: (v) => [
+      { title: `File ${name}`, items: [{ k: "type", t: "choice", label: "File type", opts: [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"]], def: "png" } as PaintSetting] },
+      ...(v["type"] === "png" ? [] : [{ title: "Options", items: [{ k: "quality", t: "range", label: "Quality", min: 0, max: 100, step: 1, def: 80, usual: [0, 100] } as PaintSetting, ...(v["type"] === "jpeg" ? [{ k: "background", t: "colour", label: "Transparent pixel fill color", def: "#ffffff" } as PaintSetting] : [])] }]),
+    ],
+    ok: (v) => ctx.run("docExport", { name, type: v["type"], quality: v["quality"], background: v["background"] }),
   });
 }
 
