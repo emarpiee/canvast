@@ -1859,7 +1859,14 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await expect.poll(async () => (await own()).items).toBe(1);
     await expect.poll(async () => (await layers()).at(-1)!.items).toBe(1);
-    await command(p, "paint.set", { which: "fill", paint: "#0000ff" });
+    // (the Colour panel and the selected shape in step: a colour picked there fills it, by the canvas's own fill, and a shape selected
+    // shows its fill there)
+    await command(p, "painting.colour", { hex: "#0000ff" });
+    await command(p, "paint.set", { which: "fill", paint: "#ff0000" });
+    await command(p, "select.none");
+    await command(p, "edit.selectAll");
+    await expect.poll(async () => (await state(p)).colour).toBe("#ff0000");
+    await command(p, "painting.colour", { hex: "#0000ff" });
     // another layer picked: the canvas's tools go, the toolbar goes back, and the painting shows the layer as the canvas draws it
     await command(p, "painting.layerPick", { layer: paper });
     await expect(vec).toHaveCount(0);

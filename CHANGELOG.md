@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.344 — Painting: vector colours and the Colour panel (2026-12-24)
+
+- **Changed:** on a vector layer, the Colour panel shows the selected shape's fill, and a colour picked there fills the selected shapes, with the canvas's own fill ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The vector editor takes `picked(hex)` and gives `fill(hex)` (`paint.set`, skipped when the shapes already have that colour).
+
 ## 1.4.343 — Painting: Export Advanced as the original (2026-12-24)
 
 - **Changed:** Export Advanced shows what a flat picture loses (the layers merged, assistants, reference images, the grid) with Also save painting, and has the original's Options (keep the transparency or fill it, quality) and Resize (width and height linked, a PNG's resolution, the scaling filter), the picture flattened before it is scaled ([Painting](MANUAL.md#painting))

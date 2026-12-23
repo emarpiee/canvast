@@ -18,11 +18,12 @@ import { ViewState } from "./view-state";
 import { addCanvasView, dropBarActions, focusCanvasView, focusedCanvasView, setBarActions } from "../canvas/focus";
 import { createFocusCycle } from "../interaction/item-navigation";
 import type { TextEditor } from "../ui/text-editor";
+import { pressCommand } from "../commands/registry";
 
 /** Where a painting is seen (the painting's own words, src/painting/app.ts `ViewPose`; not imported: only its host reaches into it). */
 interface ViewPose { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }
-interface VectorEditOptions { stage: HTMLElement; tools: HTMLElement; items: string; width: number; height: number; pose: ViewPose; commit(items: unknown[], title: string): void; undo(): void; redo(): void; posed(p: ViewPose): void }
-interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(): boolean; info(): { tool: string; items: number }; close(): void }
+interface VectorEditOptions { stage: HTMLElement; tools: HTMLElement; items: string; width: number; height: number; pose: ViewPose; commit(items: unknown[], title: string): void; undo(): void; redo(): void; picked(hex: string): void; posed(p: ViewPose): void }
+interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(): boolean; fill(hex: string): boolean; info(): { tool: string; items: number }; close(): void }
 
 /** A view of a canvas's parts, as the canvas's wiring takes them (app/main.ts `ViewParts`). */
 export interface VectorViewParts { doc: DocumentStore; view: ViewState; editor: EditorState; index: FrameIndex; focus: { tap(): void }; labels: () => ItemLabel[]; active: () => boolean }
@@ -168,6 +169,16 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
         o.posed(p);
       });
       const offFollow = engine.follow(editor);
+      // (the painting's Colour panel shows the first selected shape's plain fill, read when the selection changes)
+      const fillOf = (k: string): unknown => (doc.get(k) as { fill?: unknown } | undefined)?.fill;
+      let picked = "";
+      const offPicked = editor.subscribe(() => {
+        const sel = [...editor.selection], key = sel.join(" ");
+        if (key === picked) return;
+        picked = key;
+        const f = sel.map(fillOf).find((x) => x !== undefined);
+        if (typeof f === "string" && /^#[0-9a-f]{6}/i.test(f)) o.picked(f.slice(0, 7).toLowerCase());
+      });
       // (its keys stay the painting's once something of the painting's own is pressed, and come back with a press here, or in a menu or popover opened from here)
       let here = false;
       const away = (e: PointerEvent): void => {
@@ -196,6 +207,14 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
           engine.invalidate();
         },
         keys: () => here && focusedCanvasView() === id,
+        fill(hex) {
+          const sel = [...editor.selection].filter((k) => fillOf(k) !== undefined);
+          if (!sel.length) return false;
+          // (already that colour: no step to undo)
+          if (sel.every((k) => String(fillOf(k)).toLowerCase() === hex.toLowerCase())) return true;
+          focusCanvasView(id);
+          return pressCommand("paint.set", { which: "fill", paint: hex });
+        },
         info: () => ({ tool: editor.tool, items: [...doc.all()].length }),
         close() {
           if (text.isOpen) text.commit();
@@ -206,6 +225,7 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
           ro.disconnect();
           offPose();
           offFollow();
+          offPicked();
           offDoc();
           offTools();
           offStage();

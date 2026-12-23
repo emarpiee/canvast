@@ -236,6 +236,8 @@ export interface VectorEditOptions {
   redo(): void;
   /** The view was moved, zoomed or turned by the app's tools. */
   posed(p: ViewPose): void;
+  /** The selection there changed: the first selected shape's plain fill, #rrggbb. */
+  picked(hex: string): void;
 }
 export interface VectorEditor {
   /** The painting is seen from elsewhere now. */
@@ -244,6 +246,8 @@ export interface VectorEditor {
   items(json: string): void;
   /** Whether the app's tools have the keys. */
   keys(): boolean;
+  /** The selected shapes filled with a colour, by the app's own fill (false: nothing is selected there). */
+  fill(hex: string): boolean;
   /** For tests: the tool in use there and how many items it holds. */
   info?(): { tool: string; items: number };
   close(): void;
@@ -2177,6 +2181,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         },
         undo: () => host.runCommand("undo"),
         redo: () => host.runCommand("redo"),
+        // (a selected shape's fill shown as the colour here)
+        picked: (hex) => void act("colour", { hex }, true),
         posed: (q) => {
           const [lo, hi] = zoomLimits();
           pose = { ...q, zoom: clamp(q.zoom, lo, hi), angle: ((q.angle % 360) + 360) % 360 };
@@ -6438,6 +6444,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawColours();
         if (tool === "colorize") toolOptions.draw();
+        // (on a vector layer, the colour picked here fills the selected shapes too, by the app's own fill)
+        vectorEd?.ed.fill(hex);
         return ok;
       }
       case "swap": {
