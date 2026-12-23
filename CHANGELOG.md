@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.309 — Painting: Configure Toolbars (2026-12-28)
+
+- **Added:** Configure Toolbars (Settings menu of the painting): add any action to the painting's bar, take groups off, put them in order; Defaults brings the bar back ([Painting](MANUAL.md#painting))
+
 ## 1.4.308 — Painting: Manage Resource Libraries (2026-12-28)
 
 - **Added:** Manage Resource Libraries (Settings menu of the painting): each bundle's preview and facts, Import, and Deactivate or Activate to take its resources out of the lists or put them back ([Painting](MANUAL.md#painting))

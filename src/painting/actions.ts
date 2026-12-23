@@ -248,6 +248,8 @@ export const PAINTING_ACTIONS = {
     ],
   },
   resources: { title: "Manage Resources", hint: "List, delete and bring in resources", kind: "view", icon: "library", options: [{ name: "type", type: "choice", doc: "the type shown first", choices: ["presets", "patterns", "gradients", "palettes", "gamutmasks"] }] },
+  toolbars: { title: "Configure Toolbars", hint: "Actions on the painting's bar", kind: "view", icon: "layoutGrid" },
+  toolbarSet: { title: "Set toolbar", hint: "The bar's actions, in order", kind: "view", icon: "layoutGrid", options: [{ name: "items", type: "json", doc: 'the bar\'s items in order: groups ("g:file", "g:history", "g:menus", "g:brush", "g:mirror", "g:values"), actions ("a:<action>") and "sep"; null: as it comes' }] },
   bundles: { title: "Resource libraries", hint: "Bundles: their facts, on or off", kind: "view", icon: "library" },
   bundleActive: { title: "Turn bundle off", hint: "Its resources out of the lists or back", kind: "edit", icon: "library", options: [{ name: "file", type: "text", doc: "the bundle's file name, as Manage Resource Libraries lists it", required: true }, { name: "active", type: "boolean", doc: "true: on, its resources read; false (default): off" }] },
   resourceActive: { title: "Delete resource", hint: "Out of the lists, or back in", kind: "edit", icon: "trash", options: [{ name: "type", type: "choice", doc: "its type", choices: ["presets", "patterns", "gradients", "palettes", "gamutmasks"], required: true }, { name: "id", type: "text", doc: "its id, as Manage Resources shows it", required: true }, { name: "active", type: "boolean", doc: "true: undeleted, back in the lists; false (default): deleted (its file kept)" }] },

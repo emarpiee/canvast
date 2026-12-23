@@ -4481,6 +4481,11 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-resman-about { grid-column: 1 / -1; color: var(--hud-muted); white-space: pre-line; }
 .pt-resman .is-off { color: var(--hud-muted); }
 .pt-resman .pt-brush.is-removed .pt-brush-name { color: var(--hud-muted); text-decoration: line-through; }
+.pt-tb-lists { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--s-8); margin-top: var(--s-8); }
+.pt-tb-moves { display: grid; gap: var(--s-2); align-content: center; }
+.pt-tb-list { height: calc(var(--list-h) * 10); overflow-y: auto; }
+.pt-tb-list .choice-row { display: flex; align-items: center; gap: var(--s-4); width: 100%; }
+.pt-tb-ico { display: inline-flex; width: var(--icon-md); height: var(--icon-md); }
 .pt-mask-edit { display: grid; gap: var(--s-2); margin: 0 0 var(--s-4); padding: 0; border: 0; min-width: 0; }
 .pt-mask-edit textarea { resize: vertical; }
 .pt-art-mask-note { color: var(--hud-muted); font-size: var(--text-sm); white-space: nowrap; }

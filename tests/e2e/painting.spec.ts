@@ -3603,6 +3603,18 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).pose.mirror).toBe(!mirrored);
     expect((await tasks()).list).toEqual(["mirror"]);
     await command(p, "painting.taskRecord", { on: false });
+    // Configure Toolbars: an action added after History, the Mirror painting group taken off; Defaults puts the bar back
+    const pbar = p.getByRole("toolbar", { name: "Painting" });
+    await command(p, "painting.toolbarSet", { items: ["g:file", "g:history", "a:mirror", "sep", "g:menus", "g:brush", "g:values"] });
+    await expect(pbar.getByRole("group", { name: "Added actions" }).locator('[data-act="mirror"]')).toBeVisible();
+    await expect(pbar.getByRole("group", { name: "Mirror painting" })).toBeHidden();
+    await command(p, "painting.toolbars");
+    const tb = p.getByTestId("painting-toolbars");
+    await expect(tb.getByRole("listbox", { name: "Current actions" }).getByRole("option")).toHaveCount(7);
+    await tb.getByRole("button", { name: "Defaults" }).click();
+    await tb.getByRole("button", { name: "OK" }).click();
+    await expect(pbar.getByRole("group", { name: "Mirror painting" })).toBeVisible();
+    await expect(pbar.getByRole("group", { name: "Added actions" })).toHaveCount(0);
     // Reset All Settings: the mixer and the task sets back to how they were, a painting setting too; shortcuts kept
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.checkerSize", 64));
     await command(p, "painting.prefsReset", { sure: true });

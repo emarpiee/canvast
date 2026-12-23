@@ -76,6 +76,7 @@ import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
 import { cleanMixer, createMixer, mixerStart, mixesOf, type MixerState } from "./mixer-panel";
 import { cleanHud, createBrushHud, hudShown } from "./brush-hud";
 import { openBundleManager } from "./bundle-manager";
+import { BAR_DEFAULT, cleanBar, openToolbarConfig, SEPARATOR } from "./toolbar-config";
 import type { BundleInfo } from "./brush-file";
 import { openResourceManager, type ResourceItem, type ResourceType } from "./resource-manager";
 import { artHex, artisticStart, cleanArtistic, createArtistic, type ArtisticState } from "./artistic-panel";
@@ -297,6 +298,8 @@ interface Prefs {
   hud: Record<string, string[]>;
   /** Bundles turned off (by file name): their resources are not read. */
   bundlesOff: string[];
+  /** The painting bar's items in order, as Configure Toolbars leaves them (null: as it comes). */
+  toolbar: string[] | null;
   /** Patterns (by name) and gradients (by id) deleted in Manage Resources: out of the lists, their files kept. */
   resRemoved: { patterns: string[]; gradients: string[] };
 }
@@ -308,7 +311,7 @@ const CURVES: Record<string, Curve> = {
 };
 /** Strings of a kept list (anything else dropped). */
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -380,6 +383,7 @@ function readPrefs(raw: string): Prefs {
       gamut: cleanGamut(o.gamut),
       hud: cleanHud(o.hud),
       bundlesOff: strList(o.bundlesOff),
+      toolbar: cleanBar(o.toolbar),
       resRemoved: { patterns: strList((o.resRemoved as { patterns?: unknown } | undefined)?.patterns), gradients: strList((o.resRemoved as { gradients?: unknown } | undefined)?.gradients) },
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
@@ -879,6 +883,31 @@ export function createPainting(host: PaintingHost): PaintingApp {
     root.addEventListener("click", (c) => (c.preventDefault(), c.stopPropagation()), { capture: true, once: true });
   }, true);
   const toolBtn = (t: (typeof TOOLS)[number]): string => `<button type="button" class="pt-btn" data-tool="${t.id}" aria-pressed="false" aria-label="${t.name} (${t.key})" title="${t.name} (${t.key})">${I(t.icon)}</button>`;
+  /** The bar laid out as Configure Toolbars left it: its groups in their places, actions added in groups between separators. */
+  function layoutBar(): void {
+    const bar = root.querySelector<HTMLElement>(".pt-bar")!, fill = bar.querySelector<HTMLElement>(".pt-bar-fill")!;
+    bar.querySelectorAll("[data-tb-custom]").forEach((n) => n.remove());
+    bar.querySelectorAll<HTMLElement>("[data-tb]").forEach((g) => (g.hidden = true));
+    let group: HTMLElement | null = null;
+    for (const it of prefs.toolbar ?? BAR_DEFAULT) {
+      if (it === SEPARATOR) group = null;
+      else if (it.startsWith("g:")) {
+        const g = bar.querySelector<HTMLElement>(`[data-tb="${it.slice(2)}"]`);
+        if (g) (g.hidden = false), bar.insertBefore(g, fill);
+        group = null;
+      } else {
+        if (!group) {
+          group = document.createElement("div");
+          group.className = "pt-group";
+          group.dataset["tbCustom"] = "";
+          group.setAttribute("role", "group");
+          group.setAttribute("aria-label", "Added actions");
+          bar.insertBefore(group, fill);
+        }
+        group.insertAdjacentHTML("beforeend", actBtn(it.slice(2) as PaintingAction));
+      }
+    }
+  }
   const actBtn = (a: PaintingAction, extra = ""): string => {
     const s = PAINTING_ACTIONS[a];
     const tip = `${s.title}${"keys" in s && s.keys ? ` (${s.keys})` : ""}`;
@@ -886,21 +915,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   root.innerHTML = `
     <div class="pt-bar" role="toolbar" aria-label="Painting">
-      <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-save-menu aria-label="File options" title="Save As, versions, a copy, Close All">${I("chevronDown")}</button>${actBtn("place")}<span class="pt-name" data-name></span></div>
-      <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
-      <div class="pt-group pt-menus" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button><button type="button" class="pt-btn" data-settings-menu aria-haspopup="menu" aria-label="Settings" title="Settings: configure, reset">${I("settings")}</button><button type="button" class="pt-btn" data-help-menu aria-haspopup="menu" aria-label="Help" title="Help: about canvast, system information">${I("tabAbout")}</button></div>
-      <div class="pt-group" role="group" aria-label="Brush">
+      <div class="pt-group pt-file" data-tb="file">${actBtn("new")}${actBtn("open")}${actBtn("save")}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-save-menu aria-label="File options" title="Save As, versions, a copy, Close All">${I("chevronDown")}</button>${actBtn("place")}<span class="pt-name" data-name></span></div>
+      <div class="pt-group" role="group" aria-label="History" data-tb="history">${actBtn("undo")}${actBtn("redo")}</div>
+      <div class="pt-group pt-menus" role="group" aria-label="Menus" data-tb="menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button><button type="button" class="pt-btn" data-settings-menu aria-haspopup="menu" aria-label="Settings" title="Settings: configure, reset">${I("settings")}</button><button type="button" class="pt-btn" data-help-menu aria-haspopup="menu" aria-label="Help" title="Help: about canvast, system information">${I("tabAbout")}</button></div>
+      <div class="pt-group" role="group" aria-label="Brush" data-tb="brush">
         ${actBtn("brushEditor", 'data-brush-editor aria-pressed="false"')}
         <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
         <label class="pt-value"><span>Blending</span><select data-brush-blend aria-label="Blending mode of the brush">${BLEND_MODES.map((m) => `<option value="${m}">${BLEND_NAMES[m]}</option>`).join("")}</select></label>
         ${actBtn("eraser", 'data-eraser aria-pressed="false"')}
       </div>
-      <div class="pt-group" role="group" aria-label="Mirror painting">
+      <div class="pt-group" role="group" aria-label="Mirror painting" data-tb="mirror">
         ${actBtn("mirrorX", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="x" aria-label="Horizontal mirror options" title="Hide, lock or center the line">${I("chevronDown")}</button>
         ${actBtn("mirrorY", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="y" aria-label="Vertical mirror options" title="Hide, lock or center the line">${I("chevronDown")}</button>
         ${actBtn("wrapAround", 'aria-pressed="false"')}
       </div>
-      <div class="pt-group pt-values">
+      <div class="pt-group pt-values" data-tb="values">
         <label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
         <label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
       </div>
@@ -939,6 +968,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         <input type="range" class="pt-zoom-slider" data-zoom-slider min="0" max="${ZOOM_LEVELS.length - 1}" step="1" aria-label="Zoom" title="Zoom">
       </span>
     </div>`;
+  layoutBar();
   const surface = root.querySelector<HTMLCanvasElement>("[data-surface]")!;
   const stage = root.querySelector<HTMLElement>("[data-stage]")!;
   const modeLine = root.querySelector<HTMLElement>("[data-mode]")!;
@@ -2186,6 +2216,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const stm = t.closest<HTMLElement>("[data-settings-menu]");
     // (the original's Settings menu rows this app has; its dockers are the Panels menu, Show Dockers is in View)
     if (stm) host.menu(stm, "Settings", [
+      { name: "Configure Toolbars…", icon: "layoutGrid", hint: "Actions on the painting's bar", does: ["toolbars", {}] },
       { name: "Manage Resource Libraries…", icon: "library", hint: "Bundles: their facts, on or off", does: ["bundles", {}] },
       { name: "Manage Resources…", icon: "library", hint: "List, delete and bring in resources", does: ["resources", {}] },
       { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
@@ -7252,6 +7283,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         tasks.list = [];
         keep();
         refresh();
+        layoutBar();
         return { ok: true, what: "Reset" };
       }
       case "taskRecord":
@@ -7299,6 +7331,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "resources": {
         const t = str(o["type"]) as ResourceType | undefined;
         resMan = openResourceManager(imageCtx, { list: resourceList, run: (a, x) => host.runCommand(a, x) }, t ?? "presets");
+        return ok;
+      }
+      case "toolbars": {
+        openToolbarConfig(imageCtx, prefs.toolbar ?? BAR_DEFAULT);
+        return ok;
+      }
+      case "toolbarSet": {
+        const items = o["items"] === null || o["items"] === undefined ? null : cleanBar(o["items"]);
+        if (o["items"] != null && !items) return fail('"items" is a list: "g:file", "a:undo", "sep"…');
+        prefs.toolbar = items && items.join() !== BAR_DEFAULT.join() ? items : null;
+        keep();
+        layoutBar();
         return ok;
       }
       case "bundles": {
