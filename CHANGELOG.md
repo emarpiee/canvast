@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.304 — Painting: gamut masks (2026-12-23)
+
+- **Added:** the Gamut Masks panel for paintings: gamut mask files (`.kgm`) from the resource folder or a bundle, each shown over a wheel of hues; the mask picked is used by the Artistic Color Selector, with its switch, its turn and Gamut Mask Behavior (enforce, or just show the shapes); Delete asks first ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The resource index is made again once (version 4: gamut masks are listed); resource folders gain `gamutmasks`.
+
 ## 1.4.303 — Painting: text brush tip (2026-12-23)
 
 - **Added:** the text brush tip for paintings: letters as the tip, the whole text or one letter a dab in pipe mode, with its font, size, text and spacing on the brush editor's Brush Tip page, which now switches between Auto and Text; presets with a text tip are read and saved ([Painting](MANUAL.md#painting))

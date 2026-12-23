@@ -425,6 +425,7 @@ import eye from "lucide-static/icons/eye.svg";
 import eyeClosedIcon from "lucide-static/icons/eye-closed.svg";
 import cloudFogSvg from "lucide-static/icons/cloud-fog.svg";
 import apertureSvg from "lucide-static/icons/aperture.svg";
+import triangleDashedSvg from "lucide-static/icons/triangle-dashed.svg";
 import hazeSvg from "lucide-static/icons/haze.svg";
 import eyeOff from "lucide-static/icons/eye-off.svg";
 import passwordShowSvg from "lucide-static/icons/view.svg";
@@ -585,6 +586,7 @@ export const ICONS = {
   graduationCap: clean(graduationCapIcon),
   userPen: clean(userPenIcon),
   target: clean(targetIcon),
+  gamutMask: clean(triangleDashedSvg),
   frame: clean(frameIcon),
   squareStack: clean(squareStackIcon),
   blocks: clean(blocksIcon),

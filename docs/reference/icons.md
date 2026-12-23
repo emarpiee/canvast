@@ -408,3 +408,4 @@ One icon per function: two buttons that do different things never share an icon,
 | `graduation-cap` | Tip of the day (painting Help menu) |
 | `user-pen` | The author saved into a painting: Active Author Profile (painting Settings menu) |
 | `target` | The Artistic Color Selector's wheel: its Color wheel preferences (painting panel) |
+| `gamutMask` | A gamut mask: the Artistic Color Selector's mask switch, Gamut Mask Behavior, the gamutMask command (painting) |

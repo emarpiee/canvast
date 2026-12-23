@@ -1562,6 +1562,36 @@ test.describe("the Painting view", () => {
     expect((await art()).pieces).toBe(1);
     await command(p, "painting.artistic", { reset: true });
     expect((await art()).pieces).toBe(12);
+    // a gamut mask from the resource folder, its rectangle the wheel's left half (the reds): picked in Gamut Masks, it is on
+    type G = { file: string; on: boolean; rotation: number; loaded: string | null; masks: string[] };
+    const gm = async (): Promise<G> => ((await state(p)) as unknown as { gamut: G }).gamut;
+    const kgm = zipOf([["mimetype", Buffer.from("application/x-krita-gamutmask")], ["gamutmask.svg", Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="144pt" height="144pt" viewBox="0 0 144 144"><title>Left Half</title><g transform="translate(0 0)"><rect x="-10" y="-10" width="82" height="164"/></g></svg>')]]);
+    await command(p, "painting.showPanel", { panel: "brushes", on: true });
+    const [chooser] = await Promise.all([p.waitForEvent("filechooser"), p.getByTestId("painting-brushes").getByRole("button", { name: /Import brushes/ }).click()]);
+    await chooser.setFiles([{ name: "Left_Half.kgm", mimeType: "application/zip", buffer: kgm }]);
+    await command(p, "painting.showPanel", { panel: "gamut", on: true });
+    await p.locator('[data-mask="Left_Half.kgm"]').click();
+    await expect.poll(gm).toMatchObject({ file: "Left_Half.kgm", on: true, loaded: "Left Half" });
+    // enforced: a piece on the right (outside) is not taken, one on the left is
+    await command(p, "painting.showPanel", { panel: "artistic", on: true });
+    await command(p, "painting.artistic", { enforce: true });
+    await expect(p.getByRole("button", { name: "Gamut mask" })).toHaveAttribute("aria-pressed", "true");
+    const b2 = (await cv.boundingBox())!, s2 = Math.min(b2.width - Math.trunc(b2.width * 0.075), b2.height), x2 = b2.x + Math.trunc(b2.width * 0.075) + Math.trunc((b2.width - Math.trunc(b2.width * 0.075) - s2) / 2) + s2 / 2, y2 = b2.y + Math.trunc((b2.height - s2) / 2) + s2 / 2;
+    const fg = (await state(p)).colour, pc = (await art()).piece;
+    await p.mouse.click(x2 + (s2 / 2) * 0.93, y2);
+    expect([(await art()).piece, (await state(p)).colour]).toEqual([pc, fg]);
+    await p.mouse.click(x2 - (s2 / 2) * 0.93, y2);
+    await expect.poll(async () => (await art()).piece).toBe(0);
+    expect((await state(p)).colour).not.toBe(fg);
+    // turned half round, the right half is the clear one
+    await command(p, "painting.gamutMask", { rotation: 180 });
+    await p.mouse.click(x2 + (s2 / 2) * 0.93, y2);
+    await expect.poll(async () => (await art()).piece).toBe(6);
+    // Delete: asked first, then out of the list and no mask used
+    await command(p, "painting.showPanel", { panel: "gamut", on: true });
+    await p.getByRole("button", { name: "Delete selected mask" }).click();
+    await p.getByTestId("painting-ask").getByRole("button", { name: "OK" }).click();
+    await expect.poll(gm).toMatchObject({ file: "", on: false, loaded: null, masks: [] });
   });
   test("the Channels panel, as the original's: Blue, Green, Red and Alpha with their pictures; a tick hides one on the view, a double-click keeps one colour alone; the painting keeps them all", async ({ app }) => {
     const p = app.page;
@@ -3582,7 +3612,7 @@ test.describe("the Painting view", () => {
       const where = (name: string): string => l.folders.find((f) => f.id === l.entries.find((e) => e.name === name)?.folderIds?.[0])?.name ?? "";
       return { subs, kpp: where("Test_Square.kpp"), bundle: where("Mine.bundle") };
     }));
-    expect(filed).toEqual({ subs: ["brushes", "bundles", "gradients", "paintoppresets", "palettes", "patterns", "tags", "workspaces"], kpp: "paintoppresets", bundle: "bundles" });
+    expect(filed).toEqual({ subs: ["brushes", "bundles", "gamutmasks", "gradients", "paintoppresets", "palettes", "patterns", "tags", "workspaces"], kpp: "paintoppresets", bundle: "bundles" });
     // by tag, and by name
     await panel.getByRole("combobox", { name: "Brush tag" }).selectOption("Stamps");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Dot Stamp"]);
@@ -3993,7 +4023,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", artistic: "right 2", taskSets: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", artistic: "right 2", gamut: "right 2", taskSets: "right 2" });
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);
@@ -4225,7 +4255,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "taskSets"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "taskSets"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own

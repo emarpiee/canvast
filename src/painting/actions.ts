@@ -276,6 +276,17 @@ export const PAINTING_ACTIONS = {
       { name: "defSat", type: "number", doc: "default saturation rings", min: 1, max: 20 },
       { name: "defValue", type: "number", doc: "default value scale steps", min: 1, max: 30 },
       { name: "reset", type: "boolean", doc: "the default steps back" },
+      { name: "enforce", type: "boolean", doc: "only the colours inside the gamut mask can be taken (off: the mask's shapes are only shown)" },
+    ],
+  },
+  gamutMask: {
+    title: "Gamut mask", hint: "Pick, switch on, turn or delete a mask", kind: "view", icon: "gamutMask",
+    options: [
+      { name: "file", type: "text", doc: "the mask to use, by its file name" },
+      { name: "on", type: "boolean", doc: "the mask used by the Artistic Color Selector" },
+      { name: "rotation", type: "number", doc: "its turn in degrees, clockwise", min: 0, max: 360 },
+      { name: "remove", type: "text", doc: "a mask taken out of the list, by its file name (the file is kept)" },
+      { name: "ask", type: "boolean", doc: "with remove: asked first" },
     ],
   },
   mixer: {

@@ -839,3 +839,8 @@ export function openStrokeSelection(ctx: ImageWindowCtx, fg: string, bg: string)
     },
   });
 }
+
+/** A question asked before something is done (OK does it), as the original's message boxes. */
+export function openAsk(ctx: ImageWindowCtx, title: string, text: string, ok: () => void): void {
+  openForm(ctx, { title, testid: "painting-ask", values: {}, sections: () => [], above: `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</p>`, ok });
+}

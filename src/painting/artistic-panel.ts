@@ -5,6 +5,7 @@
  * under it; the colour is kept when let go (left button: foreground, right: background).
  */
 import type { PaintingAction } from "./actions";
+import { type GamutMask, type MaskShape, MASK_CLEAR, MASK_FILL, drawMask, maskClear } from "./gamut-mask";
 import type { PaintMenuRow } from "./layers-panel";
 
 export type ArtModel = "hsy" | "hsv" | "hsl" | "hsi";
@@ -21,10 +22,12 @@ export interface ArtisticState {
   luma: [number, number, number, number];
   /** The steps Reset to default puts back (1: smooth). */
   defaults: [number, number, number];
+  /** Gamut Mask Behavior: only colours inside the mask can be taken (off: its shapes are only shown). */
+  enforce: boolean;
 }
 
 const LUMA: [number, number, number, number] = [0.2126, 0.7152, 0.0722, 2.2];
-export const artisticStart = (): ArtisticState => ({ model: "hsy", pieces: 12, rings: 7, lights: 11, inverse: false, showBg: true, numbers: false, luma: [...LUMA], defaults: [12, 7, 11] });
+export const artisticStart = (): ArtisticState => ({ model: "hsy", pieces: 12, rings: 7, lights: 11, inverse: false, showBg: true, numbers: false, luma: [...LUMA], defaults: [12, 7, 11], enforce: false });
 
 /** Kept settings as read back (the start's where one is missing or wrong). */
 export function cleanArtistic(v: unknown): ArtisticState {
@@ -37,6 +40,7 @@ export function cleanArtistic(v: unknown): ArtisticState {
   s.inverse = o["inverse"] === true;
   s.showBg = o["showBg"] !== false;
   s.numbers = o["numbers"] === true;
+  s.enforce = o["enforce"] === true;
   if (Array.isArray(o["luma"])) (o["luma"] as unknown[]).slice(0, 4).forEach((n, i) => typeof n === "number" && n >= 0 && n <= (i === 3 ? 10 : 1) && (s.luma[i] = n));
   if (Array.isArray(o["defaults"])) (o["defaults"] as unknown[]).slice(0, 3).forEach((n, i) => (s.defaults[i] = int(n, 1, [48, 20, 30][i]!, s.defaults[i]!)));
   return s;
@@ -125,6 +129,8 @@ export interface ArtisticCtx {
   run(a: PaintingAction, o?: Record<string, unknown>): void;
   menu(anchor: HTMLElement, title: string, rows: () => readonly PaintMenuRow[]): void;
   icon(name: string): string;
+  /** The gamut mask picked in the Gamut Masks panel (null: none), whether it is on, its turn, and its shapes being edited (a preview). */
+  gamut(): { mask: GamutMask | null; on: boolean; rotation: number; preview?: MaskShape[] };
 }
 
 const GREY = "#808080", DARK = "#323232", LIGHT = "#c8c8c8", SEL_DARK = "#1e1e1e", SEL_LIGHT = "#dcdcdc";
@@ -132,7 +138,7 @@ const GREY = "#808080", DARK = "#323232", LIGHT = "#c8c8c8", SEL_DARK = "#1e1e1e
 const QT_GRAY = "#a0a0a4";
 
 export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: number; s: number; x: number; piece: number; ring: number; light: number } } {
-  c.bar.innerHTML = `<button type="button" class="pt-btn" data-art-wheel data-view-state aria-haspopup="menu" aria-label="Color wheel preferences" title="Color wheel preferences">${c.icon("target")}</button><button type="button" class="pt-btn" data-art-dock data-view-state aria-haspopup="menu" aria-label="Docker settings" title="Docker settings">${c.icon("settings")}</button>`;
+  c.bar.innerHTML = `<button type="button" class="pt-btn" data-art-mask aria-label="Gamut mask">${c.icon("gamutMask")}</button><span class="pt-art-mask-note" data-art-mask-note></span><input type="number" class="adj-num" data-art-rot min="0" max="359" step="1" aria-label="Mask rotation" title="The mask's turn, in degrees clockwise"><button type="button" class="pt-btn" data-art-wheel data-view-state aria-haspopup="menu" aria-label="Color wheel preferences" title="Color wheel preferences">${c.icon("target")}</button><button type="button" class="pt-btn" data-art-dock data-view-state aria-haspopup="menu" aria-label="Docker settings" title="Docker settings">${c.icon("settings")}</button>`;
   c.el.innerHTML = `<canvas class="pt-artistic" data-artistic aria-label="Artistic color selector: a click on a piece takes its colour, the strip at the left its value; the right button sets the background colour"></canvas>`;
   const cv = c.el.querySelector<HTMLCanvasElement>("[data-artistic]")!;
   // (the colour shown, its piece, ring and value step, as the original keeps them while it is used)
@@ -152,6 +158,25 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
     return { w, h, strip, wheel: { x: Math.trunc((ww - size) / 2) + strip, y: Math.trunc((h - size) / 2), size } };
   };
   const hex = (h: number, s: number, x: number): string => artHex(st().model, h, s, x, st().luma);
+  /** Whether a colour (hue, saturation) is inside the gamut mask, as the original's: its place on the wheel by its saturation alone. */
+  const clear = (h: number, sat: number): boolean => {
+    const gm = c.gamut();
+    if (!gm.on || !gm.mask) return true;
+    const a = h * Math.PI * 2 - Math.PI;
+    return maskClear(gm.mask, gm.rotation, Math.cos(a) * sat, Math.sin(a) * sat, gm.preview);
+  };
+  /** Enforce gamut mask: a colour outside it cannot be taken. */
+  const allowed = (h: number, sat: number): boolean => !st().enforce || clear(h, sat);
+  /** The mask's switch and turn on the bar, as the original's mask toolbar. */
+  function syncBar(): void {
+    const gm = c.gamut(), on = gm.on && !!gm.mask, b = c.bar.querySelector<HTMLButtonElement>("[data-art-mask]")!, rot = c.bar.querySelector<HTMLInputElement>("[data-art-rot]")!;
+    b.disabled = !gm.mask;
+    b.setAttribute("aria-pressed", String(on));
+    b.title = gm.mask ? (on ? "Gamut mask on" : "Gamut mask off") : "Select a mask in \u201cGamut Masks\u201d docker";
+    c.bar.querySelector<HTMLElement>("[data-art-mask-note]")!.textContent = gm.mask && !on ? "Mask is disabled" : "";
+    rot.hidden = !on;
+    if (rot !== document.activeElement) rot.value = String(gm.rotation);
+  }
 
   function syncFg(): void {
     const { fg } = c.colours();
@@ -162,8 +187,10 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
   }
 
   function draw(): void {
+    syncBar();
     if (!cv.isConnected || cv.clientWidth === 0) return;
     syncFg();
+    const gm = c.gamut(), maskOn = gm.on && !!gm.mask;
     const dpr = window.devicePixelRatio || 1, A = areas();
     if (cv.width !== Math.round(A.w * dpr) || cv.height !== Math.round(A.h * dpr)) (cv.width = Math.round(A.w * dpr)), (cv.height = Math.round(A.h * dpr));
     const g = cv.getContext("2d")!, s = st(), { fg, bg } = c.colours();
@@ -188,14 +215,16 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
       const r0 = (i / s.rings) * unit, r1 = ((i + 1) / s.rings + 0.001) * unit, sat = ringSat(i);
       if (s.pieces > 1) {
         g.lineWidth = 0.005 * unit;
-        g.strokeStyle = GREY;
         for (let k = 0; k < s.pieces; k++) {
           const a0 = ((k - 0.5) / s.pieces) * Math.PI * 2 - Math.PI, a1 = ((k + 0.5) / s.pieces) * Math.PI * 2 - Math.PI;
+          // (enforced, a piece outside the mask is grey and one inside has a light line, as the original's)
+          const inside = clear(k / s.pieces, sat);
+          g.strokeStyle = maskOn && s.enforce && inside ? MASK_CLEAR : GREY;
           g.beginPath();
           g.arc(cx, cy, r1, a0, a1);
           g.arc(cx, cy, r0, a1, a0, true);
           g.closePath();
-          g.fillStyle = hex(k / s.pieces, sat, sel.x);
+          g.fillStyle = s.enforce && !inside ? MASK_FILL : hex(k / s.pieces, sat, sel.x);
           g.fill();
           g.stroke();
         }
@@ -213,6 +242,8 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
         g.fill("evenodd");
       }
     }
+    // the mask over the wheel: with smooth hues, or when it is not enforced (enforced pieces show it themselves)
+    if (maskOn && (s.pieces === 1 || !s.enforce)) drawMask(g, gm.mask!, gm.rotation, cx, cy, unit, gm.preview);
     // the outline: the piece taken, or with smooth hues every ring's edge and the taken ring with a line at its hue
     g.lineWidth = 0.005 * unit;
     const selPen = sel.x < 0.55 ? SEL_LIGHT : SEL_DARK;
@@ -340,7 +371,9 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
       return true;
     }
     if (press && press.ring >= 0 && st().pieces === 1) {
-      sel = { h: hueAt(unitAt(e)), s: ringSat(press.ring), x: sel.x };
+      const h = hueAt(unitAt(e));
+      if (!allowed(h, ringSat(press.ring))) return false;
+      sel = { h, s: ringSat(press.ring), x: sel.x };
       ring = press.ring;
       return true;
     }
@@ -375,8 +408,9 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
     press = null;
     const s = st();
     if (!p.moved && p.ring >= 0) {
-      const a = hueAt(p.pos), k = Math.round(a * s.pieces) % s.pieces;
-      sel = { h: s.pieces > 1 ? k / s.pieces : a, s: ringSat(p.ring), x: sel.x };
+      const a = hueAt(p.pos), k = Math.round(a * s.pieces) % s.pieces, h = s.pieces > 1 ? k / s.pieces : a;
+      if (!allowed(h, ringSat(p.ring))) return draw();
+      sel = { h, s: ringSat(p.ring), x: sel.x };
       piece = k;
       ring = p.ring;
       keep(p.second);
@@ -413,12 +447,22 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
       { name: "Luma Coefficients", icon: "settings", hint: "", heading: true, sep: true },
       ...(["Red'", "Green'", "Blue'"] as const).map((n, i): PaintMenuRow => ({ name: n, icon: "settings", hint: "Its weight in the luma", does: ["artistic"], range: { min: 0, max: 1, step: 0.0001, value: s.luma[i]!, default: LUMA[i]!, option: ["lumaR", "lumaG", "lumaB"][i]! }, ...notHsy })),
       { name: "Gamma", icon: "settings", hint: "The luma's gamma", does: ["artistic"], range: { min: 0.1, max: 10, step: 0.01, value: s.luma[3], default: 2.2, option: "gamma" }, ...notHsy },
+      { name: "Gamut Mask Behavior", icon: "settings", hint: "", heading: true, sep: true },
+      { name: "Enforce gamut mask", icon: "gamutMask", hint: "Only colours inside it", checked: s.enforce, does: ["artistic", { enforce: true }] },
+      { name: "Just show the shapes", icon: "gamutMask", hint: "Its shapes over the wheel", checked: !s.enforce, does: ["artistic", { enforce: false }] },
       { name: "Default Selector Steps Settings", icon: "settings", hint: "", heading: true, sep: true },
       { name: "Hue Steps", icon: "target", hint: "1: continuous", does: ["artistic"], range: { min: 1, max: 48, step: 1, value: s.defaults[0], default: 12, option: "defHue" } },
       { name: "Saturation Rings", icon: "target", hint: "Rings from grey to full", does: ["artistic"], range: { min: 1, max: 20, step: 1, value: s.defaults[1], default: 7, option: "defSat" } },
       { name: "Value Scale Steps", icon: "target", hint: "1: continuous", does: ["artistic"], range: { min: 1, max: 30, step: 1, value: s.defaults[2], default: 11, option: "defValue" } },
     ];
   };
+  // commands: painting.gamutMask (the mask switched on or off)
+  c.bar.querySelector("[data-art-mask]")!.addEventListener("click", () => c.run("gamutMask", { on: !c.gamut().on }));
+  // commands: painting.gamutMask (the mask's turn)
+  c.bar.querySelector("[data-art-rot]")!.addEventListener("change", (e) => {
+    const v = Number((e.target as HTMLInputElement).value);
+    if (Number.isFinite(v)) c.run("gamutMask", { rotation: ((Math.round(v) % 360) + 360) % 360 });
+  });
   // view-state: (opens the panel's menus; their rows run painting.artistic)
   c.bar.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, w = t.closest<HTMLElement>("[data-art-wheel]"), d = t.closest<HTMLElement>("[data-art-dock]");

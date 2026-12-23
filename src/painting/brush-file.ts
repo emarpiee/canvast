@@ -546,7 +546,7 @@ async function embeddedPattern(p: Map<string, string>): Promise<void> {
  * The resource folder's own folders, as the original keeps them: brush presets, tip pictures, patterns and bundles are read; the others
  * are kept for what comes later (gradients, palettes, workspaces, tags).
  */
-export const RESOURCE_KINDS = ["bundles", "brushes", "paintoppresets", "patterns", "gradients", "palettes", "workspaces", "tags"] as const;
+export const RESOURCE_KINDS = ["bundles", "brushes", "paintoppresets", "patterns", "gradients", "palettes", "gamutmasks", "workspaces", "tags"] as const;
 /** Which of them a file goes into, by its kind (null: none reads it). */
 export function resourceKindOf(name: string): ResourceFile["kind"] | null {
   if (/\.bundle$/i.test(name)) return "bundles";
@@ -555,6 +555,7 @@ export function resourceKindOf(name: string): ResourceFile["kind"] | null {
   if (/\.(kpp|myb)$/i.test(name)) return "paintoppresets";
   if (/\.(gbr|gih|abr|svg)$/i.test(name)) return "brushes";
   if (/\.pat$/i.test(name)) return "patterns";
+  if (/\.kgm$/i.test(name)) return "gamutmasks";
   if (/\.(png|jpe?g|webp)$/i.test(name)) return "brushes";
   return null;
 }
@@ -563,7 +564,7 @@ export function resourceKindOf(name: string): ResourceFile["kind"] | null {
 export interface ResourceFile {
   hash: string;
   name: string;
-  kind: "paintoppresets" | "brushes" | "patterns" | "bundles" | "gradients" | "palettes";
+  kind: "paintoppresets" | "brushes" | "patterns" | "bundles" | "gradients" | "palettes" | "gamutmasks";
   bytes: () => Promise<Uint8Array | null>;
   tags: readonly string[];
 }
@@ -603,17 +604,19 @@ export interface IndexedFile {
   gradients: Record<string, { name: string; path: string | null }>;
   /** Palettes by file name, the same way. */
   palettes: Record<string, { name: string; path: string | null }>;
+  /** Gamut masks by file name, the same way. */
+  masks: Record<string, { name: string; path: string | null }>;
 }
 /**
  * The resource index, as the original keeps one: each resource's name, tags and picture, read once when its file first comes, kept
  * with the resource folder and checked at each start; a brush is read from its file only when it is picked.
  */
 export interface ResourceIndex {
-  /** 3: palettes are listed too (an older index is made again once). */
-  v: 3;
+  /** 4: gamut masks are listed too (an older index is made again once). */
+  v: 4;
   files: Record<string, IndexedFile>;
 }
-export const emptyIndex = (): ResourceIndex => ({ v: 3, files: {} });
+export const emptyIndex = (): ResourceIndex => ({ v: 4, files: {} });
 const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker", "experimentbrush", "duplicate", "tangentnormal", "hairybrush", "mypaintbrush"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
@@ -664,7 +667,7 @@ async function indexPreset(bytes: Uint8Array, file: string, tags: string[], src:
  * (a bundle's list, its presets' names and pictures); a file gone leaves it. `changed` says whether it is to be kept again.
  */
 export async function indexResources(files: readonly ResourceFile[], openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>, known: ResourceIndex): Promise<{ index: ResourceIndex; changed: boolean; left: Array<{ name: string; why: string }> }> {
-  const index: ResourceIndex = { v: 3, files: {} };
+  const index: ResourceIndex = { v: 4, files: {} };
   const left: Array<{ name: string; why: string }> = [];
   let changed = false;
   for (const f of files) {
@@ -675,7 +678,7 @@ export async function indexResources(files: readonly ResourceFile[], openBundle:
       continue;
     }
     changed = true;
-    const entry: IndexedFile = { name: f.name, kind: f.kind, presets: [], tips: {}, patterns: {}, gradients: {}, palettes: {} };
+    const entry: IndexedFile = { name: f.name, kind: f.kind, presets: [], tips: {}, patterns: {}, gradients: {}, palettes: {}, masks: {} };
     if (f.kind === "brushes") entry.tips[f.name] = null;
     else if (f.kind === "patterns") entry.patterns[f.name] = null;
     else if (f.kind === "gradients") {
@@ -688,6 +691,10 @@ export async function indexResources(files: readonly ResourceFile[], openBundle:
       const pl = bytes ? await readPaletteFile(f.name, bytes, openBundle) : null;
       if (pl) entry.palettes[f.name] = { name: pl.name || f.name.replace(/\.[^.]+$/, ""), path: null };
       else left.push({ name: f.name, why: "it is not a palette" });
+    } else if (f.kind === "gamutmasks") {
+      const bytes = await f.bytes(), name = bytes ? await maskTitle(bytes, openBundle) : null;
+      if (name !== null) entry.masks[f.name] = { name: name || f.name.replace(/\.[^.]+$/, ""), path: null };
+      else left.push({ name: f.name, why: "it is not a gamut mask" });
     } else {
       const bytes = await f.bytes();
       if (!bytes) continue;
@@ -715,6 +722,10 @@ export async function indexResources(files: readonly ResourceFile[], openBundle:
           else if (dir === "palettes" && /\.(kpl|gpl)$/i.test(leaf)) {
             const d = await b.read(n), pl = d ? await readPaletteFile(leaf, d, openBundle) : null;
             if (pl) entry.palettes[leaf] = { name: pl.name || leaf.replace(/\.[^.]+$/, ""), path: n };
+          }
+          else if (dir === "gamutmasks" && /\.kgm$/i.test(leaf)) {
+            const d = await b.read(n), name = d ? await maskTitle(d, openBundle) : null;
+            if (name !== null) entry.masks[leaf] = { name: name || leaf.replace(/\.[^.]+$/, ""), path: n };
           }
           else if (dir === "paintoppresets" && /\.(kpp|myb)$/i.test(leaf)) {
             const d = await b.read(n);
@@ -753,6 +764,24 @@ export function indexedPalettes(index: ResourceIndex): Array<{ id: string; name:
   for (const [hash, f] of Object.entries(index.files))
     for (const [file, g] of Object.entries(f.palettes ?? {})) out.push({ id: `palette:${hash}:${g.path ?? ""}`, name: g.name, file, src: g.path ? { hash, path: g.path } : { hash } });
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Every gamut mask the index lists: an id for it, its title, its file name and where to read it. */
+export function indexedGamutMasks(index: ResourceIndex): Array<{ id: string; name: string; file: string; src: ResourceSource }> {
+  const out: Array<{ id: string; name: string; file: string; src: ResourceSource }> = [];
+  for (const [hash, f] of Object.entries(index.files))
+    for (const [file, g] of Object.entries(f.masks ?? {})) out.push({ id: `mask:${hash}:${g.path ?? ""}`, name: g.name, file, src: g.path ? { hash, path: g.path } : { hash } });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+/** A gamut mask file's SVG (null: not one). */
+export async function maskSvgOf(bytes: Uint8Array, openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>): Promise<string | null> {
+  const z = await openBundle(bytes), d = z?.names.includes("gamutmask.svg") ? await z.read("gamutmask.svg") : null;
+  return d ? new TextDecoder().decode(d) : null;
+}
+/** A gamut mask file's title ("" when it has none; null: not a mask). */
+async function maskTitle(bytes: Uint8Array, openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>): Promise<string | null> {
+  const svg = await maskSvgOf(bytes, openBundle);
+  return svg === null ? null : unesc(/<title[^>]*>([^<]*)<\/title>/.exec(svg)?.[1]?.trim() ?? "");
 }
 
 /** Every preset the index lists that can be painted, once each (a name in two places: the first). */

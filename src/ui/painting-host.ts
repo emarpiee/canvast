@@ -97,18 +97,18 @@ const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.ha
 const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.dock", "painting.last", "painting.quick"]);
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
-const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "taskSets"];
-const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colors Mixer", artistic: "Artistic Color Selector", taskSets: "Task Sets" };
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "taskSets"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colors Mixer", artistic: "Artistic Color Selector", gamut: "Gamut Masks", taskSets: "Task Sets" };
 /** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
     left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
-    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "taskSets"], active: "layers", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "taskSets"], active: "layers", size: 0 }] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
-  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "taskSets"],
+  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "taskSets"],
   sized: true,
 };
 
@@ -223,6 +223,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
                 doc: async () => { const b = await readSource(g.src); return b ? pkg.readPaletteDoc(g.file, b, openBundle) : null; },
               }))
             : [];
+        },
+        gamutMaskFiles: async () => {
+          const pkg = await import("../painting");
+          return index ? pkg.indexedGamutMasks(index).map((g) => ({ file: g.file, name: g.name, svg: async () => { const b = await readSource(g.src); return b ? pkg.maskSvgOf(b, openBundle) : null; } })) : [];
         },
         savePalette: async (file, parts) => {
           // (as the original's new palette version: its own file in the palettes folder saved again; one from a bundle gets one there)
@@ -722,7 +726,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const pkg = await import("../painting");
     const where = await resourceFolders(false);
     if (!where) return null;
-    const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients" || k === "palettes").map(([k, id]) => [id, k as ResourceFile["kind"]]));
+    const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients" || k === "palettes" || k === "gamutmasks").map(([k, id]) => [id, k as ResourceFile["kind"]]));
     const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
     const files: ResourceFile[] = [];
     let kept: { hash: string } | undefined;
@@ -736,7 +740,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const raw = await bytesOf(kept.hash);
       try {
         const o = raw ? (JSON.parse(new TextDecoder().decode(raw)) as ResourceIndex) : null;
-        if (o?.v === 3 && o.files) index = o;
+        if (o?.v === 4 && o.files) index = o;
       } catch {
         /* (unreadable: made again) */
       }
@@ -1055,7 +1059,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (ctx.caller === "agent") return { ok: false, error: "Resource files are chosen on the device in the Painting view; or put them in the resource folder in the library and reload." };
         // (the Patterns panel's Import takes the original's pattern files: its own .pat and pictures)
         // (and the Palette panel's Import its palettes: the original's .kpl and GIMP's .gpl)
-        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : a === "palettesImport" ? ".kpl,.gpl" : ".kpp,.myb,.bundle,.gbr,.gih,.png,.pat");
+        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : a === "palettesImport" ? ".kpl,.gpl" : ".kpp,.myb,.bundle,.gbr,.gih,.png,.pat,.kgm");
         if (!files.length) return { ok: true, unseen: true };
         const where = await resourceFolders(true);
         if (!where) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
