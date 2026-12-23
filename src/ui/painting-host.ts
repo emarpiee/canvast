@@ -880,7 +880,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         // (as the original's Reload: the painting as last saved, its changes dropped after asking)
         const h = ap.tag;
         if (!h || !(await session.catalog?.entry(h).catch(() => undefined))) return { ok: false, error: "It was never saved: there is nothing to reload." };
-        if (ap.unsaved && ctx.caller !== "agent" && !(await confirmDialog({ title: `Reload “${ap.name}”?`, lines: ["Its changes since it was saved are lost."], confirmLabel: "Reload" }))) return { ok: true, unseen: true };
+        if (ap.unsaved && ctx.caller !== "agent" && o["discard"] !== true && !(await confirmDialog({ title: `Reload “${ap.name}”?`, lines: ["Its changes since it was saved are lost."], confirmLabel: "Reload" }))) return { ok: true, unseen: true };
         const closed = ap.act("docClose", { discard: true }, allowPaint);
         if (!closed.ok) return { ok: false, error: closed.error };
         return (await load(ap, h)) ? { ok: true, what: ap.name } : { ok: false, error: "It could not be read again." };

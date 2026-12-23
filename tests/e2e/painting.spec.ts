@@ -2510,7 +2510,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).name).toBe("Night study.ora");
     // Reload: as last saved, the stroke after it dropped; Open as Untitled: not tied to its file (Save makes a new one)
     await stroke(p, [[100, 400, 1], [200, 400, 1]]);
-    await command(p, "painting.docReload");
+    await command(p, "painting.docReload", { discard: true });
     await expect.poll(async () => (await state(p)).unsaved).toBe(false);
     expect((await state(p)).name).toBe("Night study.ora");
     const saved = (await state(p)).hash!;
@@ -2985,7 +2985,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.printSize", { on: false });
     expect((await state(p)).pose.zoom).toBeCloseTo(z0, 6);
     // Reset Display: upright and not mirrored again, whatever was turned
-    await p.keyboard.press("Ctrl+]");
+    await p.keyboard.press("Control+BracketRight");
     await command(p, "painting.viewReset");
     expect([(await state(p)).pose.angle, (await state(p)).pose.mirror]).toEqual([0, false]);
     // Tab: the painting alone, its bars and panels hidden; Tab again brings them back
@@ -3142,14 +3142,14 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const mirror = async (): Promise<{ x: boolean; y: boolean; lockX: boolean; at: [number, number] }> => ((await state(p)) as unknown as { mirror: { x: boolean; y: boolean; lockX: boolean; at: [number, number] } }).mirror;
-    const { width, height } = await state(p);
+    const { width, height, active } = await state(p);
     await p.getByRole("button", { name: "Horizontal Mirror Tool" }).click();
     await expect(p.getByRole("button", { name: "Horizontal Mirror Tool" })).toHaveAttribute("aria-pressed", "true");
     expect(await mirror()).toMatchObject({ x: true, y: false, at: [width / 2, height / 2] });
     // a stroke left of the line, painted again as far right of it
     await dragOn(p, await screenOf(p, width / 2 - 150, 200), await screenOf(p, width / 2 - 100, 260));
-    await expect.poll(async () => (await pixel(p, width / 2 + 125, 230))?.[3] ?? 0).toBeGreaterThan(0);
-    expect((await pixel(p, width / 2 + 125, 100))?.[3] ?? 0).toBe(0);
+    await expect.poll(async () => (await pixel(p, width / 2 + 125, 230, active))?.[3] ?? 0).toBeGreaterThan(0);
+    expect((await pixel(p, width / 2 + 125, 100, active))?.[3] ?? 0).toBe(0);
     // its handle, 64 px down the line from the view's top edge, moves it
     const stage = (await p.locator("[data-stage]").boundingBox())!, line = await screenOf(p, width / 2, 0);
     await p.mouse.move(line.x, stage.y + 64);
@@ -3176,7 +3176,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => ((await state(p)) as unknown as { wrap: { on: boolean } }).wrap.on).toBe(true);
     await command(p, "painting.zoomOut");
     await dragOn(p, await screenOf(p, width - 40, height - 60), await screenOf(p, width + 40, height - 60));
-    await expect.poll(async () => (await pixel(p, 20, height - 60))?.[3] ?? 0).toBeGreaterThan(0);
+    await expect.poll(async () => (await pixel(p, 20, height - 60, active))?.[3] ?? 0).toBeGreaterThan(0);
   });
 
   test("the Snapshot panel, as the original's: a copy of the painting kept, switched back to (one undo step here), renamed and removed", async ({ app }) => {
@@ -3185,7 +3185,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.showPanel", { panel: "snapshot", on: true });
     const panel = p.getByTestId("painting-snapshot"), bar = p.getByTestId("painting-snapshot-bar");
     const snaps = async (): Promise<string[]> => ((await state(p)) as unknown as { snapshots: string[] }).snapshots;
-    const alpha = async (): Promise<number> => (await pixel(p, 400, 300))?.[3] ?? 0;
+    const alpha = async (): Promise<number> => (await pixel(p, 400, 300, (await state(p)).active))?.[3] ?? 0;
     await expect(bar.getByRole("button", { name: "Switch to snapshot" })).toBeDisabled();
     await bar.getByRole("button", { name: "Create snapshot" }).click();
     await expect.poll(snaps).toEqual(["Snapshot 1"]);

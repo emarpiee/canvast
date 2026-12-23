@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.268 — Painting: test-run fixes (2026-12-23)
+
+### For developers
+
+- Reload takes `discard` to drop changes without asking; the painting spec reads the mirror and Snapshot checks from the layer (not the picture with its paper), presses Ctrl+] by its key name, and reloads with `discard`.
+
 ## 1.4.267 — Painting: templates (2026-12-23)
 
 - **Added:** the painting's File menu has Create Template From Image… and New From Template…: templates are paintings in the Library tagged *template* ([Saving paintings](MANUAL.md#saving-paintings))
