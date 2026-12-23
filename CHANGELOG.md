@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.234 — Painting: the Levels window (2026-12-23)
+
+- **Added:** the painting's **Levels** window as the original's: lightness only or each channel, the channel's histogram (linear or logarithmic, fit or cut long peaks), input and output sliders with their handles and numbers, the resets, and **Auto Levels** in its own window, shown at once and taken back by Cancel ([Painting filters](MANUAL.md#painting-filters))
+
+### For developers
+
+- `levels-widget.ts` (the window's part, its histogram painter, sliders and auto levels); Levels' values are hidden defaults of the filter now, kept in range where they are used. New unit tests and an end-to-end test.
+
 ## 1.4.233 — Painting joins the notes and memory fixes (2026-12-23)
 
 - **Changed:** one branch holds everything again: the painting work (layer styles, the Histogram and Channels panels, the vector layer's toolbar fix) and the notes and memory fixes (name from title, pictures' memory) ([The Painting view](MANUAL.md#the-painting-view))

@@ -28,6 +28,8 @@ export type FilterWidget = { when?: readonly string[] } & (
   /** A list of colours edited in the window, kept in `key` as "#rrggbb,#rrggbb,…"; with `grid`, a fixed grid read row by row, each cell
    *  with its tick ("-#rrggbb" when off), as Index Colors' window. */
   | { kind: "colours"; key: string; grid?: { rows: readonly string[]; cols: number } }
+  /** Levels' own window (levels-widget.ts): `key` is its mode. */
+  | { kind: "levels"; key: "mode" }
   /** An image from the Library picked into `key` (Color Transfer). */
   | { kind: "image"; key: string }
   /** A pattern of the Patterns panel picked by name into `key` (dithering by pattern, Halftone's pattern screen). */

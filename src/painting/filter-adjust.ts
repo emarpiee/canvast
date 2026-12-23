@@ -616,24 +616,18 @@ function colorBalance(io: FilterIO): void {
 }
 
 // Levels: input black, white and gamma and output black and white, on the lightness only or on each channel (the original's levels curve
-// and its 16-bit tables, rounded).
-const LEVELS_CH_MAX = [255, 255, 255, 255, 255, 100, 100, 100] as const;
-const levelRows = (prefix: string, max: number, when: readonly string[]): PaintSetting[] => [
-  { k: `${prefix}inBlack`, t: "range", label: "Input black point", min: 0, max, step: 1, def: 0, usual: [0, max], when },
-  { k: `${prefix}gamma`, t: "range", label: "Input gamma", min: 0.001, max: 10, step: 0.01, def: 1, usual: [0.1, 3], when },
-  { k: `${prefix}inWhite`, t: "range", label: "Input white point", min: 0, max, step: 1, def: max, usual: [0, max], when },
-  { k: `${prefix}outBlack`, t: "range", label: "Output black point", min: 0, max, step: 1, def: 0, usual: [0, max], when },
-  { k: `${prefix}outWhite`, t: "range", label: "Output white point", min: 0, max, step: 1, def: max, usual: [0, max], when },
-];
-const LEVELS_ROWS: readonly PaintSetting[] = [
-  { k: "mode", t: "choice", label: "Channel", opts: [["lightness", "Modify lightness only"], ...CURVE_CHANNELS.map(([, name], i) => [String(i), name] as const)], def: "lightness", dropdown: true, tip: "Modify lightness only, or one of the channels (Modify all channels independently)" },
-  ...levelRows("", 255, ["mode", "lightness"]),
-  ...CURVE_CHANNELS.flatMap((_, i) => levelRows(`ch${i}`, LEVELS_CH_MAX[i]!, ["mode", String(i)])),
-];
-/** One channel's levels as the original's 16-bit table (each value rounded), and whether it changes nothing. */
+// and its 16-bit tables, rounded). Its window is its own (levels-widget.ts); the values: `mode` ("lightness", or the channel shown when
+// all channels are changed), then each one's points in its own units (lightness and the colours 0 to 255, hue, saturation and lightness
+// 0 to 100) and its gamma, with the prefix `ch0` to `ch7` for the channels.
+export const LEVELS_CH_MAX = [255, 255, 255, 255, 255, 100, 100, 100] as const;
+const levelDefaults = (prefix: string, max: number): FilterValues => ({ [`${prefix}inBlack`]: 0, [`${prefix}gamma`]: 1, [`${prefix}inWhite`]: max, [`${prefix}outBlack`]: 0, [`${prefix}outWhite`]: max });
+const LEVELS_HIDDEN: FilterValues = { mode: "lightness", ...levelDefaults("", 255), ...Object.assign({}, ...CURVE_CHANNELS.map((_, i) => levelDefaults(`ch${i}`, LEVELS_CH_MAX[i]!))) };
+/** One channel's levels as the original's 16-bit table (each value rounded), and whether it changes nothing. The values come from a
+ *  file too, so each is kept in its range here. */
 function levelsTransfer(v: FilterValues, prefix: string, max: number): { t: Uint16Array; id: boolean } {
-  const ib = num(v, `${prefix}inBlack`) / max, iw = num(v, `${prefix}inWhite`) / max, gamma = num(v, `${prefix}gamma`);
-  const ob = num(v, `${prefix}outBlack`) / max, ow = num(v, `${prefix}outWhite`) / max, inv = 1 / gamma;
+  const cut = (k: string, d: number, lo = 0, hi = 1): number => Math.min(hi, Math.max(lo, Number.isFinite(num(v, k)) ? num(v, k) / max : d));
+  const ib = cut(`${prefix}inBlack`, 0), iw = Math.max(ib + 0.001, cut(`${prefix}inWhite`, 1)), ob = cut(`${prefix}outBlack`, 0), ow = cut(`${prefix}outWhite`, 1);
+  const g = num(v, `${prefix}gamma`), gamma = Number.isFinite(g) ? Math.min(10, Math.max(0.001, g)) : 1, inv = 1 / gamma;
   const at = (x: number): number => (x <= ib ? ob : x < iw ? ob + (ow - ob) * Math.pow((x - ib) / (iw - ib), inv) : ow);
   const t = Uint16Array.from({ length: 256 }, (_, i) => Math.round(at(i / 255) * 65535));
   return { t, id: ib === 0 && iw === 1 && gamma === 1 && ob === 0 && ow === 1 };
@@ -707,7 +701,7 @@ export const ADJUST_FILTERS: readonly FilterDef[] = [
   { id: "hsvadjustment", name: "HSV/HSL Adjustment", menu: "HSV Adjustment", group: "adjust", keys: "Ctrl+U", rows: HSV_ROWS, run: hsvAdjust },
   { id: "colorbalance", name: "Color Balance", menu: "Color Balance", group: "adjust", keys: "Ctrl+B", rows: BALANCE_ROWS, run: colorBalance },
   { id: "invert", name: "Invert", menu: "Invert", group: "adjust", keys: "Ctrl+I", run: (io) => applyTables(io, INVERT, INVERT, INVERT) },
-  { id: "levels", name: "Levels", menu: "Levels", group: "adjust", keys: "Ctrl+L", rows: LEVELS_ROWS, run: levels },
+  { id: "levels", name: "Levels", menu: "Levels", group: "adjust", keys: "Ctrl+L", widgets: [{ kind: "levels", key: "mode" }], hidden: LEVELS_HIDDEN, run: levels },
   {
     id: "asc-cdl", name: "Slope, Offset, Power(ASC-CDL)", menu: "Slope, Offset, Power", group: "adjust",
     rows: [

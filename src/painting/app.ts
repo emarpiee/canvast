@@ -692,6 +692,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return host.pickResource(anchor, files.map((f) => ({ id: f.id, name: f.name, thumb: () => paletteThumb(f.read) })), ["palette", "palettes"]);
     },
     nameOf: (kind, id) => (kind === "gradient" ? gradientsRead.get(id)?.name : kind === "palette" ? palettesRead.get(id)?.name : undefined) ?? resNames.get(id) ?? "",
+    dialog: (o) => host.dialog(o),
+    source: () => {
+      const p = painting, c = p && (p.sourceOf(p.active) ?? p.comp);
+      return c ? ctxOf(c).getImageData(0, 0, c.width, c.height) : null;
+    },
   };
 
   /** Each open painting's own timelapse. */

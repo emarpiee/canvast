@@ -2,6 +2,8 @@
   --disabled-opacity: 0.38;
   --pt-histogram-ground: oklch(0.2 0 0); /* (the painting Histogram's dark ground, fixed: its colours are added onto it) */
   --pt-histogram-grid: oklch(0.42 0 0);
+  --pt-levels-hist-h: 8rem; /* (the Levels window's histogram) */
+  --pt-levels-slider-h: 31px; /* (a levels slider: its 20 px bar and its 11 px handles, as the original's) */
   --pt-channel-thumb: 4rem; /* (the Channels panel's pictures: 64 px at most, as the original's) */
   --dev-panel-max-h: 6.5rem;
   color-scheme: light dark;
@@ -4507,6 +4509,16 @@ dialog.pt-filter-dlg:not(:modal), dialog.pt-brush-dlg:not(:modal) { position: fi
 .pt-filter-fields { display: grid; gap: var(--s-6); min-width: 0; }
 .pt-filter-fields > :empty { display: none; }
 .pt-filter-curve { width: 100%; aspect-ratio: 1; }
+/* the Levels window: its lines of buttons, the histogram and the two sliders (levels-widget.ts) */
+.pt-levels { display: grid; gap: var(--s-4); }
+.pt-levels-line { display: flex; align-items: center; gap: var(--s-2); }
+.pt-levels-btns { display: flex; gap: var(--s-1); }
+.pt-levels-gap { flex: 1; }
+.pt-levels [hidden] { display: none; }
+.pt-levels .layer-btn[aria-pressed="false"] { opacity: 1; }
+.pt-levels .layer-btn[aria-pressed="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); }
+.pt-levels-hist { width: 100%; height: var(--pt-levels-hist-h); border-radius: var(--r-sm); background: var(--hud-hover); color: var(--hud-fg); touch-action: none; --pt-grid: var(--hud-border); }
+.pt-levels-slider { width: 100%; height: var(--pt-levels-slider-h); color: var(--hud-accent); touch-action: none; --pt-grid: var(--hud-border); }
 /* the brush editor: the filter window's layout (the list of the brush's options beside the page of the one picked), under a head with
    the brush's picture, its name and engine, the sign that it was changed and Reload; an option's sensors beside its curve */
 .pt-brush-head { display: flex; align-items: center; gap: var(--s-6); }

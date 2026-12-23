@@ -1448,6 +1448,38 @@ test.describe("the Painting view", () => {
     for (const c of ["blue", "red"]) await command(p, "painting.channels", { channel: c, on: true });
     await expect.poll(shown).toEqual([true, true, true, true]);
   });
+  test("the Levels window, as the original's: its histogram, the sliders and their numbers, the two modes, Auto Levels shown at once and taken back by Cancel", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await command(p, "painting.fill", { colour: "#404040" });
+    await command(p, "painting.filter", { filter: "levels", ask: true });
+    const win = p.getByTestId("painting-filter");
+    const num = (name: string) => win.getByRole("spinbutton", { name: `${name} value` });
+    await expect(win).toHaveAttribute("aria-label", "Filter: Levels");
+    await expect(num("Input white point")).toHaveValue("255");
+    // the input slider by its keys: the black point a step on
+    await win.getByRole("group", { name: /^Input levels/ }).focus();
+    await p.keyboard.press("ArrowRight");
+    await expect(num("Input black point")).toHaveValue("3");
+    await win.getByRole("button", { name: "Reset input levels" }).click();
+    await expect(num("Input black point")).toHaveValue("0");
+    // all channels: the channel list and the All Channels buttons
+    await win.getByRole("button", { name: "Modify all channels independently" }).click();
+    await expect(win.getByRole("combobox", { name: "Channel" })).toBeVisible();
+    await expect(win.getByRole("button", { name: "Reset all channels" })).toBeVisible();
+    await win.getByRole("button", { name: "Modify lightness only" }).click();
+    await expect(win.getByRole("combobox", { name: "Channel" })).toBeHidden();
+    // Auto Levels: the lightness of #404040 (one bin), kept within 10% of the ends; Cancel takes it back
+    await win.getByRole("button", { name: "Apply auto levels to this channel" }).click();
+    const auto = p.getByTestId("painting-auto-levels");
+    await expect(auto).toBeVisible();
+    await expect(num("Input black point")).toHaveValue("26");
+    await expect(num("Input white point")).toHaveValue("230");
+    await auto.getByRole("button", { name: "Cancel" }).click();
+    await expect(num("Input white point")).toHaveValue("255");
+    await win.getByRole("button", { name: "Cancel" }).click();
+    await expect(win).toBeHidden();
+  });
   test("Compositions, as the original's: the layers as they show kept by a name (001 when none is given), applied by a double-click, updated and renamed from its menu, moved, exported as pictures, kept with the painting", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

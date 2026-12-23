@@ -6,6 +6,7 @@
  */
 import type { Curve } from "./curve";
 import { drawCurve, editCurve } from "./curve-view";
+import { mountLevels } from "./levels-widget";
 import type { Painting } from "./engine";
 import { curveText, curveValue, parseCurve } from "./filter-adjust";
 import type { FilterValue, FilterWidget } from "./filter-kit";
@@ -29,6 +30,10 @@ export interface FilterFieldsCtx {
   pick(kind: ResourceKind, anchor: HTMLElement): Promise<string | null>;
   /** The name of what a gradient, palette, picture or pattern id names ("" when it names none). */
   nameOf(kind: ResourceKind, id: string): string;
+  /** The app's own window (Levels' Auto Levels). */
+  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  /** The pixels a filter works on (Levels' histogram), or null. */
+  source(): ImageData | null;
 }
 
 type ResourceKind = "gradient" | "palette" | "image" | "pattern";
@@ -52,6 +57,8 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     const opts = w.channels.map((c, i) => [String(i), c[1]] as const);
     return [{ k: "activeCh", t: "choice", label: "Channel", opts, def: "0", dropdown: true }, ...(w.kind === "crossCurves" ? [{ k: `driver${active()}`, t: "choice" as const, label: "Driver channel", opts, def: String(defaultValues(run().filter)[`driver${active()}`] ?? 0), dropdown: true as const }] : [])];
   };
+  /** Levels' view (its histogram's look, the channel last shown), kept while the window is open. */
+  const levelsView = { log: false, scale: 1, lastCh: 0 };
   const isNum = (k: string): boolean => typeof defaultValues(run().filter)[k] === "number";
   const wrows = ctx.rows(q("[data-f-wrows]"), {
     sections: () => [{ title: "Curve", items: curveRows() }],
@@ -142,6 +149,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
   /** A widget's markup. */
   const widgetHtml = (w: FilterWidget): string => {
     if (w.kind === "curves" || w.kind === "crossCurves") return curveCanvas();
+    if (w.kind === "levels") return `<div data-f-levels></div>`;
     const v = String(run().values[w.key] ?? "");
     if (w.kind === "colours" && w.grid) {
       // (a row a shade, each cell its tick and its colour, the colour off while not ticked, as the original's)
@@ -179,6 +187,8 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     for (const w of [...shown].reverse()) under(w)?.after(placed(w));
     const c = box.querySelector<HTMLCanvasElement>("[data-f-curve]");
     if (c) drawCurve(c, curveNow(), curveValue);
+    const lv = box.querySelector<HTMLElement>("[data-f-levels]");
+    if (lv) mountLevels(lv, ctx, () => run().values, changed, levelsView);
   };
   const build = (): void => {
     ratios.clear();
