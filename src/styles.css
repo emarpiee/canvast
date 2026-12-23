@@ -830,7 +830,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .pt-brush-dlg .confirm-start { flex-wrap: wrap; }
 .pc-size-row { display: flex; align-items: center; gap: var(--s-4); }
 .pc-size-row input { width: calc(var(--ctl) * 3); }
-.confirm-actions button, .pt-brush-rename button {
+.confirm-actions button, .pt-brush-rename button, .pt-thumb-btns button {
   font: var(--weight-medium) var(--text-md) var(--font-ui);
   padding: var(--s-4) var(--s-6);
   color: inherit;
@@ -4629,6 +4629,7 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5);
 .pt-thumb-edit { display: flex; gap: var(--s-6); align-items: flex-start; margin-top: var(--s-6); }
 .pt-thumb-edit canvas { flex: none; }
 .pt-thumb-btns { display: flex; flex-direction: column; gap: var(--s-2); }
+.pt-thumb-btns button { white-space: nowrap; text-align: start; }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
 /* (a window of the page's height at most: its title, head and buttons stay, what is between them scrolls) */
 dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; overflow-y: auto; }
