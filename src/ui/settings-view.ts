@@ -264,6 +264,7 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.renameMerged", label: "“Merged” names", help: "Merged layers get “Merged” after the name.", control: { kind: "toggle" } },
       { key: "painting.renamePasted", label: "“(pasted)” names", help: "Pasted layers get “(pasted)” after the name.", control: { kind: "toggle" } },
       { key: "painting.renameDuplicated", label: "“Copy of” names", help: "Duplicated layers get “Copy of” before the name.", control: { kind: "toggle" } },
+      { key: "painting.showRootLayer", label: "Show root layer", help: "A row at the top of the Layers panel for the group every layer is in.", control: { kind: "toggle" } },
       { key: "painting.selectionBar", label: "Selection bar", help: "Its buttons by the selection while there is one.", control: { kind: "toggle" } },
       { key: "painting.selectionBarPin", label: "Pinned selection bar", help: "At the bottom of the view instead of by the selection.", control: { kind: "toggle" } },
       { key: "painting.authorActive", label: "Active author", help: "Saved into each painting as its author (File › Document Information).", control: { kind: "select", options: [["anonymous", "Anonymous"], ["profile", "Author profile"]] } },

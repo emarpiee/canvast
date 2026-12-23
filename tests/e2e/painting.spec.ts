@@ -3810,6 +3810,14 @@ test.describe("the Painting view", () => {
     expect(await activeName()).toBe(copied);
     await command(p, "painting.undo");
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.renameDuplicated", true));
+    // Show root layer (Settings › Painting): a "root" row on top, every layer one step in under it
+    const firstDepth = (): Promise<string> => p.getByTestId("painting-panel-layers").locator("li[data-layer]").first().evaluate((r) => (r as HTMLElement).style.getPropertyValue("--pt-depth"));
+    expect(await firstDepth()).toBe("0");
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.showRootLayer", true));
+    await expect(p.locator("[data-root-layer]")).toHaveText(/root/);
+    expect(await firstDepth()).toBe("1");
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.showRootLayer", false));
+    await expect(p.locator("[data-root-layer]")).toHaveCount(0);
     await undoable("group", () => command(p, "painting.layerGroup"));
     await command(p, "painting.layerGroup");
     await undoable("ungroup", () => command(p, "painting.layerUngroup"));

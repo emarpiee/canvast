@@ -1581,6 +1581,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   const layersPanel = createLayersPanel({
     el: panels.layers,
+    rootShown: () => host.setting("showRootLayer") === true,
     bar: bars.layers!,
     tools: tools.layers!,
     root,
@@ -5856,6 +5857,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const toolOptsPlace = (): void => void (root.querySelector<HTMLElement>("[data-tool-opts-bar]")!.hidden = host.setting("toolOptionsPlace") !== "toolbar");
   toolOptsPlace();
   host.onSetting((n) => n === "toolOptionsPlace" && toolOptsPlace());
+  host.onSetting((n) => n === "showRootLayer" && layersPanel.draw());
   host.onSetting((n) => n === "maxBrushSize" && (syncValues(), toolOptions.draw()));
   host.onSetting((n) => n.startsWith("canvasOnly") && (canvasOnlyParts(), redraw()));
   host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());

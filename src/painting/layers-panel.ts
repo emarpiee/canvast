@@ -76,6 +76,8 @@ export interface LayersCtx {
   /** Where its windows (the properties) open. */
   root: HTMLElement;
   painting(): Painting | null;
+  /** Settings › Painting › Show root layer, as the original's: the painting's own group shown over its layers. */
+  rootShown(): boolean;
   run(action: PaintingAction, options?: Record<string, unknown>): void;
   icon(name: string): string;
   /** `again`: the menu stays open after a pick, its rows read anew (a settings menu). */
@@ -166,6 +168,9 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   function selectionRow(p: Painting): string {
     return `<li class="pt-layer is-mask${p.onSelection ? " is-active" : ""}" data-gsel style="--pt-depth:0" role="treeitem" aria-selected="${p.onSelection}"><span class="pt-layer-text"><span class="pt-layer-name">Selection</span></span><span class="pt-layer-marks"><span class="pt-mark pt-kind-mark" title="Global selection mask">${I("boxSelect")}</span></span></li>`;
   }
+  /** The root's row (Show root layer): the group every layer is in, named as the original names it; it is only shown, never picked. */
+  const rootRow = (): string =>
+    `<li class="pt-layer" data-root-layer style="--pt-depth:0" role="treeitem" aria-selected="false"><span class="pt-layer-text"><span class="pt-layer-name">root</span></span><span class="pt-layer-marks"><span class="pt-mark pt-kind-mark" title="Root layer">${I("group")}</span></span></li>`;
   function rows(p: Painting): Array<{ n: LayerMeta; depth: number; owner?: LayerMeta }> {
     const out: Array<{ n: LayerMeta; depth: number; owner?: LayerMeta }> = [];
     const match = (n: LayerMeta): boolean => (!find || n.name.toLowerCase().includes(find.toLowerCase())) && (!labels.size || labels.has(n.label ?? 0));
@@ -179,7 +184,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         if (n.children && unfolded) go(n.children, depth + 1);
       }
     };
-    go(p.nodes, 0);
+    go(p.nodes, c.rootShown() ? 1 : 0);
     return out;
   }
 
@@ -243,7 +248,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     } else propRows.sync();
     restEl.innerHTML = `
       ${showFilter || find || labels.size ? `<div class="pt-layer-find"><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}"><span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span></div>` : ""}
-      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${p.showGlobalSelection ? selectionRow(p) : ""}${rows(p).map(row).join("")}</ul>`;
+      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${p.showGlobalSelection ? selectionRow(p) : ""}${c.rootShown() ? rootRow() : ""}${rows(p).map(row).join("")}</ul>`;
     // (the action bar, as the original's bottom row: Add with its menu, Duplicate, Move down, Move up, Properties with its menu, and Delete at the far end)
     c.bar.hidden = false;
     c.bar.innerHTML = `<button type="button" class="pt-btn" data-run="layerNew" aria-label="Add new layer or mask" title="Add new layer or mask (Insert)">${I("squarePlus")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-add-menu aria-label="Add a layer or mask of a kind" title="Add a layer or mask of a kind">${I("chevronDown")}</button>

@@ -16,6 +16,7 @@
 - **Added:** Settings › Tablet Tester, as the original's: a box to draw in and a log of what the pen and mouse report ([Painting](MANUAL.md#painting))
 - **Added:** Settings › Painting › Brush flow mode: Creamy, or Hard as the original's older versions lay flow and opacity ([Painting](MANUAL.md#painting))
 - **Added:** Settings › Painting › Tool options location: in a panel, or in the toolbar as a button that opens them under it, as the original's ([Painting](MANUAL.md#painting))
+- **Added:** Settings › Painting › Show root layer, as the original's: the group every layer is in, shown at the top of the Layers panel ([Painting](MANUAL.md#painting))
 
 ### For developers
 
