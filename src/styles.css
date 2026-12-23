@@ -4489,6 +4489,9 @@ dialog.pt-filter-dlg, dialog.pt-brush-dlg { width: min(var(--dlg-l), calc(100vw 
 dialog.pt-filter-dlg:not(:modal), dialog.pt-brush-dlg:not(:modal) { position: fixed; inset: 0; margin: auto; height: fit-content; z-index: var(--z-float); }
 .pt-filter-body { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--s-8); align-items: start; }
 .pt-filter-body.is-list-hidden { grid-template-columns: minmax(0, 1fr); }
+/* the Layer Styles window: Enable Effects over the list; each effect's tick beside its name */
+.pt-style-master { margin-bottom: var(--s-6); }
+.pt-style-row { display: flex; align-items: center; gap: var(--s-2); }
 .pt-filter-list { height: auto; max-height: none; }
 .pt-filter-fields { display: grid; gap: var(--s-6); min-width: 0; }
 .pt-filter-fields > :empty { display: none; }
