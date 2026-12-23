@@ -922,6 +922,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   /** Show Canvas Only: the bars and panels hidden, the window full screen (as the original's Canvas-only settings start); `full`: it made the window full screen. */
   const canvasOnly = { on: false, full: false };
+  /** Show Dockers (the original's Settings menu): off hides every panel, the toolbox too; on shows them again where they were. */
+  let dockersShown = true;
   const fullScreen = (on: boolean): Promise<void> => {
     // (the browser allows it only from a key or a press; when it refuses, the rest still happens)
     const d = document;
@@ -1940,6 +1942,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       },
       { name: "Show Canvas Only", icon: "canvasOnly", hint: "Tab", checked: canvasOnly.on, does: ["canvasOnly", { on: !canvasOnly.on }] },
       { name: "Full Screen Mode", icon: "maximize", hint: "Ctrl+Shift+F", checked: !!document.fullscreenElement, does: ["fullScreen", {}] },
+      { name: "Show Dockers", icon: "tabPanels", hint: "Every panel, the toolbox too", checked: dockersShown, does: ["dockersShow", { on: !dockersShown }] },
       {
         name: "Zoom, Rotate, and Mirror", icon: "mirrorView", hint: "",
         sub: [
@@ -5649,6 +5652,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const what = `Canvas only ${canvasOnly.on ? "on" : "off"}`;
         return { ok: true, what, wait: wait.then(() => ({ ok: true as const, what })) };
       }
+      case "dockersShow": {
+        dockersShown = typeof o["on"] === "boolean" ? o["on"] : !dockersShown;
+        root.classList.toggle("is-dockers-hidden", !dockersShown);
+        refresh();
+        redraw();
+        return { ok: true, what: `Dockers ${dockersShown ? "shown" : "hidden"}` };
+      }
       case "fullScreen": {
         const on = typeof o["on"] === "boolean" ? o["on"] : !document.fullscreenElement, what = `Full screen ${on ? "on" : "off"}`;
         return { ok: true, what, wait: fullScreen(on).then(() => ({ ok: true as const, what })) };
@@ -7968,6 +7978,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         mirror: { ...mirrorCfg, at: painting ? mirrorAxes.at(painting) : null },
         wrap: { ...wrap },
         canvasOnly: canvasOnly.on,
+        dockersShown,
         snap: { ...prefs.snap },
         rulers: { ...prefs.rulers },
         references: painting ? { list: painting.refImages.map((r) => ({ ...r, m: [...r.m] })), picked: [...refTool.picked()], selT: [...refTool.selT()], pictures: [...painting.refPictures.keys()].filter((k) => painting!.refImages.some((r) => r.key === k)), view: assistView.references } : null,

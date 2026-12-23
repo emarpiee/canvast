@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.269 — Painting: Show Dockers (2026-12-23)
+
+- **Added:** View › Show Dockers hides or shows every panel of the painting at once, as the original's Settings › Show Dockers ([Painting](MANUAL.md#painting))
+
 ## 1.4.268 — Painting: test-run fixes (2026-12-23)
 
 ### For developers

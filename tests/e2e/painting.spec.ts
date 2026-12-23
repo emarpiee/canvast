@@ -2996,6 +2996,12 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Tab");
     await expect(p.getByTestId("painting-area-right")).toBeVisible();
     expect(((await state(p)) as unknown as { canvasOnly: boolean }).canvasOnly).toBe(false);
+    // Show Dockers off: the panels hidden, the bars kept; on again
+    await command(p, "painting.dockersShow", { on: false });
+    await expect(p.getByTestId("painting-area-right")).toBeHidden();
+    await expect(p.getByRole("toolbar", { name: "Painting" })).toBeVisible();
+    await command(p, "painting.dockersShow", { on: true });
+    await expect(p.getByTestId("painting-area-right")).toBeVisible();
     const s0 = (await state(p)).size;
     await p.keyboard.press("]");
     expect((await state(p)).size).toBeGreaterThan(s0);
