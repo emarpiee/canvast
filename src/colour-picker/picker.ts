@@ -104,6 +104,12 @@ export interface PickerOptions {
   harmony?: readonly Harmony[];
   /** Side of the hue ring in CSS px (default 232); every layout is this wide. */
   size?: number;
+  /**
+   * Fill a box (a panel), sized and laid out by its room: the picker takes the box's width, its ring as large as the room left lets it be
+   * shown whole, and in a box too short for that, the ring beside the other parts. Give the box, or a function that finds it once the
+   * picker is in the page. Other things in the box keep their room. `size` is then only the first size.
+   */
+  fit?: HTMLElement | (() => HTMLElement | null);
   groups?: readonly SwatchGroup[];
   labels?: Partial<Labels>;
   /** "light" or "dark" whatever the system prefers (default "auto": it follows `prefers-color-scheme`). The same as `data-cp-theme` on the picker or on anything around it. */
@@ -179,6 +185,8 @@ const css = (rgb: readonly number[]): string => `rgb(${rgb[0]},${rgb[1]},${rgb[2
 // What the ring and the hue slider show for each model: hue at a fixed second and third channel.
 const HUE_REF: Record<Model, readonly [number, number]> = { okhsl: [0.9, 0.65], okhsv: [0.85, 0.95], oklch: [0.3, 0.72] };
 const RING = 0.1; // the ring's thickness, as a fraction of the size
+const MIN_SIZE = 120; // the smallest ring, CSS px
+const SIDE = 168; // with `fit`, the least width of the parts beside the ring, CSS px
 const GAP = 0.025; // between the ring and the box
 const BOX_PX = 80; // the ring's box is painted at this many pixels a side and stretched
 const SHAPE_MAX = 192; // the triangle and the disc are painted at up to this many pixels a side (their colours, smooth when stretched); their edges are drawn by the browser, crisp
@@ -969,7 +977,37 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   show();
   emitted = committed = hex;
 
-  return {
+  // ---- fit: the box's room decides the ring's size and whether the other parts are under it or beside it
+  let fitBox: HTMLElement | null = null, fitSeen: ResizeObserver | null = null;
+  const fitNow = (): void => {
+    const box = fitBox ?? (typeof options.fit === "function" ? options.fit() : options.fit) ?? null;
+    if (!box || !root.isConnected) return;
+    if (box !== fitBox) { fitBox = box; fitSeen?.observe(box); }
+    const ring = [...root.children].find((k): k is HTMLElement => k instanceof HTMLElement && /\bcp-(wheel|disc|plane)\b/.test(k.className) && k.offsetWidth > 0);
+    if (!ring) return;
+    const cs = getComputedStyle(box), gap = parseFloat(getComputedStyle(root).rowGap) || 0;
+    const w = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const h = box.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+    if (w <= 0 || h <= 0) return;
+    // (what else the box holds, top to bottom, measured from its parts: a scroll height cannot say how much room is left)
+    const kids = [...box.children].map((k) => k.getBoundingClientRect()).filter((k) => k.height > 0);
+    const held = kids.length ? Math.max(...kids.map((k) => k.bottom)) - Math.min(...kids.map((k) => k.top)) : 0;
+    const others = Math.max(0, held - root.getBoundingClientRect().height), room = h - others;
+    const rest = [...root.children].filter((k) => k !== ring && k instanceof HTMLElement && k.offsetHeight > 0).map((k) => (k as HTMLElement).offsetHeight);
+    const tall = ring.offsetHeight / ring.offsetWidth || 1, under = rest.reduce((a, b) => a + b + gap, 0);
+    const col = Math.min(w, (room - under) / tall);
+    const row = Math.min(w - SIDE - gap, room / tall);
+    const beside = col < SIDE && row > col;
+    root.dataset["flow"] = beside ? "row" : "column";
+    api.setSize(Math.floor(beside ? row : col));
+  };
+  if (options.fit) {
+    root.dataset["fit"] = "";
+    fitSeen = new ResizeObserver(() => fitNow());
+    fitSeen.observe(root);
+  }
+
+  const api: ColourPicker = {
     el: root,
     get value() {
       return hex;
@@ -1001,7 +1039,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       show();
     },
     setSize(px) {
-      const n = Math.max(120, Math.round(px));
+      const n = Math.max(MIN_SIZE, Math.round(px));
       if (n === size || !Number.isFinite(n)) return;
       size = n;
       root.style.setProperty("--cp-size", `${size}px`);
@@ -1012,11 +1050,13 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     destroy() {
       if (destroyed) return;
       destroyed = true;
+      fitSeen?.disconnect();
       if (boxFrame) cancelAnimationFrame(boxFrame);
       if (harmonyFrame) cancelAnimationFrame(harmonyFrame);
       root.remove();
     },
   };
+  return api;
 }
 
 export { MODELS, TEXT_FORMATS, type Model, type TextFormat, type Harmony } from "./colour";

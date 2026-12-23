@@ -492,6 +492,8 @@ export class Dock {
    * dragged to a new place, with a preview; "window": a floating window moved by its title bar, docked when let go over a dock.
    */
   private drag: { ids: string[]; from: GroupRef | null; x: number; y: number; started: boolean; ghost: HTMLElement | null; target: Where | null; mode: "tab" | "out" | "window"; row: HTMLElement | null; moved: boolean; win: { el: HTMLElement; x: number; y: number } | null } | null = null;
+  /** The layout as it was when the press began, for Escape. */
+  private before: Layout | null = null;
   private resize: { kind: "split"; area: Area; a: number; b: number; start: number; sa: number; sb: number } | { kind: "area"; area: Area; start: number; size: number } | null = null;
   private pressed: { tab: string; group: GroupRef | null } | null = null;
 
@@ -499,6 +501,7 @@ export class Dock {
   down(e: PointerEvent): boolean {
     const t = e.target as HTMLElement;
     if (e.button !== 0) return false;
+    this.before = structuredClone(this.layout);
     if (t.closest("[data-close-tab], [data-dock-float], [data-dock-lock]")) return false;
     const split = t.closest<HTMLElement>("[data-split]");
     if (split) {
@@ -618,6 +621,20 @@ export class Dock {
     if (!d.row) d.mode = "out";
   }
 
+  /** Escape while a panel, a window or a splitter is dragged: everything back as it was when the press began. True when it put one back. */
+  cancel(): boolean {
+    const d = this.drag, was = this.before;
+    if (!was || !(this.resize || d?.started)) return false;
+    this.drag = null;
+    this.pressed = null;
+    this.resize = null;
+    this.before = null;
+    this.drop.hidden = true;
+    d?.ghost?.remove();
+    this.layout = was;
+    this.render();
+    return true;
+  }
   /** The end of a press: a click on a tab picks it; a drag drops where it was aimed. True when the dock took it. */
   up(e: PointerEvent): boolean {
     if (this.resize) {

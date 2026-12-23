@@ -35,6 +35,13 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp button, .cp input, .cp select { font: inherit; color: inherit; }
 .cp :focus-visible { outline: 2px solid var(--cp-focus); outline-offset: 1px; }
 
+/* fit (a picker filling a panel): as wide as the box, the ring in the middle; beside: the ring at the left, the other parts at its right
+   (each in a row of its own, the last row taking what the ring is taller by) */
+.cp[data-fit] { width: auto; box-sizing: border-box; }
+.cp[data-fit] > :is(.cp-wheel, .cp-disc) { align-self: center; }
+.cp[data-flow="row"] { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: repeat(24, max-content) 1fr; column-gap: var(--cp-gap); row-gap: 0; align-items: start; }
+.cp[data-flow="row"] > * { grid-column: 2; margin-bottom: var(--cp-gap); }
+.cp[data-flow="row"] > :is(.cp-wheel, .cp-disc, .cp-plane) { grid-column: 1; grid-row: 1 / -1; margin-bottom: 0; }
 .cp-bar { display: flex; flex-direction: column; gap: var(--cp-gap-sm); }
 .cp-row { display: flex; gap: var(--cp-gap-sm); }
 .cp-seg { display: flex; padding: 2px; gap: 2px; background: var(--cp-field); border-radius: var(--cp-radius); }

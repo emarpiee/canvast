@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.337 — Painting: panels that fit (2026-12-23)
+
+- **Changed:** Painting: the Layers panel's filter and settings buttons are on its bottom bar, so Blending Mode and Opacity each take one line ([Painting](MANUAL.md#painting))
+- **Changed:** Painting: the Colour panel lays itself out by its room: in a short panel the wheel sits beside the other controls, and nothing sticks out of it ([Painting](MANUAL.md#painting))
+- **Changed:** Escape while a panel is dragged puts it back where it was ([Painting](MANUAL.md#painting))
+- **Fixed:** a slider row in a menu (the Layers panel's settings) has the same text size as the other rows ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- Colour picker package: a `fit` option (a box, or a function finding it): the picker fills it and puts its ring beside its other parts when the box is short; the painting host's own fitting code is removed. `Dock.cancel()`. Tests: the tab-drag test presses Escape first; the Layers bar lists the two moved buttons.
+
 ## 1.4.336 — Painting: no gaps while painting (2026-12-23)
 
 - **Fixed before release:** Painting: while a stroke was painted, a part of the layer away from it could vanish from view (back after an undo or redo); the stroke's sheet now starts as the whole layer ([Painting](MANUAL.md#painting))

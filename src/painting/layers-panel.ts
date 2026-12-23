@@ -139,8 +139,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     }
     return `${pct}% ${blend}`;
   };
-  // (over the list, as the original's: the blending mode with the filter button, then the opacity with the panel's settings, on the app's
-  // own rows; they stay while the list is drawn again, so a slider being dragged keeps its place)
+  // (over the list: the blending mode, then the opacity, on the app's own rows, each on one line; the filter and the panel's settings are
+  // on the bar under the list with its other buttons; the rows stay while the list is drawn again, so a slider being dragged keeps its place)
   const propsEl = document.createElement("div"), restEl = document.createElement("div");
   propsEl.className = "pt-layer-props";
   restEl.className = "pt-layer-rest";
@@ -224,9 +224,6 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
           const q = c.painting();
           if (q) for (const s0 of keys) c.run("layerSet", s0.k === "blend" ? { layer: q.active, blend: "normal" } : { layer: q.active, opacity: 1 });
         },
-        extra: (s0) => s0.k === "blend"
-          ? `<button type="button" class="layer-btn" data-layer-filter aria-pressed="${filtering}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button>`
-          : `<button type="button" class="layer-btn" data-config-menu aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>`,
         // (a mask has no blending mode of its own: its list is off, as the original's)
         bound: (r, s0) => {
           if (s0.k === "blend" && act?.kind === "mask") r.querySelector("select")!.disabled = true;
@@ -245,6 +242,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       <button type="button" class="pt-btn" data-run="layerDown" aria-label="Move layer or mask down" title="Move layer or mask down (Ctrl+PgDown)">${I("arrowDown")}</button>
       <button type="button" class="pt-btn" data-run="layerUp" aria-label="Move layer or mask up" title="Move layer or mask up (Ctrl+PgUp)">${I("arrowUp")}</button>
       <button type="button" class="pt-btn" data-run="layerProperties" aria-label="View or change the layer properties" title="View or change the layer properties (F3)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-op-menu aria-label="What can be done to the layer" title="What can be done to the layer">${I("chevronDown")}</button>
+      <button type="button" class="pt-btn" data-layer-filter aria-pressed="${filtering}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button>
+      <button type="button" class="pt-btn" data-config-menu aria-haspopup="menu" aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>
       <button type="button" class="pt-btn pt-push" data-run="layerDelete" aria-label="Delete the layer or mask" title="Delete the layer or mask (Shift+Delete)">${I("trash")}</button>`;
     thumbs();
     el.querySelector<HTMLInputElement>("[data-rename]")?.focus();

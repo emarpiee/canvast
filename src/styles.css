@@ -2458,7 +2458,8 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .pop-menu .menu-heading { padding: var(--s-2) var(--pair-pad) var(--s-1); font-size: var(--text-sm); color: var(--hud-muted); }
 .pop-menu .menu-heading.has-sep { margin-top: var(--s-2); }
 /* (a row with a slider: its name over the app's own slider; the menu stays open while it moves) */
-.pop-menu .menu-range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--pair-gap); padding: var(--s-2) var(--pair-pad); border-radius: var(--r-md); }
+.pop-menu .menu-range { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2) var(--pair-gap); padding: 0 var(--pair-pad) var(--s-2); border-radius: var(--r-md); font: var(--font-control); }
+/* (the same name and hint as every row, its slider under them, as wide as the row) */
 .pop-menu .menu-range input { flex: 1 0 100%; margin: 0; }
 .pop-menu .menu-range.has-sep { margin-top: var(--s-2); border-top: var(--line-w) solid var(--hud-border); }
 .pop-menu button.has-sep::before { content: ""; position: absolute; left: var(--s-2); right: var(--s-2); top: calc(-1 * var(--s-1) - 1px); border-top: var(--line-w) solid var(--hud-border); }

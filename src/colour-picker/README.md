@@ -73,6 +73,7 @@ The full reference, with types and every option, is [docs/api.md](docs/api.md). 
 | `contrast` | none | A colour to compare against: the WCAG 2 ratio and its grade are shown. |
 | `harmony`, `groups` | none | Harmony swatches that follow the colour; swatch rows you supply (recent colours, a palette). |
 | `size` | `232` | Side of the hue ring in CSS px; every layout is this wide. |
+| `fit` | none | A box (or a function that finds it) the picker fills: the ring as large as the room left, and beside the other parts when the box is short. `size` is then only the first size. |
 | `labels` | English | Every word the picker shows. |
 | `onInput`, `onChange` | none | The hex on every step; once when a gesture ends (not when the value did not change). |
 | `onModel`, `onView`, `onFormat`, `onCopy` | none | The user switched; a swatch was copied. Keep the switches to reopen the same way. |

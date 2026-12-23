@@ -252,11 +252,11 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     const panel = p.getByTestId("painting-layers");
     // the action bar, as the original's bottom row: Add (with its menu), Duplicate, Down, Up, Properties (with its menu) and Delete, its
-    // names the original's tooltips; it stays at the panel's bottom, under the list, the whole width of the panel; the panel's settings
-    // are beside the opacity, as the original's
+    // names the original's tooltips, then the list's filter and the panel's settings (moved here from beside the blending mode and the
+    // opacity, the owner's ask: those rows each fit on one line); it stays at the panel's bottom, under the list, the whole width of it
     const bar = p.getByTestId("painting-layers-bar");
     await expect(bar).toHaveAttribute("aria-label", "Layer actions");
-    await expect.poll(() => namesOf(bar.getByRole("button"))).toEqual(["Add new layer or mask", "Add a layer or mask of a kind", "Duplicate layer or mask", "Move layer or mask down", "Move layer or mask up", "View or change the layer properties", "What can be done to the layer", "Delete the layer or mask"]);
+    await expect.poll(() => namesOf(bar.getByRole("button"))).toEqual(["Add new layer or mask", "Add a layer or mask of a kind", "Duplicate layer or mask", "Move layer or mask down", "Move layer or mask up", "View or change the layer properties", "What can be done to the layer", "Filter the layers", "Panel settings", "Delete the layer or mask"]);
     await expect(panel.getByRole("button", { name: "Panel settings" })).toBeVisible();
     const shape = await p.evaluate(() => {
       const b = document.querySelector<HTMLElement>('[data-testid="painting-layers-bar"]')!, body = document.querySelector<HTMLElement>('[data-testid="painting-panel-layers"]')!;
@@ -4368,6 +4368,15 @@ test.describe("the Painting view", () => {
     await expect(right.getByTestId("painting-layers")).toBeHidden();
     // the Colour tab dragged onto the Brushes panel's title bar: one group with both
     const from = (await right.getByRole("tab", { name: "Colour" }).boundingBox())!, to = (await right.getByTestId("painting-title-brushes").boundingBox())!;
+    // (first Escape while dragging: the drag is cancelled, the panel stays where it was)
+    const at = (await where())["colour"];
+    await p.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });
+    await p.keyboard.press("Escape");
+    await p.mouse.up();
+    await expect(p.locator(".pt-dghost")).toHaveCount(0);
+    expect((await where())["colour"]).toBe(at);
     await p.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
     await p.mouse.down();
     await p.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 10 });

@@ -154,25 +154,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         treeSlot: (at, attrs) => treeSlot(at, attrs),
         chooseColour: (anchor, name, value, pick) => openColourPopover(anchor, { name, value, onInput: pick }),
         colourPicker: (el, value, pick) => {
-          const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false });
+          // (as the original's colour selector, the wheel takes the panel's room, laid out again as the panel is sized)
+          const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false, fit: () => el.closest<HTMLElement>(".pt-panel") ?? el });
           el.append(p.el);
-          // (as the original's colour selector, the wheel takes the panel's width: laid out again as the panel is sized)
-          // (the wheel as large as the panel lets it be shown whole, as the original's selector takes the smaller of its width and height:
-          // what is beside it and above or below it in the panel keeps its room)
-          const fit = (): void => {
-            const box = el.closest<HTMLElement>(".pt-panel") ?? el, w = el.clientWidth, h = box.clientHeight;
-            if (!w || !h || !p.el.isConnected) return;
-            const ring = [...p.el.querySelectorAll<HTMLElement>(".cp-wheel, .cp-disc, .cp-plane")].find((r) => r.getBoundingClientRect().width > 0);
-            if (!ring) return;
-            // (what the panel holds, top to bottom, measured from its parts: its scroll height cannot say how much room is left)
-            const r = ring.getBoundingClientRect(), kids = [...box.children].map((k) => k.getBoundingClientRect()).filter((k) => k.height > 0);
-            const held = kids.length ? Math.max(...kids.map((k) => k.bottom)) - Math.min(...kids.map((k) => k.top)) : r.height, cs = getComputedStyle(box);
-            const across = w - (p.el.getBoundingClientRect().width - r.width), down = h - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - (held - r.height);
-            p.setSize(Math.floor(Math.min(across, down)));
-          };
-          const seen = new ResizeObserver(fit);
-          seen.observe(el);
-          queueMicrotask(() => { const box = el.closest<HTMLElement>(".pt-panel"); if (box) seen.observe(box); });
           return (hex) => p.setValue(hex);
         },
         menu: (anchor, title, rows, again) => openMoreMenu(anchor, menuItems(rows), title, again ? { keepOpen: true, refresh: () => menuItems(again()) } : {}),
@@ -318,12 +302,25 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!dock.down(e)) return;
         e.preventDefault();
         const move = (m: PointerEvent): void => dock?.pointerMove(m);
-        const up = (u: PointerEvent): void => {
+        const stop = (): void => {
           removeEventListener("pointermove", move);
           removeEventListener("pointerup", up);
           removeEventListener("pointercancel", up);
+          removeEventListener("keydown", esc, true);
+        };
+        const up = (u: PointerEvent): void => {
+          stop();
           dock?.up(u);
         };
+        // view-state: (Escape puts the panel being moved, or the splitter, back where it was)
+        const esc = (k: KeyboardEvent): void => {
+          if (k.key !== "Escape" || !dock?.cancel()) return;
+          k.preventDefault();
+          k.stopPropagation();
+          stop();
+        };
+        // view-state: (Escape puts the panel being moved back; kept by painting.dock as before)
+        addEventListener("keydown", esc, true);
         addEventListener("pointermove", move);
         // view-state: (the press ends)
         addEventListener("pointerup", up);
