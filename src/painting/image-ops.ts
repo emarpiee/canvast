@@ -186,15 +186,22 @@ export function separateImage(p: Painting, o: { source: "layer" | "all"; alpha: 
 /**
  * The pieces Image Split cuts the painting into, as the original's: `vertical` lines make that many + 1 columns and `horizontal` lines
  * rows, each piece the painting's size divided (rounded down; the last ones leave the rest out, as there), numbered row by row when the
- * sort is horizontal, else column by column.
+ * sort is horizontal, else column by column. With `guides` (Use guides) its horizontal guides (`h`, as y) cut the rows and its vertical
+ * ones (`v`, as x) the columns instead, in order (those outside the painting left out).
  */
-export function splitRects(w: number, h: number, horizontal: number, vertical: number, sortHorizontal: boolean): Array<{ x: number; y: number; w: number; h: number }> {
+export function splitRects(w: number, h: number, horizontal: number, vertical: number, sortHorizontal: boolean, guides: { h?: readonly number[]; v?: readonly number[] } = {}): Array<{ x: number; y: number; w: number; h: number }> {
+  const lines = (g: readonly number[], size: number): number[] => [0, ...g.filter((x) => x > 0 && x < size).sort((a, b) => a - b), size];
+  const ys = guides.h && lines(guides.h, h), xs = guides.v && lines(guides.v, w);
+  if (ys) horizontal = ys.length - 2;
+  if (xs) vertical = xs.length - 2;
   const pw = Math.trunc(w / (vertical + 1)), ph = Math.trunc(h / (horizontal + 1)), out: Array<{ x: number; y: number; w: number; h: number }> = [];
   const outer = sortHorizontal ? horizontal + 1 : vertical + 1, inner = sortHorizontal ? vertical + 1 : horizontal + 1;
   for (let i = 0; i < outer; i++)
     for (let j = 0; j < inner; j++) {
       const row = sortHorizontal ? i : j, column = sortHorizontal ? j : i;
-      out.push({ x: column * pw, y: row * ph, w: pw, h: ph });
+      // (a guide's place cut to a whole pixel, as the original's)
+      const x = xs ? Math.trunc(xs[column]!) : column * pw, y = ys ? Math.trunc(ys[row]!) : row * ph;
+      out.push({ x, y, w: xs ? Math.trunc(xs[column + 1]! - x) : pw, h: ys ? Math.trunc(ys[row + 1]! - y) : ph });
     }
   return out;
 }

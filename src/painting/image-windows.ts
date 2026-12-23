@@ -528,8 +528,8 @@ export function openSeparateImage(ctx: ImageWindowCtx): void {
 export const SPLIT_TYPES = [["jpeg", "JPEG image"], ["ora", "OpenRaster Image"], ["png", "PNG image"]] as const;
 
 /** Image Split, as the original's: lines across and down shown over a small picture, the order pieces are numbered in, and saving them all under a prefix. */
-export function openImageSplit(ctx: ImageWindowCtx, prefix: string, thumb: HTMLCanvasElement): void {
-  const v: Values = { horizontal: 0, vertical: 0, sort: "vertical", autosave: false };
+export function openImageSplit(ctx: ImageWindowCtx, prefix: string, thumb: HTMLCanvasElement, guides: { h: readonly number[]; v: readonly number[] }): void {
+  const v: Values = { horizontal: 0, vertical: 0, guidesH: false, guidesV: false, sort: "vertical", autosave: false };
   const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const field = (dlg: HTMLDialogElement): { pre: HTMLInputElement; type: HTMLSelectElement } => ({ pre: dlg.querySelector<HTMLInputElement>("[data-split-prefix]")!, type: dlg.querySelector<HTMLSelectElement>("[data-split-type]")! });
   const draw = (dlg: HTMLDialogElement): void => {
@@ -543,9 +543,15 @@ export function openImageSplit(ctx: ImageWindowCtx, prefix: string, thumb: HTMLC
     x.lineWidth = 1;
     x.beginPath();
     const rh = Math.trunc(th / (Number(v["horizontal"]) + 1)), cw = Math.trunc(tw / (Number(v["vertical"]) + 1));
-    for (let i = 1; i <= Number(v["horizontal"]); i++) (x.moveTo(px, py + rh * i + 0.5), x.lineTo(px + tw, py + rh * i + 0.5));
-    for (let i = 1; i <= Number(v["vertical"]); i++) (x.moveTo(px + cw * i + 0.5, py), x.lineTo(px + cw * i + 0.5, py + th));
+    // (with Use guides, the guides' lines instead of the even ones, as the original's preview)
+    const ys = v["guidesH"] === true ? guides.h.map((g) => Math.trunc(g * k)) : Array.from({ length: Number(v["horizontal"]) }, (_, i) => rh * (i + 1));
+    const xs = v["guidesV"] === true ? guides.v.map((g) => Math.trunc(g * k)) : Array.from({ length: Number(v["vertical"]) }, (_, i) => cw * (i + 1));
+    for (const y of ys) (x.moveTo(px, py + y + 0.5), x.lineTo(px + tw, py + y + 0.5));
+    for (const xx of xs) (x.moveTo(px + xx + 0.5, py), x.lineTo(px + xx + 0.5, py + th));
     x.stroke();
+    // (Use guides greys out its line count, as the original's)
+    for (const [k2, g] of [["horizontal", "guidesH"], ["vertical", "guidesV"]] as const)
+      for (const el of dlg.querySelectorAll<HTMLInputElement>(`[data-k="${k2}"] input`)) el.disabled = v[g] === true;
     const f = field(dlg);
     f.pre.disabled = f.type.disabled = v["autosave"] !== true;
   };
@@ -557,7 +563,9 @@ export function openImageSplit(ctx: ImageWindowCtx, prefix: string, thumb: HTMLC
     sections: () => [
       { title: "Image Size", items: [
         { k: "horizontal", t: "range", label: "Horizontal Lines", min: 0, max: 99, step: 1, def: 0, usual: [0, 10] },
+        { k: "guidesH", t: "toggle", label: "Use horizontal guides", def: false },
         { k: "vertical", t: "range", label: "Vertical Lines", min: 0, max: 99, step: 1, def: 0, usual: [0, 10] },
+        { k: "guidesV", t: "toggle", label: "Use vertical guides", def: false },
         { k: "sort", t: "choice", label: "Sort Direction", def: "vertical", opts: [["horizontal", "Horizontal"], ["vertical", "Vertical"]] },
         { k: "autosave", t: "toggle", label: "Autosave on Split", def: false },
       ] },
@@ -574,7 +582,7 @@ export function openImageSplit(ctx: ImageWindowCtx, prefix: string, thumb: HTMLC
     },
     ok: (x) => {
       const f = field(shown!);
-      ctx.run("imageSplit", { horizontal: Number(x["horizontal"]), vertical: Number(x["vertical"]), sort: x["sort"], autosave: x["autosave"] === true, prefix: f.pre.value, type: f.type.value });
+      ctx.run("imageSplit", { horizontal: Number(x["horizontal"]), vertical: Number(x["vertical"]), guidesH: x["guidesH"] === true, guidesV: x["guidesV"] === true, sort: x["sort"], autosave: x["autosave"] === true, prefix: f.pre.value, type: f.type.value });
     },
   });
 }

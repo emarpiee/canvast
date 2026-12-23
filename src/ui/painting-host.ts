@@ -852,7 +852,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const p = ap.painting, n = (k: string): number => Math.max(0, Math.min(99, Math.trunc(Number(o[k]) || 0)));
         const type = pkg.SPLIT_TYPES.find(([t]) => t === o["type"])?.[0] ?? "ora", ext = type === "jpeg" ? ".jpg" : `.${type}`;
         const prefix = typeof o["prefix"] === "string" ? o["prefix"] : baseName(ap);
-        const rects = pkg.splitRects(p.width, p.height, n("horizontal"), n("vertical"), o["sort"] === "horizontal");
+        const rects = pkg.splitRects(p.width, p.height, n("horizontal"), n("vertical"), o["sort"] === "horizontal", { ...(o["guidesH"] === true ? { h: p.guides.h } : {}), ...(o["guidesV"] === true ? { v: p.guides.v } : {}) });
         const made: string[] = [];
         for (const [i, r] of rects.entries()) {
           let file = `${prefix}_${i + 1}${ext}`;

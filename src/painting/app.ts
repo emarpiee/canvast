@@ -6659,7 +6659,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         // (the window here; the pieces are saved by the host, into the library)
-        openImageSplit(imageCtx, name.split(".")[0] ?? name, p!.comp);
+        openImageSplit(imageCtx, name.split(".")[0] ?? name, p!.comp, p!.guides);
         return { ok: true, what: "Image Split" };
       }
       case "imageSeparate": {

@@ -74,5 +74,7 @@ describe("Image Split's pieces, as the original's", () => {
     ]);
     expect(splitRects(10, 7, 1, 2, true).map((r) => [r.x, r.y])).toEqual([[0, 0], [3, 0], [6, 0], [0, 3], [3, 3], [6, 3]]);
     expect(splitRects(5, 5, 0, 0, true)).toEqual([{ x: 0, y: 0, w: 5, h: 5 }]);
+    // Use guides: the guides cut it instead of the counts (in order, cut to whole pixels, those outside left out)
+    expect(splitRects(10, 8, 5, 0, true, { h: [6.5, 2], v: [20] })).toEqual([{ x: 0, y: 0, w: 10, h: 2 }, { x: 0, y: 2, w: 10, h: 4 }, { x: 0, y: 6, w: 10, h: 2 }]);
   });
 });

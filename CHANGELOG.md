@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.240 — Painting: Image Split along the guides (2026-12-23)
+
+- **Added:** the painting's **Image Split** window has **Use horizontal guides** and **Use vertical guides**: the painting is cut along its guides instead of into even pieces, and the preview shows them ([Painting](MANUAL.md#painting))
+
 ## 1.4.239 — Painting: a filter mask keeps its selection (2026-12-23)
 
 - **Added:** a painting's filter mask made while something is selected shows its filter only there, and is painted on like a transparency mask (white shows the filter, black hides it); it is kept in the file (B133) ([Painting filters](MANUAL.md#painting-filters))

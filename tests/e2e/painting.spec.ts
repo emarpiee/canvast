@@ -612,6 +612,10 @@ test.describe("the Painting view", () => {
     const split = p.getByTestId("painting-image-split");
     await expect(split.locator("#pt-image-title")).toHaveText("Image Split");
     await expect(split.getByRole("button", { name: "Apply" })).toBeVisible();
+    // Use guides greys out the count of lines it replaces
+    await split.getByRole("checkbox", { name: "Use vertical guides" }).check();
+    await expect(split.getByRole("spinbutton", { name: "Vertical Lines value" })).toBeDisabled();
+    await expect(split.getByRole("spinbutton", { name: "Horizontal Lines value" })).toBeEnabled();
     await split.getByRole("button", { name: "Close" }).click();
     const r = await p.evaluate(() => window.__canvastDebug.runCommand("painting.imageSplit", { vertical: 1, autosave: true, prefix: "piece", type: "png" }, "test"));
     expect((r as { made?: string[] }).made?.length).toBe(2);
