@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.271 — Painting: template hints (2026-12-23)
+
+### For developers
+
+- Two template hints no longer end in "from" before a quote, which `check:painting` read as an import.
+
 ## 1.4.270 — Painting: Digital Colors Mixer (2026-12-23)
 
 - **Added:** the Digital Colors Mixer panel: six colours mixed with the foreground colour by sliders and a two-colour row, as the original's ([Painting](MANUAL.md#painting))

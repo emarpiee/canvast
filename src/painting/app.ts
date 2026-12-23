@@ -1924,7 +1924,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         { name: "Save Incremental Backup", icon: "save", hint: "F4", does: ["saveBackup"], ...off },
         { name: "Export", icon: "imageDown", hint: "As a PNG in the Library", does: ["docExport"], sep: true, ...off },
         { name: "Export Advanced…", icon: "imageDown", hint: "Its type and options first", does: ["docExport", { ask: true }], ...off },
-        { name: "Create Template From Image…", icon: "templateFile", hint: "Kept to start new ones from", does: ["docTemplate"], sep: true, ...off },
+        { name: "Create Template From Image…", icon: "templateFile", hint: "Kept as a starting point", does: ["docTemplate"], sep: true, ...off },
         { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
         { name: "Close All", icon: "x", hint: "Ctrl+Shift+W", does: ["docCloseAll"], ...off },
       ]);

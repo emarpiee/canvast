@@ -527,7 +527,7 @@ export const PAINTING_ACTIONS = {
   refreshCanvas: { title: "Refresh canvas", hint: "The painting drawn again in full", kind: "view", icon: "refreshView" },
   docReload: { title: "Reload painting", hint: "As last saved; changes dropped", kind: "file", icon: "reloadFile", options: [{ name: "discard", type: "boolean", doc: "its changes dropped without asking" }] },
   docOpenCopy: { title: "Open as untitled", hint: "A saved painting as a new one", kind: "file", icon: "openAsNew", options: [{ name: "hash", type: "text", doc: "the library item (default: chosen in a list)" }, { name: "templates", type: "boolean", doc: "the list shows only templates (New From Template)" }] },
-  docTemplate: { title: "Create template", hint: "The painting kept to start new ones from", kind: "file", icon: "templateFile", options: [{ name: "name", type: "text", doc: "the template's name (default: asked)" }] },
+  docTemplate: { title: "Create template", hint: "The painting kept as a starting point", kind: "file", icon: "templateFile", options: [{ name: "name", type: "text", doc: "the template's name (default: asked)" }] },
   viewReset: { title: "Reset display", hint: "Upright, not mirrored, all in view", kind: "view", icon: "straighten" },
   fit: { title: "Fit to window", hint: "The whole painting in view", kind: "view", icon: "maximize", keys: "0" },
   viewAngle: { title: "View angle", hint: "The view turned to an angle, or flipped", kind: "view", icon: "rotateCcw", options: [{ name: "degrees", type: "number", doc: "-360 to 360, clockwise", min: -360, max: 360 }, { name: "flip", type: "choice", doc: "horizontal, vertical or both: the angle flipped", choices: ["horizontal", "vertical", "both"] }] },
