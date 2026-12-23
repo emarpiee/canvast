@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.305 — Painting: gamut mask editor (2026-12-23)
+
+- **Added:** make, edit and copy gamut masks: Create new mask, Edit selected mask and Duplicate selected mask open the mask in a painting of its own (the wheel and its vector layer of shapes), with Title, Description, Cancel, Preview and Save in the Gamut Masks panel ([Painting](MANUAL.md#painting))
+
 ## 1.4.304 — Painting: gamut masks (2026-12-23)
 
 - **Added:** the Gamut Masks panel for paintings: gamut mask files (`.kgm`) from the resource folder or a bundle, each shown over a wheel of hues; the mask picked is used by the Artistic Color Selector, with its switch, its turn and Gamut Mask Behavior (enforce, or just show the shapes); Delete asks first ([Painting](MANUAL.md#painting))

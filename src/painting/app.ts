@@ -74,9 +74,9 @@ import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, remo
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
 import { cleanMixer, createMixer, mixerStart, mixesOf, type MixerState } from "./mixer-panel";
-import { artisticStart, cleanArtistic, createArtistic, type ArtisticState } from "./artistic-panel";
+import { artHex, artisticStart, cleanArtistic, createArtistic, type ArtisticState } from "./artistic-panel";
 import { cleanGamut, createGamutPanel, gamutStart, type GamutState, type MaskItem } from "./gamut-panel";
-import type { GamutMask } from "./gamut-mask";
+import { type GamutMask, maskShapesOf, maskSvg, readMaskSvg } from "./gamut-mask";
 import { cleanTaskSets, createTaskSets, type TaskAction, type TaskSet } from "./task-sets";
 import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
@@ -149,6 +149,8 @@ export interface PaintingHost {
   exportPalette(file: string): Promise<boolean>;
   /** The gamut masks of the resource folder (and its bundles): each one's file name, title, and its SVG when wanted. */
   gamutMaskFiles(): Promise<MaskItem[]>;
+  /** A gamut mask's files zipped into the resource folder's gamutmasks (a new version of its own file there when it has one); an error, or null. */
+  saveGamutMask(file: string, parts: ReadonlyArray<readonly [string, Blob]>): Promise<string | null>;
   /** One of these chosen in the app's picker of library items, by its picture and name; null when it is closed. */
   pickResource(anchor: HTMLElement, items: ReadonlyArray<{ id: string; name: string; thumb: () => Promise<Blob | undefined> }>, noun: [string, string]): Promise<string | null>;
   /** A whole number asked for in a small window (`title`, the line `label`), from `min` to `max`; null when it is closed. */
@@ -163,6 +165,8 @@ export interface PaintingHost {
   vectorPicture?(items: string, width: number, height: number): Promise<Canvas | null>;
   /** The items with the selection's outline added as a path (Convert to Shape), or null when it has none. */
   vectorShape?(items: string, alpha: Uint8Array, width: number, height: number, colour: string): string | null;
+  /** A vector layer's items as an SVG page of that size (null: nothing to draw). */
+  vectorSvg?(items: string, width: number, height: number): string | null;
   /** The app's own tools on a vector layer's items, over the stage, seen as the painting is (null: they cannot be shown). */
   vectorEdit?(o: VectorEditOptions): VectorEditor | null;
 }
@@ -1252,13 +1256,68 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the Artistic Color Selector panel (src/painting/artistic-panel.ts): its settings kept with the painting's preferences
   // ---- the Gamut Masks panel (src/painting/gamut-panel.ts): the mask picked, read from its file, is the one the selector uses
   let gamutMask: GamutMask | null = null;
-  const gamutPanel = createGamutPanel({ el: panels.gamut, bar: bars.gamut!, list: () => host.gamutMaskFiles(), state: () => prefs.gamut, run: (o) => host.runCommand("gamutMask", o), icon: I });
+  /** The mask being edited, as the original's: its file ("" until saved), its painting, its title and description, and its shapes previewed. */
+  let maskEdit: { file: string; title: string; description: string; p: Painting; preview: GamutMask | null } | null = null;
+  const gamutPanel = createGamutPanel({ el: panels.gamut, bar: bars.gamut!, list: () => host.gamutMaskFiles(), state: () => prefs.gamut, run: (o) => host.runCommand("gamutMask", o), edit: (o) => host.runCommand("gamutMaskEdit", o), editing: () => maskEdit, icon: I });
   const loadGamut = async (): Promise<void> => {
     const f = prefs.gamut.file;
     gamutMask = f ? await gamutPanel.mask(f) : null;
     artisticPanel.draw();
   };
-  const artisticPanel = createArtistic({ el: panels.artistic, bar: bars.artistic!, state: () => prefs.artistic, colours: () => ({ fg: prefs.colour, bg: prefs.second }), run: (a, o) => host.runCommand(a, o), menu: (at, t, rows) => host.menu(at, t, rows(), rows), icon: (n) => I(n), gamut: () => ({ mask: gamutMask, on: prefs.gamut.on, rotation: prefs.gamut.rotation }) });
+  const artisticPanel = createArtistic({ el: panels.artistic, bar: bars.artistic!, state: () => prefs.artistic, colours: () => ({ fg: prefs.colour, bg: prefs.second }), run: (a, o) => host.runCommand(a, o), menu: (at, t, rows) => host.menu(at, t, rows(), rows), icon: (n) => I(n), gamut: () => (maskEdit?.preview ? { mask: maskEdit.preview, on: true, rotation: prefs.gamut.rotation } : { mask: gamutMask, on: prefs.gamut.on, rotation: prefs.gamut.rotation }) });
+  /** The mask's page in the editor, in px (its SVG's units). */
+  const MASK_PAGE = 600;
+  /**
+   * The editor's painting, as the original's template: the selector's wheel (hues round, saturation out, at the value taken) on grey, and
+   * over it the vector layer maskShapesLayer holding the mask's shapes, white.
+   */
+  function maskTemplate(mask: GamutMask | null): Painting {
+    const W = MASK_PAGE, a = prefs.artistic, x = artisticPanel.picked().x;
+    const p = new Painting(W, W, (q) => {
+      const n = q.addPaintNode("Wheel"), c = ctxOf(q.canvases.get(n.id)!), img = c.createImageData(W, W);
+      for (let j = 0; j < W; j++)
+        for (let i = 0; i < W; i++) {
+          const dx = (i + 0.5) / (W / 2) - 1, dy = (j + 0.5) / (W / 2) - 1, r = Math.hypot(dx, dy), k = (j * W + i) * 4;
+          const hx = r > 1 ? "#808080" : artHex(a.model, (((Math.atan2(-dy, -dx) / (Math.PI * 2)) % 1) + 1) % 1, r, x, a.luma);
+          img.data[k] = parseInt(hx.slice(1, 3), 16);
+          img.data[k + 1] = parseInt(hx.slice(3, 5), 16);
+          img.data[k + 2] = parseInt(hx.slice(5, 7), 16);
+          img.data[k + 3] = 255;
+        }
+      c.putImageData(img, 0, 0);
+      q.touched(n.id, { x0: 0, y0: 0, x1: W, y1: W });
+      q.active = n.id;
+    });
+    // (the mask's shapes as the layer's shape: drawn on the page and made a shape, as Convert to Shape makes one)
+    let items = "[]";
+    if (mask?.shapes.length && host.vectorShape) {
+      const c = makeCanvas(W, W), g = ctxOf(c);
+      g.scale(W / mask.size, W / mask.size);
+      for (const sh of mask.shapes) g.fill(sh.path, sh.rule);
+      const px = g.getImageData(0, 0, W, W).data, alpha = new Uint8Array(W * W);
+      for (let i = 0; i < alpha.length; i++) alpha[i] = px[i * 4 + 3]!;
+      items = host.vectorShape("[]", alpha, W, W, "#ffffff") ?? "[]";
+    }
+    ops.addKindLayer(p, "vector", { name: "maskShapesLayer", vector: items }, "Add Layer");
+    return p;
+  }
+  /** The shapes of the editor's maskShapesLayer as a mask's SVG (null: no such layer or no shapes on it). */
+  function maskFromEditor(title: string, description: string): { svg: string; mask: GamutMask } | null {
+    const e = maskEdit, layer = e?.p.all().find((n) => n.kind === "vector" && n.name === "maskShapesLayer");
+    const page = layer && host.vectorSvg ? host.vectorSvg(layer.vector ?? "[]", e!.p.width, e!.p.height) : null;
+    const shapes = page ? maskShapesOf(page) : "";
+    if (!shapes) return null;
+    const svg = maskSvg(title, description, e!.p.width, shapes), mask = readMaskSvg(svg);
+    return mask?.shapes.length ? { svg, mask } : null;
+  }
+  /** The editor closed: its painting too, unless it was closed already. */
+  function endMaskEdit(): void {
+    const e = maskEdit;
+    maskEdit = null;
+    const i = e ? docs.findIndex((d) => d.p === e.p) : -1;
+    if (i >= 0) act("docClose", { index: i, discard: true }, true);
+    void gamutPanel.draw().then(loadGamut);
+  }
   void gamutPanel.draw().then(loadGamut);
   function drawColours(): void {
     const m = panels.colour.querySelector<HTMLElement>('[data-swatch="main"]')!, s = panels.colour.querySelector<HTMLElement>('[data-swatch="second"]')!;
@@ -6413,6 +6472,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const was = d.p === painting;
         docs.splice(docs.indexOf(d), 1);
         d.p.dispose();
+        // (the mask editor's painting closed: its edit is over, as the original's)
+        if (maskEdit?.p === d.p) {
+          maskEdit = null;
+          void gamutPanel.draw().then(loadGamut);
+        }
         if (was) {
           painting = null;
           const next = docs[Math.min(Math.round(i), docs.length - 1)];
@@ -7165,6 +7229,63 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         artisticPanel.draw();
         return ok;
+      }
+      case "gamutMaskEdit": {
+        // (as the original's mask editing: the mask's shapes on a painting of their own; Preview shows them on the selector, Save keeps them)
+        const what = str(o["do"]);
+        if (what === "new" || what === "edit" || what === "duplicate") {
+          if (maskEdit) return fail("A gamut mask is being edited: save it or cancel first.");
+          const it = gamutPanel.items().find((x) => x.file === prefs.gamut.file);
+          if (what !== "new" && !it) return fail("Pick a mask first.");
+          const wait = (what === "new" ? Promise.resolve(null) : gamutPanel.mask(it!.file)).then((m): Done => {
+            const title = what === "new" ? "new mask" : what === "duplicate" ? `${m?.title || it!.name} (Copy)` : m?.title || it!.name;
+            maskEdit = { file: what === "edit" ? it!.file : "", title, description: m?.description ?? "", p: maskTemplate(m), preview: null };
+            self.show(maskEdit.p, `${title}.ora`, false);
+            void gamutPanel.draw();
+            return { ok: true, what: title };
+          });
+          return { ok: true, what: "Mask editor", wait };
+        }
+        if (!maskEdit) return fail("No gamut mask is being edited.");
+        if (what === "preview") {
+          const got = maskFromEditor(maskEdit.title, maskEdit.description);
+          if (!got) return fail("There are no shapes on the mask's vector layer (maskShapesLayer).");
+          maskEdit.preview = got.mask;
+          artisticPanel.draw();
+          return { ok: true, what: "Preview" };
+        }
+        if (what === "cancel") {
+          const d = docs.find((x) => x.p === maskEdit!.p), changed = d ? (d.p === painting ? unsaved : d.unsaved) : false;
+          if (changed && o["discard"] !== true) {
+            openAsk(imageCtx, "Cancel editing", `Gamut mask \u201c${maskEdit.title}\u201d has been modified. Close it without saving?`, () => host.runCommand("gamutMaskEdit", { do: "cancel", discard: true }));
+            return { ok: true, what: "Asked" };
+          }
+          endMaskEdit();
+          return { ok: true, what: "Cancel" };
+        }
+        if (what === "save") {
+          const title = (str(o["title"]) ?? maskEdit.title).trim(), description = str(o["description"]) ?? maskEdit.description;
+          // (the original's title: letters, numbers, spaces, - _ ( ))
+          if (!/^[-_()\sA-Za-z0-9]+$/.test(title)) return fail("The title is letters, numbers, spaces, - _ ( ) only.");
+          const got = maskFromEditor(title, description);
+          if (!got) return fail("Saving of gamut mask \u201c" + title + "\u201d was aborted: there are no shapes on its vector layer (maskShapesLayer).");
+          // (a title changed is a new file, the old one taken out of the list, as the original renames)
+          const was = maskEdit.file, file = was && title === maskEdit.title ? was : `${title.split(" ").join("_")}.kgm`;
+          const pic = maskEdit.p.picture(256);
+          const wait = new Promise<Blob | null>((res) => pic.toBlob(res, "image/png")).then(async (png): Promise<Done> => {
+            const parts: Array<readonly [string, Blob]> = [["mimetype", new Blob(["application/x-krita-gamutmask"])], ["gamutmask.svg", new Blob([got.svg], { type: "image/svg+xml" })], ...(png ? [["preview.png", png] as const] : [])];
+            const err = await host.saveGamutMask(file, parts);
+            if (err) return fail(err);
+            const g = { ...prefs.gamut, file, on: true, removed: prefs.gamut.removed.filter((x) => x !== file) };
+            if (was && was !== file) g.removed = [...g.removed, was];
+            prefs.gamut = cleanGamut(g);
+            keep();
+            endMaskEdit();
+            return { ok: true, what: title };
+          });
+          return { ok: true, what: title, wait };
+        }
+        return fail('"do" is new, edit, duplicate, preview, save or cancel.');
       }
       case "gamutMask": {
         // (as the original's Gamut Masks docker and the selector's mask toolbar: pick a mask, switch it on, turn it, delete it)

@@ -244,6 +244,22 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           if (app) await readResources(app);
           return null;
         },
+        saveGamutMask: async (file, parts) => {
+          // (as the original's: a mask saved into the gamutmasks folder, a new version of its own file there when it has one)
+          const where = await resourceFolders(true);
+          const folder = where?.get("gamutmasks");
+          if (!folder) return "Settings > Painting > Resource folder is empty: give it a folder name first.";
+          const name = `${cleanName(file.replace(/\.kgm$/i, ""), "kept", "mask").replace(/\s+/g, "_")}.kgm`;
+          const blob = new File([await writeZip(parts.map(([n, b]) => ({ name: n, data: b })))], name, { type: "application/zip" });
+          const own = ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).find((e) => e.present && !e.deletedAt && e.name === name && (e.folderIds ?? []).includes(folder));
+          if (own) await session.saveVersion(own.hash, blob);
+          else {
+            const { record } = await assets.importFileDetailed(blob, false);
+            await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Save gamut mask");
+          }
+          if (app) await readResources(app);
+          return null;
+        },
         exportPalette: async (file) => {
           const pkg = await import("../painting");
           const g = index ? pkg.indexedPalettes(index).find((x) => x.file === file) : undefined;
@@ -261,7 +277,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
         say: d.say,
         writeClipboard: async (png) => (await writeSystemClipboard({ image: png })) !== "failed",
-        ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit, vectorShape: d.vector.shape } : {}),
+        ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit, vectorShape: d.vector.shape, vectorSvg: d.vector.svg } : {}),
       });
       section.append(made.root);
       // the panels' areas round the painting (left, right, below), each a column of groups of tabs; windows float over the view

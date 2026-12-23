@@ -1,7 +1,8 @@
 /**
  * The Gamut Masks panel, as the original's: the masks of the resource folder (and its bundles) as tiles, each its shapes over a wheel of
- * hues; the one picked is the mask the Artistic Color Selector uses (switched on and turned there). Delete takes a mask out of the list
- * (its file is kept, as the original keeps a deleted resource).
+ * hues; the one picked is the mask the Artistic Color Selector uses (switched on and turned there). New, Edit and Duplicate open the
+ * mask's shapes on a painting of their own (its vector layer), with the mask's title and description here and Cancel, Preview and Save;
+ * Delete takes a mask out of the list (its file is kept, as the original keeps a deleted resource).
  */
 import { type GamutMask, drawMask, readMaskSvg } from "./gamut-mask";
 
@@ -31,6 +32,10 @@ export interface GamutPanelCtx {
   state(): GamutState;
   /** Run the panel's command (pick, delete). */
   run(o: Record<string, unknown>): void;
+  /** Run the editor's command (new, edit, duplicate, preview, save, cancel). */
+  edit(o: Record<string, unknown>): void;
+  /** The mask being edited: its title and description (null: none). */
+  editing(): { title: string; description: string } | null;
   icon(name: string): string;
 }
 
@@ -62,14 +67,24 @@ export function createGamutPanel(ctx: GamutPanelCtx): { draw(): Promise<void>; r
     return m;
   };
   function bar(): void {
-    const s = ctx.state(), has = items.some((i) => i.file === s.file);
-    ctx.bar.innerHTML = `<button type="button" class="pt-btn" data-mask-delete aria-label="Delete selected mask" title="${has ? "Delete selected mask" : "Pick a mask first"}"${has ? "" : " disabled"}>${ctx.icon("trash")}</button>`;
+    const s = ctx.state(), has = items.some((i) => i.file === s.file), why = has ? "" : " disabled";
+    const btn = (data: string, label: string, icon: string, off = ""): string => `<button type="button" class="pt-btn" ${data} aria-label="${label}" title="${off ? "Pick a mask first" : label}"${off}>${ctx.icon(icon)}</button>`;
+    ctx.bar.innerHTML = ctx.editing()
+      ? btn('data-mask-do="cancel"', "Cancel", "x") + btn('data-mask-do="preview"', "Preview", "eye") + btn('data-mask-do="save"', "Save", "save")
+      : btn('data-mask-do="new"', "Create new mask", "plus") + btn('data-mask-do="edit"', "Edit selected mask", "filePenLine", why) + btn('data-mask-do="duplicate"', "Duplicate selected mask", "copyPlus", why) + btn("data-mask-delete", "Delete selected mask", "trash", why);
+  }
+  /** The title and description fields while a mask is edited, as the original's Edit the gamut mask box. */
+  function form(): string {
+    const e = ctx.editing();
+    return e
+      ? `<fieldset class="pt-mask-edit" data-mask-edit><legend class="confirm-sub">Edit the gamut mask</legend><div class="adj-row has-select"><label class="adj-label" for="pt-mask-title">Title</label><input type="text" class="prompt-input" id="pt-mask-title" data-mask-title maxlength="200" value="${esc(e.title)}" autocomplete="off"></div><label class="adj-label" for="pt-mask-desc">Description</label><textarea class="prompt-input" id="pt-mask-desc" data-mask-desc rows="3" maxlength="2000">${esc(e.description)}</textarea></fieldset>`
+      : "";
   }
   async function draw(): Promise<void> {
     items = (await ctx.list().catch(() => [])).filter((i) => !ctx.state().removed.includes(i.file));
     read.clear();
     const cur = ctx.state().file;
-    ctx.el.innerHTML = `<div class="pt-brush-grid" role="listbox" aria-label="Gamut masks" data-view="thumbnails">${
+    ctx.el.innerHTML = `${form()}<div class="pt-brush-grid" role="listbox" aria-label="Gamut masks" data-view="thumbnails"${ctx.editing() ? ' aria-disabled="true"' : ""}>${
       items.length
         ? items.map((i) => `<button type="button" role="option" class="pt-brush" data-mask="${esc(i.file)}" aria-selected="${i.file === cur}" title="${esc(i.name)}"><span class="pt-brush-pic"><canvas width="64" height="64"></canvas></span><span class="pt-brush-name">${esc(i.name)}</span></button>`).join("")
         : `<p class="pt-empty">No gamut masks in the resource folder.</p>`
@@ -77,14 +92,18 @@ export function createGamutPanel(ctx: GamutPanelCtx): { draw(): Promise<void>; r
     bar();
     for (const b of ctx.el.querySelectorAll<HTMLElement>("[data-mask]")) void mask(b.dataset["mask"]!).then((m) => m && maskThumb(b.querySelector("canvas")!, m));
   }
-  // commands: painting.gamutMask (a tile pressed: the mask picked)
+  // commands: painting.gamutMask (a tile pressed: the mask picked; not while one is edited)
   ctx.el.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-mask]");
-    if (b) ctx.run({ file: b.dataset["mask"]! });
+    if (b && !ctx.editing()) ctx.run({ file: b.dataset["mask"]! });
   });
-  // commands: painting.gamutMask (Delete: asked first)
+  // commands: painting.gamutMask, painting.gamutMaskEdit (Delete: asked first; New, Edit, Duplicate; Cancel, Preview, Save with the title and description typed)
   ctx.bar.addEventListener("click", (e) => {
-    if ((e.target as HTMLElement).closest("[data-mask-delete]")) ctx.run({ remove: ctx.state().file, ask: true });
+    const t = e.target as HTMLElement, d = t.closest<HTMLElement>("[data-mask-do]");
+    if (t.closest("[data-mask-delete]")) ctx.run({ remove: ctx.state().file, ask: true });
+    if (!d) return;
+    const what = d.dataset["maskDo"]!, title = ctx.el.querySelector<HTMLInputElement>("[data-mask-title]")?.value, description = ctx.el.querySelector<HTMLTextAreaElement>("[data-mask-desc]")?.value;
+    ctx.edit({ do: what, ...(what === "save" && title !== undefined ? { title, description: description ?? "" } : {}) });
   });
   return {
     draw,

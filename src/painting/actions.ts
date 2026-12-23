@@ -279,6 +279,15 @@ export const PAINTING_ACTIONS = {
       { name: "enforce", type: "boolean", doc: "only the colours inside the gamut mask can be taken (off: the mask's shapes are only shown)" },
     ],
   },
+  gamutMaskEdit: {
+    title: "Mask editor", hint: "Make, edit or copy a gamut mask", kind: "view", icon: "gamutMask",
+    options: [
+      { name: "do", type: "choice", doc: "new, edit (the mask picked), duplicate (it, as a new one); then preview, save or cancel", choices: ["new", "edit", "duplicate", "preview", "save", "cancel"], required: true },
+      { name: "title", type: "text", doc: "with save: the mask's title (letters, numbers, spaces, - _ ( ))" },
+      { name: "description", type: "text", doc: "with save: its description" },
+      { name: "discard", type: "boolean", doc: "with cancel: its changes thrown away without asking" },
+    ],
+  },
   gamutMask: {
     title: "Gamut mask", hint: "Pick, switch on, turn or delete a mask", kind: "view", icon: "gamutMask",
     options: [
