@@ -248,7 +248,8 @@ describe("the tangent normal engine's brushes", () => {
     const { tangentColour, TANGENT_DEFAULTS } = await import("../../src/painting/brushes");
     const pen = { pressure: 1, maxPressure: 1, speed: 0, angle: 0, startAngle: 0, twist: 0, tiltX: 0, tiltY: 0, tangential: 0, distance: 0, time: 0, index: 0, random: Math.random, strokeRandom: Math.random, viewAngle: 0 };
     expect(tangentColour(TANGENT_DEFAULTS, pen, 0)).toEqual([128, 128, 255]);
-    expect(tangentColour({ ...TANGENT_DEFAULTS, direction: 1 }, pen, 0)).toEqual([0, 128, 0]);
+    // (the middle 128 or 127: cos 270° is not exactly 0 in floating point)
+    expect(tangentColour({ ...TANGENT_DEFAULTS, direction: 1 }, pen, 0).map((c, i) => Math.abs(c - [0, 128, 0][i]!) <= 1)).toEqual([true, true, true]);
     expect(tangentColour({ ...TANGENT_DEFAULTS, red: 1 }, pen, 0)[0]).toBe(128);
   });
   it("are read from a preset and written back the same", async () => {
@@ -273,5 +274,30 @@ describe("the bristle engine's brushes", () => {
     expect(b.kind).toBe("bristle");
     expect(b.bristle).toMatchObject({ depletion: true, shear: 0.5, scale: 2, random: 2, opacity: true, curve: "0,0;0.5,0.2;1,1;" });
     expect(brushFromPreset({ name: "h", engine: "hairybrush", params: presetOf(b).params }, "h2.kpp").brush!.bristle).toEqual(b.bristle);
+  });
+});
+
+describe("the MyPaint engine's brushes", () => {
+  it("follow the pen by lines through their points, and lay a dab every half radius along the way", async () => {
+    const { MyPaintBrush, MYPAINT_DEFAULT_JSON, dabAlpha, mappingValue, myPaintMappings } = await import("../../src/painting/mypaint");
+    const maps = myPaintMappings(MYPAINT_DEFAULT_JSON)!;
+    expect(mappingValue(maps[1]!, [0.25])).toBe(0.25);
+    expect(myPaintMappings("{}")).toBeNull();
+    const dabs: number[] = [];
+    const surface = { drawDab: (x: number) => (dabs.push(x), true), getColor: (): [number, number, number, number] => [0, 0, 0, 0] };
+    const b = new MyPaintBrush(maps, () => 0.5);
+    b.strokeTo(surface, [0, 0, 0], 0, 0, 1, 0, 0, 1);
+    // (40 px at a radius of e², two dabs a radius: 10 dabs, the rest carried on)
+    b.strokeTo(surface, [0, 0, 0], 40, 0, 1, 0, 0, 0.1);
+    expect([dabs.length, +dabs[0]!.toFixed(1)]).toEqual([10, 3.7]);
+    expect([dabAlpha(10, 10, 10.5, 10.5, 10, 0.8, 1, 90), dabAlpha(30, 10, 10.5, 10.5, 10, 0.8, 1, 90)]).toEqual([1, 0]);
+  });
+  it("are read from a preset and written back the same, their size the diameter of their radius", () => {
+    const json = JSON.stringify({ version: 3, settings: { radius_logarithmic: { base_value: 3, inputs: {} }, hardness: { base_value: 0.5, inputs: { pressure: [[0, 0], [1, 0.3]] } } } });
+    const b = brushFromPreset({ name: "m", engine: "mypaintbrush", params: new Map([["paintop", "mypaintbrush"], ["MyPaint/json", json]]) }, "m.kpp").brush!;
+    expect([b.kind, +b.size.toFixed(2)]).toEqual(["mypaint", 40.17]);
+    const back = presetOf(b).params, j = JSON.parse(back.get("MyPaint/json")!);
+    expect([+j.settings.radius_logarithmic.base_value.toFixed(3), j.settings.hardness.inputs.pressure, back.get("MyPaint/opcity")]).toEqual([3, [[0, 0], [1, 0.3]], "1"]);
+    expect(brushFromPreset({ name: "m", engine: "mypaintbrush", params: back }, "m2.kpp").brush!.size).toBeCloseTo(b.size, 6);
   });
 });

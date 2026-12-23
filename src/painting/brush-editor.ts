@@ -17,6 +17,7 @@ import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, write
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 import type { Painting } from "./engine";
 import type { Scratchpad } from "./scratchpad";
+import { MYPAINT_DEFAULT_JSON, myPaintBase, myPaintSetBase } from "./mypaint";
 
 export interface BrushEditorCtx {
   /** The brush in use (without the pen switches of the Brushes panel) and its settings now (with what was changed). */
@@ -201,6 +202,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (k.startsWith("#tip.")) return tipValue(k.slice(5));
     if (k === "#blend") return ctx.blend();
     if (k === "EraserMode") return yes(p.get(k));
+    if (k.startsWith("#mp.")) return myPaintBase(p.get("MyPaint/json") ?? MYPAINT_DEFAULT_JSON, k.slice(4));
     const s = pg.rows?.find((r) => r.k === k) ?? (k.startsWith("Texture/") ? patternRows().find((r) => r.k === k) : undefined);
     if (s?.t === "toggle") return p.has(k) ? yes(p.get(k)) : s.def;
     // (a key written "%Key": shown in %, kept as 0 to 1, as the original's Density)
@@ -235,6 +237,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (k.startsWith("#tip.")) return setTip(k.slice(5), v);
     if (k === "#blend") return ctx.run("blend", { mode: String(v) });
     if (k === "EraserMode") return put({ EraserMode: bool(v === true) });
+    if (k.startsWith("#mp.")) return put({ "MyPaint/json": myPaintSetBase(params().get("MyPaint/json") ?? MYPAINT_DEFAULT_JSON, k.slice(4), Number(v)) });
     if (k.startsWith("Texture/")) {
       const r = patternRows().find((x) => x.k === k);
       return put({ [k]: r?.t === "toggle" ? bool(v === true) : String(v) });

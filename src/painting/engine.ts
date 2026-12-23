@@ -7,6 +7,7 @@ import { type Curve, curveAt, parseCurve } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
 import { fillOutline } from "./shape-fill";
 import { healPatch } from "./heal";
+import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslToRgb, myPaintMappings, rgbToHsl } from "./mypaint";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
@@ -1457,7 +1458,7 @@ interface DabShape {
  * layer itself, dab by dab, as wet paint is pushed.
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
-const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh", "br"] as const;
+const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh", "br", "mp"] as const;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -1507,7 +1508,7 @@ export class StrokeSession {
     }
     this.erase = style.erase || style.brush.blend === "erase";
     // (the sketch, spray and curve engines draw on the layer itself, erasing too)
-    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || style.brush.kind === "hatching" || style.brush.kind === "deform" || (style.brush.kind !== "paint" && style.brush.kind !== "quick" && style.brush.kind !== "tangent" && !this.erase);
+    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || style.brush.kind === "hatching" || style.brush.kind === "deform" || style.brush.kind === "mypaint" || (style.brush.kind !== "paint" && style.brush.kind !== "quick" && style.brush.kind !== "tangent" && !this.erase);
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1637,6 +1638,7 @@ export class StrokeSession {
     if (this.style.brush.kind === "curve") return this.curveLay(points);
     if (this.style.brush.kind === "shape") return this.shapeLay(points);
     if (this.style.brush.kind === "bristle") return this.bristleLay(points);
+    if (this.style.brush.kind === "mypaint") return this.mypaintLay(points);
     if (this.style.brush.kind === "particle") return this.particleLay(points);
     const going = this.last !== null;
     const from = going ? [this.last!, ...points] : points;
@@ -1810,6 +1812,106 @@ export class StrokeSession {
       }
     lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
+  }
+
+  // ---- the MyPaint engine (the original's): the brush model steps from dab to dab by itself; each pen point goes to it with the time since
+  // the last (the first twice, as the original's), and its dabs are drawn on the layer as the original's surface draws them
+  private mp: { brush: MyPaintBrush; surface: MyPaintSurface; colour: [number, number, number]; prev: number } | null = null;
+
+  private mypaintLay(points: readonly StrokePoint[]): void {
+    let m = this.mp;
+    if (!m) {
+      const maps = myPaintMappings(this.style.brush.mypaint?.json ?? MYPAINT_DEFAULT_JSON) ?? myPaintMappings(MYPAINT_DEFAULT_JSON)!;
+      const brush = new MyPaintBrush(maps, () => this.rand());
+      // (its radius the brush's size, its opacity times the tool's, and Erase mode erasing by itself, as the original sets them)
+      brush.setBase("radius_logarithmic", Math.log(Math.max(0.5, this.style.size / 2)));
+      brush.setBase("opaque", brush.baseOf("opaque") * Math.max(0, Math.min(1, this.style.opacity)));
+      if (this.erase) brush.setBase("eraser", 0);
+      const [r, g, b] = rgbOf(this.style.colour);
+      m = this.mp = {
+        brush, colour: [r / 255, g / 255, b / 255], prev: 0,
+        surface: { drawDab: (...a) => this.mypaintDab(...a), getColor: (x, y, radius) => this.mypaintColour(x, y, radius) },
+      };
+    }
+    this.last = points[points.length - 1]!;
+    for (const q of points) {
+      const t = q[3] ?? 0, tx = (q[4] ?? 0) / 60, ty = (q[5] ?? 0) / 60;
+      let dt: number;
+      if (!m.brush.started) {
+        m.brush.strokeTo(m.surface, m.colour, q[0], q[1], q[2], tx, ty, 1);
+        dt = 0.015;
+      } else dt = Math.abs(t - m.prev) * 0.001;
+      m.brush.strokeTo(m.surface, m.colour, q[0], q[1], q[2], tx, ty, dt);
+      m.prev = t;
+    }
+  }
+
+  /** One dab on the layer, as the original's surface: each pixel mixed toward the colour by the dab's alpha (and its colour's own, less
+   *  than 1 when smudging or erasing), Colorize taking the colour's hue and saturation, a pixel the dab does not reach left alone. */
+  private mypaintDab(x: number, y: number, radius: number, cr: number, cg: number, cb: number, opaque: number, hardness: number, ca: number, ratio: number, angle: number, _lockAlpha: number, colorize: number): boolean {
+    const n = Math.trunc(2 * (radius + 1)), bx = Math.trunc(x - radius - 1), by = Math.trunc(y - radius - 1);
+    const box = clampBox({ x0: bx, y0: by, x1: bx + n, y1: by + n }, this.p.width, this.p.height);
+    if (!box) return false;
+    const W = this.p.width, bw = box.x1 - box.x0, bh = box.y1 - box.y0, lx = ctxOf(this.canvas), img = lx.getImageData(box.x0, box.y0, bw, bh), d = img.data;
+    const sel = this.p.selectionAlpha(), lock = this.layer.alphaLock, normal = opaque * (1 - colorize), col = opaque * colorize;
+    const [ph, ps] = rgbToHsl(cr, cg, cb);
+    for (let py = 0; py < bh; py++)
+      for (let px = 0; px < bw; px++) {
+        const base = dabAlpha(box.x0 + px, box.y0 + py, x, y, radius, hardness, ratio, angle);
+        let alpha = base * normal;
+        if (alpha <= 0) continue;
+        const i = (py * bw + px) * 4, s = sel ? sel[(box.y0 + py) * W + box.x0 + px]! / 255 : 1;
+        if (s <= 0) continue;
+        const r0 = d[i]! / 255, g0 = d[i + 1]! / 255, b0 = d[i + 2]! / 255, da = d[i + 3]! / 255;
+        let r = r0, g = g0, b = b0, a: number;
+        if (this.erase) a = da * (1 - opaque * base);
+        else {
+          a = alpha * (ca - da) + da;
+          if (a > 0) {
+            const st = (alpha * ca) / a, dt = 1 - st;
+            (r = cr * st + r * dt), (g = cg * st + g * dt), (b = cb * st + b * dt);
+          }
+          if (col > 0 && base > 0) {
+            alpha = base * col;
+            const ac = alpha + da - alpha * da;
+            if (ac > 0) {
+              a = ac;
+              const st = alpha / ac, dt = 1 - st, [, , l] = rgbToHsl(r, g, b), [or, og, ob] = hslToRgb(ph, ps, l);
+              (r = or * st + r * dt), (g = og * st + g * dt), (b = ob * st + b * dt);
+            }
+          }
+        }
+        if (lock) a = da;
+        // (inside a selection, by how much it is selected)
+        d[i] = Math.round((r0 + (r - r0) * s) * 255);
+        d[i + 1] = Math.round((g0 + (g - g0) * s) * 255);
+        d[i + 2] = Math.round((b0 + (b - b0) * s) * 255);
+        d[i + 3] = Math.round((da + (a - da) * s) * 255);
+      }
+    lx.putImageData(img, box.x0, box.y0);
+    this.added = unite(this.added, box);
+    return true;
+  }
+
+  /** The layer's colour around a place, as the original's surface reads it for smudging: an average weighted toward the middle (and by
+   *  each pixel's alpha), with its alpha. */
+  private mypaintColour(x: number, y: number, radius: number): [number, number, number, number] {
+    radius = Math.max(1, radius);
+    const x0 = Math.trunc(x - radius), y0 = Math.trunc(y - radius), n = Math.max(1, Math.trunc(2 * radius)), d = ctxOf(this.canvas).getImageData(x0, y0, n, n).data, r2 = 1 / (radius * radius);
+    let sw = 0, ta = 0, tr = 0, tg = 0, tb = 0;
+    for (let py = 0; py < n; py++)
+      for (let px = 0; px < n; px++) {
+        const X = x0 + px, Y = y0 + py;
+        // (a pixel outside the circle weighs fully, as in the original)
+        const rr = ((X - x) ** 2 + (Y - y) ** 2) * r2 <= 1 ? Math.max(((Y + 0.5 - y) ** 2 + (X + 0.5 - x) ** 2) * r2, 0) : 0, w = Math.round((1 - rr) * 255), i = (py * n + px) * 4, wa = (w * d[i + 3]!) / 255;
+        sw += w;
+        ta += wa;
+        tr += wa * d[i]!;
+        tg += wa * d[i + 1]!;
+        tb += wa * d[i + 2]!;
+      }
+    if (sw <= 0 || ta <= 0) return [0, 0, 0, 0];
+    return [tr / ta / 255, tg / ta / 255, tb / ta / 255, Math.max(0, Math.min(1, ta / sw))];
   }
 
   // ---- the bristle engine (the original's): the tip's picture made into hairs (each a pixel of it, its alpha the hair's length), each

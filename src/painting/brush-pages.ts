@@ -5,6 +5,7 @@
  */
 import type { CurveOptionDef } from "./preset";
 import type { PaintSetting } from "./tool-options";
+import { MYPAINT_DEFAULT_JSON, MYPAINT_SETTINGS } from "./mypaint";
 
 export type PageCategory = "General" | "Colour" | "Texture" | "Masked Brush";
 export interface CurvePage extends CurveOptionDef {
@@ -329,6 +330,39 @@ const MASK_PAGES: readonly BrushPage[] = [
   masked("maskScatter", "Scatter", curve("Scatter", { max: 5, oldStrength: "Scattering/Amount" }), SCATTER.rows),
 ];
 
+// (the MyPaint brush's pages, grouped and named as the original's: one row per setting, its base value; what follows the pen is kept from the file)
+const mp = (id: string, label: string, step = 0.01): PaintSetting => {
+  const d = MYPAINT_SETTINGS.find((x) => x[0] === id)!;
+  return range(`#mp.${id}`, label, d[2], d[3], step, d[1]);
+};
+const MP_BASIC: BrushPage = {
+  id: "mpBasic", label: "Basic", category: "General", kind: "mode",
+  rows: [
+    tick("EraserMode", "Erase mode"), mp("radius_logarithmic", "Radius Logarithmic"), mp("radius_by_random", "Radius by Random"), mp("hardness", "Hardness"), mp("anti_aliasing", "Anti Aliasing"),
+    mp("elliptical_dab_angle", "Elliptical Dab Angle", 1), mp("elliptical_dab_ratio", "Elliptical Dab Ratio"), mp("direction_filter", "Direction Filter"), mp("snap_to_pixel", "Snap To Pixel"), mp("pressure_gain_log", "Pressure Gain"),
+  ],
+};
+const MP_COLOR: BrushPage = {
+  id: "mpColor", label: "Color", category: "Colour", kind: "mode",
+  rows: [mp("change_color_h", "Change Color H"), mp("change_color_l", "Change Color L"), mp("change_color_v", "Change Color V"), mp("change_color_hsl_s", "Change Color HSL S"), mp("change_color_hsv_s", "Change Color HSV S"), mp("colorize", "Colorize")],
+};
+const MP_SPEED: BrushPage = {
+  id: "mpSpeed", label: "Speed", category: "General", kind: "mode",
+  rows: [
+    mp("speed1_gamma", "Fine Speed Gamma"), mp("speed2_gamma", "Gross Speed Gamma"), mp("speed1_slowness", "Fine Speed Slowness", 0.001), mp("speed2_slowness", "Gross Speed Slowness"),
+    mp("offset_by_speed", "Offset By Speed"), mp("offset_by_speed_slowness", "Offset by Speed Filter"), mp("offset_by_random", "Offset By Random"),
+  ],
+};
+const MP_DABS: BrushPage = { id: "mpDabs", label: "Dabs", category: "General", kind: "mode", rows: [mp("dabs_per_basic_radius", "Dabs Per Basic Radius", 0.1), mp("dabs_per_actual_radius", "Dabs Per Actual Radius", 0.1), mp("dabs_per_second", "Dabs per Second", 0.1)] };
+const MP_OPACITY: BrushPage = { id: "mpOpacity", label: "Opacity", category: "Colour", kind: "mode", rows: [mp("opaque", "Opaque"), mp("opaque_linearize", "Opaque Linearize"), mp("opaque_multiply", "Opaque Multiply")] };
+const MP_TRACKING: BrushPage = { id: "mpTracking", label: "Tracking", category: "General", kind: "mode", rows: [mp("slow_tracking_per_dab", "Slow tracking per dab"), mp("slow_tracking", "Slow Tracking"), mp("tracking_noise", "Tracking Noise")] };
+const MP_SMUDGE: BrushPage = {
+  id: "mpSmudge", label: "Smudge", category: "Colour", kind: "mode",
+  rows: [mp("smudge", "Smudge"), mp("smudge_length", "Smudge Length"), mp("smudge_length_log", "Smudge Length Multiplier"), mp("smudge_radius_log", "Smudge Radius Log"), mp("smudge_transparency", "Smudge Transparency")],
+};
+const MP_STROKE: BrushPage = { id: "mpStroke", label: "Stroke", category: "General", kind: "mode", rows: [mp("stroke_duration_logarithmic", "Stroke Duration log"), mp("stroke_holdtime", "Stroke Holdtime"), mp("stroke_threshold", "Stroke Threshold")] };
+const MP_CUSTOM: BrushPage = { id: "mpCustom", label: "Custom", category: "General", kind: "mode", rows: [mp("custom_input", "Custom Input"), mp("custom_input_slowness", "Custom Input Slowness")] };
+
 /** Each engine's pages, in the original's order. */
 export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH, ...MASK_PAGES],
@@ -337,6 +371,7 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
   experimentbrush: [SHAPE, BLEND],
   hairybrush: [TIP, BRISTLES, INK, BLEND, OPACITY, SIZE, ROTATION, MODE],
+  mypaintbrush: [MP_BASIC, MP_COLOR, MP_SPEED, MP_DABS, MP_OPACITY, MP_TRACKING, MP_SMUDGE, MP_STROKE, MP_CUSTOM],
   tangentnormal: [TIP, BLEND, OPACITY, FLOW, SIZE, TANGENT, SPACING, MIRROR, SOFTNESS, SHARPNESS, SCATTER, ROTATION, AIRBRUSH, RATE, MODE],
   duplicate: [TIP, BLEND, OPACITY, SIZE, ROTATION, MIRROR, CLONE],
   roundmarker: [QUICK, BLEND, SIZE, SPACING],
@@ -348,7 +383,7 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   sketchbrush: [TIP, SKETCH, BLEND, OPACITY, SIZE, ROTATION, LINE_WIDTH, OFFSET_SCALE, DENSITY, AIRBRUSH, RATE, SKETCH_MODE],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */
-export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle", hatchingbrush: "Hatching", deformbrush: "Deform", roundmarker: "Quick", experimentbrush: "Shape", duplicate: "Clone", tangentnormal: "Tangent Normal", hairybrush: "Bristle" };
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle", hatchingbrush: "Hatching", deformbrush: "Deform", roundmarker: "Quick", experimentbrush: "Shape", duplicate: "Clone", tangentnormal: "Tangent Normal", hairybrush: "Bristle", mypaintbrush: "MyPaint" };
 
 /** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
  * it turns on; every other setting at the option's default). */
@@ -358,6 +393,7 @@ export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Re
   spraybrush: { name: "Spray", params: { CompositeOp: "normal", PressureOpacity: "true", ShapeDynamicsVersion: "2.3", "SprayShape/enabled": "true", "SprayShape/width": "6", "SprayShape/height": "6", "Spray/diameter": "100", "Spray/particleCount": "12", "Spray/spacing": "0.5", "Spray/radialDistributionCenterBiased": "false", brush_definition: autoTipXml(5, 0.5) } },
   hairybrush: { name: "Bristle", params: { CompositeOp: "normal", "HairyBristle/scale": "2", "HairyBristle/random": "2", "HairyBristle/density": "100", "HairyInk/useOpacity": "true", "HairyInk/inkAmount": "1024", "HairyInk/inkDepletionCurve": "0,0;1,1;", brush_definition: autoTipXml(20, 0.5) } },
   tangentnormal: { name: "Tangent Normal", params: { CompositeOp: "normal", "Tangent/swizzleRed": "0", "Tangent/swizzleGreen": "2", "Tangent/swizzleBlue": "4", "Tangent/directionType": "0", "Tangent/elevationSensitivity": "100", "Tangent/mixValue": "50", brush_definition: autoTipXml(20, 0.5) } },
+  mypaintbrush: { name: "MyPaint", params: { "MyPaint/json": MYPAINT_DEFAULT_JSON } },
   duplicate: { name: "Clone", params: { CompositeOp: "normal", "Duplicateop/MoveSourcePoint": "true", brush_definition: autoTipXml(40, 0.5) } },
   experimentbrush: { name: "Shape", params: { CompositeOp: "normal", "Experiment/smoothing": "true", "Experiment/smoothingValue": "20", "Experiment/windingFill": "true", "Experiment/fillType": "0" } },
   roundmarker: { name: "Quick", params: { CompositeOp: "normal", diameter: "30", spacing: "0.02", useAutoSpacing: "false", autoSpacingCoeff: "1" } },

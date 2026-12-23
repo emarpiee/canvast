@@ -2405,6 +2405,14 @@ test.describe("the Painting view", () => {
     }, hb);
     expect(along).toBeGreaterThan(20);
     expect((await pixel(p, 675, 360, hb))![3]).toBe(0);
+    // the MyPaint engine: its pages, grouped as the original's; a stroke laid in its own dabs, nothing far from it
+    await command(p, "painting.brushNew", { engine: "mypaintbrush" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Basic", "Speed", "Dabs", "Tracking", "Stroke", "Custom", "Color", "Opacity", "Smudge"]);
+    await command(p, "painting.layerNew", {});
+    const mpl = (await state(p)).active;
+    await stroke(p, [[500, 450, 1], [600, 450, 1]], { size: 20, opacity: 1, colour: "#0000ff" });
+    expect(await pixel(p, 550, 450, mpl)).toEqual([0, 0, 255, 255]);
+    expect((await pixel(p, 550, 500, mpl))![3]).toBe(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

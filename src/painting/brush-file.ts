@@ -4,6 +4,7 @@
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
 import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, BRISTLE_DEFAULTS, CLONE_DEFAULTS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { myPaintBase, myPaintMappings } from "./mypaint";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
@@ -172,8 +173,8 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   const p = t.params, notes: string[] = [], missing: string[] = [];
   const engine = t.engine || p.get("paintop") || "";
   if (!ENGINES.has(engine)) return { brush: null, notes: [`its ${engine || "unknown"} engine is not in this app yet`], missing };
-  // (the quick brush keeps no tip: always a hard round one, its diameter and spacing its own keys, as the original's)
-  const def = engine === "roundmarker"
+  // (the quick, shape and MyPaint brushes keep no tip: a hard round one stands for it, the quick brush's diameter and spacing its own keys, as the original's)
+  const def = engine === "roundmarker" || engine === "experimentbrush" || engine === "mypaintbrush"
     ? { tip: autoTip(), size: Math.max(0.01, Math.min(1000, num(p.get("diameter"), 30))), spacing: Math.max(0.01, num(p.get("spacing"), 0.02)), auto: yes(p.get("useAutoSpacing")) ? num(p.get("autoSpacingCoeff"), 1) : null }
     : tipOf(p.get("brush_definition") ?? "");
   if (!def) return { brush: null, notes: ["its tip could not be read"], missing };
@@ -248,7 +249,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     else if (src !== "plain") notes.push(`its ${src === "total_random" ? "Total random" : "pattern"} colour source is painted as the plain colour`);
   }
   const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
-  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"], grid: Brush["grid"], particle: Brush["particle"], hatching: Brush["hatching"], deform: Brush["deform"], shape: Brush["shape"], clone: Brush["clone"], tangent: Brush["tangent"], bristle: Brush["bristle"];
+  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"], grid: Brush["grid"], particle: Brush["particle"], hatching: Brush["hatching"], deform: Brush["deform"], shape: Brush["shape"], clone: Brush["clone"], tangent: Brush["tangent"], bristle: Brush["bristle"], mypaint: Brush["mypaint"];
   if (engine === "colorsmudge") {
     kind = "smudge";
     // (as the original reads them: the smudge length's mode and two ticks, the overlay mode, and the radius kept in hundredths before)
@@ -328,6 +329,13 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     if (spray.shape.enabled && spray.shape.kind === 4) notes.push("its particles are a picture file, which this app does not read: ellipses stand in");
   } else if (engine === "roundmarker") {
     kind = "quick";
+  } else if (engine === "mypaintbrush") {
+    kind = "mypaint";
+    const json = p.get("MyPaint/json") ?? "", maps = myPaintMappings(json);
+    if (!maps) return { brush: null, notes: ["its MyPaint brush could not be read"], missing };
+    mypaint = { json };
+    // (its size: the diameter of its radius, as the original shows it)
+    size = Math.max(1, Math.min(1000, 2 * Math.exp(myPaintBase(json, "radius_logarithmic"))));
   } else if (engine === "hairybrush") {
     kind = "bristle";
     const d = BRISTLE_DEFAULTS, on = (k: string, v: boolean): boolean => (p.has(k) ? yes(p.get(k)) : v), n = (k: string, v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, num(p.get(k), v)));
@@ -365,7 +373,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   }
   const id = `file:${file}`;
   const brush = makeBrush({
-    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), ...(curve ? { curve } : {}), ...(grid ? { grid } : {}), ...(particle ? { particle } : {}), ...(hatching ? { hatching } : {}), ...(deform ? { deform } : {}), ...(shape ? { shape } : {}), ...(clone ? { clone } : {}), ...(tangent ? { tangent } : {}), ...(bristle ? { bristle } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
+    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), ...(curve ? { curve } : {}), ...(grid ? { grid } : {}), ...(particle ? { particle } : {}), ...(hatching ? { hatching } : {}), ...(deform ? { deform } : {}), ...(shape ? { shape } : {}), ...(clone ? { clone } : {}), ...(tangent ? { tangent } : {}), ...(bristle ? { bristle } : {}), ...(mypaint ? { mypaint } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
     // (the quick brush's stroke is one even shape, as washing makes it, at full flow)
     isotropic: yes(p.get("Spacing/Isotropic")), wash: kind === "quick" || num(p.get("PaintOpAction"), 2) !== 1, opacity, flow: kind === "quick" ? 1 : flow, options,
     scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
@@ -538,7 +546,7 @@ export function resourceKindOf(name: string): ResourceFile["kind"] | null {
   if (/\.bundle$/i.test(name)) return "bundles";
   if (/\.ggr$/i.test(name)) return "gradients";
   if (/\.(kpl|gpl)$/i.test(name)) return "palettes";
-  if (/\.kpp$/i.test(name)) return "paintoppresets";
+  if (/\.(kpp|myb)$/i.test(name)) return "paintoppresets";
   if (/\.(gbr|gih|abr|svg)$/i.test(name)) return "brushes";
   if (/\.pat$/i.test(name)) return "patterns";
   if (/\.(png|jpe?g|webp)$/i.test(name)) return "brushes";
@@ -600,7 +608,7 @@ export interface ResourceIndex {
   files: Record<string, IndexedFile>;
 }
 export const emptyIndex = (): ResourceIndex => ({ v: 3, files: {} });
-const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker", "experimentbrush", "duplicate", "tangentnormal", "hairybrush"]);
+const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker", "experimentbrush", "duplicate", "tangentnormal", "hairybrush", "mypaintbrush"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
 export async function presetIcon(bytes: Uint8Array): Promise<string | null> {
@@ -622,9 +630,21 @@ export async function presetIcon(bytes: Uint8Array): Promise<string | null> {
 }
 
 /** A preset's line in the index (its name and engine from its settings), or null when it is no preset. */
-async function indexPreset(bytes: Uint8Array, file: string, tags: string[], src: ResourceSource): Promise<IndexedPreset | null> {
+/** A preset file's settings: the original's own (a picture with them inside), or a MyPaint brush file (.myb: its JSON), read as the
+ *  original brings one in, a MyPaint preset by its file's name. */
+async function presetText(bytes: Uint8Array, file: string): Promise<PresetText | null> {
+  if (/\.myb$/i.test(file)) {
+    const json = new TextDecoder().decode(bytes), maps = myPaintMappings(json);
+    if (!maps) return null;
+    const name = file.replace(/^.*\//, "").replace(/\.myb$/i, "");
+    return { name, engine: "mypaintbrush", params: new Map([["paintop", "mypaintbrush"], ["MyPaint/json", json], ["filename", `${name}.kpp`], ["EraserMode", myPaintBase(json, "eraser") >= 0.5 ? "true" : "false"]]) };
+  }
   const xml = await pngText(bytes, "preset");
-  const t = xml ? readPresetXml(xml) : null;
+  return xml ? readPresetXml(xml) : null;
+}
+
+async function indexPreset(bytes: Uint8Array, file: string, tags: string[], src: ResourceSource): Promise<IndexedPreset | null> {
+  const t = await presetText(bytes, file);
   if (!t) return null;
   const engine = t.engine || t.params.get("paintop") || "";
   const filter = t.params.get("Filter/id") ?? "";
@@ -690,7 +710,7 @@ export async function indexResources(files: readonly ResourceFile[], openBundle:
             const d = await b.read(n), pl = d ? await readPaletteFile(leaf, d, openBundle) : null;
             if (pl) entry.palettes[leaf] = { name: pl.name || leaf.replace(/\.[^.]+$/, ""), path: n };
           }
-          else if (dir === "paintoppresets" && /\.kpp$/i.test(leaf)) {
+          else if (dir === "paintoppresets" && /\.(kpp|myb)$/i.test(leaf)) {
             const d = await b.read(n);
             const p = d ? await indexPreset(d, leaf, [...(tags.get(n) ?? []), ...f.tags], { hash: f.hash, path: n }) : null;
             if (p) entry.presets.push(p);
@@ -749,8 +769,7 @@ export async function loadIndexedBrush(id: string, index: ResourceIndex, read: (
   const pr = indexedPresets(index).find((p) => p.id === id);
   if (!pr) return { brush: null, why: ["it is not in the resource folder"] };
   const bytes = await read(pr.src);
-  const xml = bytes ? await pngText(bytes, "preset") : null;
-  const t = xml ? readPresetXml(xml) : null;
+  const t = bytes ? await presetText(bytes, pr.file) : null;
   if (!t) return { brush: null, why: ["its file could not be read"] };
   await embeddedPattern(t.params);
   /** Where a tip or pattern by that name is: its own bundle first. */

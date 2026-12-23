@@ -14,7 +14,7 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape" | "clone" | "tangent" | "bristle";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape" | "clone" | "tangent" | "bristle" | "mypaint";
 /** The bristle engine's own settings (the original's defaults): its hairs (made from the tip's picture) and their ink. */
 export interface BristleSettings {
   mousePressure: boolean;
@@ -316,6 +316,8 @@ export interface Brush {
   clone?: CloneSettings;
   tangent?: TangentSettings;
   bristle?: BristleSettings;
+  /** The MyPaint engine's brush: the brush file's whole JSON (its settings' base values and their inputs' points), as the original keeps it. */
+  mypaint?: { json: string };
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;
