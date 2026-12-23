@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.348 — Colour picker: tints and shades square (2026-12-24)
+
+- **Added:** the colour picker's settings have Square kind: Tints and shades, the original's second saturation-value square (white to the colour along the top, black to it along the bottom), for OKHSV and HSV ([The colour picker](MANUAL.md#the-colour-picker))
+
+### For developers
+
+- Picker options `square` and `onSquare` (`SquareKind`), labels `square`, `squares`, `squareOff`; setting `colour.square`.
+
 ## 1.4.347 — Painting: sizes follow Density (2026-12-24)
 
 - **Changed:** the painting's selection bar, Undo History and Brush Preset History pictures, the turn gauge, the zoom slider and the brush editor's presets column take their sizes from Settings › Appearance › Density, as the rest of the app does ([Painting](MANUAL.md#painting))

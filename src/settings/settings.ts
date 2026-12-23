@@ -122,6 +122,7 @@ export const SETTINGS = {
   // The picker's Sliders switch, and how far its shape and its hues are turned (degrees), as last left (dragged in the picker itself)
   "colour.sliders": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "colour.axis": { scope: "device", default: 0, validate: (v: unknown) => (v === 0 || v === 1 || v === 2 ? v : undefined), effect: "immediate" } as Def<0 | 1 | 2>,
+  "colour.square": { scope: "device", default: "sv", validate: (v: unknown) => (v === "sv" || v === "tints" ? v : undefined), effect: "immediate" } as Def<"sv" | "tints">,
   "colour.turnShape": { scope: "device", default: 0, validate: range(0, 360), effect: "immediate" } as Def<number>,
   "colour.turnHue": { scope: "device", default: 0, validate: range(0, 360), effect: "immediate" } as Def<number>,
   // The picker's eyedropper, as the original's colour sampler (set in the picker's own settings): the radius mixed, the blend into the

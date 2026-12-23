@@ -121,6 +121,20 @@ test("colour picker package: six layouts (the triangle and the circle too), plan
   await cp.locator("[data-settings-toggle]").click();
   await cp.locator('[data-set="axis"]').selectOption("0");
   await cp.locator("[data-settings-toggle]").click();
+  // Square kind, tints and shades (the original's second saturation-value square): its bottom edge runs from black to the colour, so its
+  // right end is the full colour, where the plain square's is black
+  const corner = async (): Promise<number> => {
+    await page.mouse.click(sq.x + sq.width - 2, sq.y + sq.height - 2);
+    return Number(await cp.locator('[data-strip="2"]').inputValue());
+  };
+  expect(await corner()).toBeLessThan(5);
+  await cp.locator("[data-settings-toggle]").click();
+  await cp.locator('[data-set="square"]').selectOption("tints");
+  await cp.locator("[data-settings-toggle]").click();
+  expect(await corner()).toBeGreaterThan(95);
+  await cp.locator("[data-settings-toggle]").click();
+  await cp.locator('[data-set="square"]').selectOption("sv");
+  await cp.locator("[data-settings-toggle]").click();
 
   // Transparency: the opacity slider adds two digits; typing rgb() with a slash takes the alpha; the format switch rewrites the text.
   await expect(cp.locator(".cp-alpha")).toBeVisible();

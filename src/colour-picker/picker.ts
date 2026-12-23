@@ -43,6 +43,9 @@ import { scrubNumbers } from "./scrub";
 
 /** A channel of the triple by its place: 0 the hue, 1 the saturation (or chroma), 2 the value (or lightness). */
 export type Axis = 0 | 1 | 2;
+/** The square with the hue on its ring or slider: saturation across and value up ("sv"), or tints and shades ("tints": the top edge
+ *  from white to the colour, the bottom from black to it), as the original's second saturation-value square. */
+export type SquareKind = "sv" | "tints";
 export type View = "wheel" | "triangle" | "circle" | "plane" | "sliders" | "mixer";
 /** The layouts offered. ("mixer", the wheel with its sliders, is still taken: it is the wheel and square with Sliders on.) */
 export const VIEWS: readonly View[] = ["wheel", "triangle", "circle", "plane", "sliders"];
@@ -71,6 +74,9 @@ export interface Labels {
   update: string;
   /** The settings row that says which channel the square's or the disc's slider sets. */
   axis: string;
+  square: string;
+  squares: Record<SquareKind, string>;
+  squareOff: string;
   /** The switch that shows the three channels' sliders under any layout. */
   sliders: string;
   /** The button that sets the shape and the hues back to upright. */
@@ -164,6 +170,9 @@ export interface PickerOptions {
    */
   axis?: Axis;
   onAxis?: (axis: Axis) => void;
+  /** The square's kind, with the hue on its ring or slider and a model with a value channel (HSV, OKHSV); default "sv". */
+  square?: SquareKind;
+  onSquare?: (kind: SquareKind) => void;
   onSliders?: (on: boolean) => void;
   /** How far the shape inside the wheel (the square, the triangle) and the hues are turned, in degrees clockwise (default 0, 0). */
   turn?: { shape: number; hue: number };
@@ -220,6 +229,9 @@ const DEFAULT_LABELS: Labels = {
   blend: "Blend",
   update: "Update colour",
   axis: "Slider channel",
+  square: "Square kind",
+  squares: { sv: "Saturation and value", tints: "Tints and shades" },
+  squareOff: "Tints and shades need a value channel: HSV or OKHSV",
   turnReset: "Set the shape and the hues upright",
   turnHint: "Drag to turn (Ctrl: hues)",
   spinHint: "Ctrl-drag to turn hues",
@@ -272,10 +284,17 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   let view: View = views.includes(options.view ?? "wheel") ? (options.view ?? "wheel") : options.view === "mixer" && views.includes("wheel") ? "wheel" : views[0]!;
   let withSliders = options.sliders === true || options.view === "mixer";
   let axis: Axis = options.axis === 1 || options.axis === 2 ? options.axis : 0;
+  let square: SquareKind = options.square === "tints" ? "tints" : "sv";
   /** The channel the slider sets in this view (the disc's angle is the hue, so it never takes it). */
   const axisNow = (): Axis => (view === "circle" && axis === 0 ? 2 : axis);
   /** The two channels on the shape, in order (the first across or round, the second up or out). */
   const freeOf = (k: Axis): [Axis, Axis] => (k === 0 ? [1, 2] : k === 1 ? [0, 2] : [0, 1]);
+  /** A square of the hue now (the wheel's, or the plain one with the hue on its slider) that can be one of tints and shades. */
+  const hueSquare = (): boolean => view === "wheel" || (view === "plane" && axisNow() === 0);
+  const tints = (): boolean => square === "tints" && (model === "okhsv" || model === "hsv") && hueSquare();
+  /** A share across and up the square as saturation and value; and back: how far up a colour sits. */
+  const svOf = (u: number, up: number): { s: number; x: number } => (tints() ? { s: u, x: u + (1 - u) * up } : { s: u, x: up });
+  const upOf = (sat: number, x: number): number => (!tints() ? x : sat >= 1 ? 0.5 : clamp((x - sat) / (1 - sat), 0, 1));
   const turn = { shape: options.turn?.shape ?? 0, hue: options.turn?.hue ?? 0 };
   let format: TextFormat = options.format ?? "hex";
   let groups = options.groups ?? [];
@@ -488,14 +507,25 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   function paintBoxes(): void {
     boxFrame = 0;
     const k = view === "circle" || view === "plane" ? axisNow() : 0;
-    const key = `${model}:${view}:${k}:${Math.round([tri.h / 360, tri.s, tri.x][k]! * 1440)}`;
+    const key = `${model}:${view}:${k}:${tints()}:${Math.round([tri.h / 360, tri.s, tri.x][k]! * 1440)}`;
     if (key === boxKey) return;
     boxKey = key;
     if (view === "triangle" || view === "circle") return paintShape();
     const active = view === "plane" ? planeBox : box;
     const data = view === "plane" ? planeData : boxData;
-    if (k === 0) paintPlane(model, tri.h, data.width, data.height, data.data);
-    else {
+    if (k === 0 && !tints()) paintPlane(model, tri.h, data.width, data.height, data.data);
+    else if (k === 0) {
+      // (tints and shades: each pixel by its saturation across and its place between the shade and the tint up)
+      const { width: w, height: h, data: px } = data;
+      for (let j = 0; j < h; j++)
+        for (let i = 0; i < w; i++) {
+          const t = svOf(i / Math.max(1, w - 1), 1 - j / Math.max(1, h - 1)), c = toRgb(model, tri.h, t.s, t.x), o = (j * w + i) * 4;
+          px[o] = c[0];
+          px[o + 1] = c[1];
+          px[o + 2] = c[2];
+          px[o + 3] = 255;
+        }
+    } else {
       // (a square without the hue on its slider: the hue across, the other channel up; each pixel exactly, as the plane is small)
       const { width: w, height: h, data: px } = data;
       for (let j = 0; j < h; j++)
@@ -594,7 +624,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     hueThumb.style.background = css(toRgb(model, tri.h, HUE_REF[model][0], HUE_REF[model][1]));
     const side = boxSide();
     const off = (size - side) / 2;
-    const [ax, ay] = turnedBy([off + effS() * side, off + (1 - tri.x) * side], turn.shape);
+    const [ax, ay] = turnedBy([off + effS() * side, off + (1 - upOf(effS(), tri.x)) * side], turn.shape);
     areaThumb.style.transform = `translate(${ax}px, ${ay}px)`;
     areaThumb.style.background = solid;
     const [tx, ty] = triAt(effS(), tri.x);
@@ -603,7 +633,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const dr = ((axisNow() === 2 ? effS() : tri.x) * size) / 2;
     discThumb.style.transform = `translate(${size / 2 + Math.cos(rad) * dr}px, ${size / 2 + Math.sin(rad) * dr}px)`;
     discThumb.style.background = solid;
-    const vals = [tri.h / 360, effS(), tri.x], [pu, pv] = freeOf(axisNow());
+    const vals = [tri.h / 360, effS(), upOf(effS(), tri.x)], [pu, pv] = freeOf(axisNow());
     planeThumb.style.transform = `translate(${vals[pu]! * size}px, ${(1 - vals[pv]!) * planeH()}px)`;
     planeThumb.style.background = solid;
     hueEl.setAttribute("aria-valuenow", String(Math.round(tri.h)));
@@ -747,7 +777,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       setTriple(axisNow() === 2 ? { h: hueFrom(dx, dy), s: out } : { h: hueFrom(dx, dy), x: out });
     } else if (mode === "area" && activeArea === area) {
       const [u, v] = inSquare(localOf(e, wheel));
-      setTriple({ s: clamp(u, 0, 1), x: 1 - clamp(v, 0, 1) });
+      setTriple(svOf(clamp(u, 0, 1), 1 - clamp(v, 0, 1)));
     } else if (mode === "area") {
       const a = activeArea.getBoundingClientRect();
       setTriple(onShape(clamp((e.clientX - a.left) / a.width, 0, 1), clamp(1 - (e.clientY - a.top) / a.height, 0, 1)));
@@ -755,6 +785,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   };
   /** The plane's two shares (across, up) as the channels they set. */
   const onShape = (u: number, v: number): Partial<Triple> => {
+    if (axisNow() === 0) return svOf(clamp(u, 0, 1), clamp(v, 0, 1));
     const [a, b] = freeOf(axisNow()), t: Partial<Triple> = {};
     for (const [k, val] of [[a, u], [b, v]] as const) {
       if (k === 0) t.h = clamp(val, 0, 1) * 360;
@@ -1012,7 +1043,11 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const axisRow = view === "circle" || view === "plane"
       ? `<label class="cp-opt-row"><span class="cp-set-name">${esc(L.axis)}</span><select class="cp-select" data-set="axis">${(view === "circle" ? [2, 1] : [0, 1, 2]).map((i) => `<option value="${i}"${i === k ? " selected" : ""}>${esc(names[i]!)}</option>`).join("")}</select></label>`
       : "";
-    settingsEl.innerHTML = `${axisRow}${eye ? `<p class="cp-set-head">${esc(L.sampler)}</p>
+    const off = !(model === "okhsv" || model === "hsv");
+    const squareRow = hueSquare()
+      ? `<label class="cp-opt-row"${off ? ` title="${esc(L.squareOff)}"` : ""}><span class="cp-set-name">${esc(L.square)}</span><select class="cp-select" data-set="square"${off ? " disabled" : ""}>${(["sv", "tints"] as const).map((q) => `<option value="${q}"${q === square ? " selected" : ""}>${esc(L.squares[q])}</option>`).join("")}</select></label>`
+      : "";
+    settingsEl.innerHTML = `${axisRow}${squareRow}${eye ? `<p class="cp-set-head">${esc(L.sampler)}</p>
       <label class="cp-opt-row"><span class="cp-set-name">${esc(L.radius)}</span><input type="number" class="cp-num" data-set="radius" min="1" max="900" step="1" value="${sampler.radius}"></label>
       <div class="cp-opt-row cp-field"><span class="cp-set-name">${esc(L.blend)}</span><input type="range" class="cp-slider" data-set="blend" min="0" max="100" step="1" value="${sampler.blend}" aria-label="${esc(L.blend)}"><input type="number" class="cp-num" data-set="blend" min="0" max="100" step="1" value="${sampler.blend}" aria-label="${esc(L.blend)}"></div>
       <label class="cp-opt-row"><span class="cp-set-name">${esc(L.update)}</span><input type="checkbox" data-set="update"${sampler.update ? " checked" : ""}></label>` : ""}${host.join("")}`;
@@ -1031,6 +1066,12 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   settingsEl.addEventListener("input", (e) => {
     const t = e.target as HTMLInputElement | HTMLSelectElement, k = t.dataset["set"], h = t.dataset["setHost"];
     if (k === "axis") return setAxis(Number(t.value) as Axis, true);
+    if (k === "square") {
+      square = t.value === "tints" ? "tints" : "sv";
+      boxKey = "";
+      show();
+      return options.onSquare?.(square);
+    }
     if (k === "radius" || k === "blend") {
       const v = clamp(Math.round(Number(t.value) || 0), k === "radius" ? 1 : 0, k === "radius" ? 900 : 100);
       sampler = { ...sampler, [k]: v };

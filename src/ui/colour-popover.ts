@@ -6,7 +6,7 @@ import { popHost } from "./modal";
 import type { AlignChoice, CapChoice, DashChoice, JoinChoice } from "../doc/stroke-look";
 import { NOTE_CARD, NOTE_COLOURS } from "../text/text-style";
 import type { Arrow } from "../doc/path";
-import { createColourPicker, type Axis, type ColourPicker, type Model, type SamplerSettings, type SwatchGroup, type View } from "../colour-picker/picker";
+import { createColourPicker, type Axis, type ColourPicker, type Model, type SamplerSettings, type SquareKind, type SwatchGroup, type View } from "../colour-picker/picker";
 import { pagePicture, type ScreenPicture } from "../colour-picker/eyedropper";
 import { desktopBridge } from "../storage/desktop-bridge";
 import { copyToClipboard, flashCopied, onLongPress } from "../colour-picker/press";
@@ -373,6 +373,8 @@ export function pickerPrefs(relayout: () => void) {
     sliders: store?.get("colour.sliders") ?? false,
     axis: store?.get("colour.axis") ?? 0,
     onAxis: (k: Axis) => void (store && setSetting("colour.axis", k)),
+    square: store?.get("colour.square") ?? "sv",
+    onSquare: (q: SquareKind) => void (store && setSetting("colour.square", q)),
     turn: { shape: store?.get("colour.turnShape") ?? 0, hue: store?.get("colour.turnHue") ?? 0 },
     format: store?.get("colour.format") ?? "hex",
     groups: swatchGroups(),
