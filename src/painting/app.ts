@@ -73,6 +73,7 @@ import { createPalettePanel, openNewPalette, openPaletteEditor, openRemoveGroup,
 import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, removeGroup, removeSwatch, setColumns, setSwatch, swatchAt, swatchesOf, type PaletteDoc } from "./palette-file";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
+import { createMixer, mixerStart, mixesOf } from "./mixer-panel";
 import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
@@ -993,7 +994,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -1558,6 +1559,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     menu: (at, title, rows) => host.menu(at, title, rows),
     icon: (n) => I(n),
   });
+  // ---- the Digital Colors Mixer panel (src/painting/mixer-panel.ts): its colours are the view's, for this session (shortcut: not kept
+  // with the workspace, as the original's are; keep them when the workspace keeps panels' own settings)
+  let mixer = mixerStart();
+  const mixerPanel = createMixer({ el: panels.mixer, state: () => mixer, colour: () => prefs.colour, run: (a, o) => host.runCommand(a, o), chooseColour: (at, n, v, pick) => host.chooseColour(at, n, v, pick) });
   // ---- the Snapshot panel (src/painting/snapshots.ts)
   const snapshotsPanel = createSnapshotsPanel({ el: panels.snapshot, bar: bars.snapshot!, painting: () => painting, run: (o) => host.runCommand("snapshot", o), icon: (n) => I(n) });
   const patternsPanel = createPatternsPanel({
@@ -4970,6 +4975,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   function refresh(): void {
     syncVectors();
+    mixerPanel.draw();
     gridPanel.sync();
     overview.changed();
     histogram.changed();
@@ -6842,6 +6848,30 @@ export function createPainting(host: PaintingHost): PaintingApp {
         compositionsPanel.draw();
         return { ok: true, what: what === "new" ? list.at(-1)!.name : (c?.name ?? "") };
       }
+      case "mixer": {
+        // (as the original's Digital Colors Mixer: a mix pressed is the foreground colour; its sliders and colours, and Reset)
+        const what = str(o["do"]), i = Math.round(num(o["index"]) ?? -1), hex = str(o["hex"]);
+        const hexOk = !!hex && /^#[0-9a-f]{6}$/i.test(hex);
+        if (what === "take") {
+          if (!(i >= 0 && i <= 6)) return fail('"index" is 0 to 5 for a column, 6 for the gradient.');
+          const c = mixesOf(mixer, prefs.colour)[i]!;
+          host.runCommand("colour", { hex: c });
+          return { ok: true, what: c };
+        }
+        if (what === "value") {
+          if (!(i >= 0 && i <= 6)) return fail('"index" is 0 to 5 for a column, 6 for the gradient.');
+          mixer.values[i] = Math.max(0, Math.min(255, Math.round(num(o["value"]) ?? 125)));
+        } else if (what === "colour") {
+          if (!(i >= 0 && i <= 5) || !hexOk) return fail('"index" is 0 to 5 and "hex" a colour (#rrggbb).');
+          mixer.colours[i] = hex!.toLowerCase();
+        } else if (what === "from" || what === "to") {
+          if (!hexOk) return fail('"hex" is a colour (#rrggbb).');
+          mixer[what] = hex!.toLowerCase();
+        } else if (what === "reset") mixer = mixerStart();
+        else return fail('"do" is take, value, colour, from, to or reset.');
+        mixerPanel.draw();
+        return { ok: true, what: "Mixer" };
+      }
       case "snapshot": {
         const n = needs();
         if (n) return n;
@@ -7970,6 +8000,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
         compositions: painting ? painting.compositions.map((c) => ({ ...c })) : [],
         snapshots: painting ? snapshotsOf(painting).list.map((x) => x.name) : [],
+        mixer: mixesOf(mixer, prefs.colour),
         vector: vectorEd?.ed.info?.() ?? null,
         histogram: histogram.peaks(),
         channels: [...channelsOf(p ?? null)],

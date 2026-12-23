@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.270 — Painting: Digital Colors Mixer (2026-12-23)
+
+- **Added:** the Digital Colors Mixer panel: six colours mixed with the foreground colour by sliders and a two-colour row, as the original's ([Painting](MANUAL.md#painting))
+
 ## 1.4.269 — Painting: Show Dockers (2026-12-23)
 
 - **Added:** View › Show Dockers hides or shows every panel of the painting at once, as the original's Settings › Show Dockers ([Painting](MANUAL.md#painting))

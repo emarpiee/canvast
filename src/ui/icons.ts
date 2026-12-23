@@ -181,6 +181,7 @@ import newspaperSvg from "lucide-static/icons/newspaper.svg";
 import printerSvg from "lucide-static/icons/printer.svg";
 import printerCheckSvg from "lucide-static/icons/printer-check.svg";
 import fileBoxSvg from "lucide-static/icons/file-box.svg";
+import beakerSvg from "lucide-static/icons/beaker.svg";
 import monitorDotSvg from "lucide-static/icons/monitor-dot.svg";
 import fileClockSvg from "lucide-static/icons/file-clock.svg";
 import folderOpenDotSvg from "lucide-static/icons/folder-open-dot.svg";
@@ -549,6 +550,7 @@ export const ICONS = {
   printer: clean(printerSvg),
   printSize: clean(printerCheckSvg),
   templateFile: clean(fileBoxSvg),
+  colourMixer: clean(beakerSvg),
   refreshView: clean(monitorDotSvg),
   reloadFile: clean(fileClockSvg),
   openAsNew: clean(folderOpenDotSvg),

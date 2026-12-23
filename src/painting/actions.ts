@@ -245,6 +245,15 @@ export const PAINTING_ACTIONS = {
       { name: "on", type: "boolean", doc: "export: its tick" }, { name: "ask", type: "boolean", doc: "rename: ask for the name" },
     ],
   },
+  mixer: {
+    title: "Colour mixer", hint: "The Digital Colors Mixer's mixes", kind: "view", icon: "colourMixer",
+    options: [
+      { name: "do", type: "choice", doc: "take (that mix as the foreground colour), value (a slider), colour (a column's colour), from or to (the gradient's), reset", choices: ["take", "value", "colour", "from", "to", "reset"], required: true },
+      { name: "index", type: "number", doc: "0 to 5 a column, 6 the gradient", min: 0, max: 6 },
+      { name: "value", type: "number", doc: "the slider, 0 to 255", min: 0, max: 255 },
+      { name: "hex", type: "text", doc: "a colour, #rrggbb" },
+    ],
+  },
   snapshot: {
     title: "Snapshot", hint: "Copies of the painting to go back to", kind: "edit", icon: "snapshot", words: "snapshots copy state switch back",
     options: [

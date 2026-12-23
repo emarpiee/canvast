@@ -3241,6 +3241,15 @@ test.describe("the Painting view", () => {
     await bar.getByRole("button", { name: "Lock palette" }).click();
     await expect(bar.getByRole("button", { name: "Add swatch" })).toBeDisabled();
     expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.paletteAdd", { group: "" }, "test"))).ok).toBe(false);
+    // the Digital Colors Mixer: each column mixes its colour with the foreground by its slider; a mix pressed is the foreground colour
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await command(p, "painting.mixer", { do: "reset" });
+    expect(((await state(p)) as unknown as { mixer: string[] }).mixer[0]).toBe("#7d0000");
+    await command(p, "painting.mixer", { do: "value", index: 0, value: 255 });
+    expect(((await state(p)) as unknown as { mixer: string[] }).mixer[0]).toBe("#ff0000");
+    await command(p, "painting.mixer", { do: "value", index: 0, value: 0 });
+    await command(p, "painting.mixer", { do: "take", index: 0 });
+    expect((await state(p)).colour).toBe("#000000");
   });
 
   test("brush files: presets and a bundle brought in from the Brushes panel go into the resource folder's own folders; their brushes paint as their settings say, by tag and by name", async ({ app }) => {
