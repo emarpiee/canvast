@@ -43,7 +43,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openAsk, openCumulativeUndo, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openAsk, openCumulativeUndo, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, exactBounds, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -647,6 +647,8 @@ export interface PaintingApp {
   brushPreview(b: Brush, w: number, h: number): Canvas;
   /** The brush in use as the brush editor shows it (as changed), and its settings as a preset file would keep them. */
   presetNow(): { brush: Brush; settings: PresetSettings };
+  /** The Save New Brush Preset window (name and thumbnail), as the original's; its OK runs brushSave with them. */
+  openSavePreset(name: string): void;
   /** The brush in use as its file has it, without its changes. */
   presetClean(): { brush: Brush; settings: PresetSettings };
   /** A brush's changes carried over to it under its new name (from one id to another where its file is a new one). */
@@ -2545,6 +2547,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The brush in use as the editor shows it: as changed, without the Brushes panel's pen switches. */
   /** The brush editor's scratchpad, made when first shown and kept while the app runs. */
   let pad: Scratchpad | null = null;
+  /** The Save window's thumbnail area (its own pad, 200 px square, kept while the app runs). */
+  let thumbPad: Scratchpad | undefined;
   const scratchpad = (): Scratchpad => {
     pad ??= new Scratchpad();
     // (at the painting's zoom, as the original links it)
@@ -9486,6 +9490,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     brushPreview,
     presetNow: () => ({ brush: baseBrush(), settings: settingsOf(baseBrush()) }),
+    openSavePreset: (name) => {
+      const b = baseBrush();
+      type Pic = CanvasImageSource & { width: number; height: number };
+      // (its existing thumbnail: the brush's own picture, or the stroke drawn for it)
+      const open = (existing: Pic): void =>
+        openSavePreset(imageCtx, { name, existing, scratchpad: () => scratchpad().cutout() as Pic, pad: (thumbPad ??= new Scratchpad(200, 200)), style: styleNow, pick: (hex) => host.runCommand("colour", { hex }) });
+      const drawn = (): void => open(brushPreview(b, 200, 200) as Pic);
+      if (!b.icon?.startsWith("data:image/")) return drawn();
+      const img = new Image();
+      img.onload = () => open(img);
+      img.onerror = drawn;
+      img.src = b.icon;
+    },
     presetClean: () => {
       const b = brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
       return { brush: b, settings: b.preset ?? presetOf(b) };

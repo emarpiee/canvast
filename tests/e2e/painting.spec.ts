@@ -2920,9 +2920,23 @@ test.describe("the Painting view", () => {
     const painted = (await pixel(p, 460, 400, layer))!;
     expect(painted[3]).toBeGreaterThan(0);
     expect(painted[1]).toBeGreaterThan(painted[0]!);
-    // saved as a new preset: picked, by its name
-    await command(p, "painting.brushSave", { name: "My smudge" });
+    // saved as a new preset in the original's Save window: its name, and its thumbnail painted in the area with the brush; picked, by its name
+    await ed.getByRole("button", { name: "Save new preset…" }).click();
+    const save = p.getByTestId("painting-save-preset"), thumb = save.locator("[data-thumb]");
+    const before = await state(p);
+    await expect(save.getByRole("textbox", { name: "Brush Name" })).toHaveValue(before.brushes.find((b) => b.id === before.brush)!.name);
+    await save.getByRole("button", { name: "Clear Thumbnail" }).click();
+    const tb = (await thumb.boundingBox())!;
+    await p.mouse.move(tb.x + 30, tb.y + 100);
+    await p.mouse.down();
+    await p.mouse.move(tb.x + 170, tb.y + 100, { steps: 8 });
+    await p.mouse.up();
+    // (painted there: the middle of the area is no longer white)
+    await expect.poll(() => thumb.evaluate((c) => [...(c as HTMLCanvasElement).getContext("2d")!.getImageData(100, 100, 1, 1).data].slice(0, 3).join())).not.toBe("255,255,255");
+    await save.getByRole("textbox", { name: "Brush Name" }).fill("My smudge");
+    await save.getByRole("button", { name: "OK" }).click();
     await expect.poll(async () => (await state(p)).brush).toBe("file:My_smudge.kpp");
+    expect((await state(p)).brushes.find((b) => b.id === "file:My_smudge.kpp")?.picture).toBe(true);
     // (the saved preset is read back from its file)
     await expect.poll(async () => (await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: true, thicknessMode: "overlay" });
     // changed again and overwritten: the same preset, kept as it is now

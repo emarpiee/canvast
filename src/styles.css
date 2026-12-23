@@ -4625,6 +4625,10 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5);
 .pt-brush-side [hidden] { display: none; }
 .pt-brush-pad { display: block; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); touch-action: none; cursor: crosshair; }
 .pt-brush-pad-btns { display: flex; gap: var(--s-2); }
+/* the Save New Brush Preset window: the thumbnail area to paint in, its buttons beside it */
+.pt-thumb-edit { display: flex; gap: var(--s-6); align-items: flex-start; margin-top: var(--s-6); }
+.pt-thumb-edit canvas { flex: none; }
+.pt-thumb-btns { display: flex; flex-direction: column; gap: var(--s-2); }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
 /* (a window of the page's height at most: its title, head and buttons stay, what is between them scrolls) */
 dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; overflow-y: auto; }

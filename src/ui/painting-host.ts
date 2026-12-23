@@ -1204,15 +1204,18 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         let name = over ? now.brush.name : typeof o["name"] === "string" ? o["name"].trim() : "";
         if (!name) {
           if (ctx.caller === "agent") return { ok: false, error: '"name" is the new preset\'s name.' };
-          name = (await promptDialog({ title: "Save New Brush Preset", lines: ["Brush Name:"], value: now.brush.name, confirmLabel: "Save" }))?.trim() ?? "";
-          if (!name) return { ok: true, unseen: true };
+          // (asked in the original's Save window, with its thumbnail: its OK runs this again with both)
+          ap.openSavePreset(now.brush.name);
+          return { ok: true, unseen: true };
         }
+        const icon = !over && typeof o["icon"] === "string" ? o["icon"] : "";
+        if (icon && (!icon.startsWith("data:image/png;base64,") || icon.length > 4_000_000)) return { ok: false, error: '"icon" is a PNG data URL (data:image/png;base64,…), at most about 3 MB.' };
         const where = await resourceFolders(true);
         const folder = where?.get("paintoppresets");
         if (!folder) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
         // (the picture: kept when overwriting a brush that has one, else its preview)
-        let png: Blob | null = null;
-        if (over && now.brush.icon?.startsWith("data:image/png;base64,")) png = new Blob([Uint8Array.from(atob(now.brush.icon.slice(22)), (ch) => ch.charCodeAt(0))], { type: "image/png" });
+        let png: Blob | null = icon ? new Blob([Uint8Array.from(atob(icon.slice(22)), (ch) => ch.charCodeAt(0))], { type: "image/png" }) : null;
+        if (!png && over && now.brush.icon?.startsWith("data:image/png;base64,")) png = new Blob([Uint8Array.from(atob(now.brush.icon.slice(22)), (ch) => ch.charCodeAt(0))], { type: "image/png" });
         if (!png) {
           const pic = ap.brushPreview(now.brush, 200, 200);
           png = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((res) => pic.toBlob(res, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });

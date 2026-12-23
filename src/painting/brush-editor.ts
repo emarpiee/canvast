@@ -16,7 +16,7 @@ import { CURVE_PRESETS, ENGINE_NAMES, ENGINE_PAGES, SENSOR_LENGTH, SENSOR_RANGE,
 import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, writeTip, yes, type CurveOption, type PresetSettings, type SensorState } from "./preset";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 import type { Painting } from "./engine";
-import type { Scratchpad } from "./scratchpad";
+import { attachPad, type Scratchpad } from "./scratchpad";
 import { MYPAINT_DEFAULT_JSON, myPaintBase, myPaintSetBase } from "./mypaint";
 import { FILTERS, cleanValues } from "./filters";
 import { paramsOf } from "./brush-file";
@@ -610,41 +610,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       putOption(pg, o);
     }
   });
-  // view-state: (trying the brush on the scratchpad, not on the painting: the left button paints, the middle one moves its view, the right one picks a colour with painting.colour)
-  pad().addEventListener("pointerdown", (e) => {
-    const sp = ctx.scratchpad(), r = pad().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    e.preventDefault();
-    if (e.button === 2) {
-      const hex = sp.pick(x, y);
-      if (hex) ctx.run("colour", { hex });
-      return;
-    }
-    pad().setPointerCapture(e.pointerId);
-    if (e.button === 1) sp.panStart(x, y);
-    else if (e.button === 0) sp.begin(ctx.padStyle(), x, y, e.pointerType === "mouse" ? 1 : e.pressure);
-    drawPad();
-  });
-  // view-state: (the scratchpad's stroke or its view following the pointer)
-  pad().addEventListener("pointermove", (e) => {
-    if (!pad().hasPointerCapture(e.pointerId)) return;
-    const sp = ctx.scratchpad(), r = pad().getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    if (sp.painting) for (const ev of e.getCoalescedEvents?.() ?? [e]) sp.add(ev.clientX - r.left, ev.clientY - r.top, ev.pointerType === "mouse" ? 1 : ev.pressure);
-    else sp.panTo(x, y, pad().width, pad().height);
-    drawPad();
-  });
-  const padUp = (e: PointerEvent): void => {
-    const sp = ctx.scratchpad();
-    sp.end();
-    sp.panEnd();
-    if (pad().hasPointerCapture(e.pointerId)) pad().releasePointerCapture(e.pointerId);
-    drawPad();
-  };
-  // view-state: (the scratchpad's stroke or move ended)
-  pad().addEventListener("pointerup", padUp);
-  // view-state: (the same, when the pointer is taken away)
-  pad().addEventListener("pointercancel", padUp);
-  // view-state: (the right button picks a colour there: no menu)
-  pad().addEventListener("contextmenu", (e) => e.preventDefault());
+  attachPad(pad(), { pad: () => ctx.scratchpad(), style: () => ctx.padStyle(), pick: (hex) => ctx.run("colour", { hex }), drawn: () => drawPad() });
   // typing: (Escape closes it; in the name field Enter keeps the new name with painting.brushRename, Escape leaves it as it was)
   dlg.addEventListener("keydown", (e) => {
     // (in the name field: Enter saves the new name, Escape leaves it as it was)

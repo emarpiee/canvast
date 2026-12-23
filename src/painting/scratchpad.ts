@@ -1,4 +1,4 @@
-import { Painting, ctxOf, type Canvas, type StrokeSession } from "./engine";
+import { Painting, ctxOf, makeCanvas, type Canvas, type StrokeSession } from "./engine";
 import type { Gradient } from "./gradient";
 import * as ops from "./ops";
 import type { StrokePoint } from "./stroke";
@@ -48,6 +48,20 @@ export class Scratchpad {
     ctxOf(this.layer()).clearRect(0, 0, this.width, this.height);
     this.touched();
     ops.drawGradient(this.p, g, { shape: "linear", repeat: "none", antiAlias: 0.2, reverse: false, dither: false }, [this.panX, this.panY], [this.panX + viewW, this.panY + viewH], { opacity: 1, blend: "normal" });
+  }
+  /** The pad cleared and filled with a picture, fitted whole to its view (a brush preset's thumbnail loaded into the Save window). */
+  fillWhole(pic: CanvasImageSource & { width: number; height: number }, viewW: number, viewH: number): void {
+    const c = ctxOf(this.layer());
+    c.clearRect(0, 0, this.width, this.height);
+    c.imageSmoothingQuality = "high";
+    c.drawImage(pic, this.panX, this.panY, viewW / this.scale, viewH / this.scale);
+    this.touched();
+  }
+  /** What is in the square marked on the view (the preset's picture's place), as its own canvas. */
+  cutout(): Canvas {
+    const q = Scratchpad.CUTOUT, k = this.scale, out = makeCanvas(q.w, q.h), c = ctxOf(out);
+    c.drawImage(this.p.comp as CanvasImageSource, this.panX + q.x / k, this.panY + q.y / k, q.w / k, q.h / k, 0, 0, q.w, q.h);
+    return out;
   }
   /** The image as it is, its top left part the size of the view, laid at the pad's top left (Fill area with current image). */
   fillImage(image: Canvas, viewW: number, viewH: number): void {
@@ -109,8 +123,8 @@ export class Scratchpad {
     return `#${[d[0]!, d[1]!, d[2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
   }
 
-  /** The pad drawn into its view (over the checkers its element shows), with the square for the preset's picture marked. */
-  draw(view: HTMLCanvasElement): void {
+  /** The pad drawn into its view (over the checkers its element shows), with the square for the preset's picture marked (`marked`). */
+  draw(view: HTMLCanvasElement, marked = true): void {
     const c = view.getContext("2d")!;
     c.clearRect(0, 0, view.width, view.height);
     const k = this.scale;
@@ -119,6 +133,7 @@ export class Scratchpad {
     this.panY = Math.max(0, Math.min(this.height - view.height / k, this.panY));
     c.imageSmoothingEnabled = k < 1;
     c.drawImage(this.p.comp as CanvasImageSource, this.panX, this.panY, view.width / k, view.height / k, 0, 0, view.width, view.height);
+    if (!marked) return;
     const q = Scratchpad.CUTOUT;
     c.save();
     // (a light grey dotted line, as the original's)
@@ -127,4 +142,44 @@ export class Scratchpad {
     c.strokeRect(q.x + 0.5, q.y + 0.5, q.w - 1, q.h - 1);
     c.restore();
   }
+}
+
+/** A scratchpad's view: the left button paints with the brush in use, the middle one moves its view, the right one picks a colour (the
+ * brush editor's scratchpad and the Save window's thumbnail alike). */
+export function attachPad(view: HTMLCanvasElement, o: { pad(): Scratchpad; style(): Parameters<Painting["begin"]>[0]; pick(hex: string): void; drawn(): void }): void {
+  // view-state: (trying the brush on the pad, not on the painting: the left button paints, the middle one moves its view, the right one picks a colour with painting.colour)
+  view.addEventListener("pointerdown", (e) => {
+    const sp = o.pad(), r = view.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    e.preventDefault();
+    if (e.button === 2) {
+      const hex = sp.pick(x, y);
+      if (hex) o.pick(hex);
+      return;
+    }
+    view.setPointerCapture(e.pointerId);
+    if (e.button === 1) sp.panStart(x, y);
+    else if (e.button === 0) sp.begin(o.style(), x, y, e.pointerType === "mouse" ? 1 : e.pressure);
+    o.drawn();
+  });
+  // view-state: (the pad's stroke or its view following the pointer)
+  view.addEventListener("pointermove", (e) => {
+    if (!view.hasPointerCapture(e.pointerId)) return;
+    const sp = o.pad(), r = view.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    if (sp.painting) for (const ev of e.getCoalescedEvents?.() ?? [e]) sp.add(ev.clientX - r.left, ev.clientY - r.top, ev.pointerType === "mouse" ? 1 : ev.pressure);
+    else sp.panTo(x, y, view.width, view.height);
+    o.drawn();
+  });
+  const up = (e: PointerEvent): void => {
+    const sp = o.pad();
+    sp.end();
+    sp.panEnd();
+    if (view.hasPointerCapture(e.pointerId)) view.releasePointerCapture(e.pointerId);
+    o.drawn();
+  };
+  // view-state: (the pad's stroke or move ended)
+  view.addEventListener("pointerup", up);
+  // view-state: (the same, when the pointer is taken away)
+  view.addEventListener("pointercancel", up);
+  // view-state: (the right button picks a colour there: no menu)
+  view.addEventListener("contextmenu", (e) => e.preventDefault());
 }

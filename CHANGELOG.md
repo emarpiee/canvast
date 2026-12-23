@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.356 — Painting: paint a brush's thumbnail when saving (2026-12-24)
+
+- **Added:** Save new preset opens the original's Save window: the name, and the brush's thumbnail painted in its area with the brush in use, or loaded from its own picture, the scratchpad's dotted square or an image file, or cleared ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `attachPad` (src/painting/scratchpad.ts) is the one pointer handling of a scratchpad view, for the brush editor and the Save window; `painting.brushSave` takes `icon` (a PNG data URL).
+
 ## 1.4.355 — Painting: cumulative undo (2026-12-24)
 
 - **Fixed:** with Density at Dense, the picked tool's highlight in the toolbox no longer looks cut at the top ([Painting](MANUAL.md#painting))

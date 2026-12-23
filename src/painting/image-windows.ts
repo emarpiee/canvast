@@ -2,7 +2,8 @@
  * The Image menu's windows, with the original's fields, limits and links: Rotate Image, Shear Image, Offset Image, Resize Canvas and
  * Scale To New Size. They are drawn with the app's own rows and dialog; OK runs the menu's command with what was set.
  */
-import { AUTHOR_FIELDS, type DocInfo } from "./engine";
+import { AUTHOR_FIELDS, type DocInfo, type Painting } from "./engine";
+import { attachPad, type Scratchpad } from "./scratchpad";
 import type { PaintingAction } from "./actions";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 import { FILTERS, autoFilter } from "./resample";
@@ -248,6 +249,62 @@ export function openSaveGroups(ctx: ImageWindowCtx, name: string): void {
     values: { invisible: false, topOnly: true },
     sections: () => [{ title: `Files named ${name}_<group>.png`, items: [{ k: "invisible", t: "toggle", label: "Convert Invisible Groups", def: false }, { k: "topOnly", t: "toggle", label: "Export Only Toplevel Groups", def: true }] }],
     ok: (v) => ctx.run("groupsSave", { name, invisible: v["invisible"] === true, topOnly: v["topOnly"] !== false }),
+  });
+}
+
+// ---- Save New Brush Preset
+
+/**
+ * The brush editor's Save New Brush Preset, as the original's: the name, and its thumbnail painted in the area with the brush in use (the
+ * middle button moves it, the right one picks a colour), or loaded from the brush's own picture, the scratchpad's marked square or an
+ * image file, or cleared to white. (The original's icon library is its own pictures, not offered here.)
+ */
+export function openSavePreset(ctx: ImageWindowCtx, o: { name: string; existing: CanvasImageSource & { width: number; height: number }; scratchpad(): CanvasImageSource & { width: number; height: number }; pad: Scratchpad; style(): Parameters<Painting["begin"]>[0]; pick(hex: string): void }): void {
+  const T = 200, sp = o.pad;
+  sp.panX = sp.panY = 0;
+  sp.scale = 1;
+  sp.fillColour("#ffffff");
+  sp.fillWhole(o.existing, T, T);
+  let view: HTMLCanvasElement | null = null;
+  const draw = (): void => void (view && sp.draw(view, false));
+  openForm(ctx, {
+    title: "Save New Brush Preset",
+    testid: "painting-save-preset",
+    values: { name: o.name },
+    sections: () => [{ title: "", items: [{ k: "name", t: "text", label: "Brush Name", def: o.name, max: 120 }] }],
+    below: `<div class="pt-thumb-edit"><canvas class="pt-brush-pad is-checker" data-thumb width="${T}" height="${T}" aria-label="Paint in this area" title="Paint in this area"></canvas>
+      <div class="pt-thumb-btns"><button type="button" data-thumb-existing>Load Existing Thumbnail</button>
+      <button type="button" data-thumb-scratch>Load Scratchpad Thumbnail</button><button type="button" data-thumb-file>Load Image</button>
+      <button type="button" data-thumb-clear>Clear Thumbnail</button><input type="file" accept="image/*" data-thumb-input hidden></div></div>`,
+    shown: (dlg) => {
+      if (view) return;
+      view = dlg.querySelector<HTMLCanvasElement>("[data-thumb]")!;
+      attachPad(view, { pad: () => sp, style: o.style, pick: o.pick, drawn: draw });
+      const input = dlg.querySelector<HTMLInputElement>("[data-thumb-input]")!;
+      // view-state: (an image file read into the thumbnail area; nothing is kept until Save)
+      input.addEventListener("change", () => {
+        const f = input.files?.[0];
+        if (!f) return;
+        void createImageBitmap(f).then((bmp) => (sp.fillWhole(bmp, T, T), bmp.close(), draw())).catch(() => undefined);
+        input.value = "";
+      });
+      draw();
+    },
+    clicked: (el) => {
+      if (el.closest("[data-thumb-existing]")) sp.fillWhole(o.existing, T, T);
+      else if (el.closest("[data-thumb-scratch]")) sp.fillWhole(o.scratchpad(), T, T);
+      else if (el.closest("[data-thumb-clear]")) sp.fillColour("#ffffff");
+      else if (el.closest("[data-thumb-file]")) el.closest(".pt-thumb-edit")!.querySelector<HTMLInputElement>("[data-thumb-input]")!.click();
+      else return false;
+      draw();
+      return false;
+    },
+    ok: (v) => {
+      const out = document.createElement("canvas");
+      out.width = out.height = T;
+      out.getContext("2d")!.drawImage(sp.p.comp as CanvasImageSource, 0, 0, T, T, 0, 0, T, T);
+      ctx.run("brushSave", { name: String(v["name"] ?? "").trim() || o.name, icon: out.toDataURL("image/png") });
+    },
   });
 }
 
