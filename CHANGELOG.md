@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.332 — Painting: the Blur brush's filter (2026-12-23)
+
+- **Fixed before release:** Painting: the built-in Blur brush carries its filter, so saving it as a preset and reading it back gives the same brush ([Painting](MANUAL.md#painting))
+
 ## 1.4.331 — Painting: colour picture tips (2026-12-23)
 
 - **Added:** Painting: a picture tip with colours paints as the picture itself, as a mask, as a lightness map of the paint colour or through the gradient, with its brightness, contrast and middle grey, read from and saved to presets ([Painting](MANUAL.md#painting))

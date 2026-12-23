@@ -484,7 +484,7 @@ export const STARTER_BRUSHES: readonly Brush[] = [
     options: { size: opt(1, [["pressure", P([[0, 0.122], [0.137, 0.29], [0.269, 0.803], [0.333, 0.921], [0.398, 0.956], [1, 1]])]]), smudge: opt(1, [["pressure", P([[0, 0.08], [0.129, 0.285], [0.707, 1], [1, 1]])]]), opacity: opt(1, [["pressure", P([[0, 0.153], [0.06, 0.261], [0.888, 1]])]]) },
     strength: 1, tags: ["smudge"],
   }),
-  makeBrush({ id: "blur", name: "Blur", kind: "blur", size: 60, tip: round({ edge: "soft", hfade: 0.5, vfade: 0.5, antialias: false, softCurve: P([[0, 0.256], [0.454, 0.081], [1, 0]]) }), spacing: 0.1, options: { opacity: opt(1, [["pressure", LINEAR]]) }, strength: 0.6, tags: ["blur"] }),
+  makeBrush({ id: "blur", name: "Blur", kind: "blur", filter: FILTER_BRUSH_DEFAULTS, size: 60, tip: round({ edge: "soft", hfade: 0.5, vfade: 0.5, antialias: false, softCurve: P([[0, 0.256], [0.454, 0.081], [1, 0]]) }), spacing: 0.1, options: { opacity: opt(1, [["pressure", LINEAR]]) }, strength: 0.6, tags: ["blur"] }),
 ];
 
 /** Brushes brought in (from brush files), kept beside the starter brushes. */
