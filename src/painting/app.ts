@@ -3456,7 +3456,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (the Overview's outline, when the view moved)
     const ovAt = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${over.width},${over.height}`;
     if (ovAt !== overviewAt) (overviewAt = ovAt), overview.draw();
-    if (p.selection && selShown) {
+    // (hidden while the Transform tool holds the selected pixels, as the original's: the selection moves with them when kept)
+    if (p.selection && selShown && !tf) {
       // the edge as marching ants, a screen pixel wide at any zoom, made again when the selection changes
       const a = p.selectionAlpha()!;
       if (!ants || ants.of !== a) ants = { of: a, path: edgePath(outline(a, p.width, p.height)) };
@@ -4339,14 +4340,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const sel = p.selection;
     let box: Box | null = null;
     for (const id of ids) {
-      const c = p.canvases.get(id)!, d = ctxOf(c).getImageData(0, 0, p.width, p.height).data, a = new Uint8Array(p.width * p.height);
-      const m = sel ? ctxOf(sel).getImageData(0, 0, p.width, p.height).data : null;
-      for (let i = 0; i < a.length; i++) a[i] = m ? Math.min(d[i * 4 + 3]!, m[i * 4 + 3]!) : d[i * 4 + 3]!;
+      const d = ctxOf(p.canvases.get(id)!).getImageData(0, 0, p.width, p.height).data, a = new Uint8Array(p.width * p.height);
+      for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]!;
       const b = exactBox({ w: p.width, h: p.height, a });
       if (b) box = box ? { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) } : b;
     }
     // (nothing there: the original says it cannot transform an empty layer)
     if (!box) return host.say("Cannot transform empty layer "), false;
+    // (with a selection, the box is the selection's own, as the original's: what is selected moves, painted or not)
+    if (sel) {
+      const box2 = exactBox({ w: p.width, h: p.height, a: p.selectionAlpha()! });
+      if (box2) box = box2;
+    }
     const copies = new Map<string, Canvas>();
     for (const id of ids) {
       const c = makeCanvas(p.width, p.height);

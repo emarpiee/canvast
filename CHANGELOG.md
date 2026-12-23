@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.334 — Painting: Transform with a selection (2026-12-23)
+
+- **Changed:** Painting: with a selection, the Transform tool's box goes round the selection itself, as the original's, and the marching ants hide while transforming ([Transform tool](MANUAL.md#painting))
+
+### For developers
+
+- Tests: the Transform test checks the box with a selection.
+
 ## 1.4.333 — Painting: colour smudge with colour tips and thick paint (2026-12-23)
 
 - **Added:** Painting: Colour Smudge brushes with colour picture tips: the picture's own colours mixed in, or thick paint with a lightness tip, kept for the next strokes on the layer; the Paint Thickness and Gradient pages ([Painting](MANUAL.md#painting))

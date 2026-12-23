@@ -2307,6 +2307,15 @@ test.describe("the Painting view", () => {
     type Tf = { bounds: { x0: number; y0: number; x1: number; y1: number }; args: { sx: number; sy: number; az: number; tc: [number, number] }; options: { keepAspect: boolean; aroundPivot: boolean } } | null;
     const tf = async (): Promise<Tf> => ((await state(p)) as unknown as { transform: Tf }).transform;
     await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 100, y0: 100, x1: 300, y1: 200 });
+    // with a selection, the box is the selection's own, painted or not, as the original's
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 50, y: 50, w: 350, h: 250 } });
+    await command(p, "painting.tool", { tool: "transform" });
+    await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 50, y0: 50, x1: 400, y1: 300 });
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.tool", { tool: "transform" });
+    await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 100, y0: 100, x1: 300, y1: 200 });
     // the bottom-right corner dragged to (500, 300): twice the size, the top-left corner kept
     const a = await screenOf(p, 300, 200), b = await screenOf(p, 500, 300);
     await p.mouse.move(a.x, a.y);
