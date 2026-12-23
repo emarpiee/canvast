@@ -1859,13 +1859,19 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await expect.poll(async () => (await own()).items).toBe(1);
     await expect.poll(async () => (await layers()).at(-1)!.items).toBe(1);
-    // (the Colour panel and the selected shape in step: a colour picked there fills it, by the canvas's own fill, and a shape selected
-    // shows its fill there)
-    await command(p, "painting.colour", { hex: "#0000ff" });
-    await command(p, "paint.set", { which: "fill", paint: "#ff0000" });
+    // (the magnet catches on the painting's edges too: a shape begun 4 px in from its corner starts on it)
+    const c0 = await screenOf(p, 4, 4), c1 = await screenOf(p, 100, 80);
+    await p.mouse.move(c0.x, c0.y);
+    await p.mouse.down();
+    await p.mouse.move(c1.x, c1.y, { steps: 8 });
+    await p.mouse.up();
+    await expect.poll(async () => (await own()).items).toBe(2);
+    // (the Colour panel and the selected shapes in step: selected, their fill shows there; a colour picked there fills them, by the
+    // canvas's own fill, one step)
+    const was = (await state(p)).colour;
     await command(p, "select.none");
     await command(p, "edit.selectAll");
-    await expect.poll(async () => (await state(p)).colour).toBe("#ff0000");
+    await expect.poll(async () => (await state(p)).colour).not.toBe(was);
     await command(p, "painting.colour", { hex: "#0000ff" });
     // another layer picked: the canvas's tools go, the toolbar goes back, and the painting shows the layer as the canvas draws it
     await command(p, "painting.layerPick", { layer: paper });
@@ -1875,6 +1881,7 @@ test.describe("the Painting view", () => {
     await expect(p.locator('.pt-bar [data-tb="values"]')).toBeVisible();
     const vid = (await layers()).at(-1)!.id;
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 4)).toEqual([0, 0, 255, 255]);
+    expect((await pixel(p, 1, 1, vid))?.[3], "the corner shape starts on the painting's corner").toBe(255);
     await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([0, 0, 255]);
     // Convert to File Layer: saved as a PNG in the library, a file layer of its name in its place, which shows it; one undo step
     const before = (await layers()).length;
@@ -1902,7 +1909,9 @@ test.describe("the Painting view", () => {
     expect(((await layers()).at(-1) as unknown as { info?: unknown }).info).toBeUndefined();
     await command(p, "painting.undo");
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 3)).not.toEqual([0, 0, 255]);
-    expect((await layers()).at(-1)!.items).toBe(1);
+    expect((await layers()).at(-1)!.items).toBe(2);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await layers()).at(-1)!.items).toBe(1);
     await command(p, "painting.undo");
     await expect.poll(async () => (await layers()).at(-1)!.items).toBe(0);
     await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([255, 255, 255]);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.345 — Painting: vector shapes snap to the painting (2026-12-24)
+
+- **Changed:** on a vector layer, moving, sizing and drawing shapes catches on the painting's edges and on the box of what each other shown layer holds (a paint layer's pixels, another vector layer's shapes), as well as on the layer's own shapes ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `EditorState.snapBoxes`: boxes that are not items, snapped to as a group's box is; null on the canvas, so its snapping is unchanged. `Painting.contentBox(id)` reads a paint layer's pixels from its kept squares, cached by their ids.
+- Tests: the vector layer spec counts one fill step and checks a shape begun near the corner starts on it.
+
 ## 1.4.344 — Painting: vector colours and the Colour panel (2026-12-24)
 
 - **Changed:** on a vector layer, the Colour panel shows the selected shape's fill, and a colour picked there fills the selected shapes, with the canvas's own fill ([Painting](MANUAL.md#painting))

@@ -43,7 +43,7 @@ import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range"
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
 import { openAsk, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
-import { autoFilter, filterById } from "./resample";
+import { autoFilter, exactBounds, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
 import { BUILTIN_GRADIENTS, bake, colourAt as gradientColourAt, readGradientFile, type Gradient, type Rgba } from "./gradient";
@@ -238,6 +238,8 @@ export interface VectorEditOptions {
   posed(p: ViewPose): void;
   /** The selection there changed: the first selected shape's plain fill, #rrggbb. */
   picked(hex: string): void;
+  /** What its magnet catches on besides its own items, in the painting's pixels: the painting's edges, the other layers' content. */
+  snapBoxes(): ReadonlyArray<{ x0: number; y0: number; x1: number; y1: number }>;
 }
 export interface VectorEditor {
   /** The painting is seen from elsewhere now. */
@@ -1592,6 +1594,31 @@ export function createPainting(host: PaintingHost): PaintingApp {
     x.drawImage(src, 0, 0, t.width, t.height);
     return t;
   }
+  /** What a vector layer's shapes snap to besides one another: the painting's edges, and each other visible layer where it has anything
+   *  (a paint layer by its pixels, another vector layer by its picture, kept until its items change). */
+  const vectorBoxes = new Map<string, { items: string; box: { x0: number; y0: number; x1: number; y1: number } | null }>();
+  function snapBoxesOf(p: Painting, editing: string): Array<{ x0: number; y0: number; x1: number; y1: number }> {
+    const out = [{ x0: 0, y0: 0, x1: p.width, y1: p.height }];
+    const walk = (list: readonly LayerMeta[]): void => {
+      for (const n of list) {
+        if (!n.visible || n.id === editing) continue;
+        if (n.kind === "paint") {
+          const b = p.contentBox(n.id);
+          if (b) out.push(b);
+        } else if (n.kind === "vector") {
+          const items = n.vector ?? "[]", had = vectorBoxes.get(n.id);
+          if (had?.items !== items) {
+            const b = exactBounds(imageOps.devOfCanvas(p.layerPicture(n.id)));
+            vectorBoxes.set(n.id, { items, box: b && { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h } });
+          }
+          const b = vectorBoxes.get(n.id)!.box;
+          if (b) out.push(b);
+        } else if (n.kind === "group" && n.children) walk(n.children);
+      }
+    };
+    walk(p.nodes);
+    return out;
+  }
   /** The vector layer edited by the app's own tools now (Tool Options reads it from its first drawing). */
   let vectorEd: { p: Painting; id: string; ed: VectorEditor; items: string } | null = null;
   const toolOptions = createToolOptions({
@@ -2183,6 +2210,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redo: () => host.runCommand("redo"),
         // (a selected shape's fill shown as the colour here)
         picked: (hex) => void act("colour", { hex }, true),
+        snapBoxes: () => snapBoxesOf(p, id),
         posed: (q) => {
           const [lo, hi] = zoomLimits();
           pose = { ...q, zoom: clamp(q.zoom, lo, hi), angle: ((q.angle % 360) + 360) % 360 };

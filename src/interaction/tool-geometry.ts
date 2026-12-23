@@ -93,7 +93,8 @@ export interface SnapContext {
   /** Candidates: other visible objects, their px lines and what they are. */
   tx: Array<[number, number, number]>;
   ty: Array<[number, number, number]>;
-  objs: CanvasObject[];
+  /** (null: a box that is no item, its lines in groupLines) */
+  objs: Array<CanvasObject | null>;
   /** A group's box among the candidates: its exact lines, by the candidate's place. */
   groupLines: Map<number, ExactLines>;
   /** The shapes themselves (ADR 0171): corners and sides of the others, and the moving corners (px at the start) and straight sides. */

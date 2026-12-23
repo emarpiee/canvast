@@ -22,7 +22,7 @@ import { pressCommand } from "../commands/registry";
 
 /** Where a painting is seen (the painting's own words, src/painting/app.ts `ViewPose`; not imported: only its host reaches into it). */
 interface ViewPose { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }
-interface VectorEditOptions { stage: HTMLElement; tools: HTMLElement; items: string; width: number; height: number; pose: ViewPose; commit(items: unknown[], title: string): void; undo(): void; redo(): void; picked(hex: string): void; posed(p: ViewPose): void }
+interface VectorEditOptions { stage: HTMLElement; tools: HTMLElement; items: string; width: number; height: number; pose: ViewPose; commit(items: unknown[], title: string): void; undo(): void; redo(): void; picked(hex: string): void; snapBoxes(): ReadonlyArray<{ x0: number; y0: number; x1: number; y1: number }>; posed(p: ViewPose): void }
 interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(): boolean; fill(hex: string): boolean; info(): { tool: string; items: number }; close(): void }
 
 /** A view of a canvas's parts, as the canvas's wiring takes them (app/main.ts `ViewParts`). */
@@ -114,6 +114,8 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
       const view = new ViewState(() => doc.space);
       const editor = new EditorState();
       editor.setTool("select");
+      // (the canvas's magnet catches on the painting's edges and its other layers too, in its pixels: one canvas unit a pixel)
+      editor.snapBoxes = () => o.snapBoxes().map((b) => ({ min: { x: D.fromNumber(b.x0), y: D.fromNumber(b.y0) }, max: { x: D.fromNumber(b.x1), y: D.fromNumber(b.y1) } }));
       const engine = d.engine({ canvas, ctx, doc, view, editor, shown: () => box.isConnected });
       const focus = createFocusCycle(doc, view, editor, () => true);
       const text = d.textEditor(box, view, doc, editor);

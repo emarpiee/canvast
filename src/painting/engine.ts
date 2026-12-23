@@ -525,6 +525,34 @@ export class Painting {
   }
   private selBoxCache: { of: Uint8Array; box: Box | null } | null = null;
   /** The box round what is selected (null: no selection, or nothing in it). */
+  private readonly contentKept = new Map<string, { key: string; box: Box | null }>();
+  /** Where a paint layer has a pixel (alpha above 0), from its kept squares; worked out again only when they change (vector shapes snap to it). */
+  contentBox(id: string): Box | null {
+    const n = this.find(id)?.node;
+    if (!n?.tiles) return null;
+    // (a change keeps new versions of the squares it touched: their ids say whether the layer changed)
+    const key = [...n.tiles].join(";"), had = this.contentKept.get(id);
+    if (had?.key === key) return had.box;
+    let box: Box | null = null;
+    for (const [k, tid] of n.tiles) {
+      const t = this.bank.get(tid);
+      if (!t) continue;
+      const [tx, ty] = tileOf(k), d = t.data, w = t.width;
+      let x0 = w, y0 = -1, x1 = -1, y1 = -1;
+      for (let y = 0; y < t.height; y++)
+        for (let x = 0; x < w; x++)
+          if (d[(y * w + x) * 4 + 3]) {
+            if (y0 < 0) y0 = y;
+            y1 = y;
+            if (x < x0) x0 = x;
+            if (x > x1) x1 = x;
+          }
+      if (x1 >= 0) box = unite(box, { x0: tx * TILE + x0, y0: ty * TILE + y0, x1: tx * TILE + x1 + 1, y1: ty * TILE + y1 + 1 });
+    }
+    this.contentKept.set(id, { key, box });
+    return box;
+  }
+
   selectionBox(): Box | null {
     const a = this.selectionAlpha();
     if (!a) return null;

@@ -2235,6 +2235,19 @@ export function attachTools(
       ctx.ty.push([g2.b.minY, (g2.b.minY + g2.b.maxY) / 2, g2.b.maxY]);
       ctx.objs.push(g2.o);
     }
+    // Boxes that are not items, from the view that shows them over something else (a painting's edges and other layers): each a target as a
+    // group's box is, its exact lines its own. The canvas gives none.
+    const root = frame.space.world, rootCam = editor.snapBoxes ? cameraIn(view.frameCamera, root) : null;
+    for (const e of rootCam ? editor.snapBoxes!() : []) {
+      const a = worldToScreen(rootCam!, view.viewport, e.min), z = worldToScreen(rootCam!, view.viewport, e.max);
+      const sb = { minX: Math.min(a.x, z.x), minY: Math.min(a.y, z.y), maxX: Math.max(a.x, z.x), maxY: Math.max(a.y, z.y) };
+      if (!onScreen(sb) || ctx.tx.length >= MAX_SNAP_TARGETS) continue;
+      const at = (q: WorldPoint): WorldPoint => (frame === root ? q : expressExactIn(frame.space, root, q, frame));
+      ctx.groupLines.set(ctx.objs.length, exactLines(at(e.min), at(e.max)));
+      ctx.tx.push([sb.minX, (sb.minX + sb.maxX) / 2, sb.maxX]);
+      ctx.ty.push([sb.minY, (sb.minY + sb.maxY) / 2, sb.maxY]);
+      ctx.objs.push(null);
+    }
     if (!box || !ex) {
       if (!free) return null;
       ctx.shape = { targets: snapTargets(tp, segs, straight), refs, src, srcRefs, srcSegs };

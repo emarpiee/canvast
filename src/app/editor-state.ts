@@ -228,6 +228,9 @@ export class EditorState {
   alignBox = false;
   /** Snapping while moving (interaction/snap.ts). */
   snap = true;
+  /** Boxes that are not items, to snap to as items' boxes are (world coordinates of the root frame): given by a view that shows the
+   *  canvas's items over something else (a painting's edges and its other layers); none on the canvas. */
+  snapBoxes: (() => ReadonlyArray<{ min: WorldPoint; max: WorldPoint }>) | null = null;
   /** The spacing of the grid lines to snap to, as a power of two in the camera's frame; null: none. */
   gridStep: (cam: Camera) => number | null = () => null;
   /** Guide lines (screen px) shown while a move is snapped to something. */
