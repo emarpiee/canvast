@@ -3801,8 +3801,8 @@ test.describe("the Painting view", () => {
     await hist.click({ button: "right" });
     await p.getByRole("menuitem", { name: /Configure Cumulative Undo/ }).click();
     const dlg = p.getByTestId("painting-cumulative-undo");
-    await expect(dlg).toContainText("Wait before merging strokes");
-    await expect(dlg).toContainText("Max group duration");
+    await expect(dlg).toContainText("Wait to merge");
+    await expect(dlg).toContainText("Group length");
     await p.keyboard.press("Escape");
     // (the shortest wait the original allows, and only the newest stroke kept apart)
     await command(p, "painting.cumulativeUndo", { wait: 3, exclude: 1 });
