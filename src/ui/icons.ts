@@ -1,5 +1,6 @@
 // Lucide icons (ISC license, see THIRD_PARTY_NOTICES.md), inlined at build time.
 import tabDrawingSvg from "lucide-static/icons/square-pen.svg";
+import moveSvg from "lucide-static/icons/move.svg";
 import proportionsSvg from "lucide-static/icons/proportions.svg";
 import fileCogSvg from "lucide-static/icons/file-cog.svg";
 import repeat2Svg from "lucide-static/icons/repeat-2.svg";
@@ -88,6 +89,7 @@ import flipVerticalSvg from "lucide-static/icons/flip-vertical-2.svg";
 import resetFlipSvg from "lucide-static/icons/refresh-ccw-dot.svg";
 import scanFrameSvg from "lucide-static/icons/scan.svg";
 import squareDashedSvg from "lucide-static/icons/square-dashed.svg";
+import bandageSvg from "lucide-static/icons/bandage.svg";
 import squareDashedXSvg from "lucide-static/icons/square-dashed-x.svg";
 import vectorPolygonSvg from "lucide-static/icons/vector-polygon.svg";
 import squareRoundCornerSvg from "lucide-static/icons/square-round-corner.svg";
@@ -108,6 +110,7 @@ import pencil from "lucide-static/icons/pencil.svg";
 import lasso from "lucide-static/icons/lasso.svg";
 import imagePlus from "lucide-static/icons/image-plus.svg";
 import paintbrushSvg from "lucide-static/icons/paintbrush.svg";
+import paintingSvg from "lucide-static/icons/brush.svg";
 import undo from "lucide-static/icons/undo-2.svg";
 import redo from "lucide-static/icons/redo-2.svg";
 import trash from "lucide-static/icons/trash-2.svg";
@@ -415,6 +418,9 @@ import layers from "lucide-static/icons/layers.svg";
 import lock from "lucide-static/icons/lock.svg";
 import lockKeyhole from "lucide-static/icons/lock-keyhole.svg";
 import lockKeyholeOpen from "lucide-static/icons/lock-keyhole-open.svg";
+import lockOpenSvg from "lucide-static/icons/lock-open.svg";
+import zoomInSvg from "lucide-static/icons/zoom-in.svg";
+import zoomOutSvg from "lucide-static/icons/zoom-out.svg";
 import sendToBack from "lucide-static/icons/send-to-back.svg";
 import ungroup from "lucide-static/icons/ungroup.svg";
 import magnet from "lucide-static/icons/magnet.svg";
@@ -454,6 +460,7 @@ export const ICONS = {
   imagePlus: clean(imagePlus),
   /** PhotoCraft (ArtCraft's photo editor): Edit in PhotoCraft, its Settings tab. */
   photoCraft: clean(paintbrushSvg),
+  painting: clean(paintingSvg),
   undo: clean(undo),
   redo: clean(redo),
   trash: clean(trash),
@@ -554,6 +561,8 @@ export const ICONS = {
   squareStack: clean(squareStackIcon),
   blocks: clean(blocksIcon),
   moveDiagonal: clean(moveDiagonalIcon),
+  /** The move tool (four arrows). */
+  move: clean(moveSvg),
   panelLeft: clean(panelLeftIcon),
   /** A note's properties shown at the top of the note (the details' Properties card). */
   panelTop: clean(panelTopIcon),
@@ -738,6 +747,9 @@ export const ICONS = {
   passwordHide: clean(passwordHideSvg),
   lockKeyhole: clean(lockKeyhole),
   lockKeyholeOpen: clean(lockKeyholeOpen),
+  lockOpen: clean(lockOpenSvg),
+  zoomIn: clean(zoomInSvg),
+  zoomOut: clean(zoomOutSvg),
   ungroup: clean(ungroup),
   bringToFront: clean(bringToFront),
   sendToBack: clean(sendToBack),
@@ -880,6 +892,9 @@ export const ICONS = {
   resetFlip: clean(resetFlipSvg),
   sheetTool: clean(scanFrameSvg),
   sheetSelection: clean(squareDashedSvg),
+  encloseFill: clean(squareDashedSvg),
+  smartPatch: clean(bandageSvg),
+  colorize: clean(paintRollerSvg),
   releaseSheet: clean(squareDashedXSvg),
   vectorPolygon: clean(vectorPolygonSvg),
   squareRoundCorner: clean(squareRoundCornerSvg),

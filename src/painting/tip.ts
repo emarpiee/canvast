@@ -1,0 +1,274 @@
+/**
+ * Brush tips: the shape of one dab, as coverage from 0 (none) to 1 (full) at a point measured from the dab's centre in the tip's own
+ * axes (before it is turned). Three kinds of edge on a circle or a rectangle, as brush files describe them:
+ *
+ * - default: solid out to the fade, then falling to nothing at the edge (`hfade`, `vfade`: where the fall starts, 1 a hard edge);
+ * - soft: the fall follows a curve from the centre to the edge;
+ * - gauss: the bell curve's smooth fall, `fade` setting how wide it is.
+ *
+ * `ratio` squeezes the tip across (a flat tip), `spikes` repeats it round the centre (a star), `angle` turns it. A picture can be a tip
+ * too: its dark, opaque parts put paint down. Each shape is worked out at every pixel the dab reaches, from its exact centre.
+ */
+import { type Curve, spline } from "./curve";
+
+export interface AutoTip {
+  type: "auto";
+  shape: "circle" | "rect";
+  edge: "default" | "soft" | "gauss";
+  /** Height as a part of the width. */
+  ratio: number;
+  hfade: number;
+  vfade: number;
+  spikes: number;
+  /** Radians. */
+  angle: number;
+  /** A smooth last pixel. */
+  antialias: boolean;
+  /** For the soft edge: coverage from the centre (0) to the edge (1). */
+  softCurve?: Curve;
+  /** 0 to 1: the part of the pixels that get paint (1 all). */
+  density: number;
+  /** 0 to 1: noise in the coverage. */
+  randomness: number;
+}
+export interface ImageTip {
+  type: "image";
+  /** The picture's name among the painting resources. */
+  file: string;
+  /** The picture's size as a part of its own pixels. */
+  scale: number;
+  angle: number;
+}
+export type Tip = AutoTip | ImageTip;
+
+export const autoTip = (t: Partial<AutoTip> = {}): AutoTip => ({ type: "auto", shape: "circle", edge: "default", ratio: 1, hfade: 1, vfade: 1, spikes: 2, angle: 0, antialias: true, density: 1, randomness: 0, ...t });
+
+/** A tip's picture: how much paint each pixel puts down (0 to 1), with smaller copies for small dabs. */
+export interface TipPicture {
+  w: number;
+  h: number;
+  a: Float32Array;
+  smaller?: TipPicture;
+}
+const pictures = new Map<string, TipPicture>();
+/** A tip picture made known by its name (from a brush file or the resource folder). */
+export function addTipPicture(name: string, w: number, h: number, a: Float32Array): void {
+  pictures.set(name, withSmaller({ w, h, a }));
+}
+export const tipPicture = (name: string): TipPicture | undefined => pictures.get(name);
+export const hasTipPicture = (name: string): boolean => pictures.has(name);
+function withSmaller(p: TipPicture): TipPicture {
+  if (p.w < 4 || p.h < 4) return p;
+  const w = Math.max(1, p.w >> 1), h = Math.max(1, p.h >> 1), a = new Float32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * 2 * p.w + x * 2;
+      a[y * w + x] = (p.a[i]! + p.a[i + 1]! + p.a[i + p.w]! + p.a[i + p.w + 1]!) / 4;
+    }
+  p.smaller = withSmaller({ w, h, a });
+  return p;
+}
+
+/** The error function (within 1.5e-7). */
+export function erf(x: number): number {
+  const sign = x < 0 ? -1 : 1, a = Math.abs(x), t = 1 / (1 + 0.3275911 * a);
+  return sign * (1 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-a * a));
+}
+
+/** A dab's shape ready to read: coverage (0 to 1) at (x, y) px from its centre, in its own axes, and how far it reaches. */
+export interface Shape {
+  at(x: number, y: number): number;
+  /** Half its width and height, in px. */
+  readonly hw: number;
+  readonly hh: number;
+  /** Small dabs are read at several points in each pixel. */
+  readonly samples: number;
+  /** The same every way round (a turn changes nothing). */
+  readonly round?: boolean;
+  /** The same shape as numbers, for the graphics card to read in the same way. */
+  readonly gpu?: GpuShape;
+}
+
+/**
+ * A shape for the graphics card: which kind (0 none, 1 round and 2 square with the plain edge, 3 round and 4 square with the bell edge,
+ * 5 round and 6 square with the soft edge's curve, 7 a picture), its numbers as each kind reads them, the table it reads from, and its
+ * spikes (0: none folded in).
+ */
+export interface GpuShape {
+  readonly mode: number;
+  readonly u: readonly number[];
+  readonly lut?: Float32Array;
+  readonly pic?: TipPicture;
+  readonly spikes: number;
+}
+
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+const softCache = new WeakMap<Curve, Map<string, Float32Array>>();
+/** The soft edge's curve, its middle points scaled by `softness`, read at `n` steps (as brush files read it). */
+function softSamples(curve: Curve, softness: number, n: number): Float32Array {
+  let byKey = softCache.get(curve);
+  if (!byKey) softCache.set(curve, (byKey = new Map()));
+  const key = `${softness.toFixed(3)}|${n}`, had = byKey.get(key);
+  if (had) return had;
+  let pts = curve.map((p) => [p[0], p[1]] as [number, number]);
+  if (pts.length === 2) pts = [pts[0]!, [(pts[0]![0] + pts[1]![0]) / 2, clamp01(((pts[0]![1] + pts[1]![1]) / 2) * softness)], pts[1]!];
+  else for (let i = 1; i < pts.length - 1; i++) pts[i]![1] = clamp01(pts[i]![1] * softness);
+  const f = spline(pts), out = new Float32Array(n);
+  for (let i = 0; i < n; i++) out[i] = clamp01(f(i / (n - 1)));
+  if (byKey.size > 32) byKey.delete(byKey.keys().next().value!);
+  byKey.set(key, out);
+  return out;
+}
+
+/**
+ * An automatic tip `width` px across at this dab (its height `width × ratio`), with the softness the brush gives this dab (1 as set,
+ * less harder for the default edge and lighter in the middle of the soft one).
+ */
+export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1): Shape {
+  const w = Math.max(0, width), h = Math.max(0, width * ratio);
+  const empty = ratio <= 0 || w <= 0, hw = w / 2, hh = h / 2;
+  const samples = w < 1 || h < 1 ? 6 : t.antialias && (w < 10 || h < 10) ? 3 : 1;
+  // spikes: the point turned back into the first spike's sector
+  const spikes = Math.max(2, Math.round(t.spikes)), sector = Math.PI / spikes, cs = Math.cos((-2 * Math.PI) / spikes), ss = Math.sin((-2 * Math.PI) / spikes);
+  const fold = spikes > 2;
+  let value: (xr: number, yr: number) => number;
+  let mode = 0, u: number[] = [], lutOf: Float32Array | undefined;
+  if (empty) value = () => 0;
+  else if (t.edge === "default" && t.shape === "circle") {
+    const xc = 2 / w, yc = 2 / h, soft = 1 / Math.max(0.01, softness);
+    const fx = (t.hfade === 0 ? 1 : 2 / (t.hfade * w)) * soft, fy = (t.vfade === 0 ? 1 : 2 / (t.vfade * h)) * soft;
+    const aa = t.antialias ? 1 : 0;
+    [mode, u] = [1, [xc, yc, fx, fy, aa]];
+    value = (xr, yr) => {
+      const n = (xr * xc) ** 2 + (yr * yc) ** 2;
+      if (n > 1) return 0;
+      const ax = Math.abs(xr) + aa, ay = Math.abs(yr) + aa, nf = (ax * fx) ** 2 + (ay * fy) ** 2;
+      if (nf < 1) return 1;
+      return 1 - (n * (nf - 1)) / (nf - n);
+    };
+  } else if (t.edge === "default") {
+    const xc = 2 / w, yc = 2 / h, soft = 1 / Math.max(0.01, softness);
+    const fx = (t.hfade === 0 ? 1 : 2 / (t.hfade * w)) * soft, fy = (t.vfade === 0 ? 1 : 2 / (t.vfade * h)) * soft;
+    const aa = t.antialias ? 1 : 0;
+    [mode, u] = [2, [xc, yc, fx, fy, aa]];
+    value = (xr, yr) => {
+      let ax = Math.abs(xr), ay = Math.abs(yr);
+      const nx = ax * xc, ny = ay * yc;
+      if (nx > 1 || ny > 1) return 0;
+      ax += aa;
+      ay += aa;
+      const fxr = ax * fx, fyr = ay * fy, fxn = (nx * (fxr - 1)) / (fxr - nx), fyn = (ny * (fyr - 1)) / (fyr - ny);
+      let r = 0;
+      if (fxr > 1) r = fxn;
+      if (fxn < fyn && fyr > 1) r = fyn;
+      return 1 - clamp01(r);
+    };
+  } else if (t.edge === "gauss" && t.shape === "circle") {
+    let fade = 1 - (t.hfade + t.vfade) / 2;
+    if (fade <= 0) fade = 1e-6;
+    else if (fade >= 1) fade = 1 - 1e-6;
+    const centre = (2.5 * (6761 * fade - 10000)) / (Math.SQRT2 * 6761 * fade), alpha = 1 / (2 * erf(centre));
+    const dist = (Math.SQRT2 * 12500) / ((6761 * fade * w) / 2), yc = 1 / ratio;
+    const base = (d: number): number => clamp01(alpha * (erf(d * dist + centre) - erf(d * dist - centre)));
+    // (the bell read from a table by distance; the last pixel fades to nothing)
+    const steps = 8, n = Math.ceil(hw * steps) + 2, lut = new Float32Array(n);
+    for (let i = 0; i < n; i++) lut[i] = base(i / steps);
+    const start = Math.max(0, hw - 1), startValue = 1 - base(start), coeff = (1 - startValue) / Math.max(1e-6, hw - start);
+    [mode, u, lutOf] = [3, [hw, yc, start, startValue, coeff, steps, n, t.antialias ? 1 : 0], lut];
+    value = (xr, yr) => {
+      const d = Math.sqrt(xr * xr + (yr * yc) ** 2);
+      if (d > hw) return 0;
+      if (t.antialias && d > start) return 1 - clamp01(startValue + (d - start) * coeff);
+      const f = d * steps, i = f | 0;
+      return i + 1 < n ? lut[i]! + (lut[i + 1]! - lut[i]!) * (f - i) : 0;
+    };
+  } else if (t.edge === "gauss") {
+    const xfade = (1 - t.hfade / 2) * w * 0.1, yfade = (1 - t.vfade / 2) * h * 0.1;
+    const kx = 1 / (Math.SQRT2 * xfade), ky = 1 / (Math.SQRT2 * yfade), hwx = w * 0.5 - 2.5 * xfade, hhy = h * 0.5 - 2.5 * yfade;
+    const af = 1 / (4 * erf(hwx * kx) * erf(hhy * ky)) || 0;
+    const base = (x: number, y: number): number => clamp01(af * (erf((hwx + x) * kx) + erf((hwx - x) * kx)) * (erf((hhy + y) * ky) + erf((hhy - y) * ky)));
+    [mode, u] = [4, [kx, ky, hwx, hhy, af, hw, hh, t.antialias ? 1 : 0]];
+    value = (xr, yr) => edge2d(xr, yr, hw, hh, t.antialias, base);
+  } else if (t.shape === "circle") {
+    const xc = 2 / w, yc = 2 / h, res = Math.max(2, Math.round(Math.max(w, h) * 2));
+    const data = softSamples(t.softCurve ?? DEFAULT_SOFT, softness, res + 2);
+    const base = (d: number): number => {
+      const f = d * res, i = Math.min(res, f | 0);
+      return (1 - (f - i)) * data[i]! + (f - i) * data[i + 1]!;
+    };
+    // (read by the square of the distance, as such tips are)
+    const fxs = Math.max(0, (1 / xc - 1) * xc), fys = Math.max(0, (1 / yc - 1) * yc), start = (0.5 * (fxs + fys)) ** 2;
+    const startValue = base(start), coeff = (startValue) / Math.max(1e-6, 1 - start);
+    [mode, u, lutOf] = [5, [xc, yc, res, start, startValue, coeff, t.antialias ? 1 : 0], data];
+    value = (xr, yr) => {
+      const d = (xr * xc) ** 2 + (yr * yc) ** 2;
+      if (d > 1) return 0;
+      if (t.antialias && d > start) return clamp01(startValue - (d - start) * coeff);
+      return clamp01(base(d));
+    };
+  } else {
+    const res = Math.max(2, Math.round(Math.max(w, h) * 2)), data = softSamples(t.softCurve ?? DEFAULT_SOFT, softness, res + 1);
+    const xc = 1 / hw, yc = 1 / hh;
+    [mode, u, lutOf] = [6, [xc, yc, res, hw, hh, t.antialias ? 1 : 0], data];
+    const base = (x: number, y: number): number => {
+      const s = Math.round(Math.abs(x) * xc * res), u = Math.round(Math.abs(y) * yc * res);
+      if (s > res || u > res) return 0;
+      return clamp01(data[s]! * (1 - data[res - s]!) * data[u]! * (1 - data[res - u]!));
+    };
+    value = (xr, yr) => edge2d(xr, yr, hw, hh, t.antialias, base);
+  }
+  const at = fold
+    ? (x: number, y: number): number => {
+        let xr = x, yr = Math.abs(y), a = Math.atan2(yr, xr);
+        while (a > sector) {
+          const sx = xr, sy = yr;
+          xr = cs * sx - ss * sy;
+          yr = ss * sx + cs * sy;
+          a -= 2 * sector;
+        }
+        return value(xr, yr);
+      }
+    : (x: number, y: number): number => value(x, Math.abs(y));
+  // (spikes reach as far as the width in every direction)
+  const reachY = fold ? hw : hh;
+  const gpu: GpuShape = { mode, u, ...(lutOf ? { lut: lutOf } : {}), spikes: fold ? spikes : 0 };
+  return { at, hw: hw + 1, hh: reachY + 1, samples, round: t.shape === "circle" && !fold && Math.abs(w - h) < 1e-9, gpu };
+}
+const DEFAULT_SOFT: Curve = [[0, 1], [1, 0]];
+
+/** A rectangle's last pixel on each side fading to nothing. */
+function edge2d(x: number, y: number, hw: number, hh: number, aa: boolean, base: (x: number, y: number) => number): number {
+  x = Math.abs(x);
+  y = Math.abs(y);
+  if (x > hw || y > hh) return 0;
+  if (!aa) return base(x, y);
+  const xs = hw - 1, ys = hh - 1;
+  if (x > xs || y > ys) {
+    let v = 1 - base(x, y);
+    if (x > xs) v += (1 - v) * (x - xs);
+    if (y > ys && v < 1) v += (1 - v) * (y - ys);
+    return 1 - clamp01(v);
+  }
+  return base(x, y);
+}
+
+/** A picture tip `scale` × its size: its pixels read smoothly between them (from a smaller copy when it is much smaller). */
+export function pictureShape(p: TipPicture, scale: number): Shape {
+  let pic = p, s = scale;
+  while (pic.smaller && s * 2 <= 1) {
+    pic = pic.smaller;
+    s *= 2;
+  }
+  const w = p.w * scale, h = p.h * scale, k = 1 / s, pw = pic.w, ph = pic.h, a = pic.a;
+  const at = (x: number, y: number): number => {
+    const u = (x + w / 2) * k - 0.5, v = (y + h / 2) * k - 0.5;
+    if (u < -1 || v < -1 || u > pw || v > ph) return 0;
+    const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
+    const px = (ix: number, iy: number): number => (ix < 0 || iy < 0 || ix >= pw || iy >= ph ? 0 : a[iy * pw + ix]!);
+    return (px(i, j) * (1 - fu) + px(i + 1, j) * fu) * (1 - fv) + (px(i, j + 1) * (1 - fu) + px(i + 1, j + 1) * fu) * fv;
+  };
+  return { at, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1, gpu: { mode: 7, u: [w, h, k, pw, ph], pic, spikes: 0 } };
+}
+
+/** How much paint a picture's pixel puts down: dark and opaque is all of it. */
+export const pictureCoverage = (r: number, g: number, b: number, a: number): number => (1 - (r * 11 + g * 16 + b * 5) / 32 / 255) * (a / 255);

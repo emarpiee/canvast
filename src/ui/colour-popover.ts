@@ -366,7 +366,7 @@ export function gradientFromValue(prev: Gradient, v: GradientValue): Gradient {
  * What every colour picker of the app keeps as the person left it: its model, layout, Sliders switch, turns and text format (settings),
  * and how it shows colours. `relayout` places it again when its height changes (another layout, the sliders shown).
  */
-function pickerPrefs(relayout: () => void) {
+export function pickerPrefs(relayout: () => void) {
   return {
     model: store?.get("colour.model") ?? "okhsv",
     view: store?.get("colour.view") ?? "wheel",

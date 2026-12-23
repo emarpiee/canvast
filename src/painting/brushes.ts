@@ -1,0 +1,488 @@
+/**
+ * Brushes. A brush is its tip (`tip.ts`), how far apart its dabs go, and options that change each dab as it is painted: its size,
+ * opacity, flow, ratio, rotation, spacing, scatter, softness, mirroring, sharpness and texture. Each option has a value and may follow
+ * the pen through sensors (pressure, speed, the drawing's direction, the pen's twist and tilt, chance, how far or how long the stroke
+ * has gone), each read through its own curve; several sensors are put together by multiplying (or adding, the most, the least, the
+ * difference). This is the brush model of brush files, so a brush brought in from one paints as it did there.
+ *
+ * Paint brushes either wash (dabs pile up only to the stroke's opacity, laid on the layer at once) or build up (each dab laid at its
+ * opacity and flow, so overlaps darken). Smudge brushes push the paint that is there (smearing: drag it along; dulling: mix in the
+ * colour sampled where the last dab was; with the paint colour added by their colour rate); blur brushes soften it. Any of them
+ * erases with its tip when the eraser is on (E).
+ */
+import { type Curve, LINEAR, curveAt } from "./curve";
+import { type AutoTip, type Tip, autoTip } from "./tip";
+import type { PresetSettings } from "./preset";
+
+export type BrushKind = "paint" | "smudge" | "blur";
+/** The colour smudge engine's own settings, as brush files keep them. */
+export interface SmudgeSettings {
+  /** Dulling: one colour sampled where the last dab was (else smearing: the paint itself dragged along). */
+  dulling: boolean;
+  /** Transparency is smudged too. */
+  smearAlpha: boolean;
+  /** The newer way of mixing (Use new smudge algorithm). */
+  newEngine: boolean;
+  /** Overlay Mode: the paint is taken from all the visible layers. */
+  overlay: boolean;
+}
+export const SMUDGE_DEFAULTS: SmudgeSettings = { dulling: false, smearAlpha: true, newEngine: false, overlay: false };
+
+export type SensorId =
+  | "pressure" | "pressurein" | "speed" | "drawingangle" | "rotation" | "xtilt" | "ytilt" | "tiltdirection" | "tiltelevation"
+  | "perspective" | "tangentialpressure" | "fuzzy" | "fuzzystroke" | "fade" | "distance" | "time";
+export const SENSOR_IDS: readonly SensorId[] = ["pressure", "pressurein", "speed", "drawingangle", "rotation", "xtilt", "ytilt", "tiltdirection", "tiltelevation", "perspective", "tangentialpressure", "fuzzy", "fuzzystroke", "fade", "distance", "time"];
+export interface Sensor {
+  id: SensorId;
+  curve: Curve;
+  /** fade (dabs), distance (px), time (ms): how long until it reaches 1. */
+  length?: number;
+  /** fade, distance, time: start again from 0 each length. */
+  periodic?: boolean;
+  /** drawingangle: degrees added. */
+  offset?: number;
+  /** drawingangle: the angle the stroke starts in, kept. */
+  locked?: boolean;
+}
+/** How several sensors make one value: multiply, add, the most, the least, the difference. */
+export type SensorMix = "multiply" | "add" | "max" | "min" | "difference";
+export interface BrushOption {
+  /** The option's strength: its value when no sensor lowers it. */
+  value: number;
+  sensors: readonly Sensor[];
+  mix: SensorMix;
+}
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate";
+
+/** The masked brush's modes by the names brush files keep them by. */
+export const MASKING_OPS: Readonly<Record<string, TextureMode>> = {
+  multiply: "multiply", darken: "darken", overlay: "overlay", dodge: "color-dodge", burn: "color-burn", linear_burn: "linear-burn", linear_dodge: "linear-dodge",
+  hard_mix_photoshop: "hard-mix", hard_mix_softer_photoshop: "hard-mix-softer", subtract: "subtract",
+};
+/** The texturing modes, in the original's order of its own numbers (lightness and gradient maps are painted as multiply). */
+export const TEXTURE_MODES = ["multiply", "subtract", "lightness", "gradient", "darken", "overlay", "color-dodge", "color-burn", "linear-dodge", "linear-burn", "hard-mix", "hard-mix-softer", "height", "linear-height", "height-photoshop", "linear-height-photoshop"] as const;
+export type TextureMode = (typeof TEXTURE_MODES)[number];
+export interface Texture {
+  /** The pattern's name among the painting resources ("grain" is the app's own paper grain). */
+  pattern: string;
+  scale: number;
+  /** -1 to 1, taken from the pattern's lightness. */
+  brightness: number;
+  contrast: number;
+  invert: boolean;
+  /** multiply: dark parts of the pattern hold the paint back; subtract: light parts take it away. */
+  mode: TextureMode;
+  /** Soft texturing: less texture when the strength is lower. */
+  soft?: boolean;
+  /** Auto Invert For Eraser: the pattern inverted while erasing. */
+  invertOnErase?: boolean;
+  /** 0 to 255: outside it the pattern is cut (1: no paint, 2: full paint). */
+  cutoff: readonly [left: number, right: number, policy: 0 | 1 | 2];
+  offset: readonly [x: number, y: number];
+  /** Per stroke, a random offset up to `maxOffset` on each axis that is on. */
+  random: readonly [x: boolean, y: boolean];
+  maxOffset: readonly [x: number, y: number];
+}
+
+export interface Brush {
+  id: string;
+  name: string;
+  kind: BrushKind;
+  smudge?: SmudgeSettings;
+  /** Its tip's width in px at full size. */
+  size: number;
+  tip: Tip;
+  /** How far apart dabs go, as a part of the dab's width and height (when `autoSpacing` is null). */
+  spacing: number;
+  /** Spacing from the dab's size itself: this × its square root (null: off). */
+  autoSpacing: number | null;
+  /** The same spacing in every direction (by the dab's larger side). */
+  isotropic: boolean;
+  /** Dabs pile up only to the opacity (true), or each is laid at its opacity and flow (false: build up). */
+  wash: boolean;
+  /** Its opacity, 0 to 1. */
+  opacity: number;
+  /** How much each dab puts down, 0 to 1. */
+  flow: number;
+  /** The options that are on. */
+  options: Partial<Record<OptionId, BrushOption>>;
+  scatterAxes: readonly [along: boolean, across: boolean];
+  mirror: readonly [horizontal: boolean, vertical: boolean];
+  /** The mode its paint is laid with (normal unless the brush says otherwise; erase: it always erases). */
+  blend: string;
+  texture?: Texture;
+  /** Pressure changes the size; at no pressure it is this part of it (null: pressure leaves the size). For the brush's switch. */
+  sizePressure: number | null;
+  /** Pressure changes the opacity; at no pressure it is this part of it (null: pressure leaves the opacity). */
+  opacityPressure: number | null;
+  /** For smudge and blur: how strongly (0 to 1). */
+  strength: number;
+  /** Sharpness: the dab's place pulled onto whole pixels (Align the brush preview outline to the pixel grid), and Soften edge (0 to 100). */
+  sharpAlign: boolean;
+  sharpSoftness: number;
+  tags: readonly string[];
+  /** Where it came from when brought in from a brush file (its file's name). */
+  from?: string;
+  /** Its own picture (a brought-in preset's), as a data address. */
+  icon?: string;
+  /** Listed from the resource index but not read yet: read when it is picked. */
+  stub?: boolean;
+  /** Where a pixel brush's colour comes from (Source): the paint colour (mixed with the second colour by Mix), the gradient, or a
+   * colour chosen at random for each dab. Left out: the paint colour. */
+  colourSource?: "plain" | "gradient" | "uniform_random";
+  /** Masked brush: a second tip painted along the same stroke, whose coverage changes the stroke's by its mode (as a texture's), its
+   * size the brush's times `coeff` when it follows the brush's size. */
+  masking?: { brush: Brush; op: TextureMode; useMasterSize: boolean; coeff: number };
+  /** Airbrush: dabs also by time, `rate` a second (and only by time when it overrides spacing), also while the pen rests. */
+  airbrush?: { rate: number; ignoreSpacing: boolean };
+  /** Its settings as its brush file keeps them (a brush brought in), for the brush editor and to save it again. */
+  preset?: PresetSettings;
+}
+
+const opt = (value: number, sensors: Array<[SensorId, Curve] | Sensor> = [], mix: SensorMix = "multiply"): BrushOption => ({
+  value,
+  sensors: sensors.map((s) => (Array.isArray(s) ? { id: s[0], curve: s[1] } : s)),
+  mix,
+});
+/** A pressure curve from `min` at no pressure to all of it at full: the brush's own switch's shape. */
+const curves = new Map<number, Curve>();
+const pressureCurve = (min: number): Curve => {
+  const k = Math.round(min * 1000) / 1000;
+  let c = curves.get(k);
+  if (!c) curves.set(k, (c = [[0, k], [1, 1]]));
+  return c;
+};
+
+/** A brush from the parts given, the rest as a plain round brush; the size and opacity switches made into options. */
+export function makeBrush(b: Partial<Brush> & Pick<Brush, "id" | "name">): Brush {
+  const base: Brush = {
+    kind: "paint", size: 24, tip: autoTip(), spacing: 0.1, autoSpacing: null, isotropic: false, wash: true, opacity: 1, flow: 1, options: {},
+    scatterAxes: [true, true], mirror: [false, false], blend: "normal", sizePressure: null, opacityPressure: null, strength: 0.6, sharpAlign: false, sharpSoftness: 0, tags: [], ...b,
+  };
+  const options = { ...base.options };
+  if (b.sizePressure !== undefined && b.options?.size === undefined && b.sizePressure !== null) options.size = opt(1, [["pressure", pressureCurve(b.sizePressure)]]);
+  if (b.opacityPressure !== undefined && b.options?.opacity === undefined && b.opacityPressure !== null) options.opacity = opt(1, [["pressure", pressureCurve(b.opacityPressure)]]);
+  return withSwitches({ ...base, options });
+}
+/** The size and opacity switches read back from the options (a pressure sensor alone: its curve's start). */
+function withSwitches(b: Brush): Brush {
+  const part = (o: BrushOption | undefined): number | null => {
+    const p = o?.sensors.find((s) => s.id === "pressure");
+    return p ? curveAt(p.curve, 0) : null;
+  };
+  return { ...b, sizePressure: part(b.options.size), opacityPressure: part(b.options.opacity) };
+}
+/**
+ * The brush with its pressure switches set: `size` / `opacity` a number puts pressure on that option (from that part at no pressure to
+ * all of it at full), null takes pressure off it; undefined leaves it as the brush has it.
+ */
+export function withPressure(b: Brush, size: number | null | undefined, opacity: number | null | undefined): Brush {
+  const options = { ...b.options };
+  const set = (id: "size" | "opacity", part: number | null | undefined): void => {
+    if (part === undefined) return;
+    const was = options[id], others = was?.sensors.filter((s) => s.id !== "pressure") ?? [];
+    if (part === null) {
+      if (others.length) options[id] = { ...was!, sensors: others };
+      else delete options[id];
+    } else options[id] = { value: was?.value ?? 1, mix: was?.mix ?? "multiply", sensors: [{ id: "pressure", curve: pressureCurve(part) }, ...others] };
+  };
+  set("size", size);
+  set("opacity", opacity);
+  return withSwitches({ ...b, options });
+}
+
+const P = (pts: Curve): Curve => pts;
+const round = (t: Partial<AutoTip>): AutoTip => autoTip(t);
+
+/**
+ * The starter brushes: each set with the numbers of a well-known brush of its kind, so they paint as painters expect. (Pictures and
+ * patterns of other brushes are not shipped; the flat brush and chalk are the app's own.)
+ */
+export const STARTER_BRUSHES: readonly Brush[] = [
+  makeBrush({ id: "round-hard", name: "Hard round", size: 40, tip: round({ edge: "default", hfade: 1, vfade: 1 }), autoSpacing: 0.8, options: { size: opt(1, [["pressure", P([[0, 0], [0.35, 0.1], [1, 1]])]]), flow: opt(1, [["pressure", P([[0, 0], [0.036, 0.266], [0.068, 0.995], [1, 1]])]]) }, tags: ["paint"] }),
+  makeBrush({
+    id: "round-soft", name: "Soft round", size: 60, tip: round({ edge: "gauss", hfade: 0, vfade: 0, antialias: false }), spacing: 0.1, flow: 0.8,
+    options: { size: opt(1, [["pressure", P([[0, 0.487], [1, 1]])]]), flow: opt(0.8, [["pressure", P([[0, 0], [0.361, 0.092], [0.558, 0.245], [1, 1]])]]) }, tags: ["paint"],
+  }),
+  makeBrush({
+    id: "pencil", name: "Pencil", size: 10, tip: round({ edge: "gauss", hfade: 0.15, vfade: 0.15, antialias: false }), spacing: 0.2, opacity: 0.6, flow: 0.4,
+    options: { size: opt(1, [["pressure", P([[0, 0.486], [1, 1]])]]), opacity: opt(0.6, [["pressure", P([[0, 0], [0.128, 0.1], [0.474, 0.711], [1, 1]])]]), flow: opt(0.4, [["pressure", LINEAR]]), rotation: opt(1, [{ id: "drawingangle", curve: LINEAR }]), scatter: opt(0.09, [["pressure", P([[0, 1], [1, 0.114]])]]) },
+    tags: ["sketch"],
+  }),
+  makeBrush({ id: "ink", name: "Ink pen", size: 5, tip: round({ edge: "default", angle: 0.349 }), autoSpacing: 0.2, flow: 0.6, options: { size: opt(1, [["pressure", P([[0, 0.07], [0.317, 0.235], [0.651, 0.838], [1, 1]])]]) }, tags: ["sketch", "ink"] }),
+  makeBrush({
+    id: "airbrush", name: "Airbrush", size: 600, tip: round({ edge: "soft", hfade: 0, vfade: 0, antialias: false, softCurve: P([[0, 0.399], [0.43, 0.119], [1, 0]]) }), spacing: 0.1,
+    options: { opacity: opt(1, [["pressure", P([[0, 0], [0.675, 0.579], [0.859, 1]])]]) }, tags: ["paint"],
+  }),
+  makeBrush({
+    id: "marker", name: "Marker", size: 20, tip: round({ edge: "gauss", hfade: 0.66, vfade: 0.66, antialias: false }), spacing: 0.2,
+    options: { size: opt(1, [["pressure", P([[0, 0.346], [0.357, 0.524], [0.759, 1]])]]), opacity: opt(1, [["pressure", P([[0, 0], [0.347, 0.402], [0.496, 0.741], [0.746, 1]])]]), flow: opt(1, [["pressure", P([[0, 0], [0.759, 1]])]]) },
+    tags: ["paint"],
+  }),
+  makeBrush({
+    id: "flat", name: "Flat brush", size: 40, tip: round({ shape: "rect", edge: "default", ratio: 0.3, hfade: 0.9, vfade: 0.6 }), spacing: 0.06,
+    options: { size: opt(1, [["pressure", P([[0, 0.4], [1, 1]])]]), rotation: opt(1, [{ id: "drawingangle", curve: LINEAR }]) }, tags: ["paint"],
+  }),
+  makeBrush({
+    id: "chalk", name: "Chalk", size: 36, tip: round({ edge: "default", hfade: 0.6, vfade: 0.6 }), spacing: 0.1,
+    options: { size: opt(1, [["pressure", P([[0, 0.4], [1, 1]])]]), texture: opt(1, [["pressure", P([[0, 0.427], [0.307, 0.467], [0.579, 0.688], [0.886, 1]])]]) },
+    texture: { pattern: "grain", scale: 1, brightness: 0, contrast: 1, invert: false, mode: "multiply", cutoff: [0, 255, 0], offset: [0, 0], random: [false, false], maxOffset: [0, 0] },
+    tags: ["paint", "sketch"],
+  }),
+  makeBrush({
+    id: "wet", name: "Wet paint", kind: "smudge", smudge: { ...SMUDGE_DEFAULTS }, size: 46, tip: round({ edge: "default", hfade: 0.5, vfade: 0.5, antialias: false }), spacing: 0.07,
+    options: { size: opt(1, [["pressure", P([[0, 0.122], [0.137, 0.29], [0.269, 0.803], [0.333, 0.921], [0.398, 0.956], [1, 1]])]]), smudge: opt(1, [["pressure", P([[0, 0.08], [0.129, 0.285], [0.707, 1], [1, 1]])]]), colour: opt(1, [["pressure", P([[0, 0.056], [1, 1]])]]), opacity: opt(1, [["pressure", P([[0, 0.153], [0.06, 0.261], [0.165, 0.419], [0.229, 0.48], [0.301, 0.528], [0.888, 1]])]]) },
+    strength: 1, tags: ["smudge", "paint"],
+  }),
+  makeBrush({ id: "smear", name: "Smear", kind: "smudge", smudge: { ...SMUDGE_DEFAULTS }, size: 50, tip: round({ edge: "default" }), spacing: 0.05, options: { smudge: opt(0.7, [["pressure", P([[0, 0], [0.502, 0.231], [1, 1]])]]) }, strength: 0.7, tags: ["smudge"] }),
+  makeBrush({
+    id: "blend", name: "Blend", kind: "smudge", smudge: { ...SMUDGE_DEFAULTS, dulling: true }, size: 50, tip: round({ edge: "default", hfade: 0.5, vfade: 0.5, antialias: false }), spacing: 0.1,
+    options: { size: opt(1, [["pressure", P([[0, 0.122], [0.137, 0.29], [0.269, 0.803], [0.333, 0.921], [0.398, 0.956], [1, 1]])]]), smudge: opt(1, [["pressure", P([[0, 0.08], [0.129, 0.285], [0.707, 1], [1, 1]])]]), opacity: opt(1, [["pressure", P([[0, 0.153], [0.06, 0.261], [0.888, 1]])]]) },
+    strength: 1, tags: ["smudge"],
+  }),
+  makeBrush({ id: "blur", name: "Blur", kind: "blur", size: 60, tip: round({ edge: "soft", hfade: 0.5, vfade: 0.5, antialias: false, softCurve: P([[0, 0.256], [0.454, 0.081], [1, 0]]) }), spacing: 0.1, options: { opacity: opt(1, [["pressure", LINEAR]]) }, strength: 0.6, tags: ["blur"] }),
+];
+
+/** Brushes brought in (from brush files), kept beside the starter brushes. */
+const added = new Map<string, Brush>();
+export function addBrushes(list: readonly Brush[], replace = false): void {
+  if (replace) added.clear();
+  for (const b of list) added.set(b.id, b);
+}
+export const extraBrushes = (): Brush[] => [...added.values()];
+export const allBrushes = (): Brush[] => [...STARTER_BRUSHES, ...added.values()];
+export const brushById = (id: string): Brush | undefined => STARTER_BRUSHES.find((b) => b.id === id) ?? added.get(id);
+/** An engine's own preset, as a new preset starts from (not listed among the brushes). */
+export const isEngineDefault = (id: string): boolean => id.startsWith("default:");
+
+// ---- one dab's settings
+
+/** What the pen was doing at a dab. */
+export interface DabInput {
+  /** 0 to 1, after the pressure curve. */
+  pressure: number;
+  /** The most pressure so far in the stroke. */
+  maxPressure: number;
+  /** 0 to 1. */
+  speed: number;
+  /** The stroke's direction here, radians (and where it started, for a locked angle). */
+  angle: number;
+  startAngle: number;
+  /** The pen's twist, degrees (-180 to 180). */
+  twist: number;
+  /** Degrees, -60 to 60. */
+  tiltX: number;
+  tiltY: number;
+  /** -1 to 1 (an airbrush pen's wheel). */
+  tangential: number;
+  /** px along the stroke, ms since it began, and the dab's number. */
+  distance: number;
+  time: number;
+  index: number;
+  /** A number from 0 to 1, new each time (the same for the same stroke). */
+  random: () => number;
+  /** A number from 0 to 1 that stays for the whole stroke (by `key`). */
+  strokeRandom: (key: string) => number;
+  /** The view's turn, degrees. */
+  viewAngle: number;
+}
+
+const wrap = (v: number, lo: number, hi: number): number => {
+  const r = hi - lo;
+  return ((((v - lo) % r) + r) % r) + lo;
+};
+const scalingToAdditive = (x: number): number => -1 + 2 * x;
+const additiveToScaling = (x: number): number => 0.5 * (1 + x);
+const ADDITIVE = new Set<SensorId>(["rotation", "tiltdirection", "fuzzy", "fuzzystroke"]);
+
+/** A sensor's reading at a dab, before its curve. */
+function reading(s: Sensor, d: DabInput, key: string): number {
+  switch (s.id) {
+    case "pressure": return d.pressure;
+    case "pressurein": return d.maxPressure;
+    case "speed": return d.speed;
+    case "drawingangle": {
+      const v = 0.5 + (s.locked ? d.startAngle : d.angle) / (2 * Math.PI) + (s.offset ?? 0) / 360;
+      return v > 1 ? v - 1 : v;
+    }
+    case "rotation": return d.twist / 180;
+    case "xtilt": return 1 - Math.abs(d.tiltX) / 60;
+    case "ytilt": return 1 - Math.abs(d.tiltY) / 60;
+    case "tiltdirection": return scalingToAdditive(wrap(Math.atan2(-d.tiltX, d.tiltY) / (2 * Math.PI) + 0.5, 0, 1));
+    case "tiltelevation": return Math.max(0, 1 - Math.hypot(d.tiltX, d.tiltY) / 60);
+    case "perspective": return 1;
+    case "tangentialpressure": return d.tangential;
+    case "fuzzy": return 2 * d.random() - 1;
+    case "fuzzystroke": return 2 * d.strokeRandom(key) - 1;
+    case "fade": {
+      const n = Math.max(1, s.length ?? 1000);
+      return (s.periodic ? d.index % n : Math.min(d.index, n)) / n;
+    }
+    case "distance": {
+      const n = Math.max(1, s.length ?? 30);
+      return (s.periodic ? d.distance % n : Math.min(d.distance, n)) / n;
+    }
+    case "time": {
+      const n = Math.max(1, s.length ?? 30);
+      return (s.periodic ? d.time % n : Math.min(d.time, n)) / n;
+    }
+  }
+}
+/** A sensor's value at a dab, through its curve. */
+function parameter(s: Sensor, d: DabInput, key: string): number {
+  const v = reading(s, d, key);
+  if (ADDITIVE.has(s.id)) return scalingToAdditive(curveAt(s.curve, additiveToScaling(v)));
+  if (s.id === "drawingangle") return wrap(curveAt(s.curve, wrap(v + 0.5, 0, 1)) + 0.5, 0, 1);
+  return curveAt(s.curve, v);
+}
+interface Parts {
+  scaling: number;
+  hasScaling: boolean;
+  additive: number;
+  hasAdditive: boolean;
+  absolute: number;
+  hasAbsolute: boolean;
+}
+function parts(o: BrushOption, d: DabInput, key: string): Parts {
+  const r: Parts = { scaling: 1, hasScaling: false, additive: 0, hasAdditive: false, absolute: 0, hasAbsolute: false };
+  const scaling: number[] = [];
+  for (const s of o.sensors) {
+    const v = parameter(s, d, key + s.id);
+    if (ADDITIVE.has(s.id)) {
+      r.additive += v;
+      r.hasAdditive = true;
+    } else if (s.id === "drawingangle") {
+      r.absolute = v;
+      r.hasAbsolute = true;
+    } else scaling.push(v);
+  }
+  if (scaling.length) {
+    r.hasScaling = true;
+    if (scaling.length === 1) r.scaling = scaling[0]!;
+    else if (o.mix === "add") r.scaling = scaling.reduce((a, b) => a + b, 0);
+    else if (o.mix === "max") r.scaling = Math.max(...scaling);
+    else if (o.mix === "min") r.scaling = Math.min(...scaling);
+    else if (o.mix === "difference") r.scaling = Math.max(...scaling) - Math.min(...scaling);
+    else r.scaling = scaling.reduce((a, b) => a * b, 1);
+  }
+  return r;
+}
+/** A size-like option's value at a dab: strength × sensors, in `lo` to `hi` (1 when the option is off). */
+export function sizeLike(o: BrushOption | undefined, d: DabInput, key: string, useStrength = true, lo = 0, hi = 1): number {
+  if (!o) return 1;
+  const p = parts(o, d, key);
+  const v = (useStrength ? o.value : 1) * (p.hasAbsolute ? p.absolute : 1) * (p.hasScaling ? p.scaling : 1) * (p.hasAdditive ? additiveToScaling(p.additive) : 1);
+  return Math.max(lo, Math.min(hi, v));
+}
+/** The rotation option's angle at a dab, radians, in the brush's own direction (0 when the option is off: the view's turn). */
+export function rotationAt(o: BrushOption | undefined, d: DabInput): number {
+  const view = (d.viewAngle * Math.PI) / 180;
+  if (!o) return view;
+  const p = parts(o, d, "rotation");
+  const offset = p.hasAbsolute ? p.absolute : -d.viewAngle / 360;
+  const scale = p.hasScaling ? scalingToAdditive(p.scaling) : 0, add = p.hasAdditive ? p.additive : 0;
+  const v = 1 - wrap(2 * offset + o.value * (-1 * scale + add), -1, 1);
+  return wrap(v * Math.PI, -Math.PI, Math.PI);
+}
+
+/** Everything about one dab that its brush's options set. */
+export interface DabLook {
+  /** Its size as a part of the brush's. */
+  scale: number;
+  /** What the sensors make of its opacity, 0 to 1 (washing: the most it piles up to; building up: times the stroke's opacity). */
+  opacity: number;
+  flow: number;
+  ratio: number;
+  /** Radians, added to the tip's own angle. */
+  rotation: number;
+  /** Its spacing as a part of the brush's. */
+  spacing: number;
+  /** How far it is moved from the line, as a part of its size (0: not). */
+  scatter: number;
+  softness: number;
+  mirrorH: boolean;
+  mirrorV: boolean;
+  /** Sharpness on: 0 to 1, how much it is pulled to whole pixels and how hard its edge is cut (null: off). */
+  sharpness: number | null;
+  /** The texture's strength (0: no texture). */
+  texture: number;
+  /** Colour smudge: its smudge length (1 when the option is off), colour rate (0 when off) and smudge radius (0 when off). */
+  smudge: number;
+  colour: number;
+  radius: number;
+  /** Hue, Saturation and Value: how far the paint colour is turned, each -1 to 1 (null when none of them is on). */
+  hsv: readonly [h: number, s: number, v: number] | null;
+  /** Darken: how dark the colour is made (null: off). Mix: the part of the paint colour against the second colour (1 when off). */
+  darken: number | null;
+  mix: number;
+}
+/** Hue: a rotation-like value, as the original works it out (its strength times the sensors' turn, wrapped to -1 to 1). */
+function hueAt(o: BrushOption, d: DabInput): number {
+  const p = parts(o, d, "hue");
+  const scale = p.hasScaling ? scalingToAdditive(p.scaling) : 0, add = p.hasAdditive ? p.additive : 0;
+  return wrap((p.hasAbsolute ? 2 * p.absolute : 0) + o.value * (scale + add), -1, 1);
+}
+/** Saturation and Value: a size-like value spread round the middle by the strength, as the original's, -1 to 1. */
+function shiftAt(o: BrushOption, d: DabInput, key: string): number {
+  const v = sizeLike(o, d, key) * o.value + (0.5 - o.value * 0.5);
+  return v * 2 - 1;
+}
+export function dabLook(b: Brush, d: DabInput): DabLook {
+  const o = b.options;
+  const sharp = o.sharpness;
+  const mirrorOn = (b.mirror[0] || b.mirror[1]) && o.mirror ? sizeLike(o.mirror, d, "mirror") >= 0.5 : false;
+  return {
+    scale: sizeLike(o.size, d, "size"),
+    // (washing: the brush's opacity is the stroke's, laid at once; building up: each dab's)
+    opacity: sizeLike(o.opacity, d, "opacity", false),
+    flow: b.flow * sizeLike(o.flow, d, "flow", false),
+    ratio: sizeLike(o.ratio, d, "ratio"),
+    rotation: rotationAt(o.rotation, d),
+    spacing: sizeLike(o.spacing, d, "spacing", true, 0, 10),
+    scatter: o.scatter ? sizeLike(o.scatter, d, "scatter", true, 0, 5) : 0,
+    softness: o.softness ? sizeLike(o.softness, d, "softness") : 1,
+    mirrorH: mirrorOn && b.mirror[0],
+    mirrorV: mirrorOn && b.mirror[1],
+    sharpness: sharp ? sizeLike(sharp, d, "sharpness") : null,
+    texture: b.texture ? (o.texture ? sizeLike(o.texture, d, "texture") : 1) : 0,
+    smudge: o.smudge ? sizeLike(o.smudge, d, "smudge") : 1,
+    colour: o.colour ? sizeLike(o.colour, d, "colour") : 0,
+    radius: o.radius ? sizeLike(o.radius, d, "radius", true, 0, b.smudge?.newEngine ? 1 : 3) : 0,
+    darken: o.darken ? sizeLike(o.darken, d, "darken") : null,
+    mix: o.mix ? sizeLike(o.mix, d, "mix") : 1,
+    hsv: o.hue || o.saturation || o.value ? [o.hue ? hueAt(o.hue, d) : 0, o.saturation ? shiftAt(o.saturation, d, "saturation") : 0, o.value ? shiftAt(o.value, d, "value") : 0] : null,
+  };
+}
+
+/** An airbrush's time between dabs at a dab, ms, as the original's: its rate, scaled by the Rate option (none when that is 0). */
+export function airbrushInterval(b: Brush, d: DabInput): number {
+  if (!b.airbrush) return Infinity;
+  const k = b.options.rate ? sizeLike(b.options.rate, d, "rate") : 1;
+  return k <= 0 ? Infinity : 1000 / Math.max(1, b.airbrush.rate) / k;
+}
+
+/** Whether the brush gives each dab a colour of its own (its colour options), not one colour for the whole stroke. */
+export const dabsHaveColour = (b: Brush): boolean =>
+  b.kind === "paint" && (!!(b.options.darken || b.options.mix || b.options.hue || b.options.saturation || b.options.value) || (b.colourSource ?? "plain") !== "plain");
+
+/** A dab's width and height at `scale`, for spacing: the tip's own size (a picture's), times the brush size's part of it. */
+export function spacingOf(b: Brush, w: number, h: number, extra: number): readonly [number, number] {
+  const sx = b.autoSpacing !== null ? autoSpace(w, b.autoSpacing) : w * b.spacing, sy = b.autoSpacing !== null ? autoSpace(h, b.autoSpacing) : h * b.spacing;
+  if (b.isotropic) {
+    const m = b.autoSpacing !== null ? autoSpace(Math.max(w, h), b.autoSpacing) : Math.max(w, h) * b.spacing;
+    return [m * extra, m * extra];
+  }
+  return [sx * extra, sy * extra];
+}
+const autoSpace = (v: number, k: number): number => k * (v < 1 ? v : Math.sqrt(v));
+
+/** A quick look for the panels: the dab's size at pressure `p` (the size option's pressure sensor alone), in px. */
+export function dabSize(b: Brush, size: number, p: number): number {
+  const s = b.options.size?.sensors.find((x) => x.id === "pressure");
+  return size * (b.options.size?.value ?? 1) * (s ? curveAt(s.curve, p) : 1);
+}
+/** A quick look: the most a dab covers at pressure `p` (the opacity option's pressure sensor alone). */
+export function dabOpacity(b: Brush, p: number): number {
+  const s = b.options.opacity?.sensors.find((x) => x.id === "pressure");
+  return s ? curveAt(s.curve, p) : 1;
+}

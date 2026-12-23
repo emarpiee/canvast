@@ -40,9 +40,10 @@ Everything about canvast, every tool, setting and limit, is in the manual. Read 
 | [Getting started](MANUAL.md#getting-started) | [Building from source](MANUAL.md#building-from-source) |
 | [Reference boards](MANUAL.md#reference-boards) | [Testing](MANUAL.md#testing) |
 | [Drawing and vector editing](MANUAL.md#drawing-and-vector-editing) | [Releasing and project scripts](MANUAL.md#releasing-and-project-scripts) |
-| [Comics and storyboards](MANUAL.md#comics-and-storyboards) | [Contributing and support](MANUAL.md#contributing-and-support) |
-| [The Library](MANUAL.md#the-library) | [Notes from the developer](MANUAL.md#notes-from-the-developer) |
-| [Notes](MANUAL.md#notes) | [Licence](MANUAL.md#licence) |
+| [Painting](MANUAL.md#painting) | [Contributing and support](MANUAL.md#contributing-and-support) |
+| [Comics and storyboards](MANUAL.md#comics-and-storyboards) | [Notes from the developer](MANUAL.md#notes-from-the-developer) |
+| [The Library](MANUAL.md#the-library) | [Licence](MANUAL.md#licence) |
+| [Notes](MANUAL.md#notes) | |
 | [Exporting and sharing](MANUAL.md#exporting-and-sharing) | |
 | [Integration](MANUAL.md#integration) | |
 | [The endless canvas](MANUAL.md#the-endless-canvas) | |

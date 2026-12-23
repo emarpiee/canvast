@@ -1,0 +1,1750 @@
+import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
+import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
+import { type Brush, type DabInput, type DabLook, type Texture, SMUDGE_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, spacingOf } from "./brushes";
+import { type Gradient, colourAt } from "./gradient";
+import { type Curve, curveAt } from "./curve";
+import { type Dab, type StrokePoint, placeDabs } from "./stroke";
+import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
+import { hsvAdjust } from "./hsv";
+import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
+import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resources";
+import { handLook, mapPoint, type Hand } from "./hands";
+import { cloneRef, type RefImage } from "./ref-images";
+import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
+import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
+import type { Composition } from "./compositions";
+import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
+import type { ColorizeMeta } from "./colorize";
+
+/**
+ * A painting: layers of pixels, a selection, and the history of what was done. Pixels are drawn with the browser's 2D canvas, which the
+ * graphics card runs when there is a usable one and the processor otherwise, so the same painting looks the same everywhere. Every change
+ * goes through `change()`, which keeps the squares it touched as new versions (tiles.ts): undo, redo and checkpoints hold versions, never
+ * copies of whole layers.
+ */
+export type Canvas = HTMLCanvasElement;
+/** A straight colour, 0..255 a channel. */
+export type Rgba = [number, number, number, number];
+export type Ctx = CanvasRenderingContext2D;
+
+export const BLEND_MODES = ["normal", "multiply", "screen", "overlay", "darken", "lighten", "color-dodge", "color-burn", "hard-light", "soft-light", "difference", "exclusion", "hue", "saturation", "color", "luminosity", "add", "erase"] as const;
+export type BlendMode = (typeof BLEND_MODES)[number];
+export const BLEND_NAMES: Record<BlendMode, string> = {
+  normal: "Normal", multiply: "Multiply", screen: "Screen", overlay: "Overlay", darken: "Darken", lighten: "Lighten", "color-dodge": "Colour dodge",
+  "color-burn": "Colour burn", "hard-light": "Hard light", "soft-light": "Soft light", difference: "Difference", exclusion: "Exclusion", hue: "Hue",
+  saturation: "Saturation", color: "Colour", luminosity: "Luminosity", add: "Addition", erase: "Erase",
+};
+export const gco = (b: BlendMode): GlobalCompositeOperation => (b === "normal" ? "source-over" : b === "add" ? "lighter" : b === "erase" ? "destination-out" : b);
+
+/** The largest side of a painting, in px (one 8192 × 8192 layer is about 256 MB). */
+export const MAX_SIDE = 8192;
+
+/** What a mask does to its layer. */
+export type MaskKind = "transparency" | "filter" | "overlay" | "transform" | "selection" | "colorize";
+/** A filter as a layer or mask keeps it: which, and its values. */
+export interface FilterSettings {
+  /** The original's id of the filter. */
+  id: string;
+  /** Its settings: numbers, choices, ticks, colours and curves (as the original writes them). */
+  values: Record<string, number | string | boolean>;
+}
+
+/** A colorize mask's results: its colouring (and what made it), its prefiltered source shown while editing (and what made that). */
+export interface ColorizeState {
+  coloring: Canvas | null;
+  /** The layer's and the key strokes' versions, and the options, the colouring was made from. */
+  parentRev: number;
+  keyRev: number;
+  sig: string;
+  filtered: Canvas | null;
+  filterRev: number;
+  filterSig: string;
+}
+/** What the prefiltered source depends on among a colorize mask's options. */
+export const filterSig = (c: ColorizeMeta): string => `${c.edgeDetection}|${c.edgeSize}|${c.fuzzyRadius}|${c.limit}`;
+
+export interface LayerMeta {
+  id: string;
+  name: string;
+  /**
+   * paint: pixels; group: layers; fill: one colour everywhere; filter: a filter of what is under it; clone: what another layer shows;
+   * file: a picture of the library; vector: the app's own vector items, drawn by the app; mask: one of a layer's masks (in its `masks`).
+   */
+  kind: "paint" | "group" | "fill" | "filter" | "clone" | "file" | "vector" | "mask";
+  /** A fill layer's colour, or a colour overlay mask's. */
+  fill?: string;
+  /** A filter layer's or filter mask's filter. */
+  filter?: FilterSettings;
+  /** The layer a clone layer shows. */
+  source?: string;
+  /** A file layer's library item. */
+  file?: string;
+  /** A vector layer's items, as the app keeps them (JSON the package does not read: the host draws and edits them). */
+  vector?: string;
+  /** A group drawn with the layers under it, not on its own first (its layers' blend modes reach what is under it). */
+  passThrough?: boolean;
+  /** A layer's masks, the lowest (first applied) first. */
+  masks?: LayerMeta[];
+  /** What this mask does (kind mask). */
+  mask?: MaskKind;
+  /** A colorize mask's key strokes and options (its key strokes' pixels are its own). */
+  colorize?: ColorizeMeta;
+  /** A transform mask's move, scale and turn (degrees), about the painting's centre. */
+  transform?: { dx: number; dy: number; sx: number; sy: number; angle: number };
+  visible: boolean;
+  locked: boolean;
+  /** Paint only where the layer has paint already. */
+  alphaLock: boolean;
+  /** Shown only where the layers under it (in its group) have paint: a clipping layer. */
+  inherit?: boolean;
+  /** Its layer style (effects made from its shape), as the original's. */
+  style?: LayerStyle;
+  /** A colour label, 1 to 8 (none: 0 or absent), to find layers by. */
+  label?: number;
+  opacity: number;
+  blend: BlendMode;
+  /** A paint layer's squares (their versions). */
+  tiles?: TileMap;
+  /** A group's layers, the lowest first. */
+  children?: LayerMeta[];
+}
+
+/** The state of a painting at one moment: what undo and redo go back to. */
+interface Snapshot {
+  nodes: LayerMeta[];
+  active: string;
+  selection: number | null;
+  /** The painting assistants' handles and list (what the original's undo keeps of them). */
+  assists: AssistLayout;
+  /** The reference images (their pictures are kept apart, by key). */
+  refImages: RefImage[];
+  /** The guides' places (what the original's undo keeps of them: not whether they show, snap or are locked). */
+  guides: { h: number[]; v: number[] };
+  /** The colour under the layers. */
+  background: Rgba;
+  refs: number;
+}
+
+interface Step {
+  title: string;
+  before: Snapshot;
+  after: Snapshot;
+  /** Strokes it painted (the recorder counts them). */
+  strokes: number;
+  /** The next change with this key is merged into it. */
+  merge?: string;
+}
+
+export interface Checkpoint {
+  id: string;
+  name: string;
+  at: number;
+  /** The layer as it was then, with all it holds: its settings, its pixels, its masks, a group's layers (their squares shared, not copied). */
+  node: LayerMeta;
+  /** How it looked then, small. */
+  /** Its small picture, kept as pixels (a canvas the browser takes back would come back empty). */
+  pic: ImageData;
+}
+
+export type SelectMode = "replace" | "add" | "subtract" | "intersect" | "xor";
+export const SELECT_MODES: readonly SelectMode[] = ["replace", "add", "subtract", "intersect", "xor"];
+
+/** What a stroke paints with. */
+export interface StrokeStyle {
+  brush: Brush;
+  size: number;
+  opacity: number;
+  colour: string;
+  erase: boolean;
+  curve: Curve;
+  /** How the stroke mixes with the layer (normal when left out). */
+  blend?: BlendMode;
+  /** A turn of the tip in degrees, counter-clockwise, added to the stroke's own direction. */
+  angle?: number;
+  /** The view's zoom (for the pen's speed, measured on the screen) and turn in degrees (brushes keep their angle to the screen). */
+  zoom?: number;
+  view?: number;
+  /** The second colour (for the brush's Mix) and the gradient in use with its colours put in (for its Source). */
+  second?: string;
+  gradient?: Gradient | null;
+  /** The Multibrush tool's transforms: each point of the stroke painted once through each (left out: once, as it is). */
+  hands?: readonly Hand[];
+}
+
+/** A brush texture as the graphics card reads it: its mask, how it acts, how strongly, and where it starts. */
+export interface GpuTexture {
+  mask: Mask;
+  mode: "multiply" | "subtract";
+  strength: number;
+  ox: number;
+  oy: number;
+}
+/** A stroke painted on the graphics card: dabs piled up there as `Coverage` piles them, shown on the layer's texture, read back at the end. */
+export interface GpuStroke {
+  stamp(cx: number, cy: number, shape: Shape, look: StampLook, texture: GpuTexture | null, seed: number): void;
+  /** The layer with the stroke on it, in the box, as the view shows it. */
+  show(box: Box): void;
+  /** The coverage in the box, a row after another (null: the graphics card lost it). */
+  coverage(box: Box): Float32Array | null;
+  /** Done: the layer's texture goes back to its pixels (in the box the stroke painted). */
+  end(box: Box | null): void;
+}
+/** Where strokes can be painted on the graphics card (set by the view while it puts the layers together itself). */
+export interface GpuStrokes {
+  begin(p: Painting, layer: string, how: { colour: readonly [number, number, number]; erase: boolean; blend: number; alphaLock: boolean; opacity: number; selection: Uint8Array | null }): GpuStroke | null;
+}
+/** A brush this wide or wider is painted on the graphics card, where it can be (smaller ones cost the processor little). */
+const GPU_FROM_PX = 16;
+
+/** How many undo steps a painting keeps unless told otherwise (`undoKept`). */
+const UNDO_KEPT = 200;
+
+/** Told when the browser gave a canvas back empty after taking its pixels (the graphics card ran short): its owner draws it again. */
+const restoredFns = new Set<(c: Canvas) => void>();
+export const onCanvasRestored = (fn: (c: Canvas) => void): (() => void) => {
+  restoredFns.add(fn);
+  return () => void restoredFns.delete(fn);
+};
+export const makeCanvas = (w: number, h: number): Canvas => {
+  const c = document.createElement("canvas");
+  c.width = Math.max(1, Math.ceil(w));
+  c.height = Math.max(1, Math.ceil(h));
+  c.addEventListener("contextrestored", () => restoredFns.forEach((fn) => fn(c)));
+  return c;
+};
+export const ctxOf = (c: Canvas): Ctx => c.getContext("2d", { willReadFrequently: false })!;
+/** All of a canvas's pixels. */
+const readAll = (c: Canvas): ImageData => ctxOf(c).getImageData(0, 0, c.width, c.height);
+/** A canvas holding pixels kept in memory. */
+const canvasOf = (d: ImageData): Canvas => {
+  const c = makeCanvas(d.width, d.height);
+  ctxOf(c).putImageData(d, 0, 0);
+  return c;
+};
+const isEmpty = (d: ImageData): boolean => {
+  const a = d.data;
+  for (let i = 3; i < a.length; i += 4) if (a[i]) return false;
+  return true;
+};
+
+const cloneMeta = (n: LayerMeta): LayerMeta => ({
+  ...n,
+  ...(n.tiles ? { tiles: new Map(n.tiles) } : {}),
+  ...(n.children ? { children: n.children.map(cloneMeta) } : {}),
+  ...(n.masks ? { masks: n.masks.map(cloneMeta) } : {}),
+  ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}),
+  ...(n.transform ? { transform: { ...n.transform } } : {}),
+  ...(n.style ? { style: structuredClone(n.style) } : {}),
+  ...(n.colorize ? { colorize: { ...n.colorize, strokes: n.colorize.strokes.map((s) => ({ ...s })) } } : {}),
+});
+/** Whether two layers are the same: their settings, and every pixel layer in them holding the same squares. */
+function sameNode(a: LayerMeta, b: LayerMeta): boolean {
+  const plain = (n: LayerMeta): string => JSON.stringify(n, (k, v) => (k === "tiles" || k === "children" || k === "masks" ? undefined : v));
+  if (plain(a) !== plain(b)) return false;
+  const ta = a.tiles, tb = b.tiles;
+  if (!!ta !== !!tb || (ta && tb && (ta.size !== tb.size || [...ta].some(([k, v]) => tb.get(k) !== v)))) return false;
+  const kids = (x?: LayerMeta[], y?: LayerMeta[]): boolean => (x?.length ?? 0) === (y?.length ?? 0) && (x ?? []).every((n, i) => sameNode(n, y![i]!));
+  return kids(a.children, b.children) && kids(a.masks, b.masks);
+}
+/** Every node, a layer's masks after it (what keeps pixels: paint layers, transparency and selection masks, has `tiles`). */
+function* walk(nodes: readonly LayerMeta[]): Generator<LayerMeta> {
+  for (const n of nodes) {
+    yield n;
+    if (n.masks) yield* walk(n.masks);
+    if (n.children) yield* walk(n.children);
+  }
+}
+/** A mask that keeps pixels of its own (its alpha is how much shows, or what is selected). */
+/** Runs a filter on a sheet's box (set by the filters' module, which needs the painting's types: kept apart to stay one way round). */
+let filterRunner: ((src: Canvas, f: FilterSettings, b: Box) => ImageData) | null = null;
+export const setFilterRunner = (f: typeof filterRunner): void => void (filterRunner = f);
+/** Whether a filter reads pixels round the box it changes (a blur): set by the filters' module too. */
+let filterReach: (f: FilterSettings) => boolean = () => false;
+export const setFilterReach = (f: typeof filterReach): void => void (filterReach = f);
+
+export const maskHasPixels = (m: MaskKind | undefined): boolean => m === "transparency" || m === "selection" || m === "colorize";
+
+let idCounter = 0;
+export const newId = (prefix: string): string => `${prefix}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
+
+export class Painting {
+  readonly width: number;
+  readonly height: number;
+  /** The layers, the lowest first. */
+  nodes: LayerMeta[] = [];
+  active = "";
+  readonly canvases = new Map<string, Canvas>();
+  /** What is selected (its alpha), or null: everything. */
+  selection: Canvas | null = null;
+  /** Pixels per inch (what print sizes and the image's properties go by). */
+  resolution = 72;
+  /** The colour under every layer, straight RGBA 0..255 (clear at first): what the original calls the image's background colour, its projection's default pixel. */
+  background: Rgba = [0, 0, 0, 0];
+  // (versions are kept as plain pixels in memory, not as canvases: the browser may throw a canvas's pixels away when the graphics card
+  // runs short, and a version must never change; a layer's canvas that loses its pixels is drawn again from them)
+  private readonly bank = new TileBank<ImageData>();
+  private readonly selBank = new TileBank<ImageData>();
+  private selVersion: number | null = null;
+  private head: Snapshot;
+  private readonly undoSteps: Step[] = [];
+  private readonly redoSteps: Step[] = [];
+  readonly checkpoints = new Map<string, Checkpoint[]>();
+  /** The picture of every visible layer together (what is shown and saved). */
+  private readonly compCanvas: Canvas;
+  /**
+   * While the view puts the layers together itself (on the graphics card), the painting's whole picture is put together only when
+   * something reads it (`comp`): a stroke then costs no composing at all.
+   */
+  private lazy = false;
+  private stale: Box | "all" | null = null;
+  /** The whole picture, as the layers make it (composed first where it is out of date). */
+  get comp(): Canvas {
+    if (this.stale) {
+      const s = this.stale;
+      this.stale = null;
+      this.drawComp(s === "all" ? null : s);
+    }
+    return this.compCanvas;
+  }
+  /** Whether the whole picture is put together only when read (the view shows the layers on its own). */
+  setLazy(on: boolean): void {
+    if (this.lazy && !on) this.stale = "all";
+    this.lazy = on;
+  }
+  /** The layers, the lowest first, as they are now (for a view that puts them together itself). */
+  get tree(): readonly LayerMeta[] {
+    return this.nodes;
+  }
+  /** A pixel layer's or mask's pixels as they show now (a stroke being painted on it included). */
+  sourceOf(id: string): Canvas | null {
+    return (this.stand?.id === id ? this.stand.canvas : this.canvases.get(id)) ?? null;
+  }
+  /** How many times a layer's or mask's pixels changed (a view that keeps its own copy sends only what moved on). */
+  revOf(id: string): number {
+    return this.revs.get(id) ?? 0;
+  }
+  private readonly revs = new Map<string, number>();
+  /** Each colorize mask's results, made by its Update (not undone): its colouring, its prefiltered source, and what they were made from. */
+  readonly colorizing = new Map<string, ColorizeState>();
+  private bump(id: string): void {
+    this.revs.set(id, (this.revs.get(id) ?? 0) + 1);
+  }
+  /** A sheet a stroke is shown on (it holds the layer's pixels only where the stroke went). */
+  isScratch(c: Canvas | null): boolean {
+    return !!c && !!this.scratchPair && (this.scratchPair[0] === c || this.scratchPair[1] === c);
+  }
+  /** Whether a layer is left out for now (a peek at another). */
+  peeked(id: string): boolean {
+    return this.peek.has(id);
+  }
+  /** Strokes painted and not undone (the recorder's count). */
+  strokes = 0;
+  /** Called after every change with the box that changed (null: all of it). */
+  onChange: (box: Box | null) => void = () => undefined;
+  /** How many undo steps are kept (Settings > Painting). */
+  undoKept = UNDO_KEPT;
+  /** Strokes painted on the graphics card, where the view can (null: on the processor). */
+  gpu: GpuStrokes | null = null;
+  /** A layer shown in place of a layer's own pixels while a stroke is painted. */
+  private stand: { id: string; canvas: Canvas } | null = null;
+  /** File layers' pictures, the painting's size, by layer id (the host reads them from the library). */
+  readonly images = new Map<string, Canvas>();
+  /** The vector layer the app's own tools are editing now: its items are drawn by them over the painting, not here (null: none). */
+  vectorEditing: string | null = null;
+  /** Layers hidden for a moment (Peek). */
+  peek: ReadonlySet<string> = new Set();
+  private readonly dirty = new Map<string, Set<string>>();
+  private groupPool: Canvas[] = [];
+  private scratchPair: [Canvas, Canvas] | null = null;
+  /** The selection before the last Select none, for Reselect (Ctrl+Shift+D). */
+  lastSel: Canvas | null = null;
+  /** The painting assistants: their handles and list (undone), each one's own values (not undone, as the original's), their colour. */
+  assists: AssistLayout = emptyLayout();
+  readonly assistShared = new Map<string, AssistShared>();
+  assistColour = ASSIST_COLOUR;
+  /** The reference images over the painting, the last on top, as the original's; their pictures by key (with the PNG kept for the file
+   *  when they came from no library item). */
+  refImages: RefImage[] = [];
+  readonly refPictures = new Map<string, { pic: Canvas | ImageBitmap; png: Blob | null }>();
+  /** The painting's grid and guides, kept with it, as the original's (how they look is the workspace's); the guides' places are undone. */
+  grid: GridConfig = { ...GRID_DEFAULTS, spacing: [...GRID_DEFAULTS.spacing], offset: [...GRID_DEFAULTS.offset] };
+  guides: GuidesConfig = { ...GUIDES_DEFAULTS, h: [], v: [] };
+  /** Named sets of which layers show (Compositions), kept with the painting, not undone (as the original's). */
+  compositions: Composition[] = [];
+  private selAlphaCache: { canvas: Canvas; version: number | null; data: Uint8Array } | null = null;
+  /** The selection's alpha, a byte a pixel (null: no selection), read from its sheet once for each selection. */
+  selectionAlpha(): Uint8Array | null {
+    const s = this.selection;
+    if (!s) return null;
+    const c = this.selAlphaCache;
+    if (c && c.canvas === s && c.version === this.selVersion) return c.data;
+    const data = new Uint8Array(this.width * this.height), x = ctxOf(s);
+    for (let y0 = 0; y0 < this.height; y0 += 256) {
+      const h = Math.min(256, this.height - y0), px = x.getImageData(0, y0, this.width, h).data;
+      for (let i = 3, j = y0 * this.width; i < px.length; i += 4, j++) data[j] = px[i]!;
+    }
+    this.selAlphaCache = { canvas: s, version: this.selVersion, data };
+    return data;
+  }
+  private selBoxCache: { of: Uint8Array; box: Box | null } | null = null;
+  /** The box round what is selected (null: no selection, or nothing in it). */
+  selectionBox(): Box | null {
+    const a = this.selectionAlpha();
+    if (!a) return null;
+    if (this.selBoxCache?.of === a) return this.selBoxCache.box;
+    let x0 = this.width, y0 = this.height, x1 = -1, y1 = -1;
+    for (let y = 0; y < this.height; y++) {
+      const row = y * this.width;
+      for (let x = 0; x < this.width; x++) {
+        if (a[row + x]! < 128) continue;
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        y1 = y;
+      }
+    }
+    const box = x1 < 0 ? null : { x0, y0, x1: x1 + 1, y1: y1 + 1 };
+    this.selBoxCache = { of: a, box };
+    return box;
+  }
+  /** Two sheets of the painting's size a stroke paints on (made once, cleared where a stroke used them). */
+  scratch(): [Canvas, Canvas] {
+    return (this.scratchPair ??= [makeCanvas(this.width, this.height), makeCanvas(this.width, this.height)]);
+  }
+
+  constructor(width: number, height: number, init?: (p: Painting) => void) {
+    this.width = Math.max(1, Math.min(MAX_SIDE, Math.round(width)));
+    this.height = Math.max(1, Math.min(MAX_SIDE, Math.round(height)));
+    this.compCanvas = makeCanvas(this.width, this.height);
+    init?.(this);
+    if (!this.active) this.active = [...walk(this.nodes)].reverse().find((n) => n.kind === "paint")?.id ?? "";
+    // (only the squares that have paint are kept: an empty layer costs nothing but its canvas)
+    for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
+    this.head = this.snapshot();
+    this.recompose(null);
+  }
+
+  /** A new painting: a paper layer of `paper`, and an empty layer to paint on. */
+  static blank(width: number, height: number, paper = "#ffffff"): Painting {
+    return new Painting(width, height, (p) => {
+      const bg = p.addPaintNode("Paper");
+      const c = ctxOf(p.canvases.get(bg.id)!);
+      c.fillStyle = paper;
+      c.fillRect(0, 0, p.width, p.height);
+      p.touched(bg.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+      p.active = p.addPaintNode("Layer 1").id;
+    });
+  }
+
+  // ---- layers
+
+  /** A new paint layer on top (used while building a painting: no history). */
+  addPaintNode(name: string, into: LayerMeta[] = this.nodes, id = newId("l")): LayerMeta {
+    const n: LayerMeta = { id, name, kind: "paint", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
+    into.push(n);
+    this.canvases.set(n.id, makeCanvas(this.width, this.height));
+    return n;
+  }
+
+  find(id: string): { node: LayerMeta; list: LayerMeta[]; index: number; parent: LayerMeta | null } | null {
+    const look = (list: LayerMeta[], parent: LayerMeta | null): ReturnType<Painting["find"]> => {
+      for (let i = 0; i < list.length; i++) {
+        const n = list[i]!;
+        if (n.id === id) return { node: n, list, index: i, parent };
+        const mi = n.masks?.findIndex((m) => m.id === id) ?? -1;
+        if (mi >= 0) return { node: n.masks![mi]!, list: n.masks!, index: mi, parent: n }; // (a mask: its layer as parent)
+        if (n.children) {
+          const r = look(n.children, n);
+          if (r) return r;
+        }
+      }
+      return null;
+    };
+    return look(this.nodes, null);
+  }
+
+  /** Every layer and group (not their masks), the lowest first, a group before its layers. */
+  all(): LayerMeta[] {
+    return [...walk(this.nodes)].filter((n) => n.kind !== "mask");
+  }
+  /** The layer a mask belongs to. */
+  ownerOf(maskId: string): LayerMeta | null {
+    for (const n of walk(this.nodes)) if (n.masks?.some((m) => m.id === maskId)) return n;
+    return null;
+  }
+
+  /** Whether a layer and every group around it are shown. */
+  shown(id: string): boolean {
+    for (let f = this.find(id); f; f = f.parent ? this.find(f.parent.id) : null) if (!f.node.visible) return false;
+    return true;
+  }
+
+  /** Why the layer cannot be painted on, or null. */
+  whyNotPaint(id = this.active): string | null {
+    const f = this.find(id);
+    if (!f) return "Pick a layer to paint on.";
+    if (f.node.kind === "group") return "A group holds layers; pick a layer in it to paint.";
+    if (f.node.mask === "colorize" && !f.node.colorize?.edit) return `“${f.node.name}” shows no key strokes; turn on Edit key strokes to paint them.`;
+    if (f.node.kind === "mask" && !maskHasPixels(f.node.mask)) return `“${f.node.name}” has nothing to paint on; its properties (F3) change it.`;
+    if (f.node.kind !== "paint" && f.node.kind !== "mask") return `“${f.node.name}” is not a paint layer; convert it to one to paint on it.`;
+    if (f.node.locked) return `“${f.node.name}” is locked.`;
+    if (!this.shown(id)) return `“${f.node.name}” is hidden.`;
+    return null;
+  }
+
+  // ---- history
+
+  private snapshot(): Snapshot {
+    const nodes = this.nodes.map(cloneMeta);
+    for (const n of walk(nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
+    this.selBank.hold(this.selVersion ?? undefined);
+    return { nodes, active: this.active, selection: this.selVersion, assists: cloneLayout(this.assists), refImages: this.refImages.map(cloneRef), guides: { h: [...this.guides.h], v: [...this.guides.v] }, background: [...this.background], refs: 1 };
+  }
+  private drop(s: Snapshot): void {
+    if (--s.refs > 0) return;
+    for (const n of walk(s.nodes)) if (n.tiles) this.bank.releaseAll(n.tiles);
+    this.selBank.release(s.selection ?? undefined);
+  }
+
+  /** Mark where a change painted on a layer (its squares become new versions when the change ends). */
+  touched(id: string, box: Box): void {
+    this.bump(id);
+    const set = this.dirty.get(id) ?? new Set<string>();
+    for (const k of tilesIn(box.x0, box.y0, box.x1, box.y1, this.width, this.height)) set.add(k);
+    this.dirty.set(id, set);
+  }
+
+  /** The layer's touched squares kept as new versions in its tile map. */
+  private commitTiles(n: LayerMeta): void {
+    const c = this.canvases.get(n.id);
+    if (!c || !n.tiles) return;
+    const keys = [...(this.dirty.get(n.id) ?? [])];
+    for (const k of keys) {
+      const [tx, ty] = tileOf(k);
+      const w = Math.min(TILE, this.width - tx * TILE), h = Math.min(TILE, this.height - ty * TILE);
+      const t = ctxOf(c).getImageData(tx * TILE, ty * TILE, w, h);
+      const was = n.tiles.get(k);
+      // (a square left empty keeps no version)
+      if (isEmpty(t)) n.tiles.delete(k);
+      else n.tiles.set(k, this.bank.add(t));
+      this.bank.release(was);
+    }
+    this.dirty.delete(n.id);
+  }
+
+  /**
+   * One change, as one undo step: `fn` changes the layers, their pixels (with `touched`) or the selection; afterwards what it touched is
+   * kept. Returns what `fn` returned.
+   */
+  change<T>(title: string, fn: () => T, strokes = 0, /** Merged into the last step when that step has the same key (a slider dragged), as the original's. */ merge?: string): T {
+    const was = this.look();
+    const out = fn();
+    const box = this.dirtyBox();
+    for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
+    for (const id of this.dirty.keys()) this.dirty.delete(id);
+    const after = this.snapshot(), last = this.undoSteps.at(-1);
+    if (merge && last && last.merge === merge && last.after === this.head && !this.redoSteps.length) {
+      // (the step keeps what was before the first of them, and now ends here)
+      after.refs++;
+      this.drop(last.after);
+      last.after = after;
+    } else {
+      this.undoSteps.push({ title, before: this.head, after, strokes, ...(merge ? { merge } : {}) });
+      after.refs++;
+    }
+    this.head = after;
+    for (const s of this.redoSteps.splice(0)) this.dropStep(s);
+    while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
+    this.strokes += strokes;
+    // (only pixels changed: only their squares are composed again; a layer's look or the selection changed: all of it)
+    if (this.look() !== was) this.recompose(null);
+    else if (box) this.recompose(box);
+    return out;
+  }
+  /** What the layers look like but their pixels (and the selection's version): when it is the same, only the squares painted on change. */
+  private look(): string {
+    return JSON.stringify([this.nodes, this.selVersion, this.background], (k, v: unknown) => (k === "tiles" ? undefined : v));
+  }
+  /** The squares touched since the last change, as one box (null: none). */
+  private dirtyBox(): Box | null {
+    let b: Box | null = null;
+    for (const set of this.dirty.values())
+      for (const k of set) {
+        const [tx, ty] = tileOf(k);
+        const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
+        b = b ? { x0: Math.min(b.x0, t.x0), y0: Math.min(b.y0, t.y0), x1: Math.max(b.x1, t.x1), y1: Math.max(b.y1, t.y1) } : t;
+      }
+    return b;
+  }
+  private dropStep(s: Step): void {
+    this.drop(s.before);
+    this.drop(s.after);
+  }
+
+  /** Every step that undo and redo reach, oldest first, and how many are done (the rest can be redone): the Undo History panel. */
+  get history(): { titles: string[]; done: number; steps: readonly object[] } {
+    const steps = [...this.undoSteps, ...this.redoSteps.slice().reverse()];
+    return { titles: steps.map((s) => s.title), done: this.undoSteps.length, steps };
+  }
+  get canUndo(): string | null {
+    return this.undoSteps.at(-1)?.title ?? null;
+  }
+  get canRedo(): string | null {
+    return this.redoSteps.at(-1)?.title ?? null;
+  }
+  undo(): string | null {
+    const s = this.undoSteps.pop();
+    if (!s) return null;
+    this.restore(s.before);
+    this.redoSteps.push(s);
+    this.strokes -= s.strokes;
+    return s.title;
+  }
+  redo(): string | null {
+    const s = this.redoSteps.pop();
+    if (!s) return null;
+    this.restore(s.after);
+    this.undoSteps.push(s);
+    this.strokes += s.strokes;
+    return s.title;
+  }
+
+  /** Make the painting as `s` holds it, redrawing only the squares that differ. */
+  private restore(s: Snapshot): void {
+    const looked = this.look();
+    let box: Box | null = null;
+    const was = new Map(this.all().filter((n) => n.tiles).map((n) => [n.id, n.tiles!]));
+    for (const t of was.values()) this.bank.releaseAll(t);
+    this.nodes = s.nodes.map(cloneMeta);
+    for (const n of walk(this.nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
+    const live = new Set<string>();
+    for (const n of walk(this.nodes)) {
+      if (!n.tiles) continue;
+      live.add(n.id);
+      let c = this.canvases.get(n.id);
+      const from = c ? (was.get(n.id) ?? new Map()) : new Map<string, number>();
+      if (!c) this.canvases.set(n.id, (c = makeCanvas(this.width, this.height)));
+      const diff = tileDiff(from, n.tiles);
+      if (diff.length) this.bump(n.id);
+      this.drawTiles(c, diff);
+      for (const d of diff) {
+        const [tx, ty] = tileOf(d.key);
+        const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
+        box = box ? { x0: Math.min(box.x0, t.x0), y0: Math.min(box.y0, t.y0), x1: Math.max(box.x1, t.x1), y1: Math.max(box.y1, t.y1) } : t;
+      }
+    }
+    for (const id of [...this.canvases.keys()]) if (!live.has(id)) this.canvases.delete(id);
+    this.active = s.active;
+    this.selBank.release(this.selVersion ?? undefined);
+    this.selBank.hold(s.selection ?? undefined);
+    this.selVersion = s.selection;
+    this.selection = s.selection === null ? null : canvasOf(this.selBank.get(s.selection)!);
+    this.assists = cloneLayout(s.assists);
+    this.refImages = s.refImages.map(cloneRef);
+    this.guides = { ...this.guides, h: [...s.guides.h], v: [...s.guides.v] };
+    this.background = [...s.background];
+    this.drop(this.head);
+    s.refs++;
+    this.head = s;
+    if (this.look() !== looked) this.recompose(null);
+    else if (box) this.recompose(box);
+  }
+
+  private drawTiles(c: Canvas, diff: ReturnType<typeof tileDiff>): void {
+    const x = ctxOf(c);
+    for (const d of diff) {
+      const [tx, ty] = tileOf(d.key);
+      x.clearRect(tx * TILE, ty * TILE, TILE, TILE);
+      const t = d.to === undefined ? undefined : this.bank.get(d.to);
+      if (t) x.putImageData(t, tx * TILE, ty * TILE);
+    }
+  }
+
+  private copyOf(c: Canvas): Canvas {
+    const out = makeCanvas(c.width, c.height);
+    ctxOf(out).drawImage(c, 0, 0);
+    return out;
+  }
+
+  /** The selection as it is now, kept as a version (call inside `change` after changing `selection`). The painting holds its version
+   * as a layer holds its squares; a snapshot holds it again. */
+  keepSelection(): void {
+    if (!this.selection && this.selVersion !== null) {
+      // (the selection that went, for Reselect)
+      this.lastSel = canvasOf(this.selBank.get(this.selVersion)!);
+    }
+    this.selBank.release(this.selVersion ?? undefined);
+    this.selVersion = this.selection ? this.selBank.add(readAll(this.selection)) : null;
+  }
+
+  /** Put back the squares of a layer painted since the last change (a stroke thrown away). */
+  revert(id: string): void {
+    const n = this.find(id)?.node, c = this.canvases.get(id), keys = this.dirty.get(id);
+    if (!n?.tiles || !c || !keys) return;
+    this.drawTiles(c, [...keys].map((key) => ({ key, from: -1, to: n.tiles!.get(key) })));
+    this.dirty.delete(id);
+    this.recompose(null);
+  }
+
+  /** Take a layer (and what is in it) out of the painting: its squares are let go. */
+  remove(id: string): LayerMeta | null {
+    const f = this.find(id);
+    if (!f) return null;
+    f.list.splice(f.index, 1);
+    for (const n of walk([f.node])) {
+      if (n.tiles) this.bank.releaseAll(n.tiles);
+      this.canvases.delete(n.id);
+      this.dirty.delete(n.id);
+    }
+    return f.node;
+  }
+
+  /** Give a new node (a mask that keeps pixels) a sheet and an empty tile map; `fill` paints it white first (everything shows). */
+  givePixels(n: LayerMeta, fill?: string): Canvas {
+    n.tiles = new Map();
+    const c = makeCanvas(this.width, this.height);
+    if (fill) {
+      const x = ctxOf(c);
+      x.fillStyle = fill;
+      x.fillRect(0, 0, this.width, this.height);
+      this.touched(n.id, { x0: 0, y0: 0, x1: this.width, y1: this.height });
+    }
+    this.canvases.set(n.id, c);
+    return c;
+  }
+
+  /** A layer as it shows on its own (its masks applied, a filter layer on what is under it), the painting's size. */
+  layerPicture(id: string): Canvas {
+    const editing = this.vectorEditing;
+    this.vectorEditing = null; // (a vector layer being edited is left out of the view only: its picture is still its own)
+    try {
+      return this.layerPictureNow(id);
+    } finally {
+      this.vectorEditing = editing;
+    }
+  }
+  private layerPictureNow(id: string): Canvas {
+    const out = makeCanvas(this.width, this.height), f = this.find(id);
+    if (!f) return out;
+    const full = { x0: 0, y0: 0, x1: this.width, y1: this.height };
+    const under = makeCanvas(this.width, this.height), ux = ctxOf(under);
+    if (f.node.kind !== "mask") this.drawStack(ux, f.list.slice(0, f.index), full);
+    const made: Canvas[] = [];
+    const img = f.node.kind === "mask" ? this.canvases.get(id) ?? null : this.layerImage(f.node, full, ux, made);
+    if (img) ctxOf(out).drawImage(img, 0, 0);
+    for (const c of made) this.give(c);
+    return out;
+  }
+
+  /** A copy of a layer (and what is in it), with new ids, holding the same squares. */
+  copyNode(n: LayerMeta, name = n.name): LayerMeta {
+    const out = cloneMeta(n);
+    out.name = name;
+    for (const m of walk([out])) {
+      const old = m.id;
+      m.id = newId(m.kind === "group" ? "g" : "l");
+      if (m.tiles) {
+        this.bank.holdAll(m.tiles);
+        const c = makeCanvas(this.width, this.height), from = this.canvases.get(old);
+        if (from) ctxOf(c).drawImage(from, 0, 0);
+        this.canvases.set(m.id, c);
+      }
+    }
+    return out;
+  }
+
+  /**
+   * The painting cut to `box` (a new painting, its layers, masks and groups as they are, moved so the box's corner is the new corner),
+   * or null when the box holds nothing of it. With `grow` the box may go past the painting (what is past it is empty), up to the
+   * largest size. The selection is cut and moved with it; history starts again (the app keeps this one to go back to).
+   */
+  cropped(box: Box, grow = false): Painting | null {
+    const r = { x0: Math.round(box.x0), y0: Math.round(box.y0), x1: Math.round(box.x1), y1: Math.round(box.y1) };
+    const b = grow ? (r.x1 > r.x0 && r.y1 > r.y0 && r.x1 - r.x0 <= MAX_SIDE && r.y1 - r.y0 <= MAX_SIDE ? r : null) : clampBox(r, this.width, this.height);
+    if (!b) return null;
+    // (the guides and the grid's offset go with the pixels, as the original's image-wide moves take them)
+    return this.remade(b.x1 - b.x0, b.y1 - b.y0, (from, to) => ctxOf(to).drawImage(from, -b.x0, -b.y0), undefined, [-b.x0, -b.y0]);
+  }
+
+  /**
+   * The painting at a new size, each of its pixel canvases (layers, masks and the selection) drawn into a clear one by `draw`, and a
+   * transform mask's move changed by `retransform` when given. History starts again (the app keeps this one to go back to).
+   */
+  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0]): Painting {
+    const sel = this.selection;
+    return new Painting(w, h, (p) => {
+      p.resolution = this.resolution;
+      p.background = [...this.background];
+      const [sx, sy] = this.grid.spacing, wrap = (v: number, s: number): number => ((v % s) + s) % s;
+      p.grid = { ...this.grid, spacing: [sx, sy], offset: [wrap(this.grid.offset[0] + shift[0], sx), wrap(this.grid.offset[1] + shift[1], sy)] };
+      p.guides = { ...this.guides, h: this.guides.h.map((y) => y + shift[1]), v: this.guides.v.map((x) => x + shift[0]) };
+      p.compositions = this.compositions.map((c) => ({ ...c, visible: { ...c.visible }, open: { ...c.open } }));
+      p.nodes = this.nodes.map((n) => {
+        const out = { ...cloneMeta(n) };
+        for (const m of walk([out])) {
+          if (m.transform) m.transform = retransform ? retransform({ ...m.transform }) : { ...m.transform };
+          if (!m.tiles) continue;
+          m.tiles = new Map();
+          const c = makeCanvas(p.width, p.height), from = this.canvases.get(m.id);
+          if (from) {
+            draw(from, c);
+            p.touched(m.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+          }
+          p.canvases.set(m.id, c);
+        }
+        return out;
+      });
+      p.active = this.active;
+      if (sel) {
+        const c = makeCanvas(p.width, p.height);
+        draw(sel, c);
+        p.selection = c;
+        if (!p.selectionAlpha()?.some((v) => v)) p.selection = null;
+        p.keepSelection();
+      }
+    });
+  }
+
+  // ---- checkpoints
+
+  /** Keep a layer as it is now, of any kind, with all it holds (no undo step: a checkpoint is a bookmark of the layer). */
+  checkpoint(id: string, name: string): Checkpoint | null {
+    const f = this.find(id);
+    if (!f) return null;
+    // (the layer as the last checkpoint kept it: that one, not a second of the same)
+    const last = this.checkpoints.get(id)?.at(-1);
+    if (last && sameNode(last.node, f.node)) return last;
+    const node = cloneMeta(f.node);
+    for (const n of walk([node])) if (n.tiles) this.bank.holdAll(n.tiles);
+    const full = this.layerPicture(id), k = Math.min(1, 160 / Math.max(this.width, this.height));
+    const pic = makeCanvas(Math.max(1, this.width * k), Math.max(1, this.height * k));
+    ctxOf(pic).drawImage(full, 0, 0, pic.width, pic.height);
+    const cp: Checkpoint = { id: newId("c"), name, at: Date.now(), node, pic: readAll(pic) };
+    const list = this.checkpoints.get(id) ?? [];
+    list.push(cp);
+    this.checkpoints.set(id, list);
+    return cp;
+  }
+  /** Put a layer back as a checkpoint kept it, all it holds with it (one undo step). */
+  restoreCheckpoint(layer: string, cp: string): boolean {
+    const f = this.find(layer), c = this.checkpoints.get(layer)?.find((x) => x.id === cp);
+    if (!f || !c) return false;
+    this.change(`Back to “${c.name}”`, () => {
+      const old = f.list[f.index]!, fresh = cloneMeta(c.node);
+      const was = new Map<string, TileMap>();
+      for (const n of walk([old])) if (n.tiles) (was.set(n.id, n.tiles), this.bank.releaseAll(n.tiles));
+      for (const n of walk([fresh])) if (n.tiles) this.bank.holdAll(n.tiles);
+      f.list[f.index] = fresh;
+      // (each of its pixel layers drawn again where its squares differ; those it did not have then go)
+      const live = new Set<string>();
+      for (const n of walk([fresh])) {
+        if (!n.tiles) continue;
+        live.add(n.id);
+        let canvas = this.canvases.get(n.id);
+        const from = canvas ? (was.get(n.id) ?? new Map<string, number>()) : new Map<string, number>();
+        if (!canvas) this.canvases.set(n.id, (canvas = makeCanvas(this.width, this.height)));
+        this.drawTiles(canvas, tileDiff(from, n.tiles));
+      }
+      for (const id of was.keys()) if (!live.has(id)) this.canvases.delete(id);
+      if (!this.find(this.active)) this.active = layer;
+    });
+    this.recompose(null);
+    return true;
+  }
+  dropCheckpoint(layer: string, cp: string): boolean {
+    const list = this.checkpoints.get(layer), i = list?.findIndex((x) => x.id === cp) ?? -1;
+    if (!list || i < 0) return false;
+    for (const n of walk([list[i]!.node])) if (n.tiles) this.bank.releaseAll(n.tiles);
+    list.splice(i, 1);
+    return true;
+  }
+  /** A checkpoint's picture, at most `max` px a side. */
+  checkpointPicture(cp: Checkpoint, max: number): Canvas {
+    const k = Math.min(1, max / Math.max(cp.pic.width, cp.pic.height));
+    const out = makeCanvas(Math.max(1, cp.pic.width * k), Math.max(1, cp.pic.height * k));
+    ctxOf(out).drawImage(canvasOf(cp.pic), 0, 0, out.width, out.height);
+    return out;
+  }
+
+  // ---- drawing the painting
+
+  /** Draw the layers into `comp` (all of it, or the box); put off until it is read while the view composes on its own. */
+  recompose(box: Box | null): void {
+    if (this.lazy) {
+      this.stale = !box || this.wide() || this.stale === "all" ? "all" : this.stale ? { x0: Math.min(this.stale.x0, box.x0), y0: Math.min(this.stale.y0, box.y0), x1: Math.max(this.stale.x1, box.x1), y1: Math.max(this.stale.y1, box.y1) } : box;
+      this.onChange(box);
+      return;
+    }
+    this.drawComp(box);
+    this.onChange(box);
+  }
+  private drawComp(box: Box | null): void {
+    const b = box && !this.wide() ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
+    const x = ctxOf(this.compCanvas);
+    x.save();
+    x.beginPath();
+    x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    x.clip();
+    x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    const [r, g, bl, a] = this.background;
+    if (a > 0) {
+      x.fillStyle = `rgb(${r} ${g} ${bl} / ${a / 255})`;
+      x.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    }
+    this.drawStack(x, this.nodes, b);
+    x.restore();
+  }
+
+  /** A sheet of the painting's size for a moment (given back with `give`). */
+  private take(): Canvas {
+    return this.groupPool.pop() ?? makeCanvas(this.width, this.height);
+  }
+  private give(c: Canvas): void {
+    if (c.width === this.width && c.height === this.height && this.groupPool.length < 8) this.groupPool.push(c);
+  }
+  /** How deep clone layers are drawn inside each other (a clone of a clone… stops). */
+  private cloneDepth = 0;
+
+  /**
+   * The picture of only the layers `keep` picks, as they make it together: a group it picks with all of its layers, a group it does not
+   * pick with only its picked layers (what the original merges for a fill's or a selection's colour-labeled layers).
+   */
+  composeOnly(keep: (n: LayerMeta) => boolean): Canvas {
+    const prune = (nodes: readonly LayerMeta[]): LayerMeta[] =>
+      nodes.flatMap((n) => {
+        if (n.kind === "mask") return [];
+        if (keep(n)) return [n];
+        if (n.kind !== "group") return [];
+        const kids = prune(n.children ?? []);
+        return kids.length ? [{ ...n, children: kids }] : [];
+      });
+    const out = makeCanvas(this.width, this.height);
+    this.drawStack(ctxOf(out), prune(this.nodes), { x0: 0, y0: 0, x1: this.width, y1: this.height });
+    return out;
+  }
+  private drawStack(x: Ctx, nodes: readonly LayerMeta[], b: Box): void {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    for (const n of nodes) {
+      if (!n.visible || this.peek.has(n.id) || n.opacity <= 0 || n.kind === "mask") continue;
+      if (n.kind === "group" && n.passThrough && !n.masks?.some((m) => m.visible)) {
+        // (pass-through: its layers drawn straight onto what is under it)
+        this.drawStack(x, n.children ?? [], b);
+        continue;
+      }
+      const made: Canvas[] = [];
+      const img = this.layerImage(n, b, x, made);
+      // (a layer with effects: its style draws it, as the original's)
+      if (img && hasEffects(n.style) && img instanceof HTMLCanvasElement && !n.inherit) {
+        drawStyled(x, img, n.style!, { opacity: n.opacity, blend: n.blend }, gco, (to) => {
+          to.save();
+          to.globalAlpha = n.opacity;
+          to.globalCompositeOperation = gco(n.blend);
+          to.drawImage(img, 0, 0);
+          to.restore();
+        });
+        for (const c of made) this.give(c);
+        continue;
+      }
+      if (img) {
+        x.globalAlpha = n.opacity;
+        x.globalCompositeOperation = gco(n.blend);
+        if (n.inherit) {
+          // (inherit alpha: only where what is under it has paint, then blended as the layer says)
+          if (n.blend === "normal") {
+            x.globalCompositeOperation = "source-atop";
+            x.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          } else {
+            const g = this.take(), gx = ctxOf(g);
+            made.push(g);
+            gx.globalCompositeOperation = "copy";
+            gx.globalAlpha = 1;
+            gx.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+            gx.globalCompositeOperation = "destination-in";
+            gx.drawImage(x.canvas as CanvasImageSource, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+            gx.globalCompositeOperation = "source-over";
+            x.drawImage(g, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          }
+        } else x.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+      }
+      for (const c of made) this.give(c);
+      x.globalAlpha = 1;
+      x.globalCompositeOperation = "source-over";
+    }
+  }
+
+  /**
+   * A layer's own picture in the box, its masks applied, or null where it shows nothing. A filter layer filters `under` (what is under
+   * it so far). Sheets it makes are put in `made`, to be given back once it is drawn.
+   */
+  private layerImage(n: LayerMeta, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const sheet = (): [Canvas, Ctx] => {
+      const c = this.take(), cx = ctxOf(c);
+      made.push(c);
+      cx.clearRect(b.x0, b.y0, w, h);
+      return [c, cx];
+    };
+    let src: Canvas | null = null;
+    if (n.kind === "paint") src = (this.stand?.id === n.id ? this.stand.canvas : this.canvases.get(n.id)) ?? null;
+    else if (n.kind === "group") {
+      const [c, cx] = sheet();
+      this.drawStack(cx, n.children ?? [], b);
+      src = c;
+    } else if (n.kind === "fill") {
+      const [c, cx] = sheet();
+      cx.fillStyle = n.fill ?? "#000000";
+      cx.fillRect(b.x0, b.y0, w, h);
+      src = c;
+    } else if (n.kind === "file" || n.kind === "vector") src = n.id === this.vectorEditing ? null : (this.images.get(n.id) ?? null);
+    else if (n.kind === "clone") {
+      const from = n.source ? this.find(n.source)?.node : undefined;
+      if (!from || from.id === n.id || from.kind === "mask" || this.cloneDepth > 4) return null;
+      const [c, cx] = sheet();
+      this.cloneDepth++;
+      const inner: Canvas[] = [];
+      const pic = this.layerImage(from, b, under, inner);
+      if (pic) cx.drawImage(pic, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+      for (const t of inner) this.give(t);
+      this.cloneDepth--;
+      src = c;
+    } else if (n.kind === "filter") {
+      if (!n.filter || !filterRunner) return null;
+      const [c, cx] = sheet();
+      cx.putImageData(filterRunner(under.canvas as Canvas, n.filter, b), b.x0, b.y0);
+      src = c;
+    }
+    if (!src) return null;
+    const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
+    if (!masks.some((m) => m.mask !== "selection")) return src;
+    // (masks change a copy, never the layer's own pixels)
+    let [c, cx] = made.includes(src) ? [src, ctxOf(src)] : sheet();
+    if (c !== src) cx.drawImage(src, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+    for (const m of masks) {
+      if (m.mask === "transparency") {
+        const mc = (this.stand?.id === m.id ? this.stand.canvas : this.canvases.get(m.id)) ?? null;
+        if (!mc) continue;
+        // (how much shows: the mask's brightness times its alpha; white shows, black hides)
+        const img = cx.getImageData(b.x0, b.y0, w, h), px = img.data, mp = ctxOf(mc).getImageData(b.x0, b.y0, w, h).data, k = m.opacity;
+        for (let i = 0; i < px.length; i += 4) {
+          const v = ((mp[i]! * 0.299 + mp[i + 1]! * 0.587 + mp[i + 2]! * 0.114) / 255) * (mp[i + 3]! / 255);
+          px[i + 3] = px[i + 3]! * (1 - k * (1 - v));
+        }
+        cx.putImageData(img, b.x0, b.y0);
+      } else if (m.mask === "filter" && m.filter && filterRunner) {
+        const out = filterRunner(c, m.filter, b);
+        if (m.opacity >= 1) cx.putImageData(out, b.x0, b.y0);
+        else {
+          const [t, tx] = sheet();
+          tx.putImageData(out, b.x0, b.y0);
+          cx.globalAlpha = m.opacity;
+          cx.drawImage(t, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          cx.globalAlpha = 1;
+        }
+      } else if (m.mask === "overlay") {
+        cx.globalCompositeOperation = "source-atop";
+        cx.globalAlpha = m.opacity;
+        cx.fillStyle = m.fill ?? "#ff0000";
+        cx.fillRect(b.x0, b.y0, w, h);
+        cx.globalAlpha = 1;
+        cx.globalCompositeOperation = "source-over";
+      } else if (m.mask === "colorize" && m.colorize) {
+        // (as the original's: while key strokes are edited, the layer shows prefiltered at half strength; the colouring behind or
+        // multiplied; the key strokes over all)
+        const cz = m.colorize, st = this.colorizing.get(m.id);
+        const filtered = cz.edit && st?.filtered && st.filterRev === this.revOf(n.id) && st.filterSig === filterSig(cz) ? st.filtered : null;
+        if (filtered) {
+          cx.clearRect(b.x0, b.y0, w, h);
+          cx.globalAlpha = 0.5;
+          cx.drawImage(filtered, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          cx.globalAlpha = 1;
+        }
+        if (cz.showColoring && st?.coloring) {
+          cx.globalAlpha = m.opacity;
+          cx.globalCompositeOperation = cz.op === "behind" ? "destination-over" : "multiply";
+          cx.drawImage(st.coloring, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          cx.globalAlpha = 1;
+          cx.globalCompositeOperation = "source-over";
+        }
+        const keys = cz.edit ? ((this.stand?.id === m.id ? this.stand.canvas : this.canvases.get(m.id)) ?? null) : null;
+        if (keys) cx.drawImage(keys, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+      } else if (m.mask === "transform" && m.transform) {
+        const t = m.transform, [o, ox] = sheet();
+        ox.save();
+        ox.beginPath();
+        ox.rect(b.x0, b.y0, w, h);
+        ox.clip();
+        ox.translate(this.width / 2 + t.dx, this.height / 2 + t.dy);
+        ox.rotate((t.angle * Math.PI) / 180);
+        ox.scale(t.sx, t.sy);
+        ox.translate(-this.width / 2, -this.height / 2);
+        ox.drawImage(c, 0, 0);
+        ox.restore();
+        c = o;
+        cx = ox;
+      }
+    }
+    return c;
+  }
+
+  /** Whether what is drawn in a box depends on pixels outside it (a blur, a transform mask): then all of it is drawn again. */
+  private wide(): boolean {
+    for (const n of walk(this.nodes)) {
+      if (!n.visible) continue;
+      if (n.kind === "mask" && n.mask === "transform") return true;
+      if (n.filter && filterReach(n.filter)) return true;
+      if (hasEffects(n.style)) return true;
+    }
+    return false;
+  }
+
+  /** The colour of the picture at a point ("#rrggbb"), or null outside it. */
+  colourAt(px: number, py: number): string | null {
+    const x = Math.floor(px), y = Math.floor(py);
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height) return null;
+    const d = this.comp.getContext("2d", { willReadFrequently: true })!.getImageData(x, y, 1, 1).data;
+    if (d[3] === 0) return null;
+    return `#${[d[0]!, d[1]!, d[2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+  }
+
+  /** A small picture of the whole painting, `max` px on its long side. */
+  picture(max: number): Canvas {
+    const k = Math.min(1, max / Math.max(this.width, this.height));
+    const out = makeCanvas(this.width * k, this.height * k), x = ctxOf(out);
+    x.imageSmoothingQuality = "high";
+    x.drawImage(this.comp, 0, 0, out.width, out.height);
+    return out;
+  }
+
+  // ---- strokes
+
+  /** Start a stroke on the active layer (null and why when it cannot). */
+  begin(style: StrokeStyle): StrokeSession | string {
+    const why = this.whyNotPaint();
+    if (why) return why;
+    return new StrokeSession(this, this.find(this.active)!.node, this.canvases.get(this.active)!, style);
+  }
+
+  /** The stroke shows its layer in place of the layer's own pixels (null: stop). */
+  standIn(s: { id: string; canvas: Canvas } | null): void {
+    // (a preview's own sheet, as a filter's, counts as a change of the layer each time it is shown, and once more when it goes: a view
+    // that keeps its own copy sends it again; a stroke's sheet is sent by the boxes it changed)
+    const was = this.stand;
+    this.stand = s;
+    if (s && !this.isScratch(s.canvas)) this.bump(s.id);
+    if (was && !this.isScratch(was.canvas) && was.id !== s?.id) this.bump(was.id);
+  }
+
+  /** Free what is not needed after closing. */
+  /** A canvas of this painting given back empty: a layer's drawn again from its kept squares, the picture composed again. */
+  private heal(c: Canvas): void {
+    for (const n of walk(this.nodes)) {
+      if (!n.tiles || this.canvases.get(n.id) !== c) continue;
+      ctxOf(c).clearRect(0, 0, c.width, c.height);
+      this.drawTiles(c, [...n.tiles].map(([key, v]) => ({ key, from: undefined, to: v })));
+    }
+    if (this.selection === c && this.selVersion !== null) ctxOf(c).putImageData(this.selBank.get(this.selVersion)!, 0, 0);
+    this.groupPool = this.groupPool.filter((x) => x !== c);
+    this.recompose(null);
+  }
+  private readonly unheal = onCanvasRestored((c) => this.heal(c));
+
+  dispose(): void {
+    this.unheal();
+    for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
+    this.undoSteps.length = 0;
+    this.redoSteps.length = 0;
+    for (const list of this.checkpoints.values()) for (const c of list) for (const n of walk([c.node])) if (n.tiles) this.bank.releaseAll(n.tiles);
+    this.checkpoints.clear();
+    this.drop(this.head);
+    for (const n of walk(this.nodes)) if (n.tiles) this.bank.releaseAll(n.tiles);
+    this.selBank.release(this.selVersion ?? undefined);
+    this.canvases.clear();
+    this.groupPool = [];
+    this.scratchPair = null;
+  }
+
+  /** How many versions of squares are kept (for the tests and the memory figure). */
+  get kept(): number {
+    return this.bank.size;
+  }
+}
+
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+}
+const unite = (a: Box | null, b: Box): Box => (a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : { ...b });
+const clampBox = (b: Box, w: number, h: number): Box | null => {
+  const r = { x0: Math.max(0, b.x0), y0: Math.max(0, b.y0), x1: Math.min(w, b.x1), y1: Math.min(h, b.y1) };
+  return r.x1 > r.x0 && r.y1 > r.y0 ? r : null;
+};
+
+// ---- dabs
+
+let blurWorks: boolean | null = null;
+/** Whether the 2D canvas blurs with `filter` here (else blur is made by scaling down and up). */
+function canBlur(): boolean {
+  if (blurWorks !== null) return blurWorks;
+  const c = makeCanvas(8, 1), x = c.getContext("2d", { willReadFrequently: true })!;
+  x.filter = "blur(2px)";
+  x.fillStyle = "#fff";
+  x.fillRect(0, 0, 1, 1);
+  blurWorks = x.getImageData(3, 0, 1, 1).data[3]! > 0;
+  return blurWorks;
+}
+
+/** Numbers from 0 to 1 from a seed: the same seed, the same numbers (so a stroke painted again comes out the same). */
+function seeded(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** One dab's shape and where it reaches. */
+interface DabShape {
+  shape: Shape;
+  /** Its width and height (for spacing and scatter), px. */
+  w: number;
+  h: number;
+  /** Its turn on the screen (clockwise, radians) and flips. */
+  angle: number;
+  flipX: boolean;
+  flipY: boolean;
+}
+
+/**
+ * One stroke being painted. Paint brushes draw their dabs on a sheet of their own, shown over the layer as it will be (`standIn`), and
+ * put on the layer once when the pen lifts, so a washing stroke never builds up past its opacity. Smudge and blur brushes work on the
+ * layer itself, dab by dab, as wet paint is pushed.
+ */
+/** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
+const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs"] as const;
+export class StrokeSession {
+  /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
+  lastScale = 1;
+  lastTurn = 0;
+  private readonly buf: Canvas | null;
+  private readonly shown: Canvas | null;
+  private box: Box | null = null;
+  private carry = 0;
+  /** An airbrush's time since its last dab, and the time to the next (from the last dab's Rate). */
+  private carryTime = 0;
+  private airInterval = Infinity;
+  private gone = 0;
+  private last: StrokePoint | null = null;
+  private readonly tmp: Canvas;
+  private readonly src = makeCanvas(4, 4);
+  private readonly tipMask = makeCanvas(4, 4);
+  private readonly onLayer: boolean;
+  private readonly erase: boolean;
+  readonly points: StrokePoint[] = [];
+  // (what the brush's sensors read through the stroke)
+  private rand: () => number = Math.random;
+  private readonly strokeRands = new Map<string, number>();
+  private index = 0;
+  private maxPressure = 0;
+  private average = 0;
+  private startAngle: number | null = null;
+  private lastDab: { x: number; y: number; time: number } | null = null;
+  private speed = 0;
+  private texOffset: [number, number] = [0, 0];
+  /** The last dab's spacing across and along its own axes, and its turn. */
+  private space: readonly [number, number, number] | null = null;
+  private added: Box | null = null;
+  /** The stroke on the graphics card (null: on the processor). */
+  private readonly gpu: GpuStroke | null = null;
+  /** The Multibrush tool's hands, each with its own place along the stroke, and the one painting now (its turn of the view and flips). */
+  private readonly hands: Array<{ m: Hand; look: { view: number; flipX: boolean; flipY: boolean }; state: Record<string, unknown> }> | null = null;
+  private hand: { view: number; flipX: boolean; flipY: boolean } | null = null;
+
+  constructor(private readonly p: Painting, private readonly layer: LayerMeta, private readonly canvas: Canvas, private readonly style: StrokeStyle) {
+    if (style.hands?.length) {
+      const start = Object.fromEntries(HAND_STATE.map((k) => [k, this[k]]));
+      this.hands = style.hands.map((m) => {
+        // (the view's turn less the hand's, and its flips, as the original's: a mirrored hand turns the other way)
+        const l = handLook(m), turn = l.flipX !== l.flipY ? 360 - l.turn : l.turn, v = (((style.view ?? 0) - turn) % 360 + 540) % 360 - 180;
+        return { m, look: { view: v, flipX: l.flipX, flipY: l.flipY }, state: { ...start } };
+      });
+    }
+    this.erase = style.erase || style.brush.blend === "erase";
+    this.onLayer = style.brush.kind !== "paint" && !this.erase;
+    this.dabColours = !this.erase && dabsHaveColour(style.brush);
+    const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
+    this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
+    const bt = style.brush.texture;
+    this.tex = bt && this.erase && bt.invertOnErase ? { ...bt, invert: !bt.invert } : bt;
+    const [buf, shown] = this.onLayer ? [null, null] : p.scratch();
+    this.buf = buf;
+    this.shown = shown;
+    this.tmp = makeCanvas(4, 4);
+    const tip = style.brush.tip;
+    // (a brush whose dabs each have their own colour is painted on the processor, which keeps each pixel's colour)
+    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || tipPicture(tip.file)) && !dabsHaveColour(style.brush) && (!style.brush.texture || gpuTexture(style.brush.texture)) && !style.brush.masking) {
+      const blend = this.erase ? 0 : Math.max(0, BLEND_MODES.indexOf(style.blend ?? "normal"));
+      this.gpu = p.gpu.begin(p, layer.id, { colour: rgbOf(this.erase ? "#000000" : style.colour), erase: this.erase, blend, alphaLock: layer.alphaLock, opacity: style.brush.wash ? style.opacity : 1, selection: p.selectionAlpha() });
+    }
+    if (this.shown && !this.gpu) p.standIn({ id: layer.id, canvas: this.shown });
+  }
+
+  /** What the pen does at this dab, for the brush's sensors. */
+  private input(d: Dab): DabInput {
+    const pressure = curveAt(this.style.curve, d.p);
+    this.maxPressure = Math.max(this.maxPressure, pressure);
+    if (this.startAngle === null && d.distance > 0) this.startAngle = d.angle;
+    // (the pen's speed on the screen, px per ms, smoothed over a few dabs; 30 px per ms is the fastest)
+    if (this.lastDab && d.time > this.lastDab.time) {
+      const v = (Math.hypot(d.x - this.lastDab.x, d.y - this.lastDab.y) * (this.style.zoom ?? 1)) / (d.time - this.lastDab.time);
+      this.speed += (v - this.speed) * 0.35;
+    }
+    this.lastDab = { x: d.x, y: d.y, time: d.time };
+    const rand = this.rand;
+    return {
+      pressure, maxPressure: this.maxPressure, speed: Math.min(1, this.speed / 30), angle: d.angle, startAngle: this.startAngle ?? d.angle,
+      twist: d.twist, tiltX: d.tiltX, tiltY: d.tiltY, tangential: d.tangential, distance: d.distance, time: d.time, index: this.index++, random: rand,
+      strokeRandom: (k) => {
+        let v = this.strokeRands.get(k);
+        if (v === undefined) this.strokeRands.set(k, (v = rand()));
+        return v;
+      },
+      viewAngle: this.hand ? this.hand.view : (this.style.view ?? 0),
+    };
+  }
+
+  /** A dab's shape from the brush's tip at this dab's size, ratio, softness, turn and flips. */
+  private shapeOf(look: DabLook, b: Brush = this.style.brush, base = this.style.size): DabShape {
+    const tip = b.tip, size = Math.max(0, base * look.scale);
+    // (the brush file's angle turns counter-clockwise; the view's turn and the tip's own add to it)
+    const theta = tip.angle + look.rotation + ((this.style.angle ?? 0) * Math.PI) / 180;
+    const pic = tip.type === "image" ? tipPicture(tip.file) : undefined;
+    let shape: Shape, w: number, h: number;
+    if (pic) {
+      const k = size / Math.max(1, pic.w);
+      shape = pictureShape(pic, k);
+      w = pic.w * k;
+      h = pic.h * k;
+    } else {
+      const t = tip.type === "auto" ? tip : autoTip();
+      const ratio = t.ratio * look.ratio;
+      shape = autoShape(t, size, ratio, look.softness);
+      w = size;
+      h = size * ratio;
+    }
+    return { shape, w, h, angle: -theta, flipX: look.mirrorH !== !!this.hand?.flipX, flipY: look.mirrorV !== !!this.hand?.flipY };
+  }
+
+  /** How far to the next dab, going in `angle` (from the last dab's spacing, which may differ along and across it). */
+  private step(angle: number): number {
+    if (!this.space) return Math.max(0.5, this.style.size * 0.1);
+    const [sx, sy, turn] = this.space, a = angle + turn, c = Math.cos(a), s = Math.sin(a);
+    if (sx <= 0 || sy <= 0) return 0.5;
+    return Math.max(0.5, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
+  }
+
+  /** More points of the stroke: painted at once. Returns the box that changed. */
+  add(points: readonly StrokePoint[]): Box | null {
+    if (!points.length) return null;
+    if (!this.points.length) {
+      // (a stroke's chances come from its first point, so the same points paint the same dabs)
+      const [x, y] = points[0]!;
+      this.rand = seeded(Math.round(x * 131) * 7919 + Math.round(y * 137) * 104729 + this.style.brush.id.length);
+      const t = this.style.brush.texture;
+      if (t) this.texOffset = [t.offset[0] + (t.random[0] ? Math.floor(this.rand() * t.maxOffset[0]) : 0), t.offset[1] + (t.random[1] ? Math.floor(this.rand() * t.maxOffset[1]) : 0)];
+    }
+    this.points.push(...points);
+    this.added = null;
+    if (!this.hands) this.lay(points);
+    else {
+      // (each hand paints the points through its transform, with its own place along the stroke, as the original's painter for each)
+      for (const h of this.hands) {
+        Object.assign(this, h.state);
+        this.hand = h.look;
+        this.lay(points.map((q) => {
+          const r = [...q] as unknown as number[], [x, y] = mapPoint(h.m, q[0], q[1]);
+          r[0] = x;
+          r[1] = y;
+          return r as unknown as StrokePoint;
+        }));
+        for (const k of HAND_STATE) h.state[k] = this[k];
+      }
+      this.hand = null;
+    }
+    const box = this.added as Box | null;
+    if (!box) return null;
+    if (this.gpu) this.gpu.show(box);
+    else if (!this.onLayer) {
+      ctxOf(this.buf!).putImageData(this.cover!.pixels(box, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha(), this.maskOver()), box.x0, box.y0);
+      this.showOver(box);
+    }
+    this.box = unite(this.box, box);
+    this.p.touched(this.layer.id, box);
+    this.p.recompose(box);
+    return box;
+  }
+
+  /** Dabs along the points (and the masking brush's), from where the stroke had got to. */
+  private lay(points: readonly StrokePoint[]): void {
+    const going = this.last !== null;
+    const from = going ? [this.last!, ...points] : points;
+    this.last = points[points.length - 1]!;
+    const air = this.style.brush.airbrush;
+    const timing = air ? { interval: () => this.airInterval, distance: !air.ignoreSpacing, carry: this.carryTime } : undefined;
+    const r = placeDabs(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d), timing);
+    this.carry = r.carry;
+    this.carryTime = r.carryTime;
+    this.gone = r.gone;
+    if (this.masking) {
+      const mr = placeDabs(from, (_p, angle) => this.maskStep(angle), this.maskCarry, !going, this.maskGone, (d) => this.maskDab(d));
+      this.maskCarry = mr.carry;
+      this.maskGone = mr.gone;
+    }
+  }
+
+  /** One dab: its look from the brush's options, then painted (or pushed, for smudge and blur). */
+  private dab(d: Dab): void {
+    const b = this.style.brush, input = this.input(d), look = dabLook(b, input), ds = this.shapeOf(look);
+    if (b.airbrush) this.airInterval = airbrushInterval(b, input);
+    const turn = -ds.angle;
+    this.lastScale = look.scale;
+    this.lastTurn = ds.angle;
+    this.space = (() => {
+      const [sx, sy] = spacingOf(b, ds.w, ds.h, look.spacing);
+      return [sx, sy, b.isotropic ? 0 : turn] as const;
+    })();
+    let x = d.x, y = d.y;
+    if (look.scatter > 0 && (b.scatterAxes[0] || b.scatterAxes[1])) {
+      const reach = Math.max(ds.w, ds.h) * look.scatter, j = (2 * this.rand() - 1) * reach;
+      if (b.scatterAxes[0] && b.scatterAxes[1]) {
+        x += j;
+        y += (2 * this.rand() - 1) * reach;
+      } else if (b.scatterAxes[0]) {
+        x += Math.cos(d.angle) * j;
+        y += Math.sin(d.angle) * j;
+      } else {
+        x += -Math.sin(d.angle) * j;
+        y += Math.cos(d.angle) * j;
+      }
+    }
+    if (look.sharpness !== null && b.sharpAlign && (b.options.sharpness?.value ?? 0) > 0) {
+      // (sharpness with its outline aligned to the pixel grid: the dab pulled onto whole pixels, as the original's)
+      x = look.sharpness * Math.round(x) + (1 - look.sharpness) * x;
+      y = look.sharpness * Math.round(y) + (1 - look.sharpness) * y;
+    }
+    if (ds.w <= 0.01 || ds.h <= 0.01) return;
+    const reach = (ds.shape.round ? ds.shape.hw : Math.hypot(ds.shape.hw, ds.shape.hh)) + 1;
+    const box = clampBox({ x0: Math.floor(x - reach), y0: Math.floor(y - reach), x1: Math.ceil(x + reach), y1: Math.ceil(y + reach) }, this.p.width, this.p.height);
+    if (!box) return;
+    if (b.kind === "smudge") {
+      const r = this.colourSmudge(x, y, ds, look);
+      if (r) this.added = unite(this.added, r);
+      return;
+    }
+    if (this.onLayer) this.smudge(x, y, ds, look);
+    else this.paint(x, y, ds, look);
+    this.added = unite(this.added, box);
+  }
+
+  /** A paint dab, its coverage added up exactly (`Coverage`). */
+  private paint(x: number, y: number, ds: DabShape, look: DabLook): void {
+    const b = this.style.brush, cov = (this.cover ??= new Coverage(this.p.width, this.p.height));
+    const tip = b.tip.type === "auto" ? b.tip : null;
+    // (washing: the stroke's opacity is laid with it at the end; building up: each dab carries it)
+    // (a masked brush always washes, as the original's)
+    const wash = b.wash || !!this.masking, cap = wash ? look.opacity : look.opacity * this.style.opacity;
+    this.average = this.average < cap ? cap : 0.1 * cap + 0.9 * this.average;
+    const stamp: StampLook = {
+      angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: look.flow, wash, cap, average: this.average,
+      threshold: look.sharpness, soften: b.sharpSoftness, texture: this.tex && look.texture > 0 ? textureFn(this.tex, look.texture, this.texOffset[0], this.texOffset[1]) : null,
+      density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand,
+    };
+    if (this.dabColours) stamp.colour = this.dabColour(look);
+    if (this.gpu && ds.shape.gpu) {
+      const t = this.tex && look.texture > 0 ? maskOf(this.tex) : null;
+      const rough = stamp.randomness > 0 || stamp.density < 1;
+      this.gpu.stamp(x, y, ds.shape, stamp, t ? { mask: t, mode: this.tex!.mode === "subtract" ? "subtract" : "multiply", strength: look.texture, ox: this.texOffset[0], oy: this.texOffset[1] } : null, rough ? Math.floor(this.rand() * 0x7fffffff) : 0);
+    } else cov.stamp(x, y, ds.shape, stamp);
+  }
+  private cover: Coverage | null = null;
+  /** The masked brush's own coverage, and its own spacing along the stroke (it is placed apart from the brush's dabs, as the original). */
+  private maskCover: Coverage | null = null;
+  private maskCarry = 0;
+  private maskGone = 0;
+  private maskSpace: readonly [number, number, number] | null = null;
+  private maskPen: [number, { x: number; y: number; time: number } | null, number, number, number | null] = [0, null, 0, 0, null];
+  private readonly masking: { brush: Brush; size: number; f: (m: number, a: number) => number } | null;
+  /** A dab of the masked brush: white coverage piled up as a washing brush piles it, at its own opacity and flow. */
+  private maskDab(d: Dab): void {
+    // (the pen read for the masked brush with its own count of dabs and its own speed, as a paint op of its own reads it)
+    const own = [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle] as const;
+    [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle] = this.maskPen;
+    const input = this.input(d);
+    this.maskPen = [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle];
+    [this.index, this.lastDab, this.speed, this.maxPressure, this.startAngle] = own;
+    const m = this.masking!, b = m.brush, look = dabLook(b, input), ds = this.shapeOf(look, b, m.size);
+    const [sx, sy] = spacingOf(b, ds.w, ds.h, look.spacing);
+    this.maskSpace = [sx, sy, b.isotropic ? 0 : ds.angle];
+    if (ds.w <= 0.01 || ds.h <= 0.01) return;
+    const cov = (this.maskCover ??= new Coverage(this.p.width, this.p.height)), cap = Math.max(0, Math.min(1, look.opacity * b.opacity));
+    const tip = b.tip.type === "auto" ? b.tip : null;
+    cov.stamp(d.x, d.y, ds.shape, { angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: look.flow, wash: true, cap, average: cap, threshold: look.sharpness, soften: b.sharpSoftness, texture: null, density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand });
+    const reach = (ds.shape.round ? ds.shape.hw : Math.hypot(ds.shape.hw, ds.shape.hh)) + 1;
+    const box = clampBox({ x0: Math.floor(d.x - reach), y0: Math.floor(d.y - reach), x1: Math.ceil(d.x + reach), y1: Math.ceil(d.y + reach) }, this.p.width, this.p.height);
+    if (box) this.added = unite(this.added, box);
+  }
+  /** The masked brush's coverage and mode, for the stroke's pixels (null: none). */
+  private maskOver(): { cov: Coverage; f: (m: number, a: number) => number } | null {
+    return this.masking ? { cov: (this.maskCover ??= new Coverage(this.p.width, this.p.height)), f: this.masking.f } : null;
+  }
+  private maskStep(angle: number): number {
+    if (!this.maskSpace) return Math.max(0.5, (this.masking?.size ?? this.style.size) * 0.1);
+    const [sx, sy, turn] = this.maskSpace, a = angle + turn, c = Math.cos(a), s = Math.sin(a);
+    if (sx <= 0 || sy <= 0) return 0.5;
+    return Math.max(0.5, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
+  }
+  private readonly dabColours: boolean;
+  /** The brush's texture as this stroke uses it (inverted while erasing when it says so). */
+  private readonly tex: Texture | undefined;
+  /** A dab's colour, as the original's pixel brush picks it: from its source (mixed with the second colour), darkened, then turned. */
+  private dabColour(look: DabLook): [number, number, number] {
+    const b = this.style.brush, fg = rgbOf(this.style.colour);
+    let c: number[];
+    if (b.colourSource === "uniform_random") c = [0, 1, 2].map(() => Math.floor(this.rand() * 256));
+    else if (b.colourSource === "gradient" && this.style.gradient) {
+      const g = colourAt(this.style.gradient, look.mix) ?? [0, 0, 0, 0];
+      c = [g[0] * 255, g[1] * 255, g[2] * 255];
+    } else {
+      // (the paint colour against the second, weighted in 255ths as the original weights them)
+      const bg = rgbOf(this.style.second ?? "#ffffff"), w = look.mix >= 1 ? 255 : Math.trunc(look.mix * 256);
+      c = fg.map((v, i) => Math.round((bg[i]! * (255 - w) + v * w) / 255));
+    }
+    if (look.darken !== null) {
+      const shade = Math.trunc(255 - 255 * look.darken);
+      c = c.map((v) => Math.trunc((Math.round(v) * shade) / 255));
+    }
+    if (look.hsv) {
+      const f = c.map((v) => v / 255);
+      hsvAdjust(f, look.hsv[0], look.hsv[1], look.hsv[2]);
+      c = f.map((v) => v * 255);
+    }
+    return [c[0]!, c[1]!, c[2]!];
+  }
+  private locked: Canvas | null = null;
+
+  /** The layer with the stroke on it, in the box (what is shown, and what the layer becomes). */
+  private showOver(b: Box): void {
+    const x = ctxOf(this.shown!), w = b.x1 - b.x0, h = b.y1 - b.y0;
+    x.clearRect(b.x0, b.y0, w, h);
+    x.drawImage(this.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+    this.putStroke(x, b);
+  }
+  private putStroke(x: Ctx, b: Box): void {
+    const w = b.x1 - b.x0, h = b.y1 - b.y0;
+    const blend = this.style.blend ?? "normal";
+    x.save();
+    x.globalAlpha = this.style.brush.wash || this.masking ? this.style.opacity : 1;
+    if (!this.erase && blend !== "normal") {
+      // a mode other than normal: the stroke (inside the layer's paint when its alpha is locked) mixed in by that mode
+      let src: Canvas = this.buf!;
+      if (this.layer.alphaLock) {
+        const t = (this.locked ??= makeCanvas(this.p.width, this.p.height)), tx = ctxOf(t);
+        tx.globalCompositeOperation = "copy";
+        tx.drawImage(this.buf!, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        tx.globalCompositeOperation = "destination-in";
+        tx.drawImage(this.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        tx.globalCompositeOperation = "source-over";
+        src = t;
+      }
+      x.globalCompositeOperation = gco(blend);
+      x.drawImage(src, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+    } else {
+      x.globalCompositeOperation = this.erase ? "destination-out" : this.layer.alphaLock ? "source-atop" : "source-over";
+      x.drawImage(this.buf!, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+    }
+    x.restore();
+  }
+
+  /** The dab's shape as a white picture (alpha is how much), `s` px square with its centre at (cx, cy) in it. */
+  private tipCanvas(ds: DabShape, s: number, cx: number, cy: number): Canvas {
+    const cov = new Coverage(s, s);
+    cov.stamp(cx, cy, ds.shape, { angle: ds.angle, flipX: ds.flipX, flipY: ds.flipY, flow: 1, wash: true, cap: 1, average: 1, threshold: null, soften: 0, texture: null, density: 1, randomness: 0, random: this.rand });
+    const c = makeCanvas(s, s);
+    ctxOf(c).putImageData(cov.pixels({ x0: 0, y0: 0, x1: s, y1: s }, [255, 255, 255], null), 0, 0);
+    return c;
+  }
+
+  /** The colour smudge stroke's state: the layer (and in overlay mode the picture) as exact numbers, the last dab's centre. */
+  private cs: { layer: ExactPixels; image: ExactPixels | null; last: { x: number; y: number } | null; engine: SmudgeEngine; dulled: Float32Array; colour: Float32Array } | null = null;
+  /** A colour smudge dab, as the original's engine lays it (`colour-smudge.ts`). Returns the box it changed. */
+  private colourSmudge(cx: number, cy: number, ds: DabShape, look: DabLook): Box | null {
+    const b = this.style.brush, m = b.smudge ?? SMUDGE_DEFAULTS, W = this.p.width, H = this.p.height;
+    if (!this.cs) {
+      const lx = ctxOf(this.canvas), bytes = (c: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) => (x: number, y: number, w: number, h: number) => c.getImageData(x, y, w, h).data;
+      const [r, g, bl] = rgbOf(this.style.colour);
+      this.cs = {
+        layer: new ExactPixels(W, H, bytes(lx)),
+        image: m.overlay ? new ExactPixels(W, H, bytes(ctxOf(this.p.comp))) : null,
+        last: null,
+        engine: { dulling: m.dulling, smearAlpha: m.smearAlpha, legacy: !m.newEngine, colourOp: compositeOf(b.blend) },
+        dulled: new Float32Array(4),
+        colour: Float32Array.of(r / 255, g / 255, bl / 255, 1),
+      };
+    }
+    const cs = this.cs;
+    // (the dab's turned size, placed on whole pixels; smearing reads whole pixels, so its shape is too)
+    const c = Math.abs(Math.cos(ds.angle)), sn = Math.abs(Math.sin(ds.angle));
+    const { rect, ox, oy } = dabRect(cx, cy, ds.w * c + ds.h * sn, ds.w * sn + ds.h * c, m.dulling);
+    const centre = { x: rect.x + rect.w / 2, y: rect.y + rect.h / 2 };
+    const src = cs.last ? sourceRect(rect, cs.last) : rect, first = !cs.last;
+    cs.last = centre;
+    // (the first dab only notes where the paint is taken from)
+    if (first) return null;
+    const mask = new Float32Array(rect.w * rect.h), sh = ds.shape, n = sh.samples, step = 1 / n, k8 = 1 / (n * n);
+    const cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1, mx = rect.x + ox, my = rect.y + oy;
+    const tex = this.tex && look.texture > 0 ? textureFn(this.tex, look.texture, this.texOffset[0], this.texOffset[1]) : null;
+    const sel = this.p.selectionAlpha();
+    for (let y = 0; y < rect.h; y++)
+      for (let x = 0; x < rect.w; x++) {
+        let a = 0;
+        for (let sy = 0; sy < n; sy++) {
+          const dy = rect.y + y + (sy + 0.5) * step - my;
+          for (let sx = 0; sx < n; sx++) {
+            const dx = rect.x + x + (sx + 0.5) * step - mx;
+            a += sh.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+          }
+        }
+        a *= k8;
+        if (look.sharpness !== null) a = sharpen(a, look.sharpness, b.sharpSoftness);
+        if (tex) a = tex(rect.x + x, rect.y + y, a);
+        if (sel) {
+          const px = rect.x + x, py = rect.y + y;
+          a *= px >= 0 && py >= 0 && px < W && py < H ? sel[py * W + px]! / 255 : 0;
+        }
+        mask[y * rect.w + x] = a;
+      }
+    const opacity = Math.max(0, Math.min(1, look.opacity * this.style.opacity));
+    const maxSmudge = b.options.smudge?.value ?? b.strength;
+    // (the paint colour turned by the brush's Hue, Saturation and Value at this dab)
+    let colour = cs.colour;
+    if (look.hsv) {
+      colour = Float32Array.from(cs.colour);
+      hsvAdjust(colour, look.hsv[0], look.hsv[1], look.hsv[2]);
+    }
+    smudgeDab(cs.engine, cs.image ?? cs.layer, cs.image ? [cs.layer, cs.image] : [cs.layer], {
+      dst: rect, src, mask, colour, opacity, colourRate: look.colour, smudgeRate: look.smudge, maxSmudgeRate: maxSmudge, radius: look.radius,
+    }, this.layer.alphaLock, cs.dulled);
+    // (the dab's pixels back on the layer)
+    const box = clampBox({ x0: rect.x, y0: rect.y, x1: rect.x + rect.w, y1: rect.y + rect.h }, W, H);
+    if (!box) return null;
+    const w = box.x1 - box.x0, h = box.y1 - box.y0;
+    ctxOf(this.canvas).putImageData(new ImageData(cs.layer.bytes({ x: box.x0, y: box.y0, w, h }) as Uint8ClampedArray<ArrayBuffer>, w, h), box.x0, box.y0);
+    return box;
+  }
+
+  /** A blur dab, on the layer itself. */
+  private smudge(cx: number, cy: number, ds: DabShape, look: DabLook): void {
+    const { brush } = this.style;
+    const lx = ctxOf(this.canvas);
+    const reach = Math.max(1, Math.ceil(Math.hypot(ds.shape.hw, ds.shape.hh))), s = reach * 2;
+    const x0 = Math.floor(cx) - reach, y0 = Math.floor(cy) - reach;
+    const strength = Math.max(0, Math.min(1, brush.strength * look.opacity * look.flow * this.style.opacity));
+    const shape = this.tipCanvas(ds, s, cx - x0, cy - y0);
+    if (this.tmp.width !== s) {
+      this.tmp.width = s;
+      this.tmp.height = s;
+    }
+    const tx = ctxOf(this.tmp);
+    tx.globalAlpha = 1;
+    tx.globalCompositeOperation = "copy";
+    {
+      const pad = Math.ceil(s * 0.3);
+      const src = this.src;
+      if (src.width !== s + pad * 2) src.width = src.height = s + pad * 2;
+      const sx = ctxOf(src);
+      sx.globalCompositeOperation = "copy";
+      sx.drawImage(this.canvas, x0 - pad, y0 - pad, s + pad * 2, s + pad * 2, 0, 0, s + pad * 2, s + pad * 2);
+      const radius = Math.max(0.6, ds.w * 0.06 * (0.4 + brush.strength));
+      if (canBlur()) {
+        tx.filter = `blur(${radius.toFixed(2)}px)`;
+        tx.drawImage(src, pad, pad, s, s, 0, 0, s, s);
+        tx.filter = "none";
+      } else {
+        const k = Math.max(1, Math.round(s / Math.max(2, radius))), small = makeCanvas(k, k);
+        ctxOf(small).drawImage(src, pad, pad, s, s, 0, 0, k, k);
+        tx.imageSmoothingQuality = "high";
+        tx.drawImage(small, 0, 0, s, s);
+      }
+    }
+    // where the dab reaches: its tip, inside the selection
+    if (this.tipMask.width !== s) this.tipMask.width = this.tipMask.height = s;
+    const mx = ctxOf(this.tipMask);
+    mx.globalCompositeOperation = "copy";
+    mx.drawImage(shape, 0, 0, s, s);
+    if (this.p.selection) {
+      mx.globalCompositeOperation = "destination-in";
+      mx.drawImage(this.p.selection, x0, y0, s, s, 0, 0, s, s);
+    }
+    tx.globalCompositeOperation = "destination-in";
+    tx.drawImage(this.tipMask, 0, 0);
+    const k = strength;
+    if (this.layer.alphaLock) {
+      lx.globalAlpha = k;
+      lx.globalCompositeOperation = "source-atop";
+      lx.drawImage(this.tmp, x0, y0, s, s);
+    } else {
+      // the paint under the dab becomes the new paint, by k (in place, so it can thin paint out too):
+      // what is there loses k of itself where the tip is, and k of the new paint is added
+      lx.globalAlpha = k;
+      lx.globalCompositeOperation = "destination-out";
+      lx.drawImage(this.tipMask, x0, y0, s, s);
+      lx.globalCompositeOperation = "lighter";
+      lx.drawImage(this.tmp, x0, y0, s, s);
+    }
+    lx.globalAlpha = 1;
+    lx.globalCompositeOperation = "source-over";
+  }
+
+  /** The pen lifted: the stroke goes onto the layer. Returns the box it changed (null: it painted nothing). */
+  end(): Box | null {
+    if (this.gpu) {
+      // (the coverage the graphics card piled up, laid on the layer as the processor lays its own)
+      const b = this.box, v = b ? this.gpu.coverage(b) : null;
+      if (b && v) {
+        this.cover!.put(b, v);
+        ctxOf(this.buf!).putImageData(this.cover!.pixels(b, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha(), this.maskOver()), b.x0, b.y0);
+      }
+      this.gpu.end(b);
+    }
+    if (this.buf && this.box) this.putStroke(ctxOf(this.canvas), this.box);
+    // (the picture was not shown the stroke while the graphics card painted it)
+    if (this.gpu && this.box) this.p.recompose(this.box);
+    this.p.standIn(null);
+    this.wipe();
+    return this.box;
+  }
+  /** The stroke's sheets cleared where it used them, for the next stroke. */
+  private wipe(): void {
+    this.cover?.clear();
+    this.maskCover?.clear();
+    const b = this.box;
+    if (!b) return;
+    for (const c of [this.buf, this.shown]) if (c) ctxOf(c).clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  }
+
+  /** Throw the stroke away: the layer as it was. */
+  cancel(): void {
+    this.gpu?.end(this.box);
+    this.p.standIn(null);
+    this.wipe();
+    this.p.revert(this.layer.id);
+  }
+
+  get changesLayer(): boolean {
+    return this.onLayer;
+  }
+}

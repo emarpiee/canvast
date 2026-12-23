@@ -1,0 +1,163 @@
+/**
+ * The filters of the Filter menu: every group's filters (filter-*.ts) in one registry, and the runner. A filter works on the layer inside
+ * the selection (its soft edge blends the change in) or on the whole layer, shows a preview as its settings change, and is one undo step
+ * when applied. Filter layers and filter masks run the same filters.
+ */
+import { type Box, type Canvas, type Painting, ctxOf, makeCanvas, setFilterReach, setFilterRunner } from "./engine";
+import { selectionBox, type Done } from "./ops";
+import { FILTER_GROUP_IDS, FILTER_GROUP_NAMES, type FilterDef, type FilterGroup, type FilterIO, type FilterValues, type FilterWidget } from "./filter-kit";
+import { ADJUST_FILTERS } from "./filter-adjust";
+import { CONVOLVE_FILTERS } from "./filter-convolve";
+import { ART_FILTERS } from "./filter-art";
+import { MAP_FILTERS } from "./filter-map";
+import { HALFTONE_FILTERS } from "./filter-halftone";
+
+export type { FilterDef, FilterValues } from "./filter-kit";
+
+/** Every filter, by the original's id. */
+export const FILTERS: Readonly<Record<string, FilterDef>> = Object.fromEntries([...ADJUST_FILTERS, ...CONVOLVE_FILTERS, ...ART_FILTERS, ...HALFTONE_FILTERS, ...MAP_FILTERS].map((d) => [d.id, d]));
+export const FILTER_IDS: readonly string[] = Object.keys(FILTERS).sort();
+
+/** The Filter menu's groups in the original's order, each one's filters ordered by id as the original's menu (empty groups left out). */
+export const FILTER_GROUPS: ReadonlyArray<{ id: FilterGroup; name: string; ids: readonly string[] }> = FILTER_GROUP_IDS.map((g) => ({ id: g, name: FILTER_GROUP_NAMES[g], ids: FILTER_IDS.filter((id) => FILTERS[id]!.group === g) })).filter((g) => g.ids.length > 0);
+
+/** canvast's first filters' ids, as the original names them (older files and commands); Brightness and contrast has none in the release. */
+const OLD_IDS: Record<string, string> = { hsv: "hsvadjustment", curves: "perchannel", balance: "colorbalance", blur: "gaussian blur", sharpen: "unsharp" };
+/** A filter id as given (the original's, or canvast's older one), or null when no filter has it. */
+export function filterIdOf(id: unknown): string | null {
+  if (typeof id !== "string") return null;
+  if (FILTERS[id]) return id;
+  const now = OLD_IDS[id];
+  return now && FILTERS[now] ? now : null;
+}
+
+/** Whether the filter has a window (settings to set, or the original's "No configuration options" window). */
+export const asks = (id: string): boolean => {
+  const d = FILTERS[id];
+  return !!d && (!!d.rows?.length || !!d.widgets?.length || !!d.asks);
+};
+
+/** The keys a widget keeps its values under (its channels' curves and drivers, its active channel, or its one key). */
+export function widgetKeys(w: FilterWidget): string[] {
+  if (w.kind === "curves" || w.kind === "crossCurves") return ["activeCh", ...w.channels.map((_c, i) => `curve${i}`), ...(w.kind === "crossCurves" ? w.channels.map((_c, i) => `driver${i}`) : [])];
+  return [w.key];
+}
+
+/** The filter's values at their defaults. */
+export function defaultValues(id: string): FilterValues {
+  const d = FILTERS[id];
+  if (!d) return {};
+  const out: FilterValues = {};
+  for (const w of d.widgets ?? []) for (const k of widgetKeys(w)) out[k] = k === "activeCh" ? 0 : "";
+  Object.assign(out, d.hidden ?? {});
+  for (const r of d.rows ?? []) out[r.k] = r.def;
+  return out;
+}
+
+/** Values as given, kept only where the filter has such a value and of the same kind as its default (a number in its row's range). */
+export function cleanValues(id: string, raw: unknown): FilterValues {
+  const out = defaultValues(id), d = FILTERS[id];
+  if (!d || !raw || typeof raw !== "object") return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (!(k in out) || typeof v !== typeof out[k]) continue;
+    const row = d.rows?.find((r) => r.k === k);
+    if (typeof v === "number") {
+      if (!Number.isFinite(v)) continue;
+      out[k] = row?.t === "range" ? Math.min(row.max, Math.max(row.min, v)) : v;
+    } else if (typeof v === "string") {
+      if (row?.t === "choice" && !row.opts.some((o) => o[0] === v)) continue;
+      if (row?.t === "colour" && !/^#[0-9a-f]{6}$/i.test(v)) continue;
+      out[k] = v.slice(0, 20000);
+    } else if (typeof v === "boolean") out[k] = v;
+  }
+  return out;
+}
+
+export interface FilterRun {
+  filter: string;
+  values: FilterValues;
+}
+
+/**
+ * The resources a widget names, read for the work (a gradient baked with the colours, a palette, an image's or a pattern's pixels): null while one is
+ * still being read (the app draws again once it is) or when it cannot be. Set by the app.
+ */
+let resolve: (kind: "gradient" | "palette" | "image" | "pattern", id: string) => unknown = () => null;
+export const setFilterResources = (f: typeof resolve): void => void (resolve = f);
+
+/** Where a filter works: the selection's box, or the whole painting. */
+export function filterBox(p: Painting): Box {
+  return selectionBox(p) ?? { x0: 0, y0: 0, x1: p.width, y1: p.height };
+}
+
+/**
+ * The layer's pixels in the box with the filter run on them (it reads the pixels round the box that it needs, inside the layer), blended
+ * in by the selection's alpha (none: no painting given).
+ */
+export function filtered(p: Painting | null, layer: Canvas, run: FilterRun, b: Box): ImageData {
+  const w = b.x1 - b.x0, h = b.y1 - b.y0, x = ctxOf(layer);
+  const before = x.getImageData(b.x0, b.y0, w, h), after = new ImageData(new Uint8ClampedArray(before.data), w, h);
+  const d = FILTERS[run.filter];
+  if (d) {
+    const v = { ...defaultValues(run.filter), ...run.values };
+    const m = d.margin?.(v) ?? 0;
+    const LW = layer.width, LH = layer.height;
+    const sx0 = m === "all" ? 0 : Math.max(0, b.x0 - m), sy0 = m === "all" ? 0 : Math.max(0, b.y0 - m);
+    const sx1 = m === "all" ? LW : Math.min(LW, b.x1 + m), sy1 = m === "all" ? LH : Math.min(LH, b.y1 + m);
+    const src = sx0 === b.x0 && sy0 === b.y0 && sx1 === b.x1 && sy1 === b.y1 ? before.data : x.getImageData(sx0, sy0, sx1 - sx0, sy1 - sy0).data;
+    const res: Record<string, unknown> = {};
+    for (const wd of d.widgets ?? []) if (wd.kind === "gradient" || wd.kind === "palette" || wd.kind === "image" || wd.kind === "pattern") res[wd.key] = resolve(wd.kind, String(v[wd.key] ?? ""));
+    const io: FilterIO = { src, sw: sx1 - sx0, sh: sy1 - sy0, ox: b.x0 - sx0, oy: b.y0 - sy0, w, h, out: after.data, x0: b.x0, y0: b.y0, width: p?.width ?? LW, height: p?.height ?? LH, v, res };
+    d.run(io);
+  }
+  const sel = p?.selectionAlpha();
+  if (p && sel) {
+    const b0 = before.data, px = after.data;
+    for (let yy = 0; yy < h; yy++)
+      for (let xx = 0; xx < w; xx++) {
+        const mm = sel[(b.y0 + yy) * p.width + b.x0 + xx]! / 255, i = (yy * w + xx) * 4;
+        if (mm >= 1) continue;
+        for (let c = 0; c < 4; c++) px[i + c] = b0[i + c]! + (px[i + c]! - b0[i + c]!) * mm;
+      }
+  }
+  return after;
+}
+
+/** The layer with the filter on it, as a sheet to show in its place while the values change (the preview). */
+export function previewSheet(p: Painting, id: string, run: FilterRun, sheet: Canvas | null): Canvas | null {
+  const layer = p.canvases.get(id);
+  if (!layer) return null;
+  const out = sheet && sheet.width === p.width && sheet.height === p.height ? sheet : makeCanvas(p.width, p.height), x = ctxOf(out);
+  x.globalCompositeOperation = "copy";
+  x.drawImage(layer, 0, 0);
+  x.globalCompositeOperation = "source-over";
+  const b = filterBox(p);
+  x.putImageData(filtered(p, layer, run, b), b.x0, b.y0);
+  return out;
+}
+
+/** Run the filter on the layer, as one undo step. */
+export function applyFilter(p: Painting, id: string, run: FilterRun): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind !== "paint") return { ok: false, error: "Pick a paint layer." };
+  if (f.node.locked) return { ok: false, error: `“${f.node.name}” is locked.` };
+  const d = FILTERS[run.filter];
+  if (!d) return { ok: false, error: `A filter is one of: ${FILTER_IDS.join(", ")}.` };
+  const layer = p.canvases.get(id)!, b = filterBox(p);
+  p.change(d.name, () => {
+    ctxOf(layer).putImageData(filtered(p, layer, run, b), b.x0, b.y0);
+    p.touched(id, b);
+  });
+  return { ok: true, what: d.name };
+}
+
+// (filter layers and filter masks draw with these filters: by the original's id, or an older one of canvast's)
+setFilterRunner((src, f, b) => {
+  const id = filterIdOf(f.id);
+  return id ? filtered(null, src, { filter: id, values: cleanValues(id, f.values) }, b) : ctxOf(src).getImageData(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+});
+setFilterReach((f) => {
+  const id = filterIdOf(f.id);
+  const m = id ? FILTERS[id]!.margin?.(cleanValues(id, f.values)) ?? 0 : 0;
+  return m === "all" || m > 0;
+});

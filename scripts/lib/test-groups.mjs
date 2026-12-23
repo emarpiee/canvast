@@ -13,6 +13,7 @@ export const GROUPS = {
   interface: ["settings", "dock", "a11y", "contrast", "icon-audit", "scrub-audit", "bar-layouts", "commands", "spacing", "small-screen"],
   packages: ["colour-picker", "colour-picker-package", "patterns-package"],
   artcraft: ["photocraft"],
+  painting: ["painting"],
   smoke: ["scenarios", "release", "opens"],
 };
 /** Always run, whatever changed: a few whole-app scenarios and the release checks (about a minute). */
@@ -36,6 +37,8 @@ export const RULES = [
   [/\.md$/, []],
   // the specs themselves: their own group
   [/^tests\/e2e\/(.+)\.spec\.ts$/, (m) => [groupOf(m[1])]],
+  // the painting tool: its package, its host and its check
+  [/^(src\/painting\/|src\/ui\/painting-host\.ts$|scripts\/check-painting\.mjs$)/, ["painting"]],
   // ArtCraft's tools (PhotoCraft): their helpers and the release they carry
   [/^(src|scripts)\/artcraft\//, ["artcraft"]],
   [/^src\/integrations\/|^scripts\/lib\/editions\.mjs$/, ["artcraft"]], // (what an edition carries: photocraft.spec opens the lite one)

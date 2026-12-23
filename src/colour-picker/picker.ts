@@ -138,6 +138,8 @@ export interface ColourPicker {
   setSliders(on: boolean): void;
   setFormat(format: TextFormat): void;
   setGroups(groups: readonly SwatchGroup[]): void;
+  /** A new side for the hue ring, in CSS px (at least 120): every layout is laid out and painted again at it (for a picker that fills a panel). */
+  setSize(px: number): void;
   destroy(): void;
 }
 
@@ -196,7 +198,7 @@ const grade = (r: number, fail: string): string => (r >= 7 ? "AAA" : r >= 4.5 ? 
 export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   if (options.injectStyles !== false) ensureStyles();
   const L: Labels = { ...DEFAULT_LABELS, ...options.labels };
-  const size = options.size ?? 232;
+  let size = options.size ?? 232;
   const display = options.display ?? ((h: string) => h);
   const useAlpha = options.alpha === true;
   const views = (options.views?.length ? options.views : VIEWS).filter((v) => VIEWS.includes(v));
@@ -996,6 +998,15 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     setGroups(g) {
       groups = g;
       renderGroups();
+      show();
+    },
+    setSize(px) {
+      const n = Math.max(120, Math.round(px));
+      if (n === size || !Number.isFinite(n)) return;
+      size = n;
+      root.style.setProperty("--cp-size", `${size}px`);
+      place();
+      boxKey = "";
       show();
     },
     destroy() {

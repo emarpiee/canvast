@@ -1,0 +1,645 @@
+/**
+ * Brush files brought in: brush presets (.kpp: a PNG picture of the brush with its settings written inside it), tip pictures (.gbr,
+ * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
+ * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
+ */
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, MASKING_OPS, SENSOR_IDS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { LINEAR, parseCurve } from "./curve";
+import { addPattern, hasPattern } from "./resources";
+import { readGradientFile } from "./gradient";
+import { readPaletteFile } from "./palette-file";
+import { type AutoTip, type ImageTip, addTipPicture, autoTip, hasTipPicture, pictureCoverage, tipPicture } from "./tip";
+
+// ---- the PNG's text
+
+const u32 = (b: Uint8Array, i: number): number => ((b[i]! << 24) | (b[i + 1]! << 16) | (b[i + 2]! << 8) | b[i + 3]!) >>> 0;
+const latin = (b: Uint8Array): string => Array.from(b, (c) => String.fromCharCode(c)).join("");
+
+async function inflate(data: Uint8Array): Promise<Uint8Array> {
+  const s = new Blob([data as BlobPart]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+/** The text a PNG keeps under `key` (tEXt, zTXt or iTXt), or null. */
+export async function pngText(bytes: Uint8Array, key: string): Promise<string | null> {
+  if (bytes.length < 8 || u32(bytes, 0) !== 0x89504e47) return null;
+  let i = 8;
+  while (i + 8 <= bytes.length) {
+    const n = u32(bytes, i), type = latin(bytes.subarray(i + 4, i + 8)), data = bytes.subarray(i + 8, i + 8 + n);
+    if (type === "tEXt" || type === "zTXt" || type === "iTXt") {
+      const z = data.indexOf(0);
+      if (z > 0 && latin(data.subarray(0, z)) === key) {
+        if (type === "tEXt") return new TextDecoder().decode(data.subarray(z + 1));
+        if (type === "zTXt") return new TextDecoder().decode(await inflate(data.subarray(z + 2)));
+        // iTXt: compressed flag, method, language\0, translated keyword\0, text
+        const comp = data[z + 1] === 1;
+        let j = z + 3;
+        j = data.indexOf(0, j) + 1;
+        j = data.indexOf(0, j) + 1;
+        const t = data.subarray(j);
+        return new TextDecoder().decode(comp ? await inflate(t) : t);
+      }
+    }
+    if (type === "IEND") break;
+    i += 12 + n;
+  }
+  return null;
+}
+
+/** A preset's settings: its name, its engine, and each setting as text. */
+export interface PresetText {
+  name: string;
+  engine: string;
+  params: Map<string, string>;
+}
+const unesc = (s: string): string => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
+export function readPresetXml(xml: string): PresetText | null {
+  const head = /<Preset\b([^>]*)>/.exec(xml);
+  if (!head) return null;
+  const attr = (k: string): string => unesc(new RegExp(`\\b${k}="([^"]*)"`).exec(head[1]!)?.[1] ?? "");
+  const params = new Map<string, string>();
+  for (const m of xml.matchAll(/<param\b([^>]*?)(?:\/>|>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]*))<\/param>)/g)) {
+    const name = /\bname="([^"]*)"/.exec(m[1]!)?.[1];
+    if (name !== undefined) params.set(unesc(name), m[2] ?? unesc(m[3] ?? ""));
+  }
+  return { name: attr("name"), engine: attr("paintopid"), params };
+}
+
+// ---- settings into a brush
+
+const num = (v: string | undefined, d: number): number => {
+  const n = Number(v);
+  return v !== undefined && v !== "" && Number.isFinite(n) ? n : d;
+};
+const yes = (v: string | undefined): boolean => v === "true" || v === "1";
+const ALIAS: Record<string, SensorId> = { declination: "tiltelevation", ascension: "tiltdirection", fuzzy: "fuzzy", fuzzystroke: "fuzzystroke", fuzzyStroke: "fuzzystroke", pressureIn: "pressurein", tangentialpressure: "tangentialpressure" };
+const sensorId = (id: string): SensorId | null => ALIAS[id] ?? ((SENSOR_IDS as readonly string[]).includes(id.toLowerCase()) ? (id.toLowerCase() as SensorId) : null);
+
+function attrsOf(tag: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const a of tag.matchAll(/([\w:.-]+)\s*=\s*"([^"]*)"/g)) out[a[1]!] = unesc(a[2]!);
+  return out;
+}
+/** The sensors of an option's settings (one, or a list), each with its own curve. */
+function sensorsOf(text: string): Array<Sensor & { hasCurve: boolean }> {
+  const out: Array<Sensor & { hasCurve: boolean }> = [];
+  const one = (tag: string, body: string): void => {
+    const a = attrsOf(tag), id = sensorId(a["id"] ?? "");
+    if (!id) return;
+    const c = /<curve>([^<]*)<\/curve>/.exec(body)?.[1];
+    const s: Sensor & { hasCurve: boolean } = { id, curve: (c && parseCurve(c)) || LINEAR, hasCurve: !!c };
+    if (a["length"]) s.length = num(a["length"], 30);
+    if (a["periodic"]) s.periodic = yes(a["periodic"]);
+    if (a["angleOffset"]) s.offset = num(a["angleOffset"], 0);
+    if (a["lockedAngleMode"]) s.locked = yes(a["lockedAngleMode"]);
+    out.push(s);
+  };
+  if (/id="sensorslist"/.test(text)) {
+    for (const m of text.matchAll(/<ChildSensor\b([^>]*?)(?:\/>|>([\s\S]*?)<\/ChildSensor>)/g)) one(m[1]!, m[2] ?? "");
+  } else {
+    const m = /<params\b([^>]*?)(?:\/>|>([\s\S]*?)<\/params>)/.exec(text);
+    if (m) one(m[1]!, m[2] ?? "");
+  }
+  return out;
+}
+const MIXES: SensorMix[] = ["multiply", "add", "max", "min", "difference"];
+
+/**
+ * An option as the preset has it: on when the file says so (opacity and flow are always on), its sensors when it uses its curves, each
+ * with its own curve or the one they share. Null when off.
+ */
+function optionOf(p: Map<string, string>, id: string, alwaysOn: boolean, prefix = ""): BrushOption | null {
+  const k = prefix + id;
+  const on = alwaysOn || yes(p.get("Pressure" + k));
+  if (!on) return null;
+  const value = num(p.get(k + "Value"), 1);
+  const useCurve = p.get(k + "UseCurve") !== "false";
+  let sensors: Array<Sensor & { hasCurve: boolean }> = useCurve ? sensorsOf(p.get(k + "Sensor") ?? "") : [];
+  if (useCurve && !sensors.length) sensors = [{ id: "pressure", curve: LINEAR, hasCurve: false }];
+  // (an older file: one curve for all, kept apart from the sensors)
+  const shared = p.get(k + "commonCurve") ?? (yes(p.get("Custom" + k)) ? p.get("Curve" + k) : undefined);
+  const same = p.get(k + "UseSameCurve") !== "false";
+  if (sensors.some((s) => !s.hasCurve) || (same && shared)) {
+    const c = (shared && parseCurve(shared)) || null;
+    if (c) sensors = sensors.map((s) => (same || !s.hasCurve ? { ...s, curve: c } : s));
+  } else if (same && sensors.length > 1) {
+    // (the curve they share: the last one read)
+    const c = sensors[sensors.length - 1]!.curve;
+    sensors = sensors.map((s) => ({ ...s, curve: c }));
+  }
+  // (always on with no sensors: its strength alone, kept by the brush itself (opacity, flow) or by its caller (texture))
+  if (!useCurve && alwaysOn) return null;
+  return { value, mix: MIXES[num(p.get(k + "curveMode"), 0)] ?? "multiply", sensors: sensors.map(({ hasCurve: _, ...s }) => s) };
+}
+
+/** The tip a preset's brush definition describes; picture tips by their file's name. */
+function tipOf(def: string): { tip: AutoTip | ImageTip; size: number; spacing: number; auto: number | null } | null {
+  const b = /<Brush\b([^>]*)>/.exec(def);
+  if (!b) return null;
+  const a = attrsOf(b[1]!);
+  const spacing = num(a["spacing"], 0.1), auto = yes(a["useAutoSpacing"]) ? num(a["autoSpacingCoeff"], 1) : null;
+  if (a["type"] === "auto_brush") {
+    const m = /<MaskGenerator\b([^>]*)\/?>/.exec(def);
+    const g = attrsOf(m?.[1] ?? "");
+    const soft = g["softness_curve"] ? parseCurve(g["softness_curve"]) : null;
+    const tip = autoTip({
+      shape: g["type"] === "rect" ? "rect" : "circle",
+      edge: g["id"] === "soft" ? "soft" : g["id"] === "gauss" ? "gauss" : "default",
+      ratio: num(g["ratio"], 1), hfade: num(g["hfade"], 1), vfade: num(g["vfade"], 1), spikes: num(g["spikes"], 2),
+      angle: num(a["angle"], 0), antialias: yes(g["antialiasEdges"]), density: num(a["density"], 1), randomness: num(a["randomness"], 0),
+      ...(soft ? { softCurve: soft } : {}),
+    });
+    return { tip, size: Math.max(1, num(g["diameter"], 20)), spacing, auto };
+  }
+  if (a["type"] === "png_brush" || a["type"] === "gbr_brush" || a["type"] === "abr_brush" || a["type"] === "svg_brush") {
+    const tip: ImageTip = { type: "image", file: a["filename"] ?? "", scale: num(a["scale"], 1), angle: num(a["angle"], 0) };
+    return { tip, size: 0, spacing, auto };
+  }
+  return null;
+}
+
+/** What became of one preset. */
+export interface PresetResult {
+  brush: Brush | null;
+  /** Why it could not be brought in, or what of it is not painted yet. */
+  notes: string[];
+  /** Tip pictures and patterns it needs that are not known yet. */
+  missing: string[];
+}
+
+/** A brush from a preset's settings (null with why, for an engine this app does not have). */
+export function brushFromPreset(t: PresetText, file: string, tags: readonly string[] = []): PresetResult {
+  const p = t.params, notes: string[] = [], missing: string[] = [];
+  const engine = t.engine || p.get("paintop") || "";
+  if (engine !== "paintbrush" && engine !== "colorsmudge" && engine !== "filter") return { brush: null, notes: [`its ${engine || "unknown"} engine is not in this app yet`], missing };
+  const def = tipOf(p.get("brush_definition") ?? "");
+  if (!def) return { brush: null, notes: ["its tip could not be read"], missing };
+  let size = def.size;
+  if (def.tip.type === "image") {
+    if (!def.tip.file) return { brush: null, notes: ["its tip has no picture"], missing };
+    if (/\.svg$/i.test(def.tip.file) || /\.abr$/i.test(def.tip.file)) notes.push("its tip is a kind of picture this app does not read yet: a round tip stands in");
+    else if (!hasTipPicture(def.tip.file)) missing.push(def.tip.file);
+    // (a picture tip's size: its picture's width at its scale)
+    const pic = tipPicture(def.tip.file);
+    size = Math.max(1, Math.round((pic?.w ?? 64) * def.tip.scale));
+  }
+  const options: Partial<Record<OptionId, BrushOption>> = {};
+  const put = (id: OptionId, o: BrushOption | null): void => void (o && (options[id] = o));
+  put("size", optionOf(p, "Size", false));
+  put("opacity", optionOf(p, "Opacity", true));
+  put("flow", optionOf(p, "Flow", true));
+  put("ratio", optionOf(p, "Ratio", false));
+  put("rotation", optionOf(p, "Rotation", false));
+  put("spacing", optionOf(p, "Spacing", false));
+  put("scatter", optionOf(p, "Scatter", false));
+  put("softness", optionOf(p, "Softness", false));
+  put("mirror", optionOf(p, "Mirror", false));
+  put("sharpness", optionOf(p, "Sharpness", false));
+  // (an older file keeps Scatter's strength as its amount, and Sharpness's as its factor)
+  if (options.scatter && !p.has("ScatterValue") && p.has("Scattering/Amount")) options.scatter = { ...options.scatter, value: num(p.get("Scattering/Amount"), 1) };
+  if (options.sharpness && !p.has("SharpnessValue") && p.has("Sharpness/factor")) options.sharpness = { ...options.sharpness, value: num(p.get("Sharpness/factor"), 1) };
+  // (the opacity and flow options hold the brush's own opacity and flow as their strength)
+  const opacity = num(p.get("OpacityValue"), 1), flow = num(p.get("FlowValue"), 1);
+  if (options.opacity) options.opacity = { ...options.opacity, value: opacity };
+  if (options.flow) options.flow = { ...options.flow, value: flow };
+  let texture: Texture | undefined;
+  if (yes(p.get("Texture/Pattern/Enabled"))) {
+    const name = p.get("Texture/Pattern/Name") || p.get("Texture/Pattern/PatternFileName")?.split(/[\\/]/).pop() || "";
+    if (name && !hasPattern(name)) missing.push(`pattern:${name}`);
+    const mode = TEXTURE_MODES[Math.round(num(p.get("Texture/Pattern/TexturingMode"), 0))] ?? "multiply";
+    if (mode === "lightness" || mode === "gradient") notes.push(`its texture's ${mode === "lightness" ? "Lightness Map" : "Gradient Map"} mode is painted as multiply`);
+    texture = {
+      pattern: name, scale: num(p.get("Texture/Pattern/Scale"), 1), brightness: num(p.get("Texture/Pattern/Brightness"), 0), contrast: num(p.get("Texture/Pattern/Contrast"), 1),
+      invert: yes(p.get("Texture/Pattern/Invert")), mode: mode === "lightness" || mode === "gradient" ? "multiply" : mode,
+      ...(yes(p.get("Texture/Pattern/UseSoftTexturing")) ? { soft: true } : {}), ...(yes(p.get("Texture/Pattern/AutoInvertOnErase")) ? { invertOnErase: true } : {}),
+      cutoff: [num(p.get("Texture/Pattern/CutoffLeft"), 0), num(p.get("Texture/Pattern/CutoffRight"), 255), (Math.round(num(p.get("Texture/Pattern/CutoffPolicy"), 0)) as 0 | 1 | 2)],
+      offset: [num(p.get("Texture/Pattern/OffsetX"), 0), num(p.get("Texture/Pattern/OffsetY"), 0)],
+      random: [yes(p.get("Texture/Pattern/isRandomOffsetX")), yes(p.get("Texture/Pattern/isRandomOffsetY"))],
+      maxOffset: [num(p.get("Texture/Pattern/MaximumOffsetX"), 0), num(p.get("Texture/Pattern/MaximumOffsetY"), 0)],
+    };
+    put("texture", optionOf(p, "Texture/Strength/", true) ?? { value: num(p.get("Texture/Strength/Value"), 1), mix: "multiply", sensors: [] });
+  }
+  // (the airbrush: dabs by time as well, at its rate, scaled by its Rate option)
+  const airbrush = yes(p.get("PaintOpSettings/isAirbrushing")) && engine !== "filter" ? { rate: num(p.get("PaintOpSettings/rate"), 20), ignoreSpacing: yes(p.get("PaintOpSettings/ignoreSpacing")) } : undefined;
+  if (airbrush) put("rate", optionOf(p, "Rate", false));
+  // (the masked brush: a pixel brush of its own, kept under its prefix, laid along the stroke and mixing with it by its mode)
+  let masking: Brush["masking"];
+  if (yes(p.get("MaskingBrush/Enabled")) && engine === "paintbrush") {
+    const PRE = "MaskingBrush/Preset/", sub = new Map([...p].filter(([k]) => k.startsWith(PRE)).map(([k, v]) => [k.slice(PRE.length), v]));
+    const m = brushFromPreset({ name: `${t.name} mask`, engine: "paintbrush", params: sub }, `${file}#mask`);
+    if (m.brush) {
+      masking = { brush: m.brush, op: MASKING_OPS[p.get("MaskingBrush/MaskingCompositeOp") ?? "multiply"] ?? "multiply", useMasterSize: p.get("MaskingBrush/UseMasterSize") !== "false", coeff: num(p.get("MaskingBrush/MasterSizeCoeff"), 1) };
+      missing.push(...m.missing);
+    } else notes.push("its masking brush could not be read");
+  }
+  let colourSource: Brush["colourSource"];
+  if (engine === "paintbrush") {
+    // (its colour options: the colour of each dab from its source, mixed, darkened and turned, as the original's)
+    put("darken", optionOf(p, "Darken", false));
+    put("mix", optionOf(p, "Mix", false));
+    put("hue", optionOf(p, "h", false));
+    put("saturation", optionOf(p, "s", false));
+    put("value", optionOf(p, "v", false));
+    const src = p.get("ColorSource/Type") ?? "plain";
+    if (src === "gradient" || src === "uniform_random") colourSource = src;
+    else if (src !== "plain") notes.push(`its ${src === "total_random" ? "Total random" : "pattern"} colour source is painted as the plain colour`);
+  }
+  const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
+  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"];
+  if (engine === "colorsmudge") {
+    kind = "smudge";
+    // (as the original reads them: the smudge length's mode and two ticks, the overlay mode, and the radius kept in hundredths before)
+    smudge = { dulling: num(p.get("SmudgeRateMode"), 0) === 1, smearAlpha: p.get("SmudgeRateSmearAlpha") !== "false", newEngine: yes(p.get("SmudgeRateUseNewEngine")), overlay: yes(p.get("MergedPaint")) };
+    put("smudge", optionOf(p, "SmudgeRate", false));
+    put("colour", optionOf(p, "ColorRate", false));
+    const radius = optionOf(p, "SmudgeRadius", false);
+    if (radius) {
+      const max = smudge.newEngine ? 1 : 3;
+      put("radius", { ...radius, value: Math.min(max, num(p.get("SmudgeRadiusVersion"), 1) < 2 ? radius.value / 100 : radius.value) });
+    }
+    // (the paint colour turned by Hue, Saturation and Value at each dab)
+    put("hue", optionOf(p, "h", false));
+    put("saturation", optionOf(p, "s", false));
+    put("value", optionOf(p, "v", false));
+  } else if (engine === "filter") {
+    if (!/blur/i.test(p.get("Filter/id") ?? "")) return { brush: null, notes: [`its ${p.get("Filter/id") ?? "filter"} filter is not a brush in this app yet`], missing };
+    kind = "blur";
+  }
+  const id = `file:${file}`;
+  const brush = makeBrush({
+    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
+    isotropic: yes(p.get("Spacing/Isotropic")), wash: num(p.get("PaintOpAction"), 2) !== 1, opacity, flow, options,
+    scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
+    // (Eraser on its blending page makes it an eraser, whatever its mode, as the original's)
+    blend: blend === "erase" || yes(p.get("EraserMode")) ? "erase" : blend, ...(texture ? { texture } : {}), strength: num(p.get("SmudgeRateValue"), engine === "colorsmudge" ? 1 : 0.6), tags: tags.length ? tags : ["brought in"], from: file,
+    // (Sharpness's own two: an older file keeps Soften edge as its factor)
+    preset: { name: t.name, engine, params: new Map(p) },
+    ...(colourSource ? { colourSource } : {}),
+    ...(airbrush ? { airbrush } : {}),
+    ...(masking ? { masking } : {}),
+    sharpAlign: yes(p.get("Sharpness/alignoutline")),
+    sharpSoftness: p.has("Sharpness/factor") && !p.has("SharpnessValue") ? Math.trunc(num(p.get("Sharpness/factor"), 0) * 100) : Math.trunc(num(p.get("Sharpness/softness"), 0)),
+  });
+  return { brush, notes, missing };
+}
+
+// ---- tip pictures and patterns
+
+/** A GIMP brush (.gbr): its size and how much paint each pixel puts down; null when it is not one. Also its place after it ends. */
+export function readGbr(b: Uint8Array, at = 0): { w: number; h: number; a: Float32Array; end: number } | null {
+  if (b.length < at + 28) return null;
+  const header = u32(b, at), version = u32(b, at + 4), w = u32(b, at + 8), h = u32(b, at + 12), bytes = u32(b, at + 16);
+  if (version < 1 || version > 3 || w < 1 || h < 1 || w > 8192 || h > 8192 || (bytes !== 1 && bytes !== 4)) return null;
+  const start = at + header, n = w * h, end = start + n * bytes;
+  if (end > b.length) return null;
+  const a = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    if (bytes === 1) a[i] = b[start + i]! / 255; // (its value is how much paint: the picture shown is 255 less it)
+    else {
+      const o = start + i * 4;
+      a[i] = pictureCoverage(b[o]!, b[o + 1]!, b[o + 2]!, b[o + 3]!);
+    }
+  }
+  return { w, h, a, end };
+}
+/** A GIMP animated brush (.gih): its first picture (the rest change dab by dab, which this app does not do yet). */
+export function readGih(b: Uint8Array): { w: number; h: number; a: Float32Array } | null {
+  // (two lines of text, then the pictures one after another)
+  let i = b.indexOf(10);
+  if (i < 0) return null;
+  i = b.indexOf(10, i + 1);
+  return i < 0 ? null : readGbr(b, i + 1);
+}
+
+/** RGBA pixels of a picture file (PNG, JPEG…), or null. */
+export async function pictureOf(bytes: Uint8Array): Promise<{ w: number; h: number; px: Uint8ClampedArray } | null> {
+  try {
+    const bmp = await createImageBitmap(new Blob([bytes as BlobPart]));
+    const c = document.createElement("canvas");
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const x = c.getContext("2d", { willReadFrequently: true })!;
+    x.drawImage(bmp, 0, 0);
+    bmp.close();
+    return { w: c.width, h: c.height, px: x.getImageData(0, 0, c.width, c.height).data };
+  } catch {
+    return null;
+  }
+}
+
+/** A tip picture made known from its file (.gbr, .gih, or a picture). True when it was read. */
+export async function addTipFile(name: string, bytes: Uint8Array): Promise<boolean> {
+  if (/\.gbr$/i.test(name)) {
+    const g = readGbr(bytes);
+    if (g) addTipPicture(name, g.w, g.h, g.a);
+    return !!g;
+  }
+  if (/\.gih$/i.test(name)) {
+    const g = readGih(bytes);
+    if (g) addTipPicture(name, g.w, g.h, g.a);
+    return !!g;
+  }
+  const pic = await pictureOf(bytes);
+  if (!pic) return false;
+  const a = new Float32Array(pic.w * pic.h);
+  for (let i = 0; i < a.length; i++) a[i] = pictureCoverage(pic.px[i * 4]!, pic.px[i * 4 + 1]!, pic.px[i * 4 + 2]!, pic.px[i * 4 + 3]!);
+  addTipPicture(name, pic.w, pic.h, a);
+  return true;
+}
+/** A GIMP pattern (.pat): its size and RGBA pixels; null when it is not one. */
+export function readPat(b: Uint8Array): { w: number; h: number; px: Uint8ClampedArray } | null {
+  if (b.length < 24 || latin(b.subarray(20, 24)) !== "GPAT") return null;
+  const header = u32(b, 0), w = u32(b, 8), h = u32(b, 12), bytes = u32(b, 16);
+  if (w < 1 || h < 1 || w > 8192 || h > 8192 || bytes < 1 || bytes > 4 || header + w * h * bytes > b.length) return null;
+  const px = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const o = header + i * bytes, gray = bytes < 3;
+    px[i * 4] = b[o]!;
+    px[i * 4 + 1] = gray ? b[o]! : b[o + 1]!;
+    px[i * 4 + 2] = gray ? b[o]! : b[o + 2]!;
+    px[i * 4 + 3] = bytes === 2 ? b[o + 1]! : bytes === 4 ? b[o + 3]! : 255;
+  }
+  return { w, h, px };
+}
+/** A pattern made known from its picture file (or a GIMP pattern). */
+export async function addPatternFile(name: string, bytes: Uint8Array): Promise<boolean> {
+  const pic = /\.pat$/i.test(name) ? readPat(bytes) : await pictureOf(bytes);
+  if (pic) addPattern(name, pic.w, pic.h, pic.px);
+  return !!pic;
+}
+/** A preset's own pattern, kept inside it (written twice over in base64). */
+async function embeddedPattern(p: Map<string, string>): Promise<void> {
+  const name = p.get("Texture/Pattern/Name") || p.get("Texture/Pattern/PatternFileName")?.split(/[\\/]/).pop() || "";
+  const data = p.get("Texture/Pattern/Pattern");
+  if (!name || !data || hasPattern(name)) return;
+  try {
+    let text = atob(data.replace(/\s+/g, ""));
+    if (!text.startsWith("\x89PNG")) text = atob(text.replace(/\s+/g, ""));
+    await addPatternFile(name, Uint8Array.from(text, (c) => c.charCodeAt(0)));
+  } catch {
+    /* (not readable: the brush paints without its texture) */
+  }
+}
+
+/**
+ * The resource folder's own folders, as the original keeps them: brush presets, tip pictures, patterns and bundles are read; the others
+ * are kept for what comes later (gradients, palettes, workspaces, tags).
+ */
+export const RESOURCE_KINDS = ["bundles", "brushes", "paintoppresets", "patterns", "gradients", "palettes", "workspaces", "tags"] as const;
+/** Which of them a file goes into, by its kind (null: none reads it). */
+export function resourceKindOf(name: string): ResourceFile["kind"] | null {
+  if (/\.bundle$/i.test(name)) return "bundles";
+  if (/\.ggr$/i.test(name)) return "gradients";
+  if (/\.(kpl|gpl)$/i.test(name)) return "palettes";
+  if (/\.kpp$/i.test(name)) return "paintoppresets";
+  if (/\.(gbr|gih|abr|svg)$/i.test(name)) return "brushes";
+  if (/\.pat$/i.test(name)) return "patterns";
+  if (/\.(png|jpe?g|webp)$/i.test(name)) return "brushes";
+  return null;
+}
+
+/** One file of the painting resources: its library item (`hash`), its name, which kind of folder it is in, its bytes, and its tags. */
+export interface ResourceFile {
+  hash: string;
+  name: string;
+  kind: "paintoppresets" | "brushes" | "patterns" | "bundles" | "gradients" | "palettes";
+  bytes: () => Promise<Uint8Array | null>;
+  tags: readonly string[];
+}
+/** A bundle's files by name. */
+export interface BundleReader {
+  names: readonly string[];
+  read(name: string): Promise<Uint8Array | null>;
+}
+
+/** Where a resource is: a library file, or a file inside a library bundle. */
+export interface ResourceSource {
+  hash: string;
+  path?: string;
+}
+/** A preset as the index knows it: enough to list it (its name, tags and picture), and where to read it when it is picked. */
+export interface IndexedPreset {
+  id: string;
+  name: string;
+  file: string;
+  tags: string[];
+  engine: string;
+  src: ResourceSource;
+  /** Its own picture (the preset file is a picture), small, as a data address. */
+  icon?: string;
+  /** Why it cannot be painted (its engine is not in this app yet). */
+  off?: string;
+}
+/** What one library file holds, as the index keeps it. */
+export interface IndexedFile {
+  name: string;
+  kind: ResourceFile["kind"];
+  presets: IndexedPreset[];
+  /** Tip pictures and patterns by name, with their place in a bundle (null: the file itself). */
+  tips: Record<string, string | null>;
+  patterns: Record<string, string | null>;
+  /** Gradients by file name: the name each gives itself, and its place in a bundle (null: the file itself). */
+  gradients: Record<string, { name: string; path: string | null }>;
+  /** Palettes by file name, the same way. */
+  palettes: Record<string, { name: string; path: string | null }>;
+}
+/**
+ * The resource index, as the original keeps one: each resource's name, tags and picture, read once when its file first comes, kept
+ * with the resource folder and checked at each start; a brush is read from its file only when it is picked.
+ */
+export interface ResourceIndex {
+  /** 3: palettes are listed too (an older index is made again once). */
+  v: 3;
+  files: Record<string, IndexedFile>;
+}
+export const emptyIndex = (): ResourceIndex => ({ v: 3, files: {} });
+const ENGINES = new Set(["paintbrush", "colorsmudge", "filter"]);
+
+/** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
+export async function presetIcon(bytes: Uint8Array): Promise<string | null> {
+  try {
+    if (typeof createImageBitmap !== "function") return null;
+    const bmp = await createImageBitmap(new Blob([bytes as BlobPart], { type: "image/png" }));
+    const k = Math.min(1, 96 / Math.max(bmp.width, bmp.height)), w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const x = c.getContext("2d")!;
+    x.imageSmoothingQuality = "high";
+    x.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    return c.toDataURL("image/png");
+  } catch {
+    return null;
+  }
+}
+
+/** A preset's line in the index (its name and engine from its settings), or null when it is no preset. */
+async function indexPreset(bytes: Uint8Array, file: string, tags: string[], src: ResourceSource): Promise<IndexedPreset | null> {
+  const xml = await pngText(bytes, "preset");
+  const t = xml ? readPresetXml(xml) : null;
+  if (!t) return null;
+  const engine = t.engine || t.params.get("paintop") || "";
+  const filter = t.params.get("Filter/id") ?? "";
+  const off = !ENGINES.has(engine) ? `its ${engine || "unknown"} engine is not in this app yet` : engine === "filter" && !/blur/i.test(filter) ? `its ${filter || "filter"} filter is not a brush in this app yet` : undefined;
+  const icon = await presetIcon(bytes);
+  return { id: `file:${file}`, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, file, tags: tags.length ? tags : ["brought in"], engine, src, ...(icon ? { icon } : {}), ...(off ? { off } : {}) };
+}
+
+/**
+ * The index brought up to date with the files of the resource folder: a file already in it is not read again; a new one is read once
+ * (a bundle's list, its presets' names and pictures); a file gone leaves it. `changed` says whether it is to be kept again.
+ */
+export async function indexResources(files: readonly ResourceFile[], openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>, known: ResourceIndex): Promise<{ index: ResourceIndex; changed: boolean; left: Array<{ name: string; why: string }> }> {
+  const index: ResourceIndex = { v: 3, files: {} };
+  const left: Array<{ name: string; why: string }> = [];
+  let changed = false;
+  for (const f of files) {
+    const had = known.files[f.hash];
+    if (had) {
+      // (tags given in the library follow the file without reading it again)
+      index.files[f.hash] = f.kind === "paintoppresets" ? { ...had, presets: had.presets.map((p) => ({ ...p, tags: f.tags.length ? [...f.tags] : p.tags })) } : had;
+      continue;
+    }
+    changed = true;
+    const entry: IndexedFile = { name: f.name, kind: f.kind, presets: [], tips: {}, patterns: {}, gradients: {}, palettes: {} };
+    if (f.kind === "brushes") entry.tips[f.name] = null;
+    else if (f.kind === "patterns") entry.patterns[f.name] = null;
+    else if (f.kind === "gradients") {
+      const bytes = await f.bytes();
+      const g = bytes ? readGradientFile(f.name, bytes) : null;
+      if (g) entry.gradients[f.name] = { name: g.name || f.name.replace(/\.[^.]+$/, ""), path: null };
+      else left.push({ name: f.name, why: "it is not a gradient" });
+    } else if (f.kind === "palettes") {
+      const bytes = await f.bytes();
+      const pl = bytes ? await readPaletteFile(f.name, bytes, openBundle) : null;
+      if (pl) entry.palettes[f.name] = { name: pl.name || f.name.replace(/\.[^.]+$/, ""), path: null };
+      else left.push({ name: f.name, why: "it is not a palette" });
+    } else {
+      const bytes = await f.bytes();
+      if (!bytes) continue;
+      if (f.kind === "paintoppresets") {
+        const p = await indexPreset(bytes, f.name, [...f.tags], { hash: f.hash });
+        if (p) entry.presets.push(p);
+        else left.push({ name: f.name, why: "it is not a brush preset" });
+      } else {
+        const b = await openBundle(bytes);
+        if (!b) {
+          left.push({ name: f.name, why: "the bundle could not be opened" });
+          continue;
+        }
+        const man = b.names.includes("META-INF/manifest.xml") ? await b.read("META-INF/manifest.xml") : null;
+        const tags = man ? manifestTags(new TextDecoder().decode(man)) : new Map<string, string[]>();
+        for (const n of b.names) {
+          const [dir, leaf] = [n.split("/")[0], n.split("/").pop() ?? n];
+          if (!leaf || n.endsWith("/")) continue;
+          if (dir === "brushes") entry.tips[leaf] = n;
+          else if (dir === "patterns") entry.patterns[leaf] = n;
+          else if (dir === "gradients" && /\.(ggr|svg)$/i.test(leaf)) {
+            const d = await b.read(n), g = d ? readGradientFile(leaf, d) : null;
+            if (g) entry.gradients[leaf] = { name: g.name || leaf.replace(/\.[^.]+$/, ""), path: n };
+          }
+          else if (dir === "palettes" && /\.(kpl|gpl)$/i.test(leaf)) {
+            const d = await b.read(n), pl = d ? await readPaletteFile(leaf, d, openBundle) : null;
+            if (pl) entry.palettes[leaf] = { name: pl.name || leaf.replace(/\.[^.]+$/, ""), path: n };
+          }
+          else if (dir === "paintoppresets" && /\.kpp$/i.test(leaf)) {
+            const d = await b.read(n);
+            const p = d ? await indexPreset(d, leaf, [...(tags.get(n) ?? []), ...f.tags], { hash: f.hash, path: n }) : null;
+            if (p) entry.presets.push(p);
+          }
+        }
+      }
+    }
+    index.files[f.hash] = entry;
+  }
+  if (Object.keys(known.files).some((h) => !index.files[h])) changed = true;
+  for (const fl of Object.values(index.files)) for (const p of fl.presets) if (p.off) left.push({ name: p.name, why: p.off });
+  return { index, changed, left };
+}
+
+/** Every gradient the index lists: an id for it, its name, and where to read it. */
+export function indexedGradients(index: ResourceIndex): Array<{ id: string; name: string; file: string; src: ResourceSource }> {
+  const out: Array<{ id: string; name: string; file: string; src: ResourceSource }> = [];
+  for (const [hash, f] of Object.entries(index.files))
+    for (const [file, g] of Object.entries(f.gradients ?? {})) out.push({ id: `gradient:${hash}:${g.path ?? ""}`, name: g.name, file, src: g.path ? { hash, path: g.path } : { hash } });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Every pattern the index lists: an id for it, its file name (patterns are known by it), and where to read it. */
+export function indexedPatterns(index: ResourceIndex): Array<{ id: string; name: string; src: ResourceSource }> {
+  const out: Array<{ id: string; name: string; src: ResourceSource }> = [];
+  for (const [hash, f] of Object.entries(index.files))
+    for (const [name, path] of Object.entries(f.patterns ?? {})) out.push({ id: `pattern:${hash}:${path ?? ""}`, name, src: path ? { hash, path } : { hash } });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Every palette the index lists: an id for it, its name, and where to read it. */
+export function indexedPalettes(index: ResourceIndex): Array<{ id: string; name: string; file: string; src: ResourceSource }> {
+  const out: Array<{ id: string; name: string; file: string; src: ResourceSource }> = [];
+  for (const [hash, f] of Object.entries(index.files))
+    for (const [file, g] of Object.entries(f.palettes ?? {})) out.push({ id: `palette:${hash}:${g.path ?? ""}`, name: g.name, file, src: g.path ? { hash, path: g.path } : { hash } });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Every preset the index lists that can be painted, once each (a name in two places: the first). */
+export function indexedPresets(index: ResourceIndex): IndexedPreset[] {
+  const seen = new Set<string>(), out: IndexedPreset[] = [];
+  for (const f of Object.values(index.files))
+    for (const p of f.presets) {
+      if (p.off || seen.has(p.id)) continue;
+      seen.add(p.id);
+      out.push(p);
+    }
+  return out;
+}
+
+/**
+ * A brush read from its preset when it is picked, with the tip pictures and patterns it names (from its own bundle first, then the
+ * others). `read` gives a resource's bytes. Null with why when it cannot be read.
+ */
+export async function loadIndexedBrush(id: string, index: ResourceIndex, read: (src: ResourceSource) => Promise<Uint8Array | null>): Promise<{ brush: Brush | null; why: string[] }> {
+  const pr = indexedPresets(index).find((p) => p.id === id);
+  if (!pr) return { brush: null, why: ["it is not in the resource folder"] };
+  const bytes = await read(pr.src);
+  const xml = bytes ? await pngText(bytes, "preset") : null;
+  const t = xml ? readPresetXml(xml) : null;
+  if (!t) return { brush: null, why: ["its file could not be read"] };
+  await embeddedPattern(t.params);
+  /** Where a tip or pattern by that name is: its own bundle first. */
+  const find = (kind: "tips" | "patterns", name: string): ResourceSource | null => {
+    const own = index.files[pr.src.hash];
+    const order = [...(own ? [[pr.src.hash, own] as const] : []), ...Object.entries(index.files).filter(([h]) => h !== pr.src.hash)];
+    for (const [h, fl] of order) {
+      if (!(name in fl[kind])) continue;
+      const path = fl[kind][name];
+      return path ? { hash: h, path } : { hash: h };
+    }
+    return null;
+  };
+  let r = brushFromPreset(t, pr.file, pr.tags);
+  if (r.missing.length) {
+    for (const m of r.missing) {
+      const isPattern = m.startsWith("pattern:"), name = isPattern ? m.slice(8) : m;
+      const src = find(isPattern ? "patterns" : "tips", name);
+      const d = src ? await read(src) : null;
+      if (d) await (isPattern ? addPatternFile(name, d) : addTipFile(name, d));
+    }
+    r = brushFromPreset(t, pr.file, pr.tags);
+  }
+  if (!r.brush) return { brush: null, why: r.notes };
+  const why = [...r.notes, ...r.missing.map((m) => (m.startsWith("pattern:") ? `its pattern ${m.slice(8)} is missing` : `its tip ${m} is missing (a round tip stands in)`))];
+  return { brush: { ...r.brush, name: pr.name, ...(pr.icon ? { icon: pr.icon } : {}) } as Brush, why };
+}
+
+/** Tags for each file of a bundle, from its manifest. */
+function manifestTags(xml: string): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  for (const m of xml.matchAll(/<manifest:file-entry\b([^>]*?)(?:\/>|>([\s\S]*?)<\/manifest:file-entry>)/g)) {
+    const path = attrsOf(m[1]!)["manifest:full-path"];
+    if (!path) continue;
+    const tags = [...(m[2] ?? "").matchAll(/<manifest:tag>([^<]*)<\/manifest:tag>/g)].map((t) => unesc(t[1]!).trim()).filter(Boolean);
+    out.set(path.replace(/^\//, ""), tags);
+  }
+  return out;
+}

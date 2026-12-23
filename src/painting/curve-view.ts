@@ -1,0 +1,93 @@
+/**
+ * A curve drawn to be bent: a grid of quarters, the curve, and its points as dots. A press near a point picks it; a press on the line
+ * elsewhere adds a point there. Used by the pressure curve (Tool options) and by Curves (filters).
+ */
+import { type Curve, curveAt, movePoint } from "./curve";
+
+const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
+
+/** Draw the curve (`at`: how its line is worked out, by default the pressure curves' own spline). */
+export function drawCurve(c: HTMLCanvasElement, cur: Curve, at: (cur: Curve, x: number) => number = curveAt): void {
+  const x = c.getContext("2d")!, w = c.width, h = c.height;
+  const css = getComputedStyle(c);
+  x.clearRect(0, 0, w, h);
+  x.strokeStyle = css.getPropertyValue("--pt-grid") || "rgba(128,128,128,.35)";
+  x.lineWidth = 1;
+  for (let i = 1; i < 4; i++) {
+    x.beginPath();
+    x.moveTo((w * i) / 4, 0);
+    x.lineTo((w * i) / 4, h);
+    x.moveTo(0, (h * i) / 4);
+    x.lineTo(w, (h * i) / 4);
+    x.stroke();
+  }
+  x.strokeStyle = css.color || "#888";
+  x.lineWidth = 2;
+  x.beginPath();
+  for (let i = 0; i <= 50; i++) {
+    const t = i / 50, y = Math.max(0, Math.min(1, at(cur, t)));
+    if (i) x.lineTo(t * w, h - y * h);
+    else x.moveTo(0, h - y * h);
+  }
+  x.stroke();
+  x.fillStyle = css.color || "#888";
+  for (const [px, py] of cur) {
+    x.beginPath();
+    x.arc(px * w, h - py * h, 5, 0, Math.PI * 2);
+    x.fill();
+  }
+}
+
+/** Where a pointer is on the curve's canvas, 0 to 1 across and up. */
+export function curvePoint(c: HTMLCanvasElement, e: PointerEvent): [number, number] {
+  const r = c.getBoundingClientRect();
+  return [clamp01((e.clientX - r.left) / r.width), clamp01(1 - (e.clientY - r.top) / r.height)];
+}
+
+/** The point a press at (x, y) picks, or a new one there when none is near (at most `max` points); -1 when none. */
+export function pickPoint(cur: Curve, x: number, y: number, max = 8): { curve: Curve; index: number } {
+  let best = -1, bd = 0.08;
+  cur.forEach(([px, py], i) => {
+    const d = Math.hypot(px - x, py - y);
+    if (d < bd) (bd = d), (best = i);
+  });
+  if (best >= 0 || cur.length >= max) return { curve: cur, index: best };
+  const next = [...cur, [x, y] as const].sort((a, b) => a[0] - b[0]);
+  return { curve: next, index: next.findIndex((p) => p[0] === x && p[1] === y) };
+}
+
+/**
+ * Make the curves in `area` (those matching `sel`) bendable: a point dragged shows as it moves (`show`), and the curve is kept when it is
+ * let go (`keep`). `get` gives the curve as it is kept.
+ */
+export function editCurve(area: HTMLElement, sel: string, get: () => Curve, show: (c: HTMLCanvasElement, cur: Curve) => void, keep: (cur: Curve) => void, /** The most points (a filter's curves: the original sets none; this keeps one usable). */ max = 8): void {
+  let drag = -1;
+  let live: Curve | null = null;
+  // view-state: (a point of the curve picked, or added where the line is pressed)
+  area.addEventListener("pointerdown", (e) => {
+    const c = (e.target as HTMLElement).closest<HTMLCanvasElement>(sel);
+    if (!c) return;
+    const [x, y] = curvePoint(c, e);
+    const got = pickPoint(get(), x, y, max);
+    live = got.curve !== get() ? got.curve : null;
+    drag = got.index;
+    if (live) show(c, live);
+    c.setPointerCapture(e.pointerId);
+  });
+  // view-state: (the curve follows the point being dragged)
+  area.addEventListener("pointermove", (e) => {
+    const c = (e.target as HTMLElement).closest<HTMLCanvasElement>(sel);
+    if (!c || drag < 0) return;
+    const [x, y] = curvePoint(c, e);
+    live = movePoint(live ?? get(), drag, x, y);
+    show(c, live);
+  });
+  // view-state: (the curve kept when its point is let go, by the caller's command)
+  area.addEventListener("pointerup", () => {
+    if (drag < 0) return;
+    drag = -1;
+    const c = live;
+    live = null;
+    if (c) keep(c);
+  });
+}

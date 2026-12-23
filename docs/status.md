@@ -38,6 +38,24 @@ Unverified / Committed / Next bounded task**.
 | 5 | Creative editing, including **arrange selected items in a grid (A–Z, Z–A, by date, size, type), align and distribute** | **done** ([ADR 0036](adr/0036-arrange-align-distribute.md)) |
 | WF | Workspace folder and the desktop app ([ADR 0177](adr/0177-workspace-folder-desktop-app.md)): Electron shell, the workspace as a folder of files, encrypted hidden items, outside changes; Linux packages (AppImage with updates, `.deb`, `.rpm`, `.tar.gz`, x86_64 and aarch64) | **done** (v0.49.0; packages v0.50.33 to 0.50.35) |
 
+## v1.4.165: painting, a solid base (branch feat/painting, 2026-12-21, in progress)
+
+- **Implemented:** the resource folder read from an index (`resourcecache.json`), brushes read when picked, preset pictures; panels with title bars (lock, float, close), tabs reordered by dragging, floating windows moved and sized, docked back where they were; the Layers panel's settings menu with slider rows (`MenuItem.range`).
+- **Tested:** `tests/e2e/painting.spec.ts` (dockers, the Layers panel's settings, brush files) on GitHub.
+- **Known failures:** none known.
+- **Unverified:** a real bundle's pictures beside the original's.
+- **Committed:** v1.4.165, on feat/painting (not merged).
+- **Next bounded task:** the Tool Options, Undo History and other dockers of the inventory; a checkpoint for any layer.
+
+## v1.4.164: the painting tool (B126–B134, branch feat/painting, 2026-12-21)
+
+- **Implemented:** `src/painting/`, a package switched on and off in `src/app/packages.ts`, only `src/ui/painting-host.ts` imports it: pixel layers, masks and filter layers, brushes whose tips, spacing, scatter, texture and sensors follow brush files, brush files and a resource folder in the Library, pies and quick keys, panels in tabbed groups, several paintings in tabs, the selection bar, a status bar for the view, the Filter menu with a previewing window, checkpoints, a timelapse, OpenRaster files.
+- **Tested:** `tests/unit/painting.test.ts`; `tests/e2e/painting.spec.ts` on GitHub (29 of 29); `check:painting`; the undo bookkeeping by a simulation of 20 000 random changes, undos and redos.
+- **Known failures:** none known.
+- **Unverified:** pen tilt and twist on a real tablet (sent by the tests as points); brush files beyond a default set and a test bundle.
+- **Committed:** v1.4.164, on feat/painting (not merged).
+- **Next bounded task:** the owner's try of the build; merging is the owner's call.
+
 ## v1.4.162: PhotoCraft 0.24.6 keeps the theme chosen (B66, branch fix/photocraft-0.24 into fix/duet, 2026-12-20)
 
 - **Implemented:** release.json on 0.24.6; the theme chosen given back at each start by an action of canvast's own (`prefs.set`, played by F13), taken out of what is kept; its paired actions record (actions and their keys) read and kept; its database opened at its own version; files handed to its File › Open by spare key F14 (0.24.6 opens or places a dropped file twice), the drop kept as fallback; keys pressed in it let go three frames later; the app starts once the page is read (the PhotoCraft tab could be missing on a slow load); a paste opens a document (B123 to place again once PhotoCraft's fix is released).

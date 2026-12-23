@@ -114,7 +114,7 @@ export const SETTINGS = {
   "library.hiddenNamesOff": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "storage.autoIndex": { scope: "device", default: true, validate: (v: unknown) => (typeof v === "boolean" ? v : undefined), effect: "immediate" } as Def<boolean>,
   "ui.patternTab": { scope: "device", default: "patterns", validate: oneOf("patterns", "guides"), effect: "immediate" } as Def<"patterns" | "guides">,
-  "ui.view": { scope: "device", default: "canvas", validate: oneOf("canvas", "assets", "notes"), effect: "restart" } as Def<"canvas" | "assets" | "notes">,
+  "ui.view": { scope: "device", default: "canvas", validate: oneOf("canvas", "assets", "notes", "painting"), effect: "restart" } as Def<"canvas" | "assets" | "notes" | "painting">,
   "pen.color": { scope: "device", default: "#1f2329", validate: colour, effect: "immediate" } as Def<string>,
   // The colour picker (ADR 0098): which colour model and layout it opens in, and the colours picked lately.
   "colour.model": { scope: "device", default: "okhsv", validate: (v: unknown) => (v === "okhcl" ? "oklch" : oneOf("okhsl", "okhsv", "oklch")(v)), effect: "immediate" } as Def<"okhsl" | "okhsv" | "oklch">,
@@ -183,6 +183,88 @@ export const SETTINGS = {
   "panel.autoFold": { scope: "device", default: "off", validate: oneOf("off", "all", "latest"), effect: "immediate" } as Def<"off" | "all" | "latest">,
   "panel.keep": { scope: "device", default: 2, validate: range(1, DOCK_PANEL_IDS.length), effect: "immediate" } as Def<number>,
   "ui.dock": { scope: "device", default: "", validate: (v: unknown) => (typeof v === "string" && v.length <= 8000 ? v : undefined), effect: "immediate" } as Def<string>,
+  // The painting tool (src/painting/, its link src/ui/painting-host.ts). Everything it keeps is the workspace's: on every device that opens
+  // it, in its backups. (Switched on or off as a whole in the code: src/app/packages.ts.)
+  /** Its brushes and their settings, colours, pressure curve, stabilizer and recorder settings (the package's own JSON). */
+  "painting.prefs": { scope: "workspace", default: "", validate: text(200_000), effect: "immediate" } as Def<string>,
+  /** Where its panels are, and the saved layouts (the package's own JSON). */
+  "painting.dock": { scope: "workspace", default: "", validate: text(40_000), effect: "immediate" } as Def<string>,
+  /** Workspaces of the Painting view: named layouts of its panels the person saved (JSON: name → layout). */
+  "painting.workspaces": { scope: "workspace", default: "", validate: text(200_000), effect: "immediate" } as Def<string>,
+  /** Its pies, cycling keys, held keys and the rest of its quick keys, as they were edited (the package's own JSON). */
+  "painting.quick": { scope: "workspace", default: "", validate: text(100_000), effect: "immediate" } as Def<string>,
+  /** The painting shortcuts the person changed, as JSON: command id → keys (settings/keymap.ts keeps the app's in keys.custom). */
+  "painting.keys": { scope: "workspace", default: "{}", validate: (v: unknown) => { try { return typeof v === "string" && typeof JSON.parse(v) === "object" ? v : undefined; } catch { return undefined; } }, effect: "immediate" } as Def<string>,
+  "painting.folder": { scope: "workspace", default: "Paintings", validate: text(60), effect: "immediate" } as Def<string>,
+  /** The library folder that holds brush presets, bundles, tip pictures and patterns, in folders of their own (bundles, brushes…). */
+  "painting.resources": { scope: "workspace", default: "Painting resources", validate: text(60), effect: "immediate" } as Def<string>,
+  /** A new painting's size in px; 0: the screen's. */
+  "painting.width": { scope: "workspace", default: 0, validate: (v: unknown) => (v === 0 ? 0 : range(16, 8192)(v)), effect: "immediate" } as Def<number>,
+  "painting.height": { scope: "workspace", default: 0, validate: (v: unknown) => (v === 0 ? 0 : range(16, 8192)(v)), effect: "immediate" } as Def<number>,
+  "painting.paper": { scope: "workspace", default: "#ffffff", validate: colour, effect: "immediate" } as Def<string>,
+  /** Minutes between saves while a painting has changes (0: only when you save, close or leave). */
+  "painting.autosave": { scope: "workspace", default: 7, validate: range(0, 60), effect: "immediate" } as Def<number>,
+  /** How many steps undo keeps. */
+  "painting.undoSteps": { scope: "workspace", default: 200, validate: range(10, 1000), effect: "immediate" } as Def<number>,
+  /** The painting open last (its library item), opened again when the view is. */
+  "painting.last": { scope: "workspace", default: "", validate: text(200), effect: "immediate" } as Def<string>,
+  /** The selection's bar of actions, shown while there is a selection; pinned: at the bottom of the view. */
+  "painting.selectionBar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.selectionBarPin": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  // cursor (the cursor icon the system draws over the painting, the brush outline the view draws; the eraser's when separate)
+  "painting.cursorShape": { scope: "workspace", default: "none", validate: oneOf("none", "tool", "arrow", "circle", "crosshair", "triangleRight", "triangleLeft", "blackPixel", "whitePixel"), effect: "immediate" } as Def<"none" | "tool" | "arrow" | "circle" | "crosshair" | "triangleRight" | "triangleLeft" | "blackPixel" | "whitePixel">,
+  "painting.outlineShape": { scope: "workspace", default: "preview", validate: oneOf("none", "circle", "preview", "tilt"), effect: "immediate" } as Def<"none" | "circle" | "preview" | "tilt">,
+  "painting.outlineWhilePainting": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** The outline follows the size the pen's pressure gives each dab while painting (off: always the brush's full size). */
+  "painting.outlineEffectiveSize": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.cursorColour": { scope: "workspace", default: "#ff00ff", validate: colour, effect: "immediate" } as Def<string>,
+  "painting.eraserSeparate": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.eraserCursorShape": { scope: "workspace", default: "eraser", validate: oneOf("none", "tool", "arrow", "circle", "crosshair", "triangleRight", "triangleLeft", "blackPixel", "whitePixel", "eraser"), effect: "immediate" } as Def<"none" | "tool" | "arrow" | "circle" | "crosshair" | "triangleRight" | "triangleLeft" | "blackPixel" | "whitePixel" | "eraser">,
+  "painting.eraserOutlineShape": { scope: "workspace", default: "preview", validate: oneOf("none", "circle", "preview", "tilt"), effect: "immediate" } as Def<"none" | "circle" | "preview" | "tilt">,
+  "painting.eraserOutlineWhilePainting": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.eraserOutlineEffectiveSize": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.eraserCursorColour": { scope: "workspace", default: "#80ff80", validate: colour, effect: "immediate" } as Def<string>,
+  // tablet
+  /** The pressure curve every brush goes through: a preset, or the one drawn in Tool options (custom). */
+  "painting.curvePreset": { scope: "workspace", default: "linear", validate: oneOf("linear", "soft", "firm", "custom"), effect: "immediate" } as Def<"linear" | "soft" | "firm" | "custom">,
+  // canvas input
+  "painting.wheel": { scope: "workspace", default: "zoom", validate: oneOf("zoom", "pan"), effect: "immediate" } as Def<"zoom" | "pan">,
+  /** Degrees the canvas turns for each press of 4 or 6. */
+  "painting.rotateStep": { scope: "workspace", default: 15, validate: range(1, 90), effect: "immediate" } as Def<number>,
+  /** What a press of the right button on the canvas opens: one of the pies (its quick key's id) or nothing. */
+  "painting.rightClick": { scope: "workspace", default: "pie.brushes", validate: text(60), effect: "immediate" } as Def<string>,
+  // display
+  "painting.pixelGrid": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** The zoom (%) from which the pixel grid shows. */
+  "painting.pixelGridFrom": { scope: "workspace", default: 2400, validate: range(100, 6400), effect: "immediate" } as Def<number>,
+  "painting.checkerSize": { scope: "workspace", default: 32, validate: range(4, 128), effect: "immediate" } as Def<number>,
+  /** The painting shown through the graphics card (WebGL2); off, or where it cannot, drawn in 2D. */
+  "painting.gpuCanvas": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.borderColour": { scope: "workspace", default: "#808080", validate: colour, effect: "immediate" } as Def<string>,
+  // colour
+  "painting.historySize": { scope: "workspace", default: 20, validate: range(4, 40), effect: "immediate" } as Def<number>,
+  // quick keys (pies, cursor trackers, cycling and held keys)
+  /** Seconds that tell a short press from a long one. */
+  "painting.quickPress": { scope: "workspace", default: 0.3, validate: range(0.1, 1), effect: "immediate" } as Def<number>,
+  "painting.trackerSensitivity": { scope: "workspace", default: 1, validate: range(0.1, 4), effect: "immediate" } as Def<number>,
+  /** Px the pointer moves before a tracker starts to change its value. */
+  "painting.trackerDeadzone": { scope: "workspace", default: 0, validate: range(0, 200), effect: "immediate" } as Def<number>,
+  "painting.pieScale": { scope: "workspace", default: 1, validate: range(0.5, 2), effect: "immediate" } as Def<number>,
+  "painting.pieIconScale": { scope: "workspace", default: 1, validate: range(0.5, 2), effect: "immediate" } as Def<number>,
+  "painting.pieDeadzoneScale": { scope: "workspace", default: 1, validate: range(0.5, 2), effect: "immediate" } as Def<number>,
+  /** Seconds the pies take to fade in. */
+  "painting.pieAnimation": { scope: "workspace", default: 0.2, validate: range(0, 1), effect: "immediate" } as Def<number>,
+  "painting.pieOpacity": { scope: "workspace", default: 75, validate: range(10, 100), effect: "immediate" } as Def<number>,
+  "painting.pieActive": { scope: "workspace", default: "#6496e6", validate: colour, effect: "immediate" } as Def<string>,
+  /** The pies' colour; empty: the theme's. */
+  "painting.pieBackground": { scope: "workspace", default: "", validate: (v: unknown) => (v === "" ? "" : colour(v)), effect: "immediate" } as Def<string>,
+  // panels under the pointer
+  /** The pointer's place in a panel kept for the next time it floats (off: the panel is centred on the pointer). */
+  "painting.panelRemember": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** A floating panel kept inside the window. */
+  "painting.panelKeepInside": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** A floating panel put back (a pinned one back to its place) when the pointer leaves it. */
+  "painting.panelPutBack": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "ui.stylesOpen": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "ui.tagsOpen": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "ui.bookmarksOpen": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,

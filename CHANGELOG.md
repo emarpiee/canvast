@@ -1,5 +1,36 @@
 # Changelog
 
+## 1.4.233 — Painting joins the notes and memory fixes (2026-12-23)
+
+- **Changed:** one branch holds everything again: the painting work (layer styles, the Histogram and Channels panels, the vector layer's toolbar fix) and the notes and memory fixes (name from title, pictures' memory) ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.232 — Painting: the Channels panel (2026-12-23)
+
+- **Added:** the painting's **Channels** panel, as the original's: Blue, Green, Red and Alpha with a small picture each; a tick shows or hides a channel on the view, one colour alone shows in grey, a double-click keeps one colour ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- New Channels unit and end-to-end tests; the panel lists in the painting tests have Channels.
+- A saved brush preset's file name comes from the shared name rules (`src/doc/file-names.ts`), as `check:name-rules` asks.
+
+## 1.4.231 — Painting: the Histogram panel; vector layer tools (2026-12-23)
+
+- **Added:** the painting's **Histogram** panel, as the original's: blue, green and red counted over the whole painting, drawn in their colours over a dark ground with a grid, again a moment after the painting changes ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** on a painting's vector layer, a tool chosen in the floating toolbar (Shape, Pen, Text…) went back to Select at once, as the canvas behind gave it its own tool again ([Painting layers](MANUAL.md#painting-layers))
+
+### For developers
+
+- New Histogram unit and end-to-end tests; the panel lists in the painting tests have Histogram.
+
+## 1.4.230 — Painting: layer styles (2026-12-23)
+
+- **Added:** the painting's **Layer Styles** window, as the original's: **Drop Shadow**, **Inner Shadow**, **Outer Glow**, **Inner Glow** and **Color Overlay** made from a layer's shape, shown on the painting as they change, kept as one undo step by OK, put back by Cancel, and saved in the painting's file ([Painting layers](MANUAL.md#painting-layers))
+- **Added:** **Copy Layer Style** and **Paste Layer Style**, in the Layers panel's right-click menu and the Edit menu ([Painting layers](MANUAL.md#painting-layers))
+
+### For developers
+
+- The painting tests: the rectangle selection is pressed away from the guide; the panels' start lists have Grid and Guides, Overview and Compositions; a new layer styles test and unit tests.
+
 ## 1.4.229 — Notes named by their title (2026-12-23)
 
 - **Added:** *Name from title* in Settings > Notes, on by default: saving a note names its file by the note's title, or by its first heading when it has none, as written (`My Plan: Part 1` becomes `My Plan- Part 1.md`). Only characters other systems refuse (`/ \ : * ? " < > |`) and those a link cannot hold (`# ^ [ ]`) change. Only that note's own file is renamed, in its own folder, and links to it follow; text files and day notes keep their names, and no other file is ever renamed or moved (B147) ([Saving notes](MANUAL.md#saving-notes))
@@ -21,6 +52,146 @@
 - `LibraryMirror.write`: a file that fits (`fits`) is kept whatever `taken` holds; `missingOf(content, path)` picks the missing item of a content a new file is (same name, then same folder, then any; an empty file only by its name in its folder), in `scanThesePaths` and `scanFiles`, before `addCopy` (which no longer needs the first item's file there); twins of one new content in one look are copies once the first is in; `EMPTY_CONTENT` (`assets/library-match.ts`) is left out of `takeOverCopies`, `findMoved`, `twinsOf` and the details' copies; `desktop.spec.ts` "empty files are each a file of their own" (fails on 1.4.197)
 - The version skips to 1.4.228, past the painting tool's branches
 
+## 1.4.227 — Painting: the Compositions panel (2026-12-22)
+
+- **Added:** the painting's **Compositions** panel, as the original's: which layers show kept by a name, applied by a double-click, updated, renamed, moved and deleted, and **Export Images** for a PNG of each ticked one in the library; kept with the painting ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.226 — Painting: patterns in the filters (2026-12-22)
+
+- **Added:** Halftone's **Gradient**, **Pattern** and **Multigrid** screens, as the original's, with all their settings ([Painting filters](MANUAL.md#painting-filters))
+- **Added:** dithering by a pattern in Gradient Map and Palettize: a pattern picker under Threshold Mode, as the original's ([Painting filters](MANUAL.md#painting-filters))
+- **Changed:** Fast Color Overlay's **Custom** lists the original's 138 blend modes, in its order, with its maths ([Painting filters](MANUAL.md#painting-filters))
+
+## 1.4.225 — Painting: the Overview panel (2026-12-22)
+
+- **Added:** the painting's **Overview** panel, as the original's: the whole painting small with the view's outline, a press or drag to move the view, the wheel to zoom; the view's zoom and angle, Mirror view, and Pin navigation controls ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.224 — Painting: the grid, guides and rulers (2026-12-22)
+
+- **Added:** the painting's grid, guides and rulers, as the original's: **Show Rulers**, **Rulers Track Pointer**, **Show Guides**, **Lock Guides**, **Show Grid** (`Ctrl`+`Shift`+`'`), **Show Pixel Grid** and the **Snap To** menu in **View**; guides dragged out of the rulers, moved in any tool and taken off by dragging them out, each one undo step ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the **Grid and Guides** panel: the grid's type (rectangle, isometric legacy, isometric), spacing, angles, subdivisions, line styles and colours and offset, and the guides' settings ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the shape tools, the Line tool, the rectangle, ellipse and polygonal selections, the Gradient tool and the Crop tool's handles snap to the grid, the guides, whole pixels, the painting's edges and its centre, as each is turned on; `Shift` places without snapping ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.223 — Painting: vector layers' toolbar fixed (2026-12-22)
+
+- **Fixed:** on a painting's vector layer, the floating toolbar's tools, colours and commands now act on that layer, not on the canvas behind the Painting view ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** a reference image's opacity and saturation changed together are both kept, each as its own undo step ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.222 — Painting: Paste into Active Layer (2026-12-22)
+
+- **Added:** the painting's **Edit** > **Paste into Active Layer** (`Ctrl`+`Shift`+`V`), as the original's: what was copied is held by the Transform tool over the active layer, placed and sized there, then kept as one step ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** **Paste as Reference Image** and a reference image's **Copy** use the same system clipboard as the painting's Cut, Copy and Paste ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.221 — Painting: the Patterns panel and Fill with Pattern (2026-12-22)
+
+- **Added:** the painting's **Patterns** panel, as the original's: every pattern of the resource folder shown repeated, the current one's name and size, a search and **Import patterns** ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Fill with Pattern** and **Fill with Pattern (Opacity)** in the painting's **Edit** menu
+
+## 1.4.220 — Painting: the Halftone filter (2026-12-22)
+
+- **Added:** the **Halftone** filter (Filter › Artistic), as the original's: Intensity, Independent Channels or Alpha, each screen made by a generator (Screentone, Color or Simplex Noise) with its own settings, its hardness, invert, and the foreground and background colours with their opacities; Screentone has every pattern, shape, interpolation and equalization of the original's, its size by resolution or pixels, shear, rotation and pixel-grid alignment (B133) ([Painting filters](MANUAL.md#painting-filters))
+- **Changed:** a setting that depends on another hidden setting is hidden too, and a group with nothing to show has no title
+
+## 1.4.219 — Painting: Stroke Selection (2026-12-22)
+
+- **Added:** **Stroke Selection…** in the painting's **Edit** menu, as the original's: the selection's edge painted with the current brush, or as a solid line of a width with a fill of its inside ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.218 — Painting: Separate Image and Image Split (2026-12-22)
+
+- **Added:** **Separate Image…** in the painting's **Image** menu, as the original's: the colour channels as new layers, grey or in colour, with the alpha copied, left out or a layer of its own ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Image Split…**, as the original's: the painting cut along lines into pieces saved in the Library as JPEG, OpenRaster or PNG, numbered row by row or column by column
+
+## 1.4.217 — Painting: vector layers with the canvas's own tools (2026-12-22)
+
+- **Added:** **vector layers** in a painting (**Add** > **Vector layer**, `Shift`+`Insert`): shapes, paths, text, comic panels and speech balloons made with the canvas's own tools and floating toolbar over the painting, each change one undo step of the painting, saved with it ([Painting layers](MANUAL.md#painting-layers))
+
+## 1.4.216 — Painting: Image Properties and the background colour (2026-12-22)
+
+- **Added:** the painting's **Image** menu has **Properties…** (size, resolution, layers, colour space and the background) and **Image Background Color and Transparency…**, as the original's: a colour under every layer, with its opacity, kept with the painting ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.215 — Painting: the filter window's linked sizes and groups (2026-12-22)
+
+- **Changed:** in the filter window, Blur, Gaussian Blur, Edge Detection, Height to Normal Map and Pixelize link their two sizes with a chain button, as the original's; Color Balance, Wave and Phong Bumpmap show their settings under the original's group titles, each with its Reset; Index Colors shows its colours as the original's grid of shades and ramps, each with its tick ([Painting filters](MANUAL.md#painting-filters))
+- **Added:** Gradient Map's and Palettize's Noise dithering, from the original's own random values and seed ([Painting filters](MANUAL.md#painting-filters))
+
+## 1.4.214 — Painting: the Edit menu (2026-12-22)
+
+- **Added:** the painting's **Edit** menu, as the original's: **Cut** and **Copy** of the selection (soft or **sharp**), **Copy merged**, **Paste** back in place, **Paste at Cursor**, **Paste into New Image**, **Paste as Reference Image**, a picture from another program pasted as a new layer, and **Fill Special** at the brush's opacity; cuts and copies go on the system clipboard too ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** in the painting, **Fill with Background Color** (`Backspace`) filled with the foreground colour
+- **Fixed:** a paste in the Painting view no longer puts the picture into the Library behind it
+
+## 1.4.213 — Painting: the original's Filter menu (2026-12-22)
+
+- **Changed:** the painting's **Filter** menu is the original's release: Apply Filter Again (`Ctrl`+`F`), Apply Filter Again (Reprompt), then Adjust, Artistic, Blur, Colors, Edge Detection, Emboss, Enhance, Map and Other, each filter with the original's name, settings, defaults and maths, and its shortcuts (`Ctrl`+`I`, `Ctrl`+`Shift`+`U`, `Ctrl`+`U`, `Ctrl`+`L`, `Ctrl`+`M`, `Ctrl`+`B`); Brightness and contrast, which the release does not have, is gone (B133) ([Painting filters](MANUAL.md#painting-filters))
+- **Added:** 50 of the release's 51 filters, among them Auto Contrast, Dodge, Burn, Color Adjustment curves per channel, Cross-channel, Slope Offset Power, Index Colors, Oilpaint, Pixelize, Raindrops, Blur, Motion Blur, Lens Blur, Color Transfer, Color to Alpha, Fast Color Overlay, Propagate Colors, Edge Detection, Gaussian High Pass, Height to Normal Map, the six Emboss filters, Sharpen, Mean Removal, both noise reducers, Gradient Map, Normalize, Palettize, Phong Bumpmap, Round Corners, Small Tiles, Random Noise, Random Pick, Wave and Reset Transparent; the filter window picks a gradient, a palette or a library picture where a filter needs one ([Painting filters](MANUAL.md#painting-filters))
+- **Added:** palettes (`.kpl` and `.gpl`) in the painting's resource folder are listed for Palettize ([Painting filters](MANUAL.md#painting-filters))
+
+## 1.4.212 — Painting: the Reference Images tool (2026-12-22)
+
+- **Added:** the **Reference Images** tool, as the original's: pictures over the painting added from the library, the clipboard, the active layer or what shows; picked, moved, sized, turned and slanted on the canvas, with Opacity, Saturation, Keep aspect ratio and Save Location, its right-click menu, and saved with the painting; **Show Reference Images** in the View menu ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.211 — Painting: the Image menu (2026-12-22)
+
+- **Added:** the painting's **Image** menu, as the original's: **Rotate** (90° right and left and 180° exactly, any angle in its window), **Shear Image**, **Mirror Image Horizontally** and **Vertically**, **Scale Image To New Size** (`Ctrl`+`Alt`+`I`, with the original's scaling filters and print size), **Offset Image**, **Resize Canvas** (`Ctrl`+`Alt`+`C`, with its anchor and picture) and **Trim to Current Layer**; every layer, mask and the selection change together ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** a painting keeps its resolution (pixels per inch) in its file
+
+## 1.4.210 — Painting: the curvilinear perspective and perspective ellipse assistants (2026-12-22)
+
+- **Added:** the **Curvilinear Perspective** and **Perspective Ellipse** assistants, as the original's: strokes follow circles through two vanishing points, or the ellipse inside a square seen in perspective ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.209 — Painting: the ellipse, spline and perspective assistants (2026-12-22)
+
+- **Added:** the **Ellipse**, **Concentric Ellipse**, **Fish Eye Point** and **Spline** assistants, as the original's, that strokes snap to, with their handles' snaps while a key is held ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the **Perspective** assistant, as the original's: a grid from four corners with its vanishing points, strokes kept to its lines, its **Subdivisions**, and a side's middle drawn out to make the next grid ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the **2 Point Perspective** assistant, as the original's: two vanishing points and a centre of vision, a fading grid with its **Density**, **Enable vertical ruler**, side handles that line it up, and `Ctrl`, `Ctrl`+`Shift` and `Alt` drags that keep its shape ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.208 — Painting: the Assistant tool and its rulers (2026-12-22)
+
+- **Added:** the **Assistant** tool, as the original's: Ruler, Infinite Ruler, Parallel Ruler and Vanishing Point assistants placed by clicks, each with its editor (Move, Snapping, Lock, Duplicate, Delete), Limit assistant to area, ruler subdivisions and fixed length, the vanishing point's density, global and custom colours, and saved with the painting ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Snap to Assistants** for the Freehand brush and the Multibrush (Magnetism, Snap to Single Line, Snap Eraser; `Ctrl`+`Shift`+`L`) and for the Line tool, and the **View** menu's Show Painting Assistants and Show Assistant Previews ([Painting brushes](MANUAL.md#painting-brushes))
+
+## 1.4.207 — Painting: the colorize mask (2026-12-21)
+
+- **Added:** the **Colorize mask** tool and colorize masks, as the original's: key strokes of colour flow out over the line art to its lines on **Update**, with Edit key strokes, Show output, edge detection, gap close hint, clean up, limit to layer bounds, and Transparent and Remove for each key stroke ([Painting brushes](MANUAL.md#painting-brushes))
+
+## 1.4.206 — Painting: the Smart patch tool (2026-12-21)
+
+- **Added:** the **Smart patch** tool, as the original's: what the brush paints over is filled from the picture round it, with **Accuracy** and **Patch Radius** in Tool Options ([Painting brushes](MANUAL.md#painting-brushes))
+
+## 1.4.205 — Painting: the Enclose and fill tool (2026-12-21)
+
+- **Added:** the **Enclose and fill** tool, as the original's: an area drawn round line art (rectangle, ellipse, Bezier curve, lasso or brush) fills the regions inside it that its target picks, regions on the area's edge left out unless included, with the Fill tool's other options ([Painting brushes](MANUAL.md#painting-brushes))
+
+## 1.4.204 — Painting: the Magnetic selection (2026-12-21)
+
+- **Added:** the **Magnetic selection** tool, as the original's: anchors joined along the picture's edges, laid by themselves while dragging, moved by dragging, closed on the first anchor; its Filter Radius, Threshold, Search Radius and Anchor Gap in Tool Options, with Complete and Discard ([Painting selections](MANUAL.md#painting-selections))
+
+## 1.4.203 — Painting: the Bezier curve selection (2026-12-21)
+
+- **Added:** the **Bezier curve selection** tool, as the original's: corners and curves clicked and dragged out, then selected closed, with the selection tools' modes and adjustments ([Painting selections](MANUAL.md#painting-selections))
+
+## 1.4.202 — Painting: the Freehand path tool (2026-12-21)
+
+- **Added:** the **Freehand path** tool, as the original's: a line drawn freehand made into curves, kept as drawn or straightened, then painted with its fill and outline; `Shift` closes it ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.201 — Painting: the Bezier curve tool (2026-12-21)
+
+- **Added:** the **Bezier curve** tool, as the original's: corners and curves clicked and dragged out, ended open or closed, painted with its fill and outline; Autosmooth curve and angle snap in Tool Options ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.200 — Painting: the Dynamic brush tool (2026-12-21)
+
+- **Added:** the **Dynamic brush** tool, as the original's: the stroke follows a weight pulled by the pointer, with its **Mass** and **Drag** in Tool Options ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** the Multibrush tool's **Move origin** and **Add subbrushes** stay on once pressed (a press turned them on and off again at once) ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.199 — Painting: the Multibrush tool (2026-12-21)
+
+- **Added:** the **Multibrush** tool (`Q`), as the original's: each stroke painted again round an origin by symmetry, mirror, scatter, snowflake, at points added or at intervals, as one undo step; its origin moved and reset; its options in Tool Options ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** `Ctrl`+`T` picks the Transform tool ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.198 — Painting: the Measure tool (2026-12-21)
+
+- **Added:** the **Measure** tool, as the original's: a line dragged shows its length and its angle in Tool Options; `Shift` for 15° steps, `Alt` to move it, `Ctrl` to measure from another line; lengths are in px only for now ([The Painting view](MANUAL.md#the-painting-view))
+
 ## 1.4.197 — Names other systems refuse, when you say so (2026-12-21)
 
 - **Added:** when the Library lists items or folders whose names hold `\ : * ? " < > |` (fine on Linux, refused on other systems), it asks once in one dialog: every such name with a tick and its new name, and what to use instead, **Dash**, **Underscore** or **Other** (one character you type; a space counts, a character others refuse cannot be used; your pick is kept for next time). **Rename** renames only the ticked ones through the same rename as any other (Undo, note links, the files on disk); a new name that another item or folder has there gets `-2`, so nothing is overwritten. **Not now** changes nothing, and a name left as it is is not asked about again. **Check file names**, in the commands, lists every such name again whenever you want, and says when there is none. Nothing is renamed by itself; no setting was added (B142) ([Names on disk](MANUAL.md#names-on-disk))
@@ -30,6 +201,213 @@
 - `RenameRule` `{ mode: "safe", with }`, `refusedElsewhere` / `swapRefused` / `fitsSwap` in `doc/file-names.ts`; `RenameOptions.taken` numbers a new name another has in its place (`RenameItem.place`, `whole` for folders), `title`, `intro`, `cancel`; the command `library.checkNames` (`auto`: only names not offered before); names left as they are in the workspace setting `library.namesLeft` (no row), the pick in the device setting `library.nameSwap` (no row); off in `#debug` until `nameCheckTesting({ auto: true })`; `desktop.spec.ts` (the dialog, Not now, unticked, a clash, a restart); `rename-rules.test.ts`
 - The version skips 1.4.168 to 1.4.196, which the painting tool's branch uses, so one number is never two builds
 
+## 1.4.197 — Painting: the Transform tool (2026-12-21)
+
+- **Added:** the **Transform** tool (`Ctrl`+`T`), as the original's free transform: a box round the layer's paint or its selected part to move, turn, scale, slant and mirror, with the point it turns round; its values in Tool Options; its right-click menu; `Enter` keeps it as one step and `Escape` takes it back ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.196 — Painting: the selection tools' right-click menu (2026-12-21)
+
+- **Added:** with a selection tool, the right button opens its **Selection Actions** menu in place of the pie, as the original's: Select all, Deselect, Reselect, Invert selection, Cut or Copy selection to new layer, Transform (Grow, Shrink, Border, Smooth and Feather, while there is a selection) and Trim to selection ([Painting selections](MANUAL.md#painting-selections))
+
+## 1.4.195 — Painting: the scratchpad's fills; less sent back at the pen's lift (2026-12-21)
+
+- **Fixed before release:** the scratchpad starts white and shows its fills at once (they showed only where a stroke was painted afterwards) ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** when the pen is lifted, a stroke painted on the graphics card comes back as one channel where the card allows it, a quarter of what crossed back before ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.194 — Painting: the brush editor's presets (2026-12-21)
+
+- **Added:** the brush editor's **Presets** panel, as the original's: the presets by engine and tag, picked there; **New preset from an engine** (its own preset to start from) and **Delete the brush preset** (out of the lists, its file kept); its arrow hides it ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.193 — Painting: the brush editor's scratchpad (2026-12-21)
+
+- **Added:** the brush editor's **Scratchpad**, as the original's: try the brush there (the middle button moves its view, the right one picks a colour), fill it with the preset's icon, the image, the gradient or the background colour, or reset it to white; its arrow hides it ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.192 — Painting: rename a brush preset (2026-12-21)
+
+- **Added:** **Rename the brush preset** in the brush editor, as the original's: a name field with Save and Cancel where the name stands; the preset saved by its new name, its changes kept ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.191 — Painting: the brush editor's switches (2026-12-21)
+
+- **Added:** the brush editor's switches, as the original's: **Eraser switch size** and **Eraser switch opacity** (the eraser keeps a size and an opacity of its own) and **Temporarily Save Tweaks To Presets** (off: a brush's changes go when another brush is picked); kept for the whole workspace ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.190 — Painting: the masked brush (2026-12-21)
+
+- **Added:** the masked brush, as the original's: a second tip laid along the same stroke with its own spacing, opacity, flow, size, ratio, rotation, mirror and scatter, which masks the stroke by its blending mode (Multiply, Darken, Overlay, Colour Dodge, Colour Burn, Linear Burn, Linear Dodge, Hard Mix and Hard Mix Softer (Photoshop), Subtract); its size follows the brush's; a brush with it always washes; brush files that use it paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.189 — Painting: every texturing mode (2026-12-21)
+
+- **Added:** the Pattern page's texturing modes, as the original's: Multiply, Subtract, Darken, Overlay, Colour Dodge, Colour Burn, Linear Dodge, Linear Burn, Hard Mix and Hard Mix Softer (Photoshop), Height, Linear Height and their Photoshop kinds, with **Soft texturing** and **Auto Invert For Eraser**; brush files that use them paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.188 — Painting: the airbrush (2026-12-21)
+
+- **Added:** the Airbrush and Rate pages, as the original's: an airbrush lays dabs by time as well as by spacing (or by time alone with **Override Spacing**), at its rate a second, also while the pen rests; Rate follows the pen; brush files that use it paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** Overwrite brush preset keeps a brought-in brush's own picture without stopping ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.187 — Painting: overwrite a brush preset (2026-12-21)
+
+- **Added:** **Overwrite brush preset** in the brush editor, as the original's: a changed brush's preset saved again by its name with its picture (a brush with no preset file of its own gets one in your brushes folder); Reload shows only while the brush is changed ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.brushOverwrite`
+
+## 1.4.186 — Painting: the pixel brush's colour options (2026-12-21)
+
+- **Added:** the pixel brush's colour pages, as the original's: Source (the paint colour, the gradient in use, or a colour at random for each dab), Mix (between the paint colour and the second colour), Darken, Hue, Saturation and Value; each dab keeps its own colour where dabs overlap, as the original lays them; brush files that use them paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.185 — Painting: Hue, Saturation and Value for the colour smudge brush (2026-12-21)
+
+- **Added:** the colour smudge brush's Hue, Saturation and Value pages: the paint colour turned at each dab as the original turns it, by the pen or by chance; brush files that use them paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** the brush editor's sign that the brush was changed goes away when it is reloaded ([The Painting view](MANUAL.md#the-painting-view))
+
+## 1.4.184 — Painting: the colour smudge brush, and saving a new preset (2026-12-21)
+
+- **Changed:** colour smudge brushes paint as the original's colour smudge brush: the paint is taken from where the last dab was by the smudge length, smeared or dulled to one colour sampled there (as far as the smudge radius reaches), the paint colour added by the colour rate, in its newer or older way of mixing, worked as exact numbers through the stroke; brush files that use it now paint as they say ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** the colour smudge brush's pages in the brush editor: Smudge Length with its mode, **Smear alpha** and **Use new smudge algorithm**, Smudge Radius and Overlay Mode (the paint taken from all the visible layers) ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** **Save new preset…** in the brush editor keeps the brush as it is now, by a name you give, as a brush file with its picture in your brushes folder ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.brushSave` (`name`); the painting's state has `brushSmudge`
+
+## 1.4.183 — Painting: the brush editor (2026-12-21)
+
+- **Added:** the brush editor (**Edit brush settings**, `F5`), as the original's: the engine's options in their categories, each option's strength, pen settings, sensors and curve, its curve shapes, calculation mode and shared curve; the brush tip, blending, spacing, mirror, scatter, sharpness, painting mode and texture pages; Reload takes the changes back ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** Sharpness pulls dabs onto whole pixels only when the brush aligns its outline to the pixel grid, and its Soften edge is painted, as the original's ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** a brush whose blending page has Eraser on erases, as the original's ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.brushEditor`, `painting.brushSettings` (the settings by their keys in brush files), `painting.brushReload`
+
+## 1.4.182 — Painting: the Crop tool (2026-12-21)
+
+- **Added:** the Crop tool (`C`), as the original's: a rectangle dragged out and changed by its eight handles, with its place, size and ratio in Tool Options (each size with a lock), Center, Grow past the edges, the image or only the layer, and thirds, fifths, passport photo or crosshair guides; a double-click, `Enter` or Crop applies it, and a click afterwards takes the last crop up again ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** Crop to selection keeps the selection, moved with the painting ([Painting selections](MANUAL.md#painting-selections))
+
+### For developers
+
+- `painting.crop`, `painting.cropOptions`
+
+## 1.4.181 — Painting: SVG gradient stops (2026-12-21)
+
+- **Fixed before release:** an SVG gradient's foreground and background stops are read by their attribute's own name, so the app keeps no outside address ([Brush files](MANUAL.md#brush-files))
+
+## 1.4.180 — Painting: the Zoom tool (2026-12-21)
+
+- **Added:** the Zoom tool, as the original's: a click zooms in a level there, the right button or its Zoom out mode out, a box dragged fills the view ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.zoomTool`, `painting.zoomMode`
+
+## 1.4.179 — Painting: the Gradient tool (2026-12-21)
+
+- **Added:** the Gradient tool (`G`), as the original's: a drag paints a gradient over the layer or the selection, in nine shapes (Linear, Bi-linear, Radial, Square, Conical, Conical symmetric, Spiral, Reverse spiral, and Shaped, which follows the selection's outline), repeated forwards or alternating, reversed, its repeats' hard edges softened, dithered; one undo step ([Painting brushes](MANUAL.md#painting-brushes))
+- **Added:** the gradient button on the bar: foreground to background, foreground to transparent, and the gradients of the resource folder and its bundles (GIMP and SVG gradients), each with its picture ([Brush files](MANUAL.md#brush-files))
+
+### For developers
+
+- `painting.gradient`, `gradientOptions`, `gradientPick`; `src/painting/gradient.ts` (gradient files, the shapes, the repeats, the shaped gradient's outline weights and spline), `src/painting/gradient-options.ts`; `ops.drawGradient`; the resource index is version 2 and lists gradients (`indexedGradients`); `PaintingHost.gradientFiles`, `pickResource`
+
+## 1.4.178 — Painting: the Select menu's windows in front (2026-12-21)
+
+- **Fixed before release:** the Select menu's windows (Feather, Grow, Shrink, Border) opened behind the painting's bar, where their OK could not be pressed: they open in the middle of the view, in front, as a layer's properties do ([Painting selections](MANUAL.md#painting-selections))
+
+## 1.4.177 — Painting: the shape tools (2026-12-21)
+
+- **Added:** the shape tools, as the original's: **Line** (`Shift` in steps of 15°, `Alt` moves it, the pen's pressure along it, painted as you drag, a guide), **Rectangle** and **Ellipse** (`Shift` square, `Ctrl` from the middle, `Alt` moves, `Ctrl`+`Alt` turns; a fixed width, height or ratio; rounded corners), **Polygon** and **Polyline** (clicked point by point), each filled with the foreground or background colour and outlined with the brush as Tool Options say, each one undo step ([Painting brushes](MANUAL.md#painting-brushes))
+- **Added:** Polygonal selection; the rectangular and elliptical selections turn, grow from their middle and keep a fixed size as the Rectangle and Ellipse tools do, and a rectangle's corners can be rounded ([Painting selections](MANUAL.md#painting-selections))
+
+### For developers
+
+- `painting.shape`, `shapeOptions`, `shapeUndoPoint`; `painting.select` takes `angle`, `rx`, `ry` and the kind `polygon`; `src/painting/shapes.ts` (the box drag, the 15° line, the line's points), `src/painting/shape-options.ts`; `ops.drawFigure`
+
+## 1.4.176 — Painting: the Fill tool and the colour selections (2026-12-21)
+
+- **Added:** the Fill tool (`F`), as the original's: a contiguous region, every region of a similar colour (`Shift`) or the selection (`Alt`), in the foreground or background colour; the layers it looks at, a boundary colour, threshold, spread, gaps in line art closed, the selection as a boundary, anti-aliasing, grow or shrink to the darkest pixels, feather, and a drag that fills more regions ([Painting brushes](MANUAL.md#painting-brushes))
+- **Added:** Contiguous selection and Similar colour selection, with their threshold, spread and reference layers ([Painting selections](MANUAL.md#painting-selections))
+- **Added:** every selection tool's Tool Options have the original's Anti-aliasing, Grow and Feather, and a fifth action, Symmetric difference (`Ctrl`+`Alt`); `Ctrl` makes a new selection
+- **Changed:** adding to, taking from and intersecting a selection is worked out pixel by pixel as the original does; intersecting with no selection selects nothing
+
+### For developers
+
+- `painting.floodFill`, `fillOptions`, `selectContiguous`, `selectSimilar`, `selectOptions`; `src/painting/fill.ts` (the scanline fill with gap closing, colour difference, anti-aliasing, grow to the darkest pixels), `src/painting/fill-options.ts`; `Painting.composeOnly`; selection mode `xor`
+
+## 1.4.175 — Painting: the Select menu (2026-12-21)
+
+- **Added:** the Select menu, as the original's: Select all, Deselect, Reselect, Invert selection, Select opaque, and **Feather selection…** (`Shift`+`F6`), **Grow selection…**, **Shrink selection…** (with **Shrink from image border**), **Border selection…** (with **Anti-aliasing**) and **Smooth**, each one undo step, each window opening with what it last kept ([Painting selections](MANUAL.md#painting-selections))
+
+### For developers
+
+- `painting.selectFeather`, `selectGrow`, `selectShrink`, `selectBorder`, `selectSmooth` (`radius`, `ask`); `src/painting/select-filters.ts`; the debug hook's share of the painting selected is read exactly
+
+## 1.4.174 — Painting: a pie's settings on the app's own rows (2026-12-21)
+
+- **Fixed before release:** the toolbox started one tool wide: it starts two wide, as the original's
+- **Changed:** a pie's Preferences and Save location, and a cycling key's long press, are the app's own rows of settings: each name beside its slider and number, its list, its switch or its colour; its own colours show only while **Own colours** is on, and a slider dragged follows the pointer to its end ([Quick keys](MANUAL.md#quick-keys))
+
+### For developers
+
+- `QuickHost.rows`
+
+## 1.4.173 — Painting: panels and windows on the app's own rows (2026-12-21)
+
+- **Changed:** the Layers panel's blending mode and opacity, the Brushes panel's size, opacity and pressure switches, and the Timelapse panel's settings are drawn with the app's own rows of settings, as Tool Options and the filter window are: each name beside its slider and its number, a double-click on a name or a slider puts the value back; a pressure switch off hides the value it sets ([Painting layers](MANUAL.md#painting-layers))
+- **Changed:** a layer's properties open in the app's own dialog, with the same rows; `Enter` keeps them, `Esc` cancels
+- **Changed:** the layer opacity moved again and again is one undo step, as the original's
+
+### For developers
+
+- `Painting.change(…, merge)`: a change merged into the last step with the same key; `LayersCtx.rows` and `dialog`; `SettingRowsOptions.bound`
+
+## 1.4.172 — Painting: zooming and turning as the original's (2026-12-21)
+
+- **Changed:** `+`, `=` and `-` zoom where the pointer is, not at the middle of the view, and they and the wheel go a level at a time through the original's levels (50 %, 66.7 %, 100 %, 133 %, 200 % …), from where the painting's shorter side is 100 px to 9000 % ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** `Ctrl`+`Space` (or `Ctrl` and the middle button) and a drag up or down zooms at the point pressed, and with `Alt` a level at a time; `Shift`+`Alt`+`Space` and a drag turns the view 15° at a time (it was `Ctrl`)
+- **Fixed before release:** the Colour panel's selector stayed small in a tall panel: it grows to the room the panel has
+- **Fixed before release:** the toolbox showed one tool to a row where two fit
+- **Fixed before release:** holding `Space` showed the brush's cursor: it shows an open hand, closed while it drags, and holding `Ctrl` or `Shift` with it shows a lens or two turning arrows, as the original's
+
+### For developers
+
+- `zoomLevels`, `nextZoom` and `prevZoom` in `src/painting/app.ts`; `viewCursorCss` in `src/painting/cursor.ts`
+
+## 1.4.171 — Painting: the toolbox as a panel (2026-12-21)
+
+- **Changed:** the Toolbox is a panel as the others, as the original's: a thin strip in place of a title bar moves it to any side, into a group as a tab or into a window of its own; its side can be made wider or narrower, and Panels hides it. Its tools come in the original's sections, a line between two, as many on a row as its width holds; docked below or in a window wider than tall, it is laid across. Its right-click menu sets the icons' size (12 to 64 px; **Default** by the screen's width) and which side its rows fill from ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `DockPanel.strip`, `min` and `fit` (in place of `slim`); `Layout.sized`, a side's size 0 meaning what its panels fit; the command `painting.toolbox`
+
+## 1.4.170 — Painting: each panel's action bar (2026-12-21)
+
+- **Changed:** every painting panel has three parts, as the app's own panels: its title bar, its content, which scrolls, and an action bar fixed at its bottom for its main buttons, the whole width of the panel, so they stay in view however far the content scrolls. Layers has the original's bottom row there, in its order and with its names (Add, Duplicate, Move down, Move up, Properties, and Delete at the far end), with its settings beside the opacity; Brushes has its search there, Versions **Save checkpoint** and Timelapse its play, export and clear buttons ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** a panel's content lines up with its title, and its scrollbar keeps its room as the app's own panels do
+
+### For developers
+
+- `DockPanel.bar` and the painting tool's `bars`; `.pt-actionbar` (on the app's `.panel-foot`)
+
+## 1.4.169 — Painting: the filter window as the app's own dialog (2026-12-21)
+
+- **Fixed before release:** with the graphics card showing the painting, a filter's preview did not show on the canvas while its window was open ([Painting filters](MANUAL.md#painting-filters))
+- **Changed:** a filter's window is the app's own dialog, the size of its other list dialogs: its title names the filter, the list of every filter is the app's own folding list beside the settings, and the settings are the app's own rows (a name over its slider and number); at its bottom, the list button and **Preview** on the left, **Create filter mask**, **Cancel** and **OK** on the right ([Painting filters](MANUAL.md#painting-filters))
+
+### For developers
+
+- `PaintingHost.dialog`, `treeGuides` and `treeSlot`; `curveField` in `src/painting/filter-window.ts`; a stand-in sheet shown in place of a layer counts as a change for the graphics card's copy
+
+## 1.4.168 — Painting: panels shown whole, in the app's own rows (2026-12-21)
+
+- **Fixed before release:** the Colour panel's selector ran past the panel's bottom when the panel was wide; it is now as large as the panel lets it be shown whole, the smaller of its width and height, as the original's ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** Tool Options are drawn with the app's own rows of settings (the ones of the Adjust panel and the pattern panel): each name over its slider and number field, the whole width of the panel, so long names no longer wrap or squeeze their controls, and nothing runs past a narrow panel's edge; a double-click on a name or a slider puts it back; the delay's radius shows while Delay is on ([Painting brushes](MANUAL.md#painting-brushes))
+
+### For developers
+
+- `Setting.exp` (a slider that gives small values more room) and `mountSettings({ namesOver })` in `src/ui/setting-rows.ts`; the painting tool reaches them through its host (`PaintingHost.settingRows`)
+
 ## 1.4.167 — A folder's name back as it was (2026-12-21)
 
 - **Fixed:** a library folder whose name holds a character other systems forbid (`My Art: 2024?`, which Linux allows), renamed in the desktop app and then put back with Undo, came back on the disk as `My Art- 2024-`. The app now remembers how each folder is spelled on the disk, so Undo and Redo bring back the exact name (B139) ([Names on disk](MANUAL.md#names-on-disk))
@@ -37,6 +415,22 @@
 ### For developers
 
 - `LibraryState.spelled` (folder id to its name as spelled on disk, kept in the mirror's state); `diskDir(id, named)` walks the folder's chain and takes the remembered spelling while no other folder holds it; `desktop.spec.ts` renames `Art: 2024?` to `Archive`, undoes, redoes and undoes again
+
+## 1.4.167 — Painting: Brush Preset History; quiet at rest from the main line (2026-12-21)
+
+- **Added:** a Brush Preset History panel, as the original's: the brushes used last with their pictures, newest on top, a press picks one; right-click to forget one, clear it, choose how a brush used again moves (Static Positions, Move to Top on Use, Bubble Up on Repeated Use) and how many it keeps (10 at first) ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** with *Information shown* on More or Technical, the app asked the screen for a new frame 60 times a second or more for ever, only to count them, which kept the page and the graphics process busy and a computer's fans loud with nothing changing (about 12% of the processor at rest, measured on a 21 GB workspace): frames are now counted only while the canvas draws, and at rest the readout says *At rest* (B125) ([The interface, settings and keys](MANUAL.md#the-interface-settings-and-keys))
+- **Fixed:** a canvas left open held every picture it had shown since it opened, up to the memory for pictures: after 30 seconds at rest, those not on the screen are let go and made again when they come back into view. On a 21 GB workspace after panning across 150 photos, the page took 972 MB at rest before and about 480 MB after, the whole app about 1.4 GB before and 0.9 GB after; with 3,000 pictures placed, 1.03 GB before and 0.80 GB after (B125, B68) ([How it works](MANUAL.md#how-it-works))
+- **Fixed:** two timers woke the page at rest for nothing, 20 times a second (the end of a video's range, now looked at only while one plays) and every 2 seconds (the memory for pictures, now a moment after the canvas draws) (B125)
+- **Fixed:** past Linux's limit on watched folders, the desktop app looked at every file of every folder it could not watch every 30 seconds (twice), which kept its main process busy at rest in a large workspace: each folder's own date is looked at, and its files only when it changed, or every 5 minutes for a file saved again under the same name (B125) ([Limitations](MANUAL.md#limitations))
+
+### For developers
+
+- `src/painting/preset-history.ts`; the command `painting.presetHistory`; a menu row can be a section's title (`MenuItem.heading`)
+- `FrameStats.onDrawn`; the HUD's frame meter runs from the canvas's frames and rests 1 s after the last; `AssetLibrary.releaseExcept`, the canvas engine's `shownAssets()` and the debug hook's `restNow()`
+- The desktop app's folder watching is its own module, `desktop/watch-tree.ts`, with what it uses to watch and look given to it (`tests/unit/watch-tree.test.ts`: at rest past the limit, 6,070 file looks in 0.4 s before, fewer than 48 after)
+- `frames.spec.ts`: a new test counts every frame asked for and every timer fired at rest with the Technical readout on (no frame, at most two timers); the readout test counts frames while the view moves and sees *At rest* after; the decoded pictures test lets go of those off the screen at rest and keeps those on it
+- Measured with the packaged desktop app under xvfb on a 21 GB workspace (8,300 items, 72 missing, 150 photos of 12 megapixels and 4 videos placed, a 3D model, sync-app files, 4 GB of new files, 40 folders deep), CPU of each process from `/proc` and memory from Electron's own list: at rest under 1% in every view once the Library's thumbnails are made, no call from the page to the main process at rest
 
 ## 1.4.166 — Tidy names, when you ask (2026-12-21)
 
@@ -47,6 +441,22 @@
 
 - `RenameRule` `{ mode: "tidy" }` (`applyRule`), `RenameOptions.mode`, the command `folder.tidy`; `files.spec.ts` renames three items with one unticked; `rename-rules.test.ts`
 
+## 1.4.166 — Painting: the first test's findings (2026-12-21)
+
+- **Added:** Pixel smoothing (lines one pixel wide with no L-shaped corners), and the link beside the two speed values that keeps their ratio; the Stabilizer's sample counts are the same pair as Weighted's distances, at the fastest and the slowest, as in the original ([Painting brushes](MANUAL.md#painting-brushes))
+- **Fixed before release:** the cursor settings did nothing: the brush's cursor icon, outline shape (now with the tilt outline), outline while painting, outline colour and the size pressure gives the outline now take effect, the same for the mouse and the pen, and the eraser can have its own ([Painting settings](MANUAL.md#painting-settings))
+- **Changed:** *Lock docks* is gone from Workspaces, as the original has no such switch: each panel has its own lock on its title bar, which keeps it from moving, floating or closing and leaves its edges free to size it, as the original's does; the Panels menu lists the panels in the order of the alphabet, ticked when shown, and closes when one is pressed ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** each step in Undo History shows a small picture of the painting as it was then, and a panel's lock, float and close buttons are named as the original names them ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** the Colour panel's wheel stayed narrow in a wide panel; it takes the panel's width, as the original's colour selector ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** a menu that stays open while you choose showed its ticks as they were until it was opened again; every such menu reads its rows again after each choice
+- **Fixed before release:** a panel scrolled down went back to the top when any tab was pressed or the panels were drawn again; each panel keeps where it was scrolled, and what had focus ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** a second checkpoint of a changed layer showed in Versions only after something else drew the list again, and checkpoints could show no picture ([Checkpoints](MANUAL.md#checkpoints))
+- **Changed:** the painting is shown through the graphics card where there is one: only what a stroke changed is sent to it, and the view is drawn there at the screen's size. The layers themselves are put together there too (every blending mode, opacity, groups, inherit alpha, transparency masks and colour overlays), so a stroke no longer waits for the whole picture to be put together again on the processor; a painting with a filter or clone layer showing is put together as before. Brushes 16 px and wider paint on the graphics card too: each dab is laid down there as the processor lays it, and the layer gets the same pixels when the pen lifts. Settings › Painting › Canvas graphics acceleration turns it off ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `src/painting/cursor.ts` (the cursor icons and the brush outline), `src/painting/gl-stroke.ts` (dabs on the graphics card); new settings `painting.outlineEffectiveSize` and `painting.eraser*`; `painting.workspace` no longer takes `lock`; the colour picker's `setSize(px)`
+
 ## 1.4.165 — Your files stay as they are (2026-12-21)
 
 - **Fixed:** the desktop app moved or renamed files in the workspace folder by itself. An empty `WIP.txt` added beside a folder of pictures while the app ran was moved into a new lowercase copy of that folder (`my_art_works/wip.txt`), as the notes' *Rename on save* in its *Clean* style overrode *Keep file names* for every text file; and a file named with `? : | * < >`, which Linux allows, was renamed with dashes (`what?.png` to `what-.png`), beside an empty second copy of its folder. A file is now moved or renamed only when you do it to its item in the app (renaming it, filing it in another library folder, renaming or moving its folder, hiding or deleting it); a file you add, whatever its name holds, keeps its name and place (B138) ([Names on disk](MANUAL.md#names-on-disk))
@@ -56,6 +466,20 @@
 
 - `LibraryMirror.write` moves a file that is already on disk only when its item changed in the app since the last write (`changedNow`, less the items `dropFoldersDeletedOutside` took out of a folder deleted outside), when the library folders changed here, or to try again a move that failed (`unplaced`); a file named exactly as its item, in its place, fits whatever characters it holds; a library folder's place on disk is its own spelling first. `tidyName`, `diskExt`, `fitsPlace`, `nameRules`, `noteFileName`, `cleanNoteName`, `LibraryMirror.tidyPreview`, `OpenHooks.keepFileNames`, `sortFiles`, `noteFileKeep`, `onFileRules`, `tidyPreview` and the settings `library.keepFileNames`, `library.sortFiles`, `notes.renameOnSave`, `notes.renameDays`, `notes.nameFrom`, `notes.nameStyle` are gone (ADR 0212); they were last in commit 6d244028
 - `desktop.spec.ts` runs every test with the names kept (the tidy names were the default of its tests); the test of names on disk adds `WIP.txt`, `what?.png`, `a:b <c>.png`, `café ☕ ü.png` and `pipe|star*.png` while the app runs and checks that they stay through a tag and a restart, and that a rename and a folder rename in the app do move them
+
+## 1.4.165 — Painting: a solid base (2026-12-21)
+
+- **Changed:** brushes from the resource folder are listed from an index kept in it and read only when picked; bundles stay packed; each brush shows its own preset picture, as thumbnails or with names ([Brush files](MANUAL.md#brush-files))
+- **Added:** each painting panel has a title bar with its name, its lock, Float and Close; tabs reorder when dragged along them; floating windows move by their title bar, size from every side and corner, and dock back where they were ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** a Tool Options panel: the freehand brush's smoothing, None, Basic, Weighted or Stabilizer, each with its own settings (it takes the place of the Brushes panel's stabilizer slider; Basic at first); the selection tools' action ([Painting brushes](MANUAL.md#painting-brushes), [The Painting view](MANUAL.md#the-painting-view))
+- **Added:** an Undo History panel: every step, and a press goes back or forward to one ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** a checkpoint can be saved for any layer, not only a paint layer: a group, fill, filter, clone or file layer, or a mask, with all it holds ([Checkpoints](MANUAL.md#checkpoints))
+- **Changed:** the Layers panel's settings, as sliders: thumbnail size and tree indentation; blending info, its opacity and inline; a box on each row to pick layers ([Painting layers](MANUAL.md#painting-layers))
+
+### For developers
+
+- `MenuItem.range` (`ui/more-menu.ts`): a menu row with the app's slider, told its value a moment after it stops and when it is let go; a menu kept open reads its rows again after a command finishes
+- `painting.layersView` replaces `painting.layerThumbs`; `painting.smoothing` replaces `painting.stabilizer`; new `painting.selectAction` and `painting.historyStep`; `src/painting/smoothing.ts`, `tool-options.ts` and `history-panel.ts`; `painting.dockPanel` takes `lock` and `float: false`; `painting.workspace` takes `titles`
 
 ## 1.4.164 — Quiet at rest (2026-12-21)
 
@@ -71,6 +495,34 @@
 - `frames.spec.ts`: a new test counts every frame asked for and every timer fired at rest with the Technical readout on (no frame, at most two timers); the readout test counts frames while the view moves and sees *At rest* after; the decoded pictures test lets go of those off the screen at rest and keeps those on it
 - Measured with the packaged desktop app under xvfb on a 21 GB workspace (8,300 items, 72 missing, 150 photos of 12 megapixels and 4 videos placed, a 3D model, sync-app files, 4 GB of new files, 40 folders deep), CPU of each process from `/proc` and memory from Electron's own list: at rest under 1% in every view once the Library's thumbnails are made, no call from the page to the main process at rest
 
+## 1.4.164 — The painting tool (2026-12-21)
+
+- **Added:** a painting tool, in a Painting view of its own beside Library and Notes: pixel painting with twelve brushes that follow pen pressure through a curve you can bend, paint that mixes (wet paint, smear, blend) and a blur brush, an eraser mode for any brush, a stabilizer, and colours picked from the painting (B134) ([Painting](MANUAL.md#painting))
+- **Added:** paint layers and groups with sixteen blend modes, opacity, locks and lock transparency, merge down, duplicate and peek ([Painting layers](MANUAL.md#painting-layers))
+- **Added:** selections in the Painting view: rectangle, ellipse and freehand, Select opaque from a layer, and adding, taking away and intersecting with Shift and Alt; painting, fill and clear stay inside ([Painting selections](MANUAL.md#painting-selections))
+- **Added:** quick keys at the pen: pies held on a key (brushes on Q, tools on W, others on keys you set in Settings › Shortcuts), picked by letting the key go; pies you can rearrange and make yourself; keys that cycle opacity, selection tools or brushes, keys held for a moment (eraser, lock transparency), keys held and dragged (undo, size and opacity, zoom and turn), wheels to turn the view or the brush, and a panel that opens under the pointer and goes when the pointer leaves it. The right button opens a pie too ([Quick keys](MANUAL.md#quick-keys))
+- **Added:** the Painting view's keys follow the usual painting defaults ([ and ] size, I and O opacity, E eraser, D and X colours, Insert new layer, Ctrl+J, Ctrl+G and more) and are listed and changed in Settings › Shortcuts; they are kept with the workspace (B127)
+- **Added:** Settings › Painting, in groups (General, Cursor, Tablet, Canvas input, Display, Colour, Quick keys); every painting setting, the panels' places and the pies are kept with the workspace ([Painting settings](MANUAL.md#painting-settings))
+- **Added:** 200 undo steps, and every kind of change (strokes, layers, blend, selections, checkpoints) undone and redone in one step each
+- **Added:** checkpoints of a layer to go back to, and a timelapse that keeps a small picture every few strokes, played back, as a GIF or a video ([Checkpoints](MANUAL.md#checkpoints), [Timelapse](MANUAL.md#timelapse))
+- **Added:** paintings are saved in the Library as OpenRaster files and go on a canvas as pictures that follow the file ([Saving paintings](MANUAL.md#saving-paintings))
+- **Added:** several paintings open at once, each in a tab with its own layers and undo; panels in groups of tabs at the sides (drag a tab to join a group or float it) and workspaces that keep, load and lock the layout ([The Painting view](MANUAL.md#the-painting-view))
+- **Added:** brushes paint with their own tip shape, spacing, scatter and texture, and follow pressure, speed, tilt and the stroke's direction through curves, as brush files describe them; each brush has its own size and opacity pressure switches ([Painting brushes](MANUAL.md#painting-brushes))
+- **Added:** **Import brushes**: brush presets, bundles, tips and patterns go into a resource folder in the Library, each kind in its own folder, and paint at once; brushes found by tag and by name ([Brush files](MANUAL.md#brush-files))
+- **Added:** fill, filter, clone and file layers; transparency, filter, colour overlay, transform and local selection masks; the Layers panel's Add and right-click menus, layer properties (F3) and finding layers by name or colour label ([Painting layers](MANUAL.md#painting-layers))
+- **Added:** the selection bar, below the selection while there is one, pinned at the bottom or moved by its grip; Crop to selection ([Painting selections](MANUAL.md#painting-selections))
+- **Added:** a status bar with the painting's size, the view's angle (box, dial, flips, Reset angle) and the zoom (box, fits, slider)
+- **Added:** the Filter menu: Brightness and contrast, Colour balance, Curves, Desaturate, Hue saturation value, Invert, Levels, Threshold, Posterize, Gaussian blur and Unsharp mask, each previewed on the painting in its window, kept as one undo step or as a filter mask; Apply filter again (Ctrl+F) ([Painting filters](MANUAL.md#painting-filters))
+- **Added:** the Painting view's sliders are the app's own: held with a pen they follow it outside the slider, and a double-click puts back their default (the colour picker's too)
+
+### For developers
+
+- The painting tool is switched off in the code, not in Settings: its line in `src/app/packages.ts` (`painting: false`). The app then builds and runs without it, and its code never loads; `#debug-no-painting` runs the app once that way for the tests.
+- `src/painting/`: the painting tool as a package that imports nothing of the app (`npm run check:painting`, in CI); `src/ui/painting-host.ts` is its one link, loaded the first time the view opens. Every action is a command `painting.<action>`; strokes, fill and clear are refused to outside callers except in a test setup ([ADR 0211](docs/adr/0211-painting-tool.md))
+- `PanelDock` takes its layers' ids (`ids`), for a dock of another view; `zipEntry` of `assets/art-preview.ts` and `pickerPrefs` of `ui/colour-popover.ts` are shared
+- `src/painting/tip.ts`, `brush-file.ts` and `resources.ts`: brush tips, brush files and patterns; `filter-window.ts` and `curve-view.ts`: the filter window and the curve editor that the pressure curve shares
+- The debug hook's `painting()`, `paintingPixel()` and `paintingSelected()`; `tests/e2e/painting.spec.ts` in a new test group, `painting`; `tests/unit/painting.test.ts`; `tests/shots/painting.shot.ts` for the README's pictures
+
 ## 1.4.163 — Find moved files (2026-12-21)
 
 - **Added:** *Find moved files*, in the Library's Missing view of the desktop app, reconnects missing items to their files moved or renamed outside the app: each is found in `library/` by its content and follows the file where it is now, under its name there. When its file is already a second item (a file copied then deleted, which an older version took in as a new item, and someone then tagged, noted or placed), it asks first, then joins the two into one item with the tags, note, properties and places on canvases of both. No file is moved, renamed or deleted. At start, the app says when such pairs are there (B124) ([Deleting and Trash](MANUAL.md#deleting-and-trash))
@@ -80,6 +532,7 @@
 - `LibraryMirror.findMoved` and `joinCopy` (`FolderSync.findMoved`, `joinCopy`); the command `library.findMoved`; the join moves the second item's places with `Session.followAsset` before it goes
 - `desktop.spec.ts`: the test of moves made of a copy and a delete also joins a missing item with its tagged, placed copy after a restart, and checks that the files on disk are the same before and after
 - Checked by hand with 1.4.149: 42 files with notes and places moved, renamed, copied then deleted and their folder renamed, while it ran and while closed; the new version brought back all of them but those whose copy was worked on (6), which Find moved files joined; two stayed missing as said (a file moved then changed, one moved out of `library/`); no file on disk changed
+
 ## 1.4.162 — PhotoCraft 0.24.6, keeping your theme (2026-12-20)
 
 - **Changed:** PhotoCraft inside canvast is version 0.24.6 (was 0.23.1). The full edition grows to about 55 MB; Lite is unchanged (B66) ([PhotoCraft](MANUAL.md#photocraft))
@@ -178,6 +631,7 @@
 - `WorkspaceMirror.takeForeignCanvases`, `LibraryMirror.savedUnderNewName`, `Session.adoptNoteProps(hash, was)`, the alarms' `settleDone`
 - PhotoCraft stays 0.23.1: 0.24.6 and its main branch set the Pro theme at each start and offer no command a key can run to set it again (B66); the update issue the workflow opened is closed
 - Tests: `desktop.spec.ts` (renamed saves, a copied-in canvas, note tags, the ask before tidy names), `file-views.spec.ts` (a compressed `.blend`), `navigation.spec.ts` (a pen's pan never zooms), `sheets.spec.ts` (the Export dialog's counts, Copy, More options); unit tests of the `.blend` reader, Zstandard, the merges and snoozed alarms
+
 ## 1.4.154 — Faster test runs on GitHub (2026-12-20)
 
 ### For developers
@@ -221,6 +675,7 @@
 - `LibraryMirror.takeOverCopies`: an item whose file is gone takes an untouched copy item's (`<hash>~n`) file, from the watcher's paths and from each full look; `dropFoldersDeletedOutside` keeps (and renames) a library folder whose items' files are in a folder of its name in other cases
 - `watchTree` (`desktop/main.ts`): folders refused for the watch limit (ENOSPC, EMFILE, ENFILE) are looked at every `CANVAST_WATCH_POLL_MS` (30 s) and watched again when they can be; `canvast:watchLimit` tells the page once
 - `desktop.spec.ts`: "moves outside the app made of a copy and a delete, or of letter case only, are moves"; unit test of `Library.unnamed`
+
 ## 1.4.149 — Deleting a used item at once (2026-12-20)
 
 - **Fixed:** deleting an item used on canvases (*Delete everywhere*) took about half a second to leave the Library in a large workspace, the app going through every placed picture again once it was gone: where the other items are placed is kept through the delete now, 0.15 to 0.2 s (B85) ([The Library](README.md#the-library))
@@ -5490,6 +5945,7 @@ Everything since 0.54.48, in one release (0.54.49 to 0.54.63).
 - **Changed:** a Photoshop merged picture past 64 megapixels is no longer given up on: the viewer shows it reduced to fit, read a window at a time. Before, it fell back to the small thumbnail.
 - **Changed:** a tag's count is how many items it finds: with it or a tag nested under it, each item once.
 - **Fixed:** in a `.kra` or `.ora`, a merged picture too big to unpack no longer leaves the card with no picture when the file has a smaller one.
+
 ## 0.53.50 — Menu descriptions kept very short (2026-11-04)
 
 - **Changed:** every menu description is at most 44 characters, and `check:components` holds it there.
@@ -7028,6 +7484,7 @@ Built after v0.16.0 from owner feedback (ADRs 0052 to 0064). Tested spec by spec
 - **Notices (ADR 0053):** messages appear as a visible stack at the bottom centre over every view, with an icon and colour by kind, a progress bar for importing and indexing, a dismiss button, and a live region; importing is announced at once, for one file too. Errors stay longer.
 - **One spec for the floating elements (ADR 0053):** the rail, dock, options bar, view tabs, workspace menu, HUD controls, selection bar and the Layers and Bookmarks panels share one height, radius, border, shadow and spacing; panels start below whichever of them is lowest.
 - **Visual system (ADR 0052):** every interface colour is oklch; **Settings > Appearance > Theme colour** changes the hue of the whole interface and **Colourfulness** its saturation, with brightness and contrast unchanged. Default black ink is drawn light on the dark canvas (it was invisible). Tools moved to a left rail, history, panels and import to a top-right dock, and the top bar shows only the active tool's options; the bar's copies of Group, order, Hide, Lock and Delete are in the selection bar only.
+
 ## 0.16.0 — Phase 7: professional UX (2026-10-16)
 
 Phase 7. Full suite: unit 176/176, E2E 428 passed, 6 skipped, 0 failed, 39 min 43 s ([testing/full-run-phase-7.md](docs/testing/full-run-phase-7.md)).
@@ -7042,6 +7499,7 @@ Phase 7. Full suite: unit 176/176, E2E 428 passed, 6 skipped, 0 failed, 39 min 4
 
 - **Settings view (ADR 0048):** a third top-level view with tabs (Drawing and selection, Media and playback, Performance, Appearance, Storage, Privacy); each row shows its scope and has a Reset, and changes reach the toolbars and the drawing at once. New **theme** setting: system, light or dark.
 - **Zoom preview no longer shows bare background (Firefox):** while zooming in a slow-to-draw scene, the prebuilt neighbour tile set that takes over is now only used if it covers the whole view (the deeper one was scaled down and left a strip of grid at the edge), and preview tiles are drawn on whole pixels so no hairline seams show between them. This was the intermittent "curvy stroke" hole failure.
+
 ## 0.15.0 — Phase 6: media (2026-10-16)
 
 Phase 6. Full suite: 411 passed, 6 skipped, 1 failed (an intermittent Firefox deep-zoom hole check that also fails before this phase), [testing/full-run-phase-6.md](docs/testing/full-run-phase-6.md).

@@ -96,7 +96,7 @@ export class CommandRegistry {
         mine.set(key, r);
         out.push(r);
       }
-      for (const [k, r] of mine) if (!byTitle.has(k)) byTitle.set(k, r);
+      for (const [k, r] of mine) if (!byTitle.has(k) && !r.quiet) byTitle.set(k, r); // (a quiet command, found only by its kind, takes no one's name)
     }
     // A bar's button that runs a command listed already is that command, by another name: listed once, also under the bar's kind.
     const byId = new Map(out.map((c) => [c.id, c]));

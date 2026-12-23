@@ -1,0 +1,7280 @@
+import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
+import { drawCurve as paintCurve, editCurve } from "./curve-view";
+import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, withPressure, type Brush } from "./brushes";
+import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
+import { edgePath, outline, rgbOf } from "./raster";
+import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
+import { BLEND_MODES, BLEND_NAMES, MAX_SIDE, Painting, filterSig, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
+import * as ops from "./ops";
+import { Recorder } from "./recorder";
+import { cleanPoints, type StrokePoint } from "./stroke";
+import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
+import { createToolOptions, type PaintSetting, type SettingRowsOptions } from "./tool-options";
+import { createHistoryPanel } from "./history-panel";
+import { createPatternsPanel } from "./patterns-panel";
+import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
+import { GlLayers, GlView, channelShow } from "./gl-view";
+import { GlStrokes } from "./gl-stroke";
+import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
+import { type Done } from "./ops";
+import { createQuick, type QuickItem } from "./quick";
+import { createLayersPanel, cleanLook, INFO_STYLES, LABEL_COLOURS, type LayersLook, type PaintMenuRow } from "./layers-panel";
+import type { Pixels } from "./fill";
+import { FILTERS, FILTER_IDS, applyFilter, asks, cleanValues, filterIdOf, setFilterResources, type FilterRun } from "./filters";
+import { filterMenuRows, openFilterWindow, FILTER_RESOURCE_READY, type FilterFieldsCtx, type FilterWindowCtx } from "./filter-window";
+import type { FilterImage, FilterPalette } from "./filter-kit";
+
+/** A filter layer's or mask's filter as a command gives it ({ id, values }), checked against the filters: by the original's id (an older id
+ *  of canvast's is read as the original's, with its defaults), its values kept where they fit. Undefined when it names no filter. */
+function filterOf(v: unknown): LayerMeta["filter"] | undefined {
+  const f = v && typeof v === "object" ? (v as { id?: unknown; values?: unknown }) : null;
+  const id = filterIdOf(f?.id);
+  return id ? { id, values: cleanValues(id, id === f!.id ? f!.values : undefined) } : undefined;
+}
+import { openSelectWindow, type SelectWindow } from "./select-window";
+import * as imageOps from "./image-ops";
+import * as editOps from "./edit-ops";
+import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { autoFilter, filterById } from "./resample";
+import type { FillDrag } from "./ops";
+import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
+import { BUILTIN_GRADIENTS, bake, colourAt as gradientColourAt, readGradientFile, type Gradient, type Rgba } from "./gradient";
+import { cleanGradientOptions, GRADIENT_DEFAULTS, type GradientOptions } from "./gradient-options";
+import { brushArea } from "./enclose";
+import type { ColorizeMeta } from "./colorize";
+import { cleanSmartPatch, SMART_PATCH_DEFAULTS, type SmartPatchOptions } from "./inpaint";
+import { cleanShape, SHAPE_DEFAULTS, SHAPE_TOOLS, type ShapeOptions, type ShapeTool } from "./shape-options";
+import { cleanEnclose, cleanFill, cleanSelect, ENCLOSE_DEFAULTS, FILL_DEFAULTS, SELECT_TOOLS, selectDefaults, type EncloseOptions, type FillOptions, type SelectTool, type SelectToolOptions } from "./fill-options";
+import { type LayerClip } from "./ops";
+import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
+import { ConstrainedRect, CROP_DEFAULTS, cleanCrop, decorationLines, handleAt, handleCentres, qRound, type CropOptions, type Handle, type IRect } from "./crop";
+import { exactBox } from "./select-filters";
+import { addPatternFile, brushFromPreset } from "./brush-file";
+import { presetOf, type PresetSettings } from "./preset";
+import { openBrushEditor } from "./brush-editor";
+import { Scratchpad } from "./scratchpad";
+import * as tfm from "./transform";
+import { angleSnap, flatten, makeSmooth, cleanNodes, type BezierNode } from "./bezier";
+import { combinePoints, fitCurve } from "./fit";
+import { cleanMagnetic, greyOf, MagneticWorker, MAGNETIC_DEFAULTS, type MagneticOptions } from "./magnetic";
+import { cleanDyna, Dyna, DYNA_DEFAULTS, type DynaOptions } from "./dyna";
+import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type MultiOptions } from "./hands";
+import { hasPattern, patternNames, patternPicture } from "./resources";
+import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
+import { createAssistantTool } from "./assistant-tool";
+import { createRefTool } from "./ref-tool";
+import { createGuidesView } from "./guides-view";
+import { createOverview } from "./overview-panel";
+import { createHistogram } from "./histogram-panel";
+import { ALL_CHANNELS, CHANNEL_NAMES, channelView, createChannels, showChannels, type ChannelFlags } from "./channels-panel";
+import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
+import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
+import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
+import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
+import { openLayerStyle, type LayerStyleWindowCtx } from "./layer-style-window";
+
+/**
+ * The painting tool's view and panels. It knows nothing of the app around it: what it needs of its host is in `PaintingHost` (icons,
+ * the colour picker, where its settings are kept, and running its actions). Every button, key, pie slice and stroke sends an action to
+ * the host (`runCommand`), which runs it as the command `painting.<action>` and calls `act` back: so what the person does and what a
+ * macro or an outside caller does is the same thing.
+ */
+export { PANELS, type PanelId } from "./keys";
+
+export interface PaintingHost {
+  /** Run an action as its command (`painting.<action>`); it comes back to `act`. */
+  runCommand(action: PaintingAction, options?: Record<string, unknown>): void;
+  /** An icon's markup, by its name. */
+  icon(name: string): string;
+  /** The app's own rows of settings in `el` (a range and its number, a tick, a choice), as its other panels of settings draw them. */
+  settingRows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
+  /** The app's own dialog with this markup, shown without holding the rest of the window, gone from the page once closed. */
+  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  /** The app's tree: a row's guide lines, and the arrow of a row that folds (or its room). */
+  treeGuides(depth: number, last: boolean, conts: readonly boolean[]): string;
+  treeSlot(at: { hasKids: boolean; open: boolean }, attrs: string): string;
+  /** The CSS cursor of a tool, by its icon's name, as the app's canvas tools have theirs (the brush's Tool icon cursor). */
+  toolCursor(icon: string): string;
+  /** The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Gives back a way to show another colour in it. */
+  colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void): (hex: string) => void;
+  /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
+  chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
+  /** A menu at `anchor`: each row runs its action (`painting.<action>`) with its options. */
+  /** `again`: the menu stays open after a pick, its rows read anew (a settings menu). */
+  menu(anchor: HTMLElement, title: string, rows: readonly PaintMenuRow[], again?: () => readonly PaintMenuRow[]): void;
+  /** A picture of the library, chosen in a list at `anchor` (null: none chosen). */
+  pickPicture(anchor: HTMLElement): Promise<{ hash: string; name: string } | null>;
+  /** A library picture's pixels (null when it cannot be read). */
+  loadPicture(hash: string): Promise<ImageBitmap | null>;
+  /** A panel floating in a box of its own (appended to the page, placed by the caller), or null. */
+  panelHere(id: PanelId): HTMLElement | null;
+  /** A floating panel put back where it was (all of them: no id). */
+  putBack(id?: PanelId): void;
+  /** Whether a panel shows in its place (not hidden, not floating). */
+  panelShown(id: PanelId): boolean;
+  /** A setting of the tool kept by the host (`pieScale`, `quickPress`, `wheel`… without "painting."), and being told when one changes. */
+  setting(name: string): unknown;
+  onSetting(fn: (name: string) => void): void;
+  /** The tool's keys changed (a pie was made or deleted): the host lists them again. */
+  keysChanged(): void;
+  /** Keep the quick keys as edited (the pies). */
+  keepQuick(json: string): void;
+  /** Change one of the tool's settings (the pressure curve becomes Custom when it is drawn). */
+  keepSetting(name: string, value: unknown): void;
+  /** What the tool keeps between sessions (its brushes, colours, curve), and keeping it. */
+  prefs(): string;
+  keepPrefs(json: string): void;
+  /** Read a brought-in brush listed from the resource index, when it is picked (the error, or null once it can be used). */
+  loadBrush(id: string): Promise<string | null>;
+  /** The gradients of the resource folder (and its bundles): each one's id, name, file name, and its bytes when wanted. */
+  gradientFiles(): Promise<Array<{ id: string; name: string; file: string; bytes: () => Promise<Uint8Array | null> }>>;
+  /** The patterns of the resource folder (and its bundles): each one's id, file name, and its bytes when wanted. */
+  patternFiles(): Promise<Array<{ id: string; name: string; bytes: () => Promise<Uint8Array | null> }>>;
+  /** The palettes of the resource folder (and its bundles): each one's id, name, file name, and its colours when wanted. */
+  paletteFiles(): Promise<Array<{ id: string; name: string; file: string; read: () => Promise<FilterPalette | null> }>>;
+  /** One of these chosen in the app's picker of library items, by its picture and name; null when it is closed. */
+  pickResource(anchor: HTMLElement, items: ReadonlyArray<{ id: string; name: string; thumb: () => Promise<Blob | undefined> }>, noun: [string, string]): Promise<string | null>;
+  /** A whole number asked for in a small window (`title`, the line `label`), from `min` to `max`; null when it is closed. */
+  askNumber(title: string, label: string, value: number, min: number, max: number): Promise<number | null>;
+  /** A line of text asked for in the app's own dialog (null: cancelled). */
+  askText(title: string, label: string, value: string): Promise<string | null>;
+  /** A line for the person (a notice). */
+  say(text: string): void;
+  /** A PNG put on the system clipboard, as the app copies pictures (false: it could not be). */
+  writeClipboard(png: Blob): Promise<boolean>;
+  /** A vector layer's items (the app's JSON) drawn the painting's size, from its top left (null: they cannot be drawn). */
+  vectorPicture?(items: string, width: number, height: number): Promise<Canvas | null>;
+  /** The app's own tools on a vector layer's items, over the stage, seen as the painting is (null: they cannot be shown). */
+  vectorEdit?(o: VectorEditOptions): VectorEditor | null;
+}
+
+/** What the app's tools on a vector layer are given: the items, where the painting is seen, and where their changes go. */
+export interface VectorEditOptions {
+  stage: HTMLElement;
+  items: string;
+  width: number;
+  height: number;
+  pose: ViewPose;
+  /** The items as a change left them, and its name: one undo step of the painting. */
+  commit(items: unknown[], title: string): void;
+  undo(): void;
+  redo(): void;
+  /** The view was moved, zoomed or turned by the app's tools. */
+  posed(p: ViewPose): void;
+}
+export interface VectorEditor {
+  /** The painting is seen from elsewhere now. */
+  pose(p: ViewPose): void;
+  /** The items changed outside it (undo, redo). */
+  items(json: string): void;
+  /** Whether the app's tools have the keys. */
+  keys(): boolean;
+  /** For tests: the tool in use there and how many items it holds. */
+  info?(): { tool: string; items: number };
+  close(): void;
+}
+
+/** The view's own choices, kept with the host's settings. */
+interface Prefs {
+  /** 2: the stabilizer off and the curve straight by default (the first version's were 15 % and a bent curve). */
+  v: number;
+  brush: string;
+  sizes: Record<string, number>;
+  opacities: Record<string, number>;
+  colour: string;
+  second: string;
+  recent: string[];
+  curve: Curve;
+  /** The freehand brush's smoothing (Tool Options). */
+  smoothing: SmoothingOptions;
+  /** What a new selection does to the one there, when no key changes it (Tool Options of the selection tools). */
+  selectAction: SelectMode;
+  every: number;
+  /** Each brush's blending mode and tip turn, when not the default. */
+  blends: Record<string, BlendMode>;
+  angles: Record<string, number>;
+  /** The brush chosen before this one (/ goes back to it). */
+  last: string;
+  /** Each brush's pressure switches, when changed: at no pressure, the part of the size or opacity left (null: off). */
+  pressure: Record<string, { size?: number | null; opacity?: number | null }>;
+  /** The brushes panel's tag ("": all). */
+  tag: string;
+  /** The current pattern (the Patterns panel's pick), by its file name ("grain": the app's own paper grain). */
+  pattern: string;
+  /** How far the selection bar was dragged from its place, px. */
+  barAt: { dx: number; dy: number };
+  /** The brushes listed as pictures alone (the original's Thumbnails) or with their names (Details). */
+  brushView: "thumbnails" | "details";
+  /** Brush Preset History: the brushes used last, how they move, how many are kept. */
+  presetHistory: PresetHistory;
+  /** How the Layers panel shows its rows (its settings menu). */
+  layers: LayersLook;
+  /** The filter window: its list of filters shown, and the painting previewing the filter. */
+  filterList: boolean;
+  filterPreview: boolean;
+  /** The toolbox: its icon size, px (0: by the screen's width), and the way its rows fill (auto: from the side it is docked on). */
+  toolbox: { icon: number; dir: "auto" | "ltr" | "rtl" };
+  /** The Fill tool's options, and each selection tool's own (Tool Options). */
+  fill: FillOptions;
+  selectTools: Record<SelectTool, SelectToolOptions>;
+  /** Each shape tool's options, and the rectangle and ellipse selections' sizes (their locks and sizes are not kept, as the original's). */
+  shapes: Record<ShapeTool, ShapeOptions>;
+  /** The Gradient tool's options, and the gradient in use. */
+  gradientTool: GradientOptions;
+  /** The Crop tool's Center, Grow, decoration and what it applies to (its rectangle's locks are not kept, as the original's). */
+  crop: CropOptions;
+  /** The brush editor's three switches, as the original's: the eraser keeps its own size, its own opacity; a brush's changes are kept
+   * while another brush is used (Temporarily Save Tweaks To Presets). */
+  editorSwitches: { eraserSize: boolean; eraserOpacity: boolean; tweaks: boolean };
+  /** Each brush's size and opacity kept for the brush and for the eraser, while the eraser switches are on. */
+  eraserSaved: Record<string, { bs?: number; es?: number; bo?: number; eo?: number }>;
+  /** The brush editor's side panels shown (the original keeps them shown at first). */
+  editorPanels: { scratchpad: boolean; presets: boolean; engine: string };
+  /** Brushes taken out of the lists (Delete preset, as the original's: its file is kept). */
+  removed: string[];
+  /** The Transform tool's switches: scale keeps its ratio; scale and the like go about the pivot (Alt the other way). */
+  transformTool: { keepAspect: boolean; aroundPivot: boolean };
+  multibrush: MultiOptions;
+  dyna: DynaOptions;
+  magnetic: MagneticOptions;
+  /** The Enclose and Fill tool's options. */
+  enclose: EncloseOptions;
+  smartPatch: SmartPatchOptions;
+  /** The Assistant tool's kind a click adds, and Limit assistant to area. */
+  assistTool: { type: AssistantKind; local: boolean };
+  /** How the grid and the guides look, what else snaps, the rulers and the pixel grid (the original keeps these for the whole program). */
+  gridLook: GridLook;
+  guidesLook: GuidesLook;
+  snap: SnapConfig;
+  rulers: { show: boolean; track: boolean; pixelGrid: boolean };
+  /** The Overview panel's Pin navigation controls (the original keeps it for the whole program). */
+  overviewPin: boolean;
+  /** The Layer Styles window's page shown last (kept for next time, as the original's). */
+  stylePage: string;
+}
+/** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
+const CURVES: Record<string, Curve> = {
+  linear: DEFAULT_CURVE,
+  soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
+  firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
+};
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow" };
+const HEX = /^#[0-9a-f]{6}$/i;
+
+/** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
+const knownBrush = (id: string): boolean => !!brushById(id) || id.startsWith("file:");
+
+/** A line's look kept in the workspace: its colour and type where they can be read, the default's otherwise. */
+function lineOf<L extends { colour: string; type: LineType }>(v: unknown, d: L, types: readonly L["type"][]): L {
+  const x = (v && typeof v === "object" ? v : {}) as { colour?: unknown; type?: unknown };
+  return { colour: typeof x.colour === "string" && /^#[0-9a-f]{6}$/i.test(x.colour) ? x.colour.toLowerCase() : d.colour, type: types.includes(x.type as L["type"]) ? (x.type as L["type"]) : d.type } as L;
+}
+function readPrefs(raw: string): Prefs {
+  try {
+    const o = JSON.parse(raw || "{}") as Partial<Prefs>;
+    const nums = (r: unknown, lo: number, hi: number): Record<string, number> => Object.fromEntries(Object.entries(typeof r === "object" && r ? r : {}).filter(([k, v]) => knownBrush(k) && typeof v === "number" && v >= lo && v <= hi)) as Record<string, number>;
+    const old = o.v !== 2; // (kept by the first version: its stabilizer and curve made short strokes late and light ones thin)
+    return {
+      v: 2,
+      brush: typeof o.brush === "string" && knownBrush(o.brush) ? o.brush : DEFAULT_PREFS.brush,
+      sizes: nums(o.sizes, 1, 1000),
+      opacities: nums(o.opacities, 0.01, 1),
+      colour: typeof o.colour === "string" && HEX.test(o.colour) ? o.colour : DEFAULT_PREFS.colour,
+      second: typeof o.second === "string" && HEX.test(o.second) ? o.second : DEFAULT_PREFS.second,
+      recent: Array.isArray(o.recent) ? o.recent.filter((c): c is string => typeof c === "string" && HEX.test(c)).slice(0, 40) : [],
+      curve: (old ? null : cleanCurve(o.curve)) ?? DEFAULT_CURVE,
+      smoothing: cleanSmoothing(o.smoothing as Partial<Record<keyof SmoothingOptions, unknown>> | undefined),
+      selectAction: (SELECT_MODES as readonly unknown[]).includes(o.selectAction) ? (o.selectAction as SelectMode) : "replace",
+      every: typeof o.every === "number" && o.every >= 1 && o.every <= 64 ? Math.round(o.every) : DEFAULT_PREFS.every,
+      blends: Object.fromEntries(Object.entries(typeof o.blends === "object" && o.blends ? o.blends : {}).filter(([k, v]) => knownBrush(k) && (BLEND_MODES as readonly string[]).includes(v as string))) as Record<string, BlendMode>,
+      angles: nums(o.angles, 0, 360),
+      last: typeof o.last === "string" && knownBrush(o.last) ? o.last : DEFAULT_PREFS.last,
+      tag: typeof o.tag === "string" ? o.tag.slice(0, 80) : "",
+      pattern: typeof o.pattern === "string" && o.pattern ? o.pattern.slice(0, 200) : "grain",
+      filterList: o.filterList === true,
+      brushView: o.brushView === "details" ? "details" : "thumbnails",
+      presetHistory: cleanPresetHistory(o.presetHistory, knownBrush),
+      layers: cleanLook(o.layers as Partial<Record<keyof LayersLook, unknown>> | undefined),
+      filterPreview: o.filterPreview !== false,
+      toolbox: { icon: (TOOL_ICON_SIZES as readonly unknown[]).includes(o.toolbox?.icon) ? o.toolbox!.icon : 0, dir: o.toolbox?.dir === "ltr" || o.toolbox?.dir === "rtl" ? o.toolbox.dir : "auto" },
+      fill: cleanFill(o.fill as Partial<Record<keyof FillOptions, unknown>> | undefined),
+      selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, cleanSelect(t, (o.selectTools as Record<string, Partial<Record<keyof SelectToolOptions, unknown>>> | undefined)?.[t])])) as Record<SelectTool, SelectToolOptions>,
+      shapes: Object.fromEntries(
+        SHAPE_TOOLS.map((t) => {
+          const { lockRatio: _r, ratio: _a, lockWidth: _w, width: _x, lockHeight: _h, height: _y, ...kept } = (o.shapes as Record<string, Partial<Record<keyof ShapeOptions, unknown>>> | undefined)?.[t] ?? {};
+          return [t, cleanShape(kept)];
+        }),
+      ) as Record<ShapeTool, ShapeOptions>,
+      gradientTool: cleanGradientOptions(o.gradientTool as Partial<Record<keyof GradientOptions, unknown>> | undefined),
+      crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
+      editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false, presets: o.editorPanels?.presets !== false, engine: typeof o.editorPanels?.engine === "string" && (o.editorPanels.engine === "all" || o.editorPanels.engine in ENGINE_NAMES) ? o.editorPanels.engine : "all" },
+      transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true },
+      magnetic: cleanMagnetic(o.magnetic as Partial<Record<keyof MagneticOptions, unknown>> | undefined),
+      enclose: cleanEnclose(o.enclose as Partial<Record<keyof EncloseOptions, unknown>> | undefined),
+      smartPatch: cleanSmartPatch(o.smartPatch as Partial<Record<keyof SmartPatchOptions, unknown>> | undefined),
+      assistTool: { type: ASSISTANT_KINDS.some((k) => k[0] === o.assistTool?.type) ? o.assistTool!.type : ASSISTANT_KINDS[0]![0], local: o.assistTool?.local === true },
+      gridLook: ((): GridLook => {
+        const g = (o.gridLook ?? {}) as Partial<Record<keyof GridLook, unknown>>, t3 = ["solid", "dashed", "dotted"] as const;
+        return { main: lineOf(g.main, GRID_LOOK.main, t3), sub: lineOf(g.sub, GRID_LOOK.sub, t3), vertical: lineOf(g.vertical, GRID_LOOK.vertical, [...t3, "none"]) };
+      })(),
+      guidesLook: lineOf(o.guidesLook, GUIDES_LOOK, ["solid", "dashed", "dotted"]),
+      snap: { imageBounds: o.snap?.imageBounds === true, imageCenter: o.snap?.imageCenter === true, toPixel: o.snap?.toPixel === true },
+      rulers: { show: o.rulers?.show === true, track: o.rulers?.track !== false, pixelGrid: o.rulers?.pixelGrid !== false },
+      overviewPin: o.overviewPin !== false,
+      stylePage: typeof o.stylePage === "string" && o.stylePage.length < 40 ? o.stylePage : "dropShadow",
+      dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
+      multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
+      removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
+      editorSwitches: { eraserSize: o.editorSwitches?.eraserSize === true, eraserOpacity: o.editorSwitches?.eraserOpacity === true, tweaks: o.editorSwitches?.tweaks !== false },
+      eraserSaved: Object.fromEntries(
+        Object.entries(typeof o.eraserSaved === "object" && o.eraserSaved ? o.eraserSaved : {})
+          .filter(([k, v]) => knownBrush(k) && v && typeof v === "object")
+          .map(([k, v]) => [k, Object.fromEntries(Object.entries(v as Record<string, unknown>).filter(([kk, vv]) => ["bs", "es", "bo", "eo"].includes(kk) && typeof vv === "number" && vv > 0 && vv <= 1000))]),
+      ),
+      barAt: o.barAt && typeof o.barAt === "object" && Number.isFinite(o.barAt.dx) && Number.isFinite(o.barAt.dy) ? { dx: Math.max(-4000, Math.min(4000, o.barAt.dx)), dy: Math.max(-4000, Math.min(4000, o.barAt.dy)) } : { dx: 0, dy: 0 },
+      pressure: Object.fromEntries(
+        Object.entries(typeof o.pressure === "object" && o.pressure ? o.pressure : {})
+          .filter(([k, v]) => knownBrush(k) && typeof v === "object" && v)
+          .map(([k, v]) => {
+            const part = (x: unknown): number | null | undefined => (x === null ? null : typeof x === "number" && x >= 0 && x <= 1 ? x : undefined);
+            const s = part((v as Record<string, unknown>)["size"]), op = part((v as Record<string, unknown>)["opacity"]);
+            return [k, { ...(s !== undefined ? { size: s } : {}), ...(op !== undefined ? { opacity: op } : {}) }];
+          }),
+      ),
+    };
+  } catch {
+    return { ...DEFAULT_PREFS };
+  }
+}
+
+/** The zoom levels the zoom box and its slider step through, in percent. */
+const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
+const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
+
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "colorize" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "assistant" | "refImages" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
+/**
+ * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
+ * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
+ */
+export function zoomLevels(lo: number, hi: number, steps = 2): number[] {
+  let k = steps / Math.LN2;
+  const first = Math.ceil(Math.log(lo) * k), size = Math.floor(Math.log(hi) * k) - first + 1;
+  if (size < 1) return [lo];
+  const levels = new Array<number>(size).fill(0), snap = new Array<number>(steps).fill(0);
+  if (steps > 1) {
+    const third = Math.log(4 / 3) * k, i = Math.round(third);
+    snap[(((i - first) % steps) + steps) % steps] = third - i;
+  }
+  k = 1 / k;
+  for (let i = 0; i < steps; i++) {
+    let f = Math.exp((i + first + snap[i]!) * k);
+    f = Math.floor(f * 2 ** 48 + 0.5) / 2 ** 48;
+    for (let j = i; j < size; j += steps, f *= 2) levels[j] = f;
+  }
+  return levels;
+}
+/** The next level up from `z` (`z` itself past the last), and the next one down. */
+export const nextZoom = (z: number, levels: readonly number[]): number => {
+  let i = 0;
+  while (i < levels.length - 1 && z > levels[i]! - 1e-5) i++;
+  return Math.max(z, levels[i]!);
+};
+export const prevZoom = (z: number, levels: readonly number[]): number => {
+  let i = levels.length - 1;
+  while (i > 0 && z < levels[i]! + 1e-5) i--;
+  return Math.min(z, levels[i]!);
+};
+
+/** The toolbox's sections, in the original's order: each starts a new row, a line between two. */
+const TOOL_SECTIONS = ["shape", "transform", "fill", "view", "select", "navigation"] as const;
+/** The tools: each in its section of the toolbox, in the order of its place there (as the original's). */
+const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; section: (typeof TOOL_SECTIONS)[number]; place: number }> = [
+  { id: "brush", name: "Freehand brush", icon: "penBrush", key: "B", section: "shape", place: 0 },
+  { id: "line", name: "Line", icon: "lineShape", key: "", section: "shape", place: 1 },
+  { id: "rectangle", name: "Rectangle", icon: "rectangleHorizontal", key: "", section: "shape", place: 2 },
+  { id: "oval", name: "Ellipse", icon: "ellipseShape", key: "", section: "shape", place: 3 },
+  { id: "polygon", name: "Polygon", icon: "polygonShape", key: "", section: "shape", place: 4 },
+  { id: "polyline", name: "Polyline", icon: "activity", key: "", section: "shape", place: 5 },
+  { id: "bezier", name: "Bezier curve", icon: "spline", key: "", section: "shape", place: 6 },
+  { id: "path", name: "Freehand path", icon: "pencilLine", key: "", section: "shape", place: 7 },
+  { id: "dyna", name: "Dynamic brush", icon: "penLine", key: "", section: "shape", place: 10 },
+  { id: "multibrush", name: "Multibrush", icon: "snowflake", key: "Q", section: "shape", place: 11 },
+  { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
+  { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
+  { id: "colorize", name: "Colorize mask", icon: "colorize", key: "", section: "fill", place: 3 },
+  { id: "smartPatch", name: "Smart patch", icon: "smartPatch", key: "", section: "fill", place: 4 },
+  { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
+  { id: "enclose", name: "Enclose and fill", icon: "encloseFill", key: "", section: "fill", place: 15 },
+  { id: "zoom", name: "Zoom", icon: "zoomIn", key: "", section: "navigation", place: 0 },
+  { id: "pan", name: "Pan", icon: "hand", key: "Space", section: "navigation", place: 2 },
+  { id: "assistant", name: "Assistant", icon: "draftingCompass", key: "", section: "view", place: 0 },
+  { id: "measure", name: "Measure", icon: "rulerIcon", key: "", section: "view", place: 1 },
+  { id: "refImages", name: "Reference Images", icon: "images", key: "", section: "view", place: 2 },
+  { id: "transform", name: "Transform", icon: "scaling", key: "Ctrl+T", section: "transform", place: 2 },
+  { id: "move", name: "Move", icon: "move", key: "T", section: "transform", place: 3 },
+  { id: "crop", name: "Crop", icon: "crop", key: "C", section: "transform", place: 11 },
+  { id: "rect", name: "Rectangular selection", icon: "boxSelect", key: "Ctrl+R", section: "select", place: 0 },
+  { id: "ellipse", name: "Elliptical selection", icon: "circleDashed", key: "J", section: "select", place: 1 },
+  { id: "polygonal", name: "Polygonal selection", icon: "vectorPolygon", key: "", section: "select", place: 2 },
+  { id: "lasso", name: "Freehand selection", icon: "lassoSelect", key: "", section: "select", place: 3 },
+  { id: "contiguous", name: "Contiguous selection", icon: "wandSparkles", key: "", section: "select", place: 4 },
+  { id: "similar", name: "Similar colour selection", icon: "droplets", key: "", section: "select", place: 5 },
+  { id: "bezierSelect", name: "Bezier curve selection", icon: "penTool", key: "", section: "select", place: 6 },
+  { id: "magnetic", name: "Magnetic selection", icon: "magnet", key: "", section: "select", place: 7 },
+];
+/** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
+const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
+const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna", "line", "rectangle", "oval", "smartPatch", "colorize"]);
+/** The tools that paint freehand strokes with the brush. */
+const freehand = (t: Tool): boolean => t === "brush" || t === "multibrush" || t === "dyna" || t === "colorize";
+/** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
+const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
+/** The toolbox's icon size at first, by the screen's width, as the original's. */
+const defaultToolIcon = (w: number): number => (w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22);
+/** The actions a pie of actions can hold: what each is called, its icon, and what it runs. */
+const PIE_ACTIONS: ReadonlyArray<{ id: string; name: string; icon: string; does: [PaintingAction, Record<string, unknown>?] | "alphaLock" | "layerVisible" | "layerInherit" | "layerLock" }> = [
+  { id: "mirror", name: "Mirror view", icon: "mirrorView", does: ["mirror"] },
+  { id: "eraser", name: "Eraser mode", icon: "eraser", does: ["eraser"] },
+  { id: "alphaLock", name: "Preserve alpha", icon: "lock", does: "alphaLock" },
+  { id: "rotateReset", name: "Reset rotation", icon: "straighten", does: ["rotateReset"] },
+  { id: "fit", name: "Fit to window", icon: "maximize", does: ["fit"] },
+  { id: "actualSize", name: "Zoom to 100%", icon: "imageUpscale", does: ["actualSize"] },
+  { id: "checkpoint", name: "Save checkpoint", icon: "bookmarkPlus", does: ["checkpoint"] },
+  { id: "record", name: "Timelapse", icon: "film", does: ["record"] },
+  { id: "save", name: "Save painting", icon: "save", does: ["save"] },
+  { id: "selectAll", name: "Select all", icon: "selectAll", does: ["selectAll"] },
+  { id: "selectNone", name: "Deselect", icon: "circleSlash", does: ["selectNone"] },
+  { id: "selectInvert", name: "Invert selection", icon: "arrowLeftRight", does: ["selectInvert"] },
+  { id: "layerNew", name: "Add paint layer", icon: "squarePlus", does: ["layerNew"] },
+  { id: "layerDuplicate", name: "Duplicate layer", icon: "copyPlus", does: ["layerDuplicate"] },
+  { id: "layerMerge", name: "Merge down", icon: "merge", does: ["layerMerge"] },
+  { id: "layerVisible", name: "Toggle layer visibility", icon: "eye", does: "layerVisible" },
+  { id: "layerInherit", name: "Toggle inherit alpha", icon: "layers", does: "layerInherit" },
+  { id: "layerLock", name: "Toggle layer lock", icon: "lock", does: "layerLock" },
+  { id: "swap", name: "Swap colours", icon: "arrowLeftRight", does: ["swap"] },
+  { id: "clear", name: "Clear", icon: "eraser", does: ["clear"] },
+  { id: "fill", name: "Fill", icon: "paintBucket", does: ["fill"] },
+];
+
+const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const fail = (error: string): Done => ({ ok: false, error });
+const ok: Done = { ok: true };
+
+/** Where the painting is on the screen: the painting's point at the stage's centre, the zoom, the turn and whether it is mirrored. */
+export interface ViewPose {
+  cx: number;
+  cy: number;
+  zoom: number;
+  angle: number;
+  mirror: boolean;
+}
+
+export interface PaintingApp {
+  readonly root: HTMLElement;
+  readonly panels: Readonly<Record<PanelId, HTMLElement>>;
+  /** The panels' action bars, for those that have one. */
+  readonly bars: Readonly<Partial<Record<PanelId, HTMLElement>>>;
+  /** The toolbox's smallest size and the width it takes at first (two columns, as the original's), px. */
+  toolbox: { min(across: boolean): { w: number; h: number }; fit(across: boolean): number };
+  readonly painting: Painting | null;
+  readonly recorder: Recorder;
+  /** The host's note on the painting shown (its library item), kept with it while other paintings are open beside it. */
+  tag: string | null;
+  /** Whether a painting is open with this tag (its tab is then shown). */
+  showTag(tag: string): boolean;
+  /** What was last cut or copied here, as one picture for the system clipboard (null: nothing, or nothing in it). */
+  clipPicture(): HTMLCanvasElement | null;
+  /** Whether it has changes not saved. */
+  readonly unsaved: boolean;
+  /** The pies' values kept with this painting (its own pies: pie id → values). */
+  localPies: Record<string, string[]>;
+  /** Run an action (the command's `exec`). File actions are the host's: this answers false for them. */
+  act(action: PaintingAction, options: Record<string, unknown>, allowPaint: boolean): Done;
+  /** Show this painting in a tab of its own, beside the paintings open (the tab picked). */
+  show(p: Painting, name: string): void;
+  /** The painting was saved (as `name`). */
+  saved(name: string): void;
+  /** Its view is shown or hidden (pointer and keys are its own while shown). */
+  visible(on: boolean): void;
+  /** For tests and the debug hook. */
+  state(): Record<string, unknown>;
+  /** Export Images: each composition ticked for export, its name and the painting as it shows with it (null: no painting). */
+  compositionPictures(): Array<{ name: string; canvas: Canvas }> | null;
+  /** A small picture of a brush's stroke. */
+  brushPreview(b: Brush, w: number, h: number): Canvas;
+  /** The brush in use as the brush editor shows it (as changed), and its settings as a preset file would keep them. */
+  presetNow(): { brush: Brush; settings: PresetSettings };
+  /** The brush in use as its file has it, without its changes. */
+  presetClean(): { brush: Brush; settings: PresetSettings };
+  /** A brush's changes carried over to it under its new name (from one id to another where its file is a new one). */
+  renamed(from: string, to: string, name: string): void;
+  /** Brushes were brought in or taken away: the panels list them again. */
+  brushesChanged(): void;
+  readonly name: string;
+  /** For tests: the RGBA of a pixel of a layer (or of the whole picture), and how much of the painting is selected (0 to 1). */
+  pixel(x: number, y: number, layer?: string): number[] | null;
+  /** For tests: the view's pixel over a point of the painting, as it is drawn now (through the graphics card or in 2D). */
+  shownPixel(x: number, y: number): number[] | null;
+  /** For tests: strokes on the graphics card even where the browser only imitates one. */
+  gpuStrokesOnAnyCard(on: boolean): void;
+  selected(): number;
+}
+
+export function createPainting(host: PaintingHost): PaintingApp {
+  const prefs = readPrefs(host.prefs());
+  let kept = JSON.stringify(prefs);
+  /** The preferences kept, only when they changed (not at every stroke: keeping them tells the whole app). */
+  const keep = (): void => {
+    const json = JSON.stringify(prefs);
+    if (json === kept) return;
+    kept = json;
+    host.keepPrefs(json);
+  };
+  const I = (n: string): string => host.icon(n);
+  // ---- gradients: the two the app always has, and those of the resource folder, each read when it is first chosen
+  const gradientsRead = new Map<string, Gradient>(BUILTIN_GRADIENTS.map((g, i) => [`builtin:${i}`, g]));
+  /** The gradient in use (null while it is being read, or when it cannot be). */
+  const gradientNow = (): Gradient | null => gradientsRead.get(prefs.gradientTool.gradient) ?? null;
+  const rgbaOf = (hex: string): Rgba => {
+    const [r, g, b] = rgbOf(hex);
+    return [r / 255, g / 255, b / 255, 1];
+  };
+  /** The gradient with the colours of the moment. */
+  const gradientBaked = (g: Gradient): Gradient => bake(g, rgbaOf(prefs.colour), rgbaOf(prefs.second));
+  /** Read a gradient of the resource folder (once): the error, or null. */
+  async function readGradient(id: string): Promise<string | null> {
+    if (gradientsRead.has(id)) return null;
+    const f = (await host.gradientFiles()).find((x) => x.id === id);
+    if (!f) return "That gradient is not in the resource folder.";
+    const bytes = await f.bytes(), g = bytes ? readGradientFile(f.file, bytes) : null;
+    if (!g) return `The gradient “${f.name}” could not be read.`;
+    gradientsRead.set(id, { ...g, name: f.name });
+    return null;
+  }
+  /** A gradient as CSS, `n` colours along it. */
+  const gradientCss = (g: Gradient, n = 16): string => {
+    const b = gradientBaked(g);
+    return `linear-gradient(90deg, ${Array.from({ length: n }, (_, i) => {
+      const c = gradientColourAt(b, i / (n - 1)) ?? [0, 0, 0, 0];
+      return `rgba(${Math.round(c[0] * 255)}, ${Math.round(c[1] * 255)}, ${Math.round(c[2] * 255)}, ${Math.round(c[3] * 1000) / 1000}) ${Math.round((i / (n - 1)) * 1000) / 10}%`;
+    }).join(", ")})`;
+  };
+  let gradientShown = "";
+  /** The bar's gradient button shows the gradient in use, in the colours now. */
+  function showGradient(): void {
+    const b = root.querySelector<HTMLElement>("[data-gradient-btn]"), g = gradientNow();
+    const css = g ? gradientCss(g) : "";
+    if (!b || css === gradientShown) return;
+    gradientShown = css;
+    b.style.background = css;
+    b.title = `Gradient: ${g?.name.replace(/^\d+\. /, "") ?? "being read"}`;
+  }
+  /** A gradient's picture for the list it is chosen from. */
+  const gradientThumb = (g: Gradient): Promise<Blob | undefined> => {
+    const c = makeCanvas(96, 24), x = ctxOf(c), b = gradientBaked(g);
+    for (let i = 0; i < 96; i++) {
+      const k = gradientColourAt(b, i / 95) ?? [0, 0, 0, 0];
+      x.fillStyle = `rgba(${Math.round(k[0] * 255)}, ${Math.round(k[1] * 255)}, ${Math.round(k[2] * 255)}, ${k[3]})`;
+      x.fillRect(i, 0, 1, 24);
+    }
+    return new Promise((res) => c.toBlob((blob) => res(blob ?? undefined)));
+  };
+
+  // ---- what filters' widgets name: gradients (baked with the colours of the moment), palettes, Library pictures and patterns, each read
+  // when first wanted; once read, the painting and an open filter window draw again
+  const palettesRead = new Map<string, FilterPalette | null>(), imagesRead = new Map<string, FilterImage | null>(), resNames = new Map<string, string>();
+  /** A pattern's pixels by its name, as the Patterns panel knows it now (null: not known, as before its file is read). */
+  const patternPixels = (name: string): FilterImage | null => {
+    const pic = hasPattern(name) ? patternPicture(name) : null;
+    if (!pic) return null;
+    const d = ctxOf(pic).getImageData(0, 0, pic.width, pic.height);
+    return { data: d.data, width: d.width, height: d.height };
+  };
+  /** A pattern made known by its name, read from its file in the resource folder the first time (as the Patterns panel reads it). */
+  const ensurePattern = async (name: string): Promise<boolean> => {
+    if (hasPattern(name)) return true;
+    const it = (await host.patternFiles().catch(() => [])).find((i) => i.name === name);
+    const b = it ? await it.bytes().catch(() => null) : null;
+    return !!b && (await addPatternFile(name, b));
+  };
+  const resReading = new Set<string>();
+  const resourceReady = (): void => {
+    painting?.recompose(null);
+    document.dispatchEvent(new Event(FILTER_RESOURCE_READY));
+  };
+  const readOnce = (key: string, work: () => Promise<unknown>): void => {
+    if (resReading.has(key)) return;
+    resReading.add(key);
+    void work().then(resourceReady, () => undefined);
+  };
+  setFilterResources((kind, id) => {
+    if (!id) return null;
+    if (kind === "pattern") {
+      const img = patternPixels(id);
+      if (!img) readOnce(`t:${id}`, () => ensurePattern(id));
+      return img;
+    }
+    if (kind === "gradient") {
+      const g = gradientsRead.get(id);
+      if (g) return gradientBaked(g);
+      readOnce(`g:${id}`, () => readGradient(id));
+      return null;
+    }
+    if (kind === "palette") {
+      if (palettesRead.has(id)) return palettesRead.get(id);
+      readOnce(`p:${id}`, async () => {
+        const f = (await host.paletteFiles()).find((x) => x.id === id);
+        palettesRead.set(id, f ? await f.read() : null);
+      });
+      return null;
+    }
+    if (imagesRead.has(id)) return imagesRead.get(id);
+    readOnce(`i:${id}`, async () => {
+      const bmp = await host.loadPicture(id);
+      if (!bmp) return void imagesRead.set(id, null);
+      const c = makeCanvas(bmp.width, bmp.height), x = ctxOf(c);
+      x.drawImage(bmp, 0, 0);
+      bmp.close();
+      const d = x.getImageData(0, 0, c.width, c.height);
+      imagesRead.set(id, { data: d.data, width: d.width, height: d.height });
+    });
+    return null;
+  });
+  /** A palette's picture for the list it is chosen from: its colours side by side. */
+  const paletteThumb = async (read: () => Promise<FilterPalette | null>): Promise<Blob | undefined> => {
+    const pl = await read();
+    if (!pl?.colours.length) return undefined;
+    const n = Math.min(48, pl.colours.length), c = makeCanvas(96, 24), x = ctxOf(c);
+    for (let i = 0; i < n; i++) {
+      const [r, g, b] = pl.colours[i]!;
+      x.fillStyle = `rgb(${r}, ${g}, ${b})`;
+      x.fillRect(Math.floor((i * 96) / n), 0, Math.ceil(96 / n), 24);
+    }
+    return new Promise((res) => c.toBlob((blob) => res(blob ?? undefined)));
+  };
+  /** What a filter's settings need of the app (the filter window's and a filter layer's properties). */
+  const filterFields: FilterFieldsCtx = {
+    rows: (el, o) => host.settingRows(el, o),
+    icon: I,
+    chooseColour: (anchor, n, v, pick) => host.chooseColour(anchor, n, v, pick),
+    pick: async (kind, anchor) => {
+      if (kind === "pattern") {
+        const files = (await host.patternFiles().catch(() => [])).filter((f, k, all) => all.findIndex((j) => j.name === f.name) === k);
+        // (the app's own paper grain first, as the Patterns panel lists them; each shown from its picture once read)
+        const items = [{ id: "grain", name: "grain" }, ...files].map((f) => ({
+          id: f.name,
+          name: f.name,
+          thumb: async (): Promise<Blob | undefined> => {
+            const pic = (await ensurePattern(f.name)) ? patternPicture(f.name) : null;
+            return pic ? new Promise((res) => pic.toBlob((blob) => res(blob ?? undefined))) : undefined;
+          },
+        }));
+        return host.pickResource(anchor, items, ["pattern", "patterns"]);
+      }
+      if (kind === "image") {
+        const got = await host.pickPicture(anchor);
+        if (got) resNames.set(got.hash, got.name);
+        return got?.hash ?? null;
+      }
+      if (kind === "gradient") {
+        const files = await host.gradientFiles();
+        for (const f of files) resNames.set(f.id, f.name);
+        const items = [...BUILTIN_GRADIENTS.map((g, i) => ({ id: `builtin:${i}`, name: g.name, thumb: () => gradientThumb(g) })), ...files.map((f) => ({ id: f.id, name: f.name, thumb: async () => ((await readGradient(f.id)) ? undefined : gradientThumb(gradientsRead.get(f.id)!)) }))];
+        return host.pickResource(anchor, items, ["gradient", "gradients"]);
+      }
+      const files = await host.paletteFiles();
+      if (!files.length) {
+        host.say("No palettes in the resource folder yet: bring in .kpl or .gpl palettes.");
+        return null;
+      }
+      for (const f of files) resNames.set(f.id, f.name);
+      return host.pickResource(anchor, files.map((f) => ({ id: f.id, name: f.name, thumb: () => paletteThumb(f.read) })), ["palette", "palettes"]);
+    },
+    nameOf: (kind, id) => (kind === "gradient" ? gradientsRead.get(id)?.name : kind === "palette" ? palettesRead.get(id)?.name : undefined) ?? resNames.get(id) ?? "",
+  };
+
+  /** Each open painting's own timelapse. */
+  const newRecorder = (): Recorder => {
+    const r = new Recorder();
+    r.every = prefs.every;
+    r.onFrames = () => {
+      if (r === recorder && !playTimer) drawRecorder();
+    };
+    return r;
+  };
+  let recorder = newRecorder();
+
+  let painting: Painting | null = null;
+  let name = "";
+  let unsaved = false;
+  /** The pies whose values are kept with this painting (pie id → values): read from its file, written with it. */
+  let localPies: Record<string, string[]> = {};
+  /** The paintings open, each in a tab above the painting: the one shown is `painting`; the others wait as they were left. */
+  interface Doc { p: Painting; name: string; unsaved: boolean; localPies: Record<string, string[]>; recorder: Recorder; pose: ViewPose; tag: string | null }
+  const docs: Doc[] = [];
+  let tag: string | null = null;
+  let tool: Tool = "brush";
+  let eraser = false;
+  /** Each freehand tool's Snap to Assistants (the original keeps them for the session only): on, how strongly (0 to 1000), one
+   *  assistant's line a stroke, erasing too. */
+  const assistSnap: Record<"brush" | "multibrush", { on: boolean; magnetism: number; singleLine: boolean; eraser: boolean }> = {
+    brush: { on: false, magnetism: 1000, singleLine: true, eraser: false },
+    multibrush: { on: false, magnetism: 1000, singleLine: true, eraser: false },
+  };
+  /** Show Painting Assistants and Show Assistant Previews (the view's, as the original's), and the editors' buttons shown. */
+  const assistView = { assistants: true, previews: true, references: true };
+  const assistButtons: Record<EditorButton, boolean> = { move: true, snap: true, lock: true, duplicate: true, delete: true };
+  let selectMode: SelectMode = "replace";
+  let pose: ViewPose = { cx: 0, cy: 0, zoom: 1, angle: 0, mirror: false };
+  let shown = false;
+  // ---- the Crop tool's rectangle, as the original's: made by a drag, its handles or inside dragged, applied by a double-click, Enter or
+  // Crop; `cropHave` while there is one to apply, `cropDrag` while a handle is dragged (its snapped start, the pointer's distance from
+  // the handle, the rectangle at the press, and whether the press began a new rectangle)
+  const cropBox = new ConstrainedRect();
+  let cropHave = false;
+  let cropDrag: { handle: Handle; start: [number, number]; offset: [number, number]; initial: IRect; resetting: boolean } | null = null;
+  let cropHover: Handle = "none";
+  let cropLastUp = { t: 0, x: 0, y: 0 };
+  let cropMenuPress = false;
+  /** The right button pressed with the Reference Images tool away from a corner: its menu opens when it is let go. */
+  let refMenuPress = false;
+  /** The right button pressed with a selection tool: its menu opens when the button is let go. */
+  let selectMenuPress = false;
+  let transformMenuPress = false;
+  /** Layer crops by their undo step (their layer and rectangle, to take up again by a click, as the original's). */
+  const layerCrops = new WeakMap<object, { node: string; rect: IRect }>();
+  /** Whether a crop can apply to the layer: a layer of pixels (a group's or a clone's are made from others, as the original's). */
+  const cropTypeSelectable = (): boolean => {
+    const p = painting, k = p?.find(p.active)?.node.kind;
+    return !!p && k !== "group" && k !== "clone" && k !== "file" && p.canvases.has(p.active);
+  };
+
+  /** The brush, with its pressure switches as they were set (Tool options). */
+  /** Brushes being read from their files (each once at a time). */
+  const reading = new Set<string>();
+  const readBrush = (id: string): void => {
+    if (reading.has(id)) return;
+    reading.add(id);
+    void host.loadBrush(id).then((err) => {
+      reading.delete(id);
+      if (err) host.say(err);
+      else if (prefs.brush === id) {
+        for (const k of [...previews.keys()]) if (k.startsWith(`${id}|`)) previews.delete(k);
+        drawBrushes();
+        syncValues();
+      }
+    });
+  };
+  /** Brushes changed in the brush editor: their settings now, and the brush they make (kept for this session, as the original keeps
+   *  a changed preset until it is reloaded or saved). */
+  const edited = new Map<string, { settings: PresetSettings; brush: Brush }>();
+  /** A brush's settings now: as changed, as its file has them, or (a brush of the app's own) written as a file would keep them. */
+  const settingsOf = (b: Brush): PresetSettings => edited.get(b.id)?.settings ?? b.preset ?? presetOf(b);
+  const brush = (): Brush => {
+    let b = edited.get(prefs.brush)?.brush ?? brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
+    // (a listed brush not read yet: read now; the first brush paints meanwhile)
+    if (b.stub) {
+      readBrush(b.id);
+      b = STARTER_BRUSHES[0]!;
+    }
+    const pr = prefs.pressure[b.id];
+    return pr ? withPressure(b, pr.size, pr.opacity) : b;
+  };
+  const sizeOf = (b: Brush): number => prefs.sizes[b.id] ?? b.size;
+  const opacityOf = (b: Brush): number => prefs.opacities[b.id] ?? b.opacity;
+
+  // ---- the view's parts
+  const root = document.createElement("div");
+  root.className = "pt-view";
+  root.dataset["testid"] = "painting-view";
+  root.tabIndex = -1;
+  const toolBtn = (t: (typeof TOOLS)[number]): string => `<button type="button" class="pt-btn" data-tool="${t.id}" aria-pressed="false" aria-label="${t.name} (${t.key})" title="${t.name} (${t.key})">${I(t.icon)}</button>`;
+  const actBtn = (a: PaintingAction, extra = ""): string => {
+    const s = PAINTING_ACTIONS[a];
+    const tip = `${s.title}${"keys" in s && s.keys ? ` (${s.keys})` : ""}`;
+    return `<button type="button" class="pt-btn" data-act="${a}" ${extra} aria-label="${esc(tip)}" title="${esc(tip)}">${I(s.icon)}</button>`;
+  };
+  root.innerHTML = `
+    <div class="pt-bar" role="toolbar" aria-label="Painting">
+      <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}${actBtn("place")}<span class="pt-name" data-name></span></div>
+      <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
+      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button></div>
+      <div class="pt-group" role="group" aria-label="Brush">
+        ${actBtn("brushEditor", 'data-brush-editor aria-pressed="false"')}
+        <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
+        <label class="pt-value"><span>Blending</span><select data-brush-blend aria-label="Blending mode of the brush">${BLEND_MODES.map((m) => `<option value="${m}">${BLEND_NAMES[m]}</option>`).join("")}</select></label>
+        ${actBtn("eraser", 'data-eraser aria-pressed="false"')}
+      </div>
+      <div class="pt-group pt-values">
+        <label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
+        <label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
+      </div>
+      <span class="pt-bar-fill"></span>
+    </div>
+    <div class="pt-docs" role="tablist" aria-label="Open paintings" data-docs></div>
+    <div class="pt-stage" data-stage>
+      <canvas class="pt-surface" data-surface tabindex="0" aria-label="Painting. Paint with the pen or the mouse; Space and drag to move, the wheel to zoom, right-click for a pie."></canvas>
+      <canvas class="pt-over" data-over aria-hidden="true"></canvas>
+      <span class="pt-menu-at" data-menu-at aria-hidden="true"></span>
+      <div class="pt-assist-layer" data-assist-layer hidden></div>
+      <div class="pt-mode" data-mode hidden></div>
+      <div class="pt-selbar" role="toolbar" aria-label="Selection actions" data-selbar hidden>
+        ${actBtn("selectAll")}${actBtn("selectInvert")}${actBtn("selectNone")}${actBtn("fill")}${actBtn("clear")}${actBtn("layerFromSelection")}${actBtn("cropToSelection")}
+        <button type="button" class="pt-btn" data-selbar-pin aria-pressed="false" aria-label="Pin the selection bar" title="Pin the selection bar">${I("pin")}</button>
+        <span class="pt-selbar-grip" data-selbar-grip role="button" tabindex="-1" aria-label="Drag to move the selection bar" title="Drag to move; right-click for more">${I("gripVertical")}</span>
+      </div>
+    </div>
+    <div class="pt-touch" role="toolbar" aria-label="Touch controls">
+      ${actBtn("undo")}${actBtn("redo")}
+      <button type="button" class="pt-btn" data-hold-erase aria-label="Hold to erase" title="Hold to erase">${I("eraser")}</button>
+      <label class="pt-value"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"></label>
+      <label class="pt-value"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"></label>
+      <button type="button" class="pt-btn" data-touch-pie aria-label="Brush pie" title="Brush pie: slide to a brush and lift">${I("penBrush")}</button>
+    </div>
+    <div class="pt-status" data-status>
+      <span class="pt-status-size" data-status-size></span>
+      <span class="pt-status-fill"></span>
+      <span class="pt-angle" data-angle title="The view's turn, clockwise. Right-click: reset the angle, flip it">
+        <canvas class="pt-gauge" data-gauge width="44" height="44" aria-label="Turn the view: drag round, double-click to reset" role="slider" aria-valuemin="-360" aria-valuemax="360"></canvas>
+        <input type="number" class="pt-angle-in" data-angle-in min="-360" max="360" step="1" aria-label="View angle"><span aria-hidden="true">°</span>
+      </span>
+      <span class="pt-zoom">
+        <input type="text" class="pt-zoom-in" data-zoom-in list="pt-zoom-levels" aria-label="Zoom level" title="Zoom level">
+        <datalist id="pt-zoom-levels">${["Fit Page", "Fit Page Width", "Fit Page Height", ...ZOOM_LEVELS.map(pct)].map((v) => `<option value="${v}"></option>`).join("")}</datalist>
+        <input type="range" class="pt-zoom-slider" data-zoom-slider min="0" max="${ZOOM_LEVELS.length - 1}" step="1" aria-label="Zoom" title="Zoom">
+      </span>
+    </div>`;
+  const surface = root.querySelector<HTMLCanvasElement>("[data-surface]")!;
+  const stage = root.querySelector<HTMLElement>("[data-stage]")!;
+  const modeLine = root.querySelector<HTMLElement>("[data-mode]")!;
+  const sx = surface.getContext("2d")!;
+  /** What moves without the painting changing (the brush outline, the selection's edge, a shape being drawn) is drawn on a sheet of its
+   *  own over it, so a move of the pointer never draws the painting again. */
+  const over = root.querySelector<HTMLCanvasElement>("[data-over]")!;
+  const ox = over.getContext("2d")!;
+  /** The brush outline, on two sheets of its own: the first takes what is under it away from white, the second multiplies that by the
+   *  outline's colour, so each pixel of the line is the colour times the inverse of the painting there (magenta: black on white, magenta
+   *  on black), as the original draws it. */
+  const outA = document.createElement("canvas"), outB = document.createElement("canvas");
+  outA.className = "pt-outline is-inverse";
+  outB.className = "pt-outline is-tint";
+  for (const c of [outA, outB]) c.setAttribute("aria-hidden", "true");
+  over.after(outA, outB);
+  const oa = outA.getContext("2d")!, ob = outB.getContext("2d")!;
+  // the grid, the guides, the pixel grid and the rulers (src/painting/guides-view.ts)
+  const guidesView = createGuidesView({
+    stage,
+    painting: () => painting,
+    matrix: () => matrix(),
+    pose: () => pose,
+    look: () => ({ grid: prefs.gridLook, guides: prefs.guidesLook, snap: prefs.snap, rulers: prefs.rulers.show, track: prefs.rulers.track, pixelGrid: prefs.rulers.pixelGrid }),
+    commit: (h, v, show) => host.runCommand("guides", { h, v, ...(show ? { show: true } : {}) }),
+    redrawOver: () => redrawOver(),
+    say: (t) => host.say(t),
+    placeCursor: () => placeCursor(),
+  });
+  /** The painting shown through the graphics card when it can (WebGL2): the 2D sheet under the pointer then stays clear. */
+  const glCanvas = document.createElement("canvas");
+  glCanvas.className = "pt-gl";
+  glCanvas.setAttribute("aria-hidden", "true");
+  surface.before(glCanvas);
+  let gl: GlView | null = null;
+  /** Strokes painted on the graphics card too, where it keeps float coverage (`anyCard`: on one the browser imitates too, for the tests). */
+  let glStrokes: GlStrokes | null = null;
+  /** The ratio of the two weighted distances while they are linked (taken when they were linked, or when first moved). */
+  let linkRatio: number | null = null;
+  let anyCard = false;
+  /** Settings › Painting › Canvas graphics acceleration: the graphics card shows the painting, or (off, or when it cannot) the 2D view. */
+  const glOn = (): void => {
+    const want = host.setting("gpuCanvas") !== false;
+    if (want && !gl) {
+      if (!glCanvas.isConnected) surface.before(glCanvas);
+      gl = GlView.on(glCanvas);
+      glStrokes = gl ? GlStrokes.on(gl.context, gl.layers, anyCard) : null;
+      glDirty = "all";
+    } else if (!want && gl) (gl = null), (glStrokes = null);
+    if (painting && !gl) painting.gpu = null;
+    if (!gl) glCanvas.remove();
+    drawnAt = "";
+  };
+  /** What of the painting the graphics card does not have yet: all of it, a box, or nothing. */
+  let glDirty: Box | "all" | null = "all";
+  let glOf: Painting | null = null;
+  let drawnAt = "";
+  glOn();
+
+  // ---- the size slider: even steps to the eye (1 px to 1000 px on a curve)
+  const toSlider = (px: number): number => Math.round((Math.log(px) / Math.log(1000)) * 1000);
+  const fromSlider = (v: number): number => Math.max(1, Math.round(1000 ** (v / 1000) * 10) / 10);
+
+  // ---- panels
+  const panel = (id: PanelId): HTMLElement => {
+    const el = document.createElement("div");
+    el.className = `pt-panel pt-panel-${id}`;
+    el.dataset["testid"] = `painting-${id}`;
+    return el;
+  };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels") };
+  /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
+  const actionBar = (id: PanelId, label: string): HTMLElement => {
+    const el = document.createElement("footer");
+    el.className = "panel-foot pt-actionbar";
+    el.setAttribute("role", "group");
+    el.setAttribute("aria-label", label);
+    el.dataset["testid"] = `painting-${id}-bar`;
+    return el;
+  };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions") };
+  bars.toolOptions!.hidden = true;
+
+  // brushes
+  const previews = new Map<string, Canvas>();
+  // (the browser gave a canvas back empty, its pixels taken when the graphics card ran short: the brushes' pictures, the layers' and the
+  // view are drawn again; the painting draws its own layers again)
+  let healing = 0;
+  onCanvasRestored(() => {
+    cancelAnimationFrame(healing);
+    healing = requestAnimationFrame(() => {
+      previews.clear();
+      thumbs.clear();
+      drawBrushes();
+      if (painting) refresh();
+      else redraw();
+    });
+  });
+  function brushPreview(b: Brush, w: number, h: number): Canvas {
+    const key = `${b.id}|${w}|${h}|${prefs.colour}`;
+    const had = previews.get(key);
+    if (had) return had;
+    const p = Painting.blank(w, h, "#00000000");
+    // (a smudge or blur brush needs paint to push: two strokes of colour under it)
+    if (b.kind !== "paint") {
+      const under = p.begin({ brush: brushById("round-hard")!, size: h * 0.35, opacity: 1, colour: prefs.colour, erase: false, curve: DEFAULT_CURVE });
+      if (typeof under !== "string") p.change("", () => (under.add([[w * 0.2, h * 0.35, 1], [w * 0.5, h * 0.35, 1]]), under.add([[w * 0.5, h * 0.7, 1], [w * 0.85, h * 0.6, 1]]), under.end()));
+      const more = p.begin({ brush: brushById("round-hard")!, size: h * 0.3, opacity: 1, colour: prefs.second === "#f2efe8" ? "#c8553d" : prefs.second, erase: false, curve: DEFAULT_CURVE });
+      if (typeof more !== "string") p.change("", () => (more.add([[w * 0.55, h * 0.3, 1], [w * 0.8, h * 0.45, 1]]), more.end()));
+    }
+    const s = p.begin({ brush: b, size: Math.min(b.size, h * 0.55), opacity: b.opacity, colour: prefs.colour, erase: false, curve: DEFAULT_CURVE });
+    if (typeof s !== "string") {
+      const pts: StrokePoint[] = [];
+      for (let i = 0; i <= 40; i++) {
+        const t = i / 40;
+        pts.push([w * (0.08 + 0.84 * t), h * (0.5 + 0.28 * Math.sin(t * Math.PI * 2)), Math.sin(t * Math.PI) * 0.9 + 0.1]);
+      }
+      p.change("", () => (s.add(pts), s.end()));
+    }
+    const out = makeCanvas(w, h);
+    ctxOf(out).drawImage(p.comp, 0, 0);
+    p.dispose();
+    previews.set(key, out);
+    return out;
+  }
+
+  /** The brushes panel's search (not kept). */
+  let brushFind = "";
+  /** Every tag a brush has, in order of first use. */
+  /** The brushes the lists show: not an engine's own preset, not one taken out with Delete preset. */
+  const listedBrushes = (): Brush[] => allBrushes().filter((x) => !isEngineDefault(x.id) && !prefs.removed.includes(x.id));
+  const brushTags = (): string[] => [...new Set(listedBrushes().flatMap((x) => x.tags))];
+  const shownBrushes = (): Brush[] => {
+    const q = brushFind.trim().toLowerCase();
+    return listedBrushes().filter((x) => (!prefs.tag || x.tags.includes(prefs.tag)) && (!q || x.name.toLowerCase().includes(q)));
+  };
+  /** Brush pictures drawn as they come into sight (a long list of brushes is not painted all at once). */
+  const picWatch = typeof IntersectionObserver === "function"
+    ? new IntersectionObserver((seen) => {
+        for (const e of seen) {
+          if (!e.isIntersecting) continue;
+          picWatch!.unobserve(e.target);
+          drawPic(e.target as HTMLElement);
+        }
+      })
+    : null;
+  function drawPic(c: HTMLElement): void {
+    const x = brushById(c.dataset["pic"]!);
+    if (!x || c.firstChild) return;
+    // (a brought-in preset shows its own picture, as its file holds it)
+    if (x.icon) {
+      const img = document.createElement("img");
+      img.className = "pt-brush-icon";
+      img.alt = "";
+      img.src = x.icon;
+      c.append(img);
+      return;
+    }
+    const pic = brushPreview(x, 120, 40);
+    pic.className = "pt-brush-canvas";
+    c.append(pic);
+  }
+  /** A list of brushes as the Brushes panel shows them (the brush editor's presets too), their pictures drawn as they come into sight. */
+  const brushCards = (list: readonly Brush[], empty: string): string =>
+    list.length
+      ? list.map((x) => `<button type="button" role="option" class="pt-brush" data-brush="${esc(x.id)}" aria-selected="${x.id === brush().id}" title="${esc(x.name)}"><span class="pt-brush-pic" data-pic="${esc(x.id)}"></span><span class="pt-brush-name">${esc(x.name)}</span></button>`).join("")
+      : `<p class="op-note">${esc(empty)}</p>`;
+  function watchPics(grid: HTMLElement): void {
+    for (const c of grid.querySelectorAll<HTMLElement>("[data-pic]")) {
+      if (picWatch) picWatch.observe(c);
+      else drawPic(c);
+    }
+  }
+  function drawBrushGrid(): void {
+    const grid = panels.brushes.querySelector<HTMLElement>("[data-brush-grid]");
+    if (!grid) return;
+    grid.innerHTML = brushCards(shownBrushes(), `No brush has that name${prefs.tag ? " in this tag" : ""}.`);
+    watchPics(grid);
+  }
+  function drawBrushes(): void {
+    const b = brush();
+    const el = panels.brushes;
+    const tags = brushTags();
+    el.innerHTML = `
+      <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
+      <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}"></div>
+      <div class="pt-brush-rows" data-brush-rows role="group" aria-label="Brush values"></div>
+      <div class="pt-curve-box"><div class="pt-curve-head"><span>Pressure</span><button type="button" class="pt-btn" data-curve-reset aria-label="Reset the pressure curve" title="Reset the pressure curve">${I("rotateCcw")}</button></div>
+        <canvas class="pt-curve" data-curve width="200" height="120" aria-label="Pressure curve: drag a point. Light pressure on the left, full on the right; up is more size and paint."></canvas></div>`;
+    // (the action bar: the search, as the original's under its list; drawn once, so a search being typed keeps its place)
+    if (!bars.brushes!.firstChild) bars.brushes!.innerHTML = `<input type="search" class="pt-brush-find" data-brush-find placeholder="Search" aria-label="Find brushes by name">`;
+    bars.brushes!.querySelector<HTMLInputElement>("[data-brush-find]")!.value = brushFind;
+    brushRowsKey = "";
+    drawBrushGrid();
+    drawCurve();
+    syncValues();
+  }
+  // (the brush's size and opacity, and its pressure switches each with the part left at the lightest pressure: the app's own rows; made
+  // again when a switch shows or hides its value, otherwise only their values follow, so a slider being dragged keeps its place)
+  let brushRows: { build(): void; sync(): void } | null = null, brushRowsKey = "";
+  const BRUSH_ROWS = (): PaintSetting[] => {
+    const own = brushById(brush().id) ?? brush();
+    return [
+      { k: "size", t: "range", label: "Size", min: 1, max: 1000, step: 0.1, def: own.size, usual: [1, 1000], exp: 3, tip: "Brush size ([ and ], or Shift and drag)" },
+      { k: "opacity", t: "range", label: "Opacity", min: 1, max: 100, step: 1, def: Math.round(own.opacity * 100), usual: [1, 100], tip: "Brush opacity (O and I)" },
+      { k: "sizePressure", t: "toggle", label: "Pressure for size", def: own.sizePressure !== null, tip: "Pen pressure changes the size" },
+      { k: "sizeMin", t: "range", label: "Smallest size", min: 0, max: 100, step: 1, def: Math.round((own.sizePressure ?? 0) * 100), usual: [0, 100], tip: "The part of the size left at the lightest pressure, %", when: ["sizePressure", "true"] },
+      { k: "opacityPressure", t: "toggle", label: "Pressure for opacity", def: own.opacityPressure !== null, tip: "Pen pressure changes the opacity" },
+      { k: "opacityMin", t: "range", label: "Lightest opacity", min: 0, max: 100, step: 1, def: Math.round((own.opacityPressure ?? 0) * 100), usual: [0, 100], tip: "The part of the opacity left at the lightest pressure, %", when: ["opacityPressure", "true"] },
+    ];
+  };
+  function syncBrushRows(): void {
+    const el = panels.brushes.querySelector<HTMLElement>("[data-brush-rows]"), b = brush();
+    if (!el) return;
+    const key = `${b.id}|${b.sizePressure !== null}|${b.opacityPressure !== null}`;
+    if (brushRows && key === brushRowsKey && el.firstChild) return brushRows.sync();
+    brushRowsKey = key;
+    brushRows = host.settingRows(el, {
+      sections: () => [{ title: "", items: BRUSH_ROWS() }],
+      get: (k) => {
+        const x = brush();
+        return k === "size" ? sizeOf(x) : k === "opacity" ? Math.round(opacityOf(x) * 100) : k === "sizePressure" ? x.sizePressure !== null : k === "opacityPressure" ? x.opacityPressure !== null : k === "sizeMin" ? Math.round((x.sizePressure ?? 0) * 100) : Math.round((x.opacityPressure ?? 0) * 100);
+      },
+      // commands: painting.size, painting.opacity, painting.brushPressure (a row changed)
+      set: (k, v) => {
+        if (k === "size") host.runCommand("size", { px: Number(v) });
+        else if (k === "opacity") host.runCommand("opacity", { value: Number(v) / 100 });
+        else if (k === "sizePressure" || k === "opacityPressure") host.runCommand("brushPressure", { what: k === "sizePressure" ? "size" : "opacity", on: v === true });
+        else host.runCommand("brushPressure", { what: k === "sizeMin" ? "size" : "opacity", on: true, min: Number(v) / 100 });
+      },
+      reset: (keys) => {
+        for (const st of keys) {
+          if (st.k === "size") host.runCommand("size", { px: Number(st.def) });
+          else if (st.k === "opacity") host.runCommand("opacity", { value: Number(st.def) / 100 });
+          else if (st.t === "toggle") host.runCommand("brushPressure", { what: st.k === "sizePressure" ? "size" : "opacity", on: st.def });
+          else host.runCommand("brushPressure", { what: st.k === "sizeMin" ? "size" : "opacity", on: true, min: Number(st.def) / 100 });
+        }
+      },
+      noHeads: true,
+    });
+    brushRows.build();
+  }
+  // view-state: (the brushes found by name as it is typed)
+  bars.brushes!.addEventListener("input", (e) => {
+    const t = e.target as HTMLElement;
+    if (!t.matches("[data-brush-find]")) return;
+    brushFind = (t as HTMLInputElement).value;
+    drawBrushGrid();
+  });
+  // commands: painting.brushTag (the brushes of one tag)
+  panels.brushes.addEventListener("change", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.matches("[data-brush-tag]")) host.runCommand("brushTag", { tag: (t as HTMLSelectElement).value });
+  });
+
+  // the pressure curve's editor: kept by the command painting.curve when a point is let go
+  function drawCurve(): void {
+    const c = panels.brushes.querySelector<HTMLCanvasElement>("[data-curve]");
+    if (c) paintCurve(c, prefs.curve);
+  }
+  editCurve(panels.brushes, "[data-curve]", () => prefs.curve, paintCurve, (points) => host.runCommand("curve", { points }));
+  // commands: painting.brush, painting.curve, painting.brushPressure (a brush picked, the curve reset, a pressure switch)
+  panels.brushes.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    const b = t.closest<HTMLElement>("[data-brush]");
+    if (b) host.runCommand("brush", { id: b.dataset["brush"] });
+    if (t.closest("[data-curve-reset]")) host.runCommand("curve", { points: [] });
+    const bm = t.closest<HTMLElement>("[data-brush-menu]");
+    if (bm) brushListMenu(bm);
+  });
+  /** The brush list's menu (the Brushes panel's and the brush editor's presets'). */
+  function brushListMenu(bm: HTMLElement): void {
+      host.menu(bm, "Brush list", [
+        { name: "Thumbnails", icon: "layoutGrid", hint: "Each brush by its picture", checked: prefs.brushView === "thumbnails", does: ["brushView", { view: "thumbnails" }] },
+        { name: "Details", icon: "list", hint: "Each brush by its picture and name", checked: prefs.brushView === "details", does: ["brushView", { view: "details" }] },
+      ]);
+  }
+
+  // colour
+  panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}</div><div class="pt-picker" data-picker></div><div class="pt-recent" data-recent aria-label="Colours used lately"></div>`;
+  const showPicked = host.colourPicker(panels.colour.querySelector<HTMLElement>("[data-picker]")!, prefs.colour, (hex) => host.runCommand("colour", { hex }));
+  // commands: painting.swap, painting.colour (the second colour, a colour used lately)
+  panels.colour.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    if (t.closest('[data-swatch="second"]')) host.runCommand("swap");
+    const r = t.closest<HTMLElement>("[data-hex]");
+    if (r) host.runCommand("colour", { hex: r.dataset["hex"] });
+  });
+  function drawColours(): void {
+    const m = panels.colour.querySelector<HTMLElement>('[data-swatch="main"]')!, s = panels.colour.querySelector<HTMLElement>('[data-swatch="second"]')!;
+    m.style.setProperty("--pt-swatch", prefs.colour);
+    s.style.setProperty("--pt-swatch", prefs.second);
+    panels.colour.querySelector<HTMLElement>("[data-recent]")!.innerHTML = prefs.recent.map((c) => `<button type="button" class="pt-chip" data-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("");
+  }
+  const used = (hex: string): void => {
+    prefs.recent = [hex, ...prefs.recent.filter((c) => c !== hex)].slice(0, Number(host.setting("historySize") ?? 20) || 20);
+  };
+
+  // layers (src/painting/layers-panel.ts)
+  /** The layers' own clipboard (Cut, Copy, Paste layer). */
+  let layerClip: LayerClip | null = null;
+  /** Isolate: only the active layer, or its group, shows (the rest hidden for a while, not changed). */
+  let isolated: { group: boolean } | null = null;
+  const modeOf = (e: MouseEvent): SelectMode => (e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace");
+  /** What a selection tool's press does, by its keys as the original's: Ctrl a new one, Shift adds, Alt takes away, Shift and Alt only where both are, Ctrl and Alt where only one is; else its Action. */
+  const pressMode = (e: MouseEvent): SelectMode => {
+    const c = e.ctrlKey || e.metaKey;
+    return c && e.altKey && !e.shiftKey ? "xor" : c && !e.altKey && !e.shiftKey ? "replace" : e.shiftKey && e.altKey && !c ? "intersect" : e.shiftKey && !c ? "add" : e.altKey && !c ? "subtract" : prefs.selectAction;
+  };
+  const thumbs = new Map<string, Canvas>();
+  /** The layer style copied last (Copy Layer Style), for Paste Layer Style; it goes on the system clipboard as text too, as the original's. */
+  let styleClip: LayerStyle | null = null;
+  /** The active node when it can have a style (a layer, not a mask), else null. */
+  const styleTarget = (): LayerMeta | null => {
+    const n = painting?.find(painting.active)?.node;
+    return n && n.kind !== "mask" ? n : null;
+  };
+  const activeStyle = (): LayerStyle | undefined => styleTarget()?.style;
+  const styleCtx: LayerStyleWindowCtx = {
+    dialog: (o) => host.dialog(o),
+    rows: (el, o) => host.settingRows(el, o),
+    run: (a, o) => host.runCommand(a, o),
+    // (shown as it changes, kept by nothing: OK keeps it as one undo step, Cancel puts back the style before)
+    preview: (layer, style) => {
+      const n = painting?.find(layer)?.node;
+      if (!n) return;
+      if (style) n.style = style;
+      else delete n.style;
+      painting!.recompose(null);
+      redraw();
+    },
+    page: () => prefs.stylePage,
+    keepPage: (id) => {
+      prefs.stylePage = id;
+      keep();
+    },
+  };
+  const layersPanel = createLayersPanel({
+    el: panels.layers,
+    bar: bars.layers!,
+    root,
+    painting: () => painting,
+    run: (a, o) => host.runCommand(a, o),
+    icon: I,
+    menu: (anchor, title, rows, again) => host.menu(anchor, title, rows, again),
+    chooseColour: (anchor, n, v, pick) => host.chooseColour(anchor, n, v, pick),
+    pickPicture: (anchor) => host.pickPicture(anchor),
+    isolated: () => !!isolated,
+    rows: (el, o) => host.settingRows(el, o),
+    dialog: (o) => host.dialog(o),
+    filterFields,
+    styleCopied: () => !!styleClip,
+    thumb: (slot, id, size) => {
+      const p = painting;
+      const n = p?.find(id)?.node;
+      if (!p || !n) return;
+      const k = Math.min(1, size / Math.max(p.width, p.height));
+      const src = n.tiles ? p.canvases.get(id) : p.layerPicture(id);
+      if (!src) return;
+      let t = thumbs.get(id);
+      if (!t || t.width !== Math.max(1, Math.round(p.width * k))) thumbs.set(id, (t = makeCanvas(Math.max(1, p.width * k), Math.max(1, p.height * k))));
+      const x = ctxOf(t);
+      x.clearRect(0, 0, t.width, t.height);
+      x.drawImage(src, 0, 0, t.width, t.height);
+      if (t.parentElement !== slot) slot.replaceChildren(t);
+    },
+  });
+  layersPanel.setLook(prefs.layers);
+  const toolOptions = createToolOptions({
+    el: panels.toolOptions,
+    tool: () => ({ id: tool, name: TOOLS.find((t) => t.id === tool)!.name }),
+    smoothing: () => prefs.smoothing,
+    selectAction: () => prefs.selectAction,
+    fill: () => prefs.fill,
+    enclose: () => prefs.enclose,
+    smartPatch: () => prefs.smartPatch,
+    colorize: () => ({ meta: painting?.find(painting.active)?.node.colorize ?? null, colour: prefs.colour }),
+    selectOptions: (t) => prefs.selectTools[t],
+    shapeOptions: (t) => prefs.shapes[t],
+    gradient: () => prefs.gradientTool,
+    zoomMode: () => zoomMode,
+    multibrush: () => prefs.multibrush,
+    dyna: () => prefs.dyna,
+    magnetic: () => prefs.magnetic,
+    measure: () => measured(),
+    transform: () => {
+      const t = tf, tt = prefs.transformTool;
+      if (!t) return { values: null, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot: 8 };
+      const a = t.args, [x, y] = tfm.positionOf(a), r2 = (v: number): number => Math.round(v * 100) / 100;
+      const hw = (t.bounds.x1 - t.bounds.x0) / 2, hh = (t.bounds.y1 - t.bounds.y0) / 2;
+      const pivot = tfm.PIVOT_DIRS.findIndex(([dx, dy]) => Math.abs(dx * hw - a.pivot[0]) < 1e-6 && Math.abs(dy * hh - a.pivot[1]) < 1e-6);
+      const deg = ((((a.az * 180) / Math.PI) % 360) + 360) % 360;
+      return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot };
+    },
+    crop: () => ({ options: prefs.crop, rect: cropBox.rect, locks: { width: cropBox.widthLocked, height: cropBox.heightLocked, ratio: cropBox.ratioLocked }, ratio: cropBox.ratio, typeOff: !cropTypeSelectable() }),
+    references: () => {
+      const p = painting, sel = p ? p.refImages.filter((r) => refTool.picked().includes(r.id)) : [];
+      if (!sel.length) return null;
+      const same = <T,>(f: (r: RefImage) => T): T | null => (sel.every((r) => f(r) === f(sel[0]!)) ? f(sel[0]!) : null);
+      return { opacity: same((r) => r.opacity) ?? sel[0]!.opacity, saturation: same((r) => r.saturation) ?? sel[0]!.saturation, keepAspect: same((r) => r.keepAspect), link: sel.every((r) => r.link), linkable: sel.every((r) => !!r.file) };
+    },
+    assistant: () => {
+      const p = painting, id = tool === "assistant" ? assistTool.selected() : null, a = id ? p?.assists.list.find((x) => x.id === id) : undefined;
+      return { type: prefs.assistTool.type, local: prefs.assistTool.local, colour: p?.assistColour ?? "#b0b0b0ff", picked: a && p ? { kind: a.kind, sh: p.assistShared.get(a.id) ?? SHARED_DEFAULTS } : null, buttons: assistButtons };
+    },
+    assistSnap: () => assistSnap[tool === "multibrush" ? "multibrush" : "brush"],
+    blendNames: BLEND_NAMES,
+    labelColours: LABEL_COLOURS,
+    chooseColour: (anchor, name, value, pick) => host.chooseColour(anchor, name, value, pick),
+    run: (a, o) => host.runCommand(a, o),
+    icon: (n) => I(n),
+    rows: (el, o) => host.settingRows(el, o),
+  });
+  const history = createHistoryPanel({
+    el: panels.history,
+    steps: () => painting?.history ?? null,
+    run: (a, o) => host.runCommand(a, o),
+    picture: () => {
+      const p = painting;
+      if (!p) return null;
+      const k = Math.min(32 / p.width, 32 / p.height), c = makeCanvas(Math.max(1, Math.round(p.width * k)), Math.max(1, Math.round(p.height * k)));
+      ctxOf(c).drawImage(p.comp, 0, 0, c.width, c.height);
+      return c;
+    },
+  });
+  /** Brush Preset History: the brushes marked to rise (Bubble Up on Repeated Use), for this session as in the original. */
+  const bubbling = new Set<string>();
+  // ---- the Grid and Guides panel, as the original's docker: the grid's rows as its type has them, then the guides', in the app's own rows
+  const STYLES = [["solid", "Lines"], ["dashed", "Dashed"], ["dotted", "Dots"]] as const;
+  const ON = new Set(["xActive", "yActive", "spacingLocked", "angleLeftActive", "angleRightActive", "angleLocked", "offsetLocked"]);
+  const gridRow = (k: string, label: string, tip: string, when?: readonly string[]): PaintSetting => ({ k, t: "toggle", label, def: ON.has(k), tip, ...(when ? { when } : {}) });
+  const ANGLES = ["type", "isoLegacy", "iso"] as const, SUBS = ["type", "rectangle", "iso"] as const, RECT = ["type", "rectangle"] as const;
+  const gridPanel = host.settingRows(panels.gridGuides, {
+    sections: () => [
+      { title: "Grid", items: [
+        gridRow("show", "Show grid", "Show the grid over the painting"),
+        gridRow("snap", "Snap to grid", "Shapes, lines and gradients snap to it", RECT),
+        { k: "type", t: "choice", label: "Type", opts: [["rectangle", "Rectangle"], ["isoLegacy", "Isometric (Legacy)"], ["iso", "Isometric"]], def: "rectangle", dropdown: true, tip: "The grid's kind" },
+        gridRow("xActive", "Use X spacing", "Draw the lines down", RECT),
+        { k: "x", t: "range", label: "X spacing", min: 1, max: 10000, step: 1, def: 16, usual: [1, 500], tip: "Between the lines down, px", when: RECT },
+        gridRow("yActive", "Use Y spacing", "Draw the lines across", RECT),
+        { k: "y", t: "range", label: "Y spacing", min: 1, max: 10000, step: 1, def: 16, usual: [1, 500], tip: "Between the lines across, px", when: RECT },
+        gridRow("spacingLocked", "Lock spacing", "X and Y spacing keep their ratio", RECT),
+        gridRow("angleLeftActive", "Use left angle", "Draw the lines at the left angle", ANGLES),
+        { k: "angleLeft", t: "range", label: "Left Angle", min: 0, max: 89, step: 1, def: 45, usual: [0, 89], tip: "Degrees", when: ANGLES },
+        gridRow("angleRightActive", "Use right angle", "Draw the lines at the right angle", ANGLES),
+        { k: "angleRight", t: "range", label: "Right Angle", min: 0, max: 89, step: 1, def: 45, usual: [0, 89], tip: "Degrees", when: ANGLES },
+        gridRow("angleLocked", "Lock angles", "Both angles stay the same", ANGLES),
+        { k: "cellSpacing", t: "range", label: "Cell Spacing", min: 10, max: 1000, step: 1, def: 30, usual: [10, 200], tip: "Between the lines, px", when: ["type", "isoLegacy"] },
+        { k: "cellSize", t: "range", label: "Cell Size", min: 1, max: 500, step: 1, def: 30, usual: [1, 200], tip: "A cell's side, px", when: ["type", "iso"] },
+        { k: "subdivision", t: "range", label: "Subdivision", min: 1, max: 10, step: 1, def: 2, usual: [1, 10], tip: "Cells between two main lines", when: SUBS },
+        { k: "mainType", t: "choice", label: "Main Style", opts: STYLES, def: "solid", dropdown: true, tip: "The main lines" },
+        { k: "mainColour", t: "colour", label: "Main colour", def: GRID_LOOK.main.colour, tip: "The main lines' colour" },
+        { k: "subType", t: "choice", label: "Subdivision Style", opts: STYLES, def: "dashed", dropdown: true, tip: "The lines between", when: SUBS },
+        { k: "subColour", t: "colour", label: "Subdivision colour", def: GRID_LOOK.sub.colour, tip: "The lines between: their colour", when: SUBS },
+        { k: "verticalType", t: "choice", label: "Vertical Style", opts: [...STYLES, ["none", "None"]], def: "solid", dropdown: true, tip: "The upright lines", when: ["type", "iso"] },
+        { k: "verticalColour", t: "colour", label: "Vertical colour", def: GRID_LOOK.vertical.colour, tip: "The upright lines' colour", when: ["type", "iso"] },
+        gridRow("offsetActive", "Grid Offset", "Move the grid from the top left"),
+        { k: "offsetX", t: "range", label: "X", min: -10000, max: 10000, step: 1, def: 0, usual: [0, 500], tip: "Offset across, px", when: ["offsetActive", "true"] },
+        { k: "offsetY", t: "range", label: "Y", min: -10000, max: 10000, step: 1, def: 0, usual: [0, 500], tip: "Offset down, px", when: ["offsetActive", "true"] },
+        gridRow("offsetLocked", "Lock offset", "X and Y offset keep their ratio", ["offsetActive", "true"]),
+      ] },
+      { title: "Guides", items: [
+        gridRow("guidesShow", "Show guides", "Show the guides"),
+        gridRow("guidesSnap", "Snap to guides", "Shapes, lines and gradients snap to them"),
+        gridRow("guidesLock", "Lock guides", "Guides cannot be moved"),
+        gridRow("rulers", "Show rulers", "Rulers along the view's top and left"),
+        { k: "guidesType", t: "choice", label: "Guides", opts: STYLES, def: "solid", dropdown: true, tip: "The guides' lines" },
+        { k: "guidesColour", t: "colour", label: "Guides colour", def: GUIDES_LOOK.colour, tip: "The guides' colour" },
+      ] },
+    ],
+    get: (k) => {
+      const g = painting?.grid, d = painting?.guides, L = prefs.gridLook;
+      switch (k) {
+        case "x": return g?.spacing[0] ?? 16;
+        case "y": return g?.spacing[1] ?? 16;
+        case "offsetX": return g?.offset[0] ?? 0;
+        case "offsetY": return g?.offset[1] ?? 0;
+        case "mainType": case "subType": case "verticalType": return L[k.slice(0, -4) as keyof GridLook].type;
+        case "mainColour": case "subColour": case "verticalColour": return L[k.slice(0, -6) as keyof GridLook].colour;
+        case "guidesShow": return d?.show ?? false;
+        case "guidesSnap": return d?.snap ?? false;
+        case "guidesLock": return d?.lock ?? false;
+        case "rulers": return prefs.rulers.show;
+        case "guidesType": return prefs.guidesLook.type;
+        case "guidesColour": return prefs.guidesLook.colour;
+        default: return (g?.[k as keyof typeof g] as number | string | boolean | undefined) ?? false;
+      }
+    },
+    // commands: painting.grid, painting.guides, painting.rulers (each row of the panel)
+    set: (k, v) => {
+      if (k === "rulers") return void host.runCommand("rulers", { show: v === true });
+      if (k.startsWith("guides")) {
+        const key = k.slice(6).toLowerCase();
+        return void host.runCommand("guides", { [key]: v });
+      }
+      host.runCommand("grid", { [k]: v });
+    },
+    reset: (keys) => keys.forEach((st) => (st.k === "rulers" ? host.runCommand("rulers", { show: false }) : st.k.startsWith("guides") ? host.runCommand("guides", { [st.k.slice(6).toLowerCase()]: st.def }) : host.runCommand("grid", { [st.k]: st.def }))),
+  });
+  gridPanel.build();
+  bars.gridGuides!.innerHTML = `<button type="button" class="pt-btn" data-guides-clear aria-label="Delete all guides" title="Delete all guides">${I("trash2")}</button>`;
+  // commands: painting.guides (the panel's Delete all guides)
+  bars.gridGuides!.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-guides-clear]")) host.runCommand("guides", { h: [], v: [] });
+  });
+  // ---- the Overview panel (src/painting/overview-panel.ts)
+  const overview = createOverview({
+    el: panels.overview,
+    bar: bars.overview!,
+    painting: () => painting,
+    matrix: () => matrix(),
+    stage: () => {
+      const r = stage.getBoundingClientRect();
+      return { width: r.width, height: r.height };
+    },
+    pose: () => pose,
+    panBy: (dx, dy) => {
+      pose = { ...pose, cx: pose.cx + dx, cy: pose.cy + dy };
+      redraw();
+    },
+    centre: (q) => {
+      pose = { ...pose, cx: q[0], cy: q[1] };
+      redraw();
+    },
+    run: (a, o) => host.runCommand(a, o),
+    rows: (el, o) => host.settingRows(el, o),
+    icon: (n) => I(n),
+    pinned: () => prefs.overviewPin,
+    zoomLimits: () => zoomLimits(),
+  });
+  let overviewAt = "";
+  // ---- the Histogram panel (src/painting/histogram-panel.ts)
+  const histogram = createHistogram({ el: panels.histogram, painting: () => painting });
+  // ---- the Channels panel (src/painting/channels-panel.ts): which channels the view shows, for each open painting (not saved, as the view's)
+  const shownChannels = new WeakMap<Painting, ChannelFlags>();
+  const channelsOf = (p: Painting | null): ChannelFlags => (p && shownChannels.get(p)) || ALL_CHANNELS;
+  const channelsPanel = createChannels({ el: panels.channels, painting: () => painting, flags: () => channelsOf(painting), run: (a, o) => host.runCommand(a, o) });
+  /** The 2D view's picture with only the channels shown (made again after a change: the graphics card's view does it as it draws). */
+  let channelPic: { of: Painting; key: string; pic: Canvas } | null = null;
+  const channelPicOf = (p: Painting): Canvas => {
+    const f = channelsOf(p), key = f.join();
+    if (channelPic?.of === p && channelPic.key === key) return channelPic.pic;
+    const pic = makeCanvas(p.width, p.height), x = ctxOf(pic), img = ctxOf(p.comp).getImageData(0, 0, p.width, p.height);
+    showChannels(img.data, f);
+    x.putImageData(img, 0, 0);
+    channelPic = { of: p, key, pic };
+    return pic;
+  };
+  // ---- the Compositions panel (src/painting/compositions.ts)
+  const compositionsPanel = createCompositionsPanel({
+    el: panels.compositions,
+    bar: bars.compositions!,
+    painting: () => painting,
+    run: (o) => host.runCommand("composition", o),
+    exportAll: () => host.runCommand("compositionsExport"),
+    menu: (at, title, rows) => host.menu(at, title, rows),
+    icon: (n) => I(n),
+  });
+  const patternsPanel = createPatternsPanel({
+    el: panels.patterns,
+    bar: bars.patterns!,
+    list: () => host.patternFiles(),
+    current: () => prefs.pattern,
+    pick: (name) => host.runCommand("pattern", { name }),
+    importButton: () => actBtn("patternsImport"),
+  });
+  void patternsPanel.draw();
+  const presetHistory = createPresetHistoryPanel({
+    el: panels.presetHistory,
+    history: () => prefs.presetHistory,
+    current: () => prefs.presetHistory.ids.indexOf(prefs.brush),
+    name: (id) => brushById(id)?.name ?? id,
+    picture: (id) => {
+      const b = brushById(id), c = makeCanvas(48, 48) as HTMLCanvasElement;
+      if (b) ctxOf(c).drawImage(brushPreview(b, 48, 48), 0, 0);
+      return c;
+    },
+    run: (a, o) => host.runCommand(a, o),
+    menu: (anchor, rows) => host.menu(anchor, "Brush Preset History", rows),
+  });
+  // (the brush in use at the start counts as used, as the original adds the preset it opens with)
+  usePreset(prefs.presetHistory, prefs.brush, bubbling);
+  presetHistory.draw();
+  /** The Select menu, in the original's order: what it can do here (its vector selections are not here yet). */
+  const selectMenuRows = (): PaintMenuRow[] => {
+    const has = !!painting?.selection, none = has ? {} : { off: "Nothing is selected" };
+    const row = (a: PaintingAction, name: string, o?: Record<string, unknown>, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => {
+      const s = PAINTING_ACTIONS[a];
+      return { name, icon: s.icon, hint: "keys" in s && s.keys ? s.keys : s.hint, does: o ? [a, o] : [a], ...extra };
+    };
+    return [
+      row("selectAll", "Select all"),
+      row("selectNone", "Deselect", undefined, none),
+      row("reselect", "Reselect", undefined, painting?.lastSel ? {} : { off: "Nothing was deselected" }),
+      row("selectInvert", "Invert selection"),
+      {
+        name: "Select opaque", icon: PAINTING_ACTIONS.selectOpaque.icon, hint: "Where the active layer has paint", sep: true,
+        sub: [
+          row("selectOpaque", "Select opaque (replace)", { mode: "replace" }),
+          row("selectOpaque", "Select opaque (add)", { mode: "add" }, { sep: true }),
+          row("selectOpaque", "Select opaque (subtract)", { mode: "subtract" }),
+          row("selectOpaque", "Select opaque (intersect)", { mode: "intersect" }),
+        ],
+      },
+      row("selectFeather", "Feather selection…", { ask: true }, { sep: true, ...none }),
+      row("selectGrow", "Grow selection…", { ask: true }, none),
+      row("selectShrink", "Shrink selection…", { ask: true }, none),
+      row("selectBorder", "Border selection…", { ask: true }, none),
+      row("selectSmooth", "Smooth", undefined, none),
+      row("selectionBar", "Enable selection actions bar", { on: host.setting("selectionBar") === false }, { sep: true, checked: host.setting("selectionBar") !== false }),
+    ];
+  };
+  /** The Edit menu, in the original's order (what it lists that has no use here is off, saying why). */
+  const editMenuRows = (): PaintMenuRow[] => {
+    const row = (a: PaintingAction, name: string, o?: Record<string, unknown>, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => {
+      const s = PAINTING_ACTIONS[a];
+      return { name, icon: s.icon, hint: "keys" in s && s.keys ? s.keys : s.hint, does: o ? [a, o] : [a], ...extra };
+    };
+    const off = (name: string, icon: string, why: string, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => ({ name, icon, hint: "", off: why, ...extra });
+    const p = painting, has = !!p?.selection, noSel = has ? {} : { off: "Nothing is selected" };
+    const eyedrop = typeof (window as { EyeDropper?: unknown }).EyeDropper === "function";
+    return [
+      row("undo", "Undo", undefined, p?.canUndo ? { hint: `Undo ${p.canUndo}` } : { off: "Nothing to undo" }),
+      row("redo", "Redo", undefined, p?.canRedo ? { hint: `Redo ${p.canRedo}` } : { off: "Nothing to redo" }),
+      row("editCut", "Cut", undefined, { sep: true }),
+      row("editCopy", "Copy"),
+      row("editCut", "Cut (sharp)", { sharp: true }, { icon: "scissorsLineDashed", ...noSel }),
+      row("editCopy", "Copy (sharp)", { sharp: true }, { icon: "copy", ...noSel }),
+      row("editCopyMerged", "Copy merged"),
+      row("layerStyleCopy", "Copy Layer Style", undefined, activeStyle() ? {} : { off: "The active layer has no layer style" }),
+      row("editPaste", "Paste"),
+      row("editPaste", "Paste at Cursor", { at: true }, { hint: "Ctrl+Alt+V" }),
+      row("editPasteInto", "Paste into Active Layer", undefined, { hint: "Ctrl+Shift+V" }),
+      row("editPasteNew", "Paste into New Image"),
+      row("referenceAdd", "Paste as Reference Image", { from: "clipboard", tool: true }, { hint: "Ctrl+Shift+R" }),
+      off("Paste Shape Style", "clipboardPaste", "Vector layers use the canvas's own styles"),
+      row("layerStylePaste", "Paste Layer Style", undefined, !styleClip ? { off: "No layer style was copied" } : !styleTarget() ? { off: "A mask has no layer style" } : {}),
+      row("clear", "Clear", undefined, { sep: true }),
+      row("fill", "Fill with Foreground Color", undefined, { sep: true, hint: "Shift+Backspace" }),
+      row("fill", "Fill with Background Color", { second: true }, { hint: "Backspace" }),
+      row("fill", "Fill with Pattern", { pattern: true }),
+      {
+        name: "Fill Special", icon: PAINTING_ACTIONS.fill.icon, hint: "At the brush's opacity",
+        sub: [
+          row("fill", "Fill with Foreground Color (Opacity)", { opacity: true }, { hint: "Ctrl+Shift+Backspace" }),
+          row("fill", "Fill with Background Color (Opacity)", { second: true, opacity: true }, { hint: "Ctrl+Backspace" }),
+          row("fill", "Fill with Pattern (Opacity)", { pattern: true, opacity: true }),
+        ],
+      },
+      off("Stroke selected shapes", "penLine", "Vector layers use the canvas's own styles", { sep: true }),
+      row("strokeSelection", "Stroke Selection…", { ask: true }, has ? {} : { off: "Nothing is selected" }),
+      row("sampleScreen", "Sample Screen Color", undefined, { sep: true, ...(eyedrop ? {} : { off: "This browser cannot sample the screen" }) }),
+      off("Sample Screen Color (Sample Real Canvas)", "pipette", "The browser's screen sampler does not say where it sampled"),
+    ];
+  };
+  /** The Image menu, in the original's order (what it lists that has no use here is off, saying why). */
+  const imageMenuRows = (): PaintMenuRow[] => {
+    const row = (a: PaintingAction, name: string, o?: Record<string, unknown>, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => {
+      const s = PAINTING_ACTIONS[a];
+      return { name, icon: s.icon, hint: "keys" in s && s.keys ? s.keys : s.hint, does: o ? [a, o] : [a], ...extra };
+    };
+    const has = !!painting?.selection;
+    const off = (name: string, icon: string, why: string, extra: Partial<PaintMenuRow> = {}): PaintMenuRow => ({ name, icon, hint: "", off: why, ...extra });
+    return [
+      row("imageProperties", "Properties…"),
+      row("imageBackground", "Image Background Color and Transparency…", { ask: true }),
+      off("Convert Image Color Space…", "droplets", "Paintings here are 8-bit sRGB; colour spaces come with colour management"),
+      off("Trim to Image Size", "crop", "Layers here hold nothing outside the image", { sep: true }),
+      row("imageTrimLayer", "Trim to Current Layer"),
+      row("cropToSelection", "Trim to Selection", undefined, has ? {} : { off: "Nothing is selected" }),
+      off("Purge Unused Image Data", "trash2", "Clear squares are never kept here"),
+      {
+        name: "Rotate", icon: PAINTING_ACTIONS.imageRotate.icon, hint: "The whole image", sep: true,
+        sub: [
+          row("imageRotate", "Rotate Image…", { ask: true }),
+          row("imageRotate", "Rotate Image 90° to the Right", { angle: 90 }, { icon: "rotateCwSquare", sep: true }),
+          row("imageRotate", "Rotate Image 90° to the Left", { angle: -90 }, { icon: "rotateCcw" }),
+          row("imageRotate", "Rotate Image 180°", { angle: 180 }, { icon: "iterationCcw" }),
+        ],
+      },
+      row("imageShear", "Shear Image…", { ask: true }),
+      row("imageMirror", "Mirror Image Horizontally", { axis: "horizontal" }, { sep: true }),
+      row("imageMirror", "Mirror Image Vertically", { axis: "vertical" }, { icon: "flipVertical" }),
+      row("imageScale", "Scale Image To New Size…", { ask: true }, { sep: true }),
+      row("imageOffset", "Offset Image…", { ask: true }),
+      row("imageCanvasSize", "Resize Canvas…", { ask: true }),
+      row("imageSplit", "Image Split…", { ask: true }, { sep: true }),
+      off("Wavelet Decompose…", "layers", "Needs the Grain Merge blending mode, which layers here don't have yet"),
+      row("imageSeparate", "Separate Image…", { ask: true }),
+    ];
+  };
+  const autoFilterOf = (p: Painting, w: number, h: number) => autoFilter({ w: p.width, h: p.height }, { w, h });
+  const imageCtx: ImageWindowCtx = { dialog: (o) => host.dialog(o), rows: (el, o) => host.settingRows(el, o), run: (a, o) => host.runCommand(a, o), icon: I };
+  const selectCtx = { dialog: (o: Parameters<PaintingHost["dialog"]>[0]) => host.dialog(o), rows: (el: HTMLElement, o: SettingRowsOptions) => host.settingRows(el, o), run: (a: PaintingAction, o?: Record<string, unknown>) => host.runCommand(a, o) };
+  /** The last filter run (Apply filter again), and what the filter window needs. */
+  let lastFilter: FilterRun | null = null;
+  const filterCtx: FilterWindowCtx = {
+    ...filterFields,
+    painting: () => painting,
+    run: (a, o) => host.runCommand(a, o),
+    listShown: () => prefs.filterList,
+    previewOn: () => prefs.filterPreview,
+    keep: (what, on) => {
+      prefs[what] = on;
+      keep();
+    },
+    dialog: (o) => host.dialog(o),
+    treeGuides: (d, l, c) => host.treeGuides(d, l, c),
+    treeSlot: (at, attrs) => host.treeSlot(at, attrs),
+  };
+  const drawLayers = (): void => layersPanel.draw();
+  const drawThumbs = (): void => (layersPanel.thumbs(), history.capture());
+  /** The layers isolation hides, from the active layer (its group's layers too, with `group`). */
+  function isolateNow(): void {
+    const p = painting;
+    if (!p) return;
+    if (!isolated) {
+      p.peek = new Set();
+      return p.recompose(null);
+    }
+    const keep = new Set<string>();
+    let f = p.find(p.active);
+    if (f?.node.kind === "mask" && f.parent) f = p.find(f.parent.id);
+    const top = isolated.group && f?.parent ? f.parent : f?.node;
+    const add = (n: LayerMeta): void => void (keep.add(n.id), n.children?.forEach(add), n.masks?.forEach(add));
+    if (top) add(top);
+    for (let g = top ? p.find(top.id) : null; g?.parent; g = p.find(g.parent.id)) keep.add(g.parent.id);
+    p.peek = new Set(p.all().filter((n) => !keep.has(n.id)).map((n) => n.id));
+    p.recompose(null);
+  }
+  /** File layers' pictures, read from the library once each (drawn the painting's size, from the top left). */
+  function loadFiles(): void {
+    const p = painting;
+    if (!p) return;
+    for (const n of p.all()) {
+      if (n.kind !== "file" || !n.file || (p.images.get(n.id) as (Canvas & { from?: string }) | undefined)?.from === n.file) continue;
+      const want = n.file;
+      void host.loadPicture(want).then((bm) => {
+        if (!bm || painting !== p) return;
+        const c = makeCanvas(p.width, p.height) as Canvas & { from?: string };
+        ctxOf(c).drawImage(bm, 0, 0);
+        c.from = want;
+        p.images.set(n.id, c);
+        p.recompose(null);
+        drawThumbs();
+      });
+    }
+  }
+
+  /** Vector layers' pictures, drawn by the app from their items (again whenever the items change), and the app's tools on the active one. */
+  const vectorWant = new Map<string, string>();
+  let vectorEd: { p: Painting; id: string; ed: VectorEditor; items: string } | null = null;
+  function syncVectors(): void {
+    const p = painting;
+    if (p && host.vectorPicture)
+      for (const n of p.all()) {
+        if (n.kind !== "vector") continue;
+        const want = n.vector ?? "[]";
+        if ((p.images.get(n.id) as (Canvas & { from?: string }) | undefined)?.from === want || vectorWant.get(n.id) === want) continue;
+        vectorWant.set(n.id, want);
+        void host.vectorPicture(want, p.width, p.height).then((c) => {
+          if (painting !== p || vectorWant.get(n.id) !== want) return;
+          vectorWant.delete(n.id);
+          if (!c) return;
+          (c as Canvas & { from?: string }).from = want;
+          p.images.set(n.id, c);
+          p.recompose(null);
+          redraw();
+          drawThumbs();
+        });
+      }
+    // (the active vector layer, shown and not locked, is edited by the app's own tools over the stage)
+    const n = p?.find(p.active)?.node;
+    const id = shown && p && n?.kind === "vector" && n.visible && !n.locked && host.vectorEdit ? n.id : null;
+    if (vectorEd && (vectorEd.id !== id || vectorEd.p !== p)) {
+      vectorEd.p.vectorEditing = null;
+      vectorEd.p.recompose(null);
+      vectorEd.ed.close();
+      vectorEd = null;
+    }
+    if (p && n && id && !vectorEd) {
+      const items = n.vector ?? "[]";
+      const ed = host.vectorEdit!({
+        stage, items, width: p.width, height: p.height, pose: { ...pose },
+        commit: (list, title) => {
+          if (!vectorEd || painting !== p) return;
+          vectorEd.items = JSON.stringify(list); // (the same text the command keeps: not sent back to the tools as a change from elsewhere)
+          host.runCommand("vectorItems", { layer: id, items: list, title });
+        },
+        undo: () => host.runCommand("undo"),
+        redo: () => host.runCommand("redo"),
+        posed: (q) => {
+          const [lo, hi] = zoomLimits();
+          pose = { ...q, zoom: clamp(q.zoom, lo, hi), angle: ((q.angle % 360) + 360) % 360 };
+          redraw();
+        },
+      });
+      if (ed) vectorEd = { p, id, ed, items };
+    } else if (vectorEd && n && (n.vector ?? "[]") !== vectorEd.items) {
+      vectorEd.items = n.vector ?? "[]";
+      vectorEd.ed.items(vectorEd.items);
+    }
+    if (p && p.vectorEditing !== (vectorEd?.id ?? null)) {
+      p.vectorEditing = vectorEd?.id ?? null;
+      p.recompose(null);
+      redraw();
+    }
+  }
+
+  // versions
+  function drawVersions(): void {
+    const el = panels.versions, p = painting;
+    bars.versions!.hidden = !p;
+    if (!p) return void (el.innerHTML = "");
+    const n = p.find(p.active)?.node, list = (p.checkpoints.get(p.active) ?? []).slice().reverse();
+    bars.versions!.innerHTML = actBtn("checkpoint");
+    el.innerHTML = `<p class="pt-ver-head">${n ? esc(n.name) : ""}</p>
+      ${list.length ? `<ul class="pt-versions">${list.map((c) => `<li class="pt-version" data-cp="${c.id}"><span class="pt-ver-pic" data-cp-pic="${c.id}"></span><span class="pt-ver-name">${esc(c.name)}<small>${new Date(c.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small></span><button type="button" class="pt-btn" data-cp-back aria-label="Back to ${esc(c.name)}" title="Back to this checkpoint (undo comes back)">${I("history")}</button><button type="button" class="pt-btn" data-cp-del aria-label="Delete ${esc(c.name)}" title="Delete the checkpoint">${I("trash")}</button></li>`).join("")}</ul>` : `<p class="pt-empty">Save a checkpoint of the layer to come back to it later. Checkpoints share what has not changed, so they cost little.</p>`}`;
+    for (const slot of el.querySelectorAll<HTMLElement>("[data-cp-pic]")) {
+      const c = list.find((x) => x.id === slot.dataset["cpPic"]);
+      if (c) slot.append(p.checkpointPicture(c, 56));
+    }
+  }
+  // commands: painting.checkpointBack, painting.checkpointDelete
+  panels.versions.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement, id = t.closest<HTMLElement>("[data-cp]")?.dataset["cp"];
+    if (!id) return;
+    if (t.closest("[data-cp-back]")) host.runCommand("checkpointBack", { id });
+    if (t.closest("[data-cp-del]")) host.runCommand("checkpointDelete", { id });
+  });
+
+  // the recorder
+  let playTimer = 0, playAt = 0;
+  function drawRecorder(): void {
+    const el = panels.recorder, n = recorder.count;
+    el.innerHTML = `<div class="pt-rec-rows" data-rec-rows role="group" aria-label="Timelapse settings"></div>
+      <div class="pt-film"><canvas data-film width="240" height="150" aria-label="The timelapse"></canvas>
+        <p class="pt-film-line" data-film-line>${n ? `${n} ${n === 1 ? "picture" : "pictures"}, ${(n / 10).toFixed(1)} s` : recorder.on ? "Paint: a picture is taken every few strokes." : "Off. Turn it on to keep a picture every few strokes."}</p></div>
+`;
+    bars.recorder!.innerHTML = `<button type="button" class="pt-btn" data-play aria-label="Play the timelapse" title="Play">${I(playTimer ? "pause" : "play")}</button>${actBtn("exportGif", n ? "" : "disabled")}${actBtn("exportVideo", n ? "" : "disabled")}${actBtn("recordClear", n ? "" : "disabled")}`;
+    // (its settings on the app's own rows: recording, and how many strokes between two pictures)
+    host.settingRows(el.querySelector<HTMLElement>("[data-rec-rows]")!, {
+      sections: () => [{ title: "", items: [
+        { k: "on", t: "toggle", label: "Record", def: false, tip: "Record a timelapse" },
+        { k: "every", t: "choice", label: "Every", opts: [1, 2, 4, 8, 16].map((k) => [String(k), k === 1 ? "Stroke" : `${k} strokes`] as const), def: "4", dropdown: true, tip: "Strokes between pictures" },
+      ] }],
+      get: (k) => (k === "on" ? recorder.on : String(recorder.every)),
+      // commands: painting.record (on and off, how often)
+      set: (k, v) => host.runCommand("record", k === "on" ? { on: v === true } : { every: Number(v) }),
+      reset: (keys) => keys.forEach((st) => host.runCommand("record", st.k === "on" ? { on: false } : { every: 4 })),
+      noHeads: true,
+    }).build();
+    void showFilm(Math.max(0, n - 1));
+  }
+  async function showFilm(i: number): Promise<void> {
+    const c = panels.recorder.querySelector<HTMLCanvasElement>("[data-film]");
+    if (!c) return;
+    const x = c.getContext("2d")!;
+    x.clearRect(0, 0, c.width, c.height);
+    const pic = recorder.count ? await recorder.picture(i) : null;
+    if (!pic) return;
+    const w = (pic as ImageBitmap).width, h = (pic as ImageBitmap).height, k = Math.min(c.width / w, c.height / h);
+    x.drawImage(pic, (c.width - w * k) / 2, (c.height - h * k) / 2, w * k, h * k);
+  }
+  // view-state: (Play shows the timelapse in its panel)
+  bars.recorder!.addEventListener("click", (e) => {
+    if (!(e.target as HTMLElement).closest("[data-play]")) return;
+    if (playTimer) {
+      clearInterval(playTimer);
+      playTimer = 0;
+      return drawRecorder();
+    }
+    const idx = recorder.pick(300);
+    playAt = 0;
+    playTimer = window.setInterval(() => {
+      if (playAt >= idx.length) {
+        clearInterval(playTimer);
+        playTimer = 0;
+        return drawRecorder();
+      }
+      void showFilm(idx[playAt++]!);
+    }, 100);
+    drawRecorder();
+  });
+
+
+  // ---- the bar and the touch bar
+  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.image… (the Image menu), painting.edit… (the Edit menu), painting.assistantView (the View menu), painting.gradientPick
+  root.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    const fm = t.closest<HTMLElement>("[data-filter-menu]");
+    if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
+    const em = t.closest<HTMLElement>("[data-edit-menu]");
+    if (em) host.menu(em, "Edit", editMenuRows());
+    const im = t.closest<HTMLElement>("[data-image-menu]");
+    if (im) host.menu(im, "Image", imageMenuRows());
+    const sm = t.closest<HTMLElement>("[data-select-menu]");
+    if (sm) host.menu(sm, "Select", selectMenuRows());
+    const vm = t.closest<HTMLElement>("[data-view-menu]");
+    // (the original's View menu rows this app has: the assistants and their previews, ticked; it stays open as they are ticked)
+    const viewRows = (): PaintMenuRow[] => [
+      { name: "Show Rulers", icon: "rulerDimension", hint: "", checked: prefs.rulers.show, does: ["rulers", { show: !prefs.rulers.show }] },
+      { name: "Rulers Track Pointer", icon: "rulerDimension", hint: "", checked: prefs.rulers.track, does: ["rulers", { track: !prefs.rulers.track }] },
+      { name: "Show Guides", icon: "rulerIcon", hint: "", checked: !!painting?.guides.show, does: ["guides", { show: !painting?.guides.show }], ...(painting ? {} : { off: "Open a painting first" }) },
+      { name: "Lock Guides", icon: "lock", hint: "", checked: !!painting?.guides.lock, does: ["guides", { lock: !painting?.guides.lock }], ...(painting ? {} : { off: "Open a painting first" }) },
+      { name: "Show Grid", icon: "grid3x3", hint: "Ctrl+Shift+'", checked: !!painting?.grid.show, does: ["grid", { show: !painting?.grid.show }], ...(painting ? {} : { off: "Open a painting first" }) },
+      { name: "Show Pixel Grid", icon: "grid3x3", hint: "", checked: prefs.rulers.pixelGrid, does: ["rulers", { pixelGrid: !prefs.rulers.pixelGrid }] },
+      {
+        name: "Snap To", icon: "magnet", hint: "",
+        sub: [
+          { name: "Snap to Guides", icon: "magnet", hint: "", checked: !!painting?.guides.snap, does: ["guides", { snap: !painting?.guides.snap }], ...(painting ? {} : { off: "Open a painting first" }) },
+          { name: "Snap To Grid", icon: "magnet", hint: "Ctrl+Shift+;", checked: !!painting?.grid.snap && painting.grid.type === "rectangle", does: ["grid", { snap: !painting?.grid.snap }], ...(!painting ? { off: "Open a painting first" } : painting.grid.type !== "rectangle" ? { off: "A rectangular grid only" } : {}) },
+          { name: "Snap Pixel", icon: "magnet", hint: "", checked: prefs.snap.toPixel, does: ["snapTo", { pixel: !prefs.snap.toPixel }] },
+          { name: "Snap Image Bounds", icon: "magnet", hint: "", checked: prefs.snap.imageBounds, does: ["snapTo", { imageBounds: !prefs.snap.imageBounds }] },
+          { name: "Snap Image Center", icon: "magnet", hint: "", checked: prefs.snap.imageCenter, does: ["snapTo", { imageCenter: !prefs.snap.imageCenter }] },
+        ],
+      },
+      { name: "Show Painting Assistants", icon: "draftingCompass", hint: "", sep: true, checked: assistView.assistants, does: ["assistantView", { assistants: !assistView.assistants }] },
+      { name: "Show Assistant Previews", icon: "eye", hint: "", checked: assistView.previews, does: ["assistantView", { previews: !assistView.previews }] },
+      { name: "Show Reference Images", icon: "images", hint: "", checked: assistView.references, does: ["assistantView", { references: !assistView.references }] },
+    ];
+    if (vm) host.menu(vm, "View", viewRows(), viewRows);
+    if (t.closest("[data-gradient-btn]")) host.runCommand("gradientPick", { pick: true });
+    // (a panel's or a bar's own buttons are theirs: judged by where the click was, as a bar can draw its buttons again before it gets here)
+    if (e.composedPath().some((n) => n instanceof Element && n.matches(".pt-panel, .pt-actionbar"))) return;
+    const a = t.closest<HTMLElement>("[data-act]");
+    if (a) host.runCommand(a.dataset["act"] as PaintingAction);
+    const tl = t.closest<HTMLElement>("[data-tool]");
+    if (tl) host.runCommand("tool", { tool: tl.dataset["tool"] });
+  });
+  // commands: painting.blend (the brush's blending mode, from the bar)
+  root.addEventListener("change", (e) => {
+    const t = e.target as HTMLSelectElement;
+    if (t.matches("[data-brush-blend]")) host.runCommand("blend", { mode: t.value });
+  });
+  // the toolbox, as the original's: its tools in sections, each starting a row with a line above it, its buttons in as many columns as the
+  // panel's width holds (laid across, docked below or in a window wider than tall: as many rows as its height holds)
+  const toolIcon = (): number => prefs.toolbox.icon || defaultToolIcon(screen.availWidth);
+  panels.tools.innerHTML = `<div class="pt-toolbox" role="group" aria-label="Tools">${TOOL_SECTIONS.map((sec) => TOOLS.filter((t) => t.section === sec).sort((a, b) => a.place - b.place)).filter((l) => l.length).map((l) => `<div class="pt-tsec">${l.map(toolBtn).join("")}</div>`).join("")}</div>`;
+  /** What the toolbox's panel takes round its buttons, px: its padding and its group's frame (an estimate before it is shown). */
+  const toolboxRoom = (): { w: number; h: number; strip: number } => {
+    const px = (el: Element | null, ...keys: string[]): number => {
+      if (!el) return 0;
+      const cs = getComputedStyle(el) as unknown as Record<string, string>;
+      return keys.reduce((n, k) => n + (parseFloat(cs[k] ?? "") || 0), 0);
+    };
+    // (before the panels are on the page their style cannot be read: then the space tokens their styles give them, --s-2 a side and a line)
+    const s2 = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--s-2")) || 4;
+    const group = root.querySelector(".pt-dgroup"), strip = root.querySelector<HTMLElement>(".pt-dstrip"), on = !!group?.isConnected;
+    const frame = on ? px(group, "marginLeft", "marginRight", "borderLeftWidth", "borderRightWidth") : 2 * s2 + 2;
+    const frameV = on ? px(group, "marginTop", "marginBottom", "borderTopWidth", "borderBottomWidth") : 2 * s2 + 2;
+    // (its own padding, docked, is --s-2 a side)
+    return { w: 2 * s2 + frame, h: 2 * s2 + frameV, strip: strip ? Math.min(strip.offsetWidth, strip.offsetHeight) || 12 : 12 };
+  };
+  function fitToolbox(): void {
+    const el = panels.tools, box = el.firstElementChild as HTMLElement | null;
+    if (!box) return;
+    const icon = toolIcon(), btn = icon + 10, cs = getComputedStyle(el);
+    const across = !!el.closest(".pt-area.is-bottom, .pt-float.is-wide");
+    const room = across ? el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) : el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    const side = el.closest(".pt-area.is-right") ? "rtl" : "ltr";
+    box.style.setProperty("--pt-ticon", `${icon}px`);
+    box.style.setProperty("--pt-tbtn", `${btn}px`);
+    box.style.setProperty("--pt-tn", String(Math.max(1, Math.floor(room / btn))));
+    box.classList.toggle("is-across", across);
+    box.dir = prefs.toolbox.dir === "auto" ? side : prefs.toolbox.dir;
+  }
+  new ResizeObserver(fitToolbox).observe(panels.tools);
+  // view-state: (a right-click on the toolbox: its icon size and its layout, as the original's)
+  panels.tools.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    const icon = toolIcon(), d = prefs.toolbox.dir;
+    host.menu((e.target as HTMLElement).closest<HTMLElement>("button") ?? panels.tools, "Toolbox", [
+      { name: "Icon Size", icon: "imageUpscale", hint: "", does: ["toolbox"], heading: true },
+      { name: "Default", icon: "imageUpscale", hint: "By the screen's width", does: ["toolbox", { icon: 0 }] },
+      ...TOOL_ICON_SIZES.map((n): PaintMenuRow => ({ name: `${n}x${n}`, icon: "imageUpscale", hint: `Icons ${n} px`, does: ["toolbox", { icon: n }], checked: icon === n })),
+      { name: "Layout", icon: "arrowLeftRight", hint: "", does: ["toolbox"], heading: true, sep: true },
+      { name: "Automatic", icon: "arrowLeftRight", hint: "From the side it is docked on", does: ["toolbox", { dir: "auto" }], checked: d === "auto" },
+      { name: "Left-to-right", icon: "arrowLeftRight", hint: "Its rows fill from the left", does: ["toolbox", { dir: "ltr" }], checked: d === "ltr" },
+      { name: "Right-to-left", icon: "arrowLeftRight", hint: "Its rows fill from the right", does: ["toolbox", { dir: "rtl" }], checked: d === "rtl" },
+    ]);
+  });
+  for (const el of [...Object.values(panels), ...Object.values(bars)]) {
+    // commands: painting.<action>, painting.tool, painting.assistants (a panel's buttons and its action bar's that name one; the toolbox's tools)
+    el.addEventListener("click", (e) => {
+      const tl = (e.target as HTMLElement).closest<HTMLElement>("[data-tool]");
+      if (tl) return host.runCommand("tool", { tool: tl.dataset["tool"] });
+      // (the Assistant tool's All: every assistant taken away, one step to undo, as the original's)
+      if ((e.target as HTMLElement).closest("[data-assist-clear]")) return host.runCommand("assistants", { assistants: { points: [], list: [] }, title: "Edit Assistants" });
+      // (the Reference Images tool's buttons, as the original's: add one four ways, delete the picked or all)
+      const ref = (e.target as HTMLElement).closest<HTMLElement>("[data-ref-add], [data-ref-remove]");
+      if (ref) return ref.dataset["refAdd"] ? host.runCommand("referenceAdd", { from: ref.dataset["refAdd"] }) : host.runCommand("referenceRemove", { which: ref.dataset["refRemove"] });
+      const a = (e.target as HTMLElement).closest<HTMLElement>("[data-act]");
+      if (!a) return;
+      const act = a.dataset["act"] as PaintingAction;
+      host.runCommand(act, act === "selectOpaque" ? { mode: modeOf(e) } : {});
+    });
+  }
+  const valueInputs = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity]")].filter((i) => !panels.brushes.contains(i));
+  const onValueInput = (e: Event): void => {
+    const t = e.target as HTMLInputElement;
+    const out = t.parentElement?.querySelector("output");
+    if (!out) return;
+    out.textContent = t.matches("[data-size]") ? `${fromSlider(Number(t.value))} px` : `${t.value} %`;
+  };
+  const onValueChange = (e: Event): void => {
+    const t = e.target as HTMLInputElement;
+    if (t.matches("[data-size]")) host.runCommand("size", { px: fromSlider(Number(t.value)) });
+    else if (t.matches("[data-opacity]")) host.runCommand("opacity", { value: Number(t.value) / 100 });
+  };
+  for (const box of [root]) {
+    // view-state: (a value shown as it is dragged; it is kept on change)
+    box.addEventListener("input", onValueInput);
+    // commands: painting.size, painting.opacity, painting.stabilizer (onValueChange)
+    box.addEventListener("change", onValueChange);
+  }
+  // ---- the brush editor
+  let editor: ReturnType<typeof openBrushEditor> | null = null;
+  let editorFrame = 0;
+  /** The brush in use as the editor shows it: as changed, without the Brushes panel's pen switches. */
+  /** The brush editor's scratchpad, made when first shown and kept while the app runs. */
+  let pad: Scratchpad | null = null;
+  const scratchpad = (): Scratchpad => (pad ??= new Scratchpad());
+  const baseBrush = (): Brush => edited.get(prefs.brush)?.brush ?? brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
+  /** The editor shows the brush as it is now (once a frame). */
+  function refreshEditor(): void {
+    root.querySelector("[data-brush-editor]")?.setAttribute("aria-pressed", String(!!editor?.isOpen()));
+    if (!editor?.isOpen() || editorFrame) return;
+    editorFrame = requestAnimationFrame(() => {
+      editorFrame = 0;
+      editor?.refresh();
+    });
+  }
+  function syncValues(): void {
+    showGradient();
+    refreshEditor();
+    const b = brush();
+    const own = brushById(b.id) ?? b;
+    for (const i of valueInputs()) {
+      // (a double-click on a slider or its name puts back the brush's own value: the app's shared reset reads data-default)
+      if (i.matches("[data-size]")) {
+        i.value = String(toSlider(sizeOf(b)));
+        i.dataset["default"] = String(toSlider(own.size));
+      }
+      if (i.matches("[data-opacity]")) {
+        i.value = String(Math.round(opacityOf(b) * 100));
+        i.dataset["default"] = String(Math.round(own.opacity * 100));
+      }
+      const out = i.parentElement?.querySelector("output");
+      if (out) out.textContent = i.matches("[data-size]") ? `${sizeOf(b)} px` : i.matches("[data-opacity]") ? `${Math.round(opacityOf(b) * 100)} %` : `${i.value} %`;
+    }
+    for (const x of [...root.querySelectorAll<HTMLElement>("[data-tool]"), ...panels.tools.querySelectorAll<HTMLElement>("[data-tool]")]) x.setAttribute("aria-pressed", String(x.dataset["tool"] === tool));
+    syncBrushRows();
+    const bb = root.querySelector<HTMLSelectElement>("[data-brush-blend]");
+    if (bb) bb.value = blendOf(b);
+    root.querySelector("[data-eraser]")?.setAttribute("aria-pressed", String(eraser));
+    root.querySelector('[data-act="mirror"]')?.setAttribute("aria-pressed", String(pose.mirror));
+    for (const x of panels.brushes.querySelectorAll<HTMLElement>("[data-brush]")) x.setAttribute("aria-selected", String(x.dataset["brush"] === b.id));
+    const p = painting;
+    for (const [a, can] of [["undo", p?.canUndo], ["redo", p?.canRedo]] as const) {
+      for (const x of root.querySelectorAll<HTMLButtonElement>(`[data-act="${a}"]`)) {
+        x.disabled = !can;
+        x.title = can ? `${a === "undo" ? "Undo" : "Redo"} ${can}` : `Nothing to ${a}`;
+      }
+    }
+    root.querySelector<HTMLElement>("[data-name]")!.textContent = p ? `${name}${unsaved ? " •" : ""}` : "";
+    for (const x of root.querySelectorAll<HTMLButtonElement>('[data-act="selectNone"], [data-act="selectInvert"]')) x.disabled = !p?.selection && x.dataset["act"] === "selectNone";
+    modeLine.hidden = !(eraser || p?.selection || tool !== "brush");
+    modeLine.textContent = [eraser ? "Eraser" : "", tool !== "brush" ? `${TOOLS.find((t) => t.id === tool)!.name}${selectMode !== "replace" ? `, ${selectMode}` : ""}` : "", p?.selection ? "Painting inside the selection" : ""].filter(Boolean).join(" · ");
+  }
+
+  // ---- drawing the view
+  let frame = 0;
+  let cursor: { x: number; y: number } | null = null;
+  let shape: { kind: Tool; pts: Array<[number, number]> } | null = null;
+  /** The Enclose and Fill tool's brush area being drawn: its points, each with its pressure. */
+  let encBrush: Array<[number, number, number]> | null = null;
+  /** The Smart Patch tool's painted-over part being drawn: a disc at each place the pointer reports, as the original's. */
+  let patchPts: Array<[number, number]> | null = null;
+  /**
+   * A shape being drawn, as the original's tools draw one: a line dragged out (its points with the pen's pressure, painted as it goes
+   * when Show preview is on), a rectangle or ellipse dragged out (a shape tool's or a selection's), or a polygon's or polyline's points
+   * clicked one by one (a point where each click lets go; double-click, Enter or Shift+click ends it, Escape drops it).
+   */
+  type Figure =
+    | { kind: "line"; start: [number, number]; end: [number, number]; pts: LinePoint[]; altHeld: boolean; preview: StrokeSession | null; shownAt: [number, number]; frame: number; origin: [number, number] }
+    | { kind: "box"; tool: "rectangle" | "oval" | "rect" | "ellipse"; drag: BoxDrag; held: { shift: boolean; alt: boolean; ctrl: boolean } }
+    | { kind: "gradient"; start: [number, number]; end: [number, number] }
+    | { kind: "zoom"; start: [number, number]; end: [number, number]; out: boolean }
+    | { kind: "measure"; choosing: boolean }
+    | { kind: "freepath"; pts: Array<[number, number]> }
+    | { kind: "bezier"; select: boolean; nodes: BezierNode[]; dragged: boolean; prevDragged: boolean; finishAfter: boolean; dragStart: [number, number]; overFirst: boolean; snapOn: boolean; snapFrom: [number, number]; lastDown: { t: number; x: number; y: number } }
+    | { kind: "points"; tool: "polygon" | "polyline" | "polygonal"; pts: Array<[number, number]>; hover: [number, number]; closing: boolean; down: boolean; lastUp: { t: number; x: number; y: number } };
+  let figure: Figure | null = null;
+  // ---- the Magnetic Selection tool, as the original's: anchors clicked (and laid every Anchor Gap px while dragging) joined by the
+  // cheapest path along the picture's edges; a click on the first anchor closes it, a second one selects; anchors can be dragged
+  let mag: { worker: MagneticWorker; anchors: Array<[number, number]>; edges: Array<Array<[number, number]>>; complete: boolean; selected: number; press: [number, number]; cursor: [number, number]; lastAnchor: [number, number]; lastCalc: number; timer: number; continued: boolean; down: boolean } | null = null;
+  const magPoints = (): Array<[number, number]> => (mag ? mag.edges.flat() : []);
+  const magEdge = (a: readonly [number, number], b: readonly [number, number]): Array<[number, number]> => {
+    const o = prefs.magnetic;
+    return mag!.worker.edge(o.searchRadius, a, b, o.filterRadius);
+  };
+  /** The side of an anchor's square, in painting px (10 screen px, as the original's). */
+  const magSide = (): number => Math.ceil(10 / pose.zoom);
+  const onAnchor = (q: readonly [number, number], a: readonly [number, number]): boolean => Math.abs(q[0] - a[0]) <= magSide() / 2 && Math.abs(q[1] - a[1]) <= magSide() / 2;
+  function magPress(e: PointerEvent): void {
+    const p = painting;
+    if (!p) return;
+    const q = at(e), qi: [number, number] = [Math.round(q[0]), Math.round(q[1])];
+    if (qi[0] < 0 || qi[1] < 0 || qi[0] >= p.width || qi[1] >= p.height) return;
+    if (!mag) {
+      const px = ctxOf(p.comp).getImageData(0, 0, p.width, p.height).data;
+      mag = { worker: new MagneticWorker(greyOf(px, p.width, p.height), p.width, p.height), anchors: [], edges: [], complete: false, selected: -1, press: q, cursor: q, lastAnchor: qi, lastCalc: 0, timer: 0, continued: false, down: false };
+    }
+    const m = mag;
+    m.press = q;
+    m.cursor = q;
+    m.down = true;
+    m.selected = -1;
+    for (let i = m.anchors.length - 1; i >= 0; i--) if (onAnchor(q, m.anchors[i]!)) (m.selected = i), (i = -1);
+    if (m.complete || m.selected >= 0) return void syncMagBar();
+    if (m.anchors.length) m.edges.push(magEdge(m.anchors[m.anchors.length - 1]!, qi));
+    m.lastAnchor = qi;
+    m.anchors.push(qi);
+    syncMagBar();
+    redrawOver();
+  }
+  function magMove(e: PointerEvent): void {
+    const m = mag!, q = at(e);
+    m.cursor = q;
+    if (e.buttons & 1) {
+      if (m.selected >= 0) m.anchors[m.selected] = [Math.round(q[0]), Math.round(q[1])];
+      else if (!m.complete && Math.hypot(q[0] - m.press[0], q[1] - m.press[1]) >= prefs.magnetic.anchorGap) {
+        // (anchors laid as the pointer moves, at most every 100 ms, as the original's)
+        const wait = 100 - (performance.now() - m.lastCalc);
+        if (wait <= 0) magCalc();
+        else if (!m.timer) m.timer = window.setTimeout(magCalc, wait);
+      }
+    }
+    redrawOver();
+  }
+  /** The path from the last anchor to the pointer, with anchors laid along it where it finds edges. */
+  function magCalc(): void {
+    const m = mag;
+    if (!m) return;
+    window.clearTimeout(m.timer);
+    m.timer = 0;
+    m.lastCalc = performance.now();
+    const c: [number, number] = [Math.round(m.cursor[0]), Math.round(m.cursor[1])];
+    if (c[0] < 0 || c[1] < 0 || c[0] >= m.worker.w || c[1] >= m.worker.h) return;
+    if (Math.hypot(c[0] - m.lastAnchor[0], c[1] - m.lastAnchor[1]) < prefs.magnetic.anchorGap) return;
+    magCheckPoints(magEdge(m.lastAnchor, c));
+    redrawOver();
+  }
+  /** Anchors laid along a path: past twice the gap, at the first strong edge after the gap, else before it, else at the gap. */
+  function magCheckPoints(points: Array<[number, number]>): void {
+    const m = mag!, gap = prefs.magnetic.anchorGap, th = prefs.magnetic.threshold;
+    let total = 0, check = 0, fin = 2, mid = 1, min = 0;
+    const d = (a: readonly [number, number], b: readonly [number, number]): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    for (; fin < points.length; fin++) {
+      total += d(points[fin]!, points[fin - 1]!);
+      if (total <= gap / 3) min = fin;
+      if (total <= gap) mid = fin;
+      if (total > 2 * gap) break;
+    }
+    if (total > 2 * gap) {
+      const lay = (i: number, run: Array<[number, number]>): void => {
+        m.lastAnchor = [Math.round(points[i]![0]), Math.round(points[i]![1])];
+        m.anchors.push(m.lastAnchor);
+        m.edges.push(run);
+        check = i;
+      };
+      let found = false;
+      for (let i = mid; i < fin && !found; i++) if (m.worker.intensity(points[i]![0], points[i]![1]) >= th) (lay(i, points.slice(0, i + 1)), (found = true));
+      for (let i = mid - 1; i >= min && !found; i--) if (m.worker.intensity(points[i]![0], points[i]![1]) >= th) (lay(i, points.slice(i, mid)), (found = true));
+      if (!found) lay(mid, points.slice(0, mid + 1));
+    }
+    total = 0;
+    for (; fin < points.length; fin++) {
+      total += d(points[fin]!, points[check]!);
+      if (total > 2 * gap) {
+        magCheckPoints(points.slice(check + 1));
+        break;
+      }
+    }
+  }
+  function magUp(e: PointerEvent): void {
+    const m = mag;
+    if (!m || e.button !== 0) return;
+    m.down = false;
+    const q = at(e);
+    if (m.selected >= 0 && (q[0] !== m.press[0] || q[1] !== m.press[1])) {
+      const a = m.anchors[m.selected]!;
+      if (a[0] < 0 || a[1] < 0 || a[0] >= m.worker.w || a[1] >= m.worker.h) magDeleteAnchor(m.selected);
+      else magUpdateAnchor(m.selected);
+    } else if (m.selected >= 0) {
+      // (a click on the first anchor: the path closed; a second click there selects)
+      if (onAnchor(q, m.anchors[0]!) && m.anchors.length > 1) {
+        if (m.complete) return magFinish();
+        m.edges.push(magEdge(m.anchors[m.anchors.length - 1]!, [Math.round(q[0]), Math.round(q[1])]));
+        m.complete = true;
+      }
+    }
+    if (m.timer) magCalc();
+    m.selected = -1;
+    redrawOver();
+  }
+  function magUpdateAnchor(i: number): void {
+    const m = mag!, a = m.anchors, n = a.length;
+    if (n <= 1) return;
+    if (i > 0) m.edges[i - 1] = magEdge(a[i - 1]!, a[i]!);
+    if (i < n - 1) m.edges[i] = magEdge(a[i]!, a[i + 1]!);
+    if (m.complete && (i === 0 || i === n - 1)) m.edges[m.edges.length - 1] = magEdge(a[n - 1]!, a[0]!);
+    if (i === n - 1) m.lastAnchor = a[i]!;
+  }
+  function magDeleteAnchor(i: number): void {
+    const m = mag!, a = m.anchors;
+    if (a.length <= 1) return magCancel();
+    if (i === 0) {
+      a.shift();
+      m.edges.shift();
+    } else if (i === a.length - 1) {
+      a.pop();
+      m.edges.pop();
+    } else {
+      a.splice(i, 1);
+      m.edges.splice(i, 1);
+      m.edges[i - 1] = magEdge(a[i - 1]!, a[i]!);
+    }
+    if (m.complete) m.edges[m.edges.length - 1] = magEdge(a[a.length - 1]!, a[0]!);
+    if (m.complete && a.length < 3) {
+      m.complete = false;
+      m.edges.pop();
+    }
+    m.lastAnchor = a[a.length - 1]!;
+  }
+  /** The path selected (Complete, Enter, or a second click on the first anchor), by its command. */
+  function magFinish(): void {
+    const m = mag;
+    if (!m || m.anchors.length < 2) return;
+    const pts = magPoints();
+    magCancel();
+    if (pts.length > 2) host.runCommand("select", { shape: { kind: "magnetic", points: pts }, mode: selectMode });
+    selectMode = "replace";
+  }
+  function magCancel(): void {
+    if (mag) window.clearTimeout(mag.timer);
+    mag = null;
+    syncMagBar();
+    redrawOver();
+  }
+  /** Complete and Discard at the bottom of Tool Options, there while a path is being made. */
+  /** The Colorize mask tool's Update at the bottom of Tool Options: on while the colouring is out of date. */
+  function syncColorizeBar(): void {
+    const bar = bars.toolOptions;
+    if (tool !== "colorize" || !bar) return;
+    const p = painting, id = p?.active ?? "", on = !!p && p.find(id)?.node.mask === "colorize" && ops.colorizeNeedsUpdate(p, id), key = `colorize|${on}`;
+    if (bar.dataset["for"] === key) return;
+    bar.dataset["for"] = key;
+    bar.innerHTML = actBtn("colorizeUpdate", on ? "" : "disabled");
+  }
+  /** While key strokes are edited, the prefiltered layer made again a second after its layer or options change, as the original's. */
+  let czTimer = 0;
+  function colorizeSoon(): void {
+    clearTimeout(czTimer);
+    czTimer = window.setTimeout(() => {
+      const p = painting, f = p?.find(p.active), cz = f?.node.colorize;
+      if (!p || !f || !cz?.edit || !f.parent || tool !== "colorize" || live) return;
+      const st = p.colorizing.get(f.node.id);
+      if (st?.filtered && st.filterRev === p.revOf(f.parent.id) && st.filterSig === filterSig(cz)) return;
+      ops.colorizePrefilter(p, f.node.id);
+      redraw();
+    }, 1000);
+  }
+  function syncMagBar(): void {
+    const bar = bars.toolOptions;
+    if (tool !== "magnetic" || !bar) return;
+    const on = !!mag?.anchors.length, key = `magnetic|${on}`;
+    if (bar.dataset["for"] === key) return;
+    bar.dataset["for"] = key;
+    bar.innerHTML = actBtn("magneticComplete", on ? "" : "disabled") + actBtn("magneticDiscard", on ? "" : "disabled");
+  }
+  /** The path so far (with a line to the pointer while Ctrl is held), and the anchors, lit under the pointer. */
+  function drawMagnetic(): void {
+    const m = mag;
+    if (tool !== "magnetic" || !m || !m.anchors.length) return;
+    const z = pose.zoom, path = new Path2D(), pts = magPoints();
+    pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+    if (m.continued && pts.length) path.lineTo(m.cursor[0], m.cursor[1]);
+    ox.save();
+    ox.lineWidth = 1.5 / z;
+    ox.setLineDash([6 / z, 4 / z]);
+    ox.strokeStyle = "#ffffff";
+    ox.stroke(path);
+    ox.lineDashOffset = 6 / z;
+    ox.strokeStyle = "#1b1b1f";
+    ox.stroke(path);
+    ox.setLineDash([]);
+    ox.lineWidth = 1 / z;
+    const r = 4 / z;
+    for (const a of m.anchors) {
+      ox.fillStyle = onAnchor(m.cursor, a) ? "#f2c14e" : "#ffffff";
+      ox.fillRect(a[0] - r, a[1] - r, 2 * r, 2 * r);
+      ox.strokeRect(a[0] - r, a[1] - r, 2 * r, 2 * r);
+    }
+    ox.restore();
+  }
+
+  // ---- the Bezier Curve tool, as the original's: a click adds a corner, a drag pulls its handles (Alt: the one being dragged alone)
+  const grabPx = 8;
+  /** Where the pointer is, snapped to the angle steps from the last point while angle snap is on. */
+  function bezierSnap(f: Extract<Figure, { kind: "bezier" }>, q: [number, number]): [number, number] {
+    if (!f.snapOn) return q;
+    return angleSnap(f.snapFrom, q, prefs.shapes.bezier.angleDelta, 10 / pose.zoom) ?? q;
+  }
+  function bezierPress(e: PointerEvent): void {
+    const q = at(e);
+    const f = figure?.kind === "bezier" ? figure : null;
+    if (f) {
+      // (a second click in place: the path ends at the click before, as the original's double-click)
+      const dbl = e.timeStamp - f.lastDown.t < 500 && Math.abs(e.clientX - f.lastDown.x) + Math.abs(e.clientY - f.lastDown.y) < 6;
+      f.lastDown = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+      if (dbl) return endFigure();
+      const first = f.nodes[0]!, active = f.nodes[f.nodes.length - 1]!;
+      const overFirst = Math.hypot(q[0] - first.p[0], q[1] - first.p[1]) * pose.zoom <= grabPx;
+      // (the selection's Shift is its own: no Shift+click to end or close it, as the original's)
+      const closing = !f.select && f.nodes.length > 2 && e.shiftKey;
+      if (closing && !overFirst) return endFigure();
+      f.finishAfter = false;
+      if (overFirst) {
+        active.p = [first.p[0], first.p[1]];
+        if (closing) {
+          // (Shift+click on the first point: closed at once)
+          f.nodes.pop();
+          figure = null;
+          redraw();
+          return bezierPaint(f.nodes, true, f.select);
+        }
+        f.finishAfter = true;
+      } else active.p = bezierSnap(f, q);
+      f.dragStart = q;
+      f.snapFrom = [active.p[0], active.p[1]];
+    } else {
+      figure = { kind: "bezier", select: tool === "bezierSelect" || tool === "enclose", nodes: [{ p: q }], dragged: false, prevDragged: false, finishAfter: false, dragStart: q, overFirst: false, snapOn: prefs.shapes.bezier.angleSnap, snapFrom: q, lastDown: { t: e.timeStamp, x: e.clientX, y: e.clientY } };
+    }
+    redrawOver();
+  }
+  function bezierMove(e: PointerEvent): void {
+    const f = figure as Extract<Figure, { kind: "bezier" }>, q = at(e), first = f.nodes[0]!, active = f.nodes[f.nodes.length - 1]!;
+    f.overFirst = Math.hypot(q[0] - first.p[0], q[1] - first.p[1]) * pose.zoom <= grabPx;
+    const s = bezierSnap(f, q);
+    if (e.buttons & 1) {
+      if (f.dragged || Math.hypot(q[0] - f.dragStart[0], q[1] - f.dragStart[1]) * pose.zoom > grabPx) {
+        f.dragged = true;
+        const off = [s[0] - active.p[0], s[1] - active.p[1]];
+        active.c2 = [active.p[0] + off[0]!, active.p[1] + off[1]!];
+        if (!e.altKey) active.c1 = [active.p[0] - off[0]!, active.p[1] - off[1]!];
+      }
+    } else {
+      active.p = s;
+      const n = f.nodes.length;
+      if (!f.prevDragged && prefs.shapes.bezier.autosmooth && n > 1) {
+        // (Autosmooth curve: the corner before takes handles a third of the way to its neighbours, as the original's)
+        const prev = f.nodes[n - 2]!, pp = n > 2 ? f.nodes[n - 3]! : null;
+        if (pp) prev.c1 = [prev.p[0] + 0.3 * (pp.p[0] - prev.p[0]), prev.p[1] + 0.3 * (pp.p[1] - prev.p[1])];
+        prev.c2 = [prev.p[0] + 0.3 * (active.p[0] - prev.p[0]), prev.p[1] + 0.3 * (active.p[1] - prev.p[1])];
+        active.c1 = [active.p[0] + 0.3 * (prev.p[0] - active.p[0]), active.p[1] + 0.3 * (prev.p[1] - active.p[1])];
+        makeSmooth(prev);
+      }
+    }
+    redrawOver();
+  }
+  function bezierUp(e: PointerEvent): void {
+    const f = figure as Extract<Figure, { kind: "bezier" }>;
+    if (e.button !== 0) return;
+    f.prevDragged = f.dragged;
+    f.dragged = false;
+    const last = f.nodes[f.nodes.length - 1]!;
+    if (f.finishAfter) {
+      // (let go on the first point: closed, the first point taking the handle pulled there)
+      const first = f.nodes[0]!;
+      if (last.c1) first.c1 = last.c1;
+      else delete first.c1;
+      f.nodes.pop();
+      if (!f.prevDragged && prefs.shapes.bezier.autosmooth) makeSmooth(first);
+      figure = null;
+      redraw();
+      return bezierPaint(f.nodes, true, f.select);
+    }
+    f.nodes.push({ p: at(e) });
+    // (once a point has handles, angle snap stops for this path, as the original's)
+    if (last.c2) f.snapOn = false;
+    redrawOver();
+  }
+  /** The right button: the point before the one following the pointer taken away (the first stays). */
+  function bezierRemoveLast(): void {
+    const f = figure as Extract<Figure, { kind: "bezier" }>;
+    if (f.nodes.length > 2) f.nodes.splice(f.nodes.length - 2, 1);
+    redrawOver();
+  }
+  /** The Freehand Path tool's points made into its path, as its Precision says, and painted by its command. */
+  function freePathPaint(raw: Array<[number, number]>, closed: boolean): void {
+    if (raw.length < 2) return;
+    const o = prefs.shapes.path;
+    const pts = o.precision === "straight" || (o.precision === "raw" ? o.optimizeRaw : o.optimizeCurve) ? combinePoints(raw, o.precision === "straight" ? o.combineAngle : 0.5) : raw;
+    const nodes: BezierNode[] = o.precision === "curve" ? fitCurve(pts, o.exactness) : pts.map((p) => ({ p }));
+    const r2 = (v: number): number => Math.round(v * 100) / 100, pt = (q: [number, number]): [number, number] => [r2(q[0]), r2(q[1])];
+    host.runCommand("shape", { kind: "path", closed, nodes: nodes.map((n) => ({ p: pt(n.p), ...(n.c1 ? { c1: pt(n.c1) } : {}), ...(n.c2 ? { c2: pt(n.c2) } : {}) })) });
+  }
+  /** The path painted by its command, as Tool Options say. */
+  function bezierPaint(nodes: BezierNode[], closed: boolean, select = false): void {
+    if (nodes.length < 2) return;
+    const r2 = (v: number): number => Math.round(v * 100) / 100, pt = (q: [number, number]): [number, number] => [r2(q[0]), r2(q[1])];
+    const list = nodes.map((n) => ({ p: pt(n.p), ...(n.c1 ? { c1: pt(n.c1) } : {}), ...(n.c2 ? { c2: pt(n.c2) } : {}) }));
+    if (tool === "enclose") encloseRun({ shape: { kind: "bezier", nodes: list } });
+    else if (select) {
+      // (the Bezier curve selection: always closed, as the original's)
+      host.runCommand("select", { shape: { kind: "bezier", nodes: list }, mode: selectMode });
+      selectMode = "replace";
+    } else host.runCommand("shape", { kind: "bezier", closed, nodes: list });
+  }
+  /** The path being drawn, the handles of the point being placed, and the first point (lit while a click there would close it). */
+  function drawBezier(f: Extract<Figure, { kind: "bezier" }>): void {
+    const z = pose.zoom, path = new Path2D(), pts = flatten(f.nodes, false);
+    pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+    const marks = new Path2D(), r = 3.5 / z, active = f.nodes[f.nodes.length - 1]!, first = f.nodes[0]!;
+    const dot = (q: [number, number]): void => {
+      marks.moveTo(q[0] + r, q[1]);
+      marks.arc(q[0], q[1], r, 0, 2 * Math.PI);
+    };
+    if (f.dragged || f.nodes.length === 1) {
+      for (const c of [active.c1, active.c2]) {
+        if (!c) continue;
+        marks.moveTo(active.p[0], active.p[1]);
+        marks.lineTo(c[0], c[1]);
+        dot(c);
+      }
+    }
+    ox.save();
+    ox.lineWidth = 1.5 / z;
+    ox.setLineDash([6 / z, 4 / z]);
+    ox.strokeStyle = "#ffffff";
+    ox.stroke(path);
+    ox.lineDashOffset = 6 / z;
+    ox.strokeStyle = "#1b1b1f";
+    ox.stroke(path);
+    ox.setLineDash([]);
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "#1b1b1f";
+    ox.stroke(marks);
+    ox.fillStyle = f.overFirst ? "#f2c14e" : "#ffffff";
+    ox.fillRect(first.p[0] - r, first.p[1] - r, 2 * r, 2 * r);
+    ox.strokeRect(first.p[0] - r, first.p[1] - r, 2 * r, 2 * r);
+    ox.restore();
+  }
+
+  /**
+   * The Multibrush tool's origin (the painting's middle until moved, as the original's), the points added for Copy Translate, and
+   * whether a press now moves the origin (Move) or adds a point (Add), or a drag is moving it.
+   */
+  const multi: { origin: [number, number] | null; subs: Array<[number, number]>; picking: boolean; adding: boolean; drag: boolean } = { origin: null, subs: [], picking: false, adding: false, drag: false };
+  const multiOrigin = (): [number, number] => multi.origin ?? [(painting?.width ?? 0) / 2, (painting?.height ?? 0) / 2];
+  /** The box Copy Translate at Intervals fills: the selection's, or the painting's. */
+  const multiBox = (): { x: number; y: number; w: number; h: number } => {
+    const p = painting, a = p?.selectionAlpha(), b = p && a ? exactBox({ w: p.width, h: p.height, a }) : null;
+    return b ? { x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 } : { x: 0, y: 0, w: p?.width ?? 0, h: p?.height ?? 0 };
+  };
+  /** A press of the Multibrush tool that moves its origin or adds a point, not a stroke (true: taken). */
+  function multiPress(e: PointerEvent): boolean {
+    const q = at(e);
+    if (multi.picking || (multi.adding && prefs.multibrush.type === "copy" && e.shiftKey)) {
+      multi.origin = q;
+      multi.drag = true;
+      sayOrigin();
+      redrawOver();
+      return true;
+    }
+    if (multi.adding && prefs.multibrush.type === "copy") {
+      host.runCommand("multibrushAdd", { x: Math.round(q[0] * 100) / 100, y: Math.round(q[1] * 100) / 100 });
+      return true;
+    }
+    return false;
+  }
+  /** The Multibrush tool's buttons at the bottom of Tool Options: its origin's (but for intervals), and Copy Translate's points'. */
+  function syncMultiBar(): void {
+    const bar = bars.toolOptions;
+    if (tool !== "multibrush" || !bar) return;
+    const t = prefs.multibrush.type, key = `multi|${t}|${multi.picking}|${multi.adding}`;
+    if (bar.dataset["for"] === key) return;
+    bar.dataset["for"] = key;
+    bar.innerHTML = (t !== "intervals" ? actBtn("multibrushOrigin", `aria-pressed="${multi.picking}"`) + actBtn("multibrushOriginReset") : "") + (t === "copy" ? actBtn("multibrushAdd", `aria-pressed="${multi.adding}"`) + actBtn("multibrushRemoveAll") : "");
+  }
+  /** The origin's place, as the original's message while it moves. */
+  const sayOrigin = (): void => {
+    const [x, y] = multiOrigin();
+    host.say(`X: ${x.toFixed(1)} px, Y: ${y.toFixed(1)} px`);
+  };
+  /** The origin's lines (when Show Origin is on), the points added, and its dot, as the original draws them. */
+  function drawMultibrush(): void {
+    if (tool !== "multibrush" || !painting) return;
+    const o = prefs.multibrush, [ox0, oy0] = multiOrigin(), z = pose.zoom, path = new Path2D();
+    const len = painting.width + painting.height, a = (-o.angle * Math.PI) / 180;
+    const axis = (t: number): void => {
+      path.moveTo(ox0 - len * Math.cos(t), oy0 - len * Math.sin(t));
+      path.lineTo(ox0 + len * Math.cos(t), oy0 + len * Math.sin(t));
+    };
+    const ring = (x: number, y: number): void => {
+      path.moveTo(x + 10, y);
+      path.ellipse(x, y, 10, 10, 0, 0, 2 * Math.PI);
+    };
+    if (o.showOrigin) {
+      if (o.count > 1 && (o.type === "symmetry" || o.type === "snowflake")) {
+        const n = o.type === "symmetry" ? o.count : o.count * 2;
+        for (let i = 0; i < n; i++) {
+          const t = ((i * 360) / n) * (Math.PI / 180) + a;
+          path.moveTo(ox0 + Math.sin(t) * 20, oy0 - Math.cos(t) * 20);
+          path.lineTo(ox0 + Math.sin(t) * len, oy0 - Math.cos(t) * len);
+        }
+      } else if (o.type === "mirror") {
+        if (o.horizontal) axis(a + Math.PI / 2);
+        if (o.vertical) axis(a);
+      } else if (o.type === "copy") {
+        ring(ox0, oy0);
+        for (const s of multi.subs) ring(s[0], s[1]);
+        axis(a);
+        axis(a + Math.PI / 2);
+      } else if (o.type === "intervals") {
+        for (const s of intervalPlaces(o, multiBox())) ring(s[0], s[1]);
+      } else {
+        axis(a);
+        axis(a + Math.PI / 2);
+      }
+    } else if (o.type === "copy" && multi.adding) for (const s of multi.subs) ring(s[0], s[1]);
+    ox.save();
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "rgba(100, 100, 100, 0.59)";
+    ox.stroke(path);
+    if (o.showOrigin && o.type !== "intervals") {
+      // (a white dot with a grey one beside it, so it shows on any colour)
+      const r = 4 / z;
+      ox.fillStyle = "#ffffff";
+      ox.beginPath();
+      ox.arc(ox0 + r * 0.25, oy0 + r * 0.25, r / 2, 0, 2 * Math.PI);
+      ox.fill();
+      ox.fillStyle = "#787878";
+      ox.beginPath();
+      ox.arc(ox0 - r * 0.25, oy0 - r * 0.25, r / 2, 0, 2 * Math.PI);
+      ox.fill();
+    }
+    ox.restore();
+  }
+  /** The Measure tool's line, kept after the drag (as the original's), and the line its angle is measured from. */
+  let mline: { start: [number, number]; end: [number, number]; base: [number, number] } | null = null;
+  /** The line's length (painting px) and its angle from the base line (0 to 90°, as the original's). */
+  const measured = (): { distance: number; angle: number } => {
+    if (!mline) return { distance: 0, angle: 0 };
+    const dx = mline.end[0] - mline.start[0], dy = mline.end[1] - mline.start[1], d = Math.hypot(dx, dy);
+    if (!d) return { distance: 0, angle: 0 };
+    const dot = (dx / d) * mline.base[0] + (dy / d) * mline.base[1];
+    return { distance: d, angle: (Math.acos(Math.min(1, Math.abs(dot))) * 180) / Math.PI };
+  };
+  /** Its length and angle shown as the original's message on the painting does: "123.4 px", then the angle. */
+  let sayFrame = 0;
+  function sayMeasure(): void {
+    cancelAnimationFrame(sayFrame);
+    sayFrame = requestAnimationFrame(() => {
+      const m = measured();
+      host.say(`${m.distance.toFixed(1)} px, ${m.angle.toFixed(1)}°`);
+    });
+  }
+  /** The Zoom tool's mode (in at first each time, as the original's), and whether Ctrl was held at the last move (it swaps the cursor). */
+  let zoomMode: "in" | "out" = "in";
+  let ctrlHeld = false;
+  let ants: { of: Uint8Array; path: Path2D } | null = null;
+  /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
+  let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
+  /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
+  const drawn = { frames: 0, ms: 0, overs: 0, overMs: 0 };
+  const schedule = (): void => {
+    if (frame || !shown) return;
+    frame = requestAnimationFrame(() => {
+      frame = 0;
+      const n = need;
+      need = { base: null, over: false };
+      if (n.base) {
+        const t0 = performance.now();
+        paint(n.base === "all" ? null : n.base);
+        drawn.frames++;
+        drawn.ms += performance.now() - t0;
+      }
+      if (n.over || n.base === "all") {
+        const t0 = performance.now();
+        paintOver();
+        drawn.overs++;
+        drawn.overMs += performance.now() - t0;
+      }
+    });
+  };
+  /** Draw the whole view again (the pose or the painting changed). */
+  const redraw = (): void => {
+    need = { base: "all", over: true };
+    schedule();
+  };
+  /** Draw only what is over the painting again (the pointer moved, the ants march). */
+  const redrawOver = (): void => {
+    need.over = true;
+    schedule();
+  };
+  /** Draw again the part of the painting in a box (a stroke's dabs). */
+  const redrawBox = (b: Box): void => {
+    if (need.base !== "all") need.base = need.base ? { x0: Math.min(need.base.x0, b.x0), y0: Math.min(need.base.y0, b.y0), x1: Math.max(need.base.x1, b.x1), y1: Math.max(need.base.y1, b.y1) } : b;
+    schedule();
+  };
+  const fitSurface = (): void => {
+    const dpr = window.devicePixelRatio || 1, r = stage.getBoundingClientRect();
+    const w = Math.max(1, Math.round(r.width * dpr)), h = Math.max(1, Math.round(r.height * dpr));
+    if (surface.width !== w || surface.height !== h) {
+      surface.width = w;
+      surface.height = h;
+      need.base = "all";
+    }
+    for (const c of [over, outA, outB])
+      if (c.width !== w || c.height !== h) {
+        c.width = w;
+        c.height = h;
+      }
+  };
+  /** Painting px → the stage's CSS px. */
+  const matrix = (): DOMMatrix => {
+    const r = stage.getBoundingClientRect();
+    return new DOMMatrix().translate(r.width / 2, r.height / 2).rotate(pose.angle).scale(pose.zoom * (pose.mirror ? -1 : 1), pose.zoom).translate(-pose.cx, -pose.cy);
+  };
+  const toPainting = (clientX: number, clientY: number): [number, number] => {
+    const r = stage.getBoundingClientRect();
+    const q = matrix().inverse().transformPoint(new DOMPoint(clientX - r.left, clientY - r.top));
+    return [q.x, q.y];
+  };
+  // (drawnAt: the pose the painting was last drawn at in full; a box is drawn again on its own only while it holds)
+  function paint(box: Box | null): void {
+    vectorEd?.ed.pose(pose);
+    fitSurface();
+    const dpr = window.devicePixelRatio || 1, p = painting;
+    if (gl && gl.lost) {
+      // (the graphics card gave the view up: drawn in 2D from now on)
+      gl = null;
+      glStrokes = null;
+      glCanvas.remove();
+      box = null;
+    }
+    if (gl) {
+      if (glCanvas.width !== surface.width || glCanvas.height !== surface.height) {
+        glCanvas.width = surface.width;
+        glCanvas.height = surface.height;
+      }
+      if (drawnAt !== "gl") {
+        sx.setTransform(1, 0, 0, 1, 0, 0);
+        sx.clearRect(0, 0, surface.width, surface.height);
+        drawnAt = "gl";
+      }
+      if (!p) return gl.draw(new DOMMatrix(), 1, 1, 1, false);
+      const toDevice = new DOMMatrix().scale(dpr, dpr).multiply(matrix());
+      Object.assign(channelShow, channelView(channelsOf(p)));
+      // (the layers put together on the graphics card when it can: the picture is then composed only when something reads it)
+      if (GlLayers.can(p)) {
+        if (glOf !== p) glOf = null;
+        p.setLazy(true);
+        p.gpu = glStrokes;
+        gl.layers.draw(p, toDevice, surface.width, surface.height, pose.zoom, !!live);
+        glDirty = "all";
+        return;
+      }
+      p.setLazy(false);
+      p.gpu = null;
+      // (only what changed is sent to the graphics card; the frame is drawn there whole, at the screen's size)
+      if (glOf !== p) glDirty = "all";
+      if (glDirty === "all") gl.setAll(p.comp);
+      else if (glDirty) gl.setBox(p.comp, glDirty);
+      glDirty = null;
+      glOf = p;
+      gl.draw(toDevice, surface.width, surface.height, pose.zoom, !!live);
+      return;
+    }
+    const at = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${surface.width},${surface.height},${p?.width},${p?.height}`;
+    if (at !== drawnAt) box = null;
+    sx.setTransform(1, 0, 0, 1, 0, 0);
+    if (!p) {
+      sx.clearRect(0, 0, surface.width, surface.height);
+      drawnAt = "";
+      return;
+    }
+    p.setLazy(false);
+    p.gpu = null;
+    const m = matrix();
+    sx.save();
+    if (box) {
+      // only the box's place on the screen (its corners through the view's turn and zoom), a pixel wider
+      const v = new DOMMatrix().scale(dpr, dpr).multiply(m);
+      const c = [[box.x0, box.y0], [box.x1, box.y0], [box.x1, box.y1], [box.x0, box.y1]].map(([x, y]) => v.transformPoint(new DOMPoint(x, y)));
+      const l = Math.floor(Math.min(...c.map((q) => q.x))) - 2, t = Math.floor(Math.min(...c.map((q) => q.y))) - 2;
+      const r = Math.ceil(Math.max(...c.map((q) => q.x))) + 2, b = Math.ceil(Math.max(...c.map((q) => q.y))) + 2;
+      sx.beginPath();
+      sx.rect(l, t, r - l, b - t);
+      sx.clip();
+      sx.clearRect(l, t, r - l, b - t);
+    } else sx.clearRect(0, 0, surface.width, surface.height);
+    sx.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(m));
+    sx.imageSmoothingEnabled = pose.zoom < 6; // (smooth when zoomed in; past 600 % each pixel shows as a square, to work on single pixels)
+    sx.imageSmoothingQuality = pose.zoom < 1 ? "medium" : "low";
+    if (!box) {
+      // the painting's edge: a thin line, not a blurred shadow (a shadow is blurred again at every frame, and that is what made the
+      // computer work hard while painting)
+      sx.lineWidth = 1 / pose.zoom;
+      sx.strokeStyle = "rgba(0,0,0,.35)";
+      sx.strokeRect(-0.5 / pose.zoom, -0.5 / pose.zoom, p.width + 1 / pose.zoom, p.height + 1 / pose.zoom);
+    }
+    drawChecks(p);
+    sx.drawImage(channelsOf(p) === ALL_CHANNELS ? p.comp : channelPicOf(p), 0, 0);
+    sx.restore();
+    drawnAt = at;
+  }
+  // ---- the selection bar: by the selection (below it, inside the view), or pinned at the view's bottom; only while there is one
+  const selBar = stage.querySelector<HTMLElement>("[data-selbar]")!;
+  /** While its grip is dragged: where the drag began and the offset then. */
+  let barDrag: { x: number; y: number; dx: number; dy: number; pointer: number } | null = null;
+  function placeSelBar(): void {
+    const p = painting, box = p?.selectionBox() ?? null;
+    const on = host.setting("selectionBar") !== false && !!box && !live;
+    selBar.hidden = !on;
+    if (!on || !box) return;
+    const pinned = host.setting("selectionBarPin") === true;
+    selBar.querySelector("[data-selbar-pin]")?.setAttribute("aria-pressed", String(pinned));
+    const r = stage.getBoundingClientRect(), w = selBar.offsetWidth, h = selBar.offsetHeight, m = matrix();
+    const off = barDrag ? { dx: barDrag.dx, dy: barDrag.dy } : prefs.barAt;
+    let x: number, y: number;
+    if (pinned) {
+      x = (r.width - w) / 2;
+      y = r.height - h - 5;
+    } else {
+      // (the box's corners on the screen, the view turned as it is: the bar under the middle of their lowest edge, 30 px below)
+      const pts = [[box.x0, box.y0], [box.x1, box.y0], [box.x0, box.y1], [box.x1, box.y1]].map(([a, b]) => m.transformPoint(new DOMPoint(a, b)));
+      const left = Math.min(...pts.map((q) => q.x)), right = Math.max(...pts.map((q) => q.x)), bottom = Math.max(...pts.map((q) => q.y));
+      x = (left + right) / 2 - w / 2;
+      y = bottom + 30;
+    }
+    x = Math.max(5, Math.min(r.width - w - 5, x + off.dx));
+    y = Math.max(5, Math.min(r.height - h - 5, y + off.dy));
+    selBar.style.left = `${Math.round(x)}px`;
+    selBar.style.top = `${Math.round(y)}px`;
+  }
+  // commands: painting.selectionBar (the pin; the grip's drag, kept when let go; its menu)
+  selBar.addEventListener("click", (e) => {
+    if ((e.target as HTMLElement).closest("[data-selbar-pin]")) host.runCommand("selectionBar", { pin: host.setting("selectionBarPin") !== true });
+  });
+  // view-state: (the grip held: the bar follows until let go, then painting.selectionBar keeps its place)
+  selBar.addEventListener("pointerdown", (e) => {
+    const g = (e.target as HTMLElement).closest("[data-selbar-grip]");
+    if (!g || e.button !== 0) return;
+    e.preventDefault();
+    (g as HTMLElement).setPointerCapture(e.pointerId);
+    barDrag = { x: e.clientX, y: e.clientY, dx: prefs.barAt.dx, dy: prefs.barAt.dy, pointer: e.pointerId };
+  });
+  // view-state: (the bar follows the grip while it is held)
+  selBar.addEventListener("pointermove", (e) => {
+    if (!barDrag || e.pointerId !== barDrag.pointer) return;
+    barDrag = { ...barDrag, dx: prefs.barAt.dx + e.clientX - barDrag.x, dy: prefs.barAt.dy + e.clientY - barDrag.y, x: barDrag.x, y: barDrag.y };
+    placeSelBar();
+  });
+  const endBarDrag = (e: PointerEvent): void => {
+    if (!barDrag || e.pointerId !== barDrag.pointer) return;
+    const { dx, dy } = barDrag;
+    barDrag = null;
+    host.runCommand("selectionBar", { dx: Math.round(dx), dy: Math.round(dy) });
+  };
+  // commands: painting.selectionBar (the place it was let go at)
+  selBar.addEventListener("pointerup", endBarDrag);
+  // commands: painting.selectionBar (the place it was at when the pointer was lost)
+  selBar.addEventListener("pointercancel", endBarDrag);
+  // commands: painting.selectionBar (its grip's menu: turn it off)
+  selBar.addEventListener("contextmenu", (e) => {
+    const g = (e.target as HTMLElement).closest<HTMLElement>("[data-selbar-grip]");
+    if (!g) return;
+    e.preventDefault();
+    host.menu(g, "Selection bar", [{ name: "Turn off", icon: "eyeOff", hint: "Settings > Painting turns it on again", does: ["selectionBar", { on: false }] }]);
+  });
+
+  // ---- the status bar: the painting's size, the view's angle (a dial and a box) and its zoom (a box and a slider)
+  const status = root.querySelector<HTMLElement>("[data-status]")!;
+  const gauge = status.querySelector<HTMLCanvasElement>("[data-gauge]")!;
+  const angleIn = status.querySelector<HTMLInputElement>("[data-angle-in]")!;
+  const zoomIn = status.querySelector<HTMLInputElement>("[data-zoom-in]")!;
+  const zoomSlider = status.querySelector<HTMLInputElement>("[data-zoom-slider]")!;
+  /** The view's angle as the box shows it: -180 to 180, clockwise. */
+  const viewAngle = (): number => {
+    const a = ((pose.angle % 360) + 360) % 360;
+    return Math.round((a > 180 ? a - 360 : a) * 100) / 100;
+  };
+  let statusAt = "";
+  function drawStatus(): void {
+    const p = painting, a = viewAngle(), z = pose.zoom * 100;
+    const key = `${p?.width}|${p?.height}|${a}|${z}`;
+    if (key === statusAt) return;
+    statusAt = key;
+    status.querySelector<HTMLElement>("[data-status-size]")!.textContent = p ? `${p.width} × ${p.height} px` : "";
+    if (document.activeElement !== angleIn) angleIn.value = String(a);
+    gauge.setAttribute("aria-valuenow", String(a));
+    if (document.activeElement !== zoomIn) zoomIn.value = pct(z);
+    // (the slider at the level nearest the zoom)
+    let best = 0;
+    ZOOM_LEVELS.forEach((v, i) => Math.abs(Math.log(v / z)) < Math.abs(Math.log(ZOOM_LEVELS[best]! / z)) && (best = i));
+    zoomSlider.value = String(best);
+    const g = gauge.getContext("2d")!, w = gauge.width, r = w / 2 - 3, rad = (a * Math.PI) / 180;
+    g.clearRect(0, 0, w, w);
+    g.lineWidth = 2;
+    g.strokeStyle = getComputedStyle(status).color || "#888";
+    g.beginPath();
+    g.arc(w / 2, w / 2, r, 0, Math.PI * 2);
+    g.stroke();
+    g.beginPath();
+    g.moveTo(w / 2, w / 2);
+    g.lineTo(w / 2 + Math.cos(rad) * r, w / 2 + Math.sin(rad) * r);
+    g.stroke();
+  }
+  /** The angle at a point of the dial (clockwise from the right): near its middle, or with Ctrl, in steps of 15°; Shift: free. */
+  const gaugeAngle = (e: PointerEvent): number => {
+    const b = gauge.getBoundingClientRect(), dx = e.clientX - (b.left + b.width / 2), dy = e.clientY - (b.top + b.height / 2);
+    let a = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const near = dx * dx + dy * dy < Math.max(40 * 40, (b.width / 2) ** 2 * 4);
+    if (e.ctrlKey && e.shiftKey) a = Math.round(a);
+    else if (!e.shiftKey && (e.ctrlKey || near)) a = Math.round(a / 15) * 15;
+    return a;
+  };
+  let gaugeDrag: number | null = null;
+  // view-state: (the dial turned: the view follows; the angle is kept with painting.viewAngle when it is let go)
+  gauge.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    gauge.setPointerCapture(e.pointerId);
+    gaugeDrag = e.pointerId;
+    pose.angle = gaugeAngle(e);
+    redraw();
+  });
+  // view-state: (the view follows the dial while it is held)
+  gauge.addEventListener("pointermove", (e) => {
+    if (gaugeDrag !== e.pointerId) return;
+    pose.angle = gaugeAngle(e);
+    redraw();
+  });
+  // commands: painting.viewAngle (the dial let go)
+  gauge.addEventListener("pointerup", (e) => {
+    if (gaugeDrag !== e.pointerId) return;
+    gaugeDrag = null;
+    host.runCommand("viewAngle", { degrees: viewAngle() });
+  });
+  // commands: painting.viewAngle (a double-click on the dial: the angle reset)
+  gauge.addEventListener("dblclick", () => host.runCommand("viewAngle", { degrees: 0 }));
+  // commands: painting.viewAngle (the wheel over the dial: a degree, or with Ctrl to the next 15°)
+  gauge.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    const a = viewAngle(), up = e.deltaY < 0;
+    host.runCommand("viewAngle", { degrees: e.ctrlKey ? (up ? Math.floor(a / 15 + 1) * 15 : Math.ceil(a / 15 - 1) * 15) : a + (up ? 1 : -1) });
+  }, { passive: false });
+  // commands: painting.viewAngle (the angle typed)
+  angleIn.addEventListener("change", () => {
+    const v = Number(angleIn.value);
+    if (Number.isFinite(v)) host.runCommand("viewAngle", { degrees: v });
+  });
+  // commands: painting.viewAngle (the dial's and the box's menu: flips and the reset)
+  status.querySelector<HTMLElement>("[data-angle]")!.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    host.menu(e.currentTarget as HTMLElement, "View angle", [
+      { name: "Flip the angle horizontally", icon: "flipHorizontal", hint: "Around the up-down line", does: ["viewAngle", { flip: "horizontal" }] },
+      { name: "Flip the angle vertically", icon: "flipVertical", hint: "Around the left-right line", does: ["viewAngle", { flip: "vertical" }] },
+      { name: "Flip horizontally and vertically", icon: "refresh", hint: "Half a turn", does: ["viewAngle", { flip: "both" }] },
+      { name: "Reset angle", icon: "straighten", hint: "Back to upright", sep: true, does: ["viewAngle", { degrees: 0 }] },
+    ]);
+  });
+  // commands: painting.viewZoom (a level typed or chosen: a percentage, or Fit Page, Fit Page Width, Fit Page Height)
+  zoomIn.addEventListener("change", () => {
+    const t = zoomIn.value.trim().toLowerCase();
+    if (t === "fit page") return host.runCommand("viewZoom", { fit: "page" });
+    if (t === "fit page width") return host.runCommand("viewZoom", { fit: "width" });
+    if (t === "fit page height") return host.runCommand("viewZoom", { fit: "height" });
+    const v = parseFloat(t);
+    if (Number.isFinite(v) && v > 0) host.runCommand("viewZoom", { percent: v });
+    else drawStatus();
+  });
+  // commands: painting.viewZoom (the slider: the next level up or down)
+  zoomSlider.addEventListener("input", () => host.runCommand("viewZoom", { percent: ZOOM_LEVELS[Number(zoomSlider.value)] ?? 100 }));
+
+  // ---- painting assistants, as the original's
+  const snapper = new Snapper();
+  const assistList = (): Placed[] => {
+    const p = painting;
+    return p ? p.assists.list.map((a) => placed(p.assists, a, p.assistShared.get(a.id) ?? SHARED_DEFAULTS)) : [];
+  };
+  const erasing = (): boolean => eraser || brush().blend === "erase";
+  const toStage = (q: Pt): Pt => {
+    const v = matrix().transformPoint(new DOMPoint(q[0], q[1]));
+    return [v.x, v.y];
+  };
+  /** A freehand stroke's point as the assistants take it, as the original's: moved toward where they put it by the magnetism. */
+  const snapPoint = (q: Pt, begin: Pt): Pt => {
+    const o = tool === "brush" || tool === "multibrush" ? assistSnap[tool] : null;
+    if (!o?.on || !painting?.assists.list.length || (!o.eraser && erasing())) return q;
+    const ap = snapper.adjust(assistList(), q, begin, 4 / pose.zoom, o.singleLine), m = Math.exp(o.magnetism / 1000) / Math.E;
+    const fp: Pt = [(1 - m) * q[0] + m * ap[0], (1 - m) * q[1] + m * ap[1]];
+    snapper.adjusted = fp;
+    return fp;
+  };
+  const assistLayer = stage.querySelector<HTMLElement>("[data-assist-layer]")!;
+  const assistTool = createAssistantTool({
+    painting: () => painting,
+    toPainting,
+    toStage,
+    zoom: () => pose.zoom,
+    layer: assistLayer,
+    kind: () => prefs.assistTool.type,
+    local: () => prefs.assistTool.local,
+    buttons: () => assistButtons,
+    run: (a, o) => host.runCommand(a, o),
+    icon: (n) => I(n),
+    redraw: () => redrawOver(),
+    picked: () => toolOptions.draw(),
+  });
+  const refTool = createRefTool({
+    painting: () => painting,
+    toPainting,
+    toStage,
+    zoom: () => pose.zoom,
+    run: (a, o) => host.runCommand(a, o),
+    redraw: () => redrawOver(),
+    picked: () => toolOptions.draw(),
+  });
+  /** Each reference image's picture as it shows at its saturation, made once for each (a grey picture under the colour one at the
+   *  saturation's opacity, as the original's). */
+  const refLooks = new Map<string, { sat: number; pic: CanvasImageSource }>();
+  function refLook(r: RefImage, pic: Canvas | ImageBitmap): CanvasImageSource {
+    if (r.saturation >= 1) return pic;
+    const k = `${r.key}`, have = refLooks.get(`${k}:${r.saturation}`);
+    if (have) return have.pic;
+    const c = makeCanvas(pic.width, pic.height), x = ctxOf(c);
+    x.filter = "grayscale(1)";
+    x.drawImage(pic, 0, 0);
+    x.filter = "none";
+    if (r.saturation > 0) {
+      x.globalAlpha = r.saturation;
+      x.drawImage(pic, 0, 0);
+    }
+    if (refLooks.size > 64) refLooks.clear();
+    refLooks.set(`${k}:${r.saturation}`, { sat: r.saturation, pic: c });
+    return c;
+  }
+  /** The reference images over the painting (Show Reference Images), the last on top, as the original's decoration. */
+  function drawRefs(): void {
+    const p = painting;
+    if (!p || !assistView.references || !p.refImages.length) return;
+    for (const r of p.refImages) {
+      const got = p.refPictures.get(r.key);
+      if (!got) continue;
+      ox.save();
+      ox.transform(...r.m);
+      ox.globalAlpha = r.opacity;
+      ox.imageSmoothingQuality = "high";
+      ox.beginPath();
+      ox.rect(0, 0, r.w, r.h);
+      ox.clip();
+      ox.drawImage(refLook(r, got.pic), 0, 0, r.w, r.h);
+      ox.restore();
+    }
+  }
+  /** Linked reference images' pictures, read from the library when the painting is opened. */
+  function loadRefPictures(p: Painting): void {
+    for (const r of p.refImages) {
+      if (p.refPictures.has(r.key) || !r.file) continue;
+      const k = r.key;
+      void host.loadPicture(r.file).then((bm) => {
+        if (!bm || p.refPictures.has(k)) return;
+        p.refPictures.set(k, { pic: bm, png: null });
+        redrawOver();
+      });
+    }
+  }
+  /** The assistants on the view, as the original's decoration: the lines, and while the Assistant tool is in use, their handles. */
+  function drawAssists(): void {
+    const p = painting;
+    if (!p || (!p.assists.list.length && !assistTool.making)) return;
+    const dpr = window.devicePixelRatio || 1, r = stage.getBoundingClientRect();
+    const editing = tool === "assistant";
+    const m = matrix();
+    const view = {
+      toView: toStage,
+      matrix: m,
+      pointer: cursor ? ((): Pt => { const q = m.inverse().transformPoint(new DOMPoint(cursor!.x, cursor!.y)); return [q.x, q.y]; })() : null,
+      width: r.width,
+      height: r.height,
+      editing,
+      assistantVisible: assistView.assistants,
+      previewVisible: assistView.previews && !editing && (freehand(tool) || tool === "line"),
+      brush: (a: Placed): Pt | null => (snapper.adjusted && snapper.following.has(a.item.id) ? toStage(snapper.adjusted) : cursor ? [cursor.x, cursor.y] : null),
+      colour: p.assistColour,
+    };
+    ox.save();
+    ox.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (const a of assistList()) drawAssistant(ox, a, view);
+    assistTool.draw(ox, view);
+    ox.restore();
+  }
+
+  /** The sheet over the painting: the selection's edge, the shape being drawn, the brush outline. */
+  function paintOver(): void {
+    const dpr = window.devicePixelRatio || 1, p = painting;
+    ox.setTransform(1, 0, 0, 1, 0, 0);
+    ox.clearRect(0, 0, over.width, over.height);
+    placeSelBar();
+    drawStatus();
+    if (!p) return;
+    ox.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(matrix()));
+    drawRefs();
+    guidesView.draw(ox, dpr);
+    guidesView.rulers(cursor);
+    // (the Overview's outline, when the view moved)
+    const ovAt = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${over.width},${over.height}`;
+    if (ovAt !== overviewAt) (overviewAt = ovAt), overview.draw();
+    if (p.selection) {
+      // the edge as marching ants, a screen pixel wide at any zoom, made again when the selection changes
+      const a = p.selectionAlpha()!;
+      if (!ants || ants.of !== a) ants = { of: a, path: edgePath(outline(a, p.width, p.height)) };
+      const z = pose.zoom, phase = (performance.now() / 120) % 8;
+      ox.save();
+      ox.lineWidth = 1 / z;
+      ox.setLineDash([4 / z, 4 / z]);
+      ox.strokeStyle = "#1b1b1f";
+      ox.lineDashOffset = -phase / z;
+      ox.stroke(ants.path);
+      ox.strokeStyle = "#ffffff";
+      ox.lineDashOffset = (4 - phase) / z;
+      ox.stroke(ants.path);
+      ox.restore();
+    }
+    if (shape && shape.pts.length) {
+      ox.save();
+      ox.lineWidth = 1.5 / pose.zoom;
+      ox.setLineDash([6 / pose.zoom, 4 / pose.zoom]);
+      ox.strokeStyle = "#ffffff";
+      tracePath(shape);
+      ox.stroke();
+      ox.lineDashOffset = 6 / pose.zoom;
+      ox.strokeStyle = "#1b1b1f";
+      ox.stroke();
+      ox.restore();
+    }
+    if (patchPts) {
+      // (the painted-over part so far, in magenta, as the original shows it)
+      const r = sizeOf(brush()) / 2;
+      ox.save();
+      ox.fillStyle = "#ff00ff";
+      ox.beginPath();
+      for (const q of patchPts) {
+        ox.moveTo(q[0] + r, q[1]);
+        ox.arc(q[0], q[1], r, 0, Math.PI * 2);
+      }
+      ox.fill();
+      ox.restore();
+    }
+    if (encBrush) {
+      // (the brush area so far, filled, as the original's preview)
+      ox.save();
+      ox.globalAlpha = 0.5;
+      ox.fillStyle = prefs.colour;
+      brushArea(ox, encBrush, sizeOf(brush()));
+      ox.restore();
+    }
+    drawAssists();
+    if (tool === "refImages") {
+      ox.save();
+      ox.setTransform(dpr, 0, 0, dpr, 0, 0);
+      refTool.draw(ox);
+      ox.restore();
+    }
+    assistTool.placeEditors();
+    drawCrop();
+    drawTransform();
+    drawFigure();
+    drawMeasure();
+    drawMultibrush();
+    drawMagnetic();
+    drawOutline();
+  }
+  /** The Measure tool's line, its elbow along the base line and the arc between them, as the original draws them. */
+  function drawMeasure(): void {
+    if (tool !== "measure" || !mline) return;
+    const z = pose.zoom, { start: a, end: b, base } = mline, path = new Path2D();
+    const R = 50; // (the arc's radius, painting px, as the original's)
+    const off: [number, number] = [Math.round(base[0] * R), Math.round(base[1] * R)];
+    const diff: [number, number] = [b[0] - a[0], b[1] - a[1]];
+    const sw = diff[0] * off[0] + diff[1] * off[1] > 0;
+    path.moveTo(b[0], b[1]);
+    path.lineTo(a[0], a[1]);
+    const elbow: [number, number] = sw ? [a[0] + off[0], a[1] + off[1]] : [a[0] - off[0], a[1] - off[1]];
+    path.lineTo(elbow[0], elbow[1]);
+    if (Math.hypot(diff[0], diff[1]) >= R) {
+      // (from the elbow's end round to the line, the short way)
+      const from = Math.atan2(elbow[1] - a[1], elbow[0] - a[0]), to = Math.atan2(diff[1], diff[0]);
+      let span = to - from;
+      while (span > Math.PI) span -= 2 * Math.PI;
+      while (span < -Math.PI) span += 2 * Math.PI;
+      path.arc(a[0], a[1], R, from, from + span, span < 0);
+    }
+    ox.save();
+    ox.lineWidth = 1.5 / z;
+    ox.setLineDash([6 / z, 4 / z]);
+    ox.strokeStyle = "#ffffff";
+    ox.stroke(path);
+    ox.lineDashOffset = 6 / z;
+    ox.strokeStyle = "#1b1b1f";
+    ox.stroke(path);
+    ox.restore();
+  }
+  /** Settings › Painting › Cursor for the brush, or for the eraser when it has its own and the brush erases. */
+  const cursorSet = (): { icon: CursorIcon; shape: OutlineShape; whilePainting: boolean; effective: boolean; colour: string } => {
+    const er = host.setting("eraserSeparate") === true && (eraser || brush().blend === "erase");
+    const get = (n: string): unknown => host.setting(er ? `eraser${n[0]!.toUpperCase()}${n.slice(1)}` : n);
+    return {
+      icon: String(get("cursorShape") ?? (er ? "eraser" : "none")) as CursorIcon,
+      shape: String(get("outlineShape") ?? "preview") as OutlineShape,
+      whilePainting: get("outlineWhilePainting") !== false,
+      effective: get("outlineEffectiveSize") !== false,
+      colour: String(get("cursorColour") ?? (er ? "#80ff80" : "#ff00ff")),
+    };
+  };
+  /** A drag of the view: where it began, the view then, and what it does (`steps`: the zoom levels taken; `snapped`: a stepped turn
+   *  past its first half step). */
+  let pan: { x: number; y: number; cx: number; cy: number; mode: ViewMode; zoom: number; steps: number; a0: number; angle: number; snapped: boolean } | null = null;
+  /** What a held Space or middle button does with these keys (Pan with neither, as the Pan tool). */
+  const viewMode = (e: { ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey?: boolean }, held: boolean): ViewMode => {
+    if (!held) return "pan";
+    const ctrl = e.ctrlKey || !!e.metaKey;
+    return ctrl ? (e.altKey ? "zoomStep" : "zoom") : e.shiftKey ? (e.altKey ? "turnStep" : "turn") : "pan";
+  };
+  /** Space held now, with the keys held with it: the view's mode, shown by the cursor before the drag begins. */
+  let spaceMode: ViewMode | null = null;
+  /** The pen's lean at the pointer, for the tilt outline (a mouse: none). */
+  let cursorTilt: [number, number] = [0, 0];
+  let cursorWas = "";
+  /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
+  const placeCursor = (): void => {
+    const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
+    const v = view || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    if (v === cursorWas) return;
+    cursorWas = v;
+    if (v) surface.style.setProperty("--pt-cursor", v);
+    else surface.style.removeProperty("--pt-cursor");
+  };
+  /** The brush outline at the pointer, as the original's: shown while the pen hovers, and while it paints if Show outline is on (always
+   *  while Shift and a drag change the size); its tip's shape, a circle round it, or that circle with the pen's lean; at the size each
+   *  dab paints while painting (Use effective outline size), else the brush's own. */
+  function drawOutline(): void {
+    const dpr = window.devicePixelRatio || 1;
+    for (const x of [oa, ob]) {
+      x.setTransform(1, 0, 0, 1, 0, 0);
+      x.clearRect(0, 0, outA.width, outA.height);
+    }
+    placeCursor();
+    if (!cursor || !OUTLINE_TOOLS.has(tool) || !painting || (tool === "colorize" && painting.find(painting.active)?.node.mask !== "colorize")) return;
+    const set = cursorSet(), painting_ = !!live, patch = tool === "smartPatch";
+    // (Smart patch always shows its circle, the brush's size across, as the original's)
+    if (!patch && !sizing && (set.shape === "none" || (painting_ && !set.whilePainting))) return;
+    const b = brush(), full = sizeOf(b), size = painting_ && set.effective && !sizing ? full * live!.s.lastScale : full;
+    const turn = painting_ && !sizing ? live!.s.lastTurn : -(((b.tip.type === "auto" ? b.tip.angle : 0) + (angleOf(b) * Math.PI) / 180));
+    const edge = tipEdge(b.tip, size, pose.zoom >= 2);
+    let path = edge.path;
+    if (patch) {
+      path = new Path2D();
+      path.ellipse(0, 0, full / 2, full / 2, 0, 0, Math.PI * 2);
+    } else if (set.shape === "circle" || set.shape === "tilt") {
+      // (the circle round the tip's own box: its bounding ellipse)
+      path = new Path2D();
+      path.ellipse(0, 0, edge.w / 2, edge.h / 2, 0, 0, Math.PI * 2);
+    }
+    const m = matrix(), at = m.inverse().transformPoint(new DOMPoint(cursor.x, cursor.y));
+    const toView = new DOMMatrix().multiply(m).translate(at.x, at.y).rotate((turn * 180) / Math.PI);
+    const shown = new Path2D();
+    const across = (edge.w + edge.h) * pose.zoom, r = stage.getBoundingClientRect();
+    if (across < 1) shown.ellipse(cursor.x, cursor.y, 0.5, 0.5, 0, 0, Math.PI * 2); // (smaller than a screen pixel: a dot of one)
+    else shown.addPath(path, toView);
+    if (set.shape === "tilt" && !patch) shown.addPath(tiltMark(cursorTilt[0], cursorTilt[1], edge.w), new DOMMatrix().multiply(m).translate(at.x, at.y));
+    if (across > r.width + r.height) {
+      // (bigger than the view, where its edge may not show: a cross at its middle)
+      shown.moveTo(cursor.x, cursor.y - 7);
+      shown.lineTo(cursor.x, cursor.y + 7);
+      shown.moveTo(cursor.x - 7, cursor.y);
+      shown.lineTo(cursor.x + 7, cursor.y);
+    }
+    for (const [x, colour] of [[oa, "#ffffff"], [ob, set.colour]] as const) {
+      x.setTransform(dpr, 0, 0, dpr, 0, 0);
+      x.lineWidth = 1;
+      x.strokeStyle = colour;
+      x.stroke(shown);
+    }
+  }
+  let checks: CanvasPattern | null = null;
+  function drawChecks(p: Painting): void {
+    if (!checks) {
+      const c = makeCanvas(16, 16), x = ctxOf(c);
+      x.fillStyle = "#e6e6e6";
+      x.fillRect(0, 0, 16, 16);
+      x.fillStyle = "#cfcfcf";
+      x.fillRect(0, 0, 8, 8);
+      x.fillRect(8, 8, 8, 8);
+      checks = sx.createPattern(c, "repeat");
+    }
+    if (checks) {
+      sx.fillStyle = checks;
+      sx.fillRect(0, 0, p.width, p.height);
+    }
+  }
+  function tracePath(s: { kind: Tool; pts: Array<[number, number]> }): void {
+    const sx = ox;
+    sx.beginPath();
+    const a = s.pts[0]!;
+    sx.moveTo(a[0], a[1]);
+    for (const q of s.pts) sx.lineTo(q[0], q[1]);
+    sx.closePath();
+  }
+  let fitted = false;
+  function fit(how: "page" | "width" | "height" = "page"): void {
+    const p = painting;
+    if (!p) return;
+    const r = stage.getBoundingClientRect();
+    if (r.width < 8 || r.height < 8) return; // (not on the screen yet: fitted when it is)
+    fitted = true;
+    // (the panels are docked beside the stage, not over it: the painting is fitted to the stage)
+    const left = r.left, right = r.right;
+    const kw = (right - left - 48) / p.width, kh = (r.height - 48) / p.height;
+    const k = how === "width" ? kw : how === "height" ? kh : Math.min(kw, kh);
+    pose = { ...pose, cx: p.width / 2, cy: p.height / 2, zoom: clamp(Number.isFinite(k) && k > 0 ? k : 1, 0.02, 32) };
+    const d = (left + right) / 2 - (r.left + r.width / 2);
+    if (Math.abs(d) > 1) [pose.cx, pose.cy] = toPainting(r.left + r.width / 2 - d, r.top + r.height / 2);
+    redraw();
+  }
+  /** How far the view zooms, as the original's: out until the painting's shorter side is 100 px (10 % at least), in to 9000 %. */
+  const zoomLimits = (): [number, number] => [Math.min(100 / Math.max(1, Math.min(painting?.width ?? 1000, painting?.height ?? 1000)), 0.1), 90];
+  const zoomAt = (k: number, clientX?: number, clientY?: number): void => {
+    const r = stage.getBoundingClientRect();
+    const cx = clientX ?? r.left + r.width / 2, cy = clientY ?? r.top + r.height / 2;
+    const [bx, by] = toPainting(cx, cy), [lo, hi] = zoomLimits();
+    pose.zoom = clamp(pose.zoom * k, lo, hi);
+    const [ax, ay] = toPainting(cx, cy);
+    pose.cx += bx - ax;
+    pose.cy += by - ay;
+    redraw();
+  };
+  /** A level of the original's zoom levels in (1) or out (-1), at a point of the screen (the view's middle when none). */
+  const zoomStep = (dir: 1 | -1, at?: { x: number; y: number }): void => {
+    const [lo, hi] = zoomLimits(), levels = zoomLevels(lo, hi), z = dir > 0 ? nextZoom(pose.zoom, levels) : prevZoom(pose.zoom, levels);
+    if (Math.abs(z - pose.zoom) < 1e-9) return;
+    zoomAt(z / pose.zoom, at?.x, at?.y);
+  };
+  new ResizeObserver(() => (fitted ? redraw() : fit())).observe(stage);
+  // view-state: (the marching ants march while there is a selection, as long as nothing is being drawn)
+  window.setInterval(() => shown && painting?.selection && !live && redrawOver(), 125);
+
+  // ---- painting with the pen
+  /** (begin: where the stroke began, unsnapped, as the assistants snap from it) */
+  let live: { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt } | null = null;
+  /** The stroke just lifted, painted already, until its command keeps it (commands run a moment later). */
+  let lifted: { s: StrokeSession; token: string } | null = null;
+  let strokeCount = 0;
+  let penSeen = 0;
+  const pressureOf = (e: PointerEvent): number => (e.pointerType === "pen" ? clamp(e.pressure, 0, 1) : 1);
+  const curveNow = (): Curve => CURVES[String(host.setting("curvePreset") ?? "linear")] ?? prefs.curve;
+  /** The gradient in use with the colours of the moment, for a brush whose colour comes from it. */
+  const brushGradient = (b: Brush): Gradient | null => {
+    if (b.colourSource !== "gradient") return null;
+    const g = gradientNow();
+    return g ? gradientBaked(g) : null;
+  };
+  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, second: prefs.second, gradient: brushGradient(brush()), erase: eraser, curve: curveNow(), blend: blendOf(brush()), angle: angleOf(brush()), zoom: pose.zoom, view: pose.angle });
+  /** What a pen says besides its place and pressure: ms since the stroke began, its tilt, twist and wheel (a mouse: the time alone). */
+  let strokeT0 = 0;
+  const penRest = (e: PointerEvent): number[] => {
+    const t = Math.max(0, Math.round(e.timeStamp - strokeT0));
+    return e.pointerType === "pen" ? [t, e.tiltX || 0, e.tiltY || 0, e.twist || 0, e.tangentialPressure || 0] : [t];
+  };
+
+  // ---- the shape tools (and the rectangle, ellipse and polygonal selections)
+  /** The point where a pointer is, in the painting's px. */
+  const at = (e: { clientX: number; clientY: number }): [number, number] => toPainting(e.clientX, e.clientY);
+  /** The tools whose points snap to the grid, the guides and the rest (Shift: none), as the original's: the shapes, the line, the
+   *  rectangle, ellipse and polygonal selections, the gradient. */
+  const SNAPS = new Set(["rectangle", "oval", "rect", "ellipse", "polygon", "polyline", "polygonal", "line", "gradient"]);
+  const snapAt = (e: PointerEvent): [number, number] => {
+    const q = at(e);
+    return SNAPS.has(tool) ? (guidesView.snap(q, e.shiftKey) as [number, number]) : q;
+  };
+  /** A shape being drawn thrown away (its preview too). */
+  function dropFigure(): void {
+    if (figure?.kind === "line") {
+      cancelAnimationFrame(figure.frame);
+      figure.preview?.cancel();
+    }
+    figure = null;
+    redraw();
+  }
+  /** The line painted as it is now (Show preview), at most once a frame. */
+  function previewLine(): void {
+    const f = figure;
+    if (f?.kind !== "line" || !prefs.shapes.line.preview) return;
+    cancelAnimationFrame(f.frame);
+    f.frame = requestAnimationFrame(() => {
+      if (figure !== f) return;
+      f.preview?.cancel();
+      f.preview = null;
+      if (f.pts.length < 2 || (f.start[0] === f.end[0] && f.start[1] === f.end[1])) return redraw();
+      const s = painting?.begin({ ...styleNow(), colour: prefs.colour });
+      if (!s || typeof s === "string") return;
+      s.add(f.pts.map((q) => [q[0], q[1], q[2]] as StrokePoint));
+      f.preview = s;
+      f.shownAt = [f.end[0], f.end[1]];
+      redraw();
+    });
+  }
+  /** A press of a shape tool, or of the rectangle, ellipse or polygonal selection. */
+  /** A press of the Enclose and Fill tool: the area drawn as its Enclosing method says, as the original's. */
+  function enclosePress(e: PointerEvent): void {
+    const why = painting?.whyNotPaint();
+    if (why) return host.say(why);
+    const m = prefs.enclose.method, q = at(e);
+    if (m === "path") return bezierPress(e);
+    if (figure) return;
+    if (m === "rect" || m === "ellipse") figure = { kind: "box", tool: m, drag: new BoxDrag(q, SHAPE_DEFAULTS), held: { shift: false, alt: false, ctrl: false } };
+    else if (m === "lasso") shape = { kind: "lasso", pts: [q] };
+    else encBrush = [[q[0], q[1], pressureOf(e)]];
+    redrawOver();
+  }
+  /** The enclosing area made, filled by its command. */
+  function encloseRun(area: Record<string, unknown>): void {
+    host.runCommand("encloseFill", area);
+  }
+  function startFigure(e: PointerEvent): void {
+    const q = snapAt(e);
+    if (tool === "bezier" || tool === "bezierSelect") return bezierPress(e);
+    if (tool === "path") {
+      figure = { kind: "freepath", pts: [q] };
+      return redrawOver();
+    }
+    if (tool === "measure") {
+      // (a new line each press; across is the base line until Ctrl picks one, as the original's)
+      mline = { start: q, end: q, base: [1, 0] };
+      figure = { kind: "measure", choosing: false };
+      toolOptions.draw();
+    } else if (tool === "zoom") {
+      // (the right button, or Ctrl alone, the other way, as the original's)
+      const onlyCtrl = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey;
+      figure = { kind: "zoom", start: q, end: q, out: (zoomMode === "out") !== (e.button === 2 || onlyCtrl) };
+    } else if (tool === "gradient") {
+      figure = { kind: "gradient", start: q, end: q };
+    } else if (tool === "line") {
+      const why = painting?.whyNotPaint();
+      if (why) return host.say(why);
+      const pressure = prefs.shapes.line.sensors ? pressureOf(e) : 1;
+      figure = { kind: "line", start: q, end: q, pts: [[q[0], q[1], pressure]], altHeld: e.altKey, preview: null, shownAt: q, frame: 0, origin: q };
+      snapper.end();
+    } else if (tool === "rectangle" || tool === "oval" || tool === "rect" || tool === "ellipse") {
+      // (a selection's keys at the press choose what it does: they count for its shape only once let go and pressed again)
+      const sel = tool === "rect" || tool === "ellipse";
+      figure = { kind: "box", tool, drag: new BoxDrag(q, prefs.shapes[tool]), held: sel ? { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey } : { shift: false, alt: false, ctrl: false } };
+    } else if (tool === "polygon" || tool === "polyline" || tool === "polygonal") {
+      const f = figure?.kind === "points" ? figure : null;
+      if (!f) {
+        figure = { kind: "points", tool, pts: [], hover: q, closing: false, down: true, lastUp: { t: 0, x: 0, y: 0 } };
+        return;
+      }
+      // (a click on the first point closes it; a double-click or Shift+click ends it)
+      if (f.closing) {
+        f.pts.push(f.pts[0]!);
+        return endFigure();
+      }
+      const dbl = e.timeStamp - f.lastUp.t < 500 && Math.abs(e.clientX - f.lastUp.x) + Math.abs(e.clientY - f.lastUp.y) < 6;
+      if (dbl || e.shiftKey) return endFigure();
+      f.down = true;
+    }
+    redrawOver();
+  }
+  /** The keys a selection's box goes by now: those pressed since the press, or pressed again. */
+  const boxKeys = (f: Extract<Figure, { kind: "box" }>, e: PointerEvent): { shift: boolean; alt: boolean; ctrl: boolean } => {
+    const now = { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey };
+    for (const k of ["shift", "alt", "ctrl"] as const) if (!now[k]) f.held[k] = false;
+    return { shift: now.shift && !f.held.shift, alt: now.alt && !f.held.alt, ctrl: now.ctrl && !f.held.ctrl };
+  };
+  function moveFigure(e: PointerEvent): void {
+    const f = figure!;
+    const q = snapAt(e);
+    if (f.kind === "line") {
+      // (Alt held at the press does not move the line until it is let go and pressed again, as the original's)
+      if (f.altHeld && !e.altKey) f.altHeld = false;
+      const alt = e.altKey && !f.altHeld, shift = e.shiftKey, ctrl = e.ctrlKey || e.metaKey;
+      const pressure = prefs.shapes.line.sensors ? pressureOf(e) : 1;
+      if (alt && !shift && !ctrl) {
+        const dx = q[0] - f.end[0], dy = q[1] - f.end[1];
+        for (const p of f.pts) (p[0] += dx), (p[1] += dy);
+        f.start = [f.start[0] + dx, f.start[1] + dy];
+        f.origin = [f.origin[0] + dx, f.origin[1] + dy];
+        f.end = q;
+      } else if (shift && !alt && !ctrl) {
+        const s = straightLine(f.start, q);
+        addLinePoint(f.pts, [s[0], s[1], pressure]);
+        f.end = s;
+      } else {
+        // (Snap to Assistants: both ends to the assistant's line, from where the line first began, as the original's)
+        let to = q;
+        const lo = prefs.shapes.line;
+        if (lo.snap && painting?.assists.list.length && (lo.snapEraser || !erasing())) {
+          const [a, b] = snapper.adjustLine(assistList(), q, f.origin);
+          snapper.adjusted = a;
+          f.start = b;
+          to = a;
+        }
+        addLinePoint(f.pts, [to[0], to[1], pressure]);
+        moveLineTo(f.pts, f.start, to);
+        f.end = to;
+      }
+      // (painted again once it has moved a screen pixel)
+      if (Math.abs(f.end[0] - f.shownAt[0]) + Math.abs(f.end[1] - f.shownAt[1]) > 1 / pose.zoom) previewLine();
+    } else if (f.kind === "zoom") {
+      f.end = q;
+    } else if (f.kind === "bezier") {
+      return bezierMove(e);
+    } else if (f.kind === "freepath") {
+      const l = f.pts[f.pts.length - 1]!;
+      if (e.buttons & 1 && (q[0] !== l[0] || q[1] !== l[1])) f.pts.push(q);
+    } else if (f.kind === "measure") {
+      // (Alt moves the whole line; Shift keeps it to steps of 15°; Ctrl held makes the line as it is now the base, as the original's)
+      if (!mline) return;
+      if (e.altKey) {
+        const dx = q[0] - mline.end[0], dy = q[1] - mline.end[1];
+        mline.start = [mline.start[0] + dx, mline.start[1] + dy];
+        mline.end = q;
+      } else mline.end = e.shiftKey ? straightLine(mline.start, q) : q;
+      if (!(e.ctrlKey || e.metaKey)) f.choosing = false;
+      else if (!f.choosing) {
+        f.choosing = true;
+        const dx = mline.end[0] - mline.start[0], dy = mline.end[1] - mline.start[1], d = Math.hypot(dx, dy);
+        mline.base = d ? [dx / d, dy / d] : [0, 0];
+      }
+      toolOptions.draw();
+      sayMeasure();
+    } else if (f.kind === "gradient") {
+      // (Shift: in steps of 15°, as the original's)
+      f.end = e.shiftKey ? straightLine(f.start, q) : q;
+    } else if (f.kind === "box") {
+      f.drag.move(q, f.tool === "rect" || f.tool === "ellipse" ? boxKeys(f, e) : { shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey });
+      // (the sizes not fixed follow the shape, as the original's Size rows do)
+      const b = f.drag.box(), o = prefs.shapes[f.tool];
+      prefs.shapes[f.tool] = { ...o, width: o.lockWidth ? o.width : b.w, height: o.lockHeight ? o.height : b.h, ratio: o.lockRatio || !b.h ? o.ratio : Math.round((b.w / b.h) * 100) / 100 };
+      toolOptions.draw();
+    } else {
+      f.hover = q;
+      // (the first point snaps it closed within 10 screen px, with two points or more)
+      const a = f.pts[0];
+      f.closing = !!a && f.pts.length > 1 && (Math.abs(a[0] - q[0]) + Math.abs(a[1] - q[1])) * pose.zoom < 10;
+    }
+    redrawOver();
+  }
+  /** The press of a polygon's or polyline's click let go (its point added), or a line's or box's drag finished. */
+  function upFigure(e: PointerEvent): void {
+    const f = figure!;
+    // (Ctrl held when it is let go swaps it once more, as the original's)
+    if (f.kind === "zoom" && (e.ctrlKey || e.metaKey)) f.out = !f.out;
+    if (f.kind === "bezier") return bezierUp(e);
+    if (f.kind === "freepath") {
+      // (let go: the point there added; Shift held closes the path, as the original's)
+      const q = at(e), l = f.pts[f.pts.length - 1]!;
+      if (q[0] !== l[0] || q[1] !== l[1]) f.pts.push(q);
+      figure = null;
+      redraw();
+      return freePathPaint(f.pts, e.shiftKey);
+    }
+    if (f.kind === "points") {
+      if (f.down) {
+        f.pts.push(snapAt(e));
+        f.hover = snapAt(e);
+        f.down = false;
+        f.lastUp = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+      }
+      return redrawOver();
+    }
+    endFigure();
+  }
+  /** The shape drawn: painted, or (a selection's) selected, by its command. */
+  function endFigure(): void {
+    const f = figure;
+    if (!f) return;
+    figure = null;
+    if (f.kind === "measure") {
+      // (the line stays until the next press)
+      redrawOver();
+    } else if (f.kind === "bezier") {
+      // (Enter, a double-click or Shift+click: the path ends where the last click put it, as the original's)
+      f.nodes.pop();
+      redraw();
+      bezierPaint(f.nodes, false, f.select);
+    } else if (f.kind === "line") {
+      cancelAnimationFrame(f.frame);
+      f.preview?.cancel();
+      snapper.end();
+      redraw();
+      if (f.start[0] === f.end[0] && f.start[1] === f.end[1]) return;
+      const r2 = (v: number): number => Math.round(v * 100) / 100;
+      host.runCommand("shape", { kind: "line", points: f.pts.map((q) => [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000]) });
+    } else if (f.kind === "zoom") {
+      redraw();
+      const r2 = (v: number): number => Math.round(v * 100) / 100;
+      host.runCommand("zoomTool", { x0: r2(f.start[0]), y0: r2(f.start[1]), x1: r2(f.end[0]), y1: r2(f.end[1]), out: f.out });
+    } else if (f.kind === "gradient") {
+      redraw();
+      if (f.start[0] !== f.end[0] || f.start[1] !== f.end[1]) {
+        const r2 = (v: number): number => Math.round(v * 100) / 100;
+        host.runCommand("gradient", { x0: r2(f.start[0]), y0: r2(f.start[1]), x1: r2(f.end[0]), y1: r2(f.end[1]) });
+      }
+    } else if (f.kind === "box") {
+      redraw();
+      const b = f.drag.box(), r2 = (v: number): number => Math.round(v * 100) / 100, box = { x: r2(b.x), y: r2(b.y), w: b.w, h: b.h, angle: Math.round(b.angle * 1e5) / 1e5 };
+      if (f.tool === "rectangle" || f.tool === "oval") {
+        if (b.w || b.h) host.runCommand("shape", { kind: f.tool, box });
+      } else if (tool === "enclose") {
+        if (b.w > 1 && b.h > 1) encloseRun({ shape: { kind: f.tool, ...box } });
+      } else {
+        if (b.w > 1 && b.h > 1) host.runCommand("select", { shape: { kind: f.tool, ...box }, mode: selectMode });
+        else if (selectMode === "replace" && painting?.selection) host.runCommand("selectNone");
+        selectMode = "replace";
+      }
+    } else if (f.kind === "freepath") {
+      redraw();
+      freePathPaint(f.pts, false);
+    } else {
+      redraw();
+      if (f.pts.length < 2) return;
+      const pts = f.pts.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]);
+      if (f.tool === "polygonal") {
+        if (f.pts.length > 2) host.runCommand("select", { shape: { kind: "polygon", points: pts }, mode: selectMode });
+        selectMode = "replace";
+      } else host.runCommand("shape", { kind: f.tool, points: pts });
+    }
+  }
+  /** The shape being drawn, on the view: a line's guideline, a box with marks at its start and middle, a polygon's points so far. */
+  function drawFigure(): void {
+    const f = figure;
+    if (!f || f.kind === "measure") return;
+    if (f.kind === "bezier") return drawBezier(f);
+    if (f.kind === "freepath") {
+      const path = new Path2D(), z = pose.zoom;
+      f.pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      ox.save();
+      ox.lineWidth = 1.5 / z;
+      ox.setLineDash([6 / z, 4 / z]);
+      ox.strokeStyle = "#ffffff";
+      ox.stroke(path);
+      ox.lineDashOffset = 6 / z;
+      ox.strokeStyle = "#1b1b1f";
+      ox.stroke(path);
+      ox.restore();
+      return;
+    }
+    const z = pose.zoom, path = new Path2D();
+    if (f.kind === "line" || f.kind === "gradient") {
+      if (f.kind === "line" && !prefs.shapes.line.guideline) return;
+      path.moveTo(f.start[0], f.start[1]);
+      path.lineTo(f.end[0], f.end[1]);
+    } else if (f.kind === "zoom") {
+      path.rect(Math.min(f.start[0], f.end[0]), Math.min(f.start[1], f.end[1]), Math.abs(f.end[0] - f.start[0]), Math.abs(f.end[1] - f.start[1]));
+    } else if (f.kind === "box") {
+      const b = f.drag.box(), round = f.tool === "rectangle" || f.tool === "rect" ? prefs.shapes[f.tool] : null;
+      const pts = figureOutline(f.tool === "oval" || f.tool === "ellipse" ? "ellipse" : "rect", b, round?.roundX ?? 0, round?.roundY ?? 0);
+      pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      const r = 5 / z;
+      for (const c of [f.drag.start, f.drag.centre]) {
+        path.moveTo(c[0] - r, c[1] - r);
+        path.lineTo(c[0] + r, c[1] + r);
+        path.moveTo(c[0] - r, c[1] + r);
+        path.lineTo(c[0] + r, c[1] - r);
+      }
+    } else {
+      if (!f.pts.length) return;
+      f.pts.forEach((q, i) => (i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1])));
+      path.lineTo(f.hover[0], f.hover[1]);
+      if (f.closing) {
+        const a = f.pts[0]!;
+        path.moveTo(a[0] + 8 / z, a[1]);
+        path.ellipse(a[0], a[1], 8 / z, 8 / z, 0, 0, Math.PI * 2);
+      }
+    }
+    ox.save();
+    ox.lineWidth = 1.5 / z;
+    ox.setLineDash([6 / z, 4 / z]);
+    ox.strokeStyle = "#ffffff";
+    ox.stroke(path);
+    ox.lineDashOffset = 6 / z;
+    ox.strokeStyle = "#1b1b1f";
+    ox.stroke(path);
+    ox.restore();
+  }
+
+  // ---- the Crop tool
+  const imageRect = (): IRect => ({ x: 0, y: 0, w: painting?.width ?? 0, h: painting?.height ?? 0 });
+  /** The Crop tool taken up: its rectangle the selection's exact box when there is one, as the original's (none until a drag else). */
+  function cropActivate(): void {
+    cropBox.crop = imageRect();
+    cropBox.centered = prefs.crop.center;
+    cropBox.canGrow = prefs.crop.grow;
+    cropHave = false;
+    cropDrag = null;
+    const p = painting, a = p?.selectionAlpha();
+    const b = p && a ? exactBox({ w: p.width, h: p.height, a }) : null;
+    if (b) {
+      cropHave = true;
+      cropBox.setRectInitial({ x: b.x0, y: b.y0, w: b.x1 - b.x0, h: b.y1 - b.y0 });
+    }
+    // (a layer that is made from others cannot be cropped alone: the crop applies to the image, and stays so, as the original's)
+    if (p && !cropTypeSelectable() && prefs.crop.type === "layer") {
+      prefs.crop = { ...prefs.crop, type: "image" };
+      keep();
+    }
+  }
+  /** The handle under a point of the painting (each a 13 px square on the screen), or none while there is no rectangle. */
+  const cropHandleAt = (q: readonly [number, number]): Handle => (cropHave ? handleAt(cropBox.rect, q[0], q[1], 13 / pose.zoom) : "none");
+  /** The rectangle's size while a handle is dragged (its place while it is moved), as the original says it over the painting. */
+  let cropSaid = "";
+  const cropSay = (handle: Handle): void => {
+    const r = cropBox.rect, t = handle === "inside" ? `X: ${r.x}, Y: ${r.y}` : `Width: ${r.w}, Height: ${r.h}`;
+    if (t === cropSaid) return;
+    cropSaid = t;
+    host.say(t);
+  };
+  function cropPress(e: PointerEvent): void {
+    if (!painting) return;
+    // (a double-click crops, as the original's)
+    if (cropHave && e.timeStamp - cropLastUp.t < 500 && Math.abs(e.clientX - cropLastUp.x) + Math.abs(e.clientY - cropLastUp.y) < 6) {
+      cropLastUp = { t: 0, x: 0, y: 0 };
+      host.runCommand("crop");
+      return;
+    }
+    cropBox.crop = imageRect();
+    const q = at(e);
+    let handle = cropHandleAt(q);
+    // (a handle's drag counts from the handle itself, wherever in its square it was pressed)
+    const snap = handle !== "none" ? cropBox.snapPoint(handle, q) : q;
+    const offset: [number, number] = [snap[0] - q[0], snap[1] - q[1]];
+    const start: [number, number] = [qRound(q[0] + offset[0]), qRound(q[1] + offset[1])];
+    let initial = cropBox.rect, resetting = false;
+    if (!cropHave || handle === "none") {
+      // (a new rectangle from the press, a pixel wide and high unless its width or height is fixed)
+      initial = { x: start[0], y: start[1], w: cropBox.widthLocked ? initial.w : 1, h: cropBox.heightLocked ? initial.h : 1 };
+      cropBox.setRectInitial(initial);
+      handle = "creation";
+      resetting = true;
+    }
+    cropDrag = { handle, start, offset, initial, resetting };
+    placeCursor();
+    redrawOver();
+  }
+  function cropMove(e: PointerEvent): void {
+    const d = cropDrag!, q = at(e);
+    // (the handle's place snaps as a point does, as the original's)
+    const s = guidesView.snap([q[0] + d.offset[0], q[1] + d.offset[1]], e.shiftKey);
+    cropBox.moveHandle(d.handle, [qRound(s[0]) - d.start[0], qRound(s[1]) - d.start[1]], d.initial);
+    cropSay(d.handle);
+    toolOptions.draw();
+    redrawOver();
+  }
+  function cropUp(e: PointerEvent): void {
+    const d = cropDrag!;
+    cropDrag = null;
+    cropLastUp = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    const r = cropBox.rect, valid = r.w * pose.zoom > 13 && r.h * pose.zoom > 13;
+    if (!cropHave && !valid) {
+      // (a click with no rectangle: the last crop taken up again to change it, or else the whole image, as the original's)
+      host.runCommand("cropOptions", { resume: true });
+    } else if (d.resetting && !valid) cropHave = false;
+    else cropHave = true;
+    cropBox.normalize();
+    cropHover = cropHandleAt(at(e));
+    placeCursor();
+    toolOptions.draw();
+    redrawOver();
+  }
+  /** The cursor over the rectangle: a resize arrow on a handle, the move cursor inside (as the original's). */
+  const CROP_CURSORS: Partial<Record<Handle, string>> = { upperLeft: "nwse-resize", lowerRight: "nwse-resize", lowerLeft: "nesw-resize", upperRight: "nesw-resize", upper: "ns-resize", lower: "ns-resize", left: "ew-resize", right: "ew-resize", inside: "move" };
+  const cropCursor = (): string => CROP_CURSORS[cropDrag?.handle ?? cropHover] ?? (cropHave ? "default" : host.toolCursor("crop"));
+  /** The rectangle on the view, as the original's: outside it darkened, its eight handles, and the decoration's guides inside it. */
+  function drawCrop(): void {
+    const p = painting;
+    if (tool !== "crop" || !p || !(cropHave || cropDrag)) return;
+    const z = pose.zoom, r = cropBox.rect, hs = 13 / z;
+    ox.save();
+    const dim = new Path2D();
+    dim.rect(0, 0, p.width, p.height);
+    dim.rect(r.x, r.y, r.w, r.h);
+    ox.fillStyle = "rgba(0, 0, 0, 0.784)";
+    ox.fill(dim, "evenodd");
+    const hp = new Path2D();
+    for (const [cx, cy] of handleCentres(r)) hp.rect(cx - hs / 2, cy - hs / 2, hs, hs);
+    ox.fillStyle = "rgba(200, 200, 200, 0.784)";
+    ox.fill(hp, "nonzero");
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "#000000";
+    ox.stroke(hp);
+    const lines = decorationLines(prefs.crop.decoration, r);
+    if (lines.length) {
+      const clip = new Path2D();
+      clip.rect(r.x, r.y, r.w, r.h);
+      ox.clip(clip);
+      const dp = new Path2D();
+      for (const [x0, y0, x1, y1] of lines) {
+        dp.moveTo(x0, y0);
+        dp.lineTo(x1, y1);
+      }
+      // (in the handles' pen: a black line a screen pixel wide)
+      ox.stroke(dp);
+    }
+    ox.restore();
+  }
+  /** The tool's menu on a right-click, as the original's: Crop (while there is a rectangle), Center, Grow and the three locks. */
+  function cropMenu(e: PointerEvent): void {
+    const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
+    at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
+    at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
+    const rows = (): PaintMenuRow[] => [
+      ...(cropHave ? [{ name: "Crop", icon: "crop", hint: "", does: ["crop"] } as PaintMenuRow] : []),
+      { name: "Center", icon: "focus", hint: "", does: ["cropOptions", { center: !prefs.crop.center }], checked: prefs.crop.center, sep: cropHave },
+      { name: "Grow", icon: "maximize", hint: "", does: ["cropOptions", { grow: !prefs.crop.grow }], checked: prefs.crop.grow },
+      { name: "Lock Width", icon: "lock", hint: "", does: ["cropOptions", { lockWidth: !cropBox.widthLocked }], checked: cropBox.widthLocked, sep: true },
+      { name: "Lock Height", icon: "lock", hint: "", does: ["cropOptions", { lockHeight: !cropBox.heightLocked }], checked: cropBox.heightLocked },
+      { name: "Lock Ratio", icon: "lock", hint: "", does: ["cropOptions", { lockRatio: !cropBox.ratioLocked }], checked: cropBox.ratioLocked },
+    ];
+    host.menu(at0, "Crop Tool Actions", rows());
+  }
+
+  // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
+  // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
+  let tf: { ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null } | null = null;
+  /** What the Transform tool takes: the active layer's paint (a group's paint layers'), within the selection if there is one. */
+  function transformStart(paste?: Canvas): boolean {
+    const p = painting, f = p?.find(p.active);
+    if (!p || !f) return false;
+    if (paste) {
+      // (Paste into Active Layer, as the original's: the pasted picture, the painting's size, is what the tool takes, over the layer as it is)
+      if (f.node.kind !== "paint") return host.say("Paste into a paint layer."), false;
+      if (f.node.locked) return host.say(`“${f.node.name}” is locked.`), false;
+      const box = exactBox({ w: p.width, h: p.height, a: Uint8Array.from(ctxOf(paste).getImageData(0, 0, p.width, p.height).data.filter((_, i) => i % 4 === 3)) });
+      if (!box) return host.say("There is nothing to paste."), false;
+      const copy = makeCanvas(p.width, p.height);
+      ctxOf(copy).drawImage(p.canvases.get(f.node.id)!, 0, 0);
+      const args = tfm.freeArgs(box);
+      tf = { ids: [f.node.id], copies: new Map([[f.node.id, copy]]), sel: null, paste, bounds: box, args, start: args, drag: null, hover: null };
+      return true;
+    }
+    const ids: string[] = [];
+    const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
+    add(f.node);
+    if (!ids.length) return host.say(`“${f.node.name}” is locked.`), false;
+    const sel = p.selection;
+    let box: Box | null = null;
+    for (const id of ids) {
+      const c = p.canvases.get(id)!, d = ctxOf(c).getImageData(0, 0, p.width, p.height).data, a = new Uint8Array(p.width * p.height);
+      const m = sel ? ctxOf(sel).getImageData(0, 0, p.width, p.height).data : null;
+      for (let i = 0; i < a.length; i++) a[i] = m ? Math.min(d[i * 4 + 3]!, m[i * 4 + 3]!) : d[i * 4 + 3]!;
+      const b = exactBox({ w: p.width, h: p.height, a });
+      if (b) box = box ? { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) } : b;
+    }
+    // (nothing there: the original says it cannot transform an empty layer)
+    if (!box) return host.say("Cannot transform empty layer "), false;
+    const copies = new Map<string, Canvas>();
+    for (const id of ids) {
+      const c = makeCanvas(p.width, p.height);
+      ctxOf(c).drawImage(p.canvases.get(id)!, 0, 0);
+      copies.set(id, c);
+    }
+    let selCopy: Canvas | null = null;
+    if (sel) {
+      selCopy = makeCanvas(p.width, p.height);
+      ctxOf(selCopy).drawImage(sel, 0, 0);
+    }
+    const args = tfm.freeArgs(box);
+    tf = { ids, copies, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null };
+    return true;
+  }
+  /** The layers shown as the transform would leave them. */
+  function transformPreview(): void {
+    const p = painting, t = tf;
+    if (!p || !t) return;
+    const m = tfm.matrixOf(t.args);
+    for (const [id, copy] of t.copies) {
+      if (!t.paste) {
+        ops.transformPixels(p.canvases.get(id)!, t.sel, m, copy);
+        continue;
+      }
+      const cx = ctxOf(p.canvases.get(id)!);
+      cx.clearRect(0, 0, p.width, p.height);
+      cx.drawImage(copy, 0, 0);
+      cx.drawImage(ops.transformedCopy(t.paste, m), 0, 0);
+    }
+    p.recompose(null);
+    redraw();
+    toolOptions.draw();
+  }
+  /** The layers put back as they were (the transform not kept). */
+  function transformRestore(): void {
+    const p = painting, t = tf;
+    if (!p || !t) return;
+    for (const [id, copy] of t.copies) {
+      const cx = ctxOf(p.canvases.get(id)!);
+      cx.clearRect(0, 0, p.width, p.height);
+      cx.drawImage(copy, 0, 0);
+    }
+    p.recompose(null);
+  }
+  /** Kept as one step (nothing kept when nothing changed). */
+  function transformEnd(): Done {
+    const t = tf;
+    if (!t) return ok;
+    transformRestore();
+    tf = null;
+    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfm.matrixOf(t.args)) : tfm.isIdentity(t.args) ? ok : ops.transformLayer(painting!, painting!.active, tfm.matrixOf(t.args));
+    if (r.ok && (t.paste || !tfm.isIdentity(t.args))) changed();
+    redraw();
+    return r;
+  }
+  /** The box, its eight handles and the pivot, as the original draws them: a wide light grey pen under a thin black one, faint while dragged. */
+  function drawTransform(): void {
+    const t = tf;
+    if (tool !== "transform" || !t || !painting) return;
+    const z = pose.zoom, m = tfm.matrixOf(t.args), b = t.bounds;
+    const sx = Math.hypot(m[0], m[1]) * z || 1, sy = Math.hypot(m[2], m[3]) * z || 1, maxD = 0.2 * Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0));
+    const dX = Math.min(maxD, 12 / sx), dY = Math.min(maxD, 12 / sy);
+    const path = new Path2D(), map = (q: tfm.Pt): [number, number] => tfm.apply(m, q);
+    const poly = (pts: tfm.Pt[]): void => {
+      pts.forEach((q, i) => (i ? path.lineTo(...map(q)) : path.moveTo(...map(q))));
+      path.closePath();
+    };
+    poly([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]);
+    for (const [, [hx, hy]] of tfm.handles(b)) poly([[hx - dX / 2, hy - dY / 2], [hx + dX / 2, hy - dY / 2], [hx + dX / 2, hy + dY / 2], [hx - dX / 2, hy + dY / 2]]);
+    const [px, py] = tfm.pivotAt(t.args), rx = dX / 2, ry = dY / 2;
+    for (let i = 0; i <= 24; i++) {
+      const a = (i / 24) * Math.PI * 2, q = map([px + rx * Math.cos(a), py + ry * Math.sin(a)]);
+      i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1]);
+    }
+    for (const [q0, q1] of [[[px - dX - 3 / sx, py], [px + dX + 3 / sx, py]], [[px, py - dY - 3 / sy], [px, py + dY + 3 / sy]]] as Array<[tfm.Pt, tfm.Pt]>) {
+      path.moveTo(...map(q0));
+      path.lineTo(...map(q1));
+    }
+    ox.save();
+    if (t.drag) ox.globalAlpha = 0.1;
+    ox.lineWidth = 2 / z;
+    ox.strokeStyle = "#c0c0c0";
+    ox.stroke(path);
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "#000000";
+    ox.stroke(path);
+    ox.restore();
+  }
+  /** The cursor over the box: what a press would drag (the original's scale cursors by direction, a hand on the pivot). */
+  const transformCursor = (): string => {
+    const h = tf?.drag?.fn ?? tf?.hover ?? null;
+    if (!h) return host.toolCursor("scaling");
+    if (h === "move") return "move";
+    if (h === "pivot") return "pointer";
+    if (h === "rotate") return "alias";
+    const m = tfm.matrixOf(tf!.args), b = tf!.bounds, c = tfm.apply(m, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
+    const at: Record<string, [number, number]> = { top: [0.5, 0], bottom: [0.5, 1], left: [0, 0.5], right: [1, 0.5], topLeft: [0, 0], topRight: [1, 0], bottomLeft: [0, 1], bottomRight: [1, 1], topShear: [0.5, 0], bottomShear: [0.5, 1], leftShear: [0, 0.5], rightShear: [1, 0.5] };
+    const q = tfm.apply(m, tfm.handlePoint(b, ...at[h]!));
+    let ang = Math.atan2(q[1] - c[1], q[0] - c[0]);
+    if (h.endsWith("Shear")) ang += Math.PI / 2;
+    const oct = ((Math.round((ang * 4) / Math.PI) % 4) + 4) % 4;
+    return ["ew-resize", "nwse-resize", "ns-resize", "nesw-resize"][oct]!;
+  };
+  /** The Reference Images tool's menu at the pointer, as the original's Reference Image Actions. */
+  function refMenu(e: PointerEvent): void {
+    const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
+    at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
+    at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
+    host.menu(at0, "Reference Image Actions", refTool.menuRows());
+  }
+  function transformMenu(e: PointerEvent): void {
+    const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
+    at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
+    at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
+    host.menu(at0, "Transform Tool Actions", [
+      { name: "Free", icon: "scaling", hint: "", checked: true, does: ["tool", { tool: "transform" }] },
+      { name: "Mirror Horizontal", icon: "flipHorizontal", hint: "", sep: true, does: ["transformOptions", { flip: "x" }] },
+      { name: "Mirror Vertical", icon: "flipVertical", hint: "", does: ["transformOptions", { flip: "y" }] },
+      { name: "Rotate 90 degrees Clockwise", icon: "rotateCwSquare", hint: "", does: ["transformOptions", { turn: "cw" }] },
+      { name: "Rotate 90 degrees CounterClockwise", icon: "rotateCcw", hint: "", does: ["transformOptions", { turn: "ccw" }] },
+      { name: "Keep Aspect Ratio", icon: "lock", hint: "", sep: true, checked: prefs.transformTool.keepAspect, does: ["transformOptions", { keepAspect: !prefs.transformTool.keepAspect }] },
+      { name: "Apply", icon: "check", hint: "", sep: true, does: ["transformApply"] },
+      { name: "Reset", icon: "rotateCcw", hint: "", does: ["transformReset"] },
+    ]);
+  }
+
+  /** The selection tools' menu, as the original's Selection Actions: only the rows this app does (the rest are on the checklist). */
+  function selectMenu(e: PointerEvent): void {
+    const at0 = stage.querySelector<HTMLElement>("[data-menu-at]")!, r = stage.getBoundingClientRect();
+    at0.style.setProperty("--pt-at-x", `${e.clientX - r.left}px`);
+    at0.style.setProperty("--pt-at-y", `${e.clientY - r.top}px`);
+    const has = !!painting?.selectionAlpha(), act = (a: PaintingAction): string => PAINTING_ACTIONS[a].icon;
+    const rows: PaintMenuRow[] = [
+      { name: "Select all", icon: act("selectAll"), hint: "", does: ["selectAll"] },
+      { name: "Deselect", icon: act("selectNone"), hint: "", does: ["selectNone"] },
+      { name: "Reselect", icon: act("reselect"), hint: "", does: ["reselect"] },
+      { name: "Invert selection", icon: act("selectInvert"), hint: "", does: ["selectInvert"] },
+      { name: "Cut selection to new layer", icon: act("layerFromSelection"), hint: "", does: ["layerFromSelection", { cut: true }], sep: true },
+      { name: "Copy selection to new layer", icon: act("layerFromSelection"), hint: "", does: ["layerFromSelection", { cut: false }] },
+      ...(has
+        ? [{
+            name: "Transform", icon: "scaling", hint: "", sep: true,
+            sub: [
+              { name: "Grow selection…", icon: act("selectGrow"), hint: "", does: ["selectGrow", { ask: true }] },
+              { name: "Shrink selection…", icon: act("selectShrink"), hint: "", does: ["selectShrink", { ask: true }] },
+              { name: "Border selection…", icon: act("selectBorder"), hint: "", does: ["selectBorder", { ask: true }] },
+              { name: "Smooth", icon: act("selectSmooth"), hint: "", does: ["selectSmooth"] },
+              { name: "Feather selection…", icon: act("selectFeather"), hint: "", does: ["selectFeather", { ask: true }] },
+            ],
+          } as PaintMenuRow]
+        : []),
+      { name: "Trim to selection", icon: act("cropToSelection"), hint: "", does: ["cropToSelection"], sep: true, ...(has ? {} : { off: "There is no selection." }) },
+    ];
+    host.menu(at0, "Selection Actions", rows);
+  }
+
+  function startStroke(e: PointerEvent): void {
+    const p = painting;
+    if (!p) return;
+    if (lifted) {
+      // (its command did not take it: thrown away)
+      lifted.s.cancel();
+      lifted = null;
+    }
+    const [hx, hy] = toPainting(e.clientX, e.clientY);
+    const hands = tool === "multibrush" ? handsFor(prefs.multibrush, multiOrigin(), { subs: multi.subs, box: multiBox(), start: [hx, hy], rand: Math.random }) : undefined;
+    const s = p.begin({ ...styleNow(), ...(hands ? { hands } : {}) });
+    if (typeof s === "string") {
+      host.say(s);
+      return;
+    }
+    // (the line calmed as Tool Options say; the stabilizer samples on a clock while the pen is down, so the line catches up when it rests)
+    // (the Dynamic Brush smooths as the original's own defaults, not as the freehand brush's Tool Options say)
+    const smooth = new Smoother(tool === "dyna" ? cleanSmoothing(undefined) : prefs.smoothing, pose.zoom);
+    // (snapped to the assistants where Snap to Assistants is on, as the original's: from where the stroke began)
+    const begin = toPainting(e.clientX, e.clientY);
+    snapper.end();
+    const [x, y] = snapPoint(begin, begin);
+    const dyna = tool === "dyna" ? new Dyna(prefs.dyna, p.width, p.height, x, y) : null;
+    strokeT0 = e.timeStamp;
+    const pt = [x, y, pressureOf(e), ...penRest(e)] as unknown as StrokePoint;
+    const ticker = smooth.ticking ? window.setInterval(() => live?.smooth === smooth && live.s.add(smooth.tick(performance.now())), 15) : 0;
+    // (an airbrush paints while the pen rests: the pen's last point again, at the time now, twice as often as its rate, as the original)
+    const air = brush().airbrush;
+    const airTimer = air
+      ? window.setInterval(() => {
+          if (live?.smooth !== smooth) return;
+          const q = [...live.last] as unknown as StrokePoint;
+          (q as unknown as number[])[3] = Math.max(0, Math.round(performance.now() - strokeT0));
+          live.s.add(smooth.push(q, performance.now()));
+        }, Math.max(1, Math.floor((1000 / Math.max(1, air.rate)) * 0.5)))
+      : 0;
+    live = { s, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt, begin };
+    s.add(smooth.start(pt, performance.now()));
+    redraw();
+  }
+  function moveStroke(e: PointerEvent): void {
+    if (!live || e.pointerId !== live.pointer) return;
+    const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
+    const pts: StrokePoint[] = [], now = performance.now();
+    for (const ev of evs.length ? evs : [e]) {
+      let [x, y] = snapPoint(toPainting(ev.clientX, ev.clientY), live.begin);
+      if (live.dyna) {
+        // (the stroke goes where the weight is pulled to, and not at all while it does not move)
+        const w = live.dyna.push(x, y);
+        if (!w) continue;
+        [x, y] = w;
+      }
+      const q = [x, y, pressureOf(ev), ...penRest(ev)] as unknown as StrokePoint;
+      live.last = q;
+      pts.push(...live.smooth.push(q, now));
+    }
+    live.s.add(pts); // (its box is drawn again when the painting says it changed)
+  }
+  /** How long the last lift took, in ms: the command reaching the view, the stroke kept, the preferences, the panels (for the speed test). */
+  let lift = { sent: 0, stroke: 0, prefs: 0, panels: 0 };
+  let liftAt = 0;
+  function endStroke(e: PointerEvent | null): void {
+    if (!live) return;
+    const l = live;
+    window.clearInterval(l.ticker);
+    window.clearInterval(l.airTimer);
+    const [x, y] = e ? (l.dyna ? [l.last[0], l.last[1]] : snapPoint(toPainting(e.clientX, e.clientY), l.begin)) : [0, 0];
+    l.s.add(l.smooth.finish(e ? ([x, y, l.last[2], ...penRest(e)] as unknown as StrokePoint) : null, performance.now()));
+    snapper.end();
+    liftAt = performance.now();
+    // the stroke is kept by its command: its points, and the token that says this view painted it already
+    live = null;
+    lifted = { s: l.s, token: l.token };
+    const r2 = (v: number | undefined): number => Math.round((v ?? 0) * 100) / 100;
+    host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token, ...(l.hands ? { hands: l.hands } : {}), ...(l.dyna ? { dynamic: true } : {}) });
+  }
+  function cancelStroke(): void {
+    if (!live) return;
+    window.clearInterval(live.ticker);
+    window.clearInterval(live.airTimer);
+    live.s.cancel();
+    live = null;
+    redraw();
+  }
+
+  // ---- pointers
+  let sizing: { x: number; size: number } | null = null;
+  let space = false;
+  const touches = new Map<number, { x: number; y: number }>();
+  let pinch: { d: number; a: number; mx: number; my: number; zoom: number; angle: number; cx: number; cy: number; at: number; moved: boolean } | null = null;
+  let hold = 0;
+
+  // commands: painting.stroke, painting.select, painting.pickColour, painting.size (each at the end of its gesture)
+  surface.addEventListener("pointerdown", (e) => {
+    surface.focus({ preventScroll: true });
+    if (e.pointerType === "pen") penSeen = Date.now();
+    if (e.pointerType === "touch") {
+      if (Date.now() - penSeen < 3000) return touchNav(e); // (the palm, while a pen is used)
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (touches.size === 2) {
+        cancelStroke();
+        clearTimeout(hold);
+        startPinch();
+        return;
+      }
+      if (touches.size > 2) return;
+      // a long press with one finger: the brush pie (lifting the finger picks)
+      hold = window.setTimeout(() => {
+        if (live && live.s.points.length < 4) {
+          cancelStroke();
+          quick.openPie("pie.brushes", e.clientX, e.clientY);
+        }
+      }, 550);
+    }
+    if (e.button === 2 && figure?.kind === "bezier") {
+      // (the right button takes the last point back while a path is drawn, as the original's; the pie only before)
+      e.preventDefault();
+      bezierRemoveLast();
+      return;
+    }
+    if (e.button === 2 && tool === "zoom") {
+      capture(e.pointerId);
+      e.preventDefault();
+      return startFigure(e);
+    }
+    if (e.button === 2 && tool === "transform" && !space) {
+      // (the Transform tool's own menu in place of the pie, as the original's: it opens when the button is let go)
+      e.preventDefault();
+      capture(e.pointerId);
+      transformMenuPress = true;
+      return;
+    }
+    if (tool === "refImages" && !space && (e.button === 0 || e.button === 2)) {
+      // (the Reference Images tool: a press picks, moves, sizes, turns or slants; the right button turns round the hot point on a
+      // corner, and elsewhere opens its menu when let go, as the original's)
+      e.preventDefault();
+      capture(e.pointerId);
+      refTool.press(e);
+      if (e.button === 2 && !refTool.busy) refMenuPress = true;
+      return;
+    }
+    if (e.button === 2 && tool === "crop" && !space) {
+      // (the Crop tool's own menu in place of the pie, as the original's: it opens when the button is let go)
+      e.preventDefault();
+      capture(e.pointerId);
+      cropMenuPress = true;
+      return;
+    }
+    if (e.button === 2 && figure?.kind !== "points" && (SELECT_TOOLS as readonly string[]).includes(tool) && !space) {
+      // (a selection tool's own menu in place of the pie, as the original's Selection Actions: it opens when the button is let go)
+      e.preventDefault();
+      capture(e.pointerId);
+      selectMenuPress = true;
+      return;
+    }
+    if (e.button === 2 && figure?.kind === "points") {
+      // (while a polygon or polyline is drawn the right button takes its last point back, as the original's)
+      e.preventDefault();
+      host.runCommand("shapeUndoPoint");
+      return;
+    }
+    if (e.button === 2) {
+      // the right button: the pie Settings > Painting names, at the pointer; letting go of the button picks
+      const id = String(host.setting("rightClick") ?? "pie.brushes");
+      if (id !== "none") quick.openPie(id, e.clientX, e.clientY);
+      capture(e.pointerId);
+      return;
+    }
+    if (e.button === 1 || space || (tool === "pan" && e.button === 0)) {
+      // (the original's: Space or the middle button moves the view; with Ctrl it zooms at the press, Ctrl and Alt a level at a time;
+      // with Shift it turns, Shift and Alt 15 degrees at a time)
+      const mode = viewMode(e, e.button === 1 || space);
+      const m = stageMid();
+      pan = { x: e.clientX, y: e.clientY, cx: pose.cx, cy: pose.cy, mode, zoom: pose.zoom, steps: 0, a0: Math.atan2(e.clientY - m.y, e.clientX - m.x), angle: pose.angle, snapped: false };
+      capture(e.pointerId);
+      placeCursor();
+      e.preventDefault();
+      return;
+    }
+    if (e.button !== 0) return;
+    capture(e.pointerId);
+    // (a guide within reach is taken hold of, whatever the tool, as the original's)
+    if (guidesView.press(e)) return;
+    if (tool === "assistant") return assistTool.press(e);
+    if (tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize") {
+      // (on a layer, as the original's: a press makes its colorize mask, or picks the one it has)
+      host.runCommand("colorizeMask");
+      return;
+    }
+    if (tool === "picker" || (freehand(tool) && e.altKey && !e.shiftKey)) {
+      const [x, y] = toPainting(e.clientX, e.clientY);
+      host.runCommand("pickColour", { x, y });
+      return;
+    }
+    if (tool === "multibrush" && multiPress(e)) return;
+    if (freehand(tool) && e.shiftKey) {
+      sizing = { x: e.clientX, size: sizeOf(brush()) };
+      surface.classList.add("is-sizing");
+      return;
+    }
+    if (freehand(tool)) return startStroke(e);
+    if (tool === "move") return startMove(e);
+    if (tool === "transform" && e.button === 0) {
+      if (!tf && !transformStart()) return;
+      const q = at(e), fn = tfm.handleAt(tf!.args, tf!.bounds, q, 8 / pose.zoom);
+      tf!.drag = { fn, from: q, click: tf!.args };
+      capture(e.pointerId);
+      placeCursor();
+      return redrawOver();
+    }
+    if (tool === "crop") return cropPress(e);
+    if (tool === "enclose") return enclosePress(e);
+    if (tool === "smartPatch") {
+      const why = painting?.whyNotPaint();
+      if (why) return host.say(why);
+      patchPts = [at(e)];
+      return redrawOver();
+    }
+    if (tool === "line" || tool === "rectangle" || tool === "oval" || tool === "polygon" || tool === "polyline" || tool === "gradient" || tool === "zoom" || tool === "measure" || tool === "bezier" || tool === "path") return startFigure(e);
+    // (a polygonal selection's keys count at its first click only: later Shift+clicks end it)
+    if (!((tool === "polygonal" || tool === "bezierSelect") && figure) && !(tool === "magnetic" && mag)) selectMode = pressMode(e);
+    if (tool === "rect" || tool === "ellipse" || tool === "polygonal" || tool === "bezierSelect") return startFigure(e);
+    if (tool === "magnetic") {
+      capture(e.pointerId);
+      return magPress(e);
+    }
+    if (tool === "fill") {
+      // (as the original's: Shift fills similar regions (or, when that is the mode, the selection), Alt a contiguous region (or the selection))
+      const m = prefs.fill.mode, mode = e.shiftKey && !e.altKey ? (m === "similar" ? "selection" : "similar") : e.altKey && !e.shiftKey ? (m === "contiguous" ? "selection" : "contiguous") : m;
+      const [x, y] = toPainting(e.clientX, e.clientY);
+      fillPress = { x: e.clientX, y: e.clientY, mode, dragging: false };
+      host.runCommand("floodFill", { x, y, mode });
+      return;
+    }
+    if (tool === "contiguous" || tool === "similar") {
+      const [x, y] = toPainting(e.clientX, e.clientY);
+      host.runCommand(tool === "contiguous" ? "selectContiguous" : "selectSimilar", { x, y, mode: selectMode });
+      selectMode = "replace";
+      return;
+    }
+    if (tool !== "lasso") return;
+    shape = { kind: tool, pts: [toPainting(e.clientX, e.clientY)] };
+    syncValues();
+  });
+  /** A press of the Fill tool: where it began, the fill it makes, and whether it is a drag yet. */
+  let fillPress: { x: number; y: number; mode: FillOptions["mode"]; dragging: boolean } | null = null;
+  /** What a drag of the Fill tool keeps: the reference pixels it began with, the regions filled, the first colour, its undo step. */
+  let fillRun: { ref: Pixels; drag: FillDrag; key: string } | null = null;
+  // ---- the move tool: the active layer's pixels (or the selected ones) follow the drag; let go, it is one step to undo
+  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas> } | null = null;
+  function startMove(e: PointerEvent): void {
+    const p = painting;
+    const f = p?.find(p.active);
+    if (!p || !f) return;
+    const ids: string[] = [];
+    const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
+    add(f.node);
+    if (!ids.length) return host.say(`“${f.node.name}” is locked.`);
+    const copies = new Map<string, Canvas>();
+    for (const id of ids) {
+      const c = makeCanvas(p.width, p.height);
+      ctxOf(c).drawImage(p.canvases.get(id)!, 0, 0);
+      copies.set(id, c);
+    }
+    const [x0, y0] = toPainting(e.clientX, e.clientY);
+    moving = { x0, y0, dx: 0, dy: 0, copies };
+  }
+  function dragMove(e: PointerEvent): void {
+    const p = painting, m = moving;
+    if (!p || !m) return;
+    const [x, y] = toPainting(e.clientX, e.clientY);
+    const dx = Math.round(x - m.x0), dy = Math.round(y - m.y0);
+    if (dx === m.dx && dy === m.dy) return;
+    m.dx = dx;
+    m.dy = dy;
+    for (const [id, copy] of m.copies) {
+      const c = p.canvases.get(id)!, cx = ctxOf(c);
+      cx.clearRect(0, 0, p.width, p.height);
+      cx.drawImage(copy, 0, 0);
+      ops.shiftPixels(c, p.selection, dx, dy);
+    }
+    p.recompose(null);
+    redraw();
+  }
+  function endMove(): void {
+    const p = painting, m = moving;
+    moving = null;
+    if (!p || !m) return;
+    // (the layers as they were, then the move as one change)
+    for (const [id, copy] of m.copies) {
+      const cx = ctxOf(p.canvases.get(id)!);
+      cx.clearRect(0, 0, p.width, p.height);
+      cx.drawImage(copy, 0, 0);
+    }
+    if (m.dx || m.dy) host.runCommand("layerShift", { dx: m.dx, dy: m.dy });
+    else p.recompose(null);
+  }
+  /** Keep the pointer's moves while it is down (a pointer the browser does not know, as a test's, is followed without). */
+  const capture = (id: number): void => {
+    try {
+      surface.setPointerCapture(id);
+    } catch {
+      // (nothing to capture)
+    }
+  };
+  const stageMid = (): { x: number; y: number } => {
+    const r = stage.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+  surface.addEventListener("pointermove", (e) => {
+    const r = stage.getBoundingClientRect();
+    // (while Shift and a drag change the size, the brush outline stays where the drag began and grows or shrinks there)
+    if (!sizing) cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
+    cursorTilt = e.pointerType === "pen" ? [e.tiltX || 0, e.tiltY || 0] : [0, 0];
+    ctrlHeld = e.ctrlKey || e.metaKey;
+    if (!pan && guidesView.move(e)) return;
+    if (e.pointerType === "touch" && touches.has(e.pointerId)) {
+      touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pinch) return movePinch();
+      if (live && Math.hypot(e.movementX, e.movementY) > 2) clearTimeout(hold);
+    }
+    if (pan) {
+      if (pan.mode === "turn" || pan.mode === "turnStep") {
+        const m = stageMid(), a = Math.atan2(e.clientY - m.y, e.clientX - m.x);
+        let turn = ((a - pan.a0) * 180) / Math.PI;
+        if (pan.mode === "turnStep") {
+          // (as the original's: no step until half of one is turned; the steps fall on multiples of 15 degrees from the angle it began at)
+          const snap = pan.angle - Math.trunc(pan.angle / 15) * 15;
+          if (Math.abs(turn) > 7.5 || pan.snapped) {
+            pan.snapped = true;
+            turn = Math.round((turn + snap) / 15) * 15 - snap;
+          } else turn = 0;
+        }
+        pose.angle = (((pan.angle + turn) % 360) + 360) % 360;
+      } else if (pan.mode === "zoom") {
+        // (up zooms in, twice as much every 100 px, at the point pressed)
+        zoomAt((pan.zoom * 2 ** ((pan.y - e.clientY) / 100)) / pose.zoom, pan.x, pan.y);
+        return;
+      } else if (pan.mode === "zoomStep") {
+        // (a level every 50 px)
+        const want = Math.trunc((pan.y - e.clientY) / 50);
+        while (pan.steps !== want) {
+          const d = want > pan.steps ? 1 : -1;
+          zoomStep(d, { x: pan.x, y: pan.y });
+          pan.steps += d;
+        }
+        return;
+      } else {
+        const k = new DOMMatrix().rotate(pose.angle).scale(pose.zoom * (pose.mirror ? -1 : 1), pose.zoom).inverse();
+        const d = k.transformPoint(new DOMPoint(e.clientX - pan.x, e.clientY - pan.y));
+        const o = k.transformPoint(new DOMPoint(0, 0));
+        pose.cx = pan.cx - (d.x - o.x);
+        pose.cy = pan.cy - (d.y - o.y);
+      }
+      return redraw();
+    }
+    if (moving) return dragMove(e);
+    if (tool === "assistant") {
+      if (!assistTool.move(e) && !e.buttons) assistTool.hover(e);
+      return;
+    }
+    if (tool === "refImages") {
+      if (!refTool.move(e) && !e.buttons) refTool.hover(e);
+      return;
+    }
+    if (tool === "magnetic" && mag) return magMove(e);
+    if (multi.drag) {
+      multi.origin = at(e);
+      sayOrigin();
+      return redrawOver();
+    }
+    if (tf?.drag) {
+      const d = tf.drag;
+      tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, at(e), { shift: e.shiftKey, alt: e.altKey }, prefs.transformTool);
+      transformPreview();
+      return redrawOver();
+    }
+    if (tool === "transform" && tf) {
+      const h = tfm.handleAt(tf.args, tf.bounds, at(e), 8 / pose.zoom);
+      if (h !== tf.hover) {
+        tf.hover = h;
+        placeCursor();
+      }
+    }
+    if (fillPress) {
+      // (a drag fills more regions, once it has gone 4 px, as the original's)
+      if (fillPress.mode !== "contiguous" || prefs.fill.drag === "off") return;
+      if (!fillPress.dragging && (e.clientX - fillPress.x) ** 2 + (e.clientY - fillPress.y) ** 2 < 16) return;
+      fillPress.dragging = true;
+      const [x, y] = toPainting(e.clientX, e.clientY);
+      host.runCommand("floodFill", { x, y, mode: fillPress.mode, drag: true });
+      return;
+    }
+    if (sizing) {
+      const px = clamp(Math.round((sizing.size + (e.clientX - sizing.x) / Math.max(0.05, pose.zoom)) * 10) / 10, 1, 1000);
+      prefs.sizes[prefs.brush] = px; // (shown as it is dragged; kept by painting.size when let go)
+      syncValues();
+      return redrawOver();
+    }
+    if (shape) {
+      shape.pts.push(toPainting(e.clientX, e.clientY));
+      return redrawOver();
+    }
+    if (patchPts) {
+      patchPts.push(toPainting(e.clientX, e.clientY));
+      return redrawOver();
+    }
+    if (encBrush) {
+      const q = toPainting(e.clientX, e.clientY);
+      encBrush.push([q[0], q[1], pressureOf(e)]);
+      return redrawOver();
+    }
+    if (figure) {
+      return moveFigure(e);
+    }
+    if (cropDrag) return cropMove(e);
+    if (tool === "crop" && painting) {
+      // (the cursor says what a press on the rectangle would drag)
+      const h = cropHandleAt(at(e));
+      if (h !== cropHover) {
+        cropHover = h;
+        placeCursor();
+      }
+    }
+    redrawOver();
+    if (live) moveStroke(e);
+  });
+  const up = (e: PointerEvent): void => {
+    clearTimeout(hold);
+    if (guidesView.up(e)) return;
+    if (e.button === 2 && figure?.kind === "zoom") return upFigure(e);
+    if (e.button === 2 && refMenuPress) {
+      refMenuPress = false;
+      return refMenu(e);
+    }
+    if (e.button === 2 && cropMenuPress) {
+      cropMenuPress = false;
+      return cropMenu(e);
+    }
+    if (e.button === 2 && transformMenuPress) {
+      transformMenuPress = false;
+      return transformMenu(e);
+    }
+    if (e.button === 2 && selectMenuPress) {
+      selectMenuPress = false;
+      return selectMenu(e);
+    }
+    if (e.button === 2 || (e.pointerType === "touch" && quick.showing().startsWith("pie."))) {
+      // (the right button or the finger let go over a pie: it picks)
+      quick.release();
+      if (e.button === 2) return;
+    }
+    if (moving) return endMove();
+    if (tool === "magnetic" && mag && e.button === 0) return magUp(e);
+    if (multi.drag) {
+      // (let go: the origin kept by its command; Move is done, as the original's)
+      multi.drag = false;
+      const [x, y] = multiOrigin();
+      host.runCommand("multibrushOrigin", { x: Math.round(x * 100) / 100, y: Math.round(y * 100) / 100 });
+      return;
+    }
+    if (tf?.drag) {
+      tf.drag = null;
+      placeCursor();
+      return redrawOver();
+    }
+    if (fillPress) {
+      fillPress = null;
+      return;
+    }
+    if (e.pointerType === "touch") {
+      const wasPinch = pinch;
+      touches.delete(e.pointerId);
+      if (wasPinch) {
+        if (touches.size < 2) {
+          pinch = null;
+          // a quick tap with two fingers: undo
+          if (!wasPinch.moved && Date.now() - wasPinch.at < 300) host.runCommand("undo");
+        }
+        return;
+      }
+    }
+    if (pan) {
+      pan = null;
+      placeCursor();
+      return;
+    }
+    if (tool === "assistant" && assistTool.up()) return;
+    if (tool === "refImages" && refTool.up()) return;
+    if (sizing) {
+      sizing = null;
+      surface.classList.remove("is-sizing");
+      host.runCommand("size", { px: sizeOf(brush()) });
+      return;
+    }
+    if (figure) return upFigure(e);
+    if (cropDrag) return cropUp(e);
+    if (patchPts) {
+      const q = toPainting(e.clientX, e.clientY), pts = [...patchPts, q].map((v) => [Math.round(v[0] * 100) / 100, Math.round(v[1] * 100) / 100]);
+      patchPts = null;
+      redraw();
+      host.runCommand("smartPatch", { points: pts });
+      return;
+    }
+    if (encBrush) {
+      const r2 = (v: number): number => Math.round(v * 100) / 100, pts = encBrush.map((q) => [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000]);
+      encBrush = null;
+      redraw();
+      encloseRun({ brush: pts });
+      return;
+    }
+    if (shape && tool === "enclose") {
+      const s = shape;
+      shape = null;
+      redraw();
+      if (s.pts.length > 2) encloseRun({ shape: { kind: "lasso", points: s.pts.map((q) => [Math.round(q[0] * 100) / 100, Math.round(q[1] * 100) / 100]) } });
+      return;
+    }
+    if (shape) {
+      const s = shape;
+      shape = null;
+      const geo = { kind: "lasso", points: s.pts.map((q) => [Math.round(q[0]), Math.round(q[1])]) };
+      if (s.pts.length > 2) host.runCommand("select", { shape: geo, mode: selectMode });
+      else if (selectMode === "replace" && painting?.selection) host.runCommand("selectNone");
+      selectMode = "replace";
+      redraw();
+      return;
+    }
+    endStroke(e);
+  };
+  // commands: painting.stroke, painting.select, painting.size, painting.undo (the gesture's end: `up`)
+  surface.addEventListener("pointerup", up);
+  // view-state: (a stroke the system took away, a palm or a gesture of its own, is thrown away)
+  surface.addEventListener("pointercancel", (e) => {
+    guidesView.cancel();
+    touches.delete(e.pointerId);
+    pinch = null;
+    pan = null;
+    sizing = null;
+    surface.classList.remove("is-sizing");
+    shape = null;
+    encBrush = null;
+    patchPts = null;
+    if (figure && figure.kind !== "points") dropFigure();
+    if (tool === "assistant") assistTool.up();
+    if (tool === "refImages") refTool.up();
+    if (cropDrag) {
+      cropDrag = null;
+      cropBox.normalize();
+      redrawOver();
+    }
+    if (moving) {
+      moving.dx = moving.dy = 0; // (taken away: nothing moves)
+      endMove();
+    }
+    cancelStroke();
+  });
+  surface.addEventListener("pointerleave", () => {
+    cursor = null;
+    redrawOver();
+  });
+  function touchNav(e: PointerEvent): void {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (touches.size === 2) startPinch();
+  }
+  function startPinch(): void {
+    const [a, b] = [...touches.values()];
+    if (!a || !b) return;
+    pinch = { d: Math.hypot(b.x - a.x, b.y - a.y), a: Math.atan2(b.y - a.y, b.x - a.x), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, zoom: pose.zoom, angle: pose.angle, cx: pose.cx, cy: pose.cy, at: Date.now(), moved: false };
+  }
+  function movePinch(): void {
+    const [a, b] = [...touches.values()];
+    if (!a || !b || !pinch) return;
+    const d = Math.hypot(b.x - a.x, b.y - a.y), ang = Math.atan2(b.y - a.y, b.x - a.x), mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    if (Math.abs(d - pinch.d) > 6 || Math.hypot(mx - pinch.mx, my - pinch.my) > 6) pinch.moved = true;
+    const start = { ...pose, cx: pinch.cx, cy: pinch.cy, zoom: pinch.zoom, angle: pinch.angle };
+    pose = start;
+    const [px, py] = toPainting(pinch.mx, pinch.my);
+    pose = { ...start, zoom: clamp(pinch.zoom * (d / Math.max(1, pinch.d)), 0.02, 32), angle: pinch.angle + ((ang - pinch.a) * 180) / Math.PI };
+    const [qx, qy] = toPainting(mx, my);
+    pose.cx += px - qx;
+    pose.cy += py - qy;
+    redraw();
+  }
+  // (the wheel, as the original's: a level in or out at the pointer each notch; a touchpad's small moves add up to one; a pinch, which comes
+  // as the wheel with Ctrl, zooms smoothly)
+  let wheelSum = 0;
+  // view-state: (the wheel zooms the view at the pointer, or moves it (Settings > Painting); Ctrl+wheel zooms smoothly)
+  surface.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    if (host.setting("wheel") === "pan" && !e.ctrlKey) {
+      const k = new DOMMatrix().rotate(pose.angle).scale(pose.zoom * (pose.mirror ? -1 : 1), pose.zoom).inverse();
+      const d = k.transformPoint(new DOMPoint(e.deltaX, e.deltaY)), o = k.transformPoint(new DOMPoint(0, 0));
+      pose.cx += d.x - o.x;
+      pose.cy += d.y - o.y;
+      return redraw();
+    }
+    if (e.ctrlKey) return zoomAt(Math.exp(-clamp(e.deltaY, -120, 120) * 0.01), e.clientX, e.clientY);
+    const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    if (!dy) return;
+    if (Math.abs(dy) >= 50) {
+      wheelSum = 0;
+      return zoomStep(dy < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
+    }
+    wheelSum += dy;
+    if (Math.abs(wheelSum) < 100) return;
+    zoomStep(wheelSum < 0 ? 1 : -1, { x: e.clientX, y: e.clientY });
+    wheelSum = 0;
+  }, { passive: false });
+  // view-state: (the right button opens a pie instead of the browser's menu)
+  surface.addEventListener("contextmenu", (e) => e.preventDefault());
+  let lastPointer = { x: 0, y: 0 };
+  // view-state: (where the pointer is, for what opens at it: over the view or over a panel floating at the pointer, which is outside it)
+  root.ownerDocument.addEventListener("pointermove", (e) => (lastPointer = { x: e.clientX, y: e.clientY }), { passive: true });
+
+  // ---- the touch bar's hold-to-erase
+  const holdErase = root.querySelector<HTMLElement>("[data-hold-erase]")!;
+  // commands: painting.eraser (on while held)
+  holdErase.addEventListener("pointerdown", () => host.runCommand("eraser", { on: true }));
+  // commands: painting.eraser (off when let go)
+  holdErase.addEventListener("pointerup", () => host.runCommand("eraser", { on: false }));
+
+  // ---- quick keys: the pies, cycling keys, trackers, held keys, the rotation dial and the panels under the pointer
+  const blendOf = (b: Brush): BlendMode => prefs.blends[b.id] ?? ((BLEND_MODES as readonly string[]).includes(b.blend) && b.blend !== "erase" ? (b.blend as BlendMode) : "normal");
+  const angleOf = (b: Brush): number => prefs.angles[b.id] ?? 0;
+  const activeNode = (): LayerMeta | undefined => painting?.all().find((n) => n.id === painting?.active);
+  const quick = createQuick({
+    root,
+    icon: I,
+    rows: (el, o) => host.settingRows(el, o),
+    setting: (n) => host.setting(n),
+    catalogue: (kind): QuickItem[] => {
+      switch (kind) {
+        case "brush":
+          return listedBrushes().map((b) => ({ value: b.id, label: b.name, tags: b.tags, pic: () => brushPreview(b, 64, 64) }));
+        case "tool":
+          return TOOLS.map((t) => ({ value: t.id, label: t.name, icon: t.icon }));
+        case "blend":
+        case "layerBlend":
+          return BLEND_MODES.filter((m) => kind === "layerBlend" || m !== "erase").map((m) => ({ value: m, label: BLEND_NAMES[m], text: BLEND_NAMES[m] }));
+        case "action":
+          return PIE_ACTIONS.map((x) => ({ value: x.id, label: x.name, icon: x.icon }));
+        case "colour":
+          return [...new Set([...prefs.recent, prefs.colour, prefs.second, "#000000", "#ffffff"])].map((c) => ({ value: c, label: c, swatch: c }));
+        case "opacity":
+          return [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 5].map((v) => ({ value: String(v), label: `${v}%`, text: `${v}%` }));
+        case "size":
+          return [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 120, 160, 200, 300, 500, 1000].map((v) => ({ value: String(v), label: `${v} px`, text: String(v) }));
+      }
+    },
+    current: (kind) => {
+      switch (kind) {
+        case "brush":
+          return prefs.brush;
+        case "tool":
+          return tool;
+        case "blend":
+          return blendOf(brush());
+        case "colour":
+          return prefs.colour;
+        case "opacity":
+          return String(Math.round(opacityOf(brush()) * 100));
+        case "size":
+          return String(Math.round(sizeOf(brush())));
+        default:
+          return "";
+      }
+    },
+    pick: (kind, v) => {
+      if (kind === "brush") host.runCommand("brush", { id: v });
+      else if (kind === "tool") host.runCommand("tool", { tool: v });
+      else if (kind === "blend") host.runCommand("blend", { mode: v });
+      else if (kind === "layerBlend") host.runCommand("layerBlendNew", { blend: v });
+      else if (kind === "colour") host.runCommand("colour", { hex: v });
+      else if (kind === "opacity") host.runCommand("opacity", { value: Number(v) / 100 });
+      else if (kind === "size") host.runCommand("size", { px: Number(v) });
+      else if (kind === "action") {
+        const x = PIE_ACTIONS.find((q) => q.id === v);
+        const n = activeNode();
+        if (!x) return;
+        if (x.does === "alphaLock") n && host.runCommand("layerSet", { alphaLock: !n.alphaLock });
+        else if (x.does === "layerVisible") n && host.runCommand("layerSet", { visible: !n.visible });
+        else if (x.does === "layerInherit") n && host.runCommand("layerSet", { inherit: !n.inherit });
+        else if (x.does === "layerLock") n && host.runCommand("layerSet", { locked: !n.locked });
+        else host.runCommand(x.does[0], x.does[1] ?? {});
+      }
+    },
+    get: (n) => (n === "size" ? sizeOf(brush()) : n === "opacity" ? opacityOf(brush()) : n === "zoom" ? pose.zoom : n === "angle" ? pose.angle : angleOf(brush())),
+    set: (n, v, done) => {
+      if (n === "size") {
+        if (done) host.runCommand("size", { px: v });
+        else {
+          prefs.sizes[prefs.brush] = clamp(Math.round(v * 10) / 10, 1, 1000);
+          syncValues();
+          redrawOver();
+        }
+      } else if (n === "opacity") {
+        if (done) host.runCommand("opacity", { value: v });
+        else {
+          prefs.opacities[prefs.brush] = clamp(v, 0.01, 1);
+          syncValues();
+        }
+      } else if (n === "zoom") zoomAt(v / pose.zoom, lastPointer.x, lastPointer.y);
+      else if (n === "angle") {
+        pose.angle = ((v % 360) + 360) % 360;
+        redraw();
+      } else if (done) host.runCommand("brushAngle", { degrees: v });
+      else prefs.angles[prefs.brush] = v;
+    },
+    undo: (steps) => {
+      for (let i = 0; i < Math.abs(steps); i++) host.runCommand(steps > 0 ? "undo" : "redo");
+    },
+    // (every layer and group, bottom first, but not those inside a folded group)
+    layers: () => {
+      const out: string[] = [];
+      const go = (list: readonly LayerMeta[]): void => {
+        for (const n of list) {
+          out.push(n.id);
+          if (n.children && (layersPanel.isOpen(n.id) || n.children.some((c) => c.id === painting?.active))) go(n.children);
+        }
+      };
+      if (painting) go(painting.nodes);
+      return out;
+    },
+    activeLayer: () => painting?.active ?? "",
+    pickLayer: (id) => host.runCommand("layerPick", { layer: id }),
+    isolate: (on) => {
+      const p = painting;
+      if (!p) return;
+      p.peek = on ? new Set(p.all().filter((n) => n.kind === "paint" && n.id !== p.active).map((n) => n.id)) : new Set();
+      p.recompose(null);
+    },
+    flag: (f) => (f === "eraser" ? eraser : !!activeNode()?.alphaLock),
+    setFlag: (f, on) => (f === "eraser" ? host.runCommand("eraser", { on }) : host.runCommand("layerSet", { alphaLock: on })),
+    preview: (what, on) => {
+      const p = painting;
+      if (!p) return;
+      if (!on) p.peek = new Set();
+      else if (what === "active") p.peek = new Set([p.active]);
+      else {
+        // the layers above the active one hidden: what is under it shows (painting still works)
+        const order = p.all().filter((n) => n.kind === "paint").map((n) => n.id), i = order.indexOf(p.active);
+        p.peek = new Set(order.slice(0, Math.max(0, i)));
+      }
+      p.recompose(null);
+    },
+    panelUnder: (id) => host.panelHere(id as PanelId),
+    panelBack: (id) => host.putBack(id as PanelId),
+    panelShown: (id) => host.panelShown(id as PanelId),
+    stored: () => host.setting("quick") as string,
+    keep: (json) => host.keepQuick(json),
+    piesChanged: () => host.keysChanged(),
+    say: (t) => host.say(t),
+    chooseColour: (anchor, n, v, pick) => host.chooseColour(anchor, n, v, pick),
+    localValues: () => localPies,
+    keepLocal: (m) => {
+      localPies = m;
+      unsaved = true;
+      syncValues();
+    },
+  });
+
+  /** Every key of the tool: the fixed ones, then one for each quick key (pies, the person's pies too), as the host lists them. */
+  function allKeys(): PaintKey[] {
+    return keyList(String(host.setting("quick") ?? ""));
+  }
+  let keyTable = new Map<string, PaintKey>();
+  const tableKeys = (): void => void (keyTable = new Map(allKeys().map((k) => [k.key, k] as const)));
+  tableKeys();
+  host.onSetting((n) => n === "quick" && tableKeys());
+  host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());
+  host.onSetting((n) => n === "gpuCanvas" && (glOn(), redraw()));
+  host.onSetting((n) => /^(eraser)?(cursorShape|outlineShape|outlineWhilePainting|outlineEffectiveSize|cursorColour|eraserSeparate|CursorShape|OutlineShape|OutlineWhilePainting|OutlineEffectiveSize|CursorColour)$/.test(n) && redrawOver());
+  /** A key event as the keymap writes it ("Ctrl+Shift+A", "PageUp", "+"), so that a key it sends on is found in the table. */
+  const comboOf = (e: KeyboardEvent): string => {
+    const k = e.key;
+    if (["Control", "Shift", "Alt", "Meta", "AltGraph"].includes(k)) return "";
+    let key = k === " " ? "Space" : k.length === 1 ? k.toUpperCase() : k;
+    if (e.altKey && /^Key[A-Z]$/.test(e.code)) key = e.code.slice(3);
+    else if (e.altKey && /^Digit[0-9]$/.test(e.code)) key = e.code.slice(5);
+    // (Ctrl+Shift with ' or ; : the key itself, not what Shift makes of it, as the original's Show Grid and Snap To Grid are written)
+    const base = e.shiftKey && (e.ctrlKey || e.metaKey) ? ({ Quote: "'", Semicolon: ";" } as Record<string, string>)[e.code] : undefined;
+    if (base) key = base;
+    const shiftable = !!base || /^[A-Z0-9]$/.test(key) || key.length > 1;
+    return [e.ctrlKey || e.metaKey ? "Ctrl" : "", e.altKey ? "Alt" : "", e.shiftKey && shiftable ? "Shift" : "", key].filter(Boolean).join("+");
+  };
+  /** Keys that repeat while held (a size, a zoom, a turn); the rest act once. */
+  const REPEATS = new Set(["sizeStep", "opacityStep", "shade", "zoomIn", "zoomOut", "rotateLeft", "rotateRight", "layerStep"]);
+
+  // ---- keys
+  /** Whether a key is the view's: while it is shown, wherever the focus is but in a field, a dialog or a menu of the page's. */
+  const ours = (e: KeyboardEvent): boolean => {
+    if (vectorEd?.ed.keys()) return false; // (the app's own tools on a vector layer have the keys: theirs, as on the canvas)
+    const t = e.target as HTMLElement | null;
+    if (!shown || !t) return false;
+    // (a field typed in keeps its keys; a slider or a list keeps its arrows and letters, but Ctrl+Z and the other Ctrl keys are the view's,
+    // so undo works whatever was touched last)
+    if (t.closest?.('textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=color])')) return false;
+    if (!(e.ctrlKey || e.metaKey) && t.closest?.("select, input, button")) return false;
+    if (t.closest?.("dialog, .pop-menu, .lib-pick")) return false;
+    return root.contains(t) || t === document.body || !t.closest?.("#nav, .layers-panel, #notices, [role=dialog]");
+  };
+  // commands: painting.<action> (each key runs its action, as Settings > Shortcuts binds it), painting.quick (a quick key pressed)
+  document.addEventListener("keydown", (e) => {
+    if (!ours(e)) return;
+    const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+    e.stopPropagation();
+    // view-state: (Ctrl held while a magnetic path is made: a line to the pointer; let go, the path is selected, as the original's)
+    if (k === "control" && tool === "magnetic" && mag && !e.repeat) {
+      mag.continued = true;
+      redrawOver();
+    }
+    // (a key held with Space changes what a drag does, and the cursor says so at once)
+    if (space && (k === "control" || k === "shift" || k === "alt" || k === "meta")) {
+      spaceMode = viewMode(e, true);
+      placeCursor();
+      e.preventDefault();
+      return;
+    }
+    if (k === " ") {
+      space = true;
+      spaceMode = viewMode(e, true);
+      placeCursor();
+      e.preventDefault();
+      return;
+    }
+    // (the Reference Images tool's arrow keys and Delete, as the original's, while no field has the keys)
+    if (tool === "refImages" && !mod && !(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]") && refTool.key(e)) {
+      e.preventDefault();
+      return;
+    }
+    if (k === "escape") {
+      // view-state: (Escape closes a pie or a panel under the pointer, and drops a selection being drawn)
+      quick.close();
+      if (shape || encBrush || patchPts) {
+        shape = null;
+        encBrush = null;
+        patchPts = null;
+        redrawOver();
+      }
+      if (figure) dropFigure();
+      // (the assistant being made dropped, as the original's)
+      if (tool === "assistant") assistTool.escape();
+      // commands: painting.magneticDiscard (Escape lets the path go, as the original's)
+      if (tool === "magnetic" && mag) host.runCommand("magneticDiscard");
+      // commands: painting.transformReset (Escape takes the transform back, as the original's)
+      if (tool === "transform" && tf) host.runCommand("transformReset");
+      if (tool === "crop" && cropHave) {
+        // (the rectangle let go, as the original's)
+        cropHave = false;
+        placeCursor();
+        redrawOver();
+      }
+      return;
+    }
+    if (k === "enter" && tool === "transform" && tf) {
+      // commands: painting.transformApply (Enter keeps the transform, as the original's)
+      host.runCommand("transformApply");
+      e.preventDefault();
+      return;
+    }
+    if (k === "enter" && tool === "crop" && cropHave) {
+      // commands: painting.crop (Enter applies the rectangle, as the original's)
+      host.runCommand("crop");
+      e.preventDefault();
+      return;
+    }
+    if (k === "enter" && tool === "colorize" && painting?.find(painting.active)?.node.mask === "colorize") {
+      // commands: painting.colorizeUpdate (Enter updates the colouring, as the original's)
+      host.runCommand("colorizeUpdate");
+      e.preventDefault();
+      return;
+    }
+    if (k === "enter" && tool === "magnetic" && mag) {
+      // commands: painting.magneticComplete (Enter selects the path, as the original's)
+      host.runCommand("magneticComplete");
+      e.preventDefault();
+      return;
+    }
+    if (k === "enter" && (figure?.kind === "points" || figure?.kind === "bezier")) {
+      // view-state: (Enter ends a polygon or polyline being drawn: its command paints or selects it)
+      endFigure();
+      e.preventDefault();
+      return;
+    }
+    // (undo, redo and saving keep their keys: the app's own)
+    if (mod && k === "z") host.runCommand(e.shiftKey ? "redo" : "undo");
+    else if (mod && k === "y") host.runCommand("redo");
+    else if (mod && k === "s") host.runCommand(e.altKey ? "checkpoint" : "save");
+    else {
+      const pk = keyTable.get(comboOf(e));
+      if (!pk) return;
+      if (e.repeat && !(pk.action && REPEATS.has(pk.action))) return void e.preventDefault();
+      if (pk.action) host.runCommand(pk.action, { ...(pk.options ?? {}) });
+      else {
+        held.add(pk.id);
+        host.runCommand("quick", { id: pk.id, down: true });
+      }
+    }
+    e.preventDefault();
+  });
+  // commands: painting.quick (a quick key let go: a pie picks, a held key lets go)
+  document.addEventListener("keyup", (e) => {
+    if (!shown) return;
+    if (tool === "magnetic" && mag?.continued && (e.key === "Control" || !e.ctrlKey)) {
+      mag.continued = false;
+      // commands: painting.magneticComplete (Ctrl let go between clicks: the path selected)
+      if (magPoints().length > 1 && !mag.down) host.runCommand("magneticComplete");
+      else redrawOver();
+    }
+    if (e.key === " ") {
+      space = false;
+      spaceMode = null;
+      placeCursor();
+    } else if (space && ["Control", "Shift", "Alt", "Meta"].includes(e.key)) {
+      spaceMode = viewMode(e, true);
+      placeCursor();
+    }
+    // (a key let go is found by its key alone: the modifiers may have come up first)
+    const c = comboOf(e);
+    const pk = keyTable.get(c) ?? [...keyTable.values()].find((x) => !x.action && x.key.split("+").pop() === c.split("+").pop() && (quick.showing() !== "" || held.has(x.id)));
+    if (pk && !pk.action && held.has(pk.id)) {
+      held.delete(pk.id);
+      host.runCommand("quick", { id: pk.id, down: false });
+    }
+  });
+  /** The quick keys down now (a key let go after the modifiers still finds its own). */
+  const held = new Set<string>();
+  // view-state: (keys held when the window loses focus are let go)
+  window.addEventListener("blur", () => {
+    space = false;
+    spaceMode = null;
+    held.clear();
+  });
+
+  // ---- the touch bar's brush pie: pressed, slid to a brush, lifted
+  const touchPie = root.querySelector<HTMLElement>("[data-touch-pie]")!;
+  // commands: painting.brush (the brush slid to, when the finger is lifted)
+  touchPie.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    quick.openPie("pie.brushes", e.clientX, e.clientY);
+    const lift = (): void => {
+      document.removeEventListener("pointerup", lift, true);
+      quick.release();
+    };
+    // commands: painting.brush (the finger lifted picks the brush slid to)
+    document.addEventListener("pointerup", lift, true);
+  });
+
+  // ---- drawing the parts when the painting changes
+  let thumbTimer = 0;
+  function onPainting(box: Box | null): void {
+    gl?.layers.changed(box);
+    glDirty = box === null || glDirty === "all" ? "all" : glDirty ? { x0: Math.min(glDirty.x0, box.x0), y0: Math.min(glDirty.y0, box.y0), x1: Math.max(glDirty.x1, box.x1), y1: Math.max(glDirty.y1, box.y1) } : box;
+    if (box === null) {
+      ants = null;
+      redraw();
+    } else redrawBox(box);
+    clearTimeout(thumbTimer);
+    thumbTimer = window.setTimeout(drawThumbs, 250);
+  }
+  function refresh(): void {
+    syncVectors();
+    gridPanel.sync();
+    overview.changed();
+    histogram.changed();
+    channelsPanel.changed();
+    channelPic = null;
+    compositionsPanel.draw();
+    syncColorizeBar();
+    colorizeSoon();
+    if (tool === "colorize") toolOptions.draw();
+    syncValues();
+    history.draw();
+    drawLayers();
+    drawVersions();
+    drawColours();
+    redraw();
+  }
+
+  // ---- the paintings open, as tabs
+  /** The painting shown, kept as it is in its tab (to come back to it as it was left). */
+  function stash(): void {
+    // (a transform under way is kept before another painting is shown, as the original ends its stroke)
+    if (tf) transformEnd();
+    const d = docs.find((x) => x.p === painting);
+    if (d) Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
+  }
+  /** Paintings a crop made, and the paintings before and after them (to undo and redo the crop). */
+  const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null; rect?: IRect; title?: string }>();
+  /** The painting shown, swapped for another in its tab (a crop, or a crop undone), seen whole. */
+  function replacePainting(next: Painting): void {
+    stash();
+    const d = docs.find((x) => x.p === painting);
+    if (!d) return;
+    d.p.onChange = () => undefined;
+    d.p = next;
+    load(d);
+    fit();
+  }
+  /** Show an open painting as it was left. */
+  function load(d: Doc): void {
+    cancelStroke();
+    lifted = null;
+    painting = d.p;
+    name = d.name;
+    unsaved = d.unsaved;
+    localPies = d.localPies;
+    recorder = d.recorder;
+    tag = d.tag;
+    pose = { ...d.pose };
+    thumbs.clear();
+    ants = null;
+    isolated = null;
+    d.p.peek = new Set();
+    d.p.onChange = onPainting;
+    // (the Crop tool starts again on another painting, as the original's on another view)
+    if (tool === "crop") cropActivate();
+    drawRecorder();
+    refresh();
+    loadFiles();
+    drawDocs();
+  }
+  function drawDocs(): void {
+    const el = root.querySelector<HTMLElement>("[data-docs]")!;
+    el.hidden = docs.length < 2;
+    el.innerHTML = docs.map((d, i) => {
+      const on = d.p === painting, n = on ? name : d.name, dirty = on ? unsaved : d.unsaved;
+      return `<span class="pt-doc${on ? " is-on" : ""}"><button type="button" role="tab" class="pt-doc-tab" data-doc="${i}" aria-selected="${on}" title="${esc(n)}">${esc(n.replace(/\.ora$/i, ""))}${dirty ? " *" : ""}</button><button type="button" class="pt-btn pt-doc-x" data-doc-close="${i}" aria-label="Close ${esc(n)}" title="Close ${esc(n)}">${I("x")}</button></span>`;
+    }).join("");
+  }
+  // commands: painting.docPick, painting.docClose (a painting's tab picked or closed)
+  root.querySelector<HTMLElement>("[data-docs]")!.addEventListener("click", (e) => {
+    const t = e.target as HTMLElement;
+    const x = t.closest<HTMLElement>("[data-doc-close]");
+    if (x) return host.runCommand("docClose", { index: Number(x.dataset["docClose"]) });
+    const b = t.closest<HTMLElement>("[data-doc]");
+    if (b) host.runCommand("docPick", { index: Number(b.dataset["doc"]) });
+  });
+
+  // ---- actions
+  const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+  const num = (v: unknown): number | undefined => (typeof v === "number" && Number.isFinite(v) ? v : undefined);
+  /** The layer active before this one (; goes back to it). */
+  let lastActive = "";
+  const layerArg = (o: Record<string, unknown>): string => str(o["layer"]) ?? painting?.active ?? "";
+  /** A shape selection tool's adjustments (Tool Options): anti-aliasing, grow or shrink, feather. */
+  const shapeAdjust = (t: "rect" | "ellipse" | "polygonal" | "lasso" | "bezierSelect" | "magnetic"): { antiAlias: boolean; grow: number; feather: number; stopAtDarkest: boolean } => {
+    const so = prefs.selectTools[t];
+    return { antiAlias: so.antiAlias, grow: so.grow, feather: so.feather, stopAtDarkest: false };
+  };
+  const changed = (): void => {
+    unsaved = true;
+    recorder.afterStroke(painting!);
+    refresh();
+  };
+
+  function act(a: PaintingAction, o: Record<string, unknown>, allowPaint: boolean): Done {
+    const p = painting;
+    const needs = (): Done | null => (p ? null : fail("No painting is open."));
+    switch (a) {
+      case "stroke": {
+        if (!allowPaint) return fail("Painting strokes is for people; AI agents may paint only in a test setup.");
+        const n = needs();
+        if (n) return n;
+        const pts = cleanPoints(o["points"]);
+        if (!pts) return fail('"points" is a list of [x, y, pressure] in the painting\'s px (then, if known: ms since the start, tilt across, tilt down, twist, wheel).');
+        const token = str(o["token"]);
+        const t0 = performance.now();
+        const hs = o["hands"];
+        if (hs !== undefined && (!Array.isArray(hs) || hs.length > 200 || !hs.every((m) => Array.isArray(m) && m.length === 6 && m.every((v) => typeof v === "number" && Number.isFinite(v))))) return fail('"hands" is a list of [a, b, c, d, e, f] transforms.');
+        const hands = hs as Hand[] | undefined, onKeys = p!.find(p!.active)?.node.mask === "colorize", label = onKeys ? "Colorize Mask Key Stroke" : hands ? "Multibrush Stroke" : o["dynamic"] === true ? "Dynamic Brush Stroke" : "Stroke";
+        // (a stroke on a colorize mask: its colour a key stroke, in the same step)
+        const keyed = (colour: string, erase: boolean): void => void (onKeys && ops.colorizeAfterStroke(p!, p!.active, colour, erase));
+        if (token && lifted?.token === token) {
+          const l = lifted;
+          lifted = null;
+          p!.change(label, () => (l.s.end(), keyed(prefs.colour, eraser)), 1);
+        } else {
+          const b = str(o["brush"]) ? brushById(str(o["brush"])!) : brush();
+          if (!b) return fail(`There is no brush “${str(o["brush"])}”. The brushes: ${allBrushes().map((x) => x.id).join(", ")}.`);
+          const colour = str(o["colour"]);
+          if (colour !== undefined && !HEX.test(colour)) return fail('"colour" is #rrggbb.');
+          const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow(), ...(hands ? { hands } : {}) });
+          if (typeof s === "string") return fail(s);
+          p!.change(label, () => (s.add(pts), s.end(), keyed(colour ?? prefs.colour, o["erase"] === undefined ? eraser : o["erase"] === true)), 1);
+        }
+        const t1 = performance.now();
+        if (!eraser) used(prefs.colour);
+        keep();
+        const t2 = performance.now();
+        changed();
+        lift = { stroke: Math.round(t1 - t0), prefs: Math.round(t2 - t1), panels: Math.round(performance.now() - t2), sent: Math.round(t0 - liftAt) };
+        return ok;
+      }
+      case "pattern": {
+        const name = str(o["name"]);
+        if (!name) return fail('"name" is the pattern\'s file name.');
+        prefs.pattern = name;
+        keep();
+        patternsPanel.refresh();
+        void patternsPanel.ensure(name).then(() => patternsPanel.refresh());
+        return { ok: true, what: name };
+      }
+      case "fill":
+      case "clear": {
+        if (!allowPaint) return fail("Fill and clear are for people; AI agents may change pixels only in a test setup.");
+        const n = needs();
+        if (n) return n;
+        const colour = str(o["colour"]) ?? (o["second"] === true ? prefs.second : prefs.colour);
+        if (!HEX.test(colour)) return fail('"colour" is #rrggbb.');
+        // (Fill with Pattern: the current pattern repeated from the painting's top left, as the original's)
+        let fillWith: string | CanvasPattern = colour;
+        if (a === "fill" && o["pattern"] === true) {
+          const pic = patternPicture(prefs.pattern);
+          if (!pic) {
+            void patternsPanel.ensure(prefs.pattern);
+            return fail("The pattern is still being read; try again in a moment.");
+          }
+          fillWith = ctxOf(makeCanvas(1, 1)).createPattern(pic, "repeat")!;
+        }
+        // (the brush's blending mode, at full opacity, or at the brush's for Fill Special, as the original's)
+        const b = brush(), blend = b ? blendOf(b) : "normal";
+        const r = a === "fill" ? editOps.fillSelection(p!, layerArg(o), fillWith, o["opacity"] === true && b ? opacityOf(b) : 1, blend) : ops.clear(p!, layerArg(o));
+        if (r.ok) changed();
+        return r;
+      }
+      case "undo":
+      case "redo": {
+        const n = needs();
+        if (n) return n;
+        // (undo while a transform is under way takes the transform back, as the original's)
+        if (tf) {
+          transformRestore();
+          tf = null;
+          redrawOver();
+          if (a === "undo") return { ok: true, what: "Transform" };
+        }
+        if (live) return fail("Lift the pen first.");
+        // (a crop is undone and redone by the painting before or after it, when this one has nothing of its own to undo or redo)
+        const crop = crops.get(p!);
+        if (a === "undo" && p!.canUndo === null && crop?.before) {
+          const before = crop.before;
+          crops.set(before, { ...(crops.get(before) ?? { before: null }), after: p! });
+          replacePainting(before);
+          unsaved = true;
+          return { ok: true, what: crop.title ?? "Crop to selection" };
+        }
+        if (a === "redo" && p!.canRedo === null && crop?.after) {
+          const after = crop.after;
+          replacePainting(after);
+          unsaved = true;
+          return { ok: true, what: crops.get(after)?.title ?? "Crop to selection" };
+        }
+        const t = a === "undo" ? p!.undo() : p!.redo();
+        if (!t) return fail(a === "undo" ? "Nothing to undo." : "Nothing to redo.");
+        // (a change after an undone crop: the crop can no longer be redone)
+        if (a === "undo" && crop) crops.set(p!, { ...crop, after: null });
+        unsaved = true;
+        refresh();
+        return { ok: true, what: t };
+      }
+      case "brush": {
+        const b = brushById(str(o["id"]) ?? "");
+        if (!b) return fail(`There is no such brush. The brushes: ${allBrushes().map((x) => x.id).join(", ")}.`);
+        if (b.stub) readBrush(b.id);
+        // (Temporarily Save Tweaks To Presets off: the brush left goes back to its own settings, as the original's)
+        if (!prefs.editorSwitches.tweaks && b.id !== prefs.brush && edited.delete(prefs.brush)) for (const k of [...previews.keys()]) if (k.startsWith(`${prefs.brush}|`)) previews.delete(k);
+        prefs.brush = b.id;
+        if (!freehand(tool)) tool = "brush";
+        if (o["fromHistory"] !== true) usePreset(prefs.presetHistory, b.id, bubbling);
+        presetHistory.draw();
+        keep();
+        syncValues();
+        redraw();
+        return { ok: true, what: b.name };
+      }
+      case "size": {
+        const px = num(o["px"]);
+        if (px === undefined) return fail('"px" is a number.');
+        prefs.sizes[prefs.brush] = clamp(Math.round(px * 10) / 10, 1, 1000);
+        keep();
+        syncValues();
+        redraw();
+        return ok;
+      }
+      case "opacity": {
+        const v = num(o["value"]);
+        if (v === undefined) return fail('"value" is from 0 to 1.');
+        prefs.opacities[prefs.brush] = clamp(v, 0.01, 1);
+        keep();
+        syncValues();
+        return ok;
+      }
+      case "sizeStep": {
+        const by = num(o["by"]) ?? 1, now = sizeOf(brush());
+        // (steps that suit the size: about 10 % at a time, at least a pixel)
+        const next = by > 0 ? Math.max(now + 1, now * 1.1) : Math.min(now - 1, now / 1.1);
+        prefs.sizes[prefs.brush] = clamp(Math.round(next * 10) / 10, 1, 1000);
+        keep();
+        syncValues();
+        redrawOver();
+        return ok;
+      }
+      case "opacityStep": {
+        const by = num(o["by"]) ?? 1;
+        prefs.opacities[prefs.brush] = clamp(Math.round((opacityOf(brush()) + (by > 0 ? 0.1 : -0.1)) * 100) / 100, 0.01, 1);
+        keep();
+        syncValues();
+        return ok;
+      }
+      case "blend": {
+        const m = str(o["mode"]) as BlendMode | undefined;
+        if (!m || !BLEND_MODES.includes(m)) return fail(`"mode" is one of ${BLEND_MODES.join(", ")}.`);
+        if (m === "normal") delete prefs.blends[prefs.brush];
+        else prefs.blends[prefs.brush] = m;
+        keep();
+        syncValues();
+        host.say(`Blending: ${BLEND_NAMES[m]}`);
+        return ok;
+      }
+      case "blendStep": {
+        const list: BlendMode[] = BLEND_MODES.filter((m) => m !== "erase"), i = list.indexOf(blendOf(brush()));
+        return act("blend", { mode: list[(i + ((num(o["by"]) ?? 1) > 0 ? 1 : list.length - 1)) % list.length] }, allowPaint);
+      }
+      case "brushAngle": {
+        const d = num(o["degrees"]);
+        if (d === undefined) return fail('"degrees" is a number from 0 to 360.');
+        const v = ((d % 360) + 360) % 360;
+        if (v === 0) delete prefs.angles[prefs.brush];
+        else prefs.angles[prefs.brush] = v;
+        keep();
+        return ok;
+      }
+      case "presetStep": {
+        const by = num(o["by"]) ?? 1, ids = quick.pies.find((q) => q.id === "pie.brushes")?.values ?? listedBrushes().map((b) => b.id);
+        if (by === 0) return act("brush", { id: prefs.last }, allowPaint);
+        const i = ids.indexOf(prefs.brush), next = ids[(i + (by > 0 ? 1 : ids.length - 1) + ids.length) % ids.length] ?? ids[0];
+        return next ? act("brush", { id: next }, allowPaint) : fail("There are no favourite brushes.");
+      }
+      case "shade": {
+        const by = num(o["by"]) ?? 1;
+        const [r, g, b] = [1, 3, 5].map((i) => parseInt(prefs.colour.slice(i, i + 2), 16));
+        const k = by > 0 ? 0.1 : -0.1, f = (c: number): number => Math.round(clamp(k > 0 ? c + (255 - c) * k : c * (1 + k), 0, 255));
+        return act("colour", { hex: `#${[r!, g!, b!].map((c) => f(c).toString(16).padStart(2, "0")).join("")}` }, allowPaint);
+      }
+      case "resetColours": {
+        prefs.colour = "#000000";
+        prefs.second = "#ffffff";
+        showPicked(prefs.colour);
+        keep();
+        drawColours();
+        return ok;
+      }
+      case "colour": {
+        const hex = str(o["hex"])?.toLowerCase();
+        if (!hex || !HEX.test(hex)) return fail('"hex" is #rrggbb.');
+        prefs.colour = hex;
+        showPicked(hex);
+        previews.clear();
+        keep();
+        drawColours();
+        if (tool === "colorize") toolOptions.draw();
+        return ok;
+      }
+      case "swap": {
+        [prefs.colour, prefs.second] = [prefs.second, prefs.colour];
+        showPicked(prefs.colour);
+        keep();
+        drawColours();
+        return ok;
+      }
+      case "pickColour": {
+        const n = needs();
+        if (n) return n;
+        const x = num(o["x"]), y = num(o["y"]);
+        if (x === undefined || y === undefined) return fail('"x" and "y" are numbers.');
+        const hex = p!.colourAt(x, y);
+        if (!hex) return fail("There is no colour there.");
+        prefs.colour = hex;
+        showPicked(hex);
+        keep();
+        drawColours();
+        return { ok: true, what: hex };
+      }
+      case "eraser": {
+        const was = eraser;
+        eraser = typeof o["on"] === "boolean" ? o["on"] : !eraser;
+        // (the eraser switches, as the original's: the size and opacity of the brush and of the eraser kept apart, each taken up again)
+        const sw = prefs.editorSwitches, id = prefs.brush, kept = (prefs.eraserSaved[id] ??= {});
+        if (was !== eraser && sw.eraserSize) {
+          const now = sizeOf(brush());
+          if (eraser) (kept.bs = now), (kept.es ??= now);
+          else (kept.es = now), (kept.bs ??= now);
+          prefs.sizes[id] = eraser ? kept.es! : kept.bs!;
+        }
+        if (was !== eraser && sw.eraserOpacity) {
+          const now = opacityOf(brush());
+          if (eraser) (kept.bo = now), (kept.eo ??= now);
+          else (kept.eo = now), (kept.bo ??= now);
+          prefs.opacities[id] = eraser ? kept.eo! : kept.bo!;
+        }
+        if (was !== eraser && (sw.eraserSize || sw.eraserOpacity)) keep();
+        if (!freehand(tool)) tool = "brush";
+        syncValues();
+        redrawOver(); // (the eraser may have a cursor of its own)
+        return ok;
+      }
+      case "curve": {
+        const raw = o["points"];
+        const c = Array.isArray(raw) && raw.length === 0 ? DEFAULT_CURVE : cleanCurve(raw);
+        if (!c) return fail('"points" is a list of 2 to 8 [pressure, value] pairs from 0 to 1.');
+        prefs.curve = c;
+        if (host.setting("curvePreset") !== "custom") host.keepSetting("curvePreset", "custom");
+        keep();
+        drawCurve();
+        return ok;
+      }
+      case "brushPressure": {
+        const what = str(o["what"]);
+        if (what !== "size" && what !== "opacity") return fail('"what" is size or opacity.');
+        const b = brush(), now = what === "size" ? b.sizePressure : b.opacityPressure;
+        const on = typeof o["on"] === "boolean" ? o["on"] : now === null;
+        const min = num(o["min"]);
+        const def = what === "size" ? (brushById(b.id)!.sizePressure ?? 0.15) : (brushById(b.id)!.opacityPressure ?? 0);
+        const part = on ? clamp(min ?? now ?? def, 0, 1) : null;
+        const kept = { ...(prefs.pressure[b.id] ?? {}), [what]: part };
+        const base = brushById(b.id)!;
+        // (back to the brush's own: nothing kept)
+        if (kept.size === base.sizePressure) delete kept.size;
+        if (kept.opacity === base.opacityPressure) delete kept.opacity;
+        if (Object.keys(kept).length) prefs.pressure[b.id] = kept;
+        else delete prefs.pressure[b.id];
+        keep();
+        // (its rows follow; a slider being dragged keeps its place)
+        syncValues();
+        return ok;
+      }
+      case "smoothing": {
+        const keys = ["type", "distanceMin", "distanceMax", "linked", "tail", "smoothPressure", "scalable", "delay", "delayDistance", "finish", "sensors"] as const;
+        const given: Record<string, unknown> = Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]]));
+        if (!Object.keys(given).length) return fail(`Give one of ${keys.join(", ")}.`);
+        if (given["type"] !== undefined && !(SMOOTHING_TYPES as readonly string[]).includes(String(given["type"]))) return fail(`"type" is ${SMOOTHING_TYPES.join(", ")}.`);
+        // (the two weighted distances linked: one moved, the other keeps the ratio they had when they were linked)
+        const was = prefs.smoothing, clampD = (v: number): number => Math.max(3, Math.min(1000, v));
+        if (given["linked"] === true && !was.linked) linkRatio = null;
+        const linked = given["linked"] !== undefined ? given["linked"] === true : was.linked;
+        if (linked && (typeof given["distanceMin"] === "number") !== (typeof given["distanceMax"] === "number")) {
+          const k = (linkRatio ??= was.distanceMin > 0 && was.distanceMax > 0 ? was.distanceMax / was.distanceMin : 1);
+          if (typeof given["distanceMin"] === "number") given["distanceMax"] = clampD(k * clampD(given["distanceMin"]));
+          else given["distanceMin"] = clampD(clampD(given["distanceMax"] as number) / k);
+        }
+        // (the stabilizer reads them as counts: whole numbers, as its sliders round them)
+        if ((given["type"] ?? was.type) === "stabilizer") for (const k of ["distanceMin", "distanceMax"] as const) given[k] = Math.round((given[k] as number | undefined) ?? was[k]);
+        prefs.smoothing = cleanSmoothing({ ...prefs.smoothing, ...given });
+        keep();
+        toolOptions.draw();
+        return { ok: true, what: prefs.smoothing.type };
+      }
+      case "selectAction": {
+        const m = str(o["mode"]) as SelectMode | undefined;
+        if (!m || !SELECT_MODES.includes(m)) return fail('"mode" is replace, add, subtract, intersect or xor.');
+        prefs.selectAction = m;
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "toolbox": {
+        const icon = num(o["icon"]), dir = str(o["dir"]);
+        if (icon !== undefined) {
+          if (icon !== 0 && !(TOOL_ICON_SIZES as readonly number[]).includes(icon)) return fail(`"icon" is 0 (by the screen's width) or one of ${TOOL_ICON_SIZES.join(", ")}.`);
+          // (as the original: Default picks the size the screen's width gives, and that size is kept)
+          prefs.toolbox.icon = icon || defaultToolIcon(screen.availWidth);
+        }
+        if (dir !== undefined) {
+          if (dir !== "auto" && dir !== "ltr" && dir !== "rtl") return fail('"dir" is auto, ltr or rtl.');
+          prefs.toolbox.dir = dir;
+        }
+        keep();
+        fitToolbox();
+        return ok;
+      }
+      case "presetHistory": {
+        const h = prefs.presetHistory, id = str(o["pick"]) ?? str(o["forget"]);
+        if (id !== undefined && !h.ids.includes(id)) return fail(`That brush is not in the history. It holds: ${h.ids.join(", ") || "nothing"}.`);
+        if (o["pick"] !== undefined) {
+          // (as the original: the list ordered first, then the brush picked without counting as a second use)
+          usePreset(h, id!, bubbling);
+          return act("brush", { id, fromHistory: true }, allowPaint);
+        }
+        if (o["forget"] !== undefined) h.ids = h.ids.filter((x) => x !== id);
+        if (o["clear"] === true) h.ids = [];
+        const order = str(o["order"]);
+        if (order !== undefined) {
+          if (order !== "static" && order !== "top" && order !== "bubble") return fail('"order" is static, top or bubble.');
+          h.order = order;
+        }
+        const limit = num(o["limit"]);
+        if (limit !== undefined) {
+          h.limit = clamp(Math.round(limit), 1, 100);
+          if (h.ids.length > h.limit) h.ids.length = h.limit;
+        }
+        if (o["askLimit"] === true) {
+          void host.askNumber("Set Number of Brushes Shown", "Number of Brushes Shown:", h.limit, 1, 100).then((n) => n !== null && n !== h.limit && host.runCommand("presetHistory", { limit: n }));
+          return ok;
+        }
+        keep();
+        presetHistory.draw();
+        return ok;
+      }
+      case "historyStep": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const step = num(o["step"]), h = p!.history;
+        if (step === undefined || step < 0 || step > h.titles.length) return fail(`"step" is 0 to ${h.titles.length}.`);
+        const to = Math.round(step);
+        while (p!.history.done > to && p!.undo());
+        while (p!.history.done < to && p!.redo());
+        unsaved = true;
+        refresh();
+        return { ok: true, what: to === 0 ? "<empty>" : h.titles[to - 1]! };
+      }
+      case "tool": {
+        const t = str(o["tool"]) as Tool | undefined;
+        if (!t || !TOOLS.some((x) => x.id === t)) return fail(`"tool" is one of ${TOOLS.map((x) => x.id).join(", ")}.`);
+        if (t !== tool) dropFigure();
+        // (leaving the Transform tool keeps its change, as the original's)
+        if (t !== tool && tool === "transform" && tf) transformEnd();
+        if (t === "gradient") void readGradient(prefs.gradientTool.gradient).then(() => showGradient());
+        if (t !== tool && t === "crop") {
+          tool = t;
+          cropActivate();
+        }
+        if (t !== "crop") cropHave = false;
+        const started = t === "transform" && tool !== "transform";
+        tool = t;
+        if (started && !tf) transformStart();
+        // (the Crop tool's Crop button, at the bottom of Tool Options)
+        if (t !== "multibrush") (multi.picking = false), (multi.adding = false);
+        if (t !== "magnetic" && mag) magCancel();
+        assistTool.setEditing(t === "assistant");
+        refTool.reset();
+        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic" && t !== "colorize" && t !== "assistant" && t !== "refImages";
+        const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : t === "assistant" ? "assistant" : t === "refImages" ? "refImages" : "";
+        if (t === "multibrush") syncMultiBar();
+        else if (t === "magnetic") syncMagBar();
+        else if (t === "colorize") (syncColorizeBar(), colorizeSoon());
+        else if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
+          // (the Assistant tool's: delete them all, as the original's All button)
+          const refBtn = (attr: string, icon: string, tip: string): string => `<button type="button" class="pt-btn" ${attr} aria-label="${tip}" title="${tip}">${I(icon)}</button>`;
+          bars.toolOptions!.innerHTML = barFor === "refImages" ? [refBtn('data-ref-add="file"', "imagePlus", "Add Reference Image From File"), refBtn('data-ref-add="clipboard"', "clipboardPaste", "Paste Reference Image From System Clipboard"), refBtn('data-ref-add="layer"', "layers", "Create Reference Image from Active Layer"), refBtn('data-ref-add="visible"', "image", "Create Reference Image from Visible Canvas"), refBtn('data-ref-remove="selected"', "trash", "Delete Selected Reference Images"), refBtn('data-ref-remove="all"', "trash2", "Delete all Reference Images")].join("") : barFor === "crop" ? actBtn("crop") : barFor === "assistant" ? `<button type="button" class="pt-btn" data-assist-clear aria-label="Delete all assistants" title="Delete all assistants">${I("trash")}</button>` : actBtn("transformApply") + actBtn("transformReset");
+          bars.toolOptions!.dataset["for"] = barFor;
+        }
+        toolOptions.draw();
+        syncValues();
+        redraw();
+        return ok;
+      }
+      case "layerNew":
+      case "layerGroup":
+      case "layerUngroup":
+      case "layerDuplicate":
+      case "layerMerge":
+      case "layerDelete":
+      case "layerUp":
+      case "layerDown":
+      case "layerSet":
+      case "select":
+      case "selectOpaque":
+      case "selectAll":
+      case "selectNone":
+      case "selectInvert":
+      case "reselect":
+      case "flatten":
+      case "layerFromSelection":
+      case "layerShift":
+      case "layerBlendNew": {
+        const n = needs();
+        if (n) return n;
+        const id = layerArg(o), mode = (str(o["mode"]) ?? "replace") as SelectMode;
+        if (!SELECT_MODES.includes(mode)) return fail('"mode" is replace, add, subtract, intersect or xor.');
+        let r: Done;
+        if (a === "layerNew") r = ops.addLayer(p!, str(o["name"]));
+        else if (a === "layerGroup") r = o["layer"] === undefined && layersPanel.picked().length > 1 ? ops.groupLayers(p!, layersPanel.picked()) : ops.groupLayer(p!, id);
+        else if (a === "reselect") r = ops.reselect(p!);
+        else if (a === "flatten") r = ops.flatten(p!);
+        else if (a === "layerShift") {
+          const dx = num(o["dx"]), dy = num(o["dy"]);
+          if (dx === undefined || dy === undefined) return fail('"dx" and "dy" are numbers of px.');
+          r = ops.shiftLayer(p!, id, dx, dy);
+        }
+        else if (a === "layerFromSelection") r = ops.selectionToLayer(p!, o["cut"] === true);
+        else if (a === "layerBlendNew") {
+          const m = str(o["blend"]) as BlendMode | undefined;
+          if (!m || !BLEND_MODES.includes(m)) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
+          r = ops.addLayer(p!, BLEND_NAMES[m], m); // (one undo step: the layer comes in its mode)
+        } else if (a === "layerUngroup") r = ops.ungroup(p!, p!.find(id)?.node.kind === "group" ? id : (p!.find(id)?.parent?.id ?? id));
+        else if (a === "layerDuplicate") r = ops.duplicateLayer(p!, id);
+        else if (a === "layerMerge") r = ops.mergeDown(p!, id);
+        else if (a === "layerDelete") r = o["layer"] === undefined && layersPanel.picked().length > 1 ? ops.deleteLayers(p!, layersPanel.picked()) : ops.deleteLayer(p!, id);
+        else if (a === "layerUp" || a === "layerDown") r = ops.moveLayer(p!, id, a === "layerUp" ? "up" : "down");
+        else if (a === "layerSet") {
+          const blend = str(o["blend"]);
+          r = ops.setLayer(p!, id, {
+            ...(str(o["name"]) !== undefined ? { name: str(o["name"])! } : {}),
+            ...(typeof o["visible"] === "boolean" ? { visible: o["visible"] } : {}),
+            ...(typeof o["locked"] === "boolean" ? { locked: o["locked"] } : {}),
+            ...(typeof o["alphaLock"] === "boolean" ? { alphaLock: o["alphaLock"] } : {}),
+            ...(typeof o["inherit"] === "boolean" ? { inherit: o["inherit"] } : {}),
+            ...(num(o["opacity"]) !== undefined ? { opacity: num(o["opacity"])! } : {}),
+            ...(blend !== undefined ? { blend: blend as BlendMode } : {}),
+            ...(num(o["label"]) !== undefined ? { label: Math.round(num(o["label"])!) } : {}),
+            ...(str(o["fill"]) !== undefined ? { fill: str(o["fill"])! } : {}),
+            ...(filterOf(o["filter"]) ? { filter: filterOf(o["filter"])! } : {}),
+            ...(str(o["source"]) !== undefined ? { source: str(o["source"])! } : {}),
+            ...(str(o["file"]) !== undefined ? { file: str(o["file"])! } : {}),
+            ...(typeof o["passThrough"] === "boolean" ? { passThrough: o["passThrough"] } : {}),
+            ...(o["transform"] && typeof o["transform"] === "object" ? { transform: o["transform"] as LayerMeta["transform"] } : {}),
+          });
+          if (r.ok && str(o["file"]) !== undefined) loadFiles();
+        } else if (a === "select") {
+          const s = o["shape"] as Record<string, unknown> | undefined;
+          const kind = str(s?.["kind"]);
+          if (kind === "bezier") {
+            const nodes = cleanNodes(s?.["nodes"]);
+            if (!nodes) return fail('A Bezier curve selection has "nodes": [x, y] or {"p": [x, y], "c1": [x, y], "c2": [x, y]}, three at least.');
+            r = ops.selectShape(p!, { kind: "bezier", points: flatten(nodes, true) }, mode, shapeAdjust("bezierSelect"));
+          } else if (kind === "lasso" || kind === "polygon" || kind === "magnetic") {
+            const pts = Array.isArray(s?.["points"]) ? (s!["points"] as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])) : [];
+            r = ops.selectShape(p!, { kind, points: pts.slice(0, kind === "magnetic" ? 200000 : 20000) }, mode, shapeAdjust(kind === "lasso" ? "lasso" : kind === "magnetic" ? "magnetic" : "polygonal"));
+          } else if (kind === "rect" || kind === "ellipse") {
+            const [x, y, w, h] = ["x", "y", "w", "h"].map((k) => num(s?.[k]));
+            if (x === undefined || y === undefined || w === undefined || h === undefined) return fail('A rectangle or ellipse has "x", "y", "w" and "h".');
+            const angle = num(s?.["angle"]) ?? 0, rx = num(s?.["rx"]) ?? (kind === "rect" ? prefs.shapes.rect.roundX : 0), ry = num(s?.["ry"]) ?? (kind === "rect" ? prefs.shapes.rect.roundY : 0);
+            r = ops.selectShape(p!, kind === "rect" ? { kind, x, y, w, h, angle, rx, ry } : { kind, x, y, w, h, angle }, mode, shapeAdjust(kind));
+          } else return fail('"shape" has a "kind": rect, ellipse, polygon, lasso, bezier or magnetic.');
+        } else if (a === "selectOpaque") r = ops.selectOpaque(p!, id, mode);
+        else if (a === "selectAll") r = ops.selectAll(p!);
+        else if (a === "selectNone") r = ops.selectNone(p!);
+        else r = ops.invertSelection(p!);
+        if (r.ok) {
+          unsaved = true;
+          refresh();
+        }
+        return r;
+      }
+      case "layerKind":
+      case "vectorLayerNew":
+      case "vectorItems":
+      case "layerGroupNew":
+      case "maskNew":
+      case "layerConvert":
+      case "splitAlpha":
+      case "clippingGroup":
+      case "layerClipCut":
+      case "layerClipPaste":
+      case "newFromVisible":
+      case "flattenLayer":
+      case "layersMove":
+      case "layersToggle": {
+        const n = needs();
+        if (n) return n;
+        const id = layerArg(o);
+        let r: Done;
+        if (a === "layerKind") {
+          const kind = str(o["kind"]) as ops.NewKind | undefined;
+          if (!kind || !["fill", "filter", "clone", "file", "vector"].includes(kind)) return fail('"kind" is fill, filter, clone, file or vector.');
+          if (kind === "file" && o["pick"] === true && !str(o["file"])) {
+            void host.pickPicture(panels.layers).then((got) => {
+              if (got) host.runCommand("layerKind", { kind: "file", file: got.hash, name: got.name });
+            });
+            return { ok: true, what: "Choose the picture" };
+          }
+          r = ops.addKindLayer(p!, kind, {
+            ...(str(o["name"]) ? { name: str(o["name"])! } : {}),
+            ...(kind === "fill" ? { fill: str(o["fill"]) ?? prefs.colour } : {}),
+            ...(kind === "filter" ? { filter: filterOf(o["filter"]) ?? { id: "levels", values: cleanValues("levels", undefined) } } : {}),
+            ...(kind === "clone" ? { source: str(o["source"]) ?? p!.active } : {}),
+            ...(kind === "file" ? { file: str(o["file"]) ?? "" } : {}),
+          });
+          if (r.ok && kind === "file") loadFiles();
+        } else if (a === "vectorLayerNew") r = ops.addKindLayer(p!, "vector", str(o["name"]) ? { name: str(o["name"])! } : {});
+        else if (a === "vectorItems") {
+          if (!Array.isArray(o["items"])) return fail('"items" is a list of the app\'s items.');
+          r = ops.setVector(p!, id, JSON.stringify(o["items"]), str(o["title"]));
+        } else if (a === "layerGroupNew") r = ops.addGroup(p!);
+        else if (a === "maskNew") {
+          const m = str(o["mask"]) as ops.NewMask | undefined;
+          if (!m || !(m in ops.MASK_NAMES)) return fail('"mask" is transparency, filter, colorize, overlay, transform or selection.');
+          r = ops.addMask(p!, m, {
+            ...(str(o["name"]) ? { name: str(o["name"])! } : {}),
+            ...(m === "overlay" ? { fill: str(o["fill"]) ?? prefs.colour } : {}),
+            ...(m === "filter" ? { filter: filterOf(o["filter"]) ?? { id: "levels", values: cleanValues("levels", undefined) } } : {}),
+            ...(m === "transform" ? { transform: (o["transform"] && typeof o["transform"] === "object" ? o["transform"] : { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 }) as NonNullable<LayerMeta["transform"]> } : {}),
+          });
+        } else if (a === "layerConvert") {
+          const to = str(o["to"]);
+          if (to === "paint") r = ops.toPaintLayer(p!, id);
+          else if (to === "transparency" || to === "filter" || to === "selection") r = ops.toMask(p!, to, id, filterOf(o["filter"]));
+          else return fail('"to" is paint, transparency, filter or selection.');
+        } else if (a === "splitAlpha") {
+          const how = str(o["how"]);
+          if (how !== "intoMask" && how !== "write") return fail('"how" is intoMask or write.');
+          r = ops.splitAlpha(p!, how, id);
+        } else if (a === "clippingGroup") r = ops.clippingGroup(p!, id);
+        else if (a === "layerClipCut") {
+          const ids = layersPanel.picked(), base = ops.clipLayers(p!, ids);
+          if (!base) return fail("There is nothing to cut.");
+          layerClip = editOps.layersClip(p!, base, ids);
+          r = ops.deleteLayers(p!, ids);
+          if (r.ok) r = { ok: true, what: "Cut layer" };
+        } else if (a === "layerClipPaste") {
+          if (!layerClip) return fail("Cut or copy a layer first.");
+          r = ops.pasteLayers(p!, layerClip);
+        } else if (a === "newFromVisible") r = ops.newFromVisible(p!);
+        else if (a === "flattenLayer") r = ops.toPaintLayer(p!, id);
+        else if (a === "layersMove") {
+          const ids = Array.isArray(o["ids"]) ? (o["ids"] as unknown[]).filter((x): x is string => typeof x === "string") : [];
+          const where = str(o["where"]), target = str(o["target"]);
+          if (!ids.length || !target || (where !== "above" && where !== "below" && where !== "into")) return fail('Give "ids", a "target" and "where": above, below or into.');
+          r = ops.moveLayers(p!, ids, target, where);
+        } else {
+          const what = str(o["what"]);
+          if (what !== "visible" && what !== "locked" && what !== "inherit" && what !== "alphaLock") return fail('"what" is visible, locked, inherit or alphaLock.');
+          const ids = layersPanel.picked();
+          const first = p!.find(ids[0] ?? p!.active)?.node;
+          const now = first ? !!first[what] : false;
+          r = ops.setLayers(p!, ids, { [what]: !now });
+        }
+        if (r.ok) {
+          unsaved = true;
+          if (isolated) isolateNow();
+          refresh();
+          if (o["props"] === true && r.id) layersPanel.properties(r.id, true);
+        }
+        return r;
+      }
+      case "layerClipCopy": {
+        const n = needs();
+        if (n) return n;
+        const base = ops.clipLayers(p!, layersPanel.picked());
+        layerClip = base ? editOps.layersClip(p!, base, layersPanel.picked()) : null;
+        return layerClip ? { ok: true, what: "Copy layer" } : fail("There is nothing to copy.");
+      }
+      case "layersPick": {
+        const n = needs();
+        if (n) return n;
+        const which = str(o["which"]);
+        const all = p!.all().filter((x) => x.kind !== "mask");
+        const list = which === "all" ? all : which === "visible" ? all.filter((x) => x.visible) : which === "invisible" ? all.filter((x) => !x.visible) : which === "locked" ? all.filter((x) => x.locked) : which === "unlocked" ? all.filter((x) => !x.locked) : null;
+        if (!list) return fail('"which" is all, visible, invisible, locked or unlocked.');
+        layersPanel.pick(list.map((x) => x.id).reverse());
+        drawLayers();
+        return ok;
+      }
+      case "isolate": {
+        const n = needs();
+        if (n) return n;
+        const group = o["group"] === true;
+        const on = typeof o["on"] === "boolean" ? o["on"] : !(isolated && isolated.group === group);
+        isolated = on ? { group } : null;
+        isolateNow();
+        drawLayers();
+        redraw();
+        return ok;
+      }
+      case "layerProperties": {
+        const n = needs();
+        if (n) return n;
+        const id = layerArg(o);
+        if (!p!.find(id)) return fail("There is no such layer.");
+        layersPanel.properties(id);
+        return ok;
+      }
+      case "layerStyle": {
+        const n = needs();
+        if (n) return n;
+        const id = layerArg(o), node = p!.find(id)?.node;
+        if (!node) return fail("There is no such layer.");
+        if (node.kind === "mask") return fail("A mask has no layer style.");
+        if (o["ask"] === true) {
+          // (as the original's: a locked layer's style is not opened)
+          if (node.locked) return fail("The layer is locked.");
+          openLayerStyle(styleCtx, id, node.style);
+          return ok;
+        }
+        if (o["style"] === undefined) return fail('"style" is the layer style, or "ask": true opens the Layer Styles window.');
+        const style = cleanStyle(o["style"]);
+        if (!style) return fail('"style" is {"on": true, "dropShadow": {"on": true, …}, …}.');
+        const r = ops.setLayerStyle(p!, id, style);
+        if (r.ok) (unsaved = true), refresh();
+        return r;
+      }
+      case "layerStyleCopy": {
+        const n = needs();
+        if (n) return n;
+        const s = activeStyle();
+        if (!s) return fail("The active layer has no layer style.");
+        styleClip = structuredClone(s);
+        // (the system clipboard gets it as text too, as the original's; a browser that refuses keeps it here only)
+        void navigator.clipboard?.writeText(JSON.stringify(s)).catch(() => undefined);
+        return ok;
+      }
+      case "layerStylePaste": {
+        const n = needs();
+        if (n) return n;
+        if (!styleClip) return fail("No layer style was copied.");
+        const id = layerArg(o), node = p!.find(id)?.node;
+        if (!node) return fail("There is no such layer.");
+        if (node.kind === "mask") return fail("A mask has no layer style.");
+        const r = ops.setLayerStyle(p!, id, styleClip);
+        if (r.ok) (unsaved = true), refresh();
+        return r;
+      }
+      case "layersView": {
+        const info = str(o["info"]);
+        if (info !== undefined && !(INFO_STYLES as readonly string[]).includes(info)) return fail(`"info" is ${INFO_STYLES.join(", ")}.`);
+        prefs.layers = cleanLook({ ...prefs.layers, ...Object.fromEntries((["thumb", "indent", "infoOpacity", "inline", "checkboxes"] as const).filter((k) => o[k] !== undefined).map((k) => [k, o[k]])), ...(info ? { info } : {}) });
+        keep();
+        layersPanel.setLook(prefs.layers);
+        return ok;
+      }
+      case "docPick": {
+        const i = num(o["index"]);
+        const d = i === undefined ? undefined : docs[Math.round(i)];
+        if (!d) return fail(`"index" is 0 to ${docs.length - 1}: the open paintings, left to right.`);
+        if (d.p === painting) return ok;
+        stash();
+        load(d);
+        requestAnimationFrame(() => (fitted ? redraw() : fit()));
+        return { ok: true, what: d.name };
+      }
+      case "docClose": {
+        const i = num(o["index"]) ?? docs.findIndex((d) => d.p === painting);
+        const d = docs[Math.round(i)];
+        if (!d) return fail(`"index" is 0 to ${docs.length - 1}: the open paintings, left to right.`);
+        stash();
+        if ((d.p === painting ? unsaved : d.unsaved) && o["discard"] !== true) return fail(`“${d.name}” has changes not saved: save it first, or close it with "discard".`);
+        const was = d.p === painting;
+        docs.splice(docs.indexOf(d), 1);
+        d.p.dispose();
+        if (was) {
+          painting = null;
+          const next = docs[Math.min(Math.round(i), docs.length - 1)];
+          if (next) load(next);
+          else {
+            name = "";
+            unsaved = false;
+            tag = null;
+            refresh();
+            drawDocs();
+          }
+        } else drawDocs();
+        return { ok: true, what: `Closed “${d.name}”` };
+      }
+      case "layerStep": {
+        const n = needs();
+        if (n) return n;
+        const by = num(o["by"]) ?? 1, list = p!.all().map((x) => x.id), i = list.indexOf(p!.active);
+        // (the list is from the bottom up: the next layer is the one above)
+        const to = by === 0 ? lastActive : list[clamp(i + (by > 0 ? 1 : -1), 0, list.length - 1)];
+        if (!to || !list.includes(to) || to === p!.active) return ok;
+        return act("layerPick", { layer: to }, allowPaint);
+      }
+      case "layerPick": {
+        const n = needs();
+        if (n) return n;
+        const before = p!.active;
+        const r = ops.pick(p!, layerArg(o));
+        if (r.ok && p!.active !== before) lastActive = before;
+        if (r.ok && isolated) isolateNow();
+        if (r.ok) refresh();
+        return r;
+      }
+      case "rotateLeft":
+      case "rotateRight":
+        pose.angle = (((pose.angle + (a === "rotateLeft" ? -15 : 15)) % 360) + 360) % 360;
+        redraw();
+        return ok;
+      case "viewAngle": {
+        const flip = str(o["flip"]), d = num(o["degrees"]);
+        if (flip === undefined && d === undefined) return fail('Give "degrees" or "flip".');
+        let a = d !== undefined ? clamp(d, -360, 360) : viewAngle();
+        if (flip === "horizontal") a = 180 - a;
+        else if (flip === "vertical") a = -a;
+        else if (flip === "both") a = a + 180;
+        pose.angle = ((a % 360) + 360) % 360;
+        redraw();
+        return { ok: true, what: `${viewAngle()}°` };
+      }
+      case "viewZoom": {
+        const f = str(o["fit"]), v = num(o["percent"]);
+        if (f === "page" || f === "width" || f === "height") fit(f);
+        else if (v !== undefined) zoomAt(clamp(v, 1, 9000) / 100 / pose.zoom);
+        else return fail('Give "percent" or "fit".');
+        return { ok: true, what: pct(pose.zoom * 100) };
+      }
+      case "rotateReset":
+        pose.angle = 0;
+        redraw();
+        return ok;
+      case "mirror":
+        pose.mirror = !pose.mirror;
+        syncValues();
+        redraw();
+        return ok;
+      case "fit":
+        fit();
+        return ok;
+      case "actualSize":
+        zoomAt(1 / pose.zoom);
+        return ok;
+      case "zoomMode": {
+        const m = str(o["mode"]);
+        if (m !== "in" && m !== "out") return fail('"mode" is in or out.');
+        zoomMode = m;
+        toolOptions.draw();
+        placeCursor();
+        return ok;
+      }
+      case "multibrushOptions": {
+        const was = prefs.multibrush, next: Record<string, unknown> = { ...was };
+        for (const k of Object.keys(MULTI_DEFAULTS)) if (o[k] !== undefined) next[k] = o[k];
+        // (the two intervals kept in proportion while linked, as the original's lock)
+        if (was.intervalLinked && (o["intervalX"] !== undefined) !== (o["intervalY"] !== undefined)) {
+          const r = was.intervalX && was.intervalY ? was.intervalY / was.intervalX : 1;
+          if (o["intervalX"] !== undefined) next["intervalY"] = Math.round(Number(o["intervalX"]) * r);
+          else next["intervalX"] = Math.round(Number(o["intervalY"]) / r);
+        }
+        prefs.multibrush = cleanMulti(next);
+        if (prefs.multibrush.type !== "copy") multi.adding = false;
+        keep();
+        toolOptions.draw();
+        syncMultiBar();
+        redrawOver();
+        return ok;
+      }
+      case "dynaOptions": {
+        prefs.dyna = cleanDyna({ ...prefs.dyna, ...(o["mass"] !== undefined ? { mass: o["mass"] } : {}), ...(o["drag"] !== undefined ? { drag: o["drag"] } : {}) });
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "multibrushOrigin": {
+        const x = num(o["x"]), y = num(o["y"]);
+        if ((x === undefined) !== (y === undefined)) return fail('"x" and "y" go together.');
+        if (x !== undefined && y !== undefined) {
+          multi.origin = [x, y];
+          multi.picking = false;
+        } else multi.picking = typeof o["pick"] === "boolean" ? (o["pick"] as boolean) : !multi.picking;
+        placeCursor();
+        syncMultiBar();
+        redrawOver();
+        return ok;
+      }
+      case "multibrushOriginReset": {
+        multi.origin = null;
+        multi.picking = false;
+        placeCursor();
+        syncMultiBar();
+        redrawOver();
+        return ok;
+      }
+      case "multibrushAdd": {
+        const x = num(o["x"]), y = num(o["y"]);
+        if ((x === undefined) !== (y === undefined)) return fail('"x" and "y" go together.');
+        if (x !== undefined && y !== undefined) {
+          if (multi.subs.length >= 200) return fail("That is as many points as it takes.");
+          multi.subs.push([x, y]);
+        } else multi.adding = typeof o["on"] === "boolean" ? (o["on"] as boolean) : !multi.adding;
+        syncMultiBar();
+        redrawOver();
+        return ok;
+      }
+      case "multibrushRemoveAll": {
+        multi.subs = [];
+        redrawOver();
+        return ok;
+      }
+      case "measure": {
+        const [x0, y0, x1, y1] = [num(o["x0"]), num(o["y0"]), num(o["x1"]), num(o["y1"])];
+        if (x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined) return fail('"x0", "y0", "x1" and "y1" are the line\'s ends, in the painting\'s px.');
+        const bs = o["base"];
+        let base: [number, number] = [1, 0];
+        if (bs !== undefined) {
+          if (!Array.isArray(bs) || bs.length !== 2 || !bs.every((v) => typeof v === "number")) return fail('"base" is [x, y].');
+          const d = Math.hypot(bs[0] as number, bs[1] as number);
+          if (!d) return fail('"base" is a line, not a point.');
+          base = [(bs[0] as number) / d, (bs[1] as number) / d];
+        }
+        mline = { start: [x0, y0], end: [x1, y1], base };
+        toolOptions.draw();
+        redrawOver();
+        const m = measured();
+        return { ok: true, what: `${m.distance.toFixed(1)} px, ${m.angle.toFixed(1)}°` };
+      }
+      case "zoomTool": {
+        // (as the original's: out a level at the box's middle; in on the box when it is over 5 screen px each way; else in a level there)
+        const [x0, y0] = [num(o["x0"]), num(o["y0"])], x1 = num(o["x1"]) ?? x0, y1 = num(o["y1"]) ?? y0;
+        if (x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined) return fail('"x0" and "y0" are where it is pressed, in the painting\'s px.');
+        const r = stage.getBoundingClientRect(), m = matrix();
+        const corners = [[x0, y0], [x1, y0], [x0, y1], [x1, y1]].map(([x, y]) => m.transformPoint(new DOMPoint(x, y)));
+        const sx0 = Math.min(...corners.map((c) => c.x)), sx1 = Math.max(...corners.map((c) => c.x)), sy0 = Math.min(...corners.map((c) => c.y)), sy1 = Math.max(...corners.map((c) => c.y));
+        const mid = { x: r.left + (sx0 + sx1) / 2, y: r.top + (sy0 + sy1) / 2 };
+        if (o["out"] === true) zoomStep(-1, mid);
+        else if (Math.round(sx1 - sx0) > 5 && Math.round(sy1 - sy0) > 5) {
+          const k = Math.min(r.width / (sx1 - sx0), r.height / (sy1 - sy0)), [lo, hi] = zoomLimits();
+          pose.zoom = clamp(pose.zoom * k, lo, hi);
+          [pose.cx, pose.cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+          redraw();
+        } else zoomStep(1, mid);
+        return ok;
+      }
+      case "zoomIn":
+      case "zoomOut":
+        // (as the original's keys: a level in or out, the point under the pointer kept where it is)
+        zoomStep(a === "zoomIn" ? 1 : -1, lastPointer.x || lastPointer.y ? lastPointer : undefined);
+        return ok;
+      case "quick": {
+        const id = str(o["id"]) ?? "";
+        const at = lastPointer.x || lastPointer.y ? lastPointer : stageMid();
+        const known = quick.pies.some((q) => q.id === id) || quick.fixed.some((q) => q.id === id) || (id.startsWith("dock.") && (id === "dock.pin" || id.slice(5) in panels));
+        if (!known) return fail(`There is no quick key "${id}".`);
+        if (o["down"] !== false) quick.key(id, true, at.x, at.y);
+        if (o["down"] !== true) quick.key(id, false, at.x, at.y);
+        return ok;
+      }
+      case "checkpoint": {
+        const n = needs();
+        if (n) return n;
+        const id = layerArg(o), node = p!.find(id)?.node;
+        if (!node) return fail("Pick a layer.");
+        const had = (p!.checkpoints.get(id) ?? []).slice();
+        const cp = p!.checkpoint(id, str(o["name"])?.trim().slice(0, 80) || `Checkpoint ${had.length + 1}`);
+        if (!cp) return fail("The layer could not be kept.");
+        if (had.includes(cp)) return { ok: true, id: cp.id, what: `Nothing changed since “${cp.name}”` };
+        drawVersions();
+        host.say(`Checkpoint of “${node.name}” saved`);
+        return { ok: true, id: cp.id };
+      }
+      case "checkpointBack":
+      case "checkpointDelete": {
+        const n = needs();
+        if (n) return n;
+        const id = layerArg(o), cp = str(o["id"]) ?? "";
+        const done = a === "checkpointBack" ? p!.restoreCheckpoint(id, cp) : p!.dropCheckpoint(id, cp);
+        if (!done) return fail("There is no such checkpoint on that layer.");
+        if (a === "checkpointBack") unsaved = true;
+        refresh();
+        return ok;
+      }
+      case "record": {
+        const every = num(o["every"]);
+        if (every !== undefined) {
+          recorder.every = clamp(Math.round(every), 1, 64);
+          prefs.every = recorder.every;
+          keep();
+        }
+        if (typeof o["on"] === "boolean" || every === undefined) {
+          recorder.on = typeof o["on"] === "boolean" ? o["on"] : !recorder.on;
+          if (recorder.on && p) {
+            recorder.reset(p);
+            if (!recorder.count) recorder.take(p);
+          }
+        }
+        drawRecorder();
+        return { ok: true, what: recorder.on ? "on" : "off" };
+      }
+      case "recordClear":
+        recorder.clear();
+        drawRecorder();
+        return ok;
+      case "info": {
+        const n = needs();
+        if (n) return n;
+        const layers = p!.all();
+        const mb = Math.round(((layers.filter((l) => l.kind === "paint").length + 2) * p!.width * p!.height * 4 + p!.kept * 256 * 256 * 4) / 1e6);
+        return { ok: true, what: `${p!.width} × ${p!.height} px, ${layers.length} ${layers.length === 1 ? "layer" : "layers"}, about ${mb} MB in memory` };
+      }
+      case "selectionBar": {
+        if (typeof o["on"] === "boolean") host.keepSetting("selectionBar", o["on"]);
+        if (typeof o["pin"] === "boolean") host.keepSetting("selectionBarPin", o["pin"]);
+        const dx = num(o["dx"]), dy = num(o["dy"]);
+        if (dx !== undefined || dy !== undefined) {
+          prefs.barAt = { dx: clamp(dx ?? prefs.barAt.dx, -4000, 4000), dy: clamp(dy ?? prefs.barAt.dy, -4000, 4000) };
+          keep();
+        }
+        placeSelBar();
+        return { ok: true, what: host.setting("selectionBar") === false ? "Selection bar off" : host.setting("selectionBarPin") === true ? "Pinned at the bottom" : "By the selection" };
+      }
+      case "fillOptions": {
+        const next = cleanFill({ ...prefs.fill, ...o });
+        if ("blend" in o && !(BLEND_MODES as readonly unknown[]).includes(o["blend"])) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
+        prefs.fill = next;
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "colorizeMask": {
+        const n = needs();
+        if (n) return n;
+        const f = p!.find(p!.active);
+        if (!f) return fail("Pick a layer.");
+        if (f.node.mask === "colorize") return ok;
+        const layer = f.node.kind === "mask" ? f.parent! : f.node;
+        const have = layer.masks?.find((m) => m.mask === "colorize" && m.visible && !m.locked);
+        if (have) {
+          p!.active = have.id;
+          refresh();
+          return ok;
+        }
+        const r = ops.addMask(p!, "colorize", {}, layer.id);
+        if (r.ok) changed();
+        return r;
+      }
+      case "colorizeUpdate": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const r = ops.colorizeUpdate(p!, p!.active);
+        if (r.ok) refresh();
+        return r;
+      }
+      case "colorizeOptions": {
+        const n = needs();
+        if (n) return n;
+        const cz = p!.find(p!.active)?.node.colorize;
+        if (!cz) return fail("Pick a colorize mask.");
+        const next: Record<string, unknown> = {};
+        for (const k of ["edit", "showColoring", "limit", "edgeDetection"] as const) if (typeof o[k] === "boolean") next[k] = o[k];
+        if (num(o["edgeSize"]) !== undefined) next["edgeSize"] = num(o["edgeSize"]);
+        if (num(o["gapClose"]) !== undefined) next["fuzzyRadius"] = 0.5 * Math.round(clamp(num(o["gapClose"])!, 0, 1000));
+        if (num(o["cleanUp"]) !== undefined) next["cleanUp"] = Math.round(clamp(num(o["cleanUp"])!, 0, 100)) / 100;
+        const title = "edit" in next ? "Edit Key Strokes" : "showColoring" in next ? "Show Output" : "Colorize Mask Options";
+        const r = ops.colorizeSet(p!, p!.active, title, next as Partial<ColorizeMeta>);
+        if (r.ok) {
+          colorizeSoon();
+          changed();
+          toolOptions.draw();
+        }
+        return r;
+      }
+      case "colorizeKeyStroke": {
+        const n = needs();
+        if (n) return n;
+        const colour = (str(o["colour"]) ?? prefs.colour).toLowerCase();
+        if (!HEX.test(colour)) return fail('"colour" is #rrggbb.');
+        const r = ops.colorizeKeyStroke(p!, p!.active, colour, { ...(typeof o["transparent"] === "boolean" ? { transparent: o["transparent"] } : {}), ...(o["remove"] === true ? { remove: true } : {}) });
+        if (r.ok) {
+          changed();
+          toolOptions.draw();
+        }
+        return r;
+      }
+      case "references": {
+        const n = needs();
+        if (n) return n;
+        const r = readRefs(o["references"], new Set(p!.refPictures.keys()));
+        if (typeof r === "string") return fail(r);
+        const title = str(o["title"]) ?? "Move shapes";
+        if (title.length > 40) return fail('"title" is a short name for the undo step.');
+        p!.change(title, () => {
+          p!.refImages = r;
+        });
+        refTool.setPicked([...refTool.picked()]);
+        unsaved = true;
+        redrawOver();
+        toolOptions.draw();
+        return ok;
+      }
+      case "referenceAdd": {
+        const n = needs();
+        if (n) return n;
+        const from = str(o["from"]);
+        // (a picture added as a new reference image, at the painting's top left at its own size, picked, as the original's)
+        const addPic = (pic: Canvas | ImageBitmap, png: Blob | null, file: string | null): void => {
+          const pp = painting;
+          if (!pp) return;
+          const key = file ? `f${file.replace(/[^\w-]/g, "").slice(0, 40)}` : `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+          if (!pp.refPictures.has(key)) pp.refPictures.set(key, { pic, png });
+          const id = `ref${Date.now().toString(36)}${pp.refImages.length}`;
+          host.runCommand("references", { references: [...pp.refImages, newRef(id, key, pic.width, pic.height, file)], title: "Add reference image" });
+          refTool.setPicked([id]);
+          toolOptions.draw();
+        };
+        const cropped = (src: Canvas): Canvas | null => {
+          // (its pixels' own box, as the original's from a layer: placed at the top left whatever the box)
+          const d = ctxOf(src).getImageData(0, 0, src.width, src.height).data, a = new Uint8Array(src.width * src.height);
+          for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3]!;
+          const b = exactBox({ w: src.width, h: src.height, a });
+          if (!b) return null;
+          const c = makeCanvas(b.x1 - b.x0, b.y1 - b.y0);
+          ctxOf(c).drawImage(src, -b.x0, -b.y0);
+          return c;
+        };
+        if (from === "layer" || from === "visible") {
+          const src = from === "layer" ? p!.layerPicture(p!.active) : p!.comp;
+          const c = cropped(src);
+          if (!c) return fail(from === "layer" ? "The active layer is empty." : "Nothing shows.");
+          addPic(c, null, null);
+          return ok;
+        }
+        if (from === "clipboard") {
+          // (the host reads the clipboard, as for Paste: its picture comes with the action)
+          if (!(o["picture"] instanceof ImageBitmap)) return fail("Could not load reference image from clipboard");
+          addPic(o["picture"], o["png"] instanceof Blob ? o["png"] : null, null);
+          if (o["tool"] === true) act("tool", { tool: "refImages" }, allowPaint);
+          return ok;
+        }
+        if (from === "file") {
+          const use = (hash: string): void =>
+            void host.loadPicture(hash).then((bm) => {
+              if (bm) addPic(bm, null, hash);
+              else host.say("Could not load that picture.");
+            });
+          const h = str(o["file"]);
+          if (h) {
+            use(h);
+            return { ok: true, what: "Loading the picture" };
+          }
+          void host.pickPicture(bars.toolOptions ?? stage).then((got) => got && use(got.hash));
+          return { ok: true, what: "Choose the picture" };
+        }
+        return fail('"from" is file, clipboard, layer or visible.');
+      }
+      case "referenceRemove": {
+        const n = needs();
+        if (n) return n;
+        const all = str(o["which"]) === "all", sel = refTool.picked();
+        const gone = all ? p!.refImages : p!.refImages.filter((r) => sel.includes(r.id));
+        if (!gone.length) return fail(all ? "There are no reference images." : "Pick a reference image first.");
+        host.runCommand("references", { references: p!.refImages.filter((r) => !gone.includes(r)), title: gone.length === 1 ? "Delete shape" : "Delete shapes" });
+        refTool.setPicked([]);
+        return ok;
+      }
+      case "referenceOptions": {
+        const n = needs();
+        if (n) return n;
+        if (Array.isArray(o["pick"])) refTool.setPicked((o["pick"] as unknown[]).filter((x): x is string => typeof x === "string"));
+        const sel = refTool.picked();
+        // (each change goes on from the one before it: the commands run later, each with the whole list)
+        let cur = p!.refImages;
+        const set = (title: string, f: (r: RefImage) => RefImage, undone = true): void => {
+          const next = (cur = cur.map((r) => (sel.includes(r.id) ? f(r) : r)));
+          if (undone) host.runCommand("references", { references: next, title });
+          else {
+            p!.refImages = next;
+            unsaved = true;
+          }
+        };
+        if (num(o["opacity"]) !== undefined) set("Set opacity", (r) => ({ ...r, opacity: clamp(num(o["opacity"])!, 0, 1) }));
+        if (num(o["saturation"]) !== undefined) set("Set saturation", (r) => ({ ...r, saturation: clamp(num(o["saturation"])!, 0, 1) }));
+        if (typeof o["keepAspect"] === "boolean") set("Keep Aspect Ratio", (r) => ({ ...r, keepAspect: o["keepAspect"] as boolean }));
+        if (typeof o["link"] === "boolean") {
+          // (a link only to a library picture: otherwise it stays embedded, as the original's; not an undo step)
+          if (o["link"] && p!.refImages.some((r) => sel.includes(r.id) && !r.file)) return fail("Only a reference image from the library can be linked.");
+          set("", (r) => ({ ...r, link: o["link"] as boolean }), false);
+        }
+        redrawOver();
+        toolOptions.draw();
+        return ok;
+      }
+      case "referenceTransform":
+      case "referenceOrder": {
+        const n = needs();
+        if (n) return n;
+        const sel = refTool.picked(), act = str(o["act"]) ?? "";
+        if (!sel.length) return fail("Pick a reference image first.");
+        if (a === "referenceOrder") {
+          if (!["front", "raise", "lower", "back"].includes(act)) return fail('"act" is front, raise, lower or back.');
+          host.runCommand("references", { references: reordered(p!.refImages, sel, act as OrderAction), title: "Reorder shapes" });
+          return ok;
+        }
+        const names: Record<string, string> = { cw: "Rotate Object 90° CW", ccw: "Rotate Object 90° CCW", half: "Rotate Object 180°", mirrorX: "Mirror Object Horizontally", mirrorY: "Mirror Object Vertically", reset: "Reset Object Transformations" };
+        if (!names[act]) return fail('"act" is cw, ccw, half, mirrorX, mirrorY or reset.');
+        const r = transformed(p!.refImages, sel, refTool.selT(), act as TransformAction);
+        host.runCommand("references", { references: r.refs, title: names[act] });
+        refTool.setSelT(r.selT);
+        return ok;
+      }
+      case "referenceClipboard": {
+        const n = needs();
+        if (n) return n;
+        const first = p!.refImages.find((r) => refTool.picked().includes(r.id)), got = first ? p!.refPictures.get(first.key) : undefined;
+        if (!first || !got) return fail("Pick a reference image first.");
+        // (its picture, at its own pixels, as the original copies it)
+        const c = makeCanvas(got.pic.width, got.pic.height);
+        ctxOf(c).drawImage(got.pic, 0, 0);
+        void new Promise<Blob | null>((res) => c.toBlob(res, "image/png")).then(async (b) => void (b && !(await host.writeClipboard(b)) && host.say("The clipboard could not take the picture.")));
+        if (str(o["act"]) === "cut") host.runCommand("referenceRemove", { which: "selected" });
+        return ok;
+      }
+      case "assistants": {
+        const n = needs();
+        if (n) return n;
+        const r = readAssistants(o["assistants"]);
+        if (typeof r === "string") return fail(r);
+        const title = str(o["title"]) ?? "Edit Assistants";
+        if (!["Add Assistant", "Remove Assistant", "Edit Assistants"].includes(title)) return fail('"title" is Add Assistant, Remove Assistant or Edit Assistants.');
+        // (the handles and the list are one undo step; each one's own values are kept as given, not undone, as the original's)
+        p!.change(title, () => {
+          p!.assists = r.layout;
+        });
+        // (a removed one's values are kept, so an undo brings it back as it was, as the original's undo keeps the assistant itself)
+        for (const [id, v] of r.shared) p!.assistShared.set(id, v);
+        if (assistTool.selected() && !r.shared.has(assistTool.selected()!)) assistTool.pick(null);
+        unsaved = true;
+        refresh();
+        toolOptions.draw();
+        return ok;
+      }
+      case "assistantOptions": {
+        if ("type" in o) {
+          if (!ASSISTANT_KINDS.some((k) => k[0] === o["type"])) return fail(`"type" is one of ${ASSISTANT_KINDS.map((k) => k[0]).join(", ")}.`);
+          prefs.assistTool = { ...prefs.assistTool, type: o["type"] as AssistantKind };
+        }
+        if (typeof o["local"] === "boolean") prefs.assistTool = { ...prefs.assistTool, local: o["local"] };
+        for (const [k, b] of [["showMove", "move"], ["showSnap", "snap"], ["showLock", "lock"], ["showDuplicate", "duplicate"], ["showDelete", "delete"]] as const) if (typeof o[k] === "boolean") assistButtons[b] = o[k] as boolean;
+        if ("type" in o || "local" in o) keep();
+        const p2 = painting;
+        // (the assistants' colour and its opacity, kept with the painting, as the original's)
+        if (p2 && (str(o["colour"]) !== undefined || num(o["opacity"]) !== undefined)) {
+          const hex = str(o["colour"]);
+          if (hex !== undefined && !HEX.test(hex)) return fail('"colour" is #rrggbb.');
+          const a = num(o["opacity"]) !== undefined ? Math.round((clamp(num(o["opacity"])!, 0, 100) / 100) * 255) : parseInt(p2.assistColour.slice(7, 9), 16);
+          p2.assistColour = `${(hex ?? p2.assistColour.slice(0, 7)).toLowerCase()}${a.toString(16).padStart(2, "0")}`;
+          unsaved = true;
+        }
+        const own = ["snap", "locked", "custom", "customColour", "customOpacity", "density", "gridDensity", "vertical", "subdivisions", "minorSubdivisions", "fixed", "fixedLength", "offset"].filter((k) => k in o);
+        if (own.length) {
+          if (!p2) return fail("No painting is open.");
+          const id = str(o["id"]) ?? assistTool.selected();
+          const item = p2.assists.list.find((x) => x.id === id);
+          if (!id || !item) return fail("Pick an assistant (or give its id).");
+          const was = p2.assistShared.get(id) ?? SHARED_DEFAULTS, next: Record<string, unknown> = { ...was };
+          for (const k of own) next[k] = o[k];
+          if ("customColour" in o || "customOpacity" in o) {
+            const hex = str(o["customColour"]);
+            if (hex !== undefined && !HEX.test(hex)) return fail('"customColour" is #rrggbb.');
+            const a = num(o["customOpacity"]) !== undefined ? Math.round((clamp(num(o["customOpacity"])!, 0, 100) / 100) * 255) : parseInt(was.customColour.slice(7, 9), 16);
+            next["customColour"] = `${(hex ?? was.customColour.slice(0, 7)).toLowerCase()}${a.toString(16).padStart(2, "0")}`;
+          }
+          const sh = cleanShared(next);
+          sh.local = was.local;
+          // (a perspective keeps at least one grid line each way)
+          if (item.kind === "perspective") sh.subdivisions = Math.max(1, sh.subdivisions);
+          // (a length kept: when it is turned on, the ruler's length now, as the original's; a new length puts the second handle there)
+          if (sh.fixed && !was.fixed && !("fixedLength" in o) && item.h.length >= 2) {
+            const a = p2.assists.points[item.h[0]!]!, b = p2.assists.points[item.h[1]!]!;
+            sh.fixedLength = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          }
+          p2.assistShared.set(id, sh);
+          if ("fixedLength" in o && sh.fixed) {
+            // (the handle moved is a change of the handles: one step to undo)
+            p2.change("Edit Assistants", () => ensureLength(p2.assists, item, sh));
+          }
+          unsaved = true;
+        }
+        toolOptions.draw();
+        redraw();
+        return ok;
+      }
+      case "assistantSnap": {
+        // (the Freehand Brush's or the Multibrush's own, as the original's: each tool has its own; the brush's for other tools)
+        const t = tool === "multibrush" ? "multibrush" : "brush", s = assistSnap[t];
+        const given = ["on", "magnetism", "singleLine", "eraser"].some((k) => k in o);
+        if (!given) s.on = !s.on;
+        if (typeof o["on"] === "boolean") s.on = o["on"];
+        if (num(o["magnetism"]) !== undefined) s.magnetism = Math.round(clamp(num(o["magnetism"])!, 0, 1000));
+        if (typeof o["singleLine"] === "boolean") s.singleLine = o["singleLine"];
+        if (typeof o["eraser"] === "boolean") s.eraser = o["eraser"];
+        toolOptions.draw();
+        return ok;
+      }
+      case "assistantView": {
+        if (typeof o["assistants"] === "boolean") assistView.assistants = o["assistants"];
+        if (typeof o["previews"] === "boolean") assistView.previews = o["previews"];
+        if (typeof o["references"] === "boolean") assistView.references = o["references"];
+        redraw();
+        return ok;
+      }
+      case "grid": {
+        const n = needs();
+        if (n) return n;
+        const g = { ...p!.grid, spacing: [...p!.grid.spacing] as [number, number], offset: [...p!.grid.offset] as [number, number] }, b = (k: string): boolean | undefined => (typeof o[k] === "boolean" ? (o[k] as boolean) : undefined);
+        if (o["flip"] === "show" || o["flip"] === "snap") g[o["flip"]] = !g[o["flip"]];
+        for (const k of ["show", "snap", "xActive", "yActive", "spacingLocked", "offsetActive", "offsetLocked", "angleLeftActive", "angleRightActive", "angleLocked"] as const) if (b(k) !== undefined) g[k] = b(k)!;
+        if (o["type"] === "rectangle" || o["type"] === "isoLegacy" || o["type"] === "iso") g.type = o["type"];
+        // (a pair kept locked moves together, as the original's: spacing and offset keep their ratio, the two angles stay the same)
+        const pair = (v: [number, number], i: 0 | 1, to: number, locked: boolean, lo: number, hi: number): void => {
+          const was = v[i], other = (1 - i) as 0 | 1;
+          v[i] = Math.round(clamp(to, lo, hi));
+          if (locked && was) v[other] = Math.round(clamp((v[other] * v[i]) / was, lo, hi));
+        };
+        if (num(o["x"]) !== undefined) pair(g.spacing, 0, num(o["x"])!, g.spacingLocked, 1, 10000);
+        if (num(o["y"]) !== undefined) pair(g.spacing, 1, num(o["y"])!, g.spacingLocked, 1, 10000);
+        if (num(o["offsetX"]) !== undefined) pair(g.offset, 0, num(o["offsetX"])!, g.offsetLocked, -10000, 10000);
+        if (num(o["offsetY"]) !== undefined) pair(g.offset, 1, num(o["offsetY"])!, g.offsetLocked, -10000, 10000);
+        if (num(o["angleLeft"]) !== undefined) (g.angleLeft = clamp(num(o["angleLeft"])!, 0, 89)), g.angleLocked && (g.angleRight = g.angleLeft);
+        if (num(o["angleRight"]) !== undefined) (g.angleRight = clamp(num(o["angleRight"])!, 0, 89)), g.angleLocked && (g.angleLeft = g.angleRight);
+        if (num(o["subdivision"]) !== undefined) g.subdivision = Math.round(clamp(num(o["subdivision"])!, 1, 10));
+        if (num(o["cellSpacing"]) !== undefined) g.cellSpacing = Math.round(clamp(num(o["cellSpacing"])!, 10, 1000));
+        if (num(o["cellSize"]) !== undefined) g.cellSize = Math.round(clamp(num(o["cellSize"])!, 1, 500));
+        // (one of a pair's lines is always drawn: the other comes back on, as the original's)
+        if (!g.xActive && !g.yActive) g[b("xActive") === false ? "yActive" : "xActive"] = true;
+        if (!g.angleLeftActive && !g.angleRightActive) g[b("angleLeftActive") === false ? "angleRightActive" : "angleLeftActive"] = true;
+        p!.grid = g;
+        // (its look is the workspace's)
+        const L = prefs.gridLook, line = (k: keyof GridLook, types: readonly LineType[]): void => {
+          const c = str(o[`${k}Colour`]), t = str(o[`${k}Type`]);
+          if (c && /^#[0-9a-f]{6}$/i.test(c)) L[k] = { ...L[k], colour: c.toLowerCase() };
+          if (t && types.includes(t as LineType)) L[k] = { ...L[k], type: t as LineType };
+        };
+        line("main", ["solid", "dashed", "dotted"]);
+        line("sub", ["solid", "dashed", "dotted"]);
+        line("vertical", ["solid", "dashed", "dotted", "none"]);
+        keep();
+        unsaved = true;
+        redrawOver();
+        gridPanel.sync();
+        return { ok: true, what: `${g.show ? "Shown" : "Hidden"}, ${g.type}, ${g.type === "rectangle" ? `${g.spacing[0]} × ${g.spacing[1]} px` : g.type === "iso" ? `cell ${g.cellSize} px` : `cell spacing ${g.cellSpacing} px`}` };
+      }
+      case "guides": {
+        const n = needs();
+        if (n) return n;
+        const g = p!.guides, list = (v: unknown): number[] | null => (Array.isArray(v) && v.length <= 1000 && v.every((x) => typeof x === "number" && Number.isFinite(x)) ? (v as number[]).map((x) => Math.round(x * 100) / 100) : null);
+        if (o["h"] !== undefined && !list(o["h"])) return fail('"h" is a list of y px: [120, 300].');
+        if (o["v"] !== undefined && !list(o["v"])) return fail('"v" is a list of x px: [200].');
+        if (o["flip"] === "show" || o["flip"] === "snap" || o["flip"] === "lock") g[o["flip"]] = !g[o["flip"]];
+        for (const k of ["show", "snap", "lock"] as const) if (typeof o[k] === "boolean") g[k] = o[k] as boolean;
+        const h = list(o["h"]) ?? g.h, v = list(o["v"]) ?? g.v;
+        // (their places are one undo step, named as the original names it)
+        if (h.join() !== g.h.join() || v.join() !== g.v.join()) {
+          const title = guidesTitle(g, { h, v });
+          p!.change(title, () => {
+            p!.guides.h = [...h];
+            p!.guides.v = [...v];
+          });
+        }
+        const c = str(o["colour"]), t = str(o["type"]);
+        if (c && /^#[0-9a-f]{6}$/i.test(c)) prefs.guidesLook = { ...prefs.guidesLook, colour: c.toLowerCase() };
+        if (t === "solid" || t === "dashed" || t === "dotted") prefs.guidesLook = { ...prefs.guidesLook, type: t };
+        keep();
+        unsaved = true;
+        refresh();
+        gridPanel.sync();
+        return { ok: true, what: `${p!.guides.h.length} across, ${p!.guides.v.length} down` };
+      }
+      case "composition": {
+        const n = needs();
+        if (n) return n;
+        const list = p!.compositions, what = str(o["do"]), i = num(o["index"]) ?? compositionsPanel.picked(), c = list[i];
+        if (what !== "new" && !c) return fail("There is no such composition.");
+        switch (what) {
+          case "new": {
+            const name = str(o["name"])?.trim().slice(0, 120) || nextName(list);
+            list.push(storeComposition(p!, name, (id) => layersPanel.isOpen(id)));
+            compositionsPanel.pick(list.length - 1);
+            break;
+          }
+          case "update":
+            list[i] = storeComposition(p!, c!.name, (id) => layersPanel.isOpen(id), c);
+            break;
+          case "rename": {
+            const name = str(o["name"])?.trim().slice(0, 120);
+            if (name) c!.name = name;
+            else if (o["ask"] === true) {
+              void host.askText("Rename Composition", "New Name:", c!.name).then((v) => v?.trim() && host.runCommand("composition", { do: "rename", index: i, name: v.trim() }));
+              return ok;
+            } else return fail('"name" is its new name.');
+            break;
+          }
+          case "delete":
+            list.splice(i, 1);
+            break;
+          case "up":
+          case "down": {
+            const j = what === "up" ? i - 1 : i + 1;
+            if (j < 0 || j >= list.length) return ok;
+            [list[i], list[j]] = [list[j]!, list[i]!];
+            break;
+          }
+          case "export":
+            c!.export = o["on"] !== false;
+            break;
+          case "apply": {
+            // (each layer shown or hidden as it was kept, and the groups folded as they were, as the original's)
+            if (differs(p!, c!)) p!.change("Apply Composition", () => applyVisibility(p!, c!));
+            for (const [id, on] of Object.entries(c!.open)) layersPanel.setOpen(id, on);
+            layersPanel.draw();
+            refresh();
+            break;
+          }
+          default:
+            return fail('"do" is new, apply, update, rename, delete, up, down or export.');
+        }
+        unsaved = true;
+        compositionsPanel.draw();
+        return { ok: true, what: what === "new" ? list.at(-1)!.name : (c?.name ?? "") };
+      }
+      case "channels": {
+        const n = needs();
+        if (n) return n;
+        const at = CHANNEL_NAMES.findIndex((c) => c.toLowerCase() === str(o["channel"]));
+        if (at < 0) return fail('"channel" is blue, green, red or alpha.');
+        const f = [...channelsOf(p)] as ChannelFlags;
+        // (a double-click: that colour channel alone, as the original's; on Alpha's row no colour is left)
+        if (o["only"] === true) for (let i = 0; i < 3; i++) f[i] = i === at;
+        else if (typeof o["on"] === "boolean") f[at] = o["on"];
+        else return fail('"on" (true or false) or "only": true.');
+        if (f.every(Boolean)) shownChannels.delete(p!);
+        else shownChannels.set(p!, f);
+        channelPic = null;
+        channelsPanel.draw();
+        redraw();
+        return ok;
+      }
+      case "overview":
+        if (typeof o["pin"] !== "boolean") return fail('"pin" is true or false.');
+        prefs.overviewPin = o["pin"];
+        keep();
+        overview.draw();
+        return ok;
+      case "snapTo": {
+        const S = prefs.snap, map = { pixel: "toPixel", imageBounds: "imageBounds", imageCenter: "imageCenter" } as const;
+        if (o["flip"] === "pixel" || o["flip"] === "imageBounds" || o["flip"] === "imageCenter") S[map[o["flip"]]] = !S[map[o["flip"]]];
+        for (const k of ["pixel", "imageBounds", "imageCenter"] as const) if (typeof o[k] === "boolean") S[map[k]] = o[k] as boolean;
+        keep();
+        return ok;
+      }
+      case "rulers": {
+        const R = prefs.rulers;
+        if (o["flip"] === "show" || o["flip"] === "track" || o["flip"] === "pixelGrid") R[o["flip"]] = !R[o["flip"]];
+        for (const k of ["show", "track", "pixelGrid"] as const) if (typeof o[k] === "boolean") R[k] = o[k] as boolean;
+        keep();
+        redrawOver();
+        gridPanel.sync();
+        return ok;
+      }
+      case "smartPatchOptions": {
+        prefs.smartPatch = cleanSmartPatch({ ...prefs.smartPatch, ...o });
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "smartPatch": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const pts = Array.isArray(o["points"]) ? (o["points"] as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 20000) : [];
+        if (!pts.length) return fail('"points" is [[x, y], …]: where the brush painted over.');
+        const sp = prefs.smartPatch, r = ops.smartPatch(p!, p!.active, pts, num(o["size"]) ?? sizeOf(brush()), sp.accuracy, sp.patchRadius);
+        if (r.ok) changed();
+        return r;
+      }
+      case "encloseOptions": {
+        if ("blend" in o && !(BLEND_MODES as readonly unknown[]).includes(o["blend"])) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
+        const before = prefs.enclose.method;
+        prefs.enclose = cleanEnclose({ ...prefs.enclose, ...o });
+        // (a new enclosing method lets the area being drawn go, as the original's new subtool)
+        if (prefs.enclose.method !== before && tool === "enclose") {
+          shape = null;
+          encBrush = null;
+          if (figure) dropFigure();
+        }
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "encloseFill": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const e = prefs.enclose, b = brush();
+        let area: ops.EncloseArea;
+        if (o["brush"] !== undefined) {
+          const pts = Array.isArray(o["brush"]) ? (o["brush"] as unknown[]).filter((q): q is [number, number, number?] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 20000) : [];
+          if (!pts.length) return fail('"brush" is [[x, y, pressure], …].');
+          area = { brush: pts.map((q) => [q[0], q[1], typeof q[2] === "number" ? clamp(q[2], 0, 1) : 1] as const), size: sizeOf(b) };
+        } else {
+          const s = o["shape"] as Record<string, unknown> | undefined, kind = str(s?.["kind"]);
+          if (kind === "bezier") {
+            const nodes = cleanNodes(s?.["nodes"]);
+            if (!nodes) return fail('A Bezier curve has "nodes": [x, y] or {"p": [x, y], "c1": [x, y], "c2": [x, y]}, three at least.');
+            area = { shape: { kind: "bezier", points: flatten(nodes, true) } };
+          } else if (kind === "lasso") {
+            const pts = Array.isArray(s?.["points"]) ? (s!["points"] as unknown[]).filter((q): q is [number, number] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 20000) : [];
+            if (pts.length < 3) return fail("A lasso needs at least three points.");
+            area = { shape: { kind: "lasso", points: pts } };
+          } else if (kind === "rect" || kind === "ellipse") {
+            const [x, y, w, h] = ["x", "y", "w", "h"].map((k) => num(s?.[k]));
+            if (x === undefined || y === undefined || w === undefined || h === undefined) return fail('A rectangle or ellipse has "x", "y", "w" and "h".');
+            area = { shape: { kind, x, y, w, h, angle: num(s?.["angle"]) ?? 0 } };
+          } else return fail('Give "shape" (rect, ellipse, lasso or bezier) or "brush".');
+        }
+        const paint = { colour: e.source === "bg" ? prefs.second : prefs.colour, opacity: e.customBlend ? e.opacity / 100 : opacityOf(b), blend: e.customBlend ? e.blend : blendOf(b) };
+        const r = ops.encloseFill(p!, p!.active, area, e, paint, ops.referencePixels(p!, p!.active, e.reference, e.labels, e.useActive));
+        if (r.ok) changed();
+        return r;
+      }
+      case "selectOptions": {
+        const t = str(o["tool"]) as SelectTool | undefined;
+        if (!t || !SELECT_TOOLS.includes(t)) return fail(`"tool" is one of ${SELECT_TOOLS.join(", ")}.`);
+        const { tool: _t, ...rest } = o;
+        prefs.selectTools = { ...prefs.selectTools, [t]: cleanSelect(t, { ...prefs.selectTools[t], ...rest }) };
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "shapeOptions": {
+        const t = str(o["tool"]) as ShapeTool | undefined;
+        if (!t || !SHAPE_TOOLS.includes(t)) return fail(`"tool" is one of ${SHAPE_TOOLS.join(", ")}.`);
+        const { tool: _t, ...rest } = o, was = prefs.shapes[t];
+        // (typing a size fixes it, as the original's; with the corners linked, Round Y keeps its ratio to Round X)
+        for (const [k, lk] of [["width", "lockWidth"], ["height", "lockHeight"], ["ratio", "lockRatio"]] as const) if (k in rest && !(lk in rest)) rest[lk] = true;
+        if (was.roundLinked && "roundX" in rest && !("roundY" in rest) && typeof rest["roundX"] === "number") rest["roundY"] = was.roundX > 0 ? (rest["roundX"] * was.roundY) / was.roundX : rest["roundX"];
+        else if (was.roundLinked && "roundY" in rest && !("roundX" in rest) && typeof rest["roundY"] === "number") rest["roundX"] = was.roundY > 0 ? (rest["roundY"] * was.roundX) / was.roundY : rest["roundY"];
+        prefs.shapes = { ...prefs.shapes, [t]: cleanShape({ ...was, ...rest }) };
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "gradientOptions": {
+        const { gradient: _g, ...rest } = o;
+        if ("shape" in rest && !["linear", "bilinear", "radial", "square", "conical", "conicalSymmetric", "spiral", "reverseSpiral", "shaped"].includes(str(rest["shape"]) ?? "")) return fail('"shape" is linear, bilinear, radial, square, conical, conicalSymmetric, spiral, reverseSpiral or shaped.');
+        prefs.gradientTool = cleanGradientOptions({ ...prefs.gradientTool, ...rest });
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "gradientPick": {
+        if (o["pick"] === true) {
+          const anchor = root.querySelector<HTMLElement>("[data-gradient-btn]")!;
+          void (async () => {
+            const files = await host.gradientFiles();
+            const items = [
+              ...BUILTIN_GRADIENTS.map((g, i) => ({ id: `builtin:${i}`, name: g.name, thumb: () => gradientThumb(g) })),
+              ...files.map((f) => ({ id: f.id, name: f.name, thumb: async () => ((await readGradient(f.id)) ? undefined : gradientThumb(gradientsRead.get(f.id)!)) })),
+            ];
+            const id = await host.pickResource(anchor, items, ["gradient", "gradients"]);
+            if (id) host.runCommand("gradientPick", { id });
+          })();
+          return { ok: true, what: "Choose the gradient" };
+        }
+        const id = str(o["id"]);
+        if (!id) return fail('"id" is builtin:0 (foreground to background), builtin:1 (foreground to transparent) or a gradient\'s id from the resource folder.');
+        if (!gradientsRead.has(id)) {
+          void readGradient(id).then((err) => (err ? host.say(err) : host.runCommand("gradientPick", { id })));
+          return { ok: true, what: "Reading the gradient" };
+        }
+        prefs.gradientTool = { ...prefs.gradientTool, gradient: id };
+        keep();
+        showGradient();
+        return { ok: true, what: gradientsRead.get(id)!.name };
+      }
+      case "gradient": {
+        if (!allowPaint) return fail("Gradients are for people; AI agents may paint only in a test setup.");
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const [x0, y0, x1, y1] = ["x0", "y0", "x1", "y1"].map((k) => num(o[k]));
+        if (x0 === undefined || y0 === undefined || x1 === undefined || y1 === undefined) return fail('A gradient has "x0", "y0", "x1" and "y1".');
+        if (x0 === x1 && y0 === y1) return fail("The gradient's start and end are the same point.");
+        const g = gradientNow();
+        if (!g) {
+          void readGradient(prefs.gradientTool.gradient).then((err) => (err ? host.say(err) : showGradient()));
+          return fail("The gradient is still being read: try again in a moment.");
+        }
+        const gt = prefs.gradientTool;
+        const r = ops.drawGradient(p!, gradientBaked(g), { shape: gt.shape, repeat: gt.repeat, antiAlias: gt.antiAlias, reverse: gt.reverse, dither: gt.dither }, [x0, y0], [x1, y1], { opacity: opacityOf(brush()), blend: eraser ? "erase" : blendOf(brush()) });
+        if (!r.ok) return r;
+        changed();
+        return ok;
+      }
+      case "magneticComplete":
+        magFinish();
+        return ok;
+      case "magneticDiscard":
+        magCancel();
+        return ok;
+      case "magneticOptions": {
+        prefs.magnetic = cleanMagnetic({ ...prefs.magnetic, ...o });
+        keep();
+        toolOptions.draw();
+        return ok;
+      }
+      case "shapeUndoPoint": {
+        // (the Magnetic Selection's last anchor taken back, as the original's, while its path is open)
+        if (tool === "magnetic" && mag) {
+          if (mag.complete) return ok;
+          if (mag.anchors.length <= 1) magCancel();
+          else {
+            mag.anchors.pop();
+            mag.edges.pop();
+            mag.lastAnchor = mag.anchors[mag.anchors.length - 1]!;
+            redrawOver();
+          }
+          return ok;
+        }
+        // (the last point of a polygon or polyline being drawn taken back, or, with one left, the shape dropped)
+        if (!figure || figure.kind !== "points") return fail("No polygon or polyline is being drawn.");
+        if (figure.pts.length > 1) figure.pts.pop();
+        else figure = null;
+        redrawOver();
+        return ok;
+      }
+      case "shape": {
+        if (!allowPaint) return fail("Shapes are for people; AI agents may paint only in a test setup.");
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const kind = str(o["kind"]) as "line" | "rectangle" | "oval" | "polygon" | "polyline" | "bezier" | "path" | undefined;
+        if (!kind || !["line", "rectangle", "oval", "polygon", "polyline", "bezier", "path"].includes(kind)) return fail('"kind" is line, rectangle, oval, polygon, polyline, bezier or path.');
+        const so = prefs.shapes[kind];
+        let pts: Array<[number, number, number?]>;
+        if (kind === "bezier" || kind === "path") {
+          const nodes = cleanNodes(o["nodes"]);
+          if (!nodes) return fail('"nodes" is a list of two points at least: [x, y] or {"p": [x, y], "c1": [x, y], "c2": [x, y]}.');
+          pts = flatten(nodes, o["closed"] === true);
+        } else if (kind === "rectangle" || kind === "oval") {
+          const b = o["box"] as Record<string, unknown> | undefined;
+          const [x, y, w, h] = ["x", "y", "w", "h"].map((k) => num(b?.[k]));
+          if (x === undefined || y === undefined || w === undefined || h === undefined) return fail('"box" has "x", "y", "w" and "h" (and "angle").');
+          if (w === 0 && h === 0) return fail("The shape has no size.");
+          pts = figureOutline(kind === "oval" ? "ellipse" : "rect", { x, y, w: Math.abs(w), h: Math.abs(h), angle: num(b?.["angle"]) ?? 0 }, kind === "rectangle" ? so.roundX : 0, kind === "rectangle" ? so.roundY : 0).map((q) => [q[0], q[1]]);
+        } else {
+          const raw = Array.isArray(o["points"]) ? (o["points"] as unknown[]) : [];
+          pts = raw.filter((q): q is [number, number, number?] => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1])).slice(0, 20000).map((q) => [q[0], q[1], typeof q[2] === "number" ? clamp(q[2], 0, 1) : 1]);
+          if (pts.length < 2) return fail('"points" has two points at least.');
+          if (kind === "polygon" && pts.length > 2) pts.push(pts[0]!);
+        }
+        // (the outline the brush in the foreground colour, or the background's (when it is the fill's colours swap), as the original's)
+        // (a Bezier curve is filled open or closed, as the original fills its path)
+        const curve = kind === "bezier" || kind === "path";
+        const closed = curve ? o["closed"] === true : kind !== "line" && kind !== "polyline";
+        const swap = kind !== "line" && so.outline === "bg", fg = swap ? prefs.second : prefs.colour, bg = swap ? prefs.colour : prefs.second;
+        const fillWith = (closed || curve) && so.fill !== "none" ? (so.fill === "fg" ? fg : bg) : null;
+        const style = kind === "line" || so.outline !== "none" ? { ...styleNow(), colour: fg } : null;
+        const title = { line: "Draw line", rectangle: "Draw rectangle", oval: "Draw ellipse", polygon: "Draw polygon", polyline: "Draw polyline", bezier: "Draw Bezier Curve", path: "Draw Freehand Path" }[kind];
+        const r = ops.drawFigure(p!, title, pts, closed, fillWith ? { colour: fillWith, opacity: opacityOf(brush()), blend: eraser ? "erase" : blendOf(brush()) } : null, style);
+        if (!r.ok) return r;
+        if (!eraser) used(fg);
+        keep();
+        changed();
+        return ok;
+      }
+      case "floodFill": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const x = num(o["x"]), y = num(o["y"]);
+        if (x === undefined || y === undefined) return fail('"x" and "y" are numbers of px.');
+        const mode = (str(o["mode"]) ?? prefs.fill.mode) as FillOptions["mode"];
+        if (!["selection", "contiguous", "similar"].includes(mode)) return fail('"mode" is selection, contiguous or similar.');
+        const f = prefs.fill, b = brush();
+        const paint = { colour: f.source === "bg" ? prefs.second : prefs.colour, opacity: f.customBlend ? f.opacity / 100 : opacityOf(b), blend: f.customBlend ? f.blend : blendOf(b) };
+        // (a press finds its regions in the pixels it began with; a later point of its drag goes on with them, in the same undo step)
+        const more = o["drag"] === true && fillRun !== null;
+        if (!more) {
+          const ref = ops.referencePixels(p!, p!.active, f.reference, f.labels, f.useActive);
+          fillRun = { ref, drag: { filled: new Uint8Array(p!.width * p!.height), first: ops.colourAt(ref, clamp(x, 0, p!.width - 1), clamp(y, 0, p!.height - 1)) }, key: `fill:${Date.now()}:${Math.random()}` };
+        }
+        const run = fillRun!;
+        const r = ops.floodFill(p!, p!.active, x, y, { ...f, mode }, paint, run.ref, more ? run.drag : null, run.key);
+        if (r.ok) changed();
+        return r;
+      }
+      case "selectContiguous":
+      case "selectSimilar": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const x = num(o["x"]), y = num(o["y"]);
+        if (x === undefined || y === undefined) return fail('"x" and "y" are numbers of px.');
+        const mode = (str(o["mode"]) ?? prefs.selectAction) as SelectMode;
+        if (!SELECT_MODES.includes(mode)) return fail('"mode" is replace, add, subtract, intersect or xor.');
+        const kind = a === "selectContiguous" ? "contiguous" : "similar", so = prefs.selectTools[kind];
+        const r = ops.selectRegion(p!, kind, x, y, mode, so, ops.referencePixels(p!, p!.active, so.reference, so.labels, false));
+        if (r.ok) {
+          unsaved = true;
+          refresh();
+        }
+        return r;
+      }
+      case "selectFeather":
+      case "selectGrow":
+      case "selectShrink":
+      case "selectBorder":
+      case "selectSmooth": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (!p!.selection) return fail("Nothing is selected.");
+        if (o["ask"] === true && a !== "selectSmooth") {
+          openSelectWindow(selectCtx, a as SelectWindow);
+          return { ok: true, what: `${PAINTING_ACTIONS[a].title}: its window` };
+        }
+        const radius = num(o["radius"]) ?? 1;
+        if (radius < 1 || radius > 100000) return fail('"radius" is 1 to 100000 px.');
+        const how = ({ selectFeather: "feather", selectGrow: "grow", selectShrink: "shrink", selectBorder: "border", selectSmooth: "smooth" } as const)[a];
+        const r = ops.modifySelection(p!, how, { radius, fromBorder: o["fromBorder"] !== false, antialiasing: o["antialiasing"] === true });
+        if (r.ok) {
+          unsaved = true;
+          refresh();
+        }
+        return r;
+      }
+      case "filter":
+      case "filterAgain": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        let run: FilterRun;
+        if (a === "filterAgain") {
+          if (!lastFilter) return fail("No filter has been used yet.");
+          run = lastFilter;
+        } else {
+          const id = filterIdOf(o["filter"]);
+          if (!id) return fail(`"filter" is one of: ${FILTER_IDS.join(", ")}.`);
+          // (an older id's own values are not the original's: its defaults)
+          run = { filter: id, values: id === o["filter"] ? cleanValues(id, o["values"]) : cleanValues(id, undefined) };
+        }
+        const layer = layerArg(o), f = p!.find(layer);
+        if (!f || f.node.kind !== "paint") return fail("Pick a paint layer: a filter changes its pixels.");
+        if (o["ask"] === true && asks(run.filter)) {
+          openFilterWindow(filterCtx, run, layer);
+          return { ok: true, what: `${FILTERS[run.filter]!.name}: its window` };
+        }
+        const r = applyFilter(p!, layer, run);
+        if (r.ok) {
+          lastFilter = run;
+          changed();
+        }
+        return r;
+      }
+      case "editCut":
+      case "editCopy": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const cut = a === "editCut", sharp = o["sharp"] === true;
+        if (cut && !allowPaint) return fail("Cutting pixels is for people; AI agents may change pixels only in a test setup.");
+        const ids = layersPanel.picked().length ? layersPanel.picked() : [p!.active];
+        const r = editOps.cutCopyPixels(p!, ids, { cut, sharp });
+        if (r) {
+          if (!r.done.ok) return r.done;
+          layerClip = r.clip;
+          if (cut) changed();
+          return r.done;
+        }
+        // (nothing selected: the layers themselves, as Cut Layer and Copy Layer; sharp does nothing then, as in the original)
+        if (sharp) return fail("Nothing is selected.");
+        return act(cut ? "layerClipCut" : "layerClipCopy", {}, allowPaint);
+      }
+      case "editCopyMerged": {
+        const n = needs();
+        if (n) return n;
+        layerClip = editOps.copyMerged(p!);
+        return { ok: true, what: "Copy merged" };
+      }
+      case "editPasteInto": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        // (as the original's: what was cut or copied here keeps its place, moved into the middle when it is off the painting; a picture
+        // from another program goes at the top left; the selection goes; the Transform tool then holds it until it is kept)
+        const pic = o["picture"] as (CanvasImageSource & { width: number; height: number }) | undefined;
+        const pc = pic ? null : layerClip && "merged" in layerClip ? (layerClip as editOps.PixelClip) : null;
+        if (!pic && !pc?.box) return fail("There is nothing to paste.");
+        const clip = makeCanvas(p!.width, p!.height);
+        if (pic) ctxOf(clip).drawImage(pic, 0, 0);
+        else {
+          const d = editOps.pasteOffset(p!, pc!.box, null);
+          ctxOf(clip).drawImage(pc!.merged, d.dx, d.dy);
+        }
+        if (tf) transformEnd();
+        if (p!.selection) ops.selectNone(p!);
+        if (!transformStart(clip)) return fail("Paste into a paint layer that is not locked.");
+        act("tool", { tool: "transform" }, allowPaint);
+        transformPreview();
+        refresh();
+        return { ok: true, what: "Transform" };
+      }
+      case "editPaste":
+      case "editPasteNew": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        // (the host read the clipboard: `picture` is one from another program; otherwise what was cut or copied here)
+        const pic = o["picture"] as (CanvasImageSource & { width: number; height: number }) | undefined;
+        const at = o["at"] === true && (lastPointer.x || lastPointer.y) ? toPainting(lastPointer.x, lastPointer.y) : null;
+        if (a === "editPasteNew") {
+          const from = pic ?? (layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null);
+          if (!from) return fail("There is nothing to paste.");
+          const q = new Painting(from.width, from.height, (np) => {
+            const l = np.addPaintNode("Layer 1 (pasted)");
+            ctxOf(np.canvases.get(l.id)!).drawImage(from, 0, 0);
+            np.touched(l.id, { x0: 0, y0: 0, x1: np.width, y1: np.height });
+            np.active = l.id;
+          });
+          q.resolution = p!.resolution;
+          self.show(q, "Untitled.ora");
+          return { ok: true, what: `${q.width} × ${q.height} px` };
+        }
+        let r: Done;
+        if (pic) r = editOps.pastePicture(p!, pic, at);
+        else if (layerClip) r = ops.pasteLayers(p!, layerClip, editOps.pasteOffset(p!, "box" in layerClip ? (layerClip as editOps.PixelClip).box : null, at), true);
+        else return fail("There is nothing to paste.");
+        if (r.ok) changed();
+        return r;
+      }
+      case "sampleScreen": {
+        const ED = (window as { EyeDropper?: new () => { open(): Promise<{ sRGBHex: string }> } }).EyeDropper;
+        if (!ED) return fail("This browser cannot sample the screen.");
+        // (the colour picked becomes the foreground colour; Escape keeps the one there)
+        void new ED().open().then((c) => host.runCommand("colour", { hex: c.sRGBHex.slice(0, 7) }), () => undefined);
+        return { ok: true, what: "Sampling" };
+      }
+      case "imageProperties":
+      case "imageBackground": {
+        const n = needs();
+        if (n) return n;
+        const q = p!, [r, g, b, al] = q.background;
+        const now = { hex: `#${[r, g, b].map((c) => c.toString(16).padStart(2, "0")).join("")}`, opacity: Math.round((al / 255) * 100) / 100 };
+        if (a === "imageProperties") {
+          const layers = q.all().length;
+          openImageProperties(imageCtx, { w: q.width, h: q.height, res: q.resolution, layers, background: now });
+          return { ok: true, what: "Image Properties" };
+        }
+        if (o["ask"] === true) {
+          openImageBackground(imageCtx, now);
+          return { ok: true, what: "Image Background Color and Transparency" };
+        }
+        const hex = str(o["colour"]) ?? now.hex, op = typeof o["opacity"] === "number" ? o["opacity"] : now.opacity;
+        if (!/^#[0-9a-f]{6}$/i.test(hex) || !(op >= 0 && op <= 1)) return fail('"colour" is #rrggbb and "opacity" 0 to 1.');
+        const next: [number, number, number, number] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).concat(Math.round(op * 255)) as [number, number, number, number];
+        if (next.every((x, i) => x === q.background[i])) return { ok: true, what: "Unchanged" };
+        // (one step while it is changed again and again, as the original merges them)
+        q.change("Change projection color", () => void (q.background = next), 0, "projection");
+        changed();
+        return { ok: true, what: `${hex}, ${Math.round(op * 100)}%` };
+      }
+      case "strokeSelection": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (!p!.selection) return fail("Nothing is selected.");
+        if (o["ask"] === true) {
+          openStrokeSelection(imageCtx, prefs.colour, prefs.second);
+          return { ok: true, what: "Stroke Selection Properties" };
+        }
+        if (!allowPaint) return fail("Stroking is for people; AI agents may change pixels only in a test setup.");
+        const colour = str(o["colour"]) ?? prefs.colour, fillWith = str(o["fill"]) ?? null;
+        if (![colour, fillWith ?? "#000000"].every((c) => /^#[0-9a-f]{6}$/i.test(c))) return fail("Colours are #rrggbb.");
+        const width = typeof o["width"] === "number" ? Math.max(1, Math.trunc(o["width"])) : 1;
+        const r = editOps.strokeSelection(p!, { brush: o["brush"] === true ? styleNow() : null, width, colour, fill: fillWith, opacity: opacityOf(brush()), blend: blendOf(brush()) });
+        if (r.ok) changed();
+        return r;
+      }
+      case "imageSplit": {
+        const n = needs();
+        if (n) return n;
+        // (the window here; the pieces are saved by the host, into the library)
+        openImageSplit(imageCtx, name.split(".")[0] ?? name, p!.comp);
+        return { ok: true, what: "Image Split" };
+      }
+      case "imageSeparate": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (o["ask"] === true) {
+          openSeparateImage(imageCtx);
+          return { ok: true, what: "Separate Image" };
+        }
+        const source = o["source"] === "all" ? "all" : "layer", alpha = (["copy", "separate"] as const).find((x) => x === o["alpha"]) ?? "discard";
+        const r = imageOps.separateImage(p!, { source, alpha, toColor: o["toColor"] === true });
+        if (r.ok) changed();
+        return r.ok ? { ok: true, what: "Separate Image" } : r;
+      }
+      case "imageRotate":
+      case "imageShear":
+      case "imageMirror":
+      case "imageOffset":
+      case "imageCanvasSize":
+      case "imageScale":
+      case "imageTrimLayer": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (tf) transformEnd();
+        const facts = { w: p!.width, h: p!.height, res: p!.resolution };
+        if (o["ask"] === true) {
+          if (a === "imageRotate") openRotateImage(imageCtx);
+          else if (a === "imageShear") openShearImage(imageCtx);
+          else if (a === "imageOffset") openOffsetImage(imageCtx, facts, imageOps.offsetBox(p!));
+          else if (a === "imageCanvasSize") openResizeCanvas(imageCtx, facts);
+          else if (a === "imageScale") openScaleImage(imageCtx, facts);
+          return { ok: true, what: "Asked" };
+        }
+        const number = (k: string, d: number): number => num(o[k]) ?? d;
+        let r: imageOps.ImageChange;
+        if (a === "imageRotate") r = imageOps.rotateImage(p!, (clamp(number("angle", 90), -360, 360) * Math.PI) / 180);
+        else if (a === "imageShear") r = imageOps.shearImage(p!, Math.trunc(clamp(number("x", 0), -45, 45)), Math.trunc(clamp(number("y", 0), -45, 45)));
+        else if (a === "imageMirror") {
+          const axis = str(o["axis"]);
+          if (axis !== "horizontal" && axis !== "vertical") return fail('"axis" is horizontal or vertical.');
+          r = imageOps.mirrorImage(p!, axis === "horizontal");
+        } else if (a === "imageOffset") {
+          const b = imageOps.offsetBox(p!);
+          r = imageOps.offsetImage(p!, number("x", Math.trunc(b.w / 2)), number("y", Math.trunc(b.h / 2)));
+        } else if (a === "imageCanvasSize") r = imageOps.resizeCanvas(p!, number("width", p!.width), number("height", p!.height), number("x", 0), number("y", 0));
+        else if (a === "imageScale") {
+          const w = Math.round(number("width", p!.width)), h = Math.round(number("height", p!.height)), fid = str(o["filter"]);
+          const filter = fid ? filterById(fid) : autoFilterOf(p!, w, h);
+          r = imageOps.scaleImage(p!, w, h, clamp(number("resolution", p!.resolution), 0.01, 100000), filter);
+        } else r = imageOps.trimToLayer(p!, layerArg(o));
+        if (!r.ok) return fail(r.error);
+        if (r.next) {
+          crops.set(r.next, { before: p!, after: null, title: r.title });
+          replacePainting(r.next);
+          unsaved = true;
+        } else changed();
+        return { ok: true, what: r.what ?? r.title };
+      }
+      case "cropToSelection": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const box = p!.selectionBox();
+        if (!box) return fail("Select what to keep first.");
+        const next = p!.cropped(box);
+        if (!next) return fail("The selection holds nothing of the painting.");
+        // (the painting before is kept to go back to: Undo brings it back while the cropped one has no changes of its own)
+        crops.set(next, { before: p!, after: null, rect: { x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0 } });
+        replacePainting(next);
+        unsaved = true;
+        return { ok: true, what: `${next.width} × ${next.height} px` };
+      }
+      case "crop": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const x = num(o["x"]), y = num(o["y"]), w = num(o["width"]), h = num(o["height"]);
+        const given = [x, y, w, h].filter((v) => v !== undefined).length;
+        if (given && given < 4) return fail('Give "x", "y", "width" and "height" together, or none for the Crop tool\'s rectangle.');
+        const r: IRect | null = given ? { x: Math.round(x!), y: Math.round(y!), w: Math.round(w!), h: Math.round(h!) } : cropHave ? cropBox.rect : null;
+        if (!r) return fail("Drag a rectangle with the Crop tool first.");
+        if (r.w <= 0 || r.h <= 0) return fail('"width" and "height" are 1 px or more.');
+        const type = str(o["type"]) ?? prefs.crop.type;
+        if (type !== "image" && type !== "layer") return fail('"type" is image or layer.');
+        cropHave = false;
+        placeCursor();
+        if (type === "layer" && cropTypeSelectable()) {
+          const node = p!.active, d = ops.cropLayer(p!, node, r);
+          if (!d.ok) return d;
+          const h2 = p!.history, step = h2.steps[h2.done - 1];
+          if (step) layerCrops.set(step, { node, rect: r });
+          changed();
+          return d;
+        }
+        // (the image cut to the rectangle, or grown to it with empty pixels past its edges)
+        const next = p!.cropped({ x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h }, true);
+        if (!next) return fail(`The rectangle is larger than the largest painting (${MAX_SIDE} px a side).`);
+        crops.set(next, { before: p!, after: null, rect: r });
+        replacePainting(next);
+        unsaved = true;
+        return { ok: true, what: `${next.width} × ${next.height} px` };
+      }
+      case "cropOptions": {
+        // (the last crop taken up again: a click of the Crop tool with no rectangle, as the original's; else the whole image)
+        if (o["resume"] === true) {
+          if (!p) return needs()!;
+          const c = crops.get(p), h2 = p.history, lc = layerCrops.get(h2.steps[h2.done - 1] ?? {});
+          let rect: IRect | null = null;
+          if (prefs.crop.type === "image" && p.canUndo === null && c?.before && c.rect) {
+            rect = c.rect;
+            act("undo", {}, allowPaint);
+          } else if (prefs.crop.type === "layer" && lc && lc.node === p.active) {
+            rect = lc.rect;
+            act("undo", {}, allowPaint);
+          }
+          cropBox.crop = imageRect();
+          cropBox.setRectInitial(rect ?? imageRect());
+          cropHave = true;
+          placeCursor();
+          toolOptions.draw();
+          redrawOver();
+          return { ok: true, what: rect ? "The last crop, to change" : "The whole image" };
+        }
+        const bool = (k: string): boolean | undefined => (typeof o[k] === "boolean" ? (o[k] as boolean) : undefined);
+        const next = cleanCrop({ ...prefs.crop, ...Object.fromEntries(["center", "grow", "decoration", "type"].filter((k) => k in o).map((k) => [k, o[k]])) });
+        if ("decoration" in o && next.decoration !== o["decoration"]) return fail('"decoration" is none, thirds, fifths, passport or crosshair.');
+        if ("type" in o && next.type !== o["type"]) return fail('"type" is image or layer.');
+        if (next.type === "layer" && "type" in o && painting && !cropTypeSelectable()) return fail("This layer is made from others: a crop applies to the image.");
+        prefs.crop = next;
+        keep();
+        cropBox.centered = next.center;
+        if (cropBox.canGrow !== next.grow) {
+          cropBox.canGrow = next.grow;
+          cropBox.crop = imageRect();
+          // (no longer allowed to grow: the rectangle comes back inside the image, as the original's)
+          if (!next.grow) cropBox.moveHandle("inside", [0, 0], cropBox.rect);
+        }
+        const lw = bool("lockWidth"), lh = bool("lockHeight"), lr = bool("lockRatio");
+        if (lw !== undefined) cropBox.setWidthLocked(lw);
+        if (lh !== undefined) cropBox.setHeightLocked(lh);
+        if (lr !== undefined) cropBox.setRatioLocked(lr);
+        // (a value typed for the rectangle makes one of the whole image first when there is none, as the original's)
+        const sizes = (["x", "y", "width", "height", "ratio"] as const).filter((k) => num(o[k]) !== undefined);
+        if (sizes.length && painting) {
+          if (!cropHave) {
+            cropBox.crop = imageRect();
+            cropBox.setRectInitial(imageRect());
+            cropHave = true;
+          }
+          const r = cropBox.rect;
+          for (const k of sizes) {
+            const v = num(o[k])!;
+            if (k === "x" && Math.round(v) !== r.x) cropBox.setOffset(Math.round(v), cropBox.rect.y);
+            else if (k === "y" && Math.round(v) !== r.y) cropBox.setOffset(cropBox.rect.x, Math.round(v));
+            else if (k === "width" && Math.round(v) !== r.w) cropBox.setWidth(Math.max(0, Math.min(30000, v)));
+            else if (k === "height" && Math.round(v) !== r.h) cropBox.setHeight(Math.max(0, Math.min(30000, v)));
+            else if (k === "ratio" && v !== cropBox.ratio) cropBox.setRatio(Math.max(0, Math.min(99.99, v)));
+          }
+          cropSay(sizes.includes("x") || sizes.includes("y") ? "inside" : "creation");
+        }
+        toolOptions.draw();
+        placeCursor();
+        redrawOver();
+        return ok;
+      }
+      case "brushEditor": {
+        const want = typeof o["open"] === "boolean" ? (o["open"] as boolean) : !editor?.isOpen();
+        if (!want) editor?.close();
+        else if (!editor?.isOpen()) {
+          editor = openBrushEditor({
+            brush: baseBrush,
+            settings: () => settingsOf(baseBrush()),
+            dirty: () => edited.has(prefs.brush),
+            size: () => sizeOf(brush()),
+            opacity: () => opacityOf(brush()),
+            blend: () => blendOf(brush()),
+            blendNames: BLEND_NAMES,
+            switches: () => prefs.editorSwitches,
+            scratchpad,
+            padStyle: () => ({ ...styleNow(), zoom: 1, view: 0 }),
+            padShown: () => prefs.editorPanels.scratchpad,
+            panels: () => prefs.editorPanels,
+            tag: () => prefs.tag,
+            tags: brushTags,
+            menu: (anchor, title, rows) => host.menu(anchor, title, rows as readonly PaintMenuRow[]),
+            listMenu: (anchor) => brushListMenu(anchor),
+            presets: (grid) => {
+              const eng = prefs.editorPanels.engine;
+              grid.dataset["view"] = prefs.brushView;
+              grid.innerHTML = brushCards(listedBrushes().filter((x) => (!prefs.tag || x.tags.includes(prefs.tag)) && (eng === "all" || settingsOf(x).engine === eng)), "No brush of this engine in this tag.");
+              watchPics(grid);
+            },
+            patterns: patternNames,
+            preview: (b, w, h) => brushPreview(b, w, h),
+            run: (a, x) => host.runCommand(a, x),
+            icon: I,
+            dialog: (x) => host.dialog(x),
+            rows: (el, x) => host.settingRows(el, x),
+            treeGuides: (d, l, c) => host.treeGuides(d, l, c),
+            treeSlot: (at0, attrs) => host.treeSlot(at0, attrs),
+          });
+        }
+        refreshEditor();
+        return { ok: true, what: editor?.isOpen() ? "Brush Editor open" : "Brush Editor closed" };
+      }
+      case "brushSettings": {
+        const id = str(o["brush"]) ?? prefs.brush, base = edited.get(id)?.brush ?? brushById(id);
+        if (!base) return fail("There is no such brush.");
+        const set = o["set"];
+        if (!set || typeof set !== "object" || Array.isArray(set)) return fail('"set" is the settings to change, by their keys: {"SizeValue":"0.8"}.');
+        const now = settingsOf(base), params = new Map(now.params);
+        for (const [k, v] of Object.entries(set as Record<string, unknown>)) {
+          if (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") return fail(`"${k}" is a string, a number or true or false.`);
+          params.set(k, String(v));
+        }
+        const settings: PresetSettings = { name: now.name, engine: params.get("paintop") || now.engine, params };
+        const made = brushFromPreset(settings, base.from ?? base.id, base.tags).brush;
+        if (!made) return fail("These settings do not make a brush this app paints.");
+        const b: Brush = { ...made, id: base.id, name: base.name, tags: base.tags, ...(base.from ? { from: base.from } : {}), ...(base.icon ? { icon: base.icon } : {}), ...(brushById(id)?.preset ? { preset: brushById(id)!.preset! } : {}) };
+        edited.set(id, { settings, brush: b });
+        for (const k of [...previews.keys()]) if (k.startsWith(`${id}|`)) previews.delete(k);
+        refresh();
+        syncValues();
+        return { ok: true, what: Object.keys(set).join(", ") };
+      }
+      case "brushEditorPanels": {
+        if (typeof o["scratchpad"] === "boolean") prefs.editorPanels.scratchpad = o["scratchpad"] as boolean;
+        if (typeof o["presets"] === "boolean") prefs.editorPanels.presets = o["presets"] as boolean;
+        const eng = str(o["engine"]);
+        if (eng !== undefined) {
+          if (eng !== "all" && !(eng in ENGINE_NAMES)) return fail(`"engine" is all or one of ${Object.keys(ENGINE_NAMES).join(", ")}.`);
+          prefs.editorPanels.engine = eng;
+        }
+        keep();
+        refreshEditor();
+        return ok;
+      }
+      case "brushNew": {
+        // (as the original's new preset from an engine: that engine's own preset, picked, to change and save by a new name)
+        const eng = str(o["engine"]) ?? "", d = ENGINE_DEFAULTS[eng];
+        if (!d) return fail(`"engine" is one of ${Object.keys(ENGINE_DEFAULTS).join(", ")}.`);
+        const id = `default:${eng}`;
+        if (!brushById(id)) {
+          const settings: PresetSettings = { name: d.name, engine: eng, params: new Map([["paintop", eng], ...Object.entries(d.params)]) };
+          const made = brushFromPreset(settings, d.name, []).brush;
+          if (!made) return fail("That engine's preset could not be made.");
+          addBrushes([{ ...made, id, name: d.name, tags: [], preset: settings }]);
+        }
+        edited.delete(id);
+        return act("brush", { id }, allowPaint);
+      }
+      case "brushRemove": {
+        // (as the original's Delete preset: taken out of the lists; its file is kept)
+        const id = str(o["brush"]) ?? prefs.brush;
+        if (!brushById(id) || isEngineDefault(id)) return fail("There is no such brush in the lists.");
+        if (!prefs.removed.includes(id)) prefs.removed.push(id);
+        edited.delete(id);
+        keep();
+        if (id === prefs.brush) {
+          const next = listedBrushes()[0];
+          if (next) act("brush", { id: next.id }, allowPaint);
+        }
+        refresh();
+        drawBrushGrid();
+        refreshEditor();
+        return { ok: true, what: brushById(id)!.name };
+      }
+      case "transform": {
+        const n = needs();
+        if (n) return n;
+        const mm = o["matrix"];
+        if (mm === undefined) return tf ? transformEnd() : ok;
+        if (!Array.isArray(mm) || mm.length !== 6 || !mm.every((v) => typeof v === "number")) return fail('"matrix" is [a, b, c, d, e, f].');
+        if (tf) {
+          transformRestore();
+          tf = null;
+        }
+        const r = ops.transformLayer(p!, layerArg(o), mm as unknown as tfm.Matrix);
+        if (r.ok) changed();
+        return r;
+      }
+      case "transformApply": {
+        if (!tf) return ok;
+        const r = transformEnd();
+        redrawOver();
+        return r;
+      }
+      case "transformReset": {
+        // (the original's: a change taken back to how it started; with no change, the box let go)
+        if (!tf) return ok;
+        if (tfm.isIdentity(tf.args)) {
+          transformRestore();
+          tf = null;
+        } else {
+          tf.args = tf.start;
+          transformPreview();
+        }
+        redrawOver();
+        return ok;
+      }
+      case "transformOptions": {
+        const tt = prefs.transformTool;
+        if (typeof o["keepAspect"] === "boolean") tt.keepAspect = o["keepAspect"] as boolean;
+        if (typeof o["aroundPivot"] === "boolean") tt.aroundPivot = o["aroundPivot"] as boolean;
+        keep();
+        const shaping = ["x", "y", "rotation", "width", "height", "shearX", "shearY", "pivot", "flip", "turn"].some((k) => o[k] !== undefined);
+        if (shaping && !tf && (tool !== "transform" || !transformStart())) return fail("Pick the Transform tool with paint on the layer first.");
+        if (tf) {
+          let a = tf.args;
+          const x = num(o["x"]), y = num(o["y"]);
+          if (x !== undefined || y !== undefined) {
+            const [px, py] = tfm.positionOf(a);
+            a = tfm.positionTo(a, x ?? px, y ?? py);
+          }
+          const keepAt = (change: (v: tfm.FreeArgs) => tfm.FreeArgs): tfm.FreeArgs => {
+            // (about the pivot when transforming around it, as the original's anchor holder)
+            if (!tt.aroundPivot) return change(a);
+            const at = tfm.pivotAt(a), before = tfm.apply(tfm.matrixOf(a), at), next = change(a), after = tfm.apply(tfm.matrixOf(next), at);
+            return { ...next, tc: [next.tc[0] + before[0] - after[0], next.tc[1] + before[1] - after[1]] };
+          };
+          const rot = num(o["rotation"]);
+          if (rot !== undefined) a = keepAt((v) => ({ ...v, az: (rot * Math.PI) / 180 }));
+          const w = num(o["width"]), h = num(o["height"]);
+          if (w !== undefined || h !== undefined) {
+            a = keepAt((v) => {
+              let sx = w !== undefined ? w / 100 : v.sx, sy = h !== undefined ? h / 100 : v.sy;
+              if (tt.keepAspect && v.sx && v.sy) {
+                if (w !== undefined && h === undefined) sy = (v.sy / v.sx) * sx;
+                if (h !== undefined && w === undefined) sx = (v.sx / v.sy) * sy;
+              }
+              return { ...v, sx: sx || v.sx, sy: sy || v.sy };
+            });
+          }
+          const shx = num(o["shearX"]), shy = num(o["shearY"]);
+          if (shx !== undefined || shy !== undefined) a = keepAt((v) => ({ ...v, shx: shx !== undefined ? shx / 100 : v.shx, shy: shy !== undefined ? shy / 100 : v.shy }));
+          const pv = num(o["pivot"]);
+          if (pv !== undefined) a = tfm.pivotTo(a, tf.bounds, Math.round(pv));
+          if (o["flip"] === "x" || o["flip"] === "y") a = tfm.flip(a, o["flip"], tt.aroundPivot);
+          if (o["turn"] === "cw" || o["turn"] === "ccw") a = tfm.quarterTurn(a, o["turn"] === "cw", tt.aroundPivot);
+          tf.args = a;
+          transformPreview();
+        }
+        toolOptions.draw();
+        redrawOver();
+        return ok;
+      }
+      case "scratchpadFill": {
+        // (as the original's scratchpad buttons; the view is the editor's, 250 by 300)
+        const sp = scratchpad(), vw = 250, vh = 300, how = str(o["with"]);
+        if (how === "white") sp.fillColour("#ffffff");
+        else if (how === "background") sp.fillColour(prefs.second);
+        else if (how === "image") {
+          if (!p) return fail("No painting is open.");
+          sp.fillImage(p.comp, vw, vh);
+        } else if (how === "gradient") {
+          const g = gradientNow();
+          if (!g) {
+            void readGradient(prefs.gradientTool.gradient).then((err) => err && host.say(err));
+            return fail("The gradient is still being read: try again in a moment.");
+          }
+          sp.fillGradient(gradientBaked(g), vw, vh);
+        } else if (how === "icon") {
+          const b = baseBrush(), pic = b.icon?.startsWith("data:image/png;base64,") ? b.icon : null;
+          if (pic) {
+            const img = new Image();
+            img.onload = () => (sp.fillIcon(img), refreshEditor());
+            img.src = pic;
+          } else sp.fillIcon(brushPreview(b, 200, 200) as CanvasImageSource);
+        } else return fail('"with" is icon, image, gradient, background or white.');
+        refreshEditor();
+        return ok;
+      }
+      case "brushSwitches": {
+        const sw = prefs.editorSwitches;
+        for (const k of ["eraserSize", "eraserOpacity", "tweaks"] as const) if (typeof o[k] === "boolean") sw[k] = o[k] as boolean;
+        keep();
+        refreshEditor();
+        return ok;
+      }
+      case "brushReload": {
+        const id = str(o["brush"]) ?? prefs.brush;
+        if (!edited.delete(id)) return { ok: true, what: "Not changed" };
+        for (const k of [...previews.keys()]) if (k.startsWith(`${id}|`)) previews.delete(k);
+        refresh();
+        syncValues();
+        return { ok: true, what: "Reloaded" };
+      }
+      case "brushView": {
+        const v = str(o["view"]);
+        if (v !== "thumbnails" && v !== "details") return fail('"view" is thumbnails or details.');
+        prefs.brushView = v;
+        keep();
+        panels.brushes.querySelector<HTMLElement>("[data-brush-grid]")?.setAttribute("data-view", v);
+        document.querySelector<HTMLElement>("[data-b-presets]")?.setAttribute("data-view", v);
+        return { ok: true, what: v === "thumbnails" ? "Thumbnails" : "Details" };
+      }
+      case "brushTag": {
+        const tag = str(o["tag"]) ?? "";
+        if (tag && !allBrushes().some((x) => x.tags.includes(tag))) return fail(`No brush has the tag “${tag}”. The tags: ${brushTags().join(", ") || "none"}.`);
+        prefs.tag = tag;
+        keep();
+        const sel = panels.brushes.querySelector<HTMLSelectElement>("[data-brush-tag]");
+        if (sel) sel.value = tag;
+        drawBrushGrid();
+        refreshEditor();
+        return { ok: true, what: tag || "All brushes" };
+      }
+      default:
+        return fail("That is done by the app.");
+    }
+  }
+
+  const self: PaintingApp = {
+    root,
+    panels,
+    bars,
+    toolbox: {
+      // (laid across, its strip is at its left: it takes width, not height)
+      min: (across) => {
+        const b = toolIcon() + 10, r = toolboxRoom();
+        return across ? { w: Math.ceil(b + r.w + r.strip), h: Math.ceil(b + r.h) } : { w: Math.ceil(b + r.w), h: Math.ceil(b + r.h + r.strip) };
+      },
+      fit: (across) => {
+        const b = toolIcon() + 10, r = toolboxRoom();
+        return Math.ceil(b * 2 + (across ? r.h : r.w));
+      },
+    },
+    get recorder() {
+      return recorder;
+    },
+    get painting() {
+      return painting;
+    },
+    get unsaved() {
+      return unsaved;
+    },
+    get localPies() {
+      return localPies;
+    },
+    set localPies(m: Record<string, string[]>) {
+      localPies = m;
+    },
+    get name() {
+      return name;
+    },
+    act,
+    show(p, n) {
+      stash();
+      // (an empty painting not changed, as the view starts with, gives its tab to the one opened)
+      const blank = docs.find((d) => d.p === painting && !unsaved && d.p.strokes === 0 && !tag);
+      if (blank) {
+        docs.splice(docs.indexOf(blank), 1);
+        blank.p.dispose();
+      }
+      p.undoKept = Number(host.setting("undoSteps") ?? 200) || 200;
+      loadRefPictures(p);
+      const d: Doc = { p, name: n, unsaved: false, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };
+      d.recorder.reset(p);
+      docs.push(d);
+      fitted = false;
+      load(d);
+      drawBrushes();
+      requestAnimationFrame(() => fit());
+    },
+    get tag() {
+      return tag;
+    },
+    set tag(t: string | null) {
+      tag = t;
+    },
+    clipPicture() {
+      return layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null;
+    },
+    showTag(t) {
+      const i = docs.findIndex((d) => (d.p === painting ? tag : d.tag) === t);
+      if (i < 0) return false;
+      act("docPick", { index: i }, false);
+      return true;
+    },
+    saved(n) {
+      name = n;
+      unsaved = false;
+      localPies = {};
+      syncValues();
+      drawDocs();
+    },
+    visible(on) {
+      shown = on;
+      syncVectors(); // (the app's tools on a vector layer, and their toolbar, only while the view shows)
+      if (!on) {
+        cancelStroke();
+        quick.close();
+      } else {
+        if (!fitted) requestAnimationFrame(() => fit());
+        redraw();
+        surface.focus({ preventScroll: true });
+      }
+    },
+    brushPreview,
+    presetNow: () => ({ brush: baseBrush(), settings: settingsOf(baseBrush()) }),
+    presetClean: () => {
+      const b = brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
+      return { brush: b, settings: b.preset ?? presetOf(b) };
+    },
+    renamed: (from, to, name) => {
+      const e = edited.get(from);
+      if (e) {
+        edited.delete(from);
+        edited.set(to, { brush: { ...e.brush, id: to, name }, settings: { ...e.settings, name } });
+      }
+      for (const k of [...previews.keys()]) if (k.startsWith(`${from}|`) || k.startsWith(`${to}|`)) previews.delete(k);
+      refresh();
+      refreshEditor();
+    },
+    brushesChanged() {
+      // (a brush kept as chosen that has just been listed is read; previews of brushes gone are dropped)
+      previews.clear();
+      if (brushById(prefs.brush)?.stub) readBrush(prefs.brush);
+      drawBrushes();
+      void patternsPanel.draw();
+      syncValues();
+    },
+    gpuStrokesOnAnyCard(on) {
+      anyCard = on;
+      if (gl) glStrokes = GlStrokes.on(gl.context, gl.layers, anyCard);
+      redraw();
+    },
+    shownPixel(x, y) {
+      const p = painting;
+      if (!p || !shown) return null;
+      paint(null);
+      const dpr = window.devicePixelRatio || 1, q = new DOMMatrix().scale(dpr, dpr).multiply(matrix()).transformPoint(new DOMPoint(x + 0.5, y + 0.5));
+      const px = Math.floor(q.x), py = Math.floor(q.y);
+      if (px < 0 || py < 0 || px >= surface.width || py >= surface.height) return null;
+      return gl ? gl.pixel(px, py, surface.height) : [...sx.getImageData(px, py, 1, 1).data];
+    },
+    pixel(x, y, layer) {
+      const p = painting, c = layer ? (p?.canvases.get(layer) ?? p?.images.get(layer)) : p?.comp;
+      if (!p || !c || x < 0 || y < 0 || x >= p.width || y >= p.height) return null;
+      const t = makeCanvas(1, 1), tx = t.getContext("2d", { willReadFrequently: true })!;
+      tx.drawImage(c, Math.floor(x), Math.floor(y), 1, 1, 0, 0, 1, 1);
+      return [...tx.getImageData(0, 0, 1, 1).data];
+    },
+    selected() {
+      const p = painting;
+      if (!p) return 0;
+      const a = p.selectionAlpha();
+      if (!a) return 1;
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) sum += a[i]!;
+      return sum / (a.length * 255);
+    },
+    compositionPictures() {
+      const p = painting;
+      if (!p) return null;
+      // (each ticked one applied for a moment, its picture taken, then the layers back as they were)
+      const was = storeComposition(p, "", () => false), out: Array<{ name: string; canvas: Canvas }> = [];
+      for (const c of p.compositions.filter((x) => x.export)) {
+        applyVisibility(p, c);
+        p.recompose(null);
+        const pic = makeCanvas(p.width, p.height);
+        ctxOf(pic).drawImage(p.comp, 0, 0);
+        out.push({ name: c.name, canvas: pic });
+      }
+      applyVisibility(p, was);
+      p.recompose(null);
+      return out;
+    },
+    state() {
+      const p = painting;
+      return {
+        open: !!p,
+        name,
+        unsaved,
+        localPies,
+        width: p?.width ?? 0,
+        height: p?.height ?? 0,
+        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(hasEffects(n.style) ? { styled: true } : {}), ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.kind === "vector" ? { items: (JSON.parse(n.vector ?? "[]") as unknown[]).length, editing: n.id === vectorEd?.id } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
+        picked: layersPanel.picked(),
+        isolated: !!isolated,
+        active: p?.active ?? "",
+        selection: !!p?.selection,
+        undo: p?.canUndo ?? null,
+        redo: p?.canRedo ?? null,
+        strokes: p?.strokes ?? 0,
+        lift,
+        brush: prefs.brush,
+        brushes: allBrushes().map((x) => ({ id: x.id, name: x.name, tags: [...x.tags], ...(x.from || x.stub ? { read: !x.stub, picture: !!x.icon } : {}) })),
+        brushView: prefs.brushView,
+        layersView: prefs.layers,
+        smoothing: prefs.smoothing,
+        view: !gl ? "2d" : painting && GlLayers.can(painting) ? "graphics card, layers" : "graphics card",
+        gpuStrokes: !!painting?.gpu,
+        selectAction: prefs.selectAction,
+        crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
+        brushEdited: edited.has(prefs.brush),
+        transform: tf ? { bounds: tf.bounds, args: tf.args, options: prefs.transformTool } : null,
+        dyna: prefs.dyna,
+        bezier: figure?.kind === "bezier" ? figure.nodes.map((n) => n.p) : null,
+        colorize: ((): Record<string, unknown> | null => {
+          const f = painting?.find(painting.active), cz = f?.node.colorize;
+          return cz ? { ...cz, needsUpdate: ops.colorizeNeedsUpdate(painting!, f.node.id), coloring: !!painting!.colorizing.get(f.node.id)?.coloring } : null;
+        })(),
+        magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
+        compositions: painting ? painting.compositions.map((c) => ({ ...c })) : [],
+        vector: vectorEd?.ed.info?.() ?? null,
+        histogram: histogram.peaks(),
+        channels: [...channelsOf(p ?? null)],
+        grid: painting ? { ...painting.grid, look: prefs.gridLook } : null,
+        guides: painting ? { ...painting.guides, look: prefs.guidesLook } : null,
+        snap: { ...prefs.snap },
+        rulers: { ...prefs.rulers },
+        references: painting ? { list: painting.refImages.map((r) => ({ ...r, m: [...r.m] })), picked: [...refTool.picked()], selT: [...refTool.selT()], pictures: [...painting.refPictures.keys()].filter((k) => painting!.refImages.some((r) => r.key === k)), view: assistView.references } : null,
+        assistants: painting ? { ...writeAssistants(painting.assists, painting.assistShared), colour: painting.assistColour, selected: assistTool.selected(), making: assistTool.making, type: prefs.assistTool.type, local: prefs.assistTool.local, view: { ...assistView }, buttons: { ...assistButtons }, snap: { brush: { ...assistSnap.brush }, multibrush: { ...assistSnap.multibrush } } } : null,
+        multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },
+        measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,
+        brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),
+        brushSmudge: brush().smudge ?? null,
+        brushTag: prefs.tag,
+        size: sizeOf(brush()),
+        opacity: opacityOf(brush()),
+        colour: prefs.colour,
+        eraser,
+        tool,
+        pose: { ...pose },
+        recording: recorder.on,
+        frames: recorder.count,
+        checkpoints: p ? (p.checkpoints.get(p.active) ?? []).map((c) => ({ id: c.id, name: c.name })) : [],
+        kept: p?.kept ?? 0,
+        drawn: { ...drawn },
+        quick: { showing: quick.showing(), ...quick.state() },
+      };
+    },
+  };
+  return self;
+}

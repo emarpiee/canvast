@@ -128,6 +128,42 @@
    "alt": "Two sketches tagged sketch and two value studies tagged value-study, the Tags panel listing the tags with their counts"
   },
   {
+   "file": "painting.webp",
+   "section": "#painting",
+   "use": "Paint a landscape study with pixels: brushes that follow the pen, paint that mixes, layers, and your references beside it.",
+   "alt": "The Painting view: a dusk landscape of sky, blue hills, a field and a tree painted in six layers, the Brushes and Colour panels on the left, Layers, Versions and Timelapse on the right"
+  },
+  {
+   "file": "painting-brushes.webp",
+   "section": "#painting-brushes",
+   "use": "Choose a brush by the stroke it makes, and set how pressure changes it.",
+   "alt": "The Brushes panel: twelve brushes each shown by its own stroke, Chalk picked, the size, opacity and stabilizer sliders and the pressure curve under them"
+  },
+  {
+   "file": "painting-selection.webp",
+   "section": "#painting-selections",
+   "use": "Paint only inside the tree: its paint becomes the selection, and strokes stay in it.",
+   "alt": "The landscape study with the tree's opaque part selected, everything outside it dimmed, the Tree layer active in the Layers panel"
+  },
+  {
+   "file": "painting-versions.webp",
+   "section": "#checkpoints",
+   "use": "Keep a layer as it is before a bold change, and go back to it if the change does not work.",
+   "alt": "The Versions panel for the Tree layer: two checkpoints, Bare branches and Fuller crown, each with a small picture, the time, a button to go back and one to delete"
+  },
+  {
+   "file": "painting-timelapse.webp",
+   "section": "#timelapse",
+   "use": "Share how a painting grew: a small picture every few strokes, played back or made into a GIF.",
+   "alt": "The Timelapse panel recording every 3 strokes, its last picture of the study, the number of pictures and buttons to play, make a GIF, make a video and clear"
+  },
+  {
+   "file": "painting-settings.webp",
+   "section": "#painting-settings",
+   "use": "Choose where new paintings go, their size and paper, and how often they save.",
+   "alt": "Settings, Painting page: the paintings folder, a new painting's size and paper colour, and how often it saves"
+  },
+  {
    "file": "pen.webp",
    "section": "#pen",
    "use": "Find the gesture: draw a line of action over each drawing.",

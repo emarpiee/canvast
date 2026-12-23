@@ -20,7 +20,7 @@ type Base = {
 };
 export type Setting = Base &
   (
-    | { readonly t: "range"; readonly min: number; readonly max: number; readonly step: number; readonly def: number; /** The usual span, which Randomize keeps to (the whole span can be slow or empty). */ readonly usual: readonly [number, number] }
+    | { readonly t: "range"; readonly min: number; readonly max: number; readonly step: number; readonly def: number; /** The usual span, which Randomize keeps to (the whole span can be slow or empty). */ readonly usual: readonly [number, number]; /** The slider gives small values more room: the value grows as its place to this power (3: a cube). */ readonly exp?: number }
     | { readonly t: "choice"; readonly opts: readonly (readonly [string, string])[]; readonly def: string; /** A dropdown however few there are: its names do not fit side by side. */ readonly dropdown?: true }
     | { readonly t: "toggle"; readonly def: boolean }
     /** A colour "#rrggbb"; with `hide`, "" means none (the eye of the panel). */

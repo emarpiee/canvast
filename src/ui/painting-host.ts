@@ -1,0 +1,1047 @@
+import { commands } from "../commands/registry";
+import type { Command, OptionSpec, Result, RunContext } from "../commands/types";
+import { setSetting } from "../commands/settings-commands";
+import type { SettingsStore } from "../settings/settings";
+import { packageOn } from "../app/packages";
+import type { Session } from "../app/session";
+import type { AssetLibrary } from "../assets/asset-library";
+import { meta } from "../assets/asset-catalog";
+import { zipEntry } from "../assets/art-preview";
+import { writeZip } from "../storage/zip";
+import { fileInLibrary } from "../app/library-filing";
+import { openArchive } from "../assets/archive";
+import { listedFolders } from "../assets/asset-catalog";
+import { newObjectId } from "../doc/model";
+import { cleanName, splitName } from "../doc/file-names";
+import { ICONS } from "./icons";
+import { toolCursor } from "./tool-cursor";
+import { mountSettings } from "./setting-rows";
+import { makeModal } from "./modal";
+import { treeGuides, treeSlot } from "./tree";
+import { chooseDialog, promptDialog } from "./confirm";
+import { panelHtml } from "./panel";
+import { resizeEdges, resized } from "./resize-edges";
+import { openMoreMenu, type MenuItem } from "./more-menu";
+import { openLibraryPicker } from "./library-picker";
+import { openColourPopover, pickerPrefs } from "./colour-popover";
+import { createColourPicker } from "../colour-picker";
+import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor } from "../painting";
+import { keyCommand, registerKeyCommands } from "../settings/keymap";
+
+/**
+ * The painting tool in canvast (src/painting/, a package that knows nothing of the app): this file is its one link. It gives the package
+ * what it asks of a host (icons, the colour picker, where its settings are kept), docks its panels in a dock of its own view, runs each
+ * of its actions as the command `painting.<action>`, and keeps paintings in the library as OpenRaster files.
+ *
+ * Settings > Painting > Painting tool switches it as a whole: off, its tab, view, panels and commands are gone and its code is never
+ * read (it is read the first time the view opens). Paintings stay in the library and on canvases as pictures, and PhotoCraft opens them.
+ *
+ * AI agents and other outside callers may make, open, save, place and arrange paintings, but not paint strokes, fill or clear: those are
+ * refused to them, except in a test setup (canvast opened with #debug, as the automated tests and test builds are).
+ */
+export interface PaintingDeps {
+  settings: SettingsStore;
+  session: Session;
+  assets: AssetLibrary;
+  /** A line for the person (the app's notices). */
+  say(text: string): void;
+  /** Show the Painting view (the app's view switch then calls `show`). */
+  enterView(): void;
+  /** Show the canvas. */
+  toCanvas(): void;
+  /** Whether the Painting view is the one shown. */
+  inView(): boolean;
+  /** A library item opened in PhotoCraft (when it is in this build). */
+  photoCraft?: (hash: string) => void;
+  /** Vector layers: the canvas's own items, drawn and edited by the canvas's own renderer, tools and floating toolbar (app/vector-layer.ts). */
+  vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; edit(o: VectorEditOptions): VectorEditor | null };
+}
+
+export interface PaintingHostApi {
+  /** Whether the tool is switched on (Settings > Painting). */
+  enabled(): boolean;
+  show(): void;
+  hide(): void;
+  /** For the debug hook: the tool's state (null until its view opened once). */
+  state(): Record<string, unknown> | null;
+  /** Save what is open, if it has changes (leaving, closing the app). */
+  saveIfChanged(): Promise<void>;
+  /** For tests: a pixel of a layer or of the picture, and how much is selected. */
+  pixel(x: number, y: number, layer?: string): number[] | null;
+  shownPixel(x: number, y: number): number[] | null;
+  gpuStrokesOnAnyCard(on: boolean): void;
+  selected(): number;
+}
+
+const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
+const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
+// (the package's panels, named here so the commands list them before the package is read)
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels" };
+/** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
+const DEFAULT_LAYOUT: Layout = {
+  v: 1,
+  areas: {
+    left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels"], active: "layers", size: 0 }] },
+    bottom: { size: 240, groups: [] },
+  },
+  floats: [],
+  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels"],
+  sized: true,
+};
+
+export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
+  const { settings, session, assets } = d;
+  const on = (): boolean => packageOn("painting"); // (the developer's switch: src/app/packages.ts)
+  let app: PaintingApp | null = null;
+  let loading: Promise<PaintingApp> | null = null;
+  let dock: Dock | null = null;
+  let section: HTMLElement | null = null;
+  let autoTimer = 0;
+
+  /** The tool's keys in Settings > Shortcuts (kept with the workspace): listed now, and again when the person makes or deletes a pie. */
+  const listKeys = (): void => {
+    if (!on()) return registerKeyCommands("painting.", []);
+    registerKeyCommands("painting.", keyList(settings.get("painting.quick")).map((k) => keyCommand(`painting.${k.id}`, k.name, k.group, k.key, k.none ? [] : k.key, "painting")));
+  };
+  listKeys();
+
+  /** The view, made the first time it is needed: the package is read then. */
+  function ensure(): Promise<PaintingApp> {
+    if (app) return Promise.resolve(app);
+    loading ??= (async () => {
+      const pkg = await import("../painting");
+      section = document.createElement("section");
+      section.id = "painting-view";
+      section.className = "painting-view";
+      section.setAttribute("aria-label", "Painting");
+      section.hidden = true;
+      document.body.append(section);
+      const made = pkg.createPainting({
+        runCommand: (a, o) => void commands.press(`painting.${a}`, { ...o }),
+        icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
+        toolCursor: (n) => toolCursor((ICONS as Record<string, string>)[n] ?? ""),
+        settingRows: (el, o) => mountSettings(el, { ...o, idPrefix: "pt-n-" }),
+        dialog: (o) => {
+          const dlg = makeModal(o);
+          dlg.addEventListener("close", () => dlg.remove());
+          dlg.show();
+          return dlg;
+        },
+        treeGuides: (d, l, c) => treeGuides(d, l, c),
+        treeSlot: (at, attrs) => treeSlot(at, attrs),
+        chooseColour: (anchor, name, value, pick) => openColourPopover(anchor, { name, value, onInput: pick }),
+        colourPicker: (el, value, pick) => {
+          const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false });
+          el.append(p.el);
+          // (as the original's colour selector, the wheel takes the panel's width: laid out again as the panel is sized)
+          // (the wheel as large as the panel lets it be shown whole, as the original's selector takes the smaller of its width and height:
+          // what is beside it and above or below it in the panel keeps its room)
+          const fit = (): void => {
+            const box = el.closest<HTMLElement>(".pt-panel") ?? el, w = el.clientWidth, h = box.clientHeight;
+            if (!w || !h || !p.el.isConnected) return;
+            const ring = [...p.el.querySelectorAll<HTMLElement>(".cp-wheel, .cp-disc, .cp-plane")].find((r) => r.getBoundingClientRect().width > 0);
+            if (!ring) return;
+            // (what the panel holds, top to bottom, measured from its parts: its scroll height cannot say how much room is left)
+            const r = ring.getBoundingClientRect(), kids = [...box.children].map((k) => k.getBoundingClientRect()).filter((k) => k.height > 0);
+            const held = kids.length ? Math.max(...kids.map((k) => k.bottom)) - Math.min(...kids.map((k) => k.top)) : r.height, cs = getComputedStyle(box);
+            const across = w - (p.el.getBoundingClientRect().width - r.width), down = h - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - (held - r.height);
+            p.setSize(Math.floor(Math.min(across, down)));
+          };
+          const seen = new ResizeObserver(fit);
+          seen.observe(el);
+          queueMicrotask(() => { const box = el.closest<HTMLElement>(".pt-panel"); if (box) seen.observe(box); });
+          return (hex) => p.setValue(hex);
+        },
+        menu: (anchor, title, rows, again) => openMoreMenu(anchor, menuItems(rows), title, again ? { keepOpen: true, refresh: () => menuItems(again()) } : {}),
+        pickPicture: async (anchor) => {
+          const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+          const items = list.filter((e) => e.present && !meta(e).hidden && /\.(png|jpe?g|webp|gif|avif|bmp)$/i.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          const h = await openLibraryPicker(anchor, items, { noun: ["picture", "pictures"] });
+          return h ? { hash: h, name: items.find((i) => i.hash === h)?.name ?? "" } : null;
+        },
+        loadPicture: async (h) => {
+          const rec = await assets.record(h).catch(() => undefined);
+          return rec ? await createImageBitmap(rec.blob).catch(() => null) : null;
+        },
+        askNumber: async (title, label, value, min, max) => {
+          const v = await promptDialog({ title, lines: [label], value: String(value), confirmLabel: "OK" });
+          const n = v === null ? NaN : Math.round(Number(v));
+          return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : null;
+        },
+        askText: (title, label, value) => promptDialog({ title, lines: [label], value, confirmLabel: "OK" }),
+        panelHere: (id) => panelHere(id),
+        putBack: (id) => putBack(id),
+        panelShown: (id) => panelShown(id),
+        setting: (n) => settings.get(`painting.${n}` as never),
+        onSetting: (fn) => void settings.subscribe((k) => String(k).startsWith("painting.") && fn(String(k).slice(9))),
+        keysChanged: () => listKeys(),
+        keepQuick: (json) => setSetting("painting.quick", json),
+        keepSetting: (n, v) => setSetting(`painting.${n}` as never, v as never),
+        prefs: () => settings.get("painting.prefs"),
+        keepPrefs: (json) => setSetting("painting.prefs", json),
+        loadBrush: (id) => loadBrush(id),
+        gradientFiles: async () => {
+          const pkg = await import("../painting");
+          return index ? pkg.indexedGradients(index).map((g) => ({ id: g.id, name: g.name, file: g.file, bytes: () => readSource(g.src) })) : [];
+        },
+        patternFiles: async () => {
+          const pkg = await import("../painting");
+          return index ? pkg.indexedPatterns(index).map((g) => ({ id: g.id, name: g.name, bytes: () => readSource(g.src) })) : [];
+        },
+        paletteFiles: async () => {
+          const pkg = await import("../painting");
+          return index ? pkg.indexedPalettes(index).map((g) => ({ id: g.id, name: g.name, file: g.file, read: async () => { const b = await readSource(g.src); return b ? pkg.readPaletteFile(g.file, b, openBundle) : null; } })) : [];
+        },
+        pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
+        say: d.say,
+        writeClipboard: async (png) => (await writeSystemClipboard({ image: png })) !== "failed",
+        ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit } : {}),
+      });
+      section.append(made.root);
+      // the panels' areas round the painting (left, right, below), each a column of groups of tabs; windows float over the view
+      const stage = made.root.querySelector<HTMLElement>(".pt-stage")!;
+      const work = document.createElement("div"), left = document.createElement("div"), right = document.createElement("div"), bottom = document.createElement("div");
+      work.className = "pt-work";
+      left.className = "pt-area is-left";
+      right.className = "pt-area is-right";
+      bottom.className = "pt-area is-bottom";
+      left.dataset["testid"] = "painting-area-left";
+      right.dataset["testid"] = "painting-area-right";
+      bottom.dataset["testid"] = "painting-area-bottom";
+      stage.replaceWith(work);
+      work.append(left, stage, right);
+      work.after(bottom);
+      dock = new pkg.Dock({
+        root: made.root, left, right, bottom,
+        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(p.strip ? { strip: true, min: (across: boolean) => made.toolbox.min(across), fit: (across: boolean) => made.toolbox.fit(across) } : {}) })),
+        defaults: DEFAULT_LAYOUT,
+        icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
+        narrow: () => matchMedia("(max-width: 640px)").matches,
+        changed: (json) => setSetting("painting.dock", json),
+        // (a floating window sizes from every side and corner, as the app's own floating panels do)
+        edges: (box, o) => {
+          let from = o.get();
+          resizeEdges(box, { start: () => void (from = o.get()), move: (dx, dy, edge) => o.set(resized(from, edge, dx, dy, o.min)), end: o.end });
+        },
+      }, settings.get("painting.dock"));
+      let resizing = 0;
+      // view-state: (the panels' layout redrawn for a small or a large screen)
+      addEventListener("resize", () => {
+        cancelAnimationFrame(resizing);
+        resizing = requestAnimationFrame(() => dock?.render());
+      });
+      // view-state: (a tab, a group's bar, a splitter or a window's corner pressed: the dock moves it; kept by painting.dock)
+      made.root.addEventListener("pointerdown", (e) => {
+        if (!dock || !(e.target as HTMLElement).closest(".pt-area, .pt-floats")) return;
+        if (!dock.down(e)) return;
+        e.preventDefault();
+        const move = (m: PointerEvent): void => dock?.pointerMove(m);
+        const up = (u: PointerEvent): void => {
+          removeEventListener("pointermove", move);
+          removeEventListener("pointerup", up);
+          removeEventListener("pointercancel", up);
+          dock?.up(u);
+        };
+        addEventListener("pointermove", move);
+        // view-state: (the press ends)
+        addEventListener("pointerup", up);
+        // view-state: (the press ends)
+        addEventListener("pointercancel", up);
+      });
+      // view-state: (a double-click on a tab or a group's bar floats it, or docks it again)
+      made.root.addEventListener("dblclick", (e) => void dock?.dblclick(e));
+      // commands: painting.showPanel, painting.dockPanel (a title bar's × closes its panel, Panels on the bar shows it again; its float button floats or docks it; its lock keeps it in place)
+      made.root.addEventListener("click", (e) => {
+        const t = e.target as HTMLElement, x = t.closest<HTMLElement>("[data-close-tab]"), f = t.closest<HTMLElement>("[data-dock-float]"), l = t.closest<HTMLElement>("[data-dock-lock]");
+        if (x) void commands.press("painting.showPanel", { panel: x.dataset["closeTab"], on: false });
+        else if (f) void commands.press("painting.dockPanel", { panel: f.dataset["dockFloat"], float: !dock?.isFloating(f.dataset["dockFloat"]!) });
+        else if (l) void commands.press("painting.dockPanel", { panel: l.dataset["dockLock"], lock: !dock?.isFixed(l.dataset["dockLock"]!) });
+      });
+      addPanelsButton(made);
+      app = made;
+      await openFirst(made);
+      // (the resource folder's brushes, read a moment later, and again when the folder named in Settings changes)
+      void readResources(made).catch(() => null);
+      settings.subscribe((k) => k === "painting.resources" && void readResources(made).catch(() => null));
+      return made;
+    })();
+    return loading;
+  }
+  const ids = (): PanelId[] => PANEL_IDS.slice();
+  const titleOf = (id: PanelId): string => PANEL_TITLES[id] ?? id;
+
+  /** Workspaces: layouts of the panels saved by name, kept with the workspace. */
+  const workspaces = (): Record<string, string> => {
+    try {
+      const o = JSON.parse(settings.get("painting.workspaces") || "{}") as Record<string, unknown>;
+      return Object.fromEntries(Object.entries(o).filter((e): e is [string, string] => typeof e[1] === "string"));
+    } catch {
+      return {};
+    }
+  };
+
+  /** The bar's Panels and Workspaces buttons: which panels show; the layouts saved, a new one, the title bars. */
+  function addPanelsButton(a: PaintingApp): void {
+    const bar = a.root.querySelector(".pt-bar");
+    if (!bar) return;
+    const b = document.createElement("div");
+    b.className = "pt-group";
+    b.innerHTML = `<button type="button" class="pt-btn" data-panels aria-haspopup="menu" aria-label="Panels" title="Panels: show or hide">${ICONS.panelRight}</button><button type="button" class="pt-btn" data-workspaces aria-haspopup="menu" aria-label="Workspaces" title="Workspaces: layouts of the panels">${ICONS.panelRight}</button>`;
+    bar.append(b);
+    // view-state: (which panels show, and the workspaces: a menu of each; every row runs its command)
+    b.addEventListener("click", (e) => {
+      const t = e.target as HTMLElement;
+      const btn = t.closest<HTMLElement>("[data-panels]");
+      if (btn) {
+        // (as the original's Settings › Dockers: every panel by its name, in the order of the alphabet, ticked when shown; a press shows or
+        // hides it and the menu closes)
+        const rows = ids().map((id) => ({ id, title: titleOf(id) })).sort((x, y) => x.title.localeCompare(y.title));
+        openMoreMenu(btn, rows.map(({ id, title }) => ({ label: title, icon: ICONS.panelRight, hint: "", checked: !!dock?.isShown(id), disabled: !!dock?.isFixed(id), command: "painting.showPanel", run: () => void commands.press("painting.showPanel", { panel: id }) })), "Panels");
+        return;
+      }
+      const ws = t.closest<HTMLElement>("[data-workspaces]");
+      if (!ws) return;
+      const saved = Object.keys(workspaces()).sort((x, y) => x.localeCompare(y));
+      openMoreMenu(ws, [
+        { label: "Default", icon: ICONS.panelRight, hint: "The panels as they first were", command: "painting.workspace", run: () => void commands.press("painting.workspace", { load: "Default" }) },
+        ...saved.map((n) => ({ label: n, icon: ICONS.panelRight, hint: "A layout you saved", command: "painting.workspace", run: () => void commands.press("painting.workspace", { load: n }) })),
+        { label: "Save workspace…", icon: ICONS.save, hint: "The panels as they are now, by a name", sep: true, command: "painting.workspace", run: () => void saveWorkspace() },
+        ...(saved.length ? [{ label: "Delete workspace", icon: ICONS.trash, hint: "A layout you saved", command: "painting.workspace", sub: saved.map((n) => ({ label: n, icon: ICONS.trash, hint: "Deleted", command: "painting.workspace", run: () => void commands.press("painting.workspace", { delete: n }) })), run: () => undefined }] : []),
+        { label: "Docker title bars", icon: ICONS.panelTop, hint: "Each panel's name, lock, float and close", checked: dock?.titles !== false, command: "painting.workspace", run: () => void commands.press("painting.workspace", { titles: !dock?.titles }) },
+      ], "Workspaces");
+    });
+  }
+  async function saveWorkspace(): Promise<void> {
+    const name = await promptDialog({ title: "Save workspace", lines: ["The panels as they are now, saved by a name to come back to."], value: "", confirmLabel: "Save" });
+    if (name?.trim()) await commands.press("painting.workspace", { save: name.trim() });
+  }
+
+  /**
+   * The panels shown at the pointer (their quick keys), each floating in a box of its own with its title, until it is put back where it
+   * was (docked, or hidden as it was): lent out of the dock for a while. Several can float at once. Where each goes, and when it goes
+   * back, the package decides.
+   */
+  const floating = new Map<PanelId, { pop: HTMLElement }>();
+  function panelHere(id: PanelId): HTMLElement | null {
+    if (!app || !dock) return null;
+    putBack(id);
+    const el = dock.lend(id);
+    if (!el) return null;
+    const pop = document.createElement("div");
+    pop.className = "layers-panel pt-under";
+    pop.dataset["testid"] = "painting-under";
+    pop.dataset["panel"] = id;
+    pop.innerHTML = panelHtml({ title: titleOf(id), body: "" });
+    const body = pop.querySelector<HTMLElement>(".panel-body")!;
+    body.dataset["testid"] = `painting-panel-${id}`;
+    body.append(el);
+    // (its action bar comes with it, under its content, as in the dock)
+    const bar = app.bars[id];
+    if (bar) pop.append(bar);
+    // commands: painting.showPanel (its × hides the panel, as a docked panel's does)
+    pop.querySelector("[data-close]")?.addEventListener("click", () => void commands.press("painting.showPanel", { panel: id, on: false }));
+    floating.set(id, { pop });
+    document.body.append(pop);
+    const title = pop.querySelector<HTMLElement>(".panel-head")!;
+    // view-state: (a floating panel is moved by its title, as a window is)
+    title.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
+      const r = pop.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
+      title.setPointerCapture(e.pointerId);
+      const move = (m: PointerEvent): void => {
+        pop.style.left = `${m.clientX - dx}px`;
+        pop.style.top = `${m.clientY - dy}px`;
+      };
+      const up = (): void => {
+        title.removeEventListener("pointermove", move);
+        title.removeEventListener("pointerup", up);
+        title.removeEventListener("pointercancel", up);
+      };
+      title.addEventListener("pointermove", move);
+      // view-state: (the move ends)
+      title.addEventListener("pointerup", up);
+      // view-state: (the move ends)
+      title.addEventListener("pointercancel", up);
+      e.preventDefault();
+    });
+    return pop;
+  }
+  /** A floating panel back where it was (every one: no id). */
+  function putBack(id?: PanelId): void {
+    for (const [k, f] of [...floating]) {
+      if (id && k !== id) continue;
+      f.pop.remove();
+      floating.delete(k);
+      dock?.giveBack(k);
+    }
+  }
+  /** The package's menu rows as the app's menu: each runs its action as its command (a group of rows, its first row's). */
+  const menuItems = (rows: readonly PaintMenuRow[]): MenuItem[] =>
+    rows.map((r) => {
+      const sub = r.sub ? menuItems(r.sub) : undefined;
+      const command = r.does ? `painting.${r.does[0]}` : (sub?.[0]?.command ?? "painting.layerProperties");
+      const range = r.range && { ...r.range, set: (v: number) => void commands.press(command, { ...(r.does?.[1] ?? {}), [r.range!.option]: v }) };
+      return { label: r.name, icon: (ICONS as Record<string, string>)[r.icon] ?? "", hint: r.off ? `Not now: ${r.off}` : r.hint, ...(r.sep ? { sep: true } : {}), ...(r.heading ? { heading: true } : {}), ...(r.checked !== undefined ? { checked: r.checked } : {}), ...(r.off ? { disabled: true } : {}), ...(sub ? { sub } : {}), ...(range ? { range } : {}), command, run: () => void (r.does && commands.press(command, { ...(r.does[1] ?? {}) })) };
+    });
+  /** Whether a panel shows in its place (not hidden, not floating). */
+  const panelShown = (id: PanelId): boolean => !floating.has(id) && !!dock?.isShown(id);
+
+  // ---- files
+  const stamp = (): string => {
+    const t = new Date(), p = (n: number): string => String(n).padStart(2, "0");
+    return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}`;
+  };
+  async function blank(a: PaintingApp, w?: number, h?: number): Promise<void> {
+    const pkg = await import("../painting");
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const W = Math.round(w ?? (settings.get("painting.width") || Math.min(4096, screen.width * dpr)));
+    const H = Math.round(h ?? (settings.get("painting.height") || Math.min(4096, screen.height * dpr)));
+    a.show(pkg.Painting.blank(W, H, settings.get("painting.paper")), `Painting ${stamp()}.ora`);
+    a.recorder.clear();
+  }
+  async function openFirst(a: PaintingApp): Promise<void> {
+    const last = settings.get("painting.last");
+    const e = last ? await session.catalog?.entry(last).catch(() => undefined) : undefined;
+    if (e && !e.deletedAt && !meta(e).hidden && (await load(a, last).catch(() => false))) return;
+    await blank(a);
+  }
+  async function load(a: PaintingApp, h: string): Promise<boolean> {
+    const rec = await assets.record(h).catch(() => undefined);
+    if (!rec) return false;
+    const pkg = await import("../painting");
+    const p = await pkg.fromOra((name) => zipEntry(rec.blob, [name]));
+    if (typeof p === "string") {
+      d.say(`“${rec.name}” could not be opened: ${p}`);
+      return false;
+    }
+    a.show(p, rec.name);
+    a.tag = h;
+    a.recorder.clear();
+    // its timelapse, kept beside its layers
+    const list = await zipEntry(rec.blob, ["canvast/timelapse.json"]);
+    try {
+      const info = list ? (JSON.parse(await list.text()) as { frames?: unknown; every?: unknown; on?: unknown }) : null;
+      const n = typeof info?.frames === "number" ? Math.min(5000, info.frames) : 0;
+      for (let i = 0; i < n; i++) {
+        const f = await zipEntry(rec.blob, [`canvast/timelapse/${String(i).padStart(5, "0")}.webp`]);
+        if (f) a.recorder.frames.push(new Blob([f], { type: "image/webp" }));
+      }
+      if (typeof info?.every === "number") a.recorder.every = info.every;
+      a.recorder.on = info?.on === true;
+    } catch {
+      // (a timelapse that cannot be read is left out; the painting opens)
+    }
+    // its own pies' values (local pies), kept beside its layers
+    try {
+      const pies = await zipEntry(rec.blob, ["canvast/pies.json"]);
+      const m = pies ? (JSON.parse(await pies.text()) as unknown) : null;
+      if (m && typeof m === "object" && !Array.isArray(m)) a.localPies = Object.fromEntries(Object.entries(m as Record<string, unknown>).filter(([, v]) => Array.isArray(v)).map(([k, v]) => [k.slice(0, 40), (v as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 24)]));
+    } catch {
+      // (left out when it cannot be read)
+    }
+    setSetting("painting.last", h);
+    return true;
+  }
+  let saving: Promise<string | null> = Promise.resolve(null);
+  /** Save the painting into the library (a new version of its item, or a new item in the paintings' folder). Its hash, or null. */
+  function save(a: PaintingApp): Promise<string | null> {
+    const next = saving.then(() => saveNow(a));
+    saving = next.catch(() => null);
+    return next;
+  }
+  async function saveNow(a: PaintingApp): Promise<string | null> {
+    const p = a.painting;
+    if (!p) return null;
+    const pkg = await import("../painting");
+    await a.recorder.pack();
+    const frames = a.recorder.frames.map((data, i) => ({ name: `canvast/timelapse/${String(i).padStart(5, "0")}.webp`, data }));
+    const extras = [
+      ...frames,
+      { name: "canvast/timelapse.json", data: new Blob([JSON.stringify({ frames: frames.length, every: a.recorder.every, on: a.recorder.on })], { type: "application/json" }) },
+      ...(Object.keys(a.localPies).length ? [{ name: "canvast/pies.json", data: new Blob([JSON.stringify(a.localPies)], { type: "application/json" }) }] : []),
+    ];
+    const parts = await pkg.oraParts(p, extras);
+    const blob = await writeZip(parts.map((x) => ({ name: x.name, data: x.data })));
+    const file = new File([blob], a.name, { type: pkg.ORA_MIME });
+    let h: string | null;
+    const hash = a.tag;
+    const had = hash ? await session.catalog?.entry(hash).catch(() => undefined) : undefined;
+    if (hash && had && !had.deletedAt) h = await session.saveVersion(hash, file);
+    else {
+      const { record } = await assets.importFileDetailed(file, true);
+      h = record.hash;
+      const where = await fileInLibrary(session, h, settings.get("painting.folder"), ["painting"]);
+      d.say(`“${a.name}” saved to ${where}`);
+    }
+    if (!h) return null;
+    if (a.painting === p) {
+      a.tag = h;
+      a.saved(a.name);
+    }
+    setSetting("painting.last", h);
+    return h;
+  }
+  async function keepFile(blob: Blob | null, name: string, what: string): Promise<Result> {
+    if (!blob) return { ok: false, error: `The ${what} could not be made here.` };
+    const { record } = await assets.importFileDetailed(new File([blob], name, { type: blob.type }), true);
+    const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["timelapse"]);
+    d.say(`The ${what} “${record.name}” is in ${where}`);
+    return { ok: true, made: [record.hash], what: record.name };
+  }
+  const baseName = (a: PaintingApp): string => splitName(a.name).stem;
+
+  // ---- the painting resource folder: a library folder with a folder of its own for each kind (bundles, brushes, paintoppresets…)
+  /** The resource folder's own folders by kind ("" the folder itself), made when missing if `make`; null when there is none. */
+  async function resourceFolders(make: boolean): Promise<Map<string, string> | null> {
+    const catalog = session.catalog;
+    const name = settings.get("painting.resources").trim();
+    if (!catalog || !name) return null;
+    const pkg = await import("../painting");
+    const folders = listedFolders(await catalog.allFolders()).folders;
+    let root = folders.find((f) => f.parentId === null && f.name.toLowerCase() === name.toLowerCase());
+    if (!root) {
+      if (!make) return null;
+      const id = newObjectId();
+      await session.organize((c) => c.createFolder(name, null, id), "New folder");
+      root = { id, name, parentId: null };
+    }
+    const out = new Map<string, string>([["", root.id]]);
+    for (const k of pkg.RESOURCE_KINDS) {
+      let f = folders.find((x) => x.parentId === root.id && x.name.toLowerCase() === k);
+      if (!f && make) {
+        const id = newObjectId();
+        await session.organize((c) => c.createFolder(k, root.id, id), "New folder");
+        f = { id, name: k, parentId: root.id };
+      }
+      if (f) out.set(k, f.id);
+    }
+    return out;
+  }
+  /** A bundle's files, read from its zip. */
+  async function openBundle(bytes: Uint8Array): Promise<BundleReader | null> {
+    try {
+      const ar = await openArchive(new Blob([bytes as BlobPart]));
+      const files = ar.entries.filter((e) => !e.dir && !e.locked && !e.unsupported);
+      return {
+        names: files.map((e) => e.path),
+        read: async (n) => {
+          const e = files.find((x) => x.path === n);
+          return e ? new Uint8Array(await (await ar.read(e)).arrayBuffer()) : null;
+        },
+      };
+    } catch {
+      return null;
+    }
+  }
+  // The resource index, as the original keeps one beside its resources: each preset's name, tags and picture, read once when its
+  // file first comes; kept in the resource folder as resourcecache.json and checked at each start. A brush is read from its file
+  // (or its bundle, which stays packed) only when it is picked.
+  const INDEX_FILE = "resourcecache.json";
+  let index: ResourceIndex | null = null;
+  const openBundles = new Map<string, Promise<BundleReader | null>>();
+  type Report = { listed: number; left: Array<{ name: string; why: string }> };
+  async function bytesOf(hash: string): Promise<Uint8Array | null> {
+    const r = await assets.record(hash).catch(() => undefined);
+    return r ? new Uint8Array(await r.blob.arrayBuffer()) : null;
+  }
+  /** A resource's bytes: a library file, or a file inside a library bundle (each bundle opened once while the app runs). */
+  async function readSource(src: ResourceSource): Promise<Uint8Array | null> {
+    if (!src.path) return bytesOf(src.hash);
+    let b = openBundles.get(src.hash);
+    if (!b) openBundles.set(src.hash, (b = bytesOf(src.hash).then((x) => (x ? openBundle(x) : null))));
+    return (await b)?.read(src.path) ?? null;
+  }
+  /** The resource folder's presets listed from the index (read once per new file), each read when it is picked. */
+  async function readResources(a: PaintingApp): Promise<Report | null> {
+    const pkg = await import("../painting");
+    const where = await resourceFolders(false);
+    if (!where) return null;
+    const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients" || k === "palettes").map(([k, id]) => [id, k as ResourceFile["kind"]]));
+    const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+    const files: ResourceFile[] = [];
+    let kept: { hash: string } | undefined;
+    for (const e of list) {
+      if (!e.present || meta(e).hidden || e.deletedAt) continue;
+      if (e.name === INDEX_FILE && (e.folderIds ?? []).includes(where.get("")!)) kept = e;
+      const kind = (e.folderIds ?? []).map((id) => kindOf.get(id)).find((k) => !!k);
+      if (kind) files.push({ hash: e.hash, name: e.name, kind, tags: e.tags ?? [], bytes: () => bytesOf(e.hash) });
+    }
+    if (!index && kept) {
+      const raw = await bytesOf(kept.hash);
+      try {
+        const o = raw ? (JSON.parse(new TextDecoder().decode(raw)) as ResourceIndex) : null;
+        if (o?.v === 3 && o.files) index = o;
+      } catch {
+        /* (unreadable: made again) */
+      }
+    }
+    const got = await pkg.indexResources(files, openBundle, index ?? pkg.emptyIndex());
+    index = got.index;
+    if (got.changed) {
+      const file = new File([JSON.stringify(index)], INDEX_FILE, { type: "application/json" });
+      if (kept) await session.saveVersion(kept.hash, file);
+      else {
+        const { record } = await assets.importFileDetailed(file, true);
+        await session.organize((c) => c.updateMeta(record.hash, { addFolders: [where.get("")!] }), "Resource index").catch(() => undefined);
+      }
+    }
+    // (each preset listed by its picture and name; one read already stays as it is)
+    const stubs = pkg.indexedPresets(index).map((p) => pkg.extraBrushes().find((b) => b.id === p.id && !b.stub) ?? pkg.makeBrush({ id: p.id, name: p.name, tags: p.tags, stub: true, ...(p.icon ? { icon: p.icon } : {}) }));
+    pkg.addBrushes(stubs, true);
+    a.brushesChanged();
+    return { listed: stubs.length, left: got.left };
+  }
+  /** Read a listed preset now (it was picked); the error, or null. */
+  async function loadBrush(id: string): Promise<string | null> {
+    const pkg = await import("../painting");
+    if (!index) return "The resource folder is not read yet.";
+    const r = await pkg.loadIndexedBrush(id, index, readSource);
+    if (!r.brush) return `That brush could not be read: ${r.why.join("; ")}.`;
+    pkg.addBrushes([r.brush]);
+    if (r.why.length) d.say(`${r.brush.name}: ${r.why.join("; ")}`);
+    return null;
+  }
+  /** What a reading came to, in words. */
+  const reportWords = (r: Report | null): string => {
+    if (!r) return `There is no resource folder yet: import brushes, or make the library folder “${settings.get("painting.resources")}”.`;
+    const parts = [`${r.listed} ${r.listed === 1 ? "brush" : "brushes"} from the resource folder`];
+    if (r.left.length) parts.push(`${r.left.length} left out: ${r.left.slice(0, 3).map((x) => `${x.name} (${x.why})`).join(", ")}${r.left.length > 3 ? "…" : ""}`);
+    return parts.join("; ");
+  };
+  /** Files chosen on this device (none when the chooser is closed). */
+  const chooseFiles = (accept: string): Promise<File[]> =>
+    new Promise((resolve) => {
+      const input = document.createElement("input");
+      input.type = "file";
+      input.multiple = true;
+      input.accept = accept;
+      input.addEventListener("cancel", () => resolve([]));
+      // view-state: (the chooser's own control: what it gives goes back to the command that opened it)
+      input.addEventListener("change", () => resolve([...(input.files ?? [])]));
+      input.click();
+    });
+
+
+  // ---- autosave: while it has changes, every few minutes; never while a stroke is painted
+  settings.subscribe((k) => k === "painting.autosave" && arm());
+  function arm(): void {
+    clearInterval(autoTimer);
+    const m = settings.get("painting.autosave");
+    // (a save is the command painting.save, as when the person saves: every change of the library is a command's)
+    if (m > 0) autoTimer = window.setInterval(() => void (app?.unsaved && app.painting && commands.press("painting.save")), m * 60_000);
+  }
+  arm();
+
+  // ---- commands
+  const optionsOf = (a: PaintingAction): OptionSpec[] => ("options" in PAINTING_ACTIONS[a] ? (PAINTING_ACTIONS[a].options as readonly OptionSpec[]) : []).map((o) => ({ ...o }));
+  /** The size of the PNG the last cut or copy put on the system clipboard: a paste of that same picture is the cut or copy itself. */
+  let lastCopySize = -1;
+  /** The last cut or copy's writing: a paste waits for it, so that it reads what was just copied. */
+  let copying: Promise<void> = Promise.resolve();
+  async function copyToSystem(ap: PaintingApp): Promise<void> {
+    const c = ap.clipPicture();
+    if (!c) return;
+    const png = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/png"));
+    if (!png) return;
+    lastCopySize = png.size;
+    if ((await writeSystemClipboard({ image: png })) === "failed") lastCopySize = -1;
+  }
+  async function exec(a: PaintingAction, o: Record<string, unknown>, ctx: RunContext): Promise<Result> {
+    const ap = await ensure();
+    const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
+    switch (a) {
+      case "new": {
+        // (a new painting opens in a tab of its own; the others stay open as they are)
+        await blank(ap, typeof o["width"] === "number" ? o["width"] : undefined, typeof o["height"] === "number" ? o["height"] : undefined);
+        return { ok: true, what: ap.name };
+      }
+      case "open": {
+        let h = typeof o["hash"] === "string" ? o["hash"] : null;
+        if (!h) {
+          if (ctx.caller === "agent") return { ok: false, error: '"hash" names the library item to open.' };
+          const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+          const items = list.filter((e) => e.present && !meta(e).hidden && /\.ora$/i.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          h = await openLibraryPicker(null, items, { noun: ["painting", "paintings"] });
+          if (!h) return { ok: true, unseen: true };
+        }
+        if (ap.showTag(h)) return { ok: true, what: ap.name };
+        return (await load(ap, h)) ? { ok: true, what: ap.name } : { ok: false, error: "That item is not a painting this can open (OpenRaster, .ora)." };
+      }
+      case "docClose": {
+        // (changes not saved: asked, as the original asks: save them, throw them away, or keep the painting open)
+        const i = typeof o["index"] === "number" ? o["index"] : -1;
+        if (o["discard"] !== true && i >= 0) {
+          // (its tab picked first: it is the painting asked about)
+          const picked = ap.act("docPick", { index: i }, allowPaint);
+          if (!picked.ok) return { ok: false, error: picked.error };
+        }
+        if (o["discard"] !== true && ap.unsaved) {
+          if (ctx.caller === "agent") return { ok: false, error: `“${ap.name}” has changes not saved: save it first, or close it with "discard".` };
+          const how = await chooseDialog({ title: `Close “${ap.name}”?`, lines: ["It has changes that are not saved."], choices: [{ value: "save", label: "Save", help: "Saved into the library, then closed" }, { value: "discard", label: "Discard", help: "Closed without its changes" }], confirmLabel: "Close" });
+          if (!how) return { ok: true, unseen: true };
+          if (how === "save" && !(await save(ap))) return { ok: false, error: "The painting was not saved, so it stays open." };
+        }
+        const r = ap.act("docClose", { ...(i >= 0 && o["discard"] === true ? { index: i } : {}), discard: true }, allowPaint);
+        if (r.ok && !ap.painting) await blank(ap);
+        return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+      }
+      case "save": {
+        const h = await save(ap);
+        return h ? { ok: true, changed: [h], what: ap.name } : { ok: false, error: "The painting was not saved." };
+      }
+      case "place": {
+        const h = await save(ap);
+        if (!h) return { ok: false, error: "The painting was not saved, so it was not placed." };
+        d.toCanvas();
+        const n = await session.placeAssets([h]);
+        return n ? { ok: true, made: [h] } : { ok: false, error: "It could not be placed: open a canvas first." };
+      }
+      case "photocraft": {
+        if (!d.photoCraft) return { ok: false, error: "PhotoCraft is not in this edition." };
+        const h = await save(ap);
+        if (!h) return { ok: false, error: "The painting was not saved." };
+        d.photoCraft(h);
+        return { ok: true };
+      }
+      case "patternsImport":
+      case "brushesImport": {
+        const pkg = await import("../painting");
+        const patternsOnly = a === "patternsImport";
+        if (ctx.caller === "agent") return { ok: false, error: "Resource files are chosen on the device in the Painting view; or put them in the resource folder in the library and reload." };
+        // (the Patterns panel's Import takes the original's pattern files: its own .pat and pictures)
+        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : ".kpp,.bundle,.gbr,.gih,.png,.pat");
+        if (!files.length) return { ok: true, unseen: true };
+        const where = await resourceFolders(true);
+        if (!where) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
+        const skipped: string[] = [];
+        for (const f of files) {
+          const kind = patternsOnly ? "patterns" : pkg.resourceKindOf(f.name);
+          const folder = kind ? where.get(kind) : undefined;
+          if (!folder) {
+            skipped.push(f.name);
+            continue;
+          }
+          const { record } = await assets.importFileDetailed(f, false);
+          await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Import brushes");
+        }
+        const report = await readResources(ap);
+        const counted = patternsOnly && index ? `${pkg.indexedPatterns(index).length} patterns in the resource folder` : reportWords(report);
+        const words = counted + (skipped.length ? `; not ${patternsOnly ? "pattern" : "brush"} files: ${skipped.join(", ")}` : "");
+        d.say(words);
+        return { ok: true, what: words };
+      }
+      case "brushSave":
+      case "brushOverwrite": {
+        // (as the original's Save New Brush Preset: the brush as it is now, by a new name, its picture its own preview; and its Overwrite
+        // Brush Preset: the same name and picture, its preset file saved again; a brush with no file of its own in the presets folder
+        // gets one there by its name, as the original keeps a new version among the user's own presets)
+        const pkg = await import("../painting");
+        const now = ap.presetNow(), over = a === "brushOverwrite";
+        if (over && !ap.state().brushEdited) return { ok: true, what: "Not changed" };
+        let name = over ? now.brush.name : typeof o["name"] === "string" ? o["name"].trim() : "";
+        if (!name) {
+          if (ctx.caller === "agent") return { ok: false, error: '"name" is the new preset\'s name.' };
+          name = (await promptDialog({ title: "Save New Brush Preset", lines: ["Brush Name:"], value: now.brush.name, confirmLabel: "Save" }))?.trim() ?? "";
+          if (!name) return { ok: true, unseen: true };
+        }
+        const where = await resourceFolders(true);
+        const folder = where?.get("paintoppresets");
+        if (!folder) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
+        // (the picture: kept when overwriting a brush that has one, else its preview)
+        let png: Blob | null = null;
+        if (over && now.brush.icon?.startsWith("data:image/png;base64,")) png = new Blob([Uint8Array.from(atob(now.brush.icon.slice(22)), (ch) => ch.charCodeAt(0))], { type: "image/png" });
+        if (!png) {
+          const pic = ap.brushPreview(now.brush, 200, 200);
+          png = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((res) => pic.toBlob(res, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
+        }
+        if (!png) return { ok: false, error: "The preset's picture could not be made." };
+        const params = new Map(now.settings.params);
+        params.set("paintop", now.settings.engine);
+        const bytes = pkg.pngWithText(new Uint8Array(await png.arrayBuffer()), [["version", "5.0"], ["preset", pkg.presetXml({ ...now.settings, name, params })]]);
+        const own = over && now.brush.from ? ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).find((e) => e.present && !e.deletedAt && e.name === now.brush.from && (e.folderIds ?? []).includes(folder)) : undefined;
+        const file = own?.name ?? `${cleanName(name, "kept", "preset").replace(/\s+/g, "_")}.kpp`;
+        const blob = new File([bytes as BlobPart], file, { type: "image/png" });
+        if (own) await session.saveVersion(own.hash, blob);
+        else {
+          const { record } = await assets.importFileDetailed(blob, false);
+          await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Save brush preset");
+        }
+        await readResources(ap);
+        if (over) {
+          // (the brush read again from its file as now saved; its changes are its own now)
+          if (own) await loadBrush(now.brush.id);
+          ap.act("brushReload", { brush: now.brush.id }, allowPaint);
+        }
+        ap.act("brush", { id: `file:${file}` }, allowPaint);
+        d.say(`Brush preset “${name}” saved in ${settings.get("painting.resources")}`);
+        return { ok: true, what: name };
+      }
+      case "brushRename": {
+        // (as the original's Rename the brush preset: its preset as read, saved again by the new name; its changes kept; a brush with
+        // no file of its own in the presets folder gets one there, as the original keeps a new version among the user's own presets)
+        const pkg = await import("../painting");
+        const name = typeof o["name"] === "string" ? o["name"].trim() : "";
+        if (!name) return { ok: false, error: '"name" is the preset\'s new name.' };
+        const clean = ap.presetClean();
+        if (name === clean.brush.name) return { ok: true, what: "Not changed" };
+        const where = await resourceFolders(true);
+        const folder = where?.get("paintoppresets");
+        if (!folder) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
+        let png: Blob | null = null;
+        if (clean.brush.icon?.startsWith("data:image/png;base64,")) png = new Blob([Uint8Array.from(atob(clean.brush.icon.slice(22)), (ch) => ch.charCodeAt(0))], { type: "image/png" });
+        if (!png) {
+          const pic = ap.brushPreview(clean.brush, 200, 200);
+          png = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((res) => pic.toBlob(res, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
+        }
+        if (!png) return { ok: false, error: "The preset's picture could not be made." };
+        const params = new Map(clean.settings.params);
+        params.set("paintop", clean.settings.engine);
+        const bytes = pkg.pngWithText(new Uint8Array(await png.arrayBuffer()), [["version", "5.0"], ["preset", pkg.presetXml({ ...clean.settings, name, params })]]);
+        const own = clean.brush.from ? ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).find((e) => e.present && !e.deletedAt && e.name === clean.brush.from && (e.folderIds ?? []).includes(folder)) : undefined;
+        const file = own?.name ?? `${cleanName(name, "kept", "preset").replace(/\s+/g, "_")}.kpp`;
+        const blob = new File([bytes as BlobPart], file, { type: "image/png" });
+        if (own) await session.saveVersion(own.hash, blob);
+        else {
+          const { record } = await assets.importFileDetailed(blob, false);
+          await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Rename brush preset");
+        }
+        await readResources(ap);
+        const to = own ? clean.brush.id : `file:${file}`;
+        if (own) await loadBrush(to);
+        ap.renamed(clean.brush.id, to, name);
+        if (!own) ap.act("brush", { id: to }, allowPaint);
+        d.say(`Brush preset renamed “${name}”`);
+        return { ok: true, what: name };
+      }
+      case "brushesReload": {
+        const words = reportWords(await readResources(ap));
+        d.say(words);
+        return { ok: true, what: words };
+      }
+      case "compositionsExport": {
+        // Export Images: a PNG of each composition whose export tick is on, in the library, named after the painting and the composition
+        const shots = ap.compositionPictures();
+        if (!shots) return { ok: false, error: "Open a painting first." };
+        const made: string[] = [];
+        for (const s of shots) {
+          const blob = await new Promise<Blob | null>((ok) => s.canvas.toBlob(ok, "image/png"));
+          if (!blob) continue;
+          const { record } = await assets.importFileDetailed(new File([blob], `${baseName(ap)}_${s.name}.png`, { type: "image/png" }), true);
+          await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["composition"]);
+          made.push(record.hash);
+        }
+        d.say(made.length ? `${made.length} ${made.length === 1 ? "picture" : "pictures"} saved to the library` : "No composition is ticked for export");
+        return { ok: true, made, what: `${made.length} pictures` };
+      }
+      case "exportGif":
+        d.say("Making the GIF…");
+        return keepFile(await ap.recorder.gif(), `${baseName(ap)} timelapse.gif`, "timelapse GIF");
+      case "exportVideo":
+        d.say(`Making the video: it takes ${Math.max(1, Math.round((ap.recorder.count + 10) / 10))} s`);
+        return keepFile(await ap.recorder.video(), `${baseName(ap)} timelapse.${MediaRecorder.isTypeSupported("video/mp4;codecs=avc1") ? "mp4" : "webm"}`, "timelapse video");
+      case "imageSplit": {
+        if (o["ask"] === true || !ap.painting) {
+          const r = ap.act(a, o, allowPaint);
+          return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+        }
+        // Image Split: each piece of what shows as a file of its own, in the library (numbered from 1); without Autosave each asks its name
+        const pkg = await import("../painting");
+        const p = ap.painting, n = (k: string): number => Math.max(0, Math.min(99, Math.trunc(Number(o[k]) || 0)));
+        const type = pkg.SPLIT_TYPES.find(([t]) => t === o["type"])?.[0] ?? "ora", ext = type === "jpeg" ? ".jpg" : `.${type}`;
+        const prefix = typeof o["prefix"] === "string" ? o["prefix"] : baseName(ap);
+        const rects = pkg.splitRects(p.width, p.height, n("horizontal"), n("vertical"), o["sort"] === "horizontal");
+        const made: string[] = [];
+        for (const [i, r] of rects.entries()) {
+          let file = `${prefix}_${i + 1}${ext}`;
+          if (o["autosave"] !== true) {
+            const asked = ctx.caller === "agent" ? file : await promptDialog({ title: "Save Image on Split", lines: [`Piece ${i + 1} of ${rects.length}, ${r.w} × ${r.h} px`], value: file, confirmLabel: "Save" });
+            if (asked === null) break;
+            file = /\.(jpe?g|ora|png)$/i.test(asked) ? asked : `${asked}${ext}`;
+          }
+          const kind = /\.jpe?g$/i.test(file) ? "jpeg" : /\.png$/i.test(file) ? "png" : "ora";
+          let blob: Blob | null;
+          if (kind === "ora") {
+            const q = new pkg.Painting(r.w, r.h, (np) => {
+              const l = np.addPaintNode("Layer 1");
+              np.canvases.get(l.id)!.getContext("2d")!.drawImage(p.comp, -r.x, -r.y);
+              np.touched(l.id, { x0: 0, y0: 0, x1: r.w, y1: r.h });
+              np.active = l.id;
+            });
+            q.resolution = p.resolution;
+            blob = await writeZip((await pkg.oraParts(q)).map((x) => ({ name: x.name, data: x.data })));
+            blob = new Blob([blob], { type: pkg.ORA_MIME });
+          } else {
+            const c = document.createElement("canvas");
+            (c.width = r.w), (c.height = r.h);
+            const x = c.getContext("2d")!;
+            // (JPEG keeps no clear pixels: over white)
+            if (kind === "jpeg") (x.fillStyle = "#fff"), x.fillRect(0, 0, r.w, r.h);
+            x.drawImage(p.comp, -r.x, -r.y);
+            blob = await new Promise<Blob | null>((ok) => c.toBlob(ok, `image/${kind}`, 0.8));
+          }
+          if (!blob) return { ok: false, error: `Piece ${i + 1} could not be made.` };
+          const { record } = await assets.importFileDetailed(new File([blob], file, { type: blob.type }), true);
+          await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["split"]);
+          made.push(record.hash);
+        }
+        d.say(made.length ? `${made.length} pieces saved to the library` : "Nothing saved");
+        return { ok: true, made, what: `${made.length} pieces` };
+      }
+      case "referenceAdd": {
+        // (from the clipboard: read here, as Paste reads it, and handed over as a picture)
+        if (o["from"] === "clipboard" && !(o["picture"] instanceof ImageBitmap)) {
+          const pic = (await readClipboardPictures().catch(() => []))[0];
+          const bmp = pic ? await createImageBitmap(pic.blob).catch(() => null) : null;
+          if (bmp) o = { ...o, picture: bmp, ...(pic!.type === "image/png" ? { png: pic!.blob } : {}) };
+        }
+        const r = ap.act(a, o, allowPaint);
+        return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+      }
+      case "editPaste":
+      case "editPasteInto":
+      case "editPasteNew": {
+        // (a picture copied in another program is pasted as one; the one written by the last cut or copy here is that cut or copy, with its layers)
+        if (!(o["picture"] instanceof ImageBitmap)) {
+          await copying;
+          const got = await readClipboardPictures().catch(() => []);
+          const pic = got[0];
+          if (pic && !(pic.type === "image/png" && pic.blob.size === lastCopySize)) {
+            const bmp = await createImageBitmap(pic.blob).catch(() => null);
+            if (bmp) o = { ...o, picture: bmp };
+          }
+        }
+        const r = ap.act(a, o, allowPaint);
+        return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+      }
+      default: {
+        const r = ap.act(a, o, allowPaint);
+        // (a cut or copy also goes on the system clipboard, as a picture, for other programs)
+        if (r.ok && (a === "editCut" || a === "editCopy" || a === "editCopyMerged" || a === "layerClipCut" || a === "layerClipCopy")) copying = copyToSystem(ap).catch(() => undefined);
+        return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}), ...(r.id ? { made: [r.id] } : {}) } : { ok: false, error: r.error };
+      }
+    }
+  }
+  commands.setProvider("painting", (): Command[] => {
+    if (!on()) return [];
+    return ACTION_IDS.filter((a) => a !== "photocraft" || !!d.photoCraft).map((a): Command => {
+      const s = PAINTING_ACTIONS[a];
+      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" ? "confirm" : RISK[s.kind];
+      return {
+        id: `painting.${a}`, title: s.title, group: "Painting", kind: "painting", hint: s.hint, icon: (ICONS as Record<string, string>)[s.icon] ?? ICONS.painting, risk,
+        ...("keys" in s && s.keys ? { keys: s.keys } : {}),
+        ...(optionsOf(a).length ? { options: optionsOf(a) } : {}),
+        // (outside the Painting view they are found only with @painting: the canvas's own Undo, Fill or Ungroup come first)
+        ...(d.inView() ? {} : { quiet: true }),
+        // (a stroke's points are many: no macro records them; the view's own runs are the person's)
+        ...(a === "stroke" ? { record: false, unlisted: true } : {}),
+        ...(a === "layerPick" || a === "layerSet" || a === "checkpointBack" || a === "checkpointDelete" || a === "pickColour" ? { unlisted: true } : {}),
+        why: () => null,
+        exec: (o, ctx) => exec(a, { ...o }, ctx),
+      };
+    });
+  });
+  commands.setProvider("painting-view", (): Command[] => (!on() ? [] : [
+    { id: "go.painting", group: "Navigate", kind: "navigate", title: "Painting view", hint: "Paint with pixels, brushes and layers", icon: ICONS.painting, risk: "edit", why: () => null, exec: () => (d.enterView(), { ok: true }) },
+    {
+      id: "painting.showPanel", group: "Painting", kind: "painting", title: "Painting panel", hint: "Show or hide a panel of the Painting view", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
+      options: [{ name: "panel", type: "choice", doc: PANEL_IDS.join(", "), choices: [...PANEL_IDS], required: true }, { name: "on", type: "boolean", doc: "shown (default: the other)" }],
+      exec: async (o) => {
+        await ensure();
+        const id = o["panel"] as PanelId;
+        if (!dock || !PANEL_IDS.includes(id)) return { ok: false, error: `"panel" is one of ${PANEL_IDS.join(", ")}.` };
+        putBack(id); // (one floating at the pointer goes back first)
+        const on = typeof o["on"] === "boolean" ? o["on"] : !dock.isShown(id);
+        // (as the original: a panel locked by its own lock cannot be closed; its row in the Panels menu is off)
+        if (!on && dock.isFixed(id)) return { ok: false, error: `${titleOf(id)} is locked in place (the lock on its title bar).` };
+        dock.show(id, on);
+        setSetting("painting.dock", dock.json);
+        return { ok: true, what: on ? "shown" : "hidden" };
+      },
+    },
+    {
+      id: "painting.dockPanel", group: "Painting", kind: "painting", title: "Dock panel", hint: "Docked at a side, below, or floating", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
+      options: [{ name: "panel", type: "choice", doc: PANEL_IDS.join(", "), choices: [...PANEL_IDS], required: true }, { name: "area", type: "choice", doc: "left, right or bottom", choices: ["left", "right", "bottom"] }, { name: "group", type: "number", doc: "a group of that area to join as a tab (0 the first; default: a new group)", min: 0 }, { name: "float", type: "boolean", doc: "in a window of its own; false: docked again where it floated from" }, { name: "lock", type: "boolean", doc: "locked in place by its own lock (it does not move, float or close)" }],
+      exec: async (o) => {
+        await ensure();
+        const id = o["panel"] as PanelId;
+        if (!dock || !PANEL_IDS.includes(id)) return { ok: false, error: `"panel" is one of ${PANEL_IDS.join(", ")}.` };
+        if (typeof o["lock"] === "boolean") {
+          dock.fix(id, o["lock"]);
+          setSetting("painting.dock", dock.json);
+          return { ok: true, what: o["lock"] ? `${titleOf(id)} locked in place` : `${titleOf(id)} unlocked` };
+        }
+        if (dock.isFixed(id)) return { ok: false, error: `${titleOf(id)} is locked in place (the lock on its title bar).` };
+        putBack(id);
+        const area = o["area"] as "left" | "right" | "bottom" | undefined;
+        dock.move(id, { ...(area ? { area } : {}), ...(typeof o["group"] === "number" ? { group: o["group"] } : {}), ...(typeof o["float"] === "boolean" ? { float: o["float"] } : {}) });
+        setSetting("painting.dock", dock.json);
+        return { ok: true, what: dock.where(id) };
+      },
+    },
+    {
+      id: "painting.workspace", group: "Painting", kind: "painting", title: "Painting workspace", hint: "Layouts of the panels; docks locked", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
+      options: [{ name: "load", type: "text", doc: "a saved layout's name, or Default" }, { name: "save", type: "text", doc: "the name to save the layout as it is now" }, { name: "delete", type: "text", doc: "a saved layout's name" }, { name: "titles", type: "boolean", doc: "each panel's title bar shown" }],
+      exec: async (o) => {
+        await ensure();
+        if (!dock) return { ok: false, error: "The Painting view is not ready." };
+        const all = workspaces(), keepAll = (m: Record<string, string>): void => setSetting("painting.workspaces", JSON.stringify(m));
+        if (typeof o["save"] === "string" && o["save"].trim()) {
+          const n = o["save"].trim().slice(0, 60);
+          if (n === "Default") return { ok: false, error: "Default is the layout the view starts with; save it by another name." };
+          keepAll({ ...all, [n]: dock.json });
+          return { ok: true, what: `Saved “${n}”` };
+        }
+        if (typeof o["delete"] === "string") {
+          if (!(o["delete"] in all)) return { ok: false, error: `There is no workspace “${o["delete"]}”.` };
+          delete all[o["delete"]];
+          keepAll(all);
+          return { ok: true, what: "Deleted" };
+        }
+        if (typeof o["load"] === "string") {
+          putBack();
+          if (o["load"] === "Default") dock.reset();
+          else if (!all[o["load"]] || !dock.setLayout(all[o["load"]]!)) return { ok: false, error: `There is no workspace “${o["load"]}”.` };
+          setSetting("painting.dock", dock.json);
+          return { ok: true, what: `Workspace “${o["load"]}”` };
+        }
+        if (typeof o["titles"] === "boolean") {
+          dock.showTitles(o["titles"]);
+          setSetting("painting.dock", dock.json);
+          return { ok: true, what: o["titles"] ? "Title bars shown" : "Title bars hidden" };
+        }
+        return { ok: false, error: 'Give "load", "save", "delete" or "titles".' };
+      },
+    },
+  ]));
+
+  /** Save what is open when it has changes (the command painting.save, as the person's Save). */
+  async function saveIfChanged(): Promise<void> {
+    if (app?.unsaved && app.painting && app.painting.strokes > 0) await commands.execute("painting.save", {}, { caller: "ui" }).catch(() => null);
+  }
+
+  return {
+    enabled: on,
+    show() {
+      void ensure().then((a) => {
+        if (!d.inView()) return;
+        section!.hidden = false;
+        a.visible(true);
+      });
+    },
+    hide() {
+      putBack();
+      if (section) section.hidden = true;
+      app?.visible(false);
+      void saveIfChanged();
+    },
+    state: () => (app ? { ...app.state(), hash: app.tag, panels: Object.fromEntries(PANEL_IDS.map((id) => [id, !!dock?.isShown(id)])), dock: Object.fromEntries(PANEL_IDS.map((id) => [id, dock?.where(id) ?? ""])), dockOrder: dock?.order() ?? [], fixed: PANEL_IDS.filter((id) => dock?.isFixed(id)), titles: dock?.titles ?? true } : null),
+    saveIfChanged,
+    pixel: (x, y, layer) => app?.pixel(x, y, layer) ?? null,
+    shownPixel: (x, y) => app?.shownPixel(x, y) ?? null,
+    gpuStrokesOnAnyCard: (on) => app?.gpuStrokesOnAnyCard(on),
+    selected: () => app?.selected() ?? 0,
+  };
+}

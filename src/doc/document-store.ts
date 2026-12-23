@@ -145,6 +145,10 @@ export class DocumentStore {
   historyBytes(): number {
     return this.heldBytes;
   }
+  /** The name of the last change kept (undefined: none). */
+  get lastLabel(): string | undefined {
+    return this.undoStack.at(-1)?.label;
+  }
   get historySteps(): number {
     return this.undoStack.length + this.redoStack.length;
   }

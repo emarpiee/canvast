@@ -46,6 +46,7 @@ Makes a picker. Append `picker.el` where you want it. The picker is `size` px wi
 | `setValue(text, asOriginal?)` | Show a colour from outside. Fires nothing. `asOriginal` also makes it the "before" half of the preview. An opaque value (`#rrggbb`) keeps the current opacity when `alpha` is on, as a swatch does. |
 | `setModel(m)`, `setView(v)`, `setFormat(f)` | Switch from outside (the `on…` callbacks are for the user's switches only). |
 | `setGroups(groups)` | Replace the swatch rows, for example after a colour is added to the recent list. |
+| `setSize(px)` | A new side for the hue ring, in CSS px (at least 120); every layout is laid out and painted again at it. For a picker that fills a panel, call it as the panel's width changes. |
 | `destroy()` | Remove the picker and cancel what it scheduled. |
 
 ### Keyboard

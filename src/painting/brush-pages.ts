@@ -1,0 +1,171 @@
+/**
+ * The brush editor's pages, as the original lists them for each engine: their names, categories and what each holds. An option that
+ * follows the pen has its strength's range and its curve's labels; its own settings beside it (Spacing's Isotropic Spacing, Mirror's
+ * two ways, Scatter's axes, Sharpness's two) are rows with the original's names. Only what the app paints is listed.
+ */
+import type { CurveOptionDef } from "./preset";
+import type { PaintSetting } from "./tool-options";
+
+export type PageCategory = "General" | "Colour" | "Texture" | "Masked Brush";
+export interface CurvePage extends CurveOptionDef {
+  /** The curve's labels at no input and full (the original's: Transparent and Opaque for opacity…). */
+  lo: string;
+  hi: string;
+  /** How the strength is shown: its range shown as %, times this. */
+  shown: number;
+}
+export interface BrushPage {
+  id: string;
+  label: string;
+  category: PageCategory;
+  kind: "tip" | "blend" | "curve" | "mode" | "pattern";
+  curve?: CurvePage;
+  /** Its own rows (keys are the settings' keys: a tick is a true or false key, a choice a number). */
+  rows?: readonly PaintSetting[];
+  /** The key that turns a page that is not an option that follows the pen on or off. */
+  enabledKey?: string;
+  /** The original's words under its settings. */
+  note?: string;
+  /** A tip page's brush definition key (the masked brush keeps its own under its prefix). */
+  tipKey?: string;
+}
+
+const curve = (key: string, o: Partial<CurvePage> = {}): CurvePage => ({ key, checkable: true, lo: "0%", hi: "100%", shown: 100, min: 0, max: 1, ...o });
+
+const TIP: BrushPage = { id: "tip", label: "Brush Tip", category: "General", kind: "tip" };
+const BLEND: BrushPage = { id: "blend", label: "Blending Mode", category: "General", kind: "blend" };
+const OPACITY: BrushPage = { id: "opacity", label: "Opacity", category: "General", kind: "curve", curve: curve("Opacity", { checkable: false, lo: "Transparent", hi: "Opaque" }) };
+const FLOW: BrushPage = { id: "flow", label: "Flow", category: "General", kind: "curve", curve: curve("Flow", { checkable: false }) };
+const SIZE: BrushPage = { id: "size", label: "Size", category: "General", kind: "curve", curve: curve("Size") };
+const RATIO: BrushPage = { id: "ratio", label: "Ratio", category: "General", kind: "curve", curve: curve("Ratio") };
+const SPACING: BrushPage = {
+  id: "spacing", label: "Spacing", category: "General", kind: "curve", curve: curve("Spacing"),
+  rows: [{ k: "Spacing/Isotropic", t: "toggle", label: "Isotropic Spacing", def: false }],
+};
+const MIRROR: BrushPage = {
+  id: "mirror", label: "Mirror", category: "General", kind: "curve", curve: curve("Mirror"),
+  rows: [{ k: "HorizontalMirrorEnabled", t: "toggle", label: "Horizontally", def: false }, { k: "VerticalMirrorEnabled", t: "toggle", label: "Vertically", def: false }],
+};
+const SOFTNESS: BrushPage = { id: "softness", label: "Softness", category: "General", kind: "curve", curve: curve("Softness", { min: 0.1, max: 1, lo: "Soft", hi: "Hard" }) };
+const ROTATION: BrushPage = { id: "rotation", label: "Rotation", category: "General", kind: "curve", curve: curve("Rotation", { lo: "-180°", hi: "180°" }) };
+const SHARPNESS: BrushPage = {
+  id: "sharpness", label: "Sharpness", category: "General", kind: "curve", curve: curve("Sharpness", { oldStrength: "Sharpness/factor" }),
+  rows: [
+    { k: "Sharpness/alignoutline", t: "toggle", label: "Align the brush preview outline to the pixel grid", def: false },
+    { k: "Sharpness/softness", t: "range", label: "Soften edge", min: 0, max: 100, step: 1, def: 0, usual: [0, 100] },
+  ],
+};
+const SCATTER: BrushPage = {
+  id: "scatter", label: "Scatter", category: "General", kind: "curve", curve: curve("Scatter", { max: 5, oldStrength: "Scattering/Amount" }),
+  rows: [{ k: "Scattering/AxisX", t: "toggle", label: "Axis X", def: true }, { k: "Scattering/AxisY", t: "toggle", label: "Axis Y", def: true }],
+};
+const MODE: BrushPage = {
+  id: "mode", label: "Painting Mode", category: "Colour", kind: "mode",
+  rows: [{ k: "PaintOpAction", t: "choice", label: "Painting mode", def: "2", opts: [["1", "Build up"], ["2", "Wash"]] }],
+};
+// (the pixel brush's colour options: where each dab's colour comes from, then mixed, darkened and turned)
+const SOURCE: BrushPage = {
+  id: "source", label: "Source", category: "Colour", kind: "mode",
+  rows: [{ k: "ColorSource/Type", t: "choice", label: "Source", def: "plain", opts: [["plain", "Plain colour"], ["gradient", "Gradient"], ["uniform_random", "Uniform random"]] }],
+};
+const DARKEN: BrushPage = { id: "darken", label: "Darken", category: "Colour", kind: "curve", curve: curve("Darken", { lo: "0.0", hi: "1.0" }) };
+const MIX: BrushPage = { id: "mix", label: "Mix", category: "Colour", kind: "curve", curve: curve("Mix", { lo: "Background", hi: "Foreground" }) };
+// (the airbrush: dabs by time too, at its rate a second; Override Spacing places them by time alone)
+const AIRBRUSH: BrushPage = {
+  id: "airbrush", label: "Airbrush", category: "Colour", kind: "mode", enabledKey: "PaintOpSettings/isAirbrushing",
+  rows: [
+    { k: "PaintOpSettings/rate", t: "range", label: "Rate", min: 1, max: 1000, step: 0.01, def: 20, usual: [1, 200], exp: 2 },
+    { k: "PaintOpSettings/ignoreSpacing", t: "toggle", label: "Override Spacing", def: false },
+  ],
+};
+const RATE: BrushPage = { id: "rate", label: "Rate", category: "Colour", kind: "curve", curve: curve("Rate") };
+const PATTERN: BrushPage = { id: "pattern", label: "Pattern", category: "Texture", kind: "pattern", enabledKey: "Texture/Pattern/Enabled" };
+const STRENGTH: BrushPage = { id: "strength", label: "Strength", category: "Texture", kind: "curve", curve: curve("Texture/Strength/") };
+// (the colour smudge engine's own: its smudge length with its mode and two ticks, its radius, colour rate and overlay mode)
+const SMUDGE_LENGTH: BrushPage = {
+  id: "smudgeLength", label: "Smudge Length", category: "General", kind: "curve", curve: curve("SmudgeRate"),
+  rows: [
+    { k: "SmudgeRateMode", t: "choice", label: "Smudge mode", def: "0", opts: [["0", "Smearing"], ["1", "Dulling"]], dropdown: true },
+    { k: "SmudgeRateSmearAlpha", t: "toggle", label: "Smear alpha", def: true },
+    { k: "SmudgeRateUseNewEngine", t: "toggle", label: "Use new smudge algorithm", def: false },
+  ],
+};
+/** (its strength reaches 3 in the older way of mixing, 1 in the new one) */
+const SMUDGE_RADIUS: BrushPage = { id: "smudgeRadius", label: "Smudge Radius", category: "General", kind: "curve", curve: curve("SmudgeRadius", { max: 3 }) };
+const COLOR_RATE: BrushPage = { id: "colorRate", label: "Colour Rate", category: "General", kind: "curve", curve: curve("ColorRate") };
+// (Hue, Saturation and Value: the paint colour turned at each dab, with the original's labels under their curves)
+const HUE: BrushPage = { id: "hue", label: "Hue", category: "Colour", kind: "curve", curve: curve("h", { lo: "-180° CCW hue", hi: "+180° CW hue" }) };
+const SATURATION: BrushPage = { id: "saturation", label: "Saturation", category: "Colour", kind: "curve", curve: curve("s", { lo: "-100% Less saturation", hi: "+100% More saturation" }) };
+const VALUE: BrushPage = { id: "value", label: "Value", category: "Colour", kind: "curve", curve: curve("v", { lo: "-100% Lower value", hi: "+100% Higher value" }) };
+const OVERLAY: BrushPage = {
+  id: "overlay", label: "Overlay Mode", category: "General", kind: "mode", enabledKey: "MergedPaint",
+  note: "Paints on the current layer but uses all layers that are currently visible for smudge input. This mode is only able to work correctly with a fully opaque background.",
+};
+
+// (the masked brush: a pixel brush of its own under its prefix, its tip with the mode it masks the stroke by, and its own options)
+const MP = "MaskingBrush/Preset/";
+const MASK_TIP: BrushPage = {
+  id: "maskTip", label: "Brush Tip", category: "Masked Brush", kind: "tip", enabledKey: "MaskingBrush/Enabled", tipKey: `${MP}brush_definition`,
+  rows: [
+    {
+      k: "MaskingBrush/MaskingCompositeOp", t: "choice", label: "Blending Mode", def: "multiply", dropdown: true,
+      opts: [["multiply", "Multiply"], ["darken", "Darken"], ["overlay", "Overlay"], ["dodge", "Colour Dodge"], ["burn", "Colour Burn"], ["linear_burn", "Linear Burn"], ["linear_dodge", "Linear Dodge"], ["hard_mix_photoshop", "Hard Mix (Photoshop)"], ["hard_mix_softer_photoshop", "Hard Mix Softer (Photoshop)"], ["subtract", "Subtract"]],
+    },
+  ],
+};
+const masked = (id: string, label: string, c: CurvePage, rows?: readonly PaintSetting[]): BrushPage => ({ id, label, category: "Masked Brush", kind: "curve", curve: { ...c, prefix: MP, ...(c.oldStrength ? { oldStrength: MP + c.oldStrength } : {}) }, ...(rows ? { rows: rows.map((r) => ({ ...r, k: MP + r.k })) } : {}) });
+const MASK_PAGES: readonly BrushPage[] = [
+  MASK_TIP,
+  masked("maskOpacity", "Opacity", curve("Opacity", { checkable: false, lo: "Transparent", hi: "Opaque" })),
+  masked("maskFlow", "Flow", curve("Flow", { checkable: false })),
+  masked("maskSize", "Size", curve("Size")),
+  masked("maskRatio", "Ratio", curve("Ratio")),
+  masked("maskRotation", "Rotation", curve("Rotation", { lo: "-180°", hi: "180°" })),
+  masked("maskMirror", "Mirror", curve("Mirror"), MIRROR.rows),
+  masked("maskScatter", "Scatter", curve("Scatter", { max: 5, oldStrength: "Scattering/Amount" }), SCATTER.rows),
+];
+
+/** Each engine's pages, in the original's order. */
+export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
+  paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH, ...MASK_PAGES],
+  colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
+  filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
+};
+/** The engines' names, as the original shows them (with the app's spelling). */
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter" };
+
+/** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
+ * it turns on; every other setting at the option's default). */
+export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Readonly<Record<string, string>> }>> = {
+  paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
+  colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
+  filter: { name: "DFP", params: { CompositeOp: "copy", PressureSize: "true", brush_definition: autoTipXml(5, 0.5) } },
+};
+function autoTipXml(diameter: number, fade: number): string {
+  return `<Brush type="auto_brush" randomness="0" density="1" BrushVersion="2" spacing="0.1" angle="0"><MaskGenerator ratio="1" type="circle" vfade="${fade}" id="default" spikes="2" hfade="${fade}" diameter="${diameter}"/></Brush>`;
+}
+
+/** The original's curve shapes, as its buttons over a curve set them. */
+export const CURVE_PRESETS: ReadonlyArray<{ name: string; curve: string }> = [
+  { name: "Linear", curve: "0,0;1,1;" },
+  { name: "Reverse linear", curve: "0,1;1,0;" },
+  { name: "S-shape", curve: "0,0;0.25,0.1;0.75,0.9;1,1;" },
+  { name: "Reverse S-shape", curve: "0,1;0.25,0.9;0.75,0.1;1,0;" },
+  { name: "J-shape", curve: "0,0;0.35,0.1;1,1;" },
+  { name: "L-shape", curve: "0,1;0.25,0.48;1,0;" },
+  { name: "U-shape", curve: "0,1;0.5,0;1,1;" },
+  { name: "Arch-shape", curve: "0,0;0.5,1;1,0;" },
+];
+/** The curve's labels along its bottom for each sensor, as the original's. */
+export const SENSOR_RANGE: Readonly<Record<string, { lo: string; hi: string }>> = {
+  pressure: { lo: "0.0", hi: "1.0" }, pressurein: { lo: "Low", hi: "High" }, speed: { lo: "Slow", hi: "Fast" }, perspective: { lo: "Far", hi: "Near" },
+  tangentialpressure: { lo: "Low", hi: "High" }, rotation: { lo: "0°", hi: "360°" }, xtilt: { lo: "-60°", hi: "0°" }, ytilt: { lo: "-60°", hi: "0°" },
+  tiltdirection: { lo: "0°", hi: "360°" }, tiltelevation: { lo: "90°", hi: "0°" }, drawingangle: { lo: "0°", hi: "360°" }, fuzzy: { lo: "", hi: "" }, fuzzystroke: { lo: "", hi: "" },
+  distance: { lo: "0", hi: "" }, time: { lo: "0", hi: "" }, fade: { lo: "0", hi: "" },
+};
+/** A length sensor's own setting: its name, range and unit. */
+export const SENSOR_LENGTH: Readonly<Record<string, { label: string; min: number; max: number; unit: string }>> = {
+  distance: { label: "Length", min: 1, max: 9999, unit: " px" },
+  fade: { label: "Length", min: 1, max: 5000, unit: "" },
+  time: { label: "Duration", min: 0, max: 10000, unit: " ms" },
+};

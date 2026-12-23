@@ -1,0 +1,628 @@
+/**
+ * The Image menu's windows, with the original's fields, limits and links: Rotate Image, Shear Image, Offset Image, Resize Canvas and
+ * Scale To New Size. They are drawn with the app's own rows and dialog; OK runs the menu's command with what was set.
+ */
+import type { PaintingAction } from "./actions";
+import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
+import { FILTERS, autoFilter } from "./resample";
+
+export interface ImageWindowCtx {
+  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
+  run(a: PaintingAction, o?: Record<string, unknown>): void;
+  icon(name: string): string;
+}
+
+/** The painting the window is about: its size and resolution (pixels per inch). */
+export interface ImageFacts {
+  w: number;
+  h: number;
+  res: number;
+}
+
+type Values = Record<string, number | string | boolean>;
+
+// ---- units, as the original's unit managers list and convert them
+
+/** Lengths (the original's document-aware list): its units of length, %, then px and the view's width and height in %. */
+export const LENGTH_UNITS = ["mm", "pt", "in", "cm", "dm", "pi", "cc", "%", "px", "vw", "vh"] as const;
+/** Image lengths: px, %, and the view's width and height in %. */
+export const IMLENGTH_UNITS = ["px", "%", "vw", "vh"] as const;
+/** Points in each unit (KoUnit's factors). */
+const PER_POINT: Record<string, number> = { mm: 0.352777167, pt: 1, in: 0.01388888888889, cm: 0.0352777167, dm: 0.00352777167, pi: 0.083333333, cc: 0.077880997 };
+
+/** px as a value in `unit` along an axis (`y`: the height's), for a painting of these facts. */
+export function toUnit(px: number, unit: string, f: ImageFacts, y = false): number {
+  if (unit === "px") return px;
+  if (unit === "%") return (px * 100) / (y ? f.h : f.w);
+  if (unit === "vw") return (px * 100) / f.w;
+  if (unit === "vh") return (px * 100) / f.h;
+  return ((px * 72) / f.res) * (PER_POINT[unit] ?? 1);
+}
+export const fromUnit = (v: number, unit: string, f: ImageFacts, y = false): number => v / toUnit(1, unit, f, y);
+const unitOpts = (list: readonly string[]): ReadonlyArray<readonly [string, string]> => list.map((u) => [u, u] as const);
+const decimals = (unit: string, n = 4): number => (unit === "px" ? 0 : n);
+const rounded = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** d;
+
+// ---- one window
+
+interface Form {
+  title: string;
+  testid: string;
+  values: Values;
+  sections(v: Values): readonly PaintSection[];
+  /** A change: may change other values (the rows are drawn again). */
+  set?(k: string, v: number | string | boolean, values: Values): void;
+  extra?(s: PaintSetting, values: Values): string;
+  /** A change shown on the painting at once (the rows stay as they are, so a slider keeps its drag). */
+  live?(values: Values): void;
+  /** Markup over the rows (facts read at a glance). */
+  above?: string;
+  /** Markup under the rows (a preview), and what it does once shown. */
+  below?: string;
+  shown?(dlg: HTMLDialogElement, values: Values, redraw: () => void): void;
+  /** A click on something of its own (a lock, a link, an anchor). */
+  clicked?(el: HTMLElement, values: Values): boolean;
+  ok(values: Values): void;
+}
+
+function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
+  document.querySelector<HTMLDialogElement>("dialog.pt-image-dlg")?.close();
+  const v = f.values;
+  const dlg = ctx.dialog({
+    className: "confirm pt-selop-dlg pt-image-dlg",
+    testid: f.testid,
+    titleId: "pt-image-title",
+    html: `<h2 id="pt-image-title">${f.title}</h2>${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}
+      <div class="confirm-actions"><button type="button" value="cancel" data-i-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-i-ok>OK</button></div>`,
+  });
+  const defs = new Map<string, number | string | boolean>(Object.entries(v));
+  const rows = ctx.rows(dlg.querySelector<HTMLElement>("[data-i-rows]")!, {
+    sections: () => f.sections(v),
+    namesOver: false,
+    get: (k) => v[k] ?? 0,
+    set: (k, x) => {
+      v[k] = x;
+      f.live?.(v);
+      if (f.set) {
+        f.set(k, x, v);
+        redraw();
+      }
+    },
+    reset: (keys) => {
+      for (const s of keys) v[s.k] = defs.get(s.k) ?? s.def;
+      redraw();
+    },
+    ...(f.extra ? { extra: (s: PaintSetting) => f.extra!(s, v) } : {}),
+  });
+  let shownOnce = false;
+  // (built again after a change that moves other values, the focus kept on the field being typed in)
+  const redraw = (): void => {
+    const id = (document.activeElement as HTMLElement | null)?.id;
+    rows.build();
+    if (id) document.getElementById(id)?.focus();
+    if (shownOnce) f.shown?.(dlg, v, redraw);
+  };
+  rows.build();
+  f.shown?.(dlg, v, redraw);
+  shownOnce = true;
+  const close = (): void => dlg.close();
+  const ok = (): void => {
+    close();
+    f.ok(v);
+  };
+  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale (OK runs one with its settings)
+  dlg.addEventListener("click", (e) => {
+    const el = e.target as HTMLElement;
+    if (el.closest("[data-i-cancel]")) return close();
+    if (el.closest("[data-i-ok]")) return ok();
+    if (f.clicked?.(el, v)) redraw();
+  });
+  // commands: (as the buttons: Escape cancels, Enter keeps)
+  dlg.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      close();
+    } else if (e.key === "Enter" && !(e.target as HTMLElement).closest("select, button")) {
+      e.preventDefault();
+      ok();
+    }
+  });
+  dlg.querySelector<HTMLInputElement>("input[type=number]")?.focus();
+  return dlg;
+}
+
+const linkBtn = (ctx: ImageWindowCtx, attr: string, on: boolean, off = false): string =>
+  ` <button type="button" class="layer-btn" ${attr} aria-pressed="${on}" aria-label="Keep aspect ratio" title="Keep aspect ratio"${off ? " disabled" : ""}>${ctx.icon(on ? "textLink" : "unlink")}</button>`;
+const lockBtn = (ctx: ImageWindowCtx, attr: string, on: boolean, what: string): string =>
+  ` <button type="button" class="layer-btn" ${attr} aria-pressed="${on}" aria-label="Lock ${what}" title="Lock ${what}">${ctx.icon(on ? "lock" : "lockOpen")}</button>`;
+
+// ---- Rotate Image
+
+/** Rotate Image: Right or Left; 90, 180 or 270 degrees, or a custom angle (moving it picks Custom). */
+export function openRotateImage(ctx: ImageWindowCtx): void {
+  openForm(ctx, {
+    title: "Rotate Image",
+    testid: "painting-rotate-image",
+    values: { direction: "right", angle: "custom", custom: 0 },
+    sections: () => [
+      { title: "Orientation", items: [{ k: "direction", t: "choice", label: "Orientation", opts: [["right", "Right"], ["left", "Left"]], def: "right" }] },
+      { title: "Angle", items: [
+        { k: "angle", t: "choice", label: "Angle", opts: [["90", "90 degrees"], ["180", "180 degrees"], ["270", "270 degrees"], ["custom", "Custom"]], def: "custom" },
+        { k: "custom", t: "range", label: "Custom", min: 0, max: 360, step: 0.01, def: 0, usual: [0, 360] },
+      ] },
+    ],
+    set: (k, _x, v) => void (k === "custom" && (v["angle"] = "custom")),
+    ok: (v) => {
+      const deg = v["angle"] === "custom" ? Number(v["custom"]) : Number(v["angle"]);
+      ctx.run("imageRotate", { angle: v["direction"] === "left" ? -deg : deg });
+    },
+  });
+}
+
+// ---- Shear Image
+
+export function openShearImage(ctx: ImageWindowCtx): void {
+  openForm(ctx, {
+    title: "Shear Image",
+    testid: "painting-shear-image",
+    values: { x: 0, y: 0 },
+    sections: () => [{ title: "Shear Image", items: [
+      { k: "x", t: "range", label: "Shear angle X", min: -45, max: 45, step: 1, def: 0, usual: [-45, 45] },
+      { k: "y", t: "range", label: "Shear angle Y", min: -45, max: 45, step: 1, def: 0, usual: [-45, 45] },
+    ] }],
+    ok: (v) => ctx.run("imageShear", { x: Math.trunc(Number(v["x"])), y: Math.trunc(Number(v["y"])) }),
+  });
+}
+
+// ---- Offset Image
+
+/** Units kept between openings, as the original keeps them in its settings. */
+const keptUnits: Record<string, string> = {};
+
+/** Offset Image: X and Y (from 0, in a unit), opening at half the box's size; "Offset by x/2, y/2" puts them back there. */
+export function openOffsetImage(ctx: ImageWindowCtx, f: ImageFacts, box: { w: number; h: number }): void {
+  const half = (): Values => ({ x: Math.trunc(box.w / 2), y: Math.trunc(box.h / 2) });
+  const v: Values = { ...half(), xUnit: keptUnits["offX"] ?? "px", yUnit: keptUnits["offY"] ?? "px" };
+  // (values are kept in px: shown in their units)
+  const px = { x: Number(v["x"]), y: Number(v["y"]) };
+  const shownIn = (): void => {
+    v["x"] = rounded(toUnit(px.x, String(v["xUnit"]), f), decimals(String(v["xUnit"])));
+    v["y"] = rounded(toUnit(px.y, String(v["yUnit"]), f, true), decimals(String(v["yUnit"])));
+  };
+  openForm(ctx, {
+    title: "Offset Image",
+    testid: "painting-offset-image",
+    values: v,
+    sections: (vv) => [{ title: "Offset", items: [
+      { k: "x", t: "range", label: "X", min: 0, max: Math.max(1, toUnit(100000, String(vv["xUnit"]), f)), step: vv["xUnit"] === "px" ? 1 : 0.0001, def: toUnit(Math.trunc(box.w / 2), String(vv["xUnit"]), f), usual: [0, toUnit(box.w, String(vv["xUnit"]), f)] },
+      { k: "xUnit", t: "choice", label: "X unit", opts: unitOpts(LENGTH_UNITS), def: "px", dropdown: true },
+      { k: "y", t: "range", label: "Y", min: 0, max: Math.max(1, toUnit(100000, String(vv["yUnit"]), f, true)), step: vv["yUnit"] === "px" ? 1 : 0.0001, def: toUnit(Math.trunc(box.h / 2), String(vv["yUnit"]), f, true), usual: [0, toUnit(box.h, String(vv["yUnit"]), f, true)] },
+      { k: "yUnit", t: "choice", label: "Y unit", opts: unitOpts(LENGTH_UNITS), def: "px", dropdown: true },
+    ] }],
+    set: (k, x, vv) => {
+      if (k === "x") px.x = fromUnit(Number(x), String(vv["xUnit"]), f);
+      else if (k === "y") px.y = fromUnit(Number(x), String(vv["yUnit"]), f, true);
+      else shownIn();
+    },
+    below: `<div class="confirm-actions pt-image-more"><button type="button" data-i-middle title="Offset by x/2, y/2">Half the size</button></div>`,
+    clicked: (el) => {
+      if (!el.closest("[data-i-middle]")) return false;
+      Object.assign(px, half());
+      shownIn();
+      return true;
+    },
+    ok: (vv) => {
+      keptUnits["offX"] = String(vv["xUnit"]);
+      keptUnits["offY"] = String(vv["yUnit"]);
+      ctx.run("imageOffset", { x: Math.round(px.x), y: Math.round(px.y) });
+    },
+  });
+}
+
+// ---- Resize Canvas
+
+/** The anchors, numbered as the original's (north-west 0 … south-east 8). */
+const ANCHORS = ["Top left", "Top", "Top right", "Left", "Centre", "Right", "Bottom left", "Bottom", "Bottom right"];
+
+/**
+ * Resize Canvas: the new width and height (kept in proportion when Constrain proportions is on), the offset of what is there (each
+ * can be locked), an anchor that places it, and a picture of the canvas and the painting in it that can be dragged.
+ */
+export function openResizeCanvas(ctx: ImageWindowCtx, f: ImageFacts): void {
+  const st = { w: f.w, h: f.h, x: 0, y: 0, anchor: 4 as number | -1, keep: keptUnits["canvasKeep"] === "1", lockX: false, lockY: false };
+  const aspect = f.w / f.h;
+  const v: Values = { wUnit: keptUnits["cvW"] ?? "px", hUnit: keptUnits["cvH"] ?? "px", xUnit: keptUnits["cvX"] ?? "px", yUnit: keptUnits["cvY"] ?? "px", constrain: st.keep };
+  const expected = (id: number): [number, number] => [(st.w - f.w) * (id % 3) * 0.5, (st.h - f.h) * Math.trunc(id / 3) * 0.5];
+  const anchorFits = (): void => {
+    if (st.anchor < 0) return;
+    const [ex, ey] = expected(st.anchor);
+    if (Math.round(ex) !== st.x || Math.round(ey) !== st.y) st.anchor = -1;
+  };
+  const place = (id: number): void => {
+    st.anchor = id;
+    const [ex, ey] = expected(id);
+    st.x = Math.round(ex);
+    st.y = Math.round(ey);
+  };
+  const shown = (): void => {
+    const d = (u: string): number => decimals(u);
+    v["w"] = rounded(toUnit(st.w, String(v["wUnit"]), f), d(String(v["wUnit"])));
+    v["h"] = rounded(toUnit(st.h, String(v["hUnit"]), f, true), d(String(v["hUnit"])));
+    v["x"] = rounded(toUnit(st.x, String(v["xUnit"]), f), d(String(v["xUnit"])));
+    v["y"] = rounded(toUnit(st.y, String(v["yUnit"]), f, true), d(String(v["yUnit"])));
+    v["constrain"] = st.keep;
+  };
+  shown();
+  const big = 100000;
+  const range = (k: string, label: string, unit: string, y: boolean, min: number): PaintSetting => ({ k, t: "range", label, min: toUnit(min, unit, f, y), max: toUnit(big, unit, f, y), step: unit === "px" ? 1 : 0.0001, def: Number(v[k]), usual: [toUnit(min, unit, f, y), toUnit((y ? f.h : f.w) * 2, unit, f, y)] });
+  const unit = (k: string, label: string): PaintSetting => ({ k, t: "choice", label, opts: unitOpts(LENGTH_UNITS), def: "px", dropdown: true });
+  openForm(ctx, {
+    title: "Resize Canvas",
+    testid: "painting-resize-canvas",
+    values: v,
+    sections: (vv) => [
+      { title: "New Size", items: [range("w", "Width", String(vv["wUnit"]), false, 1), unit("wUnit", "Width unit"), range("h", "Height", String(vv["hUnit"]), true, 1), unit("hUnit", "Height unit"), { k: "constrain", t: "toggle", label: "Constrain proportions", def: false, tip: "Constrain aspect ratio" }] },
+      { title: "Offset", items: [range("x", "X", String(vv["xUnit"]), false, -big), unit("xUnit", "X unit"), range("y", "Y", String(vv["yUnit"]), true, -big), unit("yUnit", "Y unit")] },
+    ],
+    extra: (s) => (s.k === "w" ? linkBtn(ctx, "data-cv-link", st.keep) : s.k === "x" ? lockBtn(ctx, "data-cv-lock=x", st.lockX, "the X offset") : s.k === "y" ? lockBtn(ctx, "data-cv-lock=y", st.lockY, "the Y offset") : ""),
+    set: (k, x, vv) => {
+      const n = Number(x);
+      if (k === "w") {
+        st.w = Math.round(fromUnit(n, String(vv["wUnit"]), f));
+        if (st.keep) st.h = Math.round(st.w / aspect);
+        if (st.anchor >= 0) place(st.anchor);
+      } else if (k === "h") {
+        st.h = Math.round(fromUnit(n, String(vv["hUnit"]), f, true));
+        if (st.keep) st.w = Math.round(st.h * aspect);
+        if (st.anchor >= 0) place(st.anchor);
+      } else if (k === "x") {
+        if (!st.lockX) st.x = Math.round(fromUnit(n, String(vv["xUnit"]), f));
+        anchorFits();
+      } else if (k === "y") {
+        if (!st.lockY) st.y = Math.round(fromUnit(n, String(vv["yUnit"]), f, true));
+        anchorFits();
+      } else if (k === "constrain") keepAspect(x === true);
+      shown();
+    },
+    below: `<div class="pt-canvas-size"><div class="pt-anchors" role="group" aria-label="Anchor">${ANCHORS.map((a, i) => `<button type="button" class="layer-btn" data-cv-anchor="${i}" aria-label="${a}" title="${a}"></button>`).join("")}</div><canvas class="pt-canvas-preview" data-cv-preview width="200" height="150" aria-label="The canvas and the painting in it: drag to place the painting"></canvas></div>`,
+    shown: (dlg, _vv, redraw) => {
+      for (const b of dlg.querySelectorAll<HTMLButtonElement>("[data-cv-anchor]")) b.setAttribute("aria-pressed", String(Number(b.dataset["cvAnchor"]) === st.anchor));
+      const cv = dlg.querySelector<HTMLCanvasElement>("[data-cv-preview]")!;
+      drawPreview(cv);
+      if (cv.dataset["wired"]) return;
+      cv.dataset["wired"] = "1";
+      // view-state: the preview's drag sets the offset fields (OK runs the command)
+      cv.addEventListener("pointerdown", (e) => {
+        const k = scaleOf(cv), from = { x: e.clientX, y: e.clientY, sx: st.x, sy: st.y };
+        cv.setPointerCapture(e.pointerId);
+        const move = (m: PointerEvent): void => {
+          if (!st.lockX) st.x = Math.round(from.sx + (m.clientX - from.x) / k);
+          if (!st.lockY) st.y = Math.round(from.sy + (m.clientY - from.y) / k);
+          anchorFits();
+          shown();
+          redraw();
+        };
+        const up = (): void => void (cv.removeEventListener("pointermove", move), cv.removeEventListener("pointerup", up));
+        // view-state: (the drag moves the fields; nothing runs until OK)
+        cv.addEventListener("pointermove", move);
+        // view-state: (the drag ends)
+        cv.addEventListener("pointerup", up);
+      });
+    },
+    clicked: (el) => {
+      const a = el.closest<HTMLElement>("[data-cv-anchor]");
+      if (a) return place(Number(a.dataset["cvAnchor"])), shown(), true;
+      if (el.closest("[data-cv-link]")) return keepAspect(!st.keep), shown(), true;
+      const l = el.closest<HTMLElement>("[data-cv-lock]");
+      if (l) return l.dataset["cvLock"] === "x" ? (st.lockX = !st.lockX) : (st.lockY = !st.lockY), true;
+      return false;
+    },
+    ok: (vv) => {
+      for (const [k, u] of [["cvW", "wUnit"], ["cvH", "hUnit"], ["cvX", "xUnit"], ["cvY", "yUnit"]] as const) keptUnits[k] = String(vv[u]);
+      keptUnits["canvasKeep"] = st.keep ? "1" : "0";
+      ctx.run("imageCanvasSize", { width: st.w, height: st.h, x: st.x, y: st.y });
+    },
+  });
+  function keepAspect(on: boolean): void {
+    st.keep = on;
+    // (turned on: the offset goes back to the centre, as the original's)
+    if (on) place(4);
+  }
+  function scaleOf(cv: HTMLCanvasElement): number {
+    const W = Math.max(st.w, f.w + Math.abs(st.x)), H = Math.max(st.h, f.h + Math.abs(st.y));
+    return Math.min((cv.width - 20) / W, (cv.height - 20) / H);
+  }
+  function drawPreview(cv: HTMLCanvasElement): void {
+    const x = cv.getContext("2d")!, k = scaleOf(cv), css = getComputedStyle(cv);
+    x.clearRect(0, 0, cv.width, cv.height);
+    const ox = cv.width / 2 - (st.w * k) / 2, oy = cv.height / 2 - (st.h * k) / 2;
+    x.fillStyle = css.getPropertyValue("--hud-edge-soft") || "#8884";
+    x.fillRect(ox + st.x * k, oy + st.y * k, f.w * k, f.h * k);
+    x.strokeStyle = css.getPropertyValue("--hud-accent") || "#38f";
+    x.lineWidth = 1;
+    x.strokeRect(Math.round(ox) + 0.5, Math.round(oy) + 0.5, Math.round(st.w * k), Math.round(st.h * k));
+  }
+}
+
+// ---- Scale To New Size
+
+let lastFilter = "";
+
+/**
+ * Scale To New Size: Pixel Dimensions (width, height in px, %, vw or vh, linked; the filter, Auto naming the one it picks) and Print
+ * Size (width, height, resolution in pixels per inch or per centimetre); Constrain proportions; Adjust print size separately.
+ */
+export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts): void {
+  const st = { w: f.w, h: f.h, res: f.res, keep: keptUnits["scaleKeep"] !== "0", separate: keptUnits["scaleSeparate"] === "1", printW: f.w / f.res, printH: f.h / f.res };
+  const aspect = f.w / f.h, printAspect = aspect;
+  const v: Values = { pxUnit: keptUnits["scalePx"] ?? "px", printUnit: keptUnits["scalePrint"] ?? "cm", resUnit: keptUnits["scaleRes"] ?? "in", filter: lastFilter || "auto" };
+  const IN_PER_UNIT: Record<string, number> = { mm: 1 / 25.399956, pt: 1 / 72, in: 1, cm: 1 / 2.5399956, dm: 1 / 0.25399956, pi: 12 / 72, cc: 12.840103 / 72 };
+  const shown = (): void => {
+    const pu = String(v["pxUnit"]), pr = String(v["printUnit"]);
+    v["w"] = rounded(toUnit(st.w, pu, f), 4);
+    v["h"] = rounded(toUnit(st.h, pu, f, true), 4);
+    v["pw"] = rounded(st.printW / (IN_PER_UNIT[pr] ?? 1), 4);
+    v["ph"] = rounded(st.printH / (IN_PER_UNIT[pr] ?? 1), 4);
+    v["res"] = rounded(v["resUnit"] === "in" ? st.res : st.res / 2.5399956, 2);
+    v["keep"] = st.keep;
+    v["separate"] = st.separate;
+  };
+  const syncPrint = (): void => {
+    if (st.res) (st.printW = st.w / st.res), (st.printH = st.h / st.res);
+  };
+  shown();
+  const auto = (): string => autoFilter({ w: f.w, h: f.h }, { w: st.w, h: st.h }).name;
+  const filterOpts = (): ReadonlyArray<readonly [string, string]> => [["auto", `Auto (${auto()})`], ...[...FILTERS].sort((a, b) => a.name.localeCompare(b.name)).map((x) => [x.id, x.name] as const)];
+  const maxPx = 100000000;
+  openForm(ctx, {
+    title: "Scale To New Size",
+    testid: "painting-scale-image",
+    values: v,
+    sections: (vv) => {
+      const pu = String(vv["pxUnit"]), pr = String(vv["printUnit"]);
+      return [
+        { title: "Pixel Dimensions", items: [
+          { k: "w", t: "range", label: "Width", min: 0.0001, max: toUnit(90000, pu, f), step: 0.0001, def: Number(vv["w"]), usual: [1, toUnit(f.w * 2, pu, f)] },
+          { k: "h", t: "range", label: "Height", min: 0.0001, max: toUnit(90000, pu, f, true), step: 0.0001, def: Number(vv["h"]), usual: [1, toUnit(f.h * 2, pu, f, true)] },
+          { k: "pxUnit", t: "choice", label: "Pixel unit", opts: unitOpts(IMLENGTH_UNITS), def: "px", dropdown: true },
+          { k: "filter", t: "choice", label: "Filter", opts: filterOpts(), def: "auto", dropdown: true, tip: FILTERS.filter((x) => x.description).map((x) => `${x.name}: ${x.description}`).join("\n") },
+        ] },
+        { title: "Print Size", items: [
+          { k: "pw", t: "range", label: "Width", min: 0.0001, max: maxPx / st.res / (IN_PER_UNIT[pr] ?? 1), step: 0.0001, def: Number(vv["pw"]), usual: [0.0001, (f.w * 2) / f.res / (IN_PER_UNIT[pr] ?? 1)] },
+          { k: "ph", t: "range", label: "Height", min: 0.0001, max: maxPx / st.res / (IN_PER_UNIT[pr] ?? 1), step: 0.0001, def: Number(vv["ph"]), usual: [0.0001, (f.h * 2) / f.res / (IN_PER_UNIT[pr] ?? 1)] },
+          { k: "printUnit", t: "choice", label: "Print unit", opts: unitOpts(LENGTH_UNITS.slice(0, 7)), def: "cm", dropdown: true },
+          { k: "res", t: "range", label: "Resolution", min: 0.01, max: 10000, step: 0.01, def: Number(vv["res"]), usual: [72, 600] },
+          { k: "resUnit", t: "choice", label: "Resolution unit", opts: [["in", "Pixels/Inch"], ["cm", "Pixels/Centimeter"]], def: "in", dropdown: true },
+          { k: "keep", t: "toggle", label: "Constrain proportions", def: true, tip: "Constrain aspect ratio" },
+          { k: "separate", t: "toggle", label: "Adjust print size separately", def: false },
+        ] },
+      ];
+    },
+    extra: (s) => (s.k === "w" ? linkBtn(ctx, "data-sc-link=px", st.keep) : s.k === "pw" ? linkBtn(ctx, "data-sc-link=print", st.separate ? true : st.keep, st.separate) : ""),
+    set: (k, x, vv) => {
+      const n = Number(x), pu = String(vv["pxUnit"]), inch = IN_PER_UNIT[String(vv["printUnit"])] ?? 1;
+      if (k === "w" || k === "h") {
+        if (k === "w") st.w = Math.max(1, fromUnit(n, pu, f));
+        else st.h = Math.max(1, fromUnit(n, pu, f, true));
+        if (st.keep) k === "w" ? (st.h = st.w / aspect) : (st.w = st.h * aspect);
+        if (!st.separate) syncPrint();
+        else st.res = Math.max(0.001, st.w / st.printW);
+      } else if (k === "pw" || k === "ph") {
+        if (k === "pw") st.printW = n * inch;
+        else st.printH = n * inch;
+        if (st.keep || st.separate) k === "pw" ? (st.printH = st.printW / printAspect) : (st.printW = st.printH * printAspect);
+        if (!st.separate) (st.w = st.printW * st.res), (st.h = st.printH * st.res);
+        else st.res = Math.max(0.001, st.w / st.printW);
+      } else if (k === "res") {
+        st.res = vv["resUnit"] === "in" ? n : n * 2.5399956;
+        if (st.separate) syncPrint();
+        else (st.w = st.printW * st.res), (st.h = st.printH * st.res);
+      } else if (k === "keep") st.keep = x === true;
+      else if (k === "separate") st.separate = x === true;
+      shown();
+    },
+    clicked: (el) => {
+      const l = el.closest<HTMLElement>("[data-sc-link]");
+      if (!l || (l as HTMLButtonElement).disabled) return false;
+      st.keep = !st.keep;
+      shown();
+      return true;
+    },
+    ok: (vv) => {
+      keptUnits["scalePx"] = String(vv["pxUnit"]);
+      keptUnits["scalePrint"] = String(vv["printUnit"]);
+      keptUnits["scaleRes"] = String(vv["resUnit"]);
+      keptUnits["scaleKeep"] = st.keep ? "1" : "0";
+      keptUnits["scaleSeparate"] = st.separate ? "1" : "0";
+      // (a filter picked by name is remembered for the next time; Auto is not, as the original's)
+      if (vv["filter"] !== "auto") lastFilter = String(vv["filter"]);
+      const w = Math.round(st.w), h = Math.round(st.h);
+      ctx.run("imageScale", { width: w, height: h, resolution: st.res, filter: vv["filter"] === "auto" ? autoFilter({ w: f.w, h: f.h }, { w, h }).id : String(vv["filter"]) });
+    },
+  });
+}
+
+// ---- Image Properties and the background colour
+
+/** The image's background colour: the colour (shown opaque) and its opacity, 0 to 1. */
+export interface Background {
+  hex: string;
+  opacity: number;
+}
+
+const backgroundRows = (): PaintSection["items"] => [
+  { k: "colour", t: "colour", label: "Background Color", def: "#000000" },
+  { k: "opacity", t: "range", label: "Background Opacity", min: 0, max: 1, step: 0.05, def: 0, usual: [0, 1] },
+];
+
+/**
+ * Properties, as the original's: the width, height, resolution and number of layers read at a glance, the image's colour space, and the
+ * background colour and opacity, which change the painting while the window is open (kept on Cancel too, as there).
+ */
+export function openImageProperties(ctx: ImageWindowCtx, f: ImageFacts & { layers: number; background: Background }): void {
+  const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const res = f.res.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const facts: Array<[string, string]> = [["Width", `${f.w}`], ["Height", `${f.h}`], ["Resolution", `${res} ppi`], ["Number of Layers", `${f.layers}`], ["Image Color Space", "RGB/Alpha, 8-bit integer/channel, sRGB"]];
+  const v: Values = { colour: f.background.hex, opacity: f.background.opacity };
+  openForm(ctx, {
+    title: "Image Properties",
+    testid: "painting-image-properties",
+    values: v,
+    above: `<dl class="confirm-facts">${facts.map(([k, x]) => `<dt>${esc(k)}</dt><dd>${esc(x)}</dd>`).join("")}</dl>`,
+    sections: () => [{ title: "Dimensions", items: backgroundRows() }],
+    live: (values) => ctx.run("imageBackground", { colour: values["colour"], opacity: Number(values["opacity"]) }),
+    ok: () => undefined,
+  });
+}
+
+/** Image Background Color and Transparency: the colour and its opacity, shown on the painting as they change; Cancel puts back the one before. */
+export function openImageBackground(ctx: ImageWindowCtx, was: Background): void {
+  const v: Values = { colour: was.hex, opacity: was.opacity };
+  let changed = false;
+  const dlg = openForm(ctx, {
+    title: "Image Background Color and Transparency",
+    testid: "painting-image-background",
+    values: v,
+    sections: () => [{ title: "Background", items: backgroundRows() }],
+    live: (values) => {
+      changed = true;
+      ctx.run("imageBackground", { colour: values["colour"], opacity: Number(values["opacity"]) });
+    },
+    ok: () => void (changed = false),
+  });
+  dlg.addEventListener("close", () => {
+    // (OK has run first: the close event comes after it)
+    if (changed) ctx.run("imageBackground", { colour: was.hex, opacity: was.opacity });
+  });
+}
+
+// ---- Separate Image
+
+/** The window's choices, kept between openings as the original keeps them. */
+const separateKept: Values = { source: "layer", alpha: "discard", toColor: false };
+
+/** Separate Image, as the original's: the source, what becomes of the alpha channel, and grey or colour layers. */
+export function openSeparateImage(ctx: ImageWindowCtx): void {
+  const v: Values = { ...separateKept };
+  openForm(ctx, {
+    title: "Separate Image",
+    testid: "painting-separate-image",
+    values: v,
+    above: `<dl class="confirm-facts"><dt>Current color model</dt><dd>RGB/Alpha (8-bit integer/channel)</dd></dl>`,
+    sections: () => [
+      { title: "Source", items: [{ k: "source", t: "choice", label: "Source", dropdown: true, def: "layer", opts: [["layer", "Current layer"], ["all", "Flatten all layers before separation"]] }] },
+      { title: "Alpha Options", items: [{ k: "alpha", t: "choice", label: "Alpha Options", dropdown: true, def: "discard", opts: [["copy", "Copy alpha channel to each separated channel as an alpha channel"], ["discard", "Discard alpha channel"], ["separate", "Create separate separation from alpha channel"]] }] },
+      { title: "Output", items: [{ k: "toColor", t: "toggle", label: "Output to color, not grayscale", def: false }] },
+    ],
+    ok: (x) => {
+      Object.assign(separateKept, x);
+      ctx.run("imageSeparate", { source: x["source"], alpha: x["alpha"], toColor: x["toColor"] === true });
+    },
+  });
+}
+
+// ---- Image Split
+
+/** The file types a piece can be saved as here, as the original lists them (by their type's name). */
+export const SPLIT_TYPES = [["jpeg", "JPEG image"], ["ora", "OpenRaster Image"], ["png", "PNG image"]] as const;
+
+/** Image Split, as the original's: lines across and down shown over a small picture, the order pieces are numbered in, and saving them all under a prefix. */
+export function openImageSplit(ctx: ImageWindowCtx, prefix: string, thumb: HTMLCanvasElement): void {
+  const v: Values = { horizontal: 0, vertical: 0, sort: "vertical", autosave: false };
+  const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const field = (dlg: HTMLDialogElement): { pre: HTMLInputElement; type: HTMLSelectElement } => ({ pre: dlg.querySelector<HTMLInputElement>("[data-split-prefix]")!, type: dlg.querySelector<HTMLSelectElement>("[data-split-type]")! });
+  const draw = (dlg: HTMLDialogElement): void => {
+    const c = dlg.querySelector<HTMLCanvasElement>("[data-split-preview]")!, x = c.getContext("2d")!, k = 200 / Math.max(thumb.width, thumb.height);
+    const tw = Math.round(thumb.width * k), th = Math.round(thumb.height * k), px = Math.trunc((200 - tw) / 2), py = Math.trunc((200 - th) / 2);
+    x.clearRect(0, 0, 200, 200);
+    x.globalAlpha = 0.5;
+    x.drawImage(thumb, px, py, tw, th);
+    x.globalAlpha = 1;
+    x.strokeStyle = getComputedStyle(c).color;
+    x.lineWidth = 1;
+    x.beginPath();
+    const rh = Math.trunc(th / (Number(v["horizontal"]) + 1)), cw = Math.trunc(tw / (Number(v["vertical"]) + 1));
+    for (let i = 1; i <= Number(v["horizontal"]); i++) (x.moveTo(px, py + rh * i + 0.5), x.lineTo(px + tw, py + rh * i + 0.5));
+    for (let i = 1; i <= Number(v["vertical"]); i++) (x.moveTo(px + cw * i + 0.5, py), x.lineTo(px + cw * i + 0.5, py + th));
+    x.stroke();
+    const f = field(dlg);
+    f.pre.disabled = f.type.disabled = v["autosave"] !== true;
+  };
+  let shown: HTMLDialogElement | null = null;
+  openForm(ctx, {
+    title: "Image Split",
+    testid: "painting-image-split",
+    values: v,
+    sections: () => [
+      { title: "Image Size", items: [
+        { k: "horizontal", t: "range", label: "Horizontal Lines", min: 0, max: 99, step: 1, def: 0, usual: [0, 10] },
+        { k: "vertical", t: "range", label: "Vertical Lines", min: 0, max: 99, step: 1, def: 0, usual: [0, 10] },
+        { k: "sort", t: "choice", label: "Sort Direction", def: "vertical", opts: [["horizontal", "Horizontal"], ["vertical", "Vertical"]] },
+        { k: "autosave", t: "toggle", label: "Autosave on Split", def: false },
+      ] },
+    ],
+    live: () => shown && draw(shown),
+    below: `<div class="adj-row has-select"><label class="adj-label" for="pt-split-prefix">Prefix</label><input type="text" class="prompt-input" id="pt-split-prefix" data-split-prefix autocomplete="off" spellcheck="false" value="${esc(prefix)}"></div>
+      <div class="adj-row has-select"><label class="adj-label" for="pt-split-type">File Type</label><select id="pt-split-type" data-split-type>${SPLIT_TYPES.map(([id, name]) => `<option value="${id}"${id === "ora" ? " selected" : ""}>${name}</option>`).join("")}</select></div>
+      <canvas class="pt-canvas-preview pt-split-preview" data-split-preview width="200" height="200" aria-label="The painting with the lines it is split along"></canvas>`,
+    shown: (dlg) => {
+      shown = dlg;
+      dlg.querySelector<HTMLButtonElement>("[data-i-ok]")!.textContent = "Apply";
+      dlg.querySelector<HTMLButtonElement>("[data-i-cancel]")!.textContent = "Close";
+      draw(dlg);
+    },
+    ok: (x) => {
+      const f = field(shown!);
+      ctx.run("imageSplit", { horizontal: Number(x["horizontal"]), vertical: Number(x["vertical"]), sort: x["sort"], autosave: x["autosave"] === true, prefix: f.pre.value, type: f.type.value });
+    },
+  });
+}
+
+// ---- Stroke Selection
+
+/** The window's last settings, as the original keeps them (its defaults: a solid line one px wide in the foreground colour, no fill). */
+const strokeKept: Values = { type: "line", line: "fg", colour: "#000000", width: 1, unit: "px", fill: "none", fillColour: "#000000" };
+
+/**
+ * Stroke Selection Properties, as the original's: Current Brush or a solid line; the line's colour (Foreground, Background or Custom: a
+ * colour picked that is one of the two names it); for a solid line its width in px, mm or inches and a fill of the inside.
+ */
+export function openStrokeSelection(ctx: ImageWindowCtx, fg: string, bg: string): void {
+  const v: Values = { ...strokeKept };
+  const lineHex = (): string => (v["line"] === "fg" ? fg : v["line"] === "bg" ? bg : String(v["colour"]));
+  const fillHex = (): string => ({ paint: lineHex(), bg, fg, custom: String(v["fillColour"]) })[String(v["fill"])] ?? String(v["fillColour"]);
+  v["colour"] = lineHex();
+  if (v["fill"] !== "none") v["fillColour"] = fillHex();
+  openForm(ctx, {
+    title: "Stroke Selection Properties",
+    testid: "painting-stroke-selection",
+    values: v,
+    sections: (x) => [
+      { title: "Stroke", items: [
+        { k: "type", t: "choice", label: "Type", def: "line", opts: [["brush", "Current Brush"], ["line", "Solid line"]] },
+        { k: "line", t: "choice", label: "Line", dropdown: true, def: "fg", opts: [["fg", "Foreground color"], ["bg", "Background color"], ["custom", "Custom color"]] },
+        { k: "colour", t: "colour", label: "Color", def: "#000000" },
+        ...(x["type"] === "line" ? [
+          { k: "width", t: "range", label: "Width", min: 1, max: 1000000, step: 1, def: 1, usual: [1, 100], exp: 3 },
+          { k: "unit", t: "choice", label: "Unit", def: "px", opts: [["px", "px"], ["mm", "mm"], ["inch", "inch"]] },
+          { k: "fill", t: "choice", label: "Fill", dropdown: true, def: "none", opts: [["none", "None"], ["paint", "Line color"], ["bg", "Background color"], ["custom", "Custom color"], ["fg", "Foreground color"]] },
+          ...(x["fill"] !== "none" ? [{ k: "fillColour", t: "colour", label: "Color", def: "#000000" }] : []),
+        ] as PaintSection["items"] : []),
+      ] },
+    ],
+    set: (k, x) => {
+      // (a source picked shows its colour; a colour picked that is the foreground or background names that source, as there)
+      const same = (a: unknown, b: string): boolean => String(a).toLowerCase() === b.toLowerCase();
+      if (k === "line") v["colour"] = lineHex();
+      if (k === "colour") v["line"] = same(x, fg) ? "fg" : same(x, bg) ? "bg" : "custom";
+      if (k === "line" || k === "colour" || k === "fill") v["fillColour"] = fillHex();
+      if (k === "fillColour") v["fill"] = same(x, fg) ? "fg" : same(x, bg) ? "bg" : same(x, lineHex()) ? String(v["fill"]) : "custom";
+    },
+    ok: (x) => {
+      Object.assign(strokeKept, x);
+      const px = Math.trunc(Number(x["width"]) * (x["unit"] === "mm" ? 1 / 0.352777167 : x["unit"] === "inch" ? 72 : 1));
+      ctx.run("strokeSelection", { brush: x["type"] === "brush", colour: lineHex(), width: Math.max(1, px), ...(x["type"] === "line" && x["fill"] !== "none" ? { fill: fillHex() } : {}) });
+    },
+  });
+}

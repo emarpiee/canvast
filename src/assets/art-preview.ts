@@ -47,7 +47,7 @@ async function zipDirectory(file: Blob): Promise<{ start: number; size: number }
 }
 
 /** The first of these names a ZIP has that can be read: a look through its central directory, and only what is asked for is read. One too big gives way to the next. */
-async function zipEntry(file: Blob, want: readonly string[]): Promise<Blob | null> {
+export async function zipEntry(file: Blob, want: readonly string[]): Promise<Blob | null> {
   const place = await zipDirectory(file);
   if (!place || place.start + place.size > file.size || place.size > MAX_UNPACKED) return null;
   const dir = await bytesOf(file, place.start, place.start + place.size);

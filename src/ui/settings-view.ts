@@ -11,6 +11,7 @@ import { openColourPopover } from "./colour-popover";
 import { swatchBackground } from "../render/ink";
 import { NAME_STYLES } from "../app/screenshot";
 import { SETTINGS, refusedToAgents } from "../settings/settings";
+import { packageOn, type PackageId } from "../app/packages";
 import { FIXED_SHORTCUTS } from "../settings/shortcuts";
 import { KEY_COMMANDS, type Keymap, type KeyCommand, comboOfEvent, displayCombo, judge } from "../settings/keymap";
 import { esc } from "./format";
@@ -71,6 +72,8 @@ interface Tab {
   readonly rows?: readonly Row[];
   /** An integration's tab: shown only in a build that carries it (src/integrations). */
   readonly integration?: IntegrationId;
+  /** A package's tab: shown only while the package is on (src/app/packages.ts). */
+  readonly package?: PackageId;
 }
 
 /** The Note styles card's sample: every style it sets, drawn as a note's preview is. Its look comes from the same --me-* values the settings
@@ -121,8 +124,23 @@ function pageRulesWith(part: string): string {
 /** Cards drawn after a tab's own cards (its Links in notes too): the long list of how notes look, at the bottom of Notes. */
 const LAST_CARDS = new Set(["Note styles"]);
 
+/** The painting cursor's icons and outline shapes, named as Settings › Cursor names them in the original (src/painting/cursor.ts draws them). */
+const CURSOR_ICONS: [string, string][] = [["none", "No cursor"], ["tool", "Tool icon"], ["arrow", "Arrow"], ["circle", "Small circle"], ["crosshair", "Crosshair"], ["triangleRight", "Triangle righthanded"], ["triangleLeft", "Triangle lefthanded"], ["blackPixel", "Black pixel"], ["whitePixel", "White pixel"]];
+const ERASER_ICONS: [string, string][] = [...CURSOR_ICONS, ["eraser", "Eraser"]];
+const OUTLINE_SHAPES: [string, string][] = [["none", "No outline"], ["circle", "Circle outline"], ["preview", "Preview outline"], ["tilt", "Tilt outline"]];
+const EFFECTIVE_SIZE = "Dynamically adjust outline to match the effective size of the brush. (For example, as brush size changes due to pen pressure.)";
+const ERASER_OFF = { key: "painting.eraserSeparate", is: false, why: "Use separate settings for eraser is off" } as const;
+
 /** Where a card of rows begins: a row named here starts a new card, titled so, and the rows after it stay in that card. A tab with none is one card. */
 const CARD_STARTS: Partial<Record<SettingKey, string>> = {
+  "painting.folder": "General",
+  "painting.cursorShape": "Cursor",
+  "painting.curvePreset": "Tablet",
+  "painting.wheel": "Canvas input",
+  "painting.pixelGrid": "Display",
+  "painting.panelRemember": "Panels at pointer",
+  "painting.historySize": "Colour",
+  "painting.quickPress": "Quick keys",
   "pen.kind": "Drawing",
   "pen.taper": "Drawing",
   "pen.wobble": "Drawing",
@@ -174,10 +192,10 @@ function cardsOf(rows: readonly Row[]): Array<{ title: string; rows: Row[] }> {
 
 /** The tabs in the sidebar, in groups. */
 /** The icon of each tab (Screenshot shares the camera of the Screenshot button). */
-const TAB_ICON: Record<string, keyof typeof ICONS> = { drawing: "tabDrawing", navigation: "tabNavigation", shortcuts: "tabShortcuts", media: "tabMedia", library: "tabLibrary", notes: "tabNotes", saving: "tabSaving", screenshot: "camera", appearance: "tabAppearance", panels: "tabPanels", performance: "tabPerformance", storage: "tabStorage", sharing: "tabSharing", privacy: "tabPrivacy", agents: "tabAgents", about: "tabAbout", develop: "tabDevelop", photocraft: "photoCraft" };
+const TAB_ICON: Record<string, keyof typeof ICONS> = { drawing: "tabDrawing", navigation: "tabNavigation", shortcuts: "tabShortcuts", media: "tabMedia", library: "tabLibrary", notes: "tabNotes", saving: "tabSaving", screenshot: "camera", appearance: "tabAppearance", panels: "tabPanels", performance: "tabPerformance", storage: "tabStorage", sharing: "tabSharing", privacy: "tabPrivacy", agents: "tabAgents", about: "tabAbout", develop: "tabDevelop", photocraft: "photoCraft", painting: "painting" };
 
 const TAB_GROUPS: ReadonlyArray<readonly [title: string, ids: readonly string[]]> = [
-  ["Working", ["drawing", "navigation", "shortcuts"]],
+  ["Working", ["drawing", "navigation", "shortcuts", "painting"]],
   ["Library", ["notes", "saving"]],
   ["Media", ["media", "screenshot"]],
   ["Interface", ["appearance", "performance"]],
@@ -220,6 +238,56 @@ const ALL_TABS: readonly Tab[] = [
       { key: "colour.model", label: "Colour picker model", help: "All three are even to the eye; they differ in how they reach a screen's limits.", more: "OKHSL and OKHSV keep every slider inside the colours a screen can show; OKLCH is OKLab's own lightness, chroma and hue, as CSS oklch() writes them, and stops chroma where a screen cannot show more. All three are even to the eye: the same step looks like the same change of colour.", control: { kind: "select", options: [["okhsv", "OKHSV (hue, saturation, value)"], ["okhsl", "OKHSL (hue, saturation, lightness)"], ["oklch", "OKLCH (hue, chroma, lightness)"]] } },
       { key: "colour.view", label: "Colour picker layout", help: "A wheel with a square or triangle, a disc, a square and hue bar, or sliders. The Sliders button adds sliders to any.", control: { kind: "select", options: VIEWS.map((v) => [v, VIEW_LABELS[v]] as [string, string]) } },
       { key: "colour.format", label: "Colour picker text", help: "How the colour is written in the picker's text field. Any of them can be typed or pasted.", control: { kind: "select", options: [["hex", "Hex (#2563eb)"], ["rgb", "RGB (rgb(37 99 235))"], ["oklch", "OKLCH (oklch(0.55 0.19 262))"]] } },
+    ],
+  },
+  {
+    id: "painting",
+    label: "Painting",
+    package: "painting",
+    rows: [
+      { key: "painting.folder", label: "Paintings folder", help: "Where new paintings and timelapses are filed. Empty: in no folder.", control: { kind: "text", max: 60, placeholder: "Paintings", folders: true } },
+      { key: "painting.resources", label: "Resource folder", help: "A library folder for brushes, bundles and patterns, each in a folder of its own inside it.", control: { kind: "text", max: 60, placeholder: "Painting resources", folders: true } },
+      { key: "painting.width", label: "New painting width", help: "In px. 0: as wide as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
+      { key: "painting.height", label: "New painting height", help: "In px. 0: as tall as the screen.", control: { kind: "range", min: 0, max: 8192, step: 16, unit: "px" } },
+      { key: "painting.paper", label: "Paper colour", help: "The bottom layer of a new painting.", control: { kind: "colour" } },
+      { key: "painting.autosave", label: "Save every", help: "Minutes between saves while a painting has changes. 0: when you save, leave or close.", control: { kind: "range", min: 0, max: 60, step: 1, unit: "min" } },
+      { key: "painting.undoSteps", label: "Undo steps", help: "How many steps back Ctrl+Z can go.", control: { kind: "range", min: 10, max: 1000, step: 10 } },
+      { key: "painting.selectionBar", label: "Selection bar", help: "Its buttons by the selection while there is one.", control: { kind: "toggle" } },
+      { key: "painting.selectionBarPin", label: "Pinned selection bar", help: "At the bottom of the view instead of by the selection.", control: { kind: "toggle" } },
+      { key: "painting.cursorShape", label: "Brush cursor icon", control: { kind: "select", options: CURSOR_ICONS } },
+      { key: "painting.outlineShape", label: "Brush outline shape", control: { kind: "select", options: OUTLINE_SHAPES } },
+      { key: "painting.outlineWhilePainting", label: "Show outline while painting", control: { kind: "toggle" } },
+      { key: "painting.outlineEffectiveSize", label: "Effective outline size", help: EFFECTIVE_SIZE, control: { kind: "toggle" } },
+      { key: "painting.cursorColour", label: "Brush outline colour", control: { kind: "colour" } },
+      { key: "painting.eraserSeparate", label: "Use separate settings for eraser", control: { kind: "toggle" } },
+      { key: "painting.eraserCursorShape", offWhen: ERASER_OFF, label: "Eraser cursor icon", control: { kind: "select", options: ERASER_ICONS } },
+      { key: "painting.eraserOutlineShape", offWhen: ERASER_OFF, label: "Eraser outline shape", control: { kind: "select", options: OUTLINE_SHAPES } },
+      { key: "painting.eraserOutlineWhilePainting", offWhen: ERASER_OFF, label: "Show outline while painting with an eraser", control: { kind: "toggle" } },
+      { key: "painting.eraserOutlineEffectiveSize", offWhen: ERASER_OFF, label: "Effective outline size", help: EFFECTIVE_SIZE, control: { kind: "toggle" } },
+      { key: "painting.eraserCursorColour", offWhen: ERASER_OFF, label: "Eraser outline colour", control: { kind: "colour" } },
+      { key: "painting.curvePreset", label: "Pressure curve", help: "How pen pressure becomes size and opacity, for every brush. Custom: the curve drawn in Tool options.", control: { kind: "select", options: [["linear", "Straight"], ["soft", "Soft (light pressure counts more)"], ["firm", "Firm (needs more pressure)"], ["custom", "Custom"]] } },
+      { key: "painting.wheel", label: "Mouse wheel", help: "Zoom at the pointer, or move the painting (Ctrl+wheel then zooms).", control: { kind: "select", options: [["zoom", "Zoom"], ["pan", "Move"]] } },
+      { key: "painting.rotateStep", label: "Turn step", help: "Degrees the canvas turns for each press of 4 or 6.", control: { kind: "range", min: 1, max: 90, step: 1, unit: "°" } },
+      { key: "painting.rightClick", label: "Right button", help: "Which pie a press of the right button opens on the painting.", control: { kind: "select", options: [["pie.brushes", "Brush presets"], ["pie.tools", "Tools"], ["pie.blends", "Blending modes"], ["pie.colours", "Colours"], ["pie.actions", "Actions"], ["none", "Nothing"]] } },
+      { key: "painting.gpuCanvas", label: "Canvas graphics acceleration", help: "The painting shown through the graphics card. Off: drawn by the processor.", control: { kind: "toggle" } },
+      { key: "painting.pixelGrid", label: "Pixel grid", help: "Lines between the pixels when zoomed far in.", control: { kind: "toggle" } },
+      { key: "painting.pixelGridFrom", offWhen: { key: "painting.pixelGrid", is: false, why: "Pixel grid is off" }, label: "Pixel grid from", help: "The zoom from which it shows.", control: { kind: "range", min: 100, max: 6400, step: 100, unit: "%" } },
+      { key: "painting.checkerSize", label: "Checkers size", help: "The squares shown where a painting is see-through.", control: { kind: "range", min: 4, max: 128, step: 4, unit: "px" } },
+      { key: "painting.borderColour", label: "Canvas border", help: "The colour around the painting.", control: { kind: "colour" } },
+      { key: "painting.historySize", label: "Colour history", help: "How many colours used last are kept.", control: { kind: "range", min: 4, max: 40, step: 1 } },
+      { key: "painting.quickPress", label: "Long press time", help: "Seconds that tell a short press of a quick key from a long one.", control: { kind: "range", min: 0.1, max: 1, step: 0.05, unit: "s" } },
+      { key: "painting.trackerSensitivity", label: "Drag sensitivity", help: "How fast keys that change a value by moving the pointer change it.", control: { kind: "range", min: 0.1, max: 4, step: 0.1, unit: "×" } },
+      { key: "painting.trackerDeadzone", label: "Drag start", help: "Px the pointer moves before such a key starts to change its value.", control: { kind: "range", min: 0, max: 200, step: 1, unit: "px" } },
+      { key: "painting.pieScale", label: "Pie size", help: "The size of every pie.", control: { kind: "range", min: 0.5, max: 2, step: 0.05, unit: "×" } },
+      { key: "painting.pieIconScale", label: "Pie icon size", help: "The largest size of the icons in a pie.", control: { kind: "range", min: 0.5, max: 2, step: 0.05, unit: "×" } },
+      { key: "painting.pieDeadzoneScale", label: "Pie centre size", help: "The middle where letting go picks nothing.", control: { kind: "range", min: 0.5, max: 2, step: 0.05, unit: "×" } },
+      { key: "painting.pieAnimation", label: "Pie fade-in", help: "Seconds a pie takes to appear.", control: { kind: "range", min: 0, max: 1, step: 0.05, unit: "s" } },
+      { key: "painting.pieOpacity", label: "Pie opacity", control: { kind: "range", min: 10, max: 100, step: 1, unit: "%" } },
+      { key: "painting.pieActive", label: "Pie highlight", help: "The colour of the part of a pie the pointer is on.", control: { kind: "colour" } },
+      { key: "painting.pieBackground", label: "Pie colour", help: "Empty: the theme's.", control: { kind: "colour" } },
+      { key: "painting.panelRemember", label: "Remember pointer place", help: "A panel at the pointer comes back with the pointer where it was in it last time. Off: centred on the pointer.", control: { kind: "toggle" } },
+      { key: "painting.panelKeepInside", label: "Keep inside window", help: "A panel at the pointer stays inside the window.", control: { kind: "toggle" } },
+      { key: "painting.panelPutBack", label: "Return on leave", help: "A panel at the pointer goes back when the pointer leaves it; a pinned one goes back to where it is pinned.", control: { kind: "toggle" } },
     ],
   },
   {
@@ -461,7 +529,7 @@ const ALL_TABS: readonly Tab[] = [
 ];
 
 /** The tabs of this build: an integration's only where it is carried (the lite edition has none). */
-export const SETTINGS_TABS: readonly Tab[] = ALL_TABS.filter((t) => !t.integration || integrated(t.integration));
+export const SETTINGS_TABS: readonly Tab[] = ALL_TABS.filter((t) => (!t.integration || integrated(t.integration)) && (!t.package || packageOn(t.package)));
 
 /** The desktop app's one setting of the Storage tab, shown as a row of the Workspace folder card. */
 const DELETE_TO_ROW: Row = {
@@ -1239,7 +1307,17 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   settings.subscribe((key) => {
     if (key === "dev.tools") root.querySelector<HTMLElement>("[data-dev-note]")!.hidden = false;
   });
-  settings.subscribe(refresh);
+  // (once for many changes made together: a backup's settings restored, or the workspace's taken, tell every setting in a row, and
+  // drawing the whole page each time made an import wait for seconds once the Painting view's shortcuts were listed)
+  let refreshing = false;
+  settings.subscribe(() => {
+    if (refreshing) return;
+    refreshing = true;
+    queueMicrotask(() => {
+      refreshing = false;
+      refresh();
+    });
+  });
   select(current);
   refresh();
   const tabRow = root.querySelector<HTMLElement>(".set-tabs")!;

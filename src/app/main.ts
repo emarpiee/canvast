@@ -7,6 +7,7 @@ import { withStyleLinks } from "../doc/style-links";
 import type { PenStyle } from "../assets/styles";
 import type { Taper } from "../doc/pen-line";
 import { installDoubleReset } from "../ui/double-reset";
+import { installRangeDrag } from "../ui/range-drag";
 import { typingIn } from "../ui/typing";
 import { calmly } from "../ui/redraw";
 import { finishReset } from "../storage/reset";
@@ -17,7 +18,7 @@ import { setCodeNumbers } from "../markdown-editor";
 import { moodboardsToCanvases } from "../pins/migrate";
 import { createCanvasView } from "../canvas/canvas-view";
 import { LIBRARY_DRAG } from "../ui/assets-view";
-import { addCanvasView, type CanvasView, docInUse, editorInUse, focusCanvasView, focusedCanvasView, keepStage, mainOrStaged, onStage, partsInUse, routedActions, routedBarActions, setBarActions, setViewActions, staged } from "../canvas/focus";
+import { addCanvasView, type CanvasView, docInUse, holdStage, editorInUse, focusCanvasView, focusedCanvasView, keepStage, mainOrStaged, onStage, partsInUse, routedActions, routedBarActions, setBarActions, setViewActions, staged } from "../canvas/focus";
 import { PINS_MENU_ROWS, mountPins } from "../pins/pins";
 import { FrameIndex } from "../scene/frame-index";
 import type { Choice } from "../canvas/canvas-view";
@@ -199,6 +200,8 @@ import { FontLoader, whyNotFont } from "./font-loader";
 import { fontFor, onFontsChange } from "../text/fonts";
 import { isArtFile } from "../assets/art-preview";
 import { PHOTOCRAFT_FEATURES, createPhotoCraft } from "../artcraft/photocraft/app";
+import { mountPaintingHost } from "../ui/painting-host";
+import { vectorLayers } from "./vector-layer";
 import { describeFile } from "../assets/file-kind";
 import { styleOf, toolLook } from "../text/text-style";
 import { installTextFont } from "../text/inter";
@@ -294,6 +297,7 @@ async function start(): Promise<void> {
   if (document.readyState === "loading") await new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));
   installCombobox(); // (every dropdown of the app opens the one list: ui/combobox.ts, ADR 0198)
   installDoubleReset(); // (a double-click on a value's name puts it back: before the tooltips, so a name says so in its tip)
+  installRangeDrag(); // (a slider held with a pen follows it outside the slider, as with a mouse)
   installTooltips(() => settings.get("ui.hints") === "all"); // (every title shows as the app's own tip, whole inside the window: ui/tooltip.ts, B45)
   const host = document.getElementById("canvas-host")!;
   const canvas = document.getElementById("canvas") as HTMLCanvasElement;
@@ -1274,7 +1278,7 @@ async function start(): Promise<void> {
    * on the canvas it shows now (`now`). Then, for each canvas it shows (`attach`): the tools and their keys, the wheel and the keys to zoom and
    * pan, the tool's cursor, and (a pinned view) the tools as the toolbar sets them.
    */
-  function wireCanvasView(el: HTMLCanvasElement, now: () => ViewParts | null, main: boolean, own: Partial<ToolHooks> = {}): (p: ViewParts) => () => void {
+  function wireCanvasView(el: HTMLCanvasElement, now: () => ViewParts | null, main: boolean, own: Partial<ToolHooks> = {}, ownTools = false): (p: ViewParts) => () => void {
     el.classList.add("canvas-surface");
     const only = main ? undefined : PINS_MENU_ROWS;
     const pickAt = (clientX: number, clientY: number): boolean => {
@@ -1292,7 +1296,7 @@ async function start(): Promise<void> {
     });
     // (a pinned view lists nothing under a finger held still: it opens its short menu there, the one of a right click)
     // (a pinned view arranges only: move, size, turn; a double-click opens or edits nothing there, whatever it is on)
-    if (!main) own = { ...own, noDoubleClick: true };
+    if (!main && own.noDoubleClick === undefined) own = { ...own, noDoubleClick: true }; // (a painting's vector layer edits: it says false)
     if (!main) own = { ...own, revealList: (at, _pick, o) => {
       if (!o.touch) return false;
       const r = el.getBoundingClientRect();
@@ -1324,8 +1328,9 @@ async function start(): Promise<void> {
       };
       off.push(p.editor.subscribe(showTool));
       showTool();
-      // a pinned view's tools are the ones the toolbar and the Properties bar set (the main view's editor holds them)
-      if (!main) {
+      // a pinned view's tools are the ones the toolbar and the Properties bar set (the main view's editor holds them); a painting's vector
+      // layer keeps its own: the toolbar is staged on it and sets them there, and the main view's would put its tool back over them
+      if (!main && !ownTools) {
         copyToolOptions(editor, p.editor);
         off.push(editor.subscribe(() => void (copyToolOptions(editor, p.editor) && p.editor.changed())));
       }
@@ -2551,18 +2556,65 @@ async function start(): Promise<void> {
     if (v !== "notes") away("the Notes view", () => planner()?.made()?.hide());
     if (was === "photocraft") photoCraft.hide();
     else if (v === "photocraft") viewBeforePhotoCraft = was;
+    if (was === "painting") away("the Painting view", () => painting.hide());
     if (v === "assets") assetsView.show();
     else if (v === "settings") settingsView.show();
     else if (v === "notes") void planner()?.view().then((p) => (appView === "notes" ? p.show() : undefined), () => undefined); // (a failure is said by the planner) // (made after a switch away: not shown over that view)
     else if (v === "photocraft") photoCraft.show();
+    else if (v === "painting") painting.show();
     else {
       invalidate();
       canvas.focus();
     }
     // The Settings view is not remembered: a reload opens the canvas or the Assets view.
-    if (v === "canvas" || v === "assets" || v === "notes") setSetting("ui.view", v);
+    if (v === "canvas" || v === "assets" || v === "notes" || v === "painting") setSetting("ui.view", v);
   };
   const markTab = mountViewSwitch(document.getElementById("view-switch")!, setView, PHOTOCRAFT_FEATURES.entry.view && photoCraft.available);
+  // The painting tool (src/painting/): a view of its own beside Library and Notes; switched off in src/app/packages.ts, none of it shows.
+  const painting = mountPaintingHost({
+    settings,
+    session,
+    assets,
+    say: (text) => {
+      editor.message = text;
+      editor.changed();
+    },
+    enterView: () => setView("painting"),
+    toCanvas: () => setView("canvas"),
+    inView: () => appView === "painting",
+    ...(PHOTOCRAFT_FEATURES.entry.libraryItems && photoCraft.available ? { photoCraft: (hash: string) => void photoCraft.editItem(hash) } : {}),
+    // a painting's vector layers: this canvas's own renderer, view, tools, menu and floating toolbar (app/vector-layer.ts)
+    vector: vectorLayers({
+      assets: () => assets, theme: () => theme, dpr: () => dpr, toolbar: document.getElementById("toolbar")!,
+      engine: (o) => {
+        const e = createCanvasView({
+          canvas: o.canvas, ctx: o.ctx, doc: o.doc, view: o.view, stats: new FrameStats(), clear: true,
+          editor: () => o.editor, settings: () => settings, assets: () => assets, assetNames: () => assetNames, theme: () => theme, dpr: () => dpr,
+          choicesAt: () => [], hintRefresh: () => undefined, shown: o.shown, drawn: () => undefined,
+        });
+        const ready = (): void => { e.picture.ready(); e.invalidate(); };
+        return { ...e, follow: (ed: EditorState) => { const off = e.follow(ed); assetsReady.add(ready); return () => { off(); assetsReady.delete(ready); }; } };
+      },
+      wire: (el, now, editText) => wireCanvasView(el, now, false, { editText, noDoubleClick: false, openSearch: () => undefined }, true),
+      textEditor: (host, v, dc, ed) => mountTextEditor(host, v, dc, ed, libraryFonts, () => "bar"),
+      actionsFor: (...a) => canvasActionsFor(...a),
+      barActionsFor,
+      hold: (v, actions) => {
+        const it: CanvasView = {
+          id: "painting-vector", doc: v.doc, editor: v.editor, view: v.view, index: v.index, actions, bar: barActionsFor(v.doc, v.editor, v.view),
+          draw: drawHostFor(v.doc, v.editor, v.view, v.index, (fn) => onStage(it, fn)), texture: createTextureHost({ doc: v.doc, index: v.index, assets: filesAssets, theme: () => theme, editor: v.editor }),
+        };
+        return holdStage(it);
+      },
+    }),
+  });
+  const paintingTab = (): void => {
+    const tab = document.querySelector<HTMLElement>('[data-testid="view-painting"]');
+    if (tab) tab.hidden = !painting.enabled();
+  };
+  paintingTab();
+  // (a painting with changes is saved when the page goes: the browser waits for nothing, so the save is started at once)
+  window.addEventListener("pagehide", () => void painting.saveIfChanged());
   void followFrameSetting(settings);
   followScrolling();
   markTab("canvas");
@@ -3785,6 +3837,11 @@ async function start(): Promise<void> {
       if (e.clipboardData) photoCraft.paste(e.clipboardData);
       return void e.preventDefault();
     }
+    // (the Painting view is shown: its own Paste reads the clipboard; nothing goes into the library behind it)
+    if (appView === "painting" && !typing(clipTarget(e)) && !document.querySelector("dialog:modal")) {
+      e.preventDefault();
+      return void pressCommand("painting.editPaste", {}, "key");
+    }
     // (the fallback above already pasted for these keys: the late event is the same paste)
     if (pasteEventAt >= pasteKeyAt && performance.now() - pasteKeyAt > PASTE_EVENT_WAIT_MS && performance.now() - pasteKeyAt < 3000) return void e.preventDefault();
     pasteEventAt = performance.now();
@@ -4040,7 +4097,7 @@ async function start(): Promise<void> {
         invalidate();
         return engine.nextFrame();
       },
-      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
+      { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, painting, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
         agentRun: (id, options, canvas, session) => agentCall(id === "batch" ? "batch" : "run", { ...(id === "batch" ? options : { id, options }), pictures: true, ...(canvas ? { canvas } : {}), ...(session ? { session, agent: "Tester" } : {}) }, settings.get("agents.readOnly")),
         agentShown: (connected) => showAgentChip(connected), restNow: atRest },
@@ -4051,6 +4108,7 @@ async function start(): Promise<void> {
   editor.changed();
   if (settings.get("ui.view") === "assets") setView("assets");
   else if (settings.get("ui.view") === "notes" && planner()) setView("notes");
+  else if (settings.get("ui.view") === "painting" && painting.enabled()) setView("painting");
 }
 
 startErrorLog();

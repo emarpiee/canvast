@@ -1,0 +1,1526 @@
+import type { LayerStyle } from "./layer-style";
+import { borderMask, exactBox, featherMask, growMask, shrinkMask, smoothMask, type SelMask } from "./select-filters";
+import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } from "./fill";
+import type { EncloseOptions, FillOptions, Reference, SelectToolOptions } from "./fill-options";
+import { brushArea, encloseRegions } from "./enclose";
+import { inpaint } from "./inpaint";
+import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershed, type ColorizeMeta } from "./colorize";
+import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
+import type { StrokePoint } from "./stroke";
+import { maskRings, paintGradient, splitDisjoint, type Gradient, type GradientPaint } from "./gradient";
+
+/**
+ * What can be done to a painting besides painting strokes: layers, the selection, fill and clear. Each is one undo step and answers
+ * with what it did, or why it could not, in plain words (the commands pass that on as it is).
+ */
+export type Done = { ok: true; id?: string; what?: string } | { ok: false; error: string };
+const no = (error: string): Done => ({ ok: false, error });
+
+const nameTaken = (p: Painting, name: string): boolean => p.all().some((n) => n.name === name);
+/** "Layer 2", "Layer 3"…: the first free. */
+export function nextName(p: Painting, base: string): string {
+  for (let i = 1; ; i++) if (!nameTaken(p, `${base} ${i}`)) return `${base} ${i}`;
+}
+
+/** Where a new layer goes: above the active one, in its list (above the layer of an active mask). */
+function slot(p: Painting): { list: LayerMeta[]; index: number } {
+  let f = p.find(p.active);
+  if (f?.node.kind === "mask" && f.parent) f = p.find(f.parent.id);
+  return f ? { list: f.list, index: f.index + 1 } : { list: p.nodes, index: p.nodes.length };
+}
+/** The layer itself, or the layer of a mask. */
+const layerOfNode = (p: Painting, id: string): LayerMeta | null => {
+  const f = p.find(id);
+  return !f ? null : f.node.kind === "mask" ? f.parent : f.node;
+};
+const FULL = (p: Painting): Box => ({ x0: 0, y0: 0, x1: p.width, y1: p.height });
+const base = (id: string, name: string, kind: LayerMeta["kind"]): LayerMeta => ({ id, name, kind, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" });
+
+export function addLayer(p: Painting, name?: string, blend: BlendMode = "normal"): Done {
+  const id = p.change("New layer", () => {
+    const { list, index } = slot(p);
+    const tmp: LayerMeta[] = [];
+    const n = p.addPaintNode(name?.trim() || nextName(p, "Layer"), tmp);
+    n.blend = blend;
+    list.splice(index, 0, n);
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
+/** Put the active layer in a new group (where it was). */
+export function groupLayer(p: Painting, id = p.active): Done {
+  const f = p.find(id);
+  if (!f) return no("Pick a layer to group.");
+  p.change("Group", () => {
+    const g: LayerMeta = { id: newId("g"), name: nextName(p, "Group"), kind: "group", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", children: [f.node] };
+    f.list.splice(f.index, 1, g);
+  });
+  return { ok: true, id: p.find(id)!.parent!.id };
+}
+
+/** Take a group apart: its layers stay where it was. */
+export function ungroup(p: Painting, id: string): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind !== "group") return no("That is not a group.");
+  p.change("Ungroup", () => {
+    f.list.splice(f.index, 1, ...(f.node.children ?? []));
+    if (p.active === id) p.active = f.node.children?.at(-1)?.id ?? p.active;
+  });
+  return { ok: true };
+}
+
+const paintLayers = (p: Painting): number => p.all().filter((n) => n.kind === "paint").length;
+const paintIn = (n: LayerMeta): number => (n.kind === "paint" ? 1 : (n.children ?? []).reduce((a, c) => a + paintIn(c), 0));
+
+export function deleteLayer(p: Painting, id = p.active): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  const inside = paintIn(f.node);
+  if (paintLayers(p) - inside < 1) return no("A painting keeps at least one layer.");
+  p.change(`Delete “${f.node.name}”`, () => {
+    p.remove(id);
+    if (p.active === id || !p.find(p.active)) {
+      const near = f.list[Math.min(f.index, f.list.length - 1)] ?? f.parent ?? p.nodes.at(-1);
+      p.active = near?.id ?? "";
+      if (near?.kind === "group") p.active = near.children?.at(-1)?.id ?? near.id;
+    }
+  });
+  return { ok: true };
+}
+
+export function duplicateLayer(p: Painting, id = p.active): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  const copy = p.change(`Duplicate “${f.node.name}”`, () => {
+    const c = p.copyNode(f.node, `${f.node.name} copy`);
+    f.list.splice(f.index + 1, 0, c);
+    p.active = c.id;
+    return c.id;
+  });
+  return { ok: true, id: copy };
+}
+
+/** Paint the layer onto the paint layer under it, with its blend and opacity; it goes. */
+export function mergeDown(p: Painting, id = p.active): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind !== "paint") return no("Pick a paint layer to merge.");
+  const below = f.list[f.index - 1];
+  if (!below || below.kind !== "paint") return no("There is no paint layer under it in its list.");
+  if (below.locked) return no(`“${below.name}” is locked.`);
+  const top = p.canvases.get(id), low = p.canvases.get(below.id);
+  if (!top || !low) return no("There is no such layer.");
+  p.change(`Merge “${f.node.name}” down`, () => {
+    const x = ctxOf(low);
+    x.globalAlpha = f.node.visible ? f.node.opacity : 0;
+    x.globalCompositeOperation = f.node.blend === "normal" ? (below.alphaLock ? "source-atop" : "source-over") : gco(f.node.blend);
+    x.drawImage(top, 0, 0);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = "source-over";
+    p.touched(below.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    p.remove(id);
+    p.active = below.id;
+  });
+  return { ok: true };
+}
+
+/** Move a layer one place up or down; past a group's edge it goes into or out of the group. */
+export function moveLayer(p: Painting, id: string, dir: "up" | "down"): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  const { list, index, parent } = f;
+  const next = dir === "up" ? list[index + 1] : list[index - 1];
+  if (!next && !parent) return no(dir === "up" ? "It is at the top already." : "It is at the bottom already.");
+  p.change(dir === "up" ? "Move layer up" : "Move layer down", () => {
+    list.splice(index, 1);
+    if (next?.kind === "group" && next.children) {
+      if (dir === "up") next.children.unshift(f.node);
+      else next.children.push(f.node);
+    } else if (next) {
+      list.splice(dir === "up" ? index + 1 : index - 1, 0, f.node);
+    } else {
+      const outer = p.find(parent!.id)!;
+      outer.list.splice(dir === "up" ? outer.index + 1 : outer.index, 0, f.node);
+    }
+  });
+  return { ok: true };
+}
+
+export interface LayerProps {
+  name?: string;
+  inherit?: boolean;
+  label?: number;
+  visible?: boolean;
+  locked?: boolean;
+  alphaLock?: boolean;
+  opacity?: number;
+  blend?: BlendMode;
+  fill?: string;
+  filter?: LayerMeta["filter"];
+  source?: string;
+  file?: string;
+  passThrough?: boolean;
+  transform?: LayerMeta["transform"];
+}
+
+export function setLayer(p: Painting, id: string, props: LayerProps): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  if (props.blend !== undefined && !BLEND_MODES.includes(props.blend)) return no(`A blend mode is one of: ${BLEND_MODES.join(", ")}.`);
+  const name = props.name?.trim().slice(0, 120);
+  if (props.name !== undefined && !name) return no("A layer's name cannot be empty.");
+  if (props.source !== undefined && (props.source === id || !p.find(props.source))) return no("A clone shows another layer of the painting.");
+  if (props.fill !== undefined && !/^#[0-9a-f]{6}$/i.test(props.fill)) return no('A colour is "#rrggbb".');
+  const what = props.fill !== undefined ? "Colour" : props.filter !== undefined ? "Filter settings" : props.source !== undefined ? "Clone of" : props.file !== undefined ? "Picture of the file layer" : props.passThrough !== undefined ? "Pass through" : props.transform !== undefined ? "Transform" : props.label !== undefined ? "Colour label" : props.inherit !== undefined ? (props.inherit ? "Inherit alpha" : "Stop inheriting alpha") : name !== undefined ? "Rename layer" : props.visible !== undefined ? (props.visible ? "Show layer" : "Hide layer") : props.opacity !== undefined ? "Layer opacity" : props.blend !== undefined ? "Blend mode" : props.locked !== undefined ? (props.locked ? "Lock layer" : "Unlock layer") : props.alphaLock ? "Lock transparency" : "Unlock transparency";
+  // (the opacity alone, changed again and again as its slider moves: one step, as the original's)
+  const merge = props.opacity !== undefined && Object.keys(props).length === 1 ? `opacity:${id}` : undefined;
+  p.change(what, () => {
+    const n = f.node;
+    if (name !== undefined) n.name = name;
+    if (props.visible !== undefined) n.visible = props.visible;
+    if (props.locked !== undefined) n.locked = props.locked;
+    if (props.alphaLock !== undefined) n.alphaLock = props.alphaLock;
+    if (props.opacity !== undefined) n.opacity = Math.max(0, Math.min(1, props.opacity));
+    if (props.blend !== undefined) n.blend = props.blend;
+    if (props.inherit !== undefined) n.inherit = props.inherit;
+    if (props.label !== undefined) n.label = Math.max(0, Math.min(8, Math.round(props.label)));
+    if (props.fill !== undefined) n.fill = props.fill;
+    if (props.filter !== undefined) n.filter = props.filter;
+    if (props.source !== undefined) n.source = props.source;
+    if (props.file !== undefined) n.file = props.file;
+    if (props.passThrough !== undefined && n.kind === "group") n.passThrough = props.passThrough;
+    if (props.transform !== undefined) n.transform = props.transform;
+  }, 0, merge);
+  return { ok: true };
+}
+
+/** Make a layer the one painted on (no undo step: it changes nothing in the painting). */
+export function pick(p: Painting, id: string): Done {
+  if (!p.find(id)) return no("There is no such layer.");
+  p.active = id;
+  return { ok: true };
+}
+
+// ---- fill and clear
+
+export function editable(p: Painting, id: string): string | null {
+  const f = p.find(id);
+  if (!f) return "There is no such layer.";
+  if (f.node.kind !== "paint") return "Pick a paint layer.";
+  if (f.node.locked) return `“${f.node.name}” is locked.`;
+  return null;
+}
+
+/** Fill the selection (or the whole layer) with a colour. */
+export function fill(p: Painting, id: string, colour: string): Done {
+  const why = editable(p, id);
+  if (why) return no(why);
+  const c = p.canvases.get(id)!, n = p.find(id)!.node;
+  p.change("Fill", () => {
+    const x = ctxOf(c);
+    x.globalCompositeOperation = n.alphaLock ? "source-atop" : "source-over";
+    if (p.selection) {
+      const t = makeCanvas(p.width, p.height), tx = ctxOf(t);
+      tx.drawImage(p.selection, 0, 0);
+      tx.globalCompositeOperation = "source-in";
+      tx.fillStyle = colour;
+      tx.fillRect(0, 0, p.width, p.height);
+      x.drawImage(t, 0, 0);
+    } else {
+      x.fillStyle = colour;
+      x.fillRect(0, 0, p.width, p.height);
+    }
+    x.globalCompositeOperation = "source-over";
+    p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
+  return { ok: true };
+}
+
+// ---- the Fill tool, and the selections of a colour
+
+/** A canvas's pixels. */
+export function pixelsOf(c: Canvas): Pixels {
+  return { w: c.width, h: c.height, d: ctxOf(c).getImageData(0, 0, c.width, c.height).data };
+}
+
+/** The pixels the regions are found in: the active layer's, all the layers' together, or the colour-labeled layers' together. */
+export function referencePixels(p: Painting, id: string, ref: Reference, labels: readonly number[], useActive: boolean): Pixels {
+  if (ref === "current") {
+    const c = p.canvases.get(id);
+    return c ? pixelsOf(c) : { w: p.width, h: p.height, d: new Uint8ClampedArray(p.width * p.height * 4) };
+  }
+  if (ref === "all") return pixelsOf(p.comp);
+  const on = new Set(labels);
+  return pixelsOf(p.composeOnly((n) => (n.label !== undefined && on.has(n.label)) || (useActive && n.id === id)));
+}
+
+const colourOf = (hex: string): [number, number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), 255];
+const at = (px: Pixels, x: number, y: number): [number, number, number, number] => {
+  const i = (y * px.w + x) * 4;
+  return [px.d[i]!, px.d[i + 1]!, px.d[i + 2]!, px.d[i + 3]!];
+};
+
+/** The colour put down where `mask` says (times the opacity, blended as said; with Preserve alpha only where the layer has paint). */
+function paintMask(p: Painting, id: string, mask: Uint8Array | null, colour: string, opacity: number, blend: BlendMode): void {
+  const c = p.canvases.get(id)!, n = p.find(id)!.node, x = ctxOf(c);
+  let src: Canvas;
+  if (mask) {
+    src = maskCanvas(p, mask);
+    const sx = ctxOf(src);
+    sx.globalCompositeOperation = "source-in";
+    sx.fillStyle = colour;
+    sx.fillRect(0, 0, p.width, p.height);
+  } else {
+    src = makeCanvas(p.width, p.height);
+    const sx = ctxOf(src);
+    sx.fillStyle = colour;
+    sx.fillRect(0, 0, p.width, p.height);
+  }
+  x.globalAlpha = opacity;
+  x.globalCompositeOperation = n.alphaLock ? "source-atop" : gco(blend);
+  x.drawImage(src, 0, 0);
+  x.globalAlpha = 1;
+  x.globalCompositeOperation = "source-over";
+}
+
+/** What a drag of the Fill tool keeps between its fills: the regions filled so far, and the colour first clicked. */
+export interface FillDrag {
+  filled: Uint8Array;
+  first: [number, number, number, number];
+}
+
+/**
+ * The Fill tool at (x, y), as the original's: the selection or the whole layer, the region like the clicked pixel (or up to a boundary
+ * colour), or every region of a similar colour, each found in the reference pixels, adjusted, kept inside the selection, then filled
+ * with the colour at the opacity and blending mode. A later point of a drag fills its region too, unless it was filled already (or,
+ * for similar regions only, it is not the first colour). `merge`: one undo step with the fills before it of the same press.
+ */
+export function floodFill(p: Painting, id: string, x: number, y: number, o: FillOptions, paint: { colour: string; opacity: number; blend: BlendMode }, ref: Pixels, drag: FillDrag | null, merge?: string): Done {
+  const why = editable(p, id);
+  if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
+  x = Math.floor(x);
+  y = Math.floor(y);
+  if (x < 0 || y < 0 || x >= p.width || y >= p.height) return no("The point is outside the painting.");
+  const sel = p.selectionAlpha();
+  const box = { x0: 0, y0: 0, x1: p.width, y1: p.height };
+  const adjust: Adjust = { grow: o.grow, stopAtDarkest: o.stopAtDarkest, feather: o.feather, antiAlias: o.antiAlias };
+  const empty = !ref.d.some((v, i) => (i & 3) === 3 && v !== 0);
+  let mask: Uint8Array | null = null;
+  if (o.mode === "contiguous" && !(empty && !o.grow && !o.feather && !o.antiAlias)) {
+    if (drag) {
+      // (a later point of a drag: nothing where it filled already, or (similar regions) where the colour is not the first one)
+      if (sel && o.selectionBoundary && !sel[y * p.width + x]) return { ok: true };
+      if (drag.filled[y * p.width + x] === 255) return { ok: true };
+      if (o.drag === "similar" && at(ref, x, y).some((v, i) => v !== drag.first[i])) return { ok: true };
+    }
+    const region = floodRegion(ref, x, y, { threshold: o.threshold, spread: o.spread, closeGap: o.closeGap, boundary: o.region === "boundary" ? colourOf(o.boundary) : null, within: sel && o.selectionBoundary ? sel : null });
+    const m: SelMask = { w: p.width, h: p.height, a: region };
+    adjustRegion(m, adjust, ref);
+    if (drag) for (let i = 0; i < region.length; i++) drag.filled[i] = Math.min(255, drag.filled[i]! + region[i]!);
+    mask = region;
+    if (sel) for (let i = 0; i < mask.length; i++) mask[i] = Math.min(mask[i]!, sel[i]!);
+  } else if (o.mode === "similar") {
+    const region = similarRegion(ref, at(ref, x, y), o.threshold, o.spread, sel);
+    const m: SelMask = { w: p.width, h: p.height, a: region };
+    adjustRegion(m, adjust, ref);
+    if (sel) for (let i = 0; i < region.length; i++) region[i] = Math.min(region[i]!, sel[i]!);
+    mask = region;
+  } else mask = sel ? sel.slice() : null;
+  p.change(
+    "Flood fill",
+    () => {
+      paintMask(p, id, mask, paint.colour, paint.opacity, paint.blend);
+      p.touched(id, box);
+    },
+    0,
+    merge,
+  );
+  return { ok: true };
+}
+
+/**
+ * Smart patch, as the original's: where the discs along `pts` (each `size` px across) cover the layer is filled from the picture round it,
+ * looking as far round as Accuracy says (from 1 to 5 times the painted-over part's size each way), inside the selection; one step to undo.
+ */
+export function smartPatch(p: Painting, id: string, pts: ReadonlyArray<readonly [number, number]>, size: number, accuracy: number, patchRadius: number): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind !== "paint" || editable(p, id)) return no(f && f.node.kind === "paint" ? editable(p, id)! : "Select a paint layer to use this tool");
+  const W = p.width, H = p.height, c = makeCanvas(W, H), x = ctxOf(c);
+  x.fillStyle = "#fff";
+  x.beginPath();
+  for (const q of pts) {
+    x.moveTo(q[0] + size / 2, q[1]);
+    x.arc(q[0], q[1], size / 2, 0, Math.PI * 2);
+  }
+  x.fill();
+  const mask = maskOf(p, c), box = exactBox({ w: W, h: H, a: mask });
+  if (!box) return no("Nothing is painted over.");
+  // (the layer's painted part, as far round the painted-over part as Accuracy reaches)
+  const layer = p.canvases.get(id)!, lx = ctxOf(layer), all = lx.getImageData(0, 0, W, H).data, alpha = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) alpha[i] = all[i * 4 + 3]!;
+  const painted = exactBox({ w: W, h: H, a: alpha });
+  if (!painted) return no("The layer is empty.");
+  const scale = 1 + accuracy / 25, bw = box.x1 - box.x0, bh = box.y1 - box.y0, dx = Math.trunc(bw * scale), dy = Math.trunc(bh * scale);
+  const x0 = Math.max(box.x0 - dx, painted.x0), y0 = Math.max(box.y0 - dy, painted.y0), x1 = Math.min(box.x1 + dx, painted.x1), y1 = Math.min(box.y1 + dy, painted.y1);
+  if (x1 <= x0 || y1 <= y0) return no("Nothing is painted over.");
+  const w = x1 - x0, h = y1 - y0, region = lx.getImageData(x0, y0, w, h), m = new Uint8Array(w * h);
+  for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) m[yy * w + xx] = mask[(y0 + yy) * W + x0 + xx]!;
+  const out = inpaint({ w, h, d: region.data }, m, patchRadius);
+  const sel = p.selectionAlpha();
+  p.change("Smart Patch", () => {
+    const img = lx.getImageData(x0, y0, w, h), d = img.data;
+    for (let yy = 0; yy < h; yy++)
+      for (let xx = 0; xx < w; xx++) {
+        const i = (yy * w + xx) * 4, s = sel ? sel[(y0 + yy) * W + x0 + xx]! / 255 : 1;
+        if (s <= 0) continue;
+        for (let k = 0; k < 4; k++) d[i + k] = s >= 1 ? out[i + k]! : d[i + k]! + (out[i + k]! - d[i + k]!) * s;
+      }
+    lx.putImageData(img, x0, y0);
+    p.touched(id, { x0, y0, x1, y1 });
+  });
+  return { ok: true };
+}
+
+/** The enclosing area: a shape, or a brush's discs along its points, each pixel in or out (not smoothed, as the original's). */
+export type EncloseArea = { shape: Shape } | { brush: ReadonlyArray<readonly [number, number, number]>; size: number };
+
+/**
+ * Enclose and fill, as the original's: the regions inside the area that its options pick in `ref`, kept inside the selection when it is a
+ * boundary, grown, shrunk, softened or smoothed, then filled with a colour; one step to undo.
+ */
+export function encloseFill(p: Painting, id: string, area: EncloseArea, o: EncloseOptions, paint: { colour: string; opacity: number; blend: BlendMode }, ref: Pixels): Done {
+  const why = editable(p, id);
+  if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
+  const c = makeCanvas(p.width, p.height), x = ctxOf(c);
+  x.imageSmoothingEnabled = false;
+  if ("shape" in area) drawShape(x, area.shape);
+  else {
+    x.fillStyle = "#fff";
+    brushArea(x, area.brush, area.size);
+  }
+  const enclosing = maskOf(p, c);
+  for (let i = 0; i < enclosing.length; i++) enclosing[i] = enclosing[i]! >= 128 ? 255 : 0;
+  if (!enclosing.some((v) => v)) return no("The enclosing area is empty.");
+  const region = encloseRegions(ref, enclosing, { target: o.target, colour: colourOf(o.colour).slice(0, 3) as [number, number, number], invert: o.invert, includeContour: o.includeContour, threshold: o.threshold, spread: o.spread, closeGap: o.closeGap });
+  const sel = p.selectionAlpha();
+  if (sel && o.selectionBoundary) for (let i = 0; i < region.length; i++) region[i] = Math.min(region[i]!, sel[i]!);
+  adjustRegion({ w: p.width, h: p.height, a: region }, { grow: o.grow, stopAtDarkest: o.stopAtDarkest, feather: o.feather, antiAlias: o.antiAlias }, ref);
+  // (the fill itself paints only inside the selection, as every fill does)
+  if (sel) for (let i = 0; i < region.length; i++) region[i] = Math.min(region[i]!, sel[i]!);
+  p.change("Enclose and Fill", () => {
+    paintMask(p, id, region, paint.colour, paint.opacity, paint.blend);
+    p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
+  return { ok: true };
+}
+
+/**
+ * A shape painted as the original's shape tools paint one: its inside (a closed shape's) filled with a colour at the brush's opacity and
+ * blending mode, inside the selection, then its outline painted with the brush (each point with its pressure); one step to undo.
+ */
+export function drawFigure(p: Painting, title: string, points: ReadonlyArray<readonly [number, number, number?]>, closed: boolean, fill: { colour: string; opacity: number; blend: BlendMode } | null, outline: StrokeStyle | null): Done {
+  const id = p.active, why = editable(p, id);
+  if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
+  if (points.length < 2) return no("The shape needs at least two points.");
+  if (!fill && !outline) return no("The shape has neither a fill nor an outline.");
+  let err: string | null = null;
+  p.change(
+    title,
+    () => {
+      // (the callers pass a fill only for what is filled: a closed shape, or a Bezier curve open or closed)
+      if (fill && points.length > 2) {
+        const c = makeCanvas(p.width, p.height), x = ctxOf(c);
+        x.beginPath();
+        x.moveTo(points[0]![0], points[0]![1]);
+        for (const q of points.slice(1)) x.lineTo(q[0], q[1]);
+        x.closePath();
+        x.fillStyle = "#fff";
+        x.fill();
+        const mask = maskOf(p, c), sel = p.selectionAlpha();
+        if (sel) for (let i = 0; i < mask.length; i++) mask[i] = Math.min(mask[i]!, sel[i]!);
+        paintMask(p, id, mask, fill.colour, fill.opacity, fill.blend);
+        p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+      }
+      if (outline) {
+        const s = p.begin(outline);
+        if (typeof s === "string") err = s;
+        else {
+          s.add(points.map((q) => [q[0], q[1], q[2] ?? 1] as StrokePoint));
+          s.end();
+        }
+      }
+    },
+    outline ? 1 : 0,
+  );
+  return err ? no(err) : { ok: true };
+}
+
+/**
+ * The Gradient tool's painting, as the original's: the gradient painted from one point to another over the layer, or over the selection's
+ * box and only inside it, at the brush's opacity and blending mode; one step to undo.
+ */
+export function drawGradient(p: Painting, g: Gradient, o: GradientPaint, start: readonly [number, number], end: readonly [number, number], paint: { opacity: number; blend: BlendMode }): Done {
+  const id = p.active, why = editable(p, id);
+  if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
+  const sel = p.selectionAlpha();
+  const box = sel ? exactBox({ w: p.width, h: p.height, a: sel }) : { x0: 0, y0: 0, x1: p.width, y1: p.height };
+  if (!box) return { ok: true };
+  // (Shaped follows the outline of each part of the selection, or the painting's edge)
+  const regions = o.shape === "shaped" ? splitDisjoint(sel ? maskRings(sel, p.width, p.height) : [[[0, 0], [p.width, 0], [p.width, p.height], [0, p.height]]]) : undefined;
+  const px = paintGradient(g, o, start, end, box, regions), w = box.x1 - box.x0, h = box.y1 - box.y0;
+  if (sel)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const k = sel[(box.y0 + y) * p.width + box.x0 + x]!;
+        if (k < 255) px[(y * w + x) * 4 + 3] = Math.round((px[(y * w + x) * 4 + 3]! * k) / 255);
+      }
+  p.change("Gradient", () => {
+    const src = makeCanvas(w, h);
+    ctxOf(src).putImageData(new ImageData(px as unknown as Uint8ClampedArray<ArrayBuffer>, w, h), 0, 0);
+    const n = p.find(id)!.node, x = ctxOf(p.canvases.get(id)!);
+    x.globalAlpha = paint.opacity;
+    x.globalCompositeOperation = n.alphaLock ? "source-atop" : gco(paint.blend);
+    x.drawImage(src, box.x0, box.y0);
+    x.globalAlpha = 1;
+    x.globalCompositeOperation = "source-over";
+    p.touched(id, box);
+  });
+  return { ok: true };
+}
+
+/** The colour a drag of the Fill tool starts on, in the reference pixels. */
+export const colourAt = (ref: Pixels, x: number, y: number): [number, number, number, number] => at(ref, Math.floor(x), Math.floor(y));
+
+/** Contiguous selection (the region like the clicked pixel) or Similar colour selection (every pixel of its colour), as `mode` says. */
+export function selectRegion(p: Painting, kind: "contiguous" | "similar", x: number, y: number, mode: SelectMode, o: SelectToolOptions, ref: Pixels): Done {
+  x = Math.floor(x);
+  y = Math.floor(y);
+  if (x < 0 || y < 0 || x >= p.width || y >= p.height) return no("The point is outside the painting.");
+  const sel = p.selectionAlpha();
+  const region =
+    kind === "contiguous"
+      ? floodRegion(ref, x, y, { threshold: o.threshold, spread: o.spread, closeGap: o.closeGap, boundary: o.region === "boundary" ? colourOf(o.boundary) : null, within: sel && o.selectionBoundary ? sel : null })
+      : similarRegion(ref, at(ref, x, y), o.threshold, o.spread);
+  adjustRegion({ w: p.width, h: p.height, a: region }, { grow: o.grow, stopAtDarkest: o.stopAtDarkest, feather: o.feather, antiAlias: o.antiAlias }, ref);
+  return selectMask(p, kind === "contiguous" ? "Select contiguous area" : "Select similar colour", mode, region);
+}
+
+/** Clear the selection (or the whole layer). */
+export function clear(p: Painting, id: string): Done {
+  const why = editable(p, id);
+  if (why) return no(why);
+  const c = p.canvases.get(id)!;
+  p.change("Clear", () => {
+    const x = ctxOf(c);
+    if (p.selection) {
+      x.globalCompositeOperation = "destination-out";
+      x.drawImage(p.selection, 0, 0);
+      x.globalCompositeOperation = "source-over";
+    } else x.clearRect(0, 0, p.width, p.height);
+    p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
+  return { ok: true };
+}
+
+/**
+ * Crop a layer to a rectangle, as the original's Crop tool does to a layer: what each of its paint layers, masks and the layers inside it
+ * hold outside the rectangle is cleared; they stay where they are (one undo step, "Crop Layer").
+ */
+export function cropLayer(p: Painting, id: string, r: { x: number; y: number; w: number; h: number }): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  if (f.node.locked) return no(`“${f.node.name}” is locked.`);
+  if (r.w <= 0 || r.h <= 0) return no("The rectangle is empty.");
+  const ids: string[] = [];
+  const add = (n: LayerMeta): void => {
+    if (p.canvases.has(n.id)) ids.push(n.id);
+    for (const m of [...(n.masks ?? []), ...(n.children ?? [])]) add(m);
+  };
+  add(f.node);
+  if (!ids.length) return no("The layer holds no pixels to crop.");
+  p.change("Crop Layer", () => {
+    for (const lid of ids) {
+      const x = ctxOf(p.canvases.get(lid)!);
+      x.save();
+      x.beginPath();
+      x.rect(0, 0, p.width, p.height);
+      x.rect(r.x, r.y, r.w, r.h);
+      x.clip("evenodd");
+      x.clearRect(0, 0, p.width, p.height);
+      x.restore();
+      p.touched(lid, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    }
+  });
+  return { ok: true, what: `${r.w} × ${r.h} px` };
+}
+
+// ---- the selection
+
+export type Shape =
+  | { kind: "rect"; x: number; y: number; w: number; h: number; /** its turn about its middle, radians */ angle?: number; /** its corners' rounding */ rx?: number; ry?: number }
+  | { kind: "ellipse"; x: number; y: number; w: number; h: number; angle?: number }
+  | { kind: "lasso" | "polygon" | "bezier" | "magnetic"; points: ReadonlyArray<readonly [number, number]> };
+
+/** Draw the shape filled (what it selects). */
+function drawShape(x: CanvasRenderingContext2D, s: Shape): void {
+  x.beginPath();
+  if (s.kind === "rect" || s.kind === "ellipse") {
+    const cx = s.x + s.w / 2, cy = s.y + s.h / 2, w = Math.abs(s.w), h = Math.abs(s.h);
+    x.save();
+    x.translate(cx, cy);
+    x.rotate(s.angle ?? 0);
+    if (s.kind === "ellipse") x.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);
+    else if ((s.rx ?? 0) > 0 || (s.ry ?? 0) > 0) x.roundRect(-w / 2, -h / 2, w, h, { x: Math.min(s.rx ?? 0, w / 2), y: Math.min(s.ry ?? 0, h / 2) });
+    else x.rect(-w / 2, -h / 2, w, h);
+    x.restore();
+  } else {
+    const [f, ...rest] = s.points;
+    if (!f) return;
+    x.moveTo(f[0], f[1]);
+    for (const q of rest) x.lineTo(q[0], q[1]);
+    x.closePath();
+  }
+  x.fillStyle = "#fff";
+  x.fill();
+}
+
+/** The selection's bytes made a canvas (white, each pixel's byte its alpha). */
+export function maskCanvas(p: Painting, a: Uint8Array): Canvas {
+  const out = makeCanvas(p.width, p.height), x = ctxOf(out), img = x.createImageData(p.width, p.height), d = img.data;
+  for (let i = 0, j = 0; i < a.length; i++, j += 4) {
+    d[j] = d[j + 1] = d[j + 2] = 255;
+    d[j + 3] = a[i]!;
+  }
+  x.putImageData(img, 0, 0);
+  return out;
+}
+
+/** What a canvas holds as a selection: its alpha, a byte a pixel. */
+export function maskOf(p: Painting, c: Canvas): Uint8Array {
+  const a = new Uint8Array(p.width * p.height), x = ctxOf(c);
+  for (let y0 = 0; y0 < p.height; y0 += 256) {
+    const h = Math.min(256, p.height - y0), px = x.getImageData(0, y0, p.width, h).data;
+    for (let i = 3, j = y0 * p.width; i < px.length; i += 4, j++) a[j] = px[i]!;
+  }
+  return a;
+}
+
+/**
+ * Change the selection by a new one (a byte a pixel), as `mode` says and as the original does: a new one, added (the two summed), taken
+ * away, only where both are (the smaller), or where only one is (their difference). With no selection there, adding or the difference
+ * gives the new one, taking away takes it from everything, and only where both are gives nothing. Nothing left: no selection.
+ */
+export function selectMask(p: Painting, title: string, mode: SelectMode, add: Uint8Array): Done {
+  p.change(title, () => {
+    const cur = p.selectionAlpha();
+    let out: Uint8Array;
+    if (mode === "replace" || (!cur && (mode === "add" || mode === "xor"))) out = add;
+    else {
+      out = cur ? cur.slice() : new Uint8Array(add.length).fill(mode === "subtract" ? 255 : 0);
+      for (let i = 0; i < out.length; i++) {
+        const d = out[i]!, s = add[i]!;
+        out[i] = mode === "add" ? Math.min(255, d + s) : mode === "subtract" ? Math.max(0, d - s) : mode === "intersect" ? Math.min(d, s) : Math.abs(d - s);
+      }
+    }
+    p.selection = out.some((v) => v) ? maskCanvas(p, out) : null;
+    p.keepSelection();
+  });
+  return { ok: true };
+}
+
+/** Change the selection by what `draw` paints white, as `mode` says; with `adjust`, the shape grown, shrunk or softened first. */
+function combine(p: Painting, title: string, mode: SelectMode, draw: (x: CanvasRenderingContext2D) => void, adjust?: Adjust): Done {
+  const shape = makeCanvas(p.width, p.height);
+  draw(ctxOf(shape));
+  const m: SelMask = { w: p.width, h: p.height, a: maskOf(p, shape) };
+  if (adjust) {
+    // (without anti-aliasing, or feathered, a pixel is in the shape when its middle is: half covered or more)
+    if (!adjust.antiAlias || adjust.feather > 0) for (let i = 0; i < m.a.length; i++) m.a[i] = m.a[i]! >= 128 ? 255 : 0;
+    adjustRegion(m, { ...adjust, antiAlias: false, stopAtDarkest: false }, null);
+  }
+  return selectMask(p, title, mode, m.a);
+}
+
+const SELECT_TITLE: Record<Shape["kind"], string> = { rect: "Select rectangle", ellipse: "Select ellipse", lasso: "Select freehand", polygon: "Select polygon", bezier: "Select by Bezier Curve", magnetic: "Magnetic Selection" };
+
+export function selectShape(p: Painting, shape: Shape, mode: SelectMode, adjust?: Adjust): Done {
+  if ((shape.kind === "lasso" || shape.kind === "polygon" || shape.kind === "bezier" || shape.kind === "magnetic") && shape.points.length < 3) return no(`A ${shape.kind === "lasso" ? "freehand" : shape.kind === "bezier" ? "Bezier curve" : shape.kind === "magnetic" ? "magnetic" : "polygonal"} selection needs at least three points.`);
+  if ((shape.kind === "rect" || shape.kind === "ellipse") && (Math.abs(shape.w) < 1 || Math.abs(shape.h) < 1)) return no("The selection is too small.");
+  return combine(p, SELECT_TITLE[shape.kind], mode, (x) => drawShape(x, shape), adjust);
+}
+
+/** Select where a layer has paint (its opaque parts, partly where it is partly clear), as Select Opaque does. */
+export function selectOpaque(p: Painting, id: string, mode: SelectMode): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  const ids: string[] = [];
+  const add = (n: LayerMeta): void => void (n.kind === "paint" ? ids.push(n.id) : n.children?.forEach(add));
+  add(f.node);
+  return combine(p, "Select opaque", mode, (x) => {
+    for (const i of ids) {
+      const c = p.canvases.get(i);
+      if (c) x.drawImage(c, 0, 0);
+    }
+  });
+}
+
+export function selectAll(p: Painting): Done {
+  return combine(p, "Select all", "replace", (x) => {
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, p.width, p.height);
+  });
+}
+
+export function selectNone(p: Painting): Done {
+  if (!p.selection) return no("Nothing is selected.");
+  p.change("Select none", () => {
+    p.selection = null;
+    p.keepSelection();
+  });
+  return { ok: true };
+}
+
+export function invertSelection(p: Painting): Done {
+  p.change("Invert selection", () => {
+    const out = makeCanvas(p.width, p.height), x = ctxOf(out);
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, p.width, p.height);
+    if (p.selection) {
+      x.globalCompositeOperation = "destination-out";
+      x.drawImage(p.selection, 0, 0);
+    } else x.clearRect(0, 0, p.width, p.height);
+    p.selection = out;
+    p.keepSelection();
+  });
+  return { ok: true };
+}
+
+/** The selection's box (null: nothing, or no selection). */
+export function selectionBox(p: Painting): Box | null {
+  if (!p.selection) return null;
+  const k = Math.min(1, 512 / Math.max(p.width, p.height)), w = Math.max(1, Math.round(p.width * k)), h = Math.max(1, Math.round(p.height * k));
+  const small = makeCanvas(w, h), x = small.getContext("2d", { willReadFrequently: true })!;
+  x.drawImage(p.selection, 0, 0, w, h);
+  const a = x.getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) if (a[(yy * w + xx) * 4 + 3]! > 8) {
+    if (xx < x0) x0 = xx;
+    if (yy < y0) y0 = yy;
+    if (xx > x1) x1 = xx;
+    if (yy > y1) y1 = yy;
+  }
+  if (x1 < 0) return null;
+  return { x0: Math.floor(x0 / k), y0: Math.floor(y0 / k), x1: Math.ceil((x1 + 1) / k), y1: Math.ceil((y1 + 1) / k) };
+}
+
+// ---- several layers at once (picked with Shift and Ctrl in the Layers panel)
+
+/** The ids that are in the painting, outermost only (a layer inside a picked group goes with the group), top first. */
+function outermost(p: Painting, ids: readonly string[]): string[] {
+  const set = new Set(ids.filter((id) => p.find(id)));
+  const inPicked = (id: string): boolean => {
+    for (let f = p.find(id); f?.parent; f = p.find(f.parent.id)) if (set.has(f.parent.id)) return true;
+    return false;
+  };
+  const order = p.all().map((n) => n.id).reverse();
+  return order.filter((id) => set.has(id) && !inPicked(id));
+}
+
+/** Show, hide, lock or unlock several layers as one step. */
+/** A layer's style, or none, as one undo step named as the original's (KisSetLayerStyleCommand): the window's OK and Paste Layer Style. */
+export function setLayerStyle(p: Painting, id: string, style: LayerStyle | undefined): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  if (f.node.kind === "mask") return no("A mask has no layer style.");
+  p.change("Change Layer Style", () => {
+    if (style) f.node.style = structuredClone(style);
+    else delete f.node.style;
+  });
+  return { ok: true };
+}
+
+export function setLayers(p: Painting, ids: readonly string[], props: Pick<LayerProps, "visible" | "locked" | "alphaLock" | "label" | "inherit">): Done {
+  const list = ids.filter((id) => p.find(id));
+  if (!list.length) return no("There is no such layer.");
+  if (list.length === 1) return setLayer(p, list[0]!, props);
+  p.change(props.visible !== undefined ? (props.visible ? "Show layers" : "Hide layers") : props.locked !== undefined ? (props.locked ? "Lock layers" : "Unlock layers") : "Change layers", () => {
+    for (const id of list) {
+      const n = p.find(id)!.node;
+      if (props.visible !== undefined) n.visible = props.visible;
+      if (props.locked !== undefined) n.locked = props.locked;
+      if (props.alphaLock !== undefined && n.kind === "paint") n.alphaLock = props.alphaLock;
+      if (props.inherit !== undefined) n.inherit = props.inherit;
+      if (props.label !== undefined) n.label = props.label;
+    }
+  });
+  return { ok: true };
+}
+
+/** Put several layers in one new group, where the top one of them was (Ctrl+G). */
+export function groupLayers(p: Painting, ids: readonly string[]): Done {
+  const list = outermost(p, ids);
+  if (!list.length) return no("Pick a layer to group.");
+  if (list.length === 1) return groupLayer(p, list[0]);
+  const gid = p.change("Group layers", () => {
+    const top = p.find(list[0]!)!;
+    const g: LayerMeta = { id: newId("g"), name: nextName(p, "Group"), kind: "group", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", children: [] };
+    top.list.splice(top.index + 1, 0, g);
+    for (const id of list) {
+      const f = p.find(id)!;
+      f.list.splice(f.index, 1);
+      g.children!.unshift(f.node);
+    }
+    return g.id;
+  });
+  return { ok: true, id: gid };
+}
+
+/** Delete several layers as one step (at least one paint layer stays). */
+export function deleteLayers(p: Painting, ids: readonly string[]): Done {
+  const list = outermost(p, ids);
+  if (!list.length) return no("There is no such layer.");
+  if (list.length === 1) return deleteLayer(p, list[0]);
+  const going = list.reduce((a, id) => a + paintIn(p.find(id)!.node), 0);
+  if (paintLayers(p) - going < 1) return no("A painting keeps at least one layer.");
+  p.change(`Delete ${list.length} layers`, () => {
+    for (const id of list) p.remove(id);
+    if (!p.find(p.active)) p.active = [...p.all()].reverse().find((n) => n.kind === "paint")?.id ?? "";
+  });
+  return { ok: true };
+}
+
+/**
+ * Move layers next to another, or into a group (a drag in the Layers panel): `where` is above or below `target` in its list, or into
+ * it (a group: on top of its layers). Several keep their order. A group never goes into itself.
+ */
+export function moveLayers(p: Painting, ids: readonly string[], target: string, where: "above" | "below" | "into"): Done {
+  const list = outermost(p, ids).filter((id) => id !== target);
+  const t = p.find(target);
+  if (!t || !list.length) return no("There is no such layer.");
+  if (where === "into" && t.node.kind !== "group") return no("Layers go into a group only.");
+  for (const id of list) {
+    for (let f = p.find(target); f; f = f.parent ? p.find(f.parent.id) : null) if (f.node.id === id) return no("A group cannot go into itself.");
+  }
+  p.change(list.length > 1 ? "Move layers" : "Move layer", () => {
+    const nodes = list.map((id) => {
+      const f = p.find(id)!;
+      f.list.splice(f.index, 1);
+      return f.node;
+    });
+    // (top first in `list`: put back lowest first so the order stays)
+    nodes.reverse();
+    if (where === "into") t.node.children!.push(...nodes);
+    else {
+      const at = p.find(target)!;
+      at.list.splice(where === "above" ? at.index + 1 : at.index, 0, ...nodes);
+    }
+  });
+  return { ok: true };
+}
+
+// ---- layers cut, copied and pasted (the layers' own clipboard)
+
+/** Layers kept to paste: their settings and, for those with pixels, a copy of the pixels (by the id they had). */
+export interface LayerClip {
+  nodes: LayerMeta[];
+  pics: Map<string, Canvas>;
+}
+const plainCopy = (n: LayerMeta): LayerMeta => {
+  const c: LayerMeta = { ...n, ...(n.children ? { children: n.children.map(plainCopy) } : {}), ...(n.masks ? { masks: n.masks.map(plainCopy) } : {}), ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}), ...(n.transform ? { transform: { ...n.transform } } : {}) };
+  delete c.tiles;
+  return c;
+};
+/** The layers (the outermost of `ids`, top first) as a clip to paste. */
+export function clipLayers(p: Painting, ids: readonly string[]): LayerClip | null {
+  const list = outermost(p, ids).filter((id) => p.find(id)?.node.kind !== "mask");
+  if (!list.length) return null;
+  const pics = new Map<string, Canvas>();
+  const nodes = list.map((id) => {
+    const n = p.find(id)!.node;
+    const keep = (m: LayerMeta): void => {
+      const c = m.tiles ? p.canvases.get(m.id) : undefined;
+      if (c) {
+        const copy = makeCanvas(p.width, p.height);
+        ctxOf(copy).drawImage(c, 0, 0);
+        pics.set(m.id, copy);
+      }
+      m.masks?.forEach(keep);
+      m.children?.forEach(keep);
+    };
+    keep(n);
+    return plainCopy(n);
+  });
+  return { nodes, pics };
+}
+/** The clip's layers above the active one, with new ids (a clone still shows the layer it showed, when that is here). */
+export function pasteLayers(p: Painting, clip: LayerClip, at: { dx: number; dy: number } = { dx: 0, dy: 0 }, deselect = false): Done {
+  if (!clip.nodes.length) return no("No layers are cut or copied.");
+  const id = p.change(clip.nodes.length > 1 ? "Paste layers" : "Paste layer", () => {
+    // (the selection goes when something is pasted, as the original's paste)
+    if (deselect && p.selection) (p.selection = null), p.keepSelection();
+    const { list, index } = slot(p);
+    const make = (m: LayerMeta): LayerMeta => {
+      const n = plainCopy(m);
+      const old = m.id;
+      n.id = newId(m.kind === "group" ? "g" : m.kind === "mask" ? "m" : "l");
+      const pic = clip.pics.get(old);
+      if (pic) {
+        ctxOf(p.givePixels(n)).drawImage(pic, at.dx, at.dy);
+        p.touched(n.id, FULL(p));
+      }
+      if (m.children) n.children = m.children.map(make);
+      if (m.masks) n.masks = m.masks.map(make);
+      return n;
+    };
+    const made = [...clip.nodes].reverse().map(make);
+    list.splice(index, 0, ...made);
+    p.active = made.at(-1)!.id;
+    return p.active;
+  });
+  return { ok: true, id };
+}
+
+// ---- layers made from others
+
+/** A new layer from what shows: every visible layer together. */
+export function newFromVisible(p: Painting): Done {
+  const id = p.change("New layer from visible", () => {
+    const { list, index } = slot(p);
+    const n = p.addPaintNode(nextName(p, "Visible"), []);
+    list.splice(index, 0, n);
+    ctxOf(p.canvases.get(n.id)!).drawImage(p.comp, 0, 0);
+    p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
+/** All the layers as one (Ctrl+Shift+E). */
+export function flatten(p: Painting): Done {
+  if (p.all().length <= 1) return no("There is only one layer.");
+  const id = p.change("Flatten image", () => {
+    const pic = makeCanvas(p.width, p.height);
+    ctxOf(pic).drawImage(p.comp, 0, 0);
+    for (const n of [...p.nodes]) p.remove(n.id);
+    const n = p.addPaintNode("Background");
+    ctxOf(p.canvases.get(n.id)!).drawImage(pic, 0, 0);
+    p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
+/** The visible layers merged into one where the top one was; hidden layers stay. */
+export function mergeVisible(p: Painting): Done {
+  const shown = p.nodes.filter((n) => n.visible);
+  if (shown.length < 2) return no("Fewer than two layers show.");
+  const id = p.change("Merge visible", () => {
+    const pic = makeCanvas(p.width, p.height);
+    ctxOf(pic).drawImage(p.comp, 0, 0);
+    const at = p.nodes.indexOf(shown.at(-1)!);
+    const n = p.addPaintNode("Merged", []);
+    p.nodes.splice(at + 1, 0, n);
+    for (const s of shown) p.remove(s.id);
+    ctxOf(p.canvases.get(n.id)!).drawImage(pic, 0, 0);
+    p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
+/** The selected part of the layer on a new layer above it; cut takes it off the layer (Ctrl+Alt+J copies, Ctrl+Shift+J cuts). */
+export function selectionToLayer(p: Painting, cut: boolean): Done {
+  const src = p.find(p.active);
+  if (!src || src.node.kind !== "paint") return no("Pick a paint layer.");
+  if (cut && src.node.locked) return no(`“${src.node.name}” is locked.`);
+  const from = p.canvases.get(src.node.id)!;
+  const id = p.change(cut ? "Cut to new layer" : "Copy to new layer", () => {
+    const n = p.addPaintNode(nextName(p, cut ? "Cut" : "Copy"), []);
+    src.list.splice(src.index + 1, 0, n);
+    const x = ctxOf(p.canvases.get(n.id)!);
+    x.drawImage(from, 0, 0);
+    if (p.selection) {
+      x.globalCompositeOperation = "destination-in";
+      x.drawImage(p.selection, 0, 0);
+      x.globalCompositeOperation = "source-over";
+      if (cut) {
+        const fx = ctxOf(from);
+        fx.globalCompositeOperation = "destination-out";
+        fx.drawImage(p.selection, 0, 0);
+        fx.globalCompositeOperation = "source-over";
+        p.touched(src.node.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+      }
+    } else if (cut) {
+      ctxOf(from).clearRect(0, 0, p.width, p.height);
+      p.touched(src.node.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    }
+    p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
+export type Turn = "mirrorX" | "mirrorY" | "rotateCW" | "rotateCCW" | "rotate180";
+const TURN_TITLE: Record<Turn, string> = { mirrorX: "Mirror layer across", mirrorY: "Mirror layer up and down", rotateCW: "Turn layer right", rotateCCW: "Turn layer left", rotate180: "Turn layer around" };
+
+/** Mirror or turn a layer (every paint layer in a group) about the painting's centre. */
+export function turnLayer(p: Painting, id: string, turn: Turn): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  const ids: string[] = [];
+  const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
+  add(f.node);
+  if (!ids.length) return no(`“${f.node.name}” is locked.`);
+  p.change(TURN_TITLE[turn], () => {
+    for (const i of ids) {
+      const c = p.canvases.get(i)!, copy = makeCanvas(p.width, p.height);
+      ctxOf(copy).drawImage(c, 0, 0);
+      const x = ctxOf(c);
+      x.clearRect(0, 0, p.width, p.height);
+      x.save();
+      x.translate(p.width / 2, p.height / 2);
+      if (turn === "mirrorX") x.scale(-1, 1);
+      else if (turn === "mirrorY") x.scale(1, -1);
+      else x.rotate(turn === "rotateCW" ? Math.PI / 2 : turn === "rotateCCW" ? -Math.PI / 2 : Math.PI);
+      x.drawImage(copy, -p.width / 2, -p.height / 2);
+      x.restore();
+      p.touched(i, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    }
+  });
+  return { ok: true };
+}
+
+/**
+ * The layer's pixels moved by (dx, dy) px (a group's: each of its unlocked paint layers'), one step to undo. With a selection, only the
+ * selected pixels move, and the selection with them. What goes past the edge is cut off.
+ */
+export function shiftLayer(p: Painting, id: string, dx: number, dy: number): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  dx = Math.round(dx);
+  dy = Math.round(dy);
+  if (!dx && !dy) return { ok: true };
+  const ids: string[] = [];
+  const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
+  add(f.node);
+  if (!ids.length) return no(`“${f.node.name}” is locked.`);
+  p.change("Move", () => {
+    const sel = p.selection;
+    for (const i of ids) shiftPixels(p.canvases.get(i)!, sel, dx, dy);
+    if (sel) {
+      const moved = makeCanvas(p.width, p.height);
+      ctxOf(moved).drawImage(sel, dx, dy);
+      p.selection = moved;
+      p.keepSelection();
+    }
+    for (const i of ids) p.touched(i, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
+  return { ok: true };
+}
+
+/**
+ * The Transform tool's change, as one step to undo: the layer's pixels (a group's: each of its unlocked paint layers'; with a selection,
+ * only the selected pixels, and the selection with them) drawn again through the matrix (x' = a x + c y + e, y' = b x + d y + f).
+ */
+export function transformLayer(p: Painting, id: string, m: readonly [number, number, number, number, number, number]): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  if (!m.every(Number.isFinite) || Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9) return no("That transform squashes it flat.");
+  const ids: string[] = [];
+  const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
+  add(f.node);
+  if (!ids.length) return no(`“${f.node.name}” is locked.`);
+  p.change("Transform", () => {
+    const sel = p.selection;
+    for (const i of ids) transformPixels(p.canvases.get(i)!, sel, m);
+    if (sel) {
+      const moved = makeCanvas(p.width, p.height), mx = ctxOf(moved);
+      mx.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+      mx.drawImage(sel, 0, 0);
+      p.selection = moved;
+      p.keepSelection();
+    }
+    for (const i of ids) p.touched(i, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
+  return { ok: true };
+}
+
+/** A picture drawn through a matrix onto a new canvas of its size. */
+export function transformedCopy(from: Canvas, m: readonly [number, number, number, number, number, number]): Canvas {
+  const c = makeCanvas(from.width, from.height);
+  transformPixels(c, null, m, from);
+  return c;
+}
+
+/** A pasted picture (the painting's size), drawn through the Transform tool's matrix over a paint layer: one step, "Transform". */
+export function pasteInto(p: Painting, id: string, paste: Canvas, m: readonly [number, number, number, number, number, number]): Done {
+  const f = p.find(id);
+  if (f?.node.kind !== "paint") return no("Paste into a paint layer.");
+  if (!m.every(Number.isFinite) || Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9) return no("That transform squashes it flat.");
+  const moved = transformedCopy(paste, m);
+  p.change("Transform", () => {
+    ctxOf(p.canvases.get(id)!).drawImage(moved, 0, 0);
+    p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+  });
+  return { ok: true };
+}
+
+/** A canvas's pixels (those of the selection, when there is one) drawn again through a matrix. Also shows a transform as it is dragged. */
+export function transformPixels(c: Canvas, sel: Canvas | null, m: readonly [number, number, number, number, number, number], from: Canvas = c): void {
+  const w = c.width, hh = c.height, copy = makeCanvas(w, hh), cx = ctxOf(copy);
+  cx.drawImage(from, 0, 0);
+  const x = ctxOf(c);
+  if (from !== c) {
+    x.clearRect(0, 0, w, hh);
+    x.drawImage(from, 0, 0);
+  }
+  if (sel) {
+    cx.globalCompositeOperation = "destination-in";
+    cx.drawImage(sel, 0, 0);
+    x.globalCompositeOperation = "destination-out";
+    x.drawImage(sel, 0, 0);
+    x.globalCompositeOperation = "source-over";
+  } else x.clearRect(0, 0, w, hh);
+  x.save();
+  x.imageSmoothingEnabled = true;
+  x.imageSmoothingQuality = "high";
+  x.setTransform(m[0], m[1], m[2], m[3], m[4], m[5]);
+  x.drawImage(copy, 0, 0);
+  x.restore();
+}
+
+/** A canvas's pixels (those of the selection, when there is one) moved by (dx, dy). Also used to show a move as it is dragged. */
+export function shiftPixels(c: Canvas, sel: Canvas | null, dx: number, dy: number): void {
+  const w = c.width, hh = c.height, copy = makeCanvas(w, hh), cx = ctxOf(copy);
+  cx.drawImage(c, 0, 0);
+  const x = ctxOf(c);
+  if (sel) {
+    cx.globalCompositeOperation = "destination-in";
+    cx.drawImage(sel, 0, 0);
+    x.globalCompositeOperation = "destination-out";
+    x.drawImage(sel, 0, 0);
+    x.globalCompositeOperation = "source-over";
+  } else x.clearRect(0, 0, w, hh);
+  x.drawImage(copy, dx, dy);
+}
+
+// ---- layers of other kinds, and masks
+
+export type NewKind = "fill" | "filter" | "clone" | "file" | "vector";
+const KIND_NAMES: Record<NewKind, string> = { fill: "Fill layer", filter: "Filter layer", clone: "Clone layer", file: "File layer", vector: "Vector Layer" };
+
+/** A fill, filter, clone, file or vector layer above the active one (a vector layer starts with no items). */
+export function addKindLayer(p: Painting, kind: NewKind, props: Pick<LayerMeta, "fill" | "filter" | "source" | "file"> & { name?: string }): Done {
+  if (kind === "clone" && !(props.source && p.find(props.source))) return no("A clone layer needs a layer to show.");
+  if (kind === "file" && !props.file) return no("A file layer needs a picture of the library.");
+  if (kind === "filter" && !props.filter) return no("A filter layer needs a filter.");
+  const id = p.change(kind === "vector" ? "Add Layer" : `New ${KIND_NAMES[kind].toLowerCase()}`, () => {
+    const { list, index } = slot(p);
+    const n: LayerMeta = { ...base(newId("l"), props.name?.trim() || nextName(p, kind === "clone" ? `${p.find(props.source!)!.node.name} (clone)` : KIND_NAMES[kind]), kind) };
+    if (kind === "fill") n.fill = props.fill ?? "#000000";
+    if (kind === "filter") n.filter = props.filter!;
+    if (kind === "clone") n.source = props.source!;
+    if (kind === "file") n.file = props.file!;
+    if (kind === "vector") n.vector = "[]";
+    list.splice(index, 0, n);
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
+/** A vector layer's items as its tools left them (`items`: the app's JSON, a list): one undo step, named as the app named the change. */
+export function setVector(p: Painting, id: string, items: string, title = "Edit shapes"): Done {
+  const f = p.find(id);
+  if (f?.node.kind !== "vector") return no("That is not a vector layer.");
+  if (f.node.locked) return no("Layer is locked.");
+  if (f.node.vector === items) return { ok: true, id };
+  p.change(title.trim().slice(0, 80) || "Edit shapes", () => void (f.node.vector = items));
+  return { ok: true, id };
+}
+
+/** An empty group above the active layer (the bottom bar's and Add menu's Group layer). */
+export function addGroup(p: Painting): Done {
+  const id = p.change("New group", () => {
+    const { list, index } = slot(p);
+    const n: LayerMeta = { ...base(newId("l"), nextName(p, "Group"), "group"), children: [] };
+    list.splice(index, 0, n);
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
+export type NewMask = "transparency" | "filter" | "overlay" | "transform" | "selection" | "colorize";
+export const MASK_NAMES: Record<NewMask, string> = { transparency: "Transparency mask", filter: "Filter mask", colorize: "Colorize mask", overlay: "Colour overlay mask", transform: "Transform mask", selection: "Local selection" };
+
+/**
+ * A mask on the active layer (on the layer of an active mask). A transparency mask starts from the selection (all of it shows when
+ * nothing is selected); a local selection keeps the selection.
+ */
+export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMeta, "fill" | "filter" | "transform" | "name">> = {}, on = p.active): Done {
+  const layer = layerOfNode(p, on);
+  if (!layer) return no("Pick a layer to put a mask on.");
+  if (kind === "filter" && !props.filter) return no("A filter mask needs a filter.");
+  if (kind === "selection" && !p.selection) return no("Select something first: a local selection keeps the selection.");
+  const id = p.change(`New ${MASK_NAMES[kind].toLowerCase()}`, () => {
+    const m: LayerMeta = { ...base(newId("m"), props.name?.trim().slice(0, 120) || MASK_NAMES[kind], "mask"), mask: kind };
+    if (kind === "overlay") m.fill = props.fill ?? "#ff0000";
+    if (kind === "filter") m.filter = props.filter!;
+    if (kind === "transform") m.transform = props.transform ?? { dx: 0, dy: 0, sx: 1, sy: 1, angle: 0 };
+    if (kind === "colorize") {
+      // (behind the line art when much of the layer is clear, else multiplied with it, as the original chooses)
+      const src = sourceOfLayer(p, layer), px = ctxOf(src).getImageData(0, 0, p.width, p.height).data;
+      let clear = 0, n = 0;
+      for (let i = 3; i < px.length; i += 4 * 7, n++) if (px[i] === 0) clear++;
+      m.colorize = { ...COLORIZE_DEFAULTS, strokes: [], op: n && clear / n > 0.3 ? "behind" : "multiply" };
+      p.givePixels(m);
+    }
+    if (kind === "transparency" || kind === "selection") {
+      const c = p.givePixels(m, p.selection ? undefined : "#ffffff");
+      if (p.selection) {
+        const x = ctxOf(c);
+        x.fillStyle = "#ffffff";
+        x.fillRect(0, 0, p.width, p.height);
+        x.globalCompositeOperation = "destination-in";
+        x.drawImage(p.selection, 0, 0);
+        x.globalCompositeOperation = kind === "transparency" ? "destination-over" : "source-over";
+        if (kind === "transparency") {
+          // (what is not selected: black, so it is hidden)
+          x.fillStyle = "#000000";
+          x.fillRect(0, 0, p.width, p.height);
+        }
+        x.globalCompositeOperation = "source-over";
+        p.touched(m.id, FULL(p));
+      }
+    }
+    (layer.masks ??= []).push(m);
+    p.active = m.id;
+    return m.id;
+  });
+  return { ok: true, id };
+}
+
+/** A layer (or mask) as a paint layer: what it shows kept as pixels, where it was (a mask becomes a layer above its own). */
+export function toPaintLayer(p: Painting, id = p.active): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  if (f.node.kind === "paint") return no(`“${f.node.name}” is a paint layer already.`);
+  const pic = p.layerPicture(id);
+  const out = p.change(`Convert “${f.node.name}” to a paint layer`, () => {
+    const n = p.addPaintNode(f.node.name, []);
+    if (f.node.kind !== "mask") Object.assign(n, { visible: f.node.visible, opacity: f.node.opacity, blend: f.node.blend, locked: false, ...(f.node.label ? { label: f.node.label } : {}), ...(f.node.inherit ? { inherit: true } : {}) });
+    ctxOf(p.canvases.get(n.id)!).drawImage(pic, 0, 0);
+    p.touched(n.id, FULL(p));
+    if (f.node.kind === "mask") {
+      const owner = p.find(f.parent!.id)!;
+      p.remove(id);
+      owner.list.splice(owner.index + 1, 0, n);
+    } else {
+      const masks = f.node.kind === "group" ? [] : (f.node.masks ?? []).filter((m) => m.mask === "selection");
+      p.remove(id);
+      f.list.splice(f.index, 0, n);
+      if (masks.length) n.masks = masks.map((m) => p.copyNode(m));
+    }
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id: out };
+}
+
+/** A paint layer turned into a mask of the layer under it: its brightness (a transparency mask) or its paint (a local selection, or where a filter mask works). */
+export function toMask(p: Painting, kind: "transparency" | "filter" | "selection", id = p.active, filter?: LayerMeta["filter"]): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind !== "paint") return no("Pick a paint layer to turn into a mask.");
+  const below = f.list[f.index - 1];
+  if (!below || below.kind === "mask") return no("There is no layer under it to put the mask on.");
+  if (kind === "filter" && !filter) return no("A filter mask needs a filter.");
+  const src = p.canvases.get(id)!;
+  const out = p.change(`Convert “${f.node.name}” to a mask`, () => {
+    const m: LayerMeta = { ...base(newId("m"), f.node.name, "mask"), mask: kind, opacity: f.node.opacity, visible: f.node.visible };
+    if (kind === "filter") m.filter = filter!;
+    if (kind !== "filter") {
+      const c = p.givePixels(m), x = ctxOf(c);
+      if (kind === "selection") {
+        x.drawImage(src, 0, 0);
+        x.globalCompositeOperation = "source-in";
+        x.fillStyle = "#ffffff";
+        x.fillRect(0, 0, p.width, p.height);
+      } else {
+        // (where the layer has no paint, the mask is black: hidden)
+        x.fillStyle = "#000000";
+        x.fillRect(0, 0, p.width, p.height);
+        x.drawImage(src, 0, 0);
+      }
+      x.globalCompositeOperation = "source-over";
+      p.touched(m.id, FULL(p));
+    }
+    p.remove(id);
+    (below.masks ??= []).push(m);
+    p.active = m.id;
+    return m.id;
+  });
+  return { ok: true, id: out };
+}
+
+/** Split alpha: the layer's transparency moved into a transparency mask (its pixels kept opaque), or a mask's written into the layer. */
+export function splitAlpha(p: Painting, how: "intoMask" | "write", id = p.active): Done {
+  const f = p.find(id);
+  if (how === "intoMask") {
+    if (!f || f.node.kind !== "paint") return no("Pick a paint layer.");
+    if (f.node.locked) return no(`“${f.node.name}” is locked.`);
+    const c = p.canvases.get(id)!;
+    p.change("Split alpha into a mask", () => {
+      const m: LayerMeta = { ...base(newId("m"), "Transparency mask", "mask"), mask: "transparency" };
+      const mc = p.givePixels(m), mx = ctxOf(mc), x = ctxOf(c);
+      mx.fillStyle = "#000000";
+      mx.fillRect(0, 0, p.width, p.height);
+      const shape = makeCanvas(p.width, p.height), sx = ctxOf(shape);
+      sx.drawImage(c, 0, 0);
+      sx.globalCompositeOperation = "source-in";
+      sx.fillStyle = "#ffffff";
+      sx.fillRect(0, 0, p.width, p.height);
+      mx.drawImage(shape, 0, 0);
+      // (the layer's colours made opaque: what showed through is now the mask's to say)
+      const img = x.getImageData(0, 0, p.width, p.height), px = img.data;
+      for (let i = 3; i < px.length; i += 4) if (px[i]) px[i] = 255;
+      x.putImageData(img, 0, 0);
+      p.touched(id, FULL(p));
+      p.touched(m.id, FULL(p));
+      (f.node.masks ??= []).push(m);
+    });
+    return { ok: true };
+  }
+  if (!f || f.node.kind !== "mask" || f.node.mask !== "transparency" || f.parent?.kind !== "paint") return no("Pick a transparency mask of a paint layer.");
+  const layer = f.parent, c = p.canvases.get(layer.id)!, mc = p.canvases.get(id)!;
+  p.change("Write the mask as alpha", () => {
+    const x = ctxOf(c), img = x.getImageData(0, 0, p.width, p.height), px = img.data, mp = ctxOf(mc).getImageData(0, 0, p.width, p.height).data;
+    for (let i = 0; i < px.length; i += 4) px[i + 3] = px[i + 3]! * (((mp[i]! * 0.299 + mp[i + 1]! * 0.587 + mp[i + 2]! * 0.114) / 255) * (mp[i + 3]! / 255));
+    x.putImageData(img, 0, 0);
+    p.touched(layer.id, FULL(p));
+    p.remove(id);
+    p.active = layer.id;
+  });
+  return { ok: true };
+}
+
+/** Group the layer with a new layer above it that shows only on it (inherit alpha): a clipping group (Ctrl+Shift+G). */
+export function clippingGroup(p: Painting, id = p.active): Done {
+  const layer = layerOfNode(p, id);
+  const f = layer ? p.find(layer.id) : null;
+  if (!f) return no("Pick a layer.");
+  const out = p.change("Quick clipping group", () => {
+    const top = p.addPaintNode(nextName(p, "Layer"), []);
+    top.inherit = true;
+    const g: LayerMeta = { ...base(newId("g"), nextName(p, "Group"), "group"), children: [f.node, top] };
+    f.list.splice(f.index, 1, g);
+    p.active = top.id;
+    return top.id;
+  });
+  return { ok: true, id: out };
+}
+
+// ---- the selection made bigger, smaller, softer or turned into its edge (the Select menu's Feather, Grow, Shrink, Border and Smooth)
+
+export type SelectionChange = "grow" | "shrink" | "border" | "feather" | "smooth";
+const CHANGE_TITLE: Record<SelectionChange, string> = { grow: "Grow selection", shrink: "Shrink selection", border: "Border selection", feather: "Feather selection", smooth: "Smooth selection" };
+
+/**
+ * The selection changed as the Select menu's operations do: grown or shrunk by a round brush of `radius` px, a band `radius` px wide
+ * round its edge, its edge softened `radius` px each way, or smoothed. A selection left with nothing in it goes, in the same step.
+ */
+export function modifySelection(p: Painting, how: SelectionChange, o: { radius?: number; fromBorder?: boolean; antialiasing?: boolean } = {}): Done {
+  const a = p.selectionAlpha();
+  if (!p.selection || !a) return no("Nothing is selected.");
+  const r = Math.max(1, Math.min(100000, Math.round(o.radius ?? 1)));
+  const m: SelMask = { w: p.width, h: p.height, a: a.slice() };
+  if (how === "grow") growMask(m, r);
+  else if (how === "shrink") shrinkMask(m, r, o.fromBorder !== false);
+  else if (how === "border") borderMask(m, r, r > 1 && o.antialiasing === true);
+  else if (how === "feather") featherMask(m, r);
+  else smoothMask(m);
+  p.change(CHANGE_TITLE[how], () => {
+    if (!exactBox(m)) p.selection = null;
+    else {
+      const out = makeCanvas(p.width, p.height), x = ctxOf(out), img = x.createImageData(p.width, p.height), d = img.data;
+      for (let i = 0, j = 0; i < m.a.length; i++, j += 4) {
+        d[j] = d[j + 1] = d[j + 2] = 255;
+        d[j + 3] = m.a[i]!;
+      }
+      x.putImageData(img, 0, 0);
+      p.selection = out;
+    }
+    p.keepSelection();
+  });
+  return { ok: true };
+}
+
+/** The selection that went with the last Select none, again (Ctrl+Shift+D). */
+export function reselect(p: Painting): Done {
+  if (!p.lastSel) return no("There is no earlier selection.");
+  const sel = p.lastSel;
+  p.change("Reselect", () => {
+    const c = makeCanvas(p.width, p.height);
+    ctxOf(c).drawImage(sel, 0, 0);
+    p.selection = c;
+    p.keepSelection();
+  });
+  return { ok: true };
+}
+
+// ---- the colorize mask
+
+/** The pixels a colorize mask works from: its paint layer's own, or what another kind of layer shows. */
+function sourceOfLayer(p: Painting, layer: LayerMeta): Canvas {
+  return layer.kind === "paint" ? (p.canvases.get(layer.id) ?? makeCanvas(p.width, p.height)) : p.layerPicture(layer.id);
+}
+const rgbOfHex = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
+/** For each pixel with paint in the key strokes' picture, which key stroke's colour it is nearest to (−1: none). */
+function keyIndex(d: Uint8ClampedArray, colours: readonly string[]): Int16Array {
+  const rgb = colours.map(rgbOfHex), out = new Int16Array(d.length / 4).fill(-1);
+  if (!rgb.length) return out;
+  for (let i = 0; i < out.length; i++) {
+    if (!d[i * 4 + 3]) continue;
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < rgb.length; k++) {
+      const c = rgb[k]!, e = (d[i * 4]! - c[0]) ** 2 + (d[i * 4 + 1]! - c[1]) ** 2 + (d[i * 4 + 2]! - c[2]) ** 2;
+      if (e < bd) (bd = e), (best = k);
+    }
+    out[i] = best;
+  }
+  return out;
+}
+
+/** Whether a colorize mask's colouring is out of date (its layer, its key strokes or its options changed since its Update). */
+export function colorizeNeedsUpdate(p: Painting, id: string): boolean {
+  const f = p.find(id), cz = f?.node.colorize;
+  if (!f || !cz || !f.parent) return false;
+  const st = p.colorizing.get(id);
+  return !st?.coloring || st.parentRev !== p.revOf(f.parent.id) || st.keyRev !== p.revOf(id) || st.sig !== colorizeSig(cz);
+}
+
+/** The box it fills: the whole painting, or (Limit to layer bounds) where the layer and the key strokes have paint. */
+function colorizeBounds(p: Painting, cz: ColorizeMeta, alpha: Uint8Array, keys: Uint8ClampedArray): { x0: number; y0: number; x1: number; y1: number } | null {
+  if (!cz.limit) return FULL(p);
+  const k = new Uint8Array(alpha.length);
+  for (let i = 0; i < k.length; i++) k[i] = alpha[i]! || keys[i * 4 + 3]!;
+  return exactBox({ w: p.width, h: p.height, a: k });
+}
+
+/** The prefiltered source of a colorize mask's layer, made again if its layer or its options changed; kept to be shown while editing. */
+export function colorizePrefilter(p: Painting, id: string): Uint8Array | null {
+  const f = p.find(id), cz = f?.node.colorize;
+  if (!f || !cz || !f.parent) return null;
+  const W = p.width, H = p.height, src = ctxOf(sourceOfLayer(p, f.parent)).getImageData(0, 0, W, H).data, keys = ctxOf(p.canvases.get(id) ?? makeCanvas(W, H)).getImageData(0, 0, W, H).data;
+  const alpha = new Uint8Array(W * H);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = src[i * 4 + 3]!;
+  const box = colorizeBounds(p, cz, alpha, keys);
+  if (!box) return null;
+  const filtered = prefilter(alpha, W, box, cz);
+  const c = makeCanvas(W, H), x = ctxOf(c), img = x.createImageData(W, H), d = img.data;
+  for (let y = box.y0; y < box.y1; y++)
+    for (let xx = box.x0; xx < box.x1; xx++) {
+      const i = y * W + xx, v = filtered[i]!;
+      d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = v;
+      d[i * 4 + 3] = 255;
+    }
+  x.putImageData(img, 0, 0);
+  const st = p.colorizing.get(id) ?? { coloring: null, parentRev: -1, keyRev: -1, sig: "", filtered: null, filterRev: -1, filterSig: "" };
+  st.filtered = c;
+  st.filterRev = p.revOf(f.parent.id);
+  st.filterSig = filterSig(cz);
+  p.colorizing.set(id, st);
+  p.recompose(null);
+  return filtered;
+}
+
+/**
+ * Update, as the original's: the colours flow from the key strokes over the layer's height map (made from its prefiltered source), then
+ * the leaks are cleaned up; the colouring is kept on the mask (it is not a step to undo).
+ */
+export function colorizeUpdate(p: Painting, id: string): Done {
+  const f = p.find(id), cz = f?.node.colorize;
+  if (!f || !cz || !f.parent) return no("Pick a colorize mask.");
+  const W = p.width, H = p.height;
+  const keys = ctxOf(p.canvases.get(id) ?? makeCanvas(W, H)).getImageData(0, 0, W, H).data;
+  const src = ctxOf(sourceOfLayer(p, f.parent)).getImageData(0, 0, W, H).data, alpha = new Uint8Array(W * H);
+  for (let i = 0; i < alpha.length; i++) alpha[i] = src[i * 4 + 3]!;
+  const box = colorizeBounds(p, cz, alpha, keys);
+  const coloring = makeCanvas(W, H);
+  if (box && cz.strokes.length) {
+    const filtered = colorizePrefilter(p, id) ?? prefilter(alpha, W, box, cz);
+    const height = new Uint8Array(W * H);
+    for (let i = 0; i < height.length; i++) height[i] = 255 - filtered[i]!;
+    const which = keyIndex(keys, cz.strokes.map((s) => s.colour)), strokes = cz.strokes.map(() => new Uint8Array(W * H));
+    for (let i = 0; i < which.length; i++) if (which[i]! >= 0) strokes[which[i]!]![i] = keys[i * 4 + 3]!;
+    const out = watershed(height, W, H, box, strokes, cz.cleanUp);
+    const x = ctxOf(coloring), img = x.createImageData(W, H), d = img.data, rgb = cz.strokes.map((s) => rgbOfHex(s.colour));
+    for (let i = 0; i < out.length; i++) {
+      const k = out[i]!;
+      if (k < 0 || cz.strokes[k]!.transparent) continue;
+      d[i * 4] = rgb[k]![0];
+      d[i * 4 + 1] = rgb[k]![1];
+      d[i * 4 + 2] = rgb[k]![2];
+      d[i * 4 + 3] = 255;
+    }
+    x.putImageData(img, 0, 0);
+  }
+  const st = p.colorizing.get(id) ?? { coloring: null, parentRev: -1, keyRev: -1, sig: "", filtered: null, filterRev: -1, filterSig: "" };
+  st.coloring = coloring;
+  st.parentRev = p.revOf(f.parent.id);
+  st.keyRev = p.revOf(id);
+  st.sig = colorizeSig(cz);
+  p.colorizing.set(id, st);
+  p.recompose(null);
+  return { ok: true };
+}
+
+/** A colorize mask's options changed, as one step to undo. */
+export function colorizeSet(p: Painting, id: string, title: string, o: Partial<ColorizeMeta>): Done {
+  const f = p.find(id);
+  if (!f?.node.colorize) return no("Pick a colorize mask.");
+  p.change(title, () => {
+    f.node.colorize = cleanColorize({ ...f.node.colorize, ...o });
+  });
+  return { ok: true };
+}
+
+/** After a stroke on a colorize mask: its colour a new key stroke if it is not one; after erasing, the key strokes left with no pixels go. */
+export function colorizeAfterStroke(p: Painting, id: string, colour: string, erase: boolean): void {
+  const n = p.find(id)?.node, cz = n?.colorize;
+  if (!n || !cz) return;
+  const c = colour.toLowerCase();
+  if (!erase && !cz.strokes.some((s) => s.colour === c)) cz.strokes.push({ colour: c, transparent: false });
+  if (erase && cz.strokes.length) {
+    const keys = ctxOf(p.canvases.get(id)!).getImageData(0, 0, p.width, p.height).data, which = keyIndex(keys, cz.strokes.map((s) => s.colour)), used = new Set<number>();
+    for (const k of which) if (k >= 0) used.add(k);
+    cz.strokes = cz.strokes.filter((_, i) => used.has(i));
+  }
+}
+
+/** A key stroke made the transparent one (or not), or taken away with its pixels, as the original's Transparent and Remove. */
+export function colorizeKeyStroke(p: Painting, id: string, colour: string, o: { transparent?: boolean; remove?: boolean }): Done {
+  const n = p.find(id)?.node, cz = n?.colorize, c = colour.toLowerCase();
+  if (!n || !cz) return no("Pick a colorize mask.");
+  const at = cz.strokes.findIndex((s) => s.colour === c);
+  if (at < 0) return no("That colour is not one of the key strokes.");
+  if (o.remove) {
+    p.change("Remove Key Stroke", () => {
+      const k = ctxOf(p.canvases.get(id)!), img = k.getImageData(0, 0, p.width, p.height), which = keyIndex(img.data, cz.strokes.map((s) => s.colour));
+      for (let i = 0; i < which.length; i++) if (which[i] === at) img.data[i * 4 + 3] = 0;
+      k.putImageData(img, 0, 0);
+      p.touched(id, FULL(p));
+      n.colorize = { ...cz, strokes: cz.strokes.filter((_, i) => i !== at) };
+    });
+    return { ok: true };
+  }
+  p.change("Change Key Stroke Color", () => {
+    n.colorize = { ...cz, strokes: cz.strokes.map((s, i) => ({ colour: s.colour, transparent: i === at ? o.transparent === true : o.transparent === true ? false : s.transparent })) };
+  });
+  return { ok: true };
+}

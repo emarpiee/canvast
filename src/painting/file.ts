@@ -1,0 +1,189 @@
+import { Painting, ctxOf, makeCanvas, type Canvas, type LayerMeta } from "./engine";
+import { ORA_MIME, layerFile, readStack, stackXml } from "./ora";
+import { colorizeSig } from "./colorize";
+import { readAssistants, writeAssistants } from "./assistants";
+import { GRID_DEFAULTS, GUIDES_DEFAULTS, readGrid, readGuides } from "./guides";
+import { readCompositions, type Composition } from "./compositions";
+import { readRefs, type RefImage } from "./ref-images";
+
+/** Where canvast keeps a painting's grid and guides in its file (other programs skip it). */
+export const GRID_PART = "canvast/grid.json";
+/** Where canvast keeps a painting's compositions in its file. */
+export const COMPOSITIONS_PART = "canvast/compositions.json";
+/** Where canvast keeps a painting's assistants in its file (other programs skip it). */
+export const ASSISTANTS_PART = "canvast/assistants.json";
+/** Its reference images, and the pictures of those kept with it (a linked one only names its library item). */
+export const REFERENCES_PART = "canvast/references.json";
+const refPicturePart = (key: string): string => `canvast/reference_images/${key}.png`;
+
+/**
+ * A painting to and from an OpenRaster file's parts. The host zips and unzips (it has a ZIP writer of its own); here are only the
+ * parts: `mimetype`, `stack.xml`, a PNG per layer, the merged picture, a thumbnail, and canvast's extras.
+ */
+export interface Part {
+  name: string;
+  data: Blob;
+}
+
+const png = (c: Canvas): Promise<Blob> => new Promise((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error("The picture could not be made."))), "image/png"));
+
+/** The parts of the painting's file, in the order a ZIP of it needs (`mimetype` first). `extras` are added at the end. */
+export async function oraParts(p: Painting, extras: readonly Part[] = []): Promise<Part[]> {
+  // (a vector layer being edited is out of the view's picture only: the file's merged picture has it)
+  const editing = p.vectorEditing;
+  if (!editing) return partsOf(p, extras);
+  p.vectorEditing = null;
+  p.recompose(null);
+  try {
+    return await partsOf(p, extras);
+  } finally {
+    p.vectorEditing = editing;
+    p.recompose(null);
+  }
+}
+async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
+  const parts: Part[] = [{ name: "mimetype", data: new Blob([ORA_MIME]) }, { name: "stack.xml", data: new Blob([stackXml(p.width, p.height, p.nodes, p.active, p.resolution, p.background)], { type: "text/xml" }) }];
+  for (const n of p.all()) {
+    const c = n.kind === "paint" ? p.canvases.get(n.id) : n.kind !== "group" ? p.layerPicture(n.id) : undefined;
+    if (c) parts.push({ name: layerFile(n.id), data: await png(c) });
+    for (const m of n.masks ?? []) {
+      const mc = m.tiles ? p.canvases.get(m.id) : undefined;
+      if (mc) parts.push({ name: layerFile(m.id), data: await png(mc) });
+      // (a colorize mask's colouring, so it is there again without an Update)
+      const coloring = m.colorize ? p.colorizing.get(m.id)?.coloring : null;
+      if (coloring) parts.push({ name: layerFile(`${m.id}c`), data: await png(coloring) });
+    }
+  }
+  if (JSON.stringify(p.grid) !== JSON.stringify(GRID_DEFAULTS) || JSON.stringify(p.guides) !== JSON.stringify(GUIDES_DEFAULTS)) parts.push({ name: GRID_PART, data: new Blob([JSON.stringify({ grid: p.grid, guides: p.guides })], { type: "application/json" }) });
+  if (p.compositions.length) parts.push({ name: COMPOSITIONS_PART, data: new Blob([JSON.stringify(p.compositions)], { type: "application/json" }) });
+  if (p.assists.list.length) parts.push({ name: ASSISTANTS_PART, data: new Blob([JSON.stringify({ ...writeAssistants(p.assists, p.assistShared), colour: p.assistColour })], { type: "application/json" }) });
+  if (p.refImages.length) {
+    parts.push({ name: REFERENCES_PART, data: new Blob([JSON.stringify(p.refImages)], { type: "application/json" }) });
+    const keys = new Set(p.refImages.filter((r) => !r.link).map((r) => r.key));
+    for (const k of keys) {
+      const got = p.refPictures.get(k);
+      if (!got) continue;
+      parts.push({ name: refPicturePart(k), data: got.png ?? (await png(toCanvas(got.pic))) });
+    }
+  }
+  parts.push({ name: "mergedimage.png", data: await png(p.comp) });
+  parts.push({ name: "Thumbnails/thumbnail.png", data: await png(p.picture(256)) });
+  return [...parts, ...extras];
+}
+
+/** A painting from its file's parts (`get` reads one by name), or why it cannot be read. */
+export async function fromOra(get: (name: string) => Promise<Blob | null>): Promise<Painting | string> {
+  const xml = await get("stack.xml");
+  if (!xml) return "It has no list of layers (stack.xml): it is not an OpenRaster file.";
+  const st = readStack(await xml.text());
+  if (!st) return "Its list of layers could not be read.";
+  if (st.w > 8192 || st.h > 8192) return `It is ${st.w} × ${st.h} px; paintings here are at most 8192 px a side.`;
+  const pics = new Map<string, ImageBitmap>();
+  for (const [id, f] of st.files) {
+    const b = await get(f.src);
+    if (!b) continue;
+    try {
+      pics.set(id, await createImageBitmap(b));
+    } catch {
+      // (a layer whose picture cannot be read stays empty)
+    }
+  }
+  const all: LayerMeta[] = [];
+  const walk = (ns: readonly LayerMeta[]): void => ns.forEach((n) => (all.push(n), n.masks && walk(n.masks), n.children && walk(n.children)));
+  walk(st.nodes);
+  if (!all.some((n) => n.kind === "paint")) return "It has no layers of pixels.";
+  // (its assistants, where it has them: a part that cannot be read is left out, the painting still opens)
+  let assists: Exclude<ReturnType<typeof readAssistants>, string> | null = null, assistColour: string | null = null;
+  const aj = await get(ASSISTANTS_PART);
+  if (aj) {
+    try {
+      const j = JSON.parse(await aj.text()) as Record<string, unknown>;
+      const r = readAssistants(j);
+      if (typeof r !== "string") assists = r;
+      if (typeof j["colour"] === "string" && /^#[0-9a-f]{8}$/i.test(j["colour"])) assistColour = j["colour"].toLowerCase();
+    } catch {
+      /* (unreadable: none) */
+    }
+  }
+  // (its compositions, where it has them)
+  let comps: Composition[] = [];
+  const cj = await get(COMPOSITIONS_PART);
+  if (cj) {
+    try {
+      comps = readCompositions(JSON.parse(await cj.text()));
+    } catch {
+      /* (unreadable: none) */
+    }
+  }
+  // (its grid and guides, where it has them)
+  let grid: { grid: ReturnType<typeof readGrid>; guides: ReturnType<typeof readGuides> } | null = null;
+  const gj = await get(GRID_PART);
+  if (gj) {
+    try {
+      const j = JSON.parse(await gj.text()) as Record<string, unknown>;
+      grid = { grid: readGrid(j["grid"]), guides: readGuides(j["guides"]) };
+    } catch {
+      /* (unreadable: none) */
+    }
+  }
+  // (its reference images: the embedded ones' pictures read here, the linked ones' later from the library)
+  let refs: RefImage[] = [];
+  const refPics = new Map<string, { pic: ImageBitmap; png: Blob }>();
+  const rj = await get(REFERENCES_PART);
+  if (rj) {
+    try {
+      const raw = JSON.parse(await rj.text()) as unknown;
+      const keys = new Set<string>();
+      for (const x of Array.isArray(raw) ? raw : []) {
+        const k = x && typeof x === "object" ? (x as { key?: unknown }).key : undefined;
+        if (typeof k !== "string" || !/^[\w-]{1,60}$/.test(k)) continue;
+        keys.add(k);
+        const b = (x as { link?: unknown }).link === true ? null : await get(refPicturePart(k));
+        if (b && !refPics.has(k)) refPics.set(k, { pic: await createImageBitmap(b), png: b });
+      }
+      const r = readRefs(raw, keys);
+      if (typeof r !== "string") refs = r;
+    } catch {
+      /* (unreadable: none) */
+    }
+  }
+  return new Painting(st.w, st.h, (p) => {
+    p.resolution = st.res;
+    p.background = st.background;
+    p.refImages = refs;
+    for (const [k, v] of refPics) p.refPictures.set(k, v);
+    if (grid) (p.grid = grid.grid), (p.guides = grid.guides);
+    p.compositions = comps;
+    if (assists) {
+      p.assists = assists.layout;
+      for (const [k, v] of assists.shared) p.assistShared.set(k, v);
+    }
+    if (assistColour) p.assistColour = assistColour;
+    p.nodes = st.nodes;
+    for (const n of all) {
+      if (!n.tiles) continue;
+      const c = makeCanvas(st.w, st.h), b = pics.get(n.id), f = st.files.get(n.id)!;
+      if (b) {
+        ctxOf(c).drawImage(b, f.x, f.y);
+        p.touched(n.id, { x0: f.x, y0: f.y, x1: f.x + b.width, y1: f.y + b.height });
+      }
+      p.canvases.set(n.id, c);
+    }
+    for (const n of all) {
+      const b = n.colorize ? pics.get(`${n.id}:coloring`) : undefined, layer = b ? all.find((l) => l.masks?.includes(n)) : undefined;
+      if (!b || !layer) continue;
+      const c = makeCanvas(st.w, st.h);
+      ctxOf(c).drawImage(b, 0, 0);
+      p.colorizing.set(n.id, { coloring: c, parentRev: p.revOf(layer.id), keyRev: p.revOf(n.id), sig: colorizeSig(n.colorize!), filtered: null, filterRev: -1, filterSig: "" });
+    }
+    p.active = st.active || [...all].reverse().find((n) => n.kind === "paint")!.id;
+  });
+}
+
+/** A picture as a canvas (an ImageBitmap is drawn onto one). */
+function toCanvas(pic: Canvas | ImageBitmap): Canvas {
+  if (!(pic instanceof ImageBitmap)) return pic;
+  const c = makeCanvas(pic.width, pic.height);
+  ctxOf(c).drawImage(pic, 0, 0);
+  return c;
+}

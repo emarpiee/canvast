@@ -9,6 +9,15 @@ import { commands, pressCommand } from "../commands/registry";
 /** The most choices a row shows as buttons. */
 const MOST_BUTTONS = 4;
 
+/** A curved slider's places (`exp`): the value is `min + (max - min) × (place / PLACES)^exp`. */
+const PLACES = 1000;
+const placeOf = (s: { min: number; max: number; exp?: number }, v: number): number => (s.exp ? Math.round(Math.max(0, Math.min(1, (v - s.min) / (s.max - s.min))) ** (1 / s.exp) * PLACES) : v);
+const valueAt = (s: { min: number; max: number; step: number; exp?: number }, place: number): number => {
+  if (!s.exp) return place;
+  const v = s.min + (s.max - s.min) * (place / PLACES) ** s.exp, d = Math.max(0, -Math.floor(Math.log10(s.step)));
+  return Number((Math.round(v / s.step) * s.step).toFixed(d));
+};
+
 /** One setting's value. */
 export type SettingValue = number | string | boolean;
 
@@ -17,7 +26,7 @@ export type SettingValue = number | string | boolean;
  * its name (a lock). Double-click on the name or the range: its usual value.
  */
 export function settingRowHtml(s: Setting, v: SettingValue, extra = "", /** Unique among the panels that can be open together. */ idPrefix = "pg-n-"): string {
-  if (s.t === "range") return `<div class="adj-row" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label><input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)}"><input type="number" class="adj-num" id="${idPrefix}${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)} value"></div>`;
+  if (s.t === "range") return `<div class="adj-row" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label>${s.exp ? `<input type="range" min="0" max="${PLACES}" step="1" value="${placeOf(s, Number(v))}" aria-label="${esc(s.label)}">` : `<input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)}">`}<input type="number" class="adj-num" id="${idPrefix}${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)} value"></div>`;
   if (s.t === "toggle") return `<div class="adj-row pg-line" data-k="${s.k}"><label class="pg-check"><input type="checkbox"${v ? " checked" : ""}> <span>${esc(s.label)}</span>${extra}</label></div>`;
   // (more than a few: a dropdown, one line, however many there are)
   if (s.t === "choice" && (s.opts.length > MOST_BUTTONS || s.dropdown)) return `<div class="adj-row has-select" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><select data-choice aria-label="${esc(s.label)}">${s.opts.map(([o, l]) => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
@@ -39,8 +48,8 @@ export function bindSettingRow(r: HTMLElement, s: Setting, get: (k: string) => S
   if (s.t === "range") {
     const range = r.querySelector<HTMLInputElement>("input[type=range]")!, num = r.querySelector<HTMLInputElement>("input[type=number]")!;
     // commands: (set and reset run the owner's command)
-    range.addEventListener("input", () => { num.value = range.value; set(s.k, Number(range.value)); });
-    liveNumber(num, (x) => { range.value = String(x); set(s.k, Math.min(s.max, Math.max(s.min, x))); });
+    range.addEventListener("input", () => { const v = valueAt(s, Number(range.value)); num.value = String(v); set(s.k, v); });
+    liveNumber(num, (x) => { range.value = String(placeOf(s, x)); set(s.k, Math.min(s.max, Math.max(s.min, x))); });
   // commands: (set and reset run the owner's command)
   } else if (s.t === "toggle") r.querySelector("input")!.addEventListener("change", (e) => set(s.k, (e.target as HTMLInputElement).checked));
   // commands: (set and reset run the owner's command)
@@ -92,6 +101,8 @@ export function mountSettings(host: HTMLElement, o: {
   idPrefix?: string;
   /** No group headings (a strip of one or two rows that its own place names): a row's double-click still resets it. */
   noHeads?: boolean;
+  /** Each name over its control, the whole width (a narrow panel with long names, as a menu's slider rows). */
+  namesOver?: boolean;
   /** The command these settings are (ADR 0205): `<id>` sets one ({ key, value }), `<id>Reset` puts them back; the rows run them. */
   command?: { id: string; title: string; group: string };
 }): { build(): void; sync(): void; syncResets(): void } {
@@ -125,8 +136,14 @@ export function mountSettings(host: HTMLElement, o: {
   /** A row's change: the owner's command when it has one. */
   const setRow = (k: string, v: SettingValue): void => void (o.command ? pressCommand(o.command.id, { key: k, value: v }) : setNow(k, v));
   const resetRows = (keys: readonly Setting[]): void => void (o.command ? pressCommand(`${o.command.id}Reset`, { keys: keys.map((x) => x.k) }) : resetNow(keys));
-  const shown = (s: Setting): boolean => !s.when || s.when.slice(1).includes(String(o.get(s.when[0]!))); // (a switch's value reads "true" or "false")
-  const items = (sec: Section): readonly Setting[] => sec.items.filter(shown);
+  // (a switch's value reads "true" or "false"; a row whose row it depends on is hidden is hidden too)
+  const shown = (s: Setting, depth = 0): boolean => {
+    if (!s.when) return true;
+    if (!s.when.slice(1).includes(String(o.get(s.when[0]!)))) return false;
+    const parent = depth < 8 ? all().find((x) => x.k === s.when![0]) : undefined;
+    return !parent || shown(parent, depth + 1);
+  };
+  const items = (sec: Section): readonly Setting[] => sec.items.filter((s) => shown(s));
   const changed = (sec: Section): boolean => sec.items.some((s) => o.get(s.k) !== s.def);
   const syncResets = (): void => {
     for (const sec of o.sections()) {
@@ -135,7 +152,7 @@ export function mountSettings(host: HTMLElement, o: {
     }
   };
   const build = (): void => {
-    host.innerHTML = o.sections().map((sec) => `<div class="adj-group">${o.noHeads ? "" : groupHeadHtml(sec.title, changed(sec))}${items(sec).map((s) => settingRowHtml(s, o.get(s.k), o.extra?.(s) ?? "", o.idPrefix)).join("")}</div>`).join("");
+    host.innerHTML = o.sections().filter((sec) => items(sec).length).map((sec) => `<div class="adj-group${o.namesOver ? " is-names-over" : ""}">${o.noHeads ? "" : groupHeadHtml(sec.title, changed(sec))}${items(sec).map((s) => settingRowHtml(s, o.get(s.k), o.extra?.(s) ?? "", o.idPrefix)).join("")}</div>`).join("");
     const all = o.sections().flatMap((x) => x.items);
     for (const r of host.querySelectorAll<HTMLElement>("[data-k]")) {
       const s = all.find((x) => x.k === r.dataset["k"])!;
@@ -153,7 +170,11 @@ export function mountSettings(host: HTMLElement, o: {
     if (want !== have) return build();
     for (const r of host.querySelectorAll<HTMLElement>("[data-k]")) {
       const v = o.get(r.dataset["k"]!);
-      for (const f of r.querySelectorAll<HTMLInputElement>("input[type=range], input[type=number]")) if (f !== document.activeElement && !f.matches(":active")) f.value = String(v);
+      const st = all().find((x) => x.k === r.dataset["k"]);
+      for (const f of r.querySelectorAll<HTMLInputElement>("input[type=range], input[type=number]")) if (f !== document.activeElement && !f.matches(":active")) f.value = String(f.type === "range" && st?.t === "range" ? placeOf(st, Number(v)) : v);
+      const sel = r.querySelector<HTMLSelectElement>("select");
+      if (sel && sel !== document.activeElement) sel.value = String(v);
+      for (const b of r.querySelectorAll<HTMLElement>("[data-v]")) b.setAttribute("aria-pressed", String(b.dataset["v"] === String(v)));
       const tick = r.querySelector<HTMLInputElement>("input[type=checkbox]");
       if (tick) tick.checked = !!v;
     }
