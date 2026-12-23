@@ -628,6 +628,8 @@ export interface PaintingApp {
   tag: string | null;
   /** Whether a painting is open with this tag (its tab is then shown). */
   showTag(tag: string): boolean;
+  /** The library items of the open paintings, in their tabs' order (those never saved left out). */
+  openTags(): string[];
   /** What was last cut or copied here, as one picture for the system clipboard (null: nothing, or nothing in it). */
   clipPicture(): HTMLCanvasElement | null;
   /** The painting flattened, at a size (Export Advanced's Resize: scaled after it is flattened, by a filter's id). */
@@ -2377,6 +2379,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           ...recent.map((r) => ({ name: r.name, icon: "folderClock", hint: "Open it again", does: ["open", { hash: r.hash }] as [PaintingAction, Record<string, unknown>] })),
           { name: "Clear", icon: "listX", hint: "Empty this list", does: ["recentClear", {}] as [PaintingAction, Record<string, unknown>], sep: true },
         ] },
+        { name: "Sessions…", icon: "sessions", hint: "Sets of open paintings", does: ["sessions", {}] },
         { name: "New From Template…", icon: "templateFile", hint: "A copy of a template", does: ["docOpenCopy", { templates: true }] },
         { name: "Open existing Document as Untitled Document…", icon: "openAsNew", hint: "Save makes a new file", does: ["docOpenCopy"] },
         { name: "Reload", icon: "reloadFile", hint: "As last saved", does: ["docReload"], ...(painting && tag ? {} : { off: "It was never saved" }) },
@@ -9554,6 +9557,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     clipPicture() {
       return layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null;
+    },
+    openTags() {
+      return docs.map((d) => (d === current ? tag : d.tag)).filter((t): t is string => !!t);
     },
     showTag(t) {
       const i = docs.findIndex((d) => (d === current ? tag : d.tag) === t);

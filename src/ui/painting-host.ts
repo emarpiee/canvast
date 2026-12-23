@@ -96,7 +96,7 @@ export interface PaintingHostApi {
 
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 /** What Reset All Settings keeps: where paintings and resources are, the shortcuts (the original keeps those in a file of their own), the workspaces and the panels' places, the painting last open. Its own settings (painting.prefs) are reset by the package. */
-const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.dock", "painting.last", "painting.recent", "painting.quick"]);
+const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.dock", "painting.last", "painting.recent", "painting.sessions", "painting.quick"]);
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
 const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets"];
@@ -556,6 +556,15 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (e && !meta(e).hidden) list.unshift(h);
     setSetting("painting.recent", JSON.stringify(list.slice(0, 10)));
   }
+  /** File › Sessions: sets of open paintings kept under a name (their library items). */
+  const sessionsKept = (): Array<{ name: string; items: string[] }> => {
+    try {
+      return JSON.parse(settings.get("painting.sessions")) as Array<{ name: string; items: string[] }>;
+    } catch {
+      return [];
+    }
+  };
+  const keepSessions = (all: Array<{ name: string; items: string[] }>): void => setSetting("painting.sessions", JSON.stringify(all.slice(0, 100)));
   /** The recent paintings still in the library, with their names now. */
   async function recentPaintings(): Promise<Array<{ hash: string; name: string }>> {
     let list: string[] = [];
@@ -1093,6 +1102,82 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       case "helpAbout":
         // (the original's Help menu: About, and the system's information for a bug report, are the app's About and diagnostics page)
         return commands.press("settings.tab:about", {}, ctx.caller) ? { ok: true } : { ok: false, error: "The About page cannot open now." };
+      case "sessions": {
+        // (as the original's Session Manager: the sessions listed; New keeps the open paintings under a name, Switch To closes the
+        // paintings and opens the session's, Rename and Delete)
+        let picked = sessionsKept()[0]?.name ?? "";
+        const run = async (id: string, opts: Record<string, unknown>): Promise<void> => void (await commands.press(`painting.${id}`, opts, ctx.caller));
+        const sessionButton = async (act: string, refresh: () => void, close: () => void): Promise<void> => {
+          if (act === "new") {
+            const n = (await promptDialog({ title: "New session", lines: ["Its name: the open paintings are kept under it."], value: `Session ${sessionsKept().length + 1}`, confirmLabel: "OK" }))?.trim();
+            if (n) await run("sessionSave", { name: n }), (picked = n);
+          } else if (act === "rename" && picked) {
+            const n = (await promptDialog({ title: "Rename session", lines: ["Its new name."], value: picked, confirmLabel: "OK" }))?.trim();
+            if (n) await run("sessionRename", { name: picked, to: n }), (picked = n);
+          } else if (act === "delete" && picked) {
+            if (await confirmDialog({ title: `Delete “${picked}”?`, lines: ["Only the session goes: its paintings stay in the library."], confirmLabel: "Delete" })) await run("sessionDelete", { name: picked });
+          } else if (act === "open" && picked) {
+            await run("sessionOpen", { name: picked });
+            return close();
+          }
+          refresh();
+        };
+        listDialog({
+          title: "Session Manager", testid: "painting-sessions",
+          body: () => {
+            const all = sessionsKept();
+            if (!all.some((s) => s.name === picked)) picked = all[0]?.name ?? "";
+            const rows = all.map((s) => `<li class="tree-row choice-row" role="option" tabindex="0" aria-selected="${s.name === picked}" data-session="${esc(s.name)}" data-view-state><span class="choice-name"><span>${esc(s.name)}</span></span><span class="choice-hint">${plural(s.items.length, "painting")}</span></li>`).join("");
+            const none = picked ? "" : " disabled";
+            return `<ul class="choice-list choice-tree" role="listbox" aria-label="Sessions">${rows || `<li class="choice-empty">No session yet: New keeps the open paintings as one.</li>`}</ul>
+              <div class="confirm-actions"><button type="button" data-ses="new">New…</button><button type="button" data-ses="rename"${none}>Rename…</button><button type="button" data-ses="delete"${none}>Delete…</button><button type="button" class="is-primary" data-ses="open"${none}>Switch To</button></div>`;
+          },
+          // commands: painting.sessionSave, painting.sessionOpen, painting.sessionRename, painting.sessionDelete (picking a row is only shown)
+          onClick: (t, refresh, close) => {
+            const row = t.closest<HTMLElement>("[data-session]");
+            if (row) return void ((picked = row.dataset["session"]!), refresh());
+            const act = t.closest<HTMLElement>("[data-ses]")?.dataset["ses"];
+            if (act) void sessionButton(act, refresh, close);
+          },
+        });
+        return { ok: true };
+      }
+      case "sessionSave": {
+        const name = typeof o["name"] === "string" ? o["name"].trim().slice(0, 200) : "";
+        if (!name) return { ok: false, error: '"name" is the session\'s name.' };
+        // (a hidden item is never kept in a session: its name would show in the list)
+        const items: string[] = [];
+        for (const h of ap.openTags()) {
+          const e = await session.catalog?.entry(h).catch(() => undefined);
+          if (e && !e.deletedAt && !meta(e).hidden) items.push(h);
+        }
+        if (!items.length) return { ok: false, error: "No saved painting is open: save one first." };
+        keepSessions([...sessionsKept().filter((s) => s.name !== name), { name, items }]);
+        return { ok: true, what: `${name}: ${plural(items.length, "painting")}` };
+      }
+      case "sessionOpen": {
+        const s = sessionsKept().find((x) => x.name === o["name"]);
+        if (!s) return { ok: false, error: "There is no session of that name." };
+        // (the open paintings closed first, each asked about when it has changes; Cancel keeps them and stops)
+        const closed = await exec("docCloseAll", {}, ctx);
+        if (!closed.ok || closed.unseen) return closed;
+        let n = 0;
+        for (const h of s.items) if ((await exec("open", { hash: h }, ctx)).ok) n++;
+        return n ? { ok: true, what: `${s.name}: ${plural(n, "painting")} opened` } : { ok: false, error: "None of its paintings is in the library now." };
+      }
+      case "sessionRename": {
+        const all = sessionsKept(), s = all.find((x) => x.name === o["name"]), to = typeof o["to"] === "string" ? o["to"].trim().slice(0, 200) : "";
+        if (!s || !to) return { ok: false, error: '"name" is a session\'s name and "to" its new one.' };
+        if (all.some((x) => x.name === to && x !== s)) return { ok: false, error: "A session has that name already." };
+        keepSessions(all.map((x) => (x === s ? { ...x, name: to } : x)));
+        return { ok: true };
+      }
+      case "sessionDelete": {
+        const all = sessionsKept();
+        if (!all.some((x) => x.name === o["name"])) return { ok: false, error: "There is no session of that name." };
+        keepSessions(all.filter((x) => x.name !== o["name"]));
+        return { ok: true };
+      }
       case "recentClear":
         // (File › Open Recent › Clear, as the original's)
         setSetting("painting.recent", "[]");

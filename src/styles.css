@@ -3587,6 +3587,8 @@ dialog.choice-dialog .confirm-actions { margin-top: var(--s-8); }
 .choice-row.is-apart { margin-bottom: var(--s-4); padding-bottom: var(--s-4); border-bottom: var(--line-w) solid var(--hud-border); }
 .choice-hint { flex: none; margin-left: var(--s-4); font-size: var(--text-sm); color: var(--hud-muted); white-space: nowrap; }
 .choice-row:hover { background: var(--hud-hover); }
+/* a row picked in a list window (Sessions): the accent, its hint in the accent's text colour */
+.list-dialog .choice-row[aria-selected="true"], .list-dialog .choice-row[aria-selected="true"] .choice-hint { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .choice-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: var(--s-4); cursor: pointer; }
 .choice-name.is-group { cursor: default; color: var(--hud-muted); }
 .choice-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

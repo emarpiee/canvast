@@ -3245,6 +3245,20 @@ test.describe("the Painting view", () => {
     expect(back.width).toBe(800);
     expect(back.layers.map((l) => [l.name, l.blend, Math.round(l.opacity * 10)])).toEqual([["Paper", "normal", 10], ["Layer 1", "normal", 10], ["Ink", "multiply", 8]]);
     expect((await pixel(p, 400, 300, back.active))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
+    // Sessions, as the original's Session Manager: the open paintings kept under a name; Switch To closes the paintings and opens the
+    // session's; New, Rename and Delete in its window
+    await command(p, "painting.sessionSave", { name: "Night work" });
+    await command(p, "painting.new", { width: 64, height: 64 });
+    await command(p, "painting.sessions");
+    const sm = p.getByTestId("painting-sessions");
+    await expect(sm.getByRole("option", { name: /Night work/ })).toHaveAttribute("aria-selected", "true");
+    await sm.getByRole("button", { name: "Switch To" }).click();
+    await expect(sm).toBeHidden();
+    await expect.poll(async () => (await state(p)).hash).toBe(s.hash);
+    expect((await state(p)).docs.length).toBe(1);
+    await command(p, "painting.sessionRename", { name: "Night work", to: "Inks" });
+    await command(p, "painting.sessionDelete", { name: "Inks" });
+    expect(await p.evaluate(() => window.__canvastDebug.getSetting("painting.sessions"))).toBe("[]");
     const before = (await p.evaluate(() => window.__canvastDebug.objects())).length;
     await command(p, "painting.place");
     await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("canvas");

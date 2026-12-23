@@ -214,6 +214,7 @@ export const SETTINGS = {
   /** How many steps undo keeps. */
   "painting.undoSteps": { scope: "workspace", default: 200, validate: range(10, 1000), effect: "immediate" } as Def<number>,
   /** The painting open last (its library item), opened again when the view is. */
+  "painting.sessions": { scope: "workspace", default: "[]", validate: objectList(100, (x) => typeof x["name"] === "string" && x["name"].length <= 200 && Array.isArray(x["items"]) && x["items"].every((h) => typeof h === "string")), effect: "immediate" } as Def<string>,
   "painting.recent": { scope: "workspace", default: "[]", validate: idList, effect: "immediate" } as Def<string>,
   "painting.last": { scope: "workspace", default: "", validate: text(200), effect: "immediate" } as Def<string>,
   /** The selection's bar of actions, shown while there is a selection; pinned: at the bottom of the view. */

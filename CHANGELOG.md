@@ -20,6 +20,7 @@
 - **Added:** the brush editor's Predefined tip page, as the original's: choose a tip picture, and for a colour picture its brush mode (Alpha Mask, Color Image, Lightness Map, Gradient Map) with brightness, contrast and neutral point ([Painting](MANUAL.md#painting))
 - **Added:** the pixel brush's Lightness Strength option, as the original's: how strongly a Lightness Map tip lights and darkens the paint, by the pen ([Painting](MANUAL.md#painting))
 - **Added:** File › Open Recent, as the original's: the last ten paintings opened or saved, and Clear ([Painting](MANUAL.md#painting))
+- **Added:** File › Sessions, as the original's Session Manager: sets of open paintings kept under a name, switched to, renamed and deleted ([Painting](MANUAL.md#painting))
 
 ### For developers
 
