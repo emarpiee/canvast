@@ -86,7 +86,7 @@ export interface ToolOptionsCtx {
   /** The Freehand Brush's or the Multibrush's Snap to Assistants. */
   assistSnap(): { on: boolean; magnetism: number; singleLine: boolean; eraser: boolean };
   /** The Transform tool's values as its fields show them (null: no box yet), and its switches. */
-  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number; mode: TransformMode };
+  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number; mode: TransformMode; warp: { warpType: string; alpha: number; density: number; custom: boolean } };
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -97,9 +97,17 @@ export interface ToolOptionsCtx {
 }
 
 /** The Transform tool's modes, as the original's buttons (the others come later). */
-export const TRANSFORM_MODES = ["free", "perspective"] as const;
+export const TRANSFORM_MODES = ["free", "perspective", "warp"] as const;
+export const WARP_TYPES = ["affine", "rigid", "similitude"] as const;
 export type TransformMode = (typeof TRANSFORM_MODES)[number];
-const MODE_ROW: PaintSetting = { k: "mode", t: "choice", label: "Mode", def: "free", opts: [["free", "Free"], ["perspective", "Perspective"]], tip: "Free transform, or Perspective (its corners and vanishing points)" };
+const MODE_ROW: PaintSetting = { k: "mode", t: "choice", label: "Mode", def: "free", opts: [["free", "Free"], ["perspective", "Perspective"], ["warp", "Warp"]], tip: "Free, Perspective or Warp (bend by points)" };
+/** The Warp mode's rows, as the original's: how the points pull, how strongly, and a grid of points or points placed by hand. */
+const WARP_ROWS: readonly PaintSetting[] = [
+  { k: "warpType", t: "choice", label: "Warp type", def: "rigid", dropdown: true, opts: [["affine", "Default (Affine)"], ["rigid", "Strong (Rigid)"], ["similitude", "Strongest (Similitude)"]] },
+  { k: "alpha", t: "range", label: "Anchor Strength", min: 0, max: 10, step: 0.1, def: 1, usual: [0, 10] },
+  { k: "custom", t: "choice", label: "Anchor Points", def: "grid", opts: [["grid", "Subdivide"], ["draw", "Draw"]], tip: "A grid of points, or points placed by clicking" },
+  { k: "density", t: "range", label: "Subdivide", min: 2, max: 30, step: 1, def: 3, usual: [2, 30], when: ["custom", "grid"] },
+];
 /** The Transform tool's free transform fields, as the original's (its rotation about X and Y, a perspective, is not here). */
 const PIVOT_NAMES: ReadonlyArray<readonly [string, string]> = [["8", "Centre"], ["0", "Right"], ["1", "Top right"], ["2", "Top"], ["3", "Top left"], ["4", "Left"], ["5", "Bottom left"], ["6", "Bottom"], ["7", "Bottom right"], ["-1", "Elsewhere"]];
 const TRANSFORM_ROWS: readonly PaintSetting[] = [
@@ -282,7 +290,10 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "enclose") return encloseSections(c.blendNames);
     if (t.id === "gradient") return [{ title: t.name, items: GRADIENT_ROWS }];
     if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
-    if (t.id === "transform") return c.transform().mode === "perspective" ? [{ title: "Perspective", items: [MODE_ROW] }] : [{ title: "Free Transform", items: [MODE_ROW, ...TRANSFORM_ROWS] }];
+    if (t.id === "transform") {
+      const m = c.transform().mode;
+      return m === "perspective" ? [{ title: "Perspective", items: [MODE_ROW] }] : m === "warp" ? [{ title: "Warp", items: [MODE_ROW, ...WARP_ROWS] }] : [{ title: "Free Transform", items: [MODE_ROW, ...TRANSFORM_ROWS] }];
+    }
     if (t.id === "zoom") return [{ title: t.name, items: [{ k: "zoomMode", t: "choice", label: "Zoom", opts: [["in", "Zoom in"], ["out", "Zoom out"]], def: "in" }] }];
     if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : []), ...(t.id === "magnetic" ? [{ title: "Path options", items: MAGNETIC_ROWS }] : [])];
     if (isShapeTool(t.id)) return shapeSections(t.id);
@@ -327,6 +338,8 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t === "transform") {
       const tr = c.transform();
       if (k === "mode") return tr.mode;
+      if (k === "custom") return tr.warp.custom ? "draw" : "grid";
+      if (k === "warpType" || k === "alpha" || k === "density") return tr.warp[k];
       if (k === "keepAspect") return tr.keepAspect;
       if (k === "aroundPivot") return tr.aroundPivot;
       if (k === "pivot") return String(tr.pivot);
@@ -377,7 +390,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t === "fill") c.run("fillOptions", rest);
     else if (t === "enclose") c.run("encloseOptions", rest);
     else if (t === "gradient") c.run("gradientOptions", rest);
-    else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
+    else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : k === "custom" ? v === "draw" : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
     else if (t === "crop") c.run("cropOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [CROP_NAMES[k] ?? k, v])));
     else if (isSelectTool(t)) c.run("selectOptions", { tool: t, ...rest });
     else c.run("smoothing", rest);

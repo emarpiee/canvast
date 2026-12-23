@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.320 — Painting: Transform tool's Warp mode (2026-12-23)
+
+- **Added:** the Transform tool's Warp mode, as the original's: a grid of points (Subdivide) or points placed by hand (Draw, Lock and Clear Points), dragged, picked with `Ctrl`, moved, turned and scaled together; its three warp types and Anchor Strength ([Painting](MANUAL.md#painting)).
+- **Changed:** the Transform tool's menu shows Mirror, Rotate 90 degrees and Keep Aspect Ratio only in Free mode, as the original's ([Painting](MANUAL.md#painting)).
+
+### For developers
+
+- `src/painting/grid-warp.ts`: the shared grid that bends a picture by a point function (for Warp, and later Cage, Liquify and Mesh), with a unit test.
+
 ## 1.4.319 — Painting: Transform tool's Perspective mode (2026-12-23)
 
 - **Added:** the Transform tool's Perspective mode, as the original's: corners, sides' middles and the two vanishing points dragged, the box moved; in Tool Options and the tool's menu ([Painting](MANUAL.md#painting)).

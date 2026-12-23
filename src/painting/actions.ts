@@ -414,7 +414,9 @@ export const PAINTING_ACTIONS = {
   transformOptions: {
     title: "Transform tool options", hint: "Mode, place, turn, scale, shear, flips", kind: "view", icon: "scaling",
     options: [
-      { name: "mode", type: "choice", doc: "free or perspective (the whole transform so far becomes the perspective's)", choices: ["free", "perspective"] },
+      { name: "mode", type: "choice", doc: "free, perspective (the free transform so far becomes its start) or warp (starts again)", choices: ["free", "perspective", "warp"] },
+      { name: "warpType", type: "choice", doc: "how warp points pull", choices: ["affine", "rigid", "similitude"] }, { name: "alpha", type: "number", doc: "Anchor Strength", min: 0, max: 10 },
+      { name: "custom", type: "boolean", doc: "warp points placed by clicking, not a grid" }, { name: "density", type: "number", doc: "warp grid points per side", min: 2, max: 30 },
       { name: "x", type: "number", doc: "the pivot's place across, px" }, { name: "y", type: "number", doc: "the pivot's place down, px" },
       { name: "rotation", type: "number", doc: "degrees, clockwise" }, { name: "width", type: "number", doc: "horizontal scale, %" }, { name: "height", type: "number", doc: "vertical scale, %" },
       { name: "shearX", type: "number", doc: "horizontal shear, %", min: -500, max: 500 }, { name: "shearY", type: "number", doc: "vertical shear, %", min: -500, max: 500 },
@@ -425,6 +427,8 @@ export const PAINTING_ACTIONS = {
   },
   transformApply: { title: "Apply transform", hint: "The Transform tool's change kept", kind: "edit", icon: "check", keys: "Enter" },
   transformReset: { title: "Reset transform", hint: "Back to how it was", kind: "view", icon: "rotateCcw", keys: "Esc" },
+  transformWarpClear: { title: "Clear Points", hint: "Warp points removed, to place again", kind: "view", icon: "trash" },
+  transformWarpLock: { title: "Lock Points", hint: "Placed warp points kept, or placed again", kind: "view", icon: "lock" },
   layerShift: { title: "Move layer", hint: "Its pixels, or the selected ones", kind: "edit", icon: "move", keys: "T, then drag", options: [LAYER, { name: "dx", type: "number", doc: "px to the right", required: true }, { name: "dy", type: "number", doc: "px down", required: true }] },
   layerKind: {
     title: "Layer of kind", hint: "Fill, filter, clone, file or vector layer", kind: "edit", icon: "squarePlus",

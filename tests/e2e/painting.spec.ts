@@ -2287,7 +2287,7 @@ test.describe("the Painting view", () => {
     const m = await screenOf(p, 600, 500);
     await p.mouse.click(m.x, m.y, { button: "right" });
     const menu = p.getByRole("menu", { name: "Transform Tool Actions" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Perspective", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Perspective", "Warp", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
     await expect(p.getByTestId("painting-pie")).toBeHidden();
     await menu.getByRole("menuitem", { name: "Mirror Horizontal" }).click();
     await expect.poll(async () => (await tf())?.args.sx).toBe(-1);
@@ -2317,6 +2317,26 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Transform");
     expect((await pixel(p, 490, 110, layer))![3]).toBe(0);
     expect((await pixel(p, 300, 250, layer))![1]).toBeGreaterThan(200);
+    // Warp mode, as the original's: a grid of 3 by 3 points over the paint; the top middle one dragged up pulls the paint's top edge up
+    await opts.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Warp" }).click();
+    await expect(opts.getByRole("group", { name: "Anchor Points" })).toBeVisible();
+    await command(p, "painting.tool", { tool: "brush" });
+    await command(p, "painting.tool", { tool: "transform" });
+    type Wp = { warp?: { orig: [number, number][]; transf: [number, number][] } };
+    await expect.poll(async () => ((await tf()) as unknown as Wp | null)?.warp?.orig.length).toBe(9);
+    const [tx, ty] = ((await tf()) as unknown as Wp).warp!.orig[1]!.map(Math.round) as [number, number];
+    expect(Math.abs(tx - 300) + Math.abs(ty - 100)).toBeLessThan(4);
+    expect((await pixel(p, tx, ty + 10, layer))![3]).toBe(0);
+    const w0 = await screenOf(p, tx, ty), w1 = await screenOf(p, tx, ty - 60);
+    await p.mouse.move(w0.x, w0.y);
+    await p.mouse.down();
+    await p.mouse.move(w1.x, w1.y, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => ((await tf()) as unknown as Wp | null)?.warp?.transf[1]?.[1]).toBeLessThan(ty - 40);
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => await tf()).toBeNull();
+    expect((await pixel(p, tx, ty + 10, layer))![3]).toBeGreaterThan(200);
     await command(p, "painting.transformOptions", { mode: "free" });
     await command(p, "painting.tool", { tool: "brush" });
   });
