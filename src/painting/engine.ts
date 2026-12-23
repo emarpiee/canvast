@@ -12,7 +12,7 @@ import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslT
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
-import { type Mask, gpuTexture, maskOf, patternData, textureFn, textureMode } from "./resources";
+import { type Mask, gpuTexture, maskOf, patternData, textureColour, textureFn, textureMode } from "./resources";
 import { handLook, mapPoint, type Hand } from "./hands";
 import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
@@ -1725,7 +1725,9 @@ export class StrokeSession {
     // (a colour smudge brush's lightness tip keeps its greys, the paint's height: middle grey paint gives them back as they are)
     this.lightSmudge = style.brush.kind === "smudge" && it.type === "image" && !!ip?.rgba && tipApplication(it, ip) === "lightness";
     this.ctip = it.type === "image" && ip?.rgba ? colourTip(ip, it, this.lightSmudge ? [127.5, 127.5, 127.5] : rgbOf(style.colour), g ? (t) => { const c = colourAt(g, t); return c && [c[0] * 255, c[1] * 255, c[2] * 255, c[3] * 255]; } : null) : null;
-    this.dabColours = !this.erase && (dabsHaveColour(style.brush) || !!this.ctip?.rgb);
+    // (a pixel brush's texture in Lightness or Gradient mode colours each pixel, as the original's)
+    const tm = style.brush.kind === "paint" ? style.brush.texture?.mode : undefined;
+    this.dabColours = !this.erase && (dabsHaveColour(style.brush) || !!this.ctip?.rgb || tm === "lightness" || (tm === "gradient" && !!style.gradient));
     this.pattern = style.pattern && (style.brush.colourSource === "pattern" || style.brush.colourSource === "lockedpattern") ? patternData(style.pattern) : null;
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -2894,6 +2896,15 @@ export class StrokeSession {
           return out;
         };
       }
+    }
+    // (the texture in Lightness or Gradient mode, as the original's: the dab's coverage kept, its colours made lighter or darker by the
+    // pattern's greys, or taken from the current gradient at them, by the texture's strength)
+    const tm = this.style.brush.kind === "paint" ? this.tex?.mode : undefined, tmask = this.dabColours && look.texture > 0 && (tm === "lightness" || (tm === "gradient" && this.style.gradient)) ? maskOf(this.tex!) : null;
+    if (tmask && stamp.colour) {
+      const { w, h, v } = tmask, [tox, toy] = this.texOffset, g = tm === "gradient" ? this.style.gradient! : null;
+      const base = stamp.pixelColour, flat = stamp.colour, f = textureColour(look.texture, g ? (t) => colourAt(g, t) : null);
+      stamp.texture = null;
+      stamp.pixelColour = (px, py) => f(v[((((py - toy) % h) + h) % h) * w + ((((px - tox) % w) + w) % w)]!, base ? base(px, py) : flat);
     }
     if (this.gpu && ds.shape.gpu) {
       const t = this.tex && look.texture > 0 ? maskOf(this.tex) : null;

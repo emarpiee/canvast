@@ -243,10 +243,14 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     const name = p.get("Texture/Pattern/Name") || p.get("Texture/Pattern/PatternFileName")?.split(/[\\/]/).pop() || "";
     if (name && !hasPattern(name)) missing.push(`pattern:${name}`);
     const mode = TEXTURE_MODES[Math.round(num(p.get("Texture/Pattern/TexturingMode"), 0))] ?? "multiply";
-    if (mode === "lightness" || mode === "gradient") notes.push(`its texture's ${mode === "lightness" ? "Lightness Map" : "Gradient Map"} mode is painted as multiply`);
+    // (only the pixel brush paints the Lightness Map and Gradient Map modes, as the original's: the others mask as multiply)
+    const coloured = (mode === "lightness" || mode === "gradient") && engine === "paintbrush";
+    if ((mode === "lightness" || mode === "gradient") && !coloured) notes.push(`its texture's ${mode === "lightness" ? "Lightness Map" : "Gradient Map"} mode is painted as multiply`);
+    const neutral = num(p.get("Texture/Pattern/NeutralPoint"), 0.5);
     texture = {
       pattern: name, scale: num(p.get("Texture/Pattern/Scale"), 1), brightness: num(p.get("Texture/Pattern/Brightness"), 0), contrast: num(p.get("Texture/Pattern/Contrast"), 1),
-      invert: yes(p.get("Texture/Pattern/Invert")), mode: mode === "lightness" || mode === "gradient" ? "multiply" : mode,
+      invert: yes(p.get("Texture/Pattern/Invert")), mode: (mode === "lightness" || mode === "gradient") && !coloured ? "multiply" : mode,
+      ...(neutral !== 0.5 ? { neutral: Math.max(0, Math.min(1, neutral)) } : {}),
       ...(yes(p.get("Texture/Pattern/UseSoftTexturing")) ? { soft: true } : {}), ...(yes(p.get("Texture/Pattern/AutoInvertOnErase")) ? { invertOnErase: true } : {}),
       cutoff: [num(p.get("Texture/Pattern/CutoffLeft"), 0), num(p.get("Texture/Pattern/CutoffRight"), 255), (Math.round(num(p.get("Texture/Pattern/CutoffPolicy"), 0)) as 0 | 1 | 2)],
       offset: [num(p.get("Texture/Pattern/OffsetX"), 0), num(p.get("Texture/Pattern/OffsetY"), 0)],

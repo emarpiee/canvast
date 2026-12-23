@@ -296,7 +296,7 @@ export const MASKING_OPS: Readonly<Record<string, TextureMode>> = {
   multiply: "multiply", darken: "darken", overlay: "overlay", dodge: "color-dodge", burn: "color-burn", linear_burn: "linear-burn", linear_dodge: "linear-dodge",
   hard_mix_photoshop: "hard-mix", hard_mix_softer_photoshop: "hard-mix-softer", subtract: "subtract",
 };
-/** The texturing modes, in the original's order of its own numbers (lightness and gradient maps are painted as multiply). */
+/** The texturing modes, in the original's order of its own numbers (lightness and gradient colour a pixel brush's dabs; elsewhere they mask as multiply). */
 export const TEXTURE_MODES = ["multiply", "subtract", "lightness", "gradient", "darken", "overlay", "color-dodge", "color-burn", "linear-dodge", "linear-burn", "hard-mix", "hard-mix-softer", "height", "linear-height", "height-photoshop", "linear-height-photoshop"] as const;
 export type TextureMode = (typeof TEXTURE_MODES)[number];
 export interface Texture {
@@ -307,6 +307,8 @@ export interface Texture {
   brightness: number;
   contrast: number;
   invert: boolean;
+  /** 0 to 1: the grey that stays as it is (0.5 when not set): darker greys spread below middle grey, lighter above, as the original's. */
+  neutral?: number;
   /** multiply: dark parts of the pattern hold the paint back; subtract: light parts take it away. */
   mode: TextureMode;
   /** Soft texturing: less texture when the strength is lower. */

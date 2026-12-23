@@ -159,4 +159,17 @@ describe("texturing modes, as the original's masking modes", () => {
     expect(r(textureMode("height-photoshop", false, 0.1)(0.5, 1))).toBe(0.5);
     expect(textureMode("linear-dodge", false, 1)(0.5, 0)).toBe(0);
   });
+  it("colours a pixel brush's dab in the Lightness Map and Gradient Map modes", async () => {
+    const { textureColour } = await import("../../src/painting/resources");
+    const red = [200, 40, 40] as const, light = (c: readonly number[]): number => c[0]! + c[1]! + c[2]!;
+    // (lightness: middle grey keeps the colour, white makes it lighter, black darker; at no strength nothing changes)
+    const f = textureColour(1, null);
+    expect([...f(0.5, red)].map(Math.round)).toEqual([200, 40, 40]);
+    expect(light(f(0.9, red))).toBeGreaterThan(light(red));
+    expect(light(f(0.1, red))).toBeLessThan(light(red));
+    expect([...textureColour(0, null)(0.1, red)].map(Math.round)).toEqual([200, 40, 40]);
+    // (gradient: black to white, half strength: half the gradient's grey, half the dab's colour)
+    const g = textureColour(0.5, (t) => [t, t, t, 1]);
+    expect([...g(1, red)].map(Math.round)).toEqual([228, 148, 148]);
+  });
 });

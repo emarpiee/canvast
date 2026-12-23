@@ -4,6 +4,7 @@
  */
 import type { Texture, TextureMode } from "./brushes";
 import { grainAt } from "./raster";
+import { lightnessBy } from "./tip";
 
 interface Pattern {
   w: number;
@@ -50,7 +51,7 @@ export interface Mask {
 }
 const masks = new Map<string, Mask>();
 export function maskOf(t: Texture): Mask | null {
-  const key = `${t.pattern}|${t.scale}|${t.brightness}|${t.contrast}|${t.invert}|${t.cutoff.join(",")}`;
+  const key = `${t.pattern}|${t.scale}|${t.brightness}|${t.contrast}|${t.invert}|${t.neutral ?? 0.5}|${t.cutoff.join(",")}`;
   const had = masks.get(key);
   if (had) return had;
   const p = t.pattern === "grain" ? (patterns.get("grain") ?? (patterns.set("grain", grainPattern()), patterns.get("grain")!)) : patterns.get(t.pattern);
@@ -67,6 +68,9 @@ export function maskOf(t: Texture): Mask | null {
       m = (m - 0.5) * t.contrast + 0.5;
       m = m > 1 ? 1 : m < 0 ? 0 : m;
       if (t.invert) m = 1 - m;
+      // (the neutral point, as the original's: two straight lines meeting at middle grey, so nothing is clipped)
+      const np = t.neutral ?? 0.5;
+      if (np !== 0.5) m = np === 1 || (np !== 0 && m <= np) ? m / (2 * np) : 0.5 + (m - np) / (2 - 2 * np);
       if (policy !== 0 && (m < lo / 255 || m > hi / 255)) m = policy === 1 ? 0 : 1;
       v[y * w + x] = m;
     }
@@ -123,6 +127,27 @@ export function textureMode(mode: TextureMode, soft: boolean, k: number): (s: nu
           };
     default: return soft ? (s, d) => union(s, ik) * d : (s, d) => s * d * k;
   }
+}
+
+/**
+ * A pixel brush's texture in Lightness Map or Gradient Map mode, as the original's: the dab's colour (`base`, 0 to 255) made lighter or
+ * darker by the pattern's grey `s` (middle grey keeps it), or mixed toward the gradient's colour at `s` (`gradient`, 0 to 1 channels), by
+ * the strength `k`. The dab's coverage is not changed.
+ */
+export function textureColour(k: number, gradient: ((t: number) => readonly number[] | null) | null): (s: number, base: readonly [number, number, number]) => readonly [number, number, number] {
+  const c: [number, number, number] = [0, 0, 0], made: [number, number, number] = [0, 0, 0];
+  if (gradient)
+    return (s, base) => {
+      const g = gradient(s) ?? [0, 0, 0];
+      for (let i = 0; i < 3; i++) made[i] = k * g[i]! * 255 + (1 - k) * base[i]!;
+      return made;
+    };
+  return (s, base) => {
+    c[0] = base[0] / 255; c[1] = base[1] / 255; c[2] = base[2] / 255;
+    lightnessBy(c, (s - 0.5) * k + 0.5);
+    made[0] = c[0] * 255; made[1] = c[1] * 255; made[2] = c[2] * 255;
+    return made;
+  };
 }
 
 /** The texture for one dab: a dab's coverage at a painting pixel changed by the pattern there, by its mode. `ox`, `oy`: the pattern's

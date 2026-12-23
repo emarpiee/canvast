@@ -400,6 +400,7 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("Texture/Pattern/Brightness", String(t.brightness));
     p.set("Texture/Pattern/Contrast", String(t.contrast));
     p.set("Texture/Pattern/Invert", bool(t.invert));
+    p.set("Texture/Pattern/NeutralPoint", String(t.neutral ?? 0.5));
     p.set("Texture/Pattern/TexturingMode", String(Math.max(0, TEXTURE_MODES.indexOf(t.mode))));
     p.set("Texture/Pattern/UseSoftTexturing", bool(!!t.soft));
     p.set("Texture/Pattern/AutoInvertOnErase", bool(!!t.invertOnErase));

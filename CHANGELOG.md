@@ -9,10 +9,12 @@
 - **Added:** Settings › Painting › Maximum brush size, as the original's: 1000 px at first, up to 10000 ([Painting](MANUAL.md#painting))
 - **Added:** Settings › Painting › Display, as the original's: the checkers' two colours and Move checkers; the pixel grid's colour ([Painting](MANUAL.md#painting))
 - **Fixed:** Checkers size, Canvas border and Pixel grid from in Settings › Painting › Display changed nothing; they now set the painting's view. The Pixel grid switch there is gone: View › Show Pixel Grid turns it on or off ([Painting](MANUAL.md#painting))
+- **Added:** the pixel brush's texture paints in Lightness Map and Gradient Map modes, and the Texture page has Neutral Point, as the original's; brush files with those modes keep them ([Painting](MANUAL.md#painting))
 
 ### For developers
 
 - The cumulative undo test picks its menu row by the role the shared menu gives it.
+- `textureColour` (src/painting/resources.ts) colours a dab in the two modes, with a unit test.
 - `attachPad` (src/painting/scratchpad.ts) is the one pointer handling of a scratchpad view, for the brush editor and the Save window; `painting.brushSave` takes `icon` (a PNG data URL).
 
 ## 1.4.355 — Painting: cumulative undo (2026-12-24)
