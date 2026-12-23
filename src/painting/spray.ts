@@ -2,8 +2,26 @@
  * The spray engine's pure parts, as the original's: how its particles are spread (its distributions, each drawn from a density function
  * by its cumulative sum, KisSprayRandomDistributions) and how a particle is drawn into the dab (premultiplied RGBA, 0 to 1).
  */
-import type { SpraySettings } from "./brushes";
+import type { ParticleColour, SpraySettings } from "./brushes";
 import { curveAt, parseCurve } from "./curve";
+import { hsvAdjust } from "./hsv";
+
+/** A particle's colour (0 to 1), its own alpha, and the opacity it is drawn at (both a random opacity's, as the original sets both). */
+export interface Ink { rgb: [number, number, number]; a: number; paint: number }
+
+/**
+ * The Color options at a particle, as the original's: the colour under it taken from the layer (`under`, RGBA 0 to 255, when asked),
+ * mixed with the background colour by the pressure, turned at random in hue, saturation and value, and a random opacity.
+ */
+export function tintInk(c: ParticleColour, ink: Ink, bg: readonly [number, number, number], pressure: number, rand: () => number, under: ArrayLike<number> | null): void {
+  if (c.sample && under) {
+    ink.rgb = [under[0]! / 255, under[1]! / 255, under[2]! / 255];
+    ink.a = under[3]! / 255;
+  }
+  if (c.mixBackground) ink.rgb = [ink.rgb[0] * pressure + bg[0] * (1 - pressure), ink.rgb[1] * pressure + bg[1] * (1 - pressure), ink.rgb[2] * pressure + bg[2] * (1 - pressure)];
+  if (c.randomHSV) hsvAdjust(ink.rgb, (c.hue / 180) * rand(), (c.saturation / 100) * rand(), (c.value / 100) * rand());
+  if (c.randomOpacity) ink.a = ink.paint = rand();
+}
 
 /** A distribution: a value from a random number 0 to 1 (null: none, as the original's empty one, which paints nothing). */
 export type Dist = (r: () => number) => number;

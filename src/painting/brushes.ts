@@ -14,7 +14,7 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid";
 /** The curve engine's own settings (the original's defaults): its line width, how many of the pen's last points its curves pass, their opacity. */
 export interface CurveSettings {
   makeConnection: boolean;
@@ -24,6 +24,29 @@ export interface CurveSettings {
   opacity: number;
 }
 export const CURVE_DEFAULTS: CurveSettings = { makeConnection: false, smoothing: false, history: 30, lineWidth: 1, opacity: 1 };
+/** The Color options of the spray and grid engines (the original's ColorOption/… keys). */
+export interface ParticleColour { randomHSV: boolean; hue: number; saturation: number; value: number; randomOpacity: boolean; perParticle: boolean; fillBackground: boolean; sample: boolean; mixBackground: boolean }
+/** The grid engine's own settings (the original's defaults): its cells, their division and borders, and the shape drawn in each. */
+export interface GridSettings {
+  diameter: number;
+  width: number;
+  height: number;
+  hOffset: number;
+  vOffset: number;
+  division: number;
+  pressureDivision: boolean;
+  scale: number;
+  vBorder: number;
+  hBorder: number;
+  randomBorder: boolean;
+  /** 0 ellipse, 1 rectangle, 2 line, 3 pixel, 4 anti-aliased pixel (the original's names; the last two draw lines). */
+  shape: number;
+  colour: ParticleColour;
+}
+export const GRID_BRUSH_DEFAULTS: GridSettings = {
+  diameter: 25, width: 25, height: 25, hOffset: 0, vOffset: 0, division: 2, pressureDivision: false, scale: 1, vBorder: 0, hBorder: 0, randomBorder: false, shape: 0,
+  colour: { randomHSV: false, hue: 0, saturation: 0, value: 0, randomOpacity: false, perParticle: false, fillBackground: false, sample: false, mixBackground: false },
+};
 /** How the spray engine spreads its particles: round the centre (angular) and out from it (radial), as the original's. */
 export type SprayRadial = "uniform" | "gaussian" | "cluster" | "curve";
 /** The spray engine's own settings, as brush files keep them (the original's defaults). */
@@ -46,8 +69,7 @@ export interface SpraySettings {
   shape: { enabled: boolean; kind: number; w: number; h: number; proportional: boolean };
   /** Shape dynamics. */
   dyn: { enabled: boolean; randomSize: boolean; fixedRotation: boolean; fixedAngle: number; randomRotation: boolean; randomWeight: number; followCursor: boolean; followCursorWeight: number; followAngle: boolean; followAngleWeight: number };
-  /** Color options. */
-  colour: { randomHSV: boolean; hue: number; saturation: number; value: number; randomOpacity: boolean; perParticle: boolean; fillBackground: boolean; sample: boolean; mixBackground: boolean };
+  colour: ParticleColour;
   /** The brush tip's own size (the particles with Spray Shape off): the brush's size is the area's diameter, as the original's size slider. */
   tip: number;
 }
@@ -158,6 +180,7 @@ export interface Brush {
   sketch?: SketchSettings;
   spray?: SpraySettings;
   curve?: CurveSettings;
+  grid?: GridSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;

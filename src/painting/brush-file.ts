@@ -3,7 +3,7 @@
  * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type SprayRadial, type SpraySettings, MASKING_OPS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, MASKING_OPS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
@@ -245,7 +245,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     else if (src !== "plain") notes.push(`its ${src === "total_random" ? "Total random" : "pattern"} colour source is painted as the plain colour`);
   }
   const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
-  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"];
+  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"], grid: Brush["grid"];
   if (engine === "colorsmudge") {
     kind = "smudge";
     // (as the original reads them: the smudge length's mode and two ticks, the overlay mode, and the radius kept in hundredths before)
@@ -284,6 +284,10 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     };
     put("lineWidth", optionOf(p, "Line width", false));
     put("curvesOpacity", optionOf(p, "Curves opacity", false));
+  } else if (engine === "gridbrush") {
+    kind = "grid";
+    grid = gridOf(p);
+    size = grid.diameter;
   } else if (engine === "spraybrush") {
     kind = "spray";
     spray = { ...sprayOf(p), tip: size };
@@ -295,7 +299,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   }
   const id = `file:${file}`;
   const brush = makeBrush({
-    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), ...(curve ? { curve } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
+    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), ...(curve ? { curve } : {}), ...(grid ? { grid } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
     isotropic: yes(p.get("Spacing/Isotropic")), wash: num(p.get("PaintOpAction"), 2) !== 1, opacity, flow, options,
     scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
     // (Eraser on its blending page makes it an eraser, whatever its mode, as the original's)
@@ -335,12 +339,27 @@ export function sprayOf(p: Map<string, string>): SpraySettings {
       randomRotation: b(`${D}randomRotation`, false), randomWeight: n(`${D}randomRotationWeight`, 0, 0, 1), followCursor: b(`${D}followCursor`, false), followCursorWeight: n(`${D}followCursorWeigth`, 0, 0, 1),
       followAngle: b(`${D}followDrawingAngle`, false), followAngleWeight: n(`${D}followDrawingAngleWeigth`, 0, 0, 1),
     },
-    colour: {
-      randomHSV: b("ColorOption/useRandomHSV", false), hue: n("ColorOption/hue", 0, -180, 180), saturation: n("ColorOption/saturation", 0, -100, 100), value: n("ColorOption/value", 0, -100, 100),
-      randomOpacity: b("ColorOption/useRandomOpacity", false), perParticle: b("ColorOption/colorPerParticle", false), fillBackground: b("ColorOption/fillBackground", false),
-      sample: b("ColorOption/sampleInputColor", false), mixBackground: b("ColorOption/mixBgColor", false),
-    },
+    colour: particleColourOf(p),
     tip: d.tip,
+  };
+}
+
+/** The spray and grid engines' Color options, as the original reads them. */
+function particleColourOf(p: Map<string, string>): ParticleColour {
+  const b = (k: string): boolean => yes(p.get(`ColorOption/${k}`)), n = (k: string, lo: number, hi: number): number => Math.max(lo, Math.min(hi, num(p.get(`ColorOption/${k}`), 0)));
+  return {
+    randomHSV: b("useRandomHSV"), hue: n("hue", -180, 180), saturation: n("saturation", -100, 100), value: n("value", -100, 100), randomOpacity: b("useRandomOpacity"),
+    perParticle: b("colorPerParticle"), fillBackground: b("fillBackground"), sample: b("sampleInputColor"), mixBackground: b("mixBgColor"),
+  };
+}
+
+/** The grid engine's settings from a brush file, as the original reads them (missing keys 0 or off; cells at least a pixel). */
+export function gridOf(p: Map<string, string>): GridSettings {
+  const n = (k: string, lo: number, hi: number): number => Math.max(lo, Math.min(hi, num(p.get(`Grid/${k}`), 0))), b = (k: string): boolean => yes(p.get(`Grid/${k}`));
+  return {
+    diameter: Math.round(n("diameter", 1, 999)), width: Math.round(n("gridWidth", 1, 999)), height: Math.round(n("gridHeight", 1, 999)), hOffset: n("horizontalOffset", -50, 50), vOffset: n("verticalOffset", -50, 50),
+    division: Math.round(n("divisionLevel", 0, 25)), pressureDivision: b("pressureDivision"), scale: p.has("Grid/scale") ? n("scale", 0.1, 10) : 1, vBorder: n("verticalBorder", 0, 100), hBorder: n("horizontalBorder", 0, 100),
+    randomBorder: b("randomBorder"), shape: Math.round(Math.max(0, Math.min(4, num(p.get("GridShape/shape"), 0)))), colour: particleColourOf(p),
   };
 }
 
@@ -514,7 +533,7 @@ export interface ResourceIndex {
   files: Record<string, IndexedFile>;
 }
 export const emptyIndex = (): ResourceIndex => ({ v: 3, files: {} });
-const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush"]);
+const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
 export async function presetIcon(bytes: Uint8Array): Promise<string | null> {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.281 — Painting: the Grid brush engine (2026-12-23)
+
+- **Added:** the Grid brush engine, as the original's: the cells of a canvas-fixed grid under the brush filled with a shape each, divided by level or pressure, with borders and their jitter, and the Spray engine's Color options; grid presets brought in from brush files ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The spray and grid engines share their Color options (`ParticleColour`, `tintInk`).
+
 ## 1.4.280 — Painting: the Curve brush engine (2026-12-23)
 
 - **Added:** the Curve brush engine, as the original's: a smooth curve through the pen's last points at each move, with its Value page (line width, history size, curves opacity, connection line, smoothing) and its Line width and Curves opacity options; curve presets brought in from brush files ([Painting](MANUAL.md#painting))

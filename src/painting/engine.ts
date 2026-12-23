@@ -1,7 +1,7 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
-import { sprayDists, dabFill, dabPlot } from "./spray";
-import { type Brush, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
+import { type Brush, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
@@ -1239,6 +1239,12 @@ const clampBox = (b: Box, w: number, h: number): Box | null => {
 
 let blurWorks: boolean | null = null;
 /** Whether the 2D canvas blurs with `filter` here (else blur is made by scaling down and up). */
+/** A pixel (RGBA 0 to 255) of a box's pixels at a point in it, or null outside it. */
+function pixelAt(px: Uint8ClampedArray, w: number, h: number, x: number, y: number): Uint8ClampedArray | null {
+  const sx = Math.floor(x), sy = Math.floor(y);
+  return sx >= 0 && sy >= 0 && sx < w && sy < h ? px.subarray((sy * w + sx) * 4, (sy * w + sx) * 4 + 4) : null;
+}
+
 /**
  * One line of the sketch engine into its dab (premultiplied RGBA, 0 to 1), over what the move drew already. As the original's painter:
  * 1 px wide, a DDA line, or Wu's line when anti-aliased; wider, a band of that width. shortcut: the wide band has square ends cut at the
@@ -1416,7 +1422,7 @@ export class StrokeSession {
     }
     this.erase = style.erase || style.brush.blend === "erase";
     // (the sketch, spray and curve engines draw on the layer itself, erasing too)
-    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || (style.brush.kind !== "paint" && !this.erase);
+    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || (style.brush.kind !== "paint" && !this.erase);
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1484,6 +1490,8 @@ export class StrokeSession {
   /** How far to the next dab, going in `angle` (from the last dab's spacing, which may differ along and across it). */
   private step(angle: number): number {
     if (this.style.brush.kind === "spray") return this.sprayStep();
+    // (the grid steps by its cell's width, as the original's)
+    if (this.style.brush.kind === "grid") return Math.max(0.5, (this.style.brush.grid ?? GRID_BRUSH_DEFAULTS).width * (this.style.brush.grid ?? GRID_BRUSH_DEFAULTS).scale);
     if (!this.space) return Math.max(0.5, this.style.size * 0.1);
     const [sx, sy, turn] = this.space, a = angle + turn, c = Math.cos(a), s = Math.sin(a);
     if (sx <= 0 || sy <= 0) return 0.5;
@@ -1554,6 +1562,7 @@ export class StrokeSession {
   /** One dab: its look from the brush's options, then painted (or pushed, for smudge and blur). */
   private dab(d: Dab): void {
     if (this.style.brush.kind === "spray") return this.sprayDab(d);
+    if (this.style.brush.kind === "grid") return this.gridDab(d);
     const b = this.style.brush, input = this.input(d), look = dabLook(b, input), ds = this.shapeOf(look);
     if (b.airbrush) this.airInterval = airbrushInterval(b, input);
     const turn = -ds.angle;
@@ -1800,7 +1809,8 @@ export class StrokeSession {
     const turn = -look.rotation + (k.rotation * Math.PI) / 180, cos = Math.cos(turn) * k.scale, sin = Math.sin(turn) * k.scale;
     const under = k.colour.sample ? ctxOf(this.canvas).getImageData(box.x0, box.y0, bw, bh).data : null;
     const lerp = (a: number, c: number, t: number): number => a + (c - a) * t, dy = k.dyn;
-    let ink: [number, number, number] = [fr / 255, fg / 255, fb / 255], inkA = 1, paintA = 1, colour = true;
+    const fresh = (): Ink => ({ rgb: [fr / 255, fg / 255, fb / 255], a: 1, paint: 1 });
+    let ink = fresh(), colour = true;
     for (let i = 0; i < count; i++) {
       const angle = dists.angular(rand) * Math.PI * 2, length = dists.radial(rand);
       let rotZ = 0, particleScale = 1;
@@ -1814,24 +1824,10 @@ export class StrokeSession {
       const ux = r * Math.cos(angle) * length, uy = r * Math.sin(angle) * length * k.aspect;
       const px = x + ux * cos - uy * sin - ox, py = y + ux * sin + uy * cos - oy;
       if (colour) {
-        const c = k.colour;
-        if (under) {
-          const sx = Math.floor(px), sy = Math.floor(py);
-          if (sx >= 0 && sy >= 0 && sx < bw && sy < bh) {
-            const j = (sy * bw + sx) * 4;
-            ink = [under[j]! / 255, under[j + 1]! / 255, under[j + 2]! / 255];
-            inkA = under[j + 3]! / 255;
-          }
-        }
-        if (c.mixBackground) {
-          const t = d.p;
-          ink = [ink[0] * t + bg[0] * (1 - t), ink[1] * t + bg[1] * (1 - t), ink[2] * t + bg[2] * (1 - t)];
-        }
-        if (c.randomHSV) hsvAdjust(ink, (c.hue / 180) * rand(), (c.saturation / 100) * rand(), (c.value / 100) * rand());
-        if (c.randomOpacity) inkA = paintA = rand();
-        if (!c.perParticle) colour = false;
+        tintInk(k.colour, ink, bg, d.p, rand, under && pixelAt(under, bw, bh, px, py));
+        if (!k.colour.perParticle) colour = false;
       }
-      const jw = Math.max(1, ew * particleScale), jh = Math.max(1, eh * particleScale), a = inkA * paintA;
+      const c = ink.rgb, inkA = ink.a, jw = Math.max(1, ew * particleScale), jh = Math.max(1, eh * particleScale), a = ink.a * ink.paint;
       if (!sh.enabled) {
         // (no spray shape: the brush tip stamped, at its own size times the particle's, turned by it)
         const ds = this.shapeOf({ ...look, scale: 1, ratio: 1, rotation: -rotZ }, b, k.tip * particleScale);
@@ -1839,26 +1835,82 @@ export class StrokeSession {
         for (let yy = Math.max(0, Math.floor(py - hr)); yy <= Math.min(bh - 1, Math.ceil(py + hr)); yy++)
           for (let xx = Math.max(0, Math.floor(px - hr)); xx <= Math.min(bw - 1, Math.ceil(px + hr)); xx++) {
             const dx = xx + 0.5 - px, dy2 = yy + 0.5 - py, v = ds.shape.at((dx * tc + dy2 * ts) * fx, (-dx * ts + dy2 * tc) * fy);
-            if (v > 0) dabPlot(dab, bw, bh, xx, yy, ink, a * v);
+            if (v > 0) dabPlot(dab, bw, bh, xx, yy, c, a * v);
           }
-      } else if (sh.kind === 1) dabFill(dab, bw, bh, "rect", px, py, Math.round(jw), Math.round(jh), rotZ, ink, a);
+      } else if (sh.kind === 1) dabFill(dab, bw, bh, "rect", px, py, Math.round(jw), Math.round(jh), rotZ, c, a);
       else if (sh.kind === 2) {
         // (an anti-aliased pixel: four pixels put in place, each its share of the point)
         const ix = Math.trunc(px), iy = Math.trunc(py), fx = px - ix, fy = py - iy;
-        dabPlot(dab, bw, bh, ix, iy, ink, (1 - fx) * (1 - fy), true);
-        dabPlot(dab, bw, bh, ix + 1, iy, ink, fx * (1 - fy), true);
-        dabPlot(dab, bw, bh, ix, iy + 1, ink, (1 - fx) * fy, true);
-        dabPlot(dab, bw, bh, ix + 1, iy + 1, ink, fx * fy, true);
-      } else if (sh.kind === 3) dabPlot(dab, bw, bh, Math.round(px), Math.round(py), ink, inkA, true);
+        dabPlot(dab, bw, bh, ix, iy, c, (1 - fx) * (1 - fy), true);
+        dabPlot(dab, bw, bh, ix + 1, iy, c, fx * (1 - fy), true);
+        dabPlot(dab, bw, bh, ix, iy + 1, c, (1 - fx) * fy, true);
+        dabPlot(dab, bw, bh, ix + 1, iy + 1, c, fx * fy, true);
+      } else if (sh.kind === 3) dabPlot(dab, bw, bh, Math.round(px), Math.round(py), c, inkA, true);
       // (an ellipse, and in place of a picture this app does not read)
-      else if (ew === eh) dabFill(dab, bw, bh, "ellipse", px, py, jw * 0.5, jw * 0.5, 0, ink, a);
-      else dabFill(dab, bw, bh, "ellipse", px, py, jw * 0.5, jh * 0.5, rotZ, ink, a);
-      if (k.colour.perParticle) {
-        ink = [fr / 255, fg / 255, fb / 255];
-        inkA = 1;
-      }
+      else if (ew === eh) dabFill(dab, bw, bh, "ellipse", px, py, jw * 0.5, jw * 0.5, 0, c, a);
+      else dabFill(dab, bw, bh, "ellipse", px, py, jw * 0.5, jh * 0.5, rotZ, c, a);
+      if (k.colour.perParticle) ink = fresh();
     }
     this.layDab(dab, box, look.opacity * this.style.opacity);
+  }
+
+  // ---- the grid engine (the original's): each dab fills the cells of a grid fixed to the canvas, around the pen, with a shape each
+  private gridDab(d: Dab): void {
+    const b = this.style.brush, g = b.grid ?? GRID_BRUSH_DEFAULTS, rand = this.rand, s = g.scale;
+    const gridW = this.style.size * s, cellW = g.width * s, cellH = g.height * s;
+    // (as the original: a whole number of divisions, by the pressure if asked, scaled, at least one)
+    let divide = g.pressureDivision ? Math.trunc(g.division * d.p) : g.division;
+    divide = Math.max(1, Math.round(s * divide));
+    let x0 = d.x - gridW / 2 + cellW / 2 - g.hOffset, y0 = d.y - gridW / 2 + cellH / 2 - g.vOffset;
+    x0 = x0 - (x0 % cellW) + g.hOffset;
+    y0 = y0 - (y0 % cellH) + g.vOffset;
+    const xStep = cellW / divide, yStep = cellH / divide;
+    const box = clampBox({ x0: Math.floor(x0) - 7, y0: Math.floor(y0) - 7, x1: Math.ceil(x0 + gridW + xStep) + 7, y1: Math.ceil(y0 + gridW + yStep) + 7 }, this.p.width, this.p.height);
+    if (!box) return;
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, dab = new Float32Array(bw * bh * 4), ox = box.x0, oy = box.y0;
+    let vb = g.vBorder, hb = g.hBorder;
+    if (g.randomBorder) {
+      if (vb === hb) vb = hb = vb * rand();
+      else {
+        vb *= rand();
+        hb *= rand();
+      }
+    }
+    const [fr, fg, fb] = rgbOf(this.style.colour), [br, bgg, bb] = rgbOf(this.style.second ?? "#ffffff"), bg = [br / 255, bgg / 255, bb / 255] as const;
+    const fresh = (): Ink => ({ rgb: [fr / 255, fg / 255, fb / 255], a: 1, paint: 1 });
+    // (the background fills the cell the grid starts from, as the original's)
+    if (g.colour.fillBackground)
+      for (let y = Math.floor(y0); y < Math.ceil(y0 + cellH); y++) for (let x = Math.floor(x0); x < Math.ceil(x0 + cellW); x++) dabPlot(dab, bw, bh, x - ox, y - oy, bg, 1, true);
+    const under = g.colour.sample ? ctxOf(this.canvas).getImageData(box.x0, box.y0, bw, bh).data : null;
+    let ink = fresh(), colour = true;
+    for (let y = 0; y < gridW / yStep; y++)
+      for (let x = 0; x < gridW / xStep; x++) {
+        let l = x0 + x * xStep + vb, t = y0 + y * yStep + hb, r = x0 + (x + 1) * xStep - vb, bt = y0 + (y + 1) * yStep - hb;
+        if (l > r) [l, r] = [r, l];
+        if (t > bt) [t, bt] = [bt, t];
+        if (colour) {
+          tintInk(g.colour, ink, bg, d.p, rand, under && pixelAt(under, bw, bh, (l + r) / 2 - ox, (t + bt) / 2 - oy));
+          if (!g.colour.perParticle) colour = false;
+        }
+        const c = ink.rgb, a = ink.a * ink.paint;
+        if (g.shape === 0) dabFill(dab, bw, bh, "ellipse", (l + r) / 2 - ox, (t + bt) / 2 - oy, (r - l) / 2, (bt - t) / 2, 0, c, a);
+        else if (g.shape === 1) {
+          // (a rectangle put in place at whole pixels, as the original's fill)
+          const fx = Math.trunc(l), fy = Math.trunc(t);
+          for (let yy = fy; yy < fy + Math.trunc(bt - t); yy++) for (let xx = fx; xx < fx + Math.trunc(r - l); xx++) dabPlot(dab, bw, bh, xx - ox, yy - oy, c, ink.a, true);
+        } else if (g.shape === 2) sketchLine(dab, bw, bh, r - ox, t - oy, l - ox, bt - oy, 1, false, c, a);
+        else if (g.shape === 3) sketchLine(dab, bw, bh, r - ox, t - oy, l - ox, bt - oy, 1, true, c, a);
+        else {
+          // shortcut: the original's line widening from 1 to 10 px is drawn as ten pieces of growing width
+          for (let i = 0; i < 10; i++) {
+            const u0 = i / 10, u1 = (i + 1) / 10;
+            sketchLine(dab, bw, bh, r + (l - r) * u0 - ox, t + (bt - t) * u0 - oy, r + (l - r) * u1 - ox, t + (bt - t) * u1 - oy, 1 + 9 * (u0 + u1) / 2, true, c, a);
+          }
+        }
+        if (g.colour.perParticle) ink = fresh();
+      }
+    // (the grid has no opacity option of its own: the stroke's opacity alone, as the original's)
+    this.layDab(dab, box, this.style.opacity);
   }
 
   /** A paint dab, its coverage added up exactly (`Coverage`). */

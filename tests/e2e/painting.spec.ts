@@ -2306,6 +2306,16 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 330, 420, cv))![3]).toBe(0);
     await stroke(p, line(14), { colour: "#000000" });
     expect((await pixel(p, 350, 420, cv))![3]).toBeGreaterThan(0);
+    // the Grid engine: its pages; one dab fills the 2 × 2 divisions of the canvas-fixed cell under the pen (x 400 to 425, y 475 to 500)
+    // with ellipses, and nothing outside it
+    await command(p, "painting.brushNew", { engine: "gridbrush" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush size", "Particle type", "Blending Mode", "Color options", "Painting Mode"]);
+    await command(p, "painting.layerNew", {});
+    const gd = (await state(p)).active;
+    await stroke(p, [[400, 480, 1]], { size: 25, colour: "#000000" });
+    expect((await pixel(p, 406, 481, gd))![3]).toBeGreaterThan(200);
+    expect((await pixel(p, 418, 493, gd))![3]).toBeGreaterThan(200);
+    expect((await pixel(p, 396, 481, gd))![3]).toBe(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

@@ -9,7 +9,7 @@
  * one curve (`<Id>UseSameCurve`, `<Id>commonCurve`), how several are put together (`<Id>curveMode`), and its strength (`<Id>Value`).
  */
 import { type Curve, LINEAR } from "./curve";
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type SpraySettings, CURVE_DEFAULTS, MASKING_OPS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, MASKING_OPS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import type { AutoTip, ImageTip } from "./tip";
 
 export type Params = Map<string, string>;
@@ -250,7 +250,7 @@ function optionToState(o: BrushOption | undefined, key: string, strength: number
 /** A brush's settings as the original would keep them (for a brush of the app's own, or to save one changed in the editor). */
 export function presetOf(b: Brush): PresetSettings {
   const p: Params = new Map();
-  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : b.kind === "spray" ? "spraybrush" : b.kind === "curve" ? "curvebrush" : "paintbrush";
+  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : b.kind === "spray" ? "spraybrush" : b.kind === "curve" ? "curvebrush" : b.kind === "grid" ? "gridbrush" : "paintbrush";
   p.set("paintop", engine);
   const tip: TipDef = {
     tip: b.tip, diameter: b.tip.type !== "auto" ? 0 : b.kind === "spray" ? (b.spray?.tip ?? b.size) : b.size, spacing: b.spacing, autoSpacing: b.autoSpacing !== null, autoSpacingCoeff: b.autoSpacing ?? 1,
@@ -304,6 +304,7 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("Curve/lineWidth", String(c.lineWidth));
     p.set("Curve/curvesOpacity", String(c.opacity));
   }
+  if (engine === "gridbrush") for (const [k, v] of gridParams({ ...(b.grid ?? GRID_BRUSH_DEFAULTS), diameter: Math.round(b.size) })) p.set(k, v);
   if (engine === "spraybrush") for (const [k, v] of sprayParams({ ...(b.spray ?? SPRAY_DEFAULTS), diameter: Math.round(b.size) })) p.set(k, v);
   if (engine === "paintbrush") p.set("ColorSource/Type", b.colourSource ?? "plain");
   if (engine !== "filter") {
@@ -416,8 +417,24 @@ export function sprayParams(s: SpraySettings): Array<[string, string]> {
     ["ShapeDynamics/fixedAngle", String(Math.round(s.dyn.fixedAngle))], ["ShapeDynamics/randomRotation", bool(s.dyn.randomRotation)], ["ShapeDynamics/randomRotationWeight", String(s.dyn.randomWeight)],
     ["ShapeDynamics/followCursor", bool(s.dyn.followCursor)], ["ShapeDynamics/followCursorWeigth", String(s.dyn.followCursorWeight)], ["ShapeDynamics/followDrawingAngle", bool(s.dyn.followAngle)],
     ["ShapeDynamics/followDrawingAngleWeigth", String(s.dyn.followAngleWeight)],
-    ["ColorOption/useRandomHSV", bool(s.colour.randomHSV)], ["ColorOption/hue", String(Math.round(s.colour.hue))], ["ColorOption/saturation", String(Math.round(s.colour.saturation))], ["ColorOption/value", String(Math.round(s.colour.value))],
-    ["ColorOption/useRandomOpacity", bool(s.colour.randomOpacity)], ["ColorOption/colorPerParticle", bool(s.colour.perParticle)], ["ColorOption/fillBackground", bool(s.colour.fillBackground)],
-    ["ColorOption/sampleInputColor", bool(s.colour.sample)], ["ColorOption/mixBgColor", bool(s.colour.mixBackground)],
+    ...colourParams(s.colour),
+  ];
+}
+
+/** The spray and grid engines' Color options as the original writes them. */
+function colourParams(c: ParticleColour): Array<[string, string]> {
+  return [
+    ["ColorOption/useRandomHSV", bool(c.randomHSV)], ["ColorOption/hue", String(Math.round(c.hue))], ["ColorOption/saturation", String(Math.round(c.saturation))], ["ColorOption/value", String(Math.round(c.value))],
+    ["ColorOption/useRandomOpacity", bool(c.randomOpacity)], ["ColorOption/colorPerParticle", bool(c.perParticle)], ["ColorOption/fillBackground", bool(c.fillBackground)],
+    ["ColorOption/sampleInputColor", bool(c.sample)], ["ColorOption/mixBgColor", bool(c.mixBackground)],
+  ];
+}
+
+/** The grid engine's settings as the original writes them (its diameter the brush's size). */
+export function gridParams(g: GridSettings): Array<[string, string]> {
+  return [
+    ["Grid/diameter", String(g.diameter)], ["Grid/gridWidth", String(g.width)], ["Grid/gridHeight", String(g.height)], ["Grid/horizontalOffset", String(g.hOffset)], ["Grid/verticalOffset", String(g.vOffset)],
+    ["Grid/divisionLevel", String(g.division)], ["Grid/pressureDivision", bool(g.pressureDivision)], ["Grid/scale", String(g.scale)], ["Grid/verticalBorder", String(g.vBorder)], ["Grid/horizontalBorder", String(g.hBorder)],
+    ["Grid/randomBorder", bool(g.randomBorder)], ["GridShape/shape", String(g.shape)], ...colourParams(g.colour),
   ];
 }

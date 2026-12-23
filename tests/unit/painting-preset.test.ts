@@ -133,3 +133,16 @@ describe("the curve engine's brushes", () => {
     expect(presetOf(b).params.has("Curves opacityUseCurve")).toBe(true);
   });
 });
+
+describe("the grid engine's brushes", () => {
+  it("are read from a preset (its size the grid's diameter) with their colour options, and written back the same", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const d = ENGINE_DEFAULTS["gridbrush"]!;
+    const b = brushFromPreset({ name: d.name, engine: "gridbrush", params: new Map([["paintop", "gridbrush"], ...Object.entries(d.params), ["GridShape/shape", "1"], ["Grid/randomBorder", "true"], ["ColorOption/useRandomHSV", "true"], ["ColorOption/hue", "40"]]) }, "g.kpp").brush!;
+    expect(b.kind).toBe("grid");
+    expect(b.size).toBe(25);
+    expect(b.grid).toMatchObject({ width: 25, height: 25, division: 2, scale: 1, shape: 1, randomBorder: true, colour: { randomHSV: true, hue: 40, perParticle: false } });
+    const back = brushFromPreset({ name: "g", engine: "gridbrush", params: presetOf(b).params }, "g2.kpp").brush!;
+    expect(back.grid).toEqual(b.grid);
+  });
+});
