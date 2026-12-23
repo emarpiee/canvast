@@ -6,6 +6,7 @@
 
 ### For developers
 
+- The cumulative undo test picks its menu row by the role the shared menu gives it.
 - `attachPad` (src/painting/scratchpad.ts) is the one pointer handling of a scratchpad view, for the brush editor and the Save window; `painting.brushSave` takes `icon` (a PNG data URL).
 
 ## 1.4.355 — Painting: cumulative undo (2026-12-24)

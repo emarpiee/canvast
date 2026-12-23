@@ -3811,7 +3811,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.showPanel", { panel: "history", on: true });
     const hist = p.getByTestId("painting-history");
     await hist.click({ button: "right" });
-    await p.getByRole("menuitemcheckbox", { name: /Use Cumulative Undo/ }).or(p.getByRole("menuitem", { name: /Use Cumulative Undo/ })).click();
+    await p.getByRole("menuitemradio", { name: /Use Cumulative Undo/ }).click();
     await hist.click({ button: "right" });
     await p.getByRole("menuitem", { name: /Configure Cumulative Undo/ }).click();
     const dlg = p.getByTestId("painting-cumulative-undo");
