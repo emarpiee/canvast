@@ -225,3 +225,20 @@ describe("the shape engine's brushes", () => {
     expect(brushFromPreset({ name: "s", engine: "experimentbrush", params: presetOf(b).params }, "s2.kpp").brush!.shape).toEqual(b.shape);
   });
 });
+
+describe("the clone engine's brushes", () => {
+  it("heal a copied patch: an even patch takes the colour of an even place it lands on", async () => {
+    const { healPatch } = await import("../../src/painting/heal");
+    const patch = new Uint8ClampedArray(5 * 5 * 4), under = new Uint8ClampedArray(5 * 5 * 4);
+    for (let i = 0; i < 25; i++) patch.set([200, 40, 40, 255], i * 4), under.set([40, 40, 200, 255], i * 4);
+    healPatch(patch, under, 5, 5);
+    expect([...patch.subarray(48, 52)].map((v, i) => Math.abs(v - [40, 40, 200, 255][i]!) <= 2)).toEqual([true, true, true, true]);
+  });
+  it("are read from a preset and written back the same", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const b = brushFromPreset({ name: "c", engine: "duplicate", params: new Map([["paintop", "duplicate"], ...Object.entries(ENGINE_DEFAULTS["duplicate"]!.params), ["Duplicateop/Healing", "true"], ["Duplicateop/MoveSourcePoint", "false"]]) }, "c.kpp").brush!;
+    expect(b.kind).toBe("clone");
+    expect(b.clone).toEqual({ healing: true, moveSource: false, resetSource: false, fromAll: false });
+    expect(brushFromPreset({ name: "c", engine: "duplicate", params: presetOf(b).params }, "c2.kpp").brush!.clone).toEqual(b.clone);
+  });
+});

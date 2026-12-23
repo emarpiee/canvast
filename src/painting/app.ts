@@ -4,7 +4,7 @@ import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, wi
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
-import { BLEND_MODES, BLEND_NAMES, LAYER_INFO, MAX_SIDE, Painting, filterSig, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
+import { BLEND_MODES, BLEND_NAMES, LAYER_INFO, MAX_SIDE, Painting, filterSig, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -4044,6 +4044,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
     host.menu(at0, "Selection Actions", rows);
   }
 
+  /** The clone brush's source point (Ctrl+click), the layer it was picked on, and the offset taken at the first stroke after it. */
+  let clone: { at: readonly [number, number]; layer: string; offset: readonly [number, number]; stale: boolean } | null = null;
+  /** The clone brush's source for a stroke beginning at (x, y), its offset taken now when the source is new or reset each stroke, as the
+   *  original's; another brush: none. */
+  const cloneFor = (b: Brush, x: number, y: number): StrokeStyle["clone"] | string => {
+    if (b.kind !== "clone") return undefined;
+    if (!clone) return "Ctrl+click where the clone brush copies from first.";
+    if (clone.stale || b.clone?.resetSource) clone = { ...clone, offset: [x - clone.at[0], y - clone.at[1]], stale: false };
+    return { offset: clone.offset, at: clone.at, layer: clone.layer };
+  };
   function startStroke(e: PointerEvent): void {
     const p = painting;
     if (!p) return;
@@ -4056,7 +4066,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const multiHands = tool === "multibrush" ? handsFor(prefs.multibrush, multiOrigin(), { subs: multi.subs, box: multiBox(), start: [hx, hy], rand: Math.random }) : undefined;
     // (the mirror lines mirror each of the Multibrush's copies too)
     const hands = copies([hx, hy], multiHands);
-    const s = p.begin({ ...styleNow(), ...(hands ? { hands } : {}) });
+    const cloneFrom = cloneFor(brush(), hx, hy);
+    if (typeof cloneFrom === "string") return host.say(cloneFrom);
+    const s = p.begin({ ...styleNow(), ...(hands ? { hands } : {}), ...(cloneFrom ? { clone: cloneFrom } : {}) });
     if (typeof s === "string") {
       host.say(s);
       return;
@@ -4235,6 +4247,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize") {
       // (on a layer, as the original's: a press makes its colorize mask, or picks the one it has)
       host.runCommand("colorizeMask");
+      return;
+    }
+    if (freehand(tool) && brush().kind === "clone" && (e.ctrlKey || e.metaKey)) {
+      const [x, y] = toPainting(e.clientX, e.clientY);
+      host.runCommand("cloneSource", { x, y, keepLayer: e.altKey });
       return;
     }
     if (tool === "picker" || (freehand(tool) && e.altKey && !e.shiftKey)) {
@@ -5138,7 +5155,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (!b) return fail(`There is no brush “${str(o["brush"])}”. The brushes: ${allBrushes().map((x) => x.id).join(", ")}.`);
           const colour = str(o["colour"]);
           if (colour !== undefined && !HEX.test(colour)) return fail('"colour" is #rrggbb.');
-          const s = p!.begin({ brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow(), ...(hands ? { hands } : {}) });
+          const cloneFrom = pts.length ? cloneFor(b, pts[0]![0], pts[0]![1]) : undefined;
+          if (typeof cloneFrom === "string") return fail(cloneFrom);
+          const s = p!.begin({ ...(cloneFrom ? { clone: cloneFrom } : {}), brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow(), ...(hands ? { hands } : {}) });
           if (typeof s === "string") return fail(s);
           p!.change(label, () => (s.add(pts), s.end(), keyed(colour ?? prefs.colour, o["erase"] === undefined ? eraser : o["erase"] === true)), 1);
         }
@@ -5521,6 +5540,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawColours();
         return ok;
+      }
+      case "cloneSource": {
+        const n = needs();
+        if (n) return n;
+        const x = num(o["x"]), y = num(o["y"]);
+        if (x === undefined || y === undefined) return fail('"x" and "y" are numbers.');
+        // (as the original's: the layer it is picked on, unless Ctrl+Alt keeps the one picked before; the offset is taken at the next stroke)
+        clone = { at: [x, y], layer: o["keepLayer"] === true && clone && p!.find(clone.layer) ? clone.layer : p!.active, offset: clone?.offset ?? [0, 0], stale: true };
+        return { ok: true };
       }
       case "pickColour": {
         const n = needs();

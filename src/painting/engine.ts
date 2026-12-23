@@ -1,11 +1,12 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileKey, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
-import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, SHAPE_DEFAULTS, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CLONE_DEFAULTS, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, SHAPE_DEFAULTS, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
 import { fillOutline } from "./shape-fill";
+import { healPatch } from "./heal";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
@@ -178,6 +179,8 @@ export interface StrokeStyle {
   /** The second colour (for the brush's Mix) and the gradient in use with its colours put in (for its Source). */
   second?: string;
   gradient?: Gradient | null;
+  /** The clone brush's source: how far the paint it copies is from where it lays it, the source point, and the layer it was picked on. */
+  clone?: { offset: readonly [number, number]; at: readonly [number, number]; layer: string };
   /** The Multibrush tool's transforms: each point of the stroke painted once through each (left out: once, as it is). */
   hands?: readonly Hand[];
 }
@@ -1686,6 +1689,7 @@ export class StrokeSession {
     const box = clampBox({ x0: Math.floor(x - reach), y0: Math.floor(y - reach), x1: Math.ceil(x + reach), y1: Math.ceil(y + reach) }, this.p.width, this.p.height);
     if (!box) return;
     if (b.kind === "hatching") return this.hatchDab(x, y, ds, look, input, box);
+    if (b.kind === "clone") return this.cloneDab(x, y, ds, look, box);
     if (b.kind === "smudge") {
       const r = this.colourSmudge(x, y, ds, look);
       if (r) this.added = unite(this.added, r);
@@ -1803,6 +1807,42 @@ export class StrokeSession {
       }
     lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
+  }
+
+  // ---- the clone engine (the original's): each dab lays, through the tip, the paint from elsewhere (as it was before the stroke), from
+  // the source point moved with the brush or always from it, with Healing to match where it lands
+  /** What it copies from: the layer's squares as kept, or a picture taken when the stroke began (every visible layer, or a layer that
+   *  keeps no squares). */
+  private clonePic: Canvas | null | undefined;
+
+  private cloneRead(x0: number, y0: number, w: number, h: number): ImageData {
+    const c = this.style.clone!, k = this.style.brush.clone ?? CLONE_DEFAULTS, src = this.p.find(c.layer)?.node ?? this.layer;
+    if (this.clonePic === undefined) this.clonePic = k.fromAll ? this.p.composeOnly(() => true) : src.tiles ? null : this.p.layerPicture(src.id);
+    if (this.clonePic) return ctxOf(this.clonePic).getImageData(x0, y0, w, h);
+    const img = ctxOf(this.canvas).createImageData(w, h);
+    this.p.keptBox(src, x0, y0, img);
+    return img;
+  }
+
+  private cloneDab(x: number, y: number, ds: DabShape, look: DabLook, box: Box): void {
+    const c = this.style.clone, k = this.style.brush.clone ?? CLONE_DEFAULTS;
+    if (!c) return;
+    // (how far the source is, in whole pixels: the offset kept when the stroke began, or from the source point to this dab)
+    const sx = Math.round(k.moveSource ? c.offset[0] : x - c.at[0]), sy = Math.round(k.moveSource ? c.offset[1] : y - c.at[1]);
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, patch = this.cloneRead(box.x0 - sx, box.y0 - sy, bw, bh).data;
+    if (k.healing) healPatch(patch, this.cloneRead(box.x0, box.y0, bw, bh).data, bw, bh);
+    const dab = new Float32Array(bw * bh * 4), cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1;
+    for (let yy = 0; yy < bh; yy++)
+      for (let xx = 0; xx < bw; xx++) {
+        const dx = box.x0 + xx + 0.5 - x, dy = box.y0 + yy + 0.5 - y, m = ds.shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy), i = (yy * bw + xx) * 4;
+        if (m <= 0) continue;
+        const a = (patch[i + 3]! / 255) * m;
+        dab[i] = (patch[i]! / 255) * a;
+        dab[i + 1] = (patch[i + 1]! / 255) * a;
+        dab[i + 2] = (patch[i + 2]! / 255) * a;
+        dab[i + 3] = a;
+      }
+    this.layDab(dab, box, look.opacity * this.style.opacity);
   }
 
   // ---- the shape engine (the original's): the pen's way, closed, is an outline filled with the colour; Speed throws its points ahead,

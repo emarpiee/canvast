@@ -14,7 +14,18 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape" | "clone";
+/** The clone engine's own settings (the original's defaults); where it copies from is Ctrl+click on the painting, not kept here. */
+export interface CloneSettings {
+  healing: boolean;
+  /** The source moves with the brush (else every dab copies from the source point). */
+  moveSource: boolean;
+  /** Every stroke starts again from the source point. */
+  resetSource: boolean;
+  /** Copies what every visible layer shows (else the layer the source was picked on). */
+  fromAll: boolean;
+}
+export const CLONE_DEFAULTS: CloneSettings = { healing: false, moveSource: true, resetSource: false, fromAll: false };
 /** The shape engine's own settings (the original's defaults): how the outline is made from the pen's way, and how it is filled. */
 export interface ShapeSettings {
   speed: boolean;
@@ -243,6 +254,7 @@ export interface Brush {
   hatching?: HatchingSettings;
   deform?: DeformSettings;
   shape?: ShapeSettings;
+  clone?: CloneSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;

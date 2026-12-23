@@ -2368,6 +2368,21 @@ test.describe("the Painting view", () => {
     await stroke(p, [[300, 300, 1], [500, 300, 1], [500, 500, 1], [300, 500, 1]], { size: 10, opacity: 1, colour: "#000000" });
     expect((await pixel(p, 400, 400, sh))![3]).toBe(255);
     expect((await pixel(p, 400, 290, sh))![3]).toBe(0);
+    // the Clone engine: its pages; a stroke before a source is refused; Ctrl+click's source copied where it paints
+    await command(p, "painting.brushNew", { engine: "duplicate" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Size", "Rotation", "Mirror", "Painting Mode"]);
+    await command(p, "painting.layerNew", {});
+    const cl = (await state(p)).active;
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 60, h: 60 } });
+    await command(p, "painting.fill");
+    await command(p, "painting.selectNone");
+    expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.stroke", { points: [[400, 400, 1]], size: 20 }, "test"))).ok).toBe(false);
+    await command(p, "painting.cloneSource", { x: 130, y: 130 });
+    await stroke(p, [[400, 400, 1], [410, 400, 1]], { size: 20, opacity: 1 });
+    const cp = (await pixel(p, 405, 400, cl))!;
+    expect([cp[0], cp[1], cp[3]! > 200]).toEqual([255, 0, true]);
+    expect((await pixel(p, 405, 440, cl))![3]).toBe(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.288 — Painting: the Clone brush engine (2026-12-23)
+
+- **Added:** the Clone brush engine, as the original's: Ctrl+click picks where it copies from (Ctrl+Alt+click keeps the layer picked before), with Source point move, Source point reset, Clone From All Visible Layers and Healing; clone presets brought in from brush files ([Painting](MANUAL.md#painting))
+
 ## 1.4.287 — Painting: the Shape brush engine (2026-12-23)
 
 - **Added:** the Shape brush engine, as the original's: the pen's outline filled with the colour, with Speed, Smooth, Displace, Winding fill and Hard edge on its own page; shape presets brought in from brush files ([Painting](MANUAL.md#painting))
