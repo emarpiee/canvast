@@ -142,7 +142,7 @@ test("shortcuts: every key can be changed, to a key or a chord, with warnings; t
   await change("Undo").click();
   await p.keyboard.press("Control+Shift+u");
   await expect(note).toContainText("Undo: Ctrl+Shift+U.");
-  await panel.getByRole("button", { name: "Add a key for Undo" }).click();
+  await panel.getByRole("button", { name: "Add a key for Undo", exact: true }).click();
   await p.keyboard.press("F7");
   await expect(note).toContainText("caret browsing"); // (a key the browser may take is asked about)
   await note.getByRole("button", { name: /Use it anyway/ }).click();

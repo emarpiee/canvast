@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.238 — Painting: commands that check what they are given (2026-12-23)
+
+- **Fixed before release:** the painting's commands refuse settings of the wrong kind (a layer's filter or transform, a layer style's parts, a brush setting it does not have, the Fill and Enclose tools' options, the reference images to pick) instead of taking them; deleting a brush preset or reference images asks first when an outside caller does it; the Brush Editor's **Save** shows its icon ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The shortcuts test picks *Add a key for Undo* by its exact name (*Undo last point* is beside it).
+
 ## 1.4.237 — Painting: HSV Adjustment's sliders (2026-12-23)
 
 - **Changed:** the painting's **HSV Adjustment** window as the original's: with **Colorize** the hue runs 0 to 360 and the saturation 0 to 100 (kept so in the filter's settings), switching it moves each slider to the same place along its new range, and every slider's bar shows its colours ([Painting filters](MANUAL.md#painting-filters))

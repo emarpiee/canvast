@@ -459,6 +459,12 @@ const PIE_ACTIONS: ReadonlyArray<{ id: string; name: string; icon: string; does:
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
 const fail = (error: string): Done => ({ ok: false, error });
+/** The first option given that is not of the kind its cleaned setting is (an object for a list, a word for a number), as a reason; null: all fit. */
+const misfit = (given: Record<string, unknown>, cleaned: object): string | null => {
+  const kind = (v: unknown): string => (Array.isArray(v) ? "list" : v === null ? "null" : typeof v);
+  for (const [k, v] of Object.entries(given)) if (k in cleaned && kind(v) !== kind((cleaned as Record<string, unknown>)[k])) return `"${k}" is a ${kind((cleaned as Record<string, unknown>)[k])}.`;
+  return null;
+};
 const ok: Done = { ok: true };
 
 /** Where the painting is on the screen: the painting's point at the stage's centre, the zoom, the turn and whether it is mirrored. */
@@ -5284,6 +5290,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else if (a === "layerUp" || a === "layerDown") r = ops.moveLayer(p!, id, a === "layerUp" ? "up" : "down");
         else if (a === "layerSet") {
           const blend = str(o["blend"]);
+          if (o["filter"] !== undefined && !filterOf(o["filter"])) return fail('"filter" is {"id": a filter\'s id, "values": {…}}.');
+          const tf = o["transform"];
+          if (tf !== undefined && (!tf || typeof tf !== "object" || Object.entries(tf).some(([k, v]) => !["dx", "dy", "sx", "sy", "angle"].includes(k) || typeof v !== "number" || !Number.isFinite(v))))
+            return fail('"transform" is {"dx", "dy", "sx", "sy", "angle"}, each a number.');
           r = ops.setLayer(p!, id, {
             ...(str(o["name"]) !== undefined ? { name: str(o["name"])! } : {}),
             ...(typeof o["visible"] === "boolean" ? { visible: o["visible"] } : {}),
@@ -5298,7 +5308,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(str(o["source"]) !== undefined ? { source: str(o["source"])! } : {}),
             ...(str(o["file"]) !== undefined ? { file: str(o["file"])! } : {}),
             ...(typeof o["passThrough"] === "boolean" ? { passThrough: o["passThrough"] } : {}),
-            ...(o["transform"] && typeof o["transform"] === "object" ? { transform: o["transform"] as LayerMeta["transform"] } : {}),
+            ...(tf ? { transform: tf as LayerMeta["transform"] } : {}),
           });
           if (r.ok && str(o["file"]) !== undefined) loadFiles();
         } else if (a === "select") {
@@ -5469,7 +5479,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         if (o["style"] === undefined) return fail('"style" is the layer style, or "ask": true opens the Layer Styles window.');
         const style = cleanStyle(o["style"]);
-        if (!style) return fail('"style" is {"on": true, "dropShadow": {"on": true, …}, …}.');
+        const unknown = style && typeof o["style"] === "object" ? Object.keys(o["style"] as object).filter((k) => !(k in style)) : [];
+        if (!style || unknown.length) return fail(`"style" is {"on": true, "dropShadow": {"on": true, …}, …}${unknown.length ? `: no such part as ${unknown.join(", ")}` : ""}.`);
         const r = ops.setLayerStyle(p!, id, style);
         if (r.ok) (unsaved = true), refresh();
         return r;
@@ -5773,6 +5784,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "fillOptions": {
         const next = cleanFill({ ...prefs.fill, ...o });
+        const odd = misfit(o, next);
+        if (odd) return fail(odd);
         if ("blend" in o && !(BLEND_MODES as readonly unknown[]).includes(o["blend"])) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
         prefs.fill = next;
         keep();
@@ -5919,6 +5932,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "referenceOptions": {
         const n = needs();
         if (n) return n;
+        if (o["pick"] !== undefined && !Array.isArray(o["pick"])) return fail('"pick" is the reference images to pick, by their ids.');
         if (Array.isArray(o["pick"])) refTool.setPicked((o["pick"] as unknown[]).filter((x): x is string => typeof x === "string"));
         const sel = refTool.picked();
         // (each change goes on from the one before it: the commands run later, each with the whole list)
@@ -6238,8 +6252,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "encloseOptions": {
         if ("blend" in o && !(BLEND_MODES as readonly unknown[]).includes(o["blend"])) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
-        const before = prefs.enclose.method;
-        prefs.enclose = cleanEnclose({ ...prefs.enclose, ...o });
+        const before = prefs.enclose.method, nextEnc = cleanEnclose({ ...prefs.enclose, ...o }), oddEnc = misfit(o, nextEnc);
+        if (oddEnc) return fail(oddEnc);
+        prefs.enclose = nextEnc;
         // (a new enclosing method lets the area being drawn go, as the original's new subtool)
         if (prefs.enclose.method !== before && tool === "enclose") {
           shape = null;
@@ -6860,6 +6875,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const now = settingsOf(base), params = new Map(now.params);
         for (const [k, v] of Object.entries(set as Record<string, unknown>)) {
           if (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") return fail(`"${k}" is a string, a number or true or false.`);
+          if (!now.params.has(k)) return fail(`The brush has no setting "${k}".`);
           params.set(k, String(v));
         }
         const settings: PresetSettings = { name: now.name, engine: params.get("paintop") || now.engine, params };

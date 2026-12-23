@@ -71,7 +71,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     html: `<h2 id="pt-brush-title">Brush Editor</h2>
       <div class="pt-brush-head">
         <span class="pt-brush-pic" data-b-pic></span>
-        <span class="pt-brush-who"><strong data-b-name></strong><span class="pt-brush-rename" data-b-renaming hidden><input type="text" class="prompt-input" data-b-new-name aria-label="Brush name" maxlength="120" autocomplete="off" spellcheck="false"><button type="button" data-b-name-save>Save</button><button type="button" data-b-name-cancel>Cancel</button></span><small data-b-engine></small></span>
+        <span class="pt-brush-who"><strong data-b-name></strong><span class="pt-brush-rename" data-b-renaming hidden><input type="text" class="prompt-input" data-b-new-name aria-label="Brush name" maxlength="120" autocomplete="off" spellcheck="false"><button type="button" data-b-name-save>${ctx.icon("save")}<span>Save</span></button><button type="button" data-b-name-cancel>Cancel</button></span><small data-b-engine></small></span>
         <button type="button" class="layer-btn" data-b-rename aria-label="Rename the brush preset" title="Rename the brush preset">${ctx.icon("pencil")}</button>
         <button type="button" class="layer-btn" data-b-dirty hidden aria-label="Changed" title="The settings for this preset have changed from their default.">${ctx.icon("circleAlert")}</button>
         <button type="button" class="layer-btn" data-b-reload hidden aria-label="Reload the brush preset" title="Reload the brush preset">${ctx.icon("refresh")}</button>
