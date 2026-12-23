@@ -120,6 +120,16 @@ async function dragOn(p: Page, from: { x: number; y: number }, to: { x: number; 
   await p.mouse.up();
 }
 
+/** What the painting looks like: its layers and their settings, the selection, and the colours at a grid of points (undo tests). */
+function paintingLook(p: Page): () => Promise<string> {
+  return async (): Promise<string> => {
+    const s = await state(p);
+    const px: Array<number[] | null> = [];
+    for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [460, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!), s.active ? await pixel(p, x!, y!, s.active) : null);
+    return JSON.stringify({ layers: s.layers, active: s.active, sel: s.selection ? Math.round((await selected(p)) * 1000) : -1, px });
+  };
+}
+
 test.describe("the Painting view", () => {
   test("a mouse stroke paints the active layer as one undo step; Ctrl+Z and Ctrl+Shift+Z take it back and forth", async ({ app }) => {
     const p = app.page;
@@ -1652,7 +1662,10 @@ test.describe("the Painting view", () => {
     const vname = (await layers()).at(-1)!.name;
     await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.map((e) => e.name)).toContain(`${vname}.svg`);
     expect((await p.evaluate((id) => window.__canvastDebug.runCommand("painting.vectorSaveSvg", { layer: id }, "test"), paper)).ok).toBe(false);
-    // each change was one step of the painting's history
+    // each change was one step of the painting's history (the two metadata edits first)
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    expect(((await layers()).at(-1) as unknown as { info?: unknown }).info).toBeUndefined();
     await command(p, "painting.undo");
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 3)).not.toEqual([0, 0, 255]);
     expect((await layers()).at(-1)!.items).toBe(1);
@@ -2531,10 +2544,10 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     // Split Alpha › Save Merged: the layer with its transparency mask as alpha, a PNG by the layer's name; the layer stays as it is
     await command(p, "painting.splitAlpha", { how: "intoMask" });
-    const inks = (await names()).filter((n) => n.startsWith("Ink")).length;
+    // (the same pixels as the Ink.png saved above, so the library keeps one item by that name: content-addressed)
     const mask = (await state(p)).layers.at(-1)!.masks![0]!.id;
-    await command(p, "painting.splitAlphaSave", { layer: mask });
-    await expect.poll(async () => (await names()).filter((n) => n.startsWith("Ink")).length).toBe(inks + 1);
+    expect((await p.evaluate((id) => window.__canvastDebug.runCommand("painting.splitAlphaSave", { layer: id }, "test"), mask)).ok).toBe(true);
+    await expect.poll(names).toContain("Ink.png");
     expect((await state(p)).undo).toBe("Split alpha into a mask");
     // Save Group Layers: each group as "<name>_<group, spaces as _>.png"; none without groups
     expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.groupsSave", { name: "Night" }, "test"))).ok).toBe(false);
@@ -3030,16 +3043,10 @@ test.describe("the Painting view", () => {
     await expect(p.getByTestId("about-version")).toBeVisible();
   });
 
-  test("undo and redo after every kind of change: strokes, smudge, blur, erase, fill, clear, selections, layer changes, locks, blending, checkpoints, flatten; fast Ctrl+Z; inside a selection; across layers", async ({ app }) => {
+  test("undo and redo after every kind of change: strokes, smudge, blur, erase, fill, clear, selections, layer changes, locks, blending, checkpoints, flatten; inside a selection; across layers", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
-    // what the painting looks like: its layers and their settings, the selection, and the colours at a grid of points
-    const look = async (): Promise<string> => {
-      const s = await state(p);
-      const px: Array<number[] | null> = [];
-      for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [460, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!), s.active ? await pixel(p, x!, y!, s.active) : null);
-      return JSON.stringify({ layers: s.layers, active: s.active, sel: s.selection ? Math.round((await selected(p)) * 1000) : -1, px });
-    };
+    const look = paintingLook(p);
     const undoable = async (name: string, change: () => Promise<void>): Promise<void> => {
       const before = await look();
       await change();
@@ -3090,7 +3097,11 @@ test.describe("the Painting view", () => {
     const cp = (await state(p)).checkpoints[0]!.id;
     await undoable("back to a checkpoint", () => command(p, "painting.checkpointBack", { id: cp }));
     await undoable("flatten", () => command(p, "painting.flatten"));
-    // ten strokes, then Ctrl+Z pressed fast ten times: back to before them, one step each
+  });
+  test("ten strokes, then Ctrl+Z pressed fast ten times: back to before them, one step each", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const look = paintingLook(p);
     const start = await look();
     for (let i = 0; i < 10; i++) await stroke(p, [[60 + i * 60, 80, 1], [60 + i * 60, 560, 1]], { colour: "#202020", size: 12 });
     await p.locator(".pt-surface").focus();

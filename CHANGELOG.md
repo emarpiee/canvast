@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.276 — Painting: test-run fixes (2026-12-23)
+
+### For developers
+
+- Painting spec: the vector layer test undoes the two metadata edits first; Save Merged of the same pixels is checked by its result (the library keeps one item); the fast Ctrl+Z check is a test of its own, so the long undo test stays within its time.
+
 ## 1.4.275 — Painting: active channels (2026-12-23)
 
 - **Added:** a layer's active channels (Red, Green, Blue, Alpha) in Layer Properties, as the original's ([Painting](MANUAL.md#painting))
