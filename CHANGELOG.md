@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.307 — Painting: Manage Resources (2026-12-28)
+
+- **Added:** Manage Resources (Settings menu of the painting): every brush preset, pattern, gradient, palette and gamut mask with its details; Delete and Undelete Resources, Import Resources, Open Resource Folder ([Painting](MANUAL.md#painting))
+
 ## 1.4.306 — Painting: On-Canvas Brush Editor (2026-12-28)
 
 - **Added:** the On-Canvas Brush Editor panel: the brush preset's picture and name, Reload Original Preset, and each engine's main properties as sliders, switches and lists, chosen per engine ([Painting](MANUAL.md#painting))

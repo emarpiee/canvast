@@ -244,6 +244,16 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           if (app) await readResources(app);
           return null;
         },
+        showResources: async (kind) => {
+          // (as the original's Open Resource Folder: the kind's subfolder of the resource folder, its files shown in the Library)
+          const where = await resourceFolders(true);
+          const folder = where?.get(kind) ?? where?.get("");
+          if (!folder) return "Settings > Painting > Resource folder is empty: give it a folder name first.";
+          const hashes = ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).filter((e) => e.present && !e.deletedAt && (e.folderIds ?? []).includes(folder)).map((e) => e.hash);
+          if (!hashes.length) return "That folder of the resource folder has no files yet.";
+          void commands.press("library.reveal", { hashes });
+          return null;
+        },
         saveGamutMask: async (file, parts) => {
           // (as the original's: a mask saved into the gamutmasks folder, a new version of its own file there when it has one)
           const where = await resourceFolders(true);

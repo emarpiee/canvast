@@ -1610,6 +1610,17 @@ test.describe("the Painting view", () => {
     await p.getByRole("button", { name: "Delete selected mask" }).click();
     await p.getByTestId("painting-ask").getByRole("button", { name: "OK" }).click();
     await expect.poll(gm).toMatchObject({ file: "", on: false, loaded: null, masks: ["Left_Half.kgm"] });
+    // Manage Resources: the deleted mask listed on demand, its details, and Undelete Resources puts it back
+    await command(p, "painting.resources", { type: "gamutmasks" });
+    const rm = p.getByTestId("painting-resources");
+    await expect(rm.locator("[data-res]")).toHaveCount(1);
+    await rm.getByRole("checkbox", { name: "Show deleted resources" }).check();
+    await rm.locator('[data-res="Right_Half.kgm"]').click();
+    await expect(rm.locator("[data-res-facts]")).toContainText("Right_Half.kgm");
+    await rm.getByRole("button", { name: "Undelete Resources" }).click();
+    await expect.poll(async () => (await gm()).masks.sort()).toEqual(["Left_Half.kgm", "Right_Half.kgm"]);
+    await expect(rm.getByRole("button", { name: "Delete Resources" })).toBeVisible();
+    await rm.getByRole("button", { name: "Close" }).click();
   });
   test("the Channels panel, as the original's: Blue, Green, Red and Alpha with their pictures; a tick hides one on the view, a double-click keeps one colour alone; the painting keeps them all", async ({ app }) => {
     const p = app.page;

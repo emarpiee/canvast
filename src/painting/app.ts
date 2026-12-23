@@ -75,8 +75,9 @@ import { applyVisibility, createCompositionsPanel, differs, nextName, storeCompo
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
 import { cleanMixer, createMixer, mixerStart, mixesOf, type MixerState } from "./mixer-panel";
 import { cleanHud, createBrushHud, hudShown } from "./brush-hud";
+import { openResourceManager, type ResourceItem, type ResourceType } from "./resource-manager";
 import { artHex, artisticStart, cleanArtistic, createArtistic, type ArtisticState } from "./artistic-panel";
-import { cleanGamut, createGamutPanel, gamutStart, type GamutState, type MaskItem } from "./gamut-panel";
+import { cleanGamut, createGamutPanel, maskThumb, gamutStart, type GamutState, type MaskItem } from "./gamut-panel";
 import { type GamutMask, maskShapesOf, maskSvg, readMaskSvg } from "./gamut-mask";
 import { cleanTaskSets, createTaskSets, type TaskAction, type TaskSet } from "./task-sets";
 import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
@@ -152,6 +153,8 @@ export interface PaintingHost {
   gamutMaskFiles(): Promise<MaskItem[]>;
   /** A gamut mask's files zipped into the resource folder's gamutmasks (a new version of its own file there when it has one); an error, or null. */
   saveGamutMask(file: string, parts: ReadonlyArray<readonly [string, Blob]>): Promise<string | null>;
+  /** The resource folder's files of a kind (its subfolder) shown in the Library; an error, or null. */
+  showResources(kind: string): Promise<string | null>;
   /** One of these chosen in the app's picker of library items, by its picture and name; null when it is closed. */
   pickResource(anchor: HTMLElement, items: ReadonlyArray<{ id: string; name: string; thumb: () => Promise<Blob | undefined> }>, noun: [string, string]): Promise<string | null>;
   /** A whole number asked for in a small window (`title`, the line `label`), from `min` to `max`; null when it is closed. */
@@ -286,6 +289,8 @@ interface Prefs {
   gamut: GamutState;
   /** The On-Canvas Brush Editor's properties chosen per engine (an engine left out: the original's choice). */
   hud: Record<string, string[]>;
+  /** Patterns (by name) and gradients (by id) deleted in Manage Resources: out of the lists, their files kept. */
+  resRemoved: { patterns: string[]; gradients: string[] };
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -293,7 +298,9 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {} };
+/** Strings of a kept list (anything else dropped). */
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -364,6 +371,7 @@ function readPrefs(raw: string): Prefs {
       artistic: cleanArtistic(o.artistic),
       gamut: cleanGamut(o.gamut),
       hud: cleanHud(o.hud),
+      resRemoved: { patterns: strList((o.resRemoved as { patterns?: unknown } | undefined)?.patterns), gradients: strList((o.resRemoved as { gradients?: unknown } | undefined)?.gradients) },
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -711,7 +719,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     chooseColour: (anchor, n, v, pick) => host.chooseColour(anchor, n, v, pick),
     pick: async (kind, anchor) => {
       if (kind === "pattern") {
-        const files = (await host.patternFiles().catch(() => [])).filter((f, k, all) => all.findIndex((j) => j.name === f.name) === k);
+        const files = (await host.patternFiles().catch(() => [])).filter((f, k, all) => all.findIndex((j) => j.name === f.name) === k && !prefs.resRemoved.patterns.includes(f.name));
         // (the app's own paper grain first, as the Patterns panel lists them; each shown from its picture once read)
         const items = [{ id: "grain", name: "grain" }, ...files].map((f) => ({
           id: f.name,
@@ -729,7 +737,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return got?.hash ?? null;
       }
       if (kind === "gradient") {
-        const files = await host.gradientFiles();
+        const files = (await host.gradientFiles()).filter((f) => !prefs.resRemoved.gradients.includes(f.id));
         for (const f of files) resNames.set(f.id, f.name);
         const items = [...BUILTIN_GRADIENTS.map((g, i) => ({ id: `builtin:${i}`, name: g.name, thumb: () => gradientThumb(g) })), ...files.map((f) => ({ id: f.id, name: f.name, thumb: async () => ((await readGradient(f.id)) ? undefined : gradientThumb(gradientsRead.get(f.id)!)) }))];
         return host.pickResource(anchor, items, ["gradient", "gradients"]);
@@ -1714,7 +1722,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const patternsPanel = createPatternsPanel({
     el: panels.patterns,
     bar: bars.patterns!,
-    list: () => host.patternFiles(),
+    list: async () => (await host.patternFiles()).filter((f) => !prefs.resRemoved.patterns.includes(f.name)),
     current: () => prefs.pattern,
     pick: (name) => host.runCommand("pattern", { name }),
     importButton: () => actBtn("patternsImport"),
@@ -1850,6 +1858,43 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ];
   };
   const autoFilterOf = (p: Painting, w: number, h: number) => autoFilter({ w: p.width, h: p.height }, { w, h });
+  /** Manage Resources while open (drawn again after a change). */
+  let resMan: { again(): void } | null = null;
+  /** The resources of a type as Manage Resources lists them, deleted ones too. */
+  const picInto = (el: HTMLElement, blob: Promise<Blob | undefined>): void => {
+    void blob.then((b) => {
+      if (!b || !el.isConnected) return;
+      const img = document.createElement("img");
+      img.className = "pt-brush-icon";
+      img.alt = "";
+      img.src = URL.createObjectURL(b);
+      img.onload = () => URL.revokeObjectURL(img.src);
+      el.replaceChildren(img);
+    });
+  };
+  const fileParts = (from: string | undefined): { file: string; location: string } => {
+    if (!from) return { file: "", location: "Built in" };
+    const b = /^(.*?\.bundle)/i.exec(from);
+    return { file: from.split(/[\/#]/).pop() ?? from, location: b ? b[1]! : "Resource folder" };
+  };
+  async function resourceList(t: ResourceType): Promise<ResourceItem[]> {
+    if (t === "presets")
+      return allBrushes()
+        .filter((b) => !isEngineDefault(b.id))
+        .map((b) => ({ id: b.id, name: b.name, ...fileParts(b.from), tags: b.tags, removed: prefs.removed.includes(b.id), about: ENGINE_NAMES[settingsOf(b).engine] ?? settingsOf(b).engine, thumb: (el: HTMLElement) => ((el.dataset["pic"] = b.id), drawPic(el)) }));
+    if (t === "patterns")
+      return (await host.patternFiles().catch(() => [])).filter((f, k, all) => all.findIndex((j) => j.name === f.name) === k).map((f) => ({
+        id: f.name, name: f.name, file: f.name, location: "Resource folder", tags: [], removed: prefs.resRemoved.patterns.includes(f.name),
+        thumb: (el: HTMLElement) => picInto(el, ensurePattern(f.name).then((got) => { const pic = got ? patternPicture(f.name) : null; return pic ? new Promise<Blob | undefined>((res) => pic.toBlob((x) => res(x ?? undefined))) : undefined; })),
+      }));
+    if (t === "gradients")
+      return (await host.gradientFiles().catch(() => [])).map((f) => ({ id: f.id, name: f.name, file: f.file, location: "Resource folder", tags: [], removed: prefs.resRemoved.gradients.includes(f.id), thumb: (el: HTMLElement) => picInto(el, readGradient(f.id).then((err) => (err ? undefined : gradientThumb(gradientsRead.get(f.id)!)))) }));
+    if (t === "palettes") return (await host.paletteFiles().catch(() => [])).map((f) => ({ id: f.name, name: f.name, file: f.file, location: f.own ? "Resource folder" : "Bundle", tags: [], removed: prefs.palettesRemoved.includes(f.name) }));
+    return Promise.all((await host.gamutMaskFiles().catch(() => [])).map(async (f) => {
+      const m = await gamutPanel.mask(f.file);
+      return { id: f.file, name: m?.title || f.name, file: f.file, location: "Resource folder", tags: [], removed: prefs.gamut.removed.includes(f.file), ...(m?.description ? { about: m.description } : {}), thumb: (el: HTMLElement) => { if (!m) return; const c = document.createElement("canvas"); c.width = c.height = 96; maskThumb(c, m); el.replaceChildren(c); } };
+    }));
+  }
   const imageCtx: ImageWindowCtx = { dialog: (o) => host.dialog(o), rows: (el, o) => host.settingRows(el, o), run: (a, o) => host.runCommand(a, o), icon: I };
   const selectCtx = { dialog: (o: Parameters<PaintingHost["dialog"]>[0]) => host.dialog(o), rows: (el: HTMLElement, o: SettingRowsOptions) => host.settingRows(el, o), run: (a: PaintingAction, o?: Record<string, unknown>) => host.runCommand(a, o) };
   /** The last filter run (Apply filter again), and what the filter window needs. */
@@ -2130,6 +2175,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const stm = t.closest<HTMLElement>("[data-settings-menu]");
     // (the original's Settings menu rows this app has; its dockers are the Panels menu, Show Dockers is in View)
     if (stm) host.menu(stm, "Settings", [
+      { name: "Manage Resources…", icon: "library", hint: "List, delete and bring in resources", does: ["resources", {}] },
       { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
       {
         name: "Active Author Profile", icon: "userPen", hint: "Saved into paintings",
@@ -7238,6 +7284,47 @@ export function createPainting(host: PaintingHost): PaintingApp {
         taskPanel.draw();
         return { ok: true, what: nm };
       }
+      case "resources": {
+        const t = str(o["type"]) as ResourceType | undefined;
+        resMan = openResourceManager(imageCtx, { list: resourceList, run: (a, x) => host.runCommand(a, x) }, t ?? "presets");
+        return ok;
+      }
+      case "resourceActive": {
+        // (as the original's Delete and Undelete Resources: out of the lists or back, the file kept)
+        const t = str(o["type"]), id = str(o["id"]), on = o["active"] === true;
+        if (!id) return fail('"id" is the resource\'s id.');
+        const toggle = (list: string[]): string[] => (on ? list.filter((x) => x !== id) : list.includes(id) ? list : [...list, id]);
+        if (t === "presets") {
+          if (!brushById(id) || isEngineDefault(id)) return fail("There is no such brush preset.");
+          if (!on) {
+            const r = act("brushRemove", { brush: id }, allowPaint);
+            resMan?.again();
+            return r;
+          }
+          prefs.removed = toggle(prefs.removed);
+          drawBrushGrid();
+          refreshEditor();
+        } else if (t === "patterns") {
+          prefs.resRemoved.patterns = toggle(prefs.resRemoved.patterns);
+          void patternsPanel.draw();
+        } else if (t === "gradients") prefs.resRemoved.gradients = toggle(prefs.resRemoved.gradients);
+        else if (t === "palettes") {
+          prefs.palettesRemoved = toggle(prefs.palettesRemoved);
+          void listPalettes().then(() => palettePanel.draw());
+        } else if (t === "gamutmasks") {
+          prefs.gamut = cleanGamut({ ...prefs.gamut, removed: toggle(prefs.gamut.removed), ...(!on && prefs.gamut.file === id ? { file: "", on: false } : {}) });
+          void gamutPanel.draw().then(loadGamut);
+        } else return fail('"type" is presets, patterns, gradients, palettes or gamutmasks.');
+        keep();
+        refresh();
+        resMan?.again();
+        return { ok: true, what: on ? "Undeleted" : "Deleted" };
+      }
+      case "resourceFolder": {
+        const t = str(o["type"]) ?? "presets";
+        const kind = t === "presets" ? "paintoppresets" : t;
+        return { ok: true, what: "Resource folder", wait: host.showResources(kind).then((err): Done => (err ? fail(err) : ok)) };
+      }
       case "brushHud": {
         // (as the original's Brush HUD configuration: the properties shown for an engine, in their order)
         const eng = str(o["engine"]) ?? settingsOf(brush()).engine, ids = o["props"];
@@ -7540,7 +7627,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (o["pick"] === true) {
           const anchor = root.querySelector<HTMLElement>("[data-gradient-btn]")!;
           void (async () => {
-            const files = await host.gradientFiles();
+            const files = (await host.gradientFiles()).filter((f) => !prefs.resRemoved.gradients.includes(f.id));
             const items = [
               ...BUILTIN_GRADIENTS.map((g, i) => ({ id: `builtin:${i}`, name: g.name, thumb: () => gradientThumb(g) })),
               ...files.map((f) => ({ id: f.id, name: f.name, thumb: async () => ((await readGradient(f.id)) ? undefined : gradientThumb(gradientsRead.get(f.id)!)) })),
