@@ -623,6 +623,7 @@ export const PAINTING_ACTIONS = {
   },
   printSize: { title: "View print size", hint: "Zoom 100% is its printed size", kind: "view", icon: "printSize", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
   refreshCanvas: { title: "Refresh canvas", hint: "The painting drawn again in full", kind: "view", icon: "refreshView" },
+  recentClear: { title: "Clear recent", hint: "Empty File › Open Recent", kind: "file", icon: "listX", options: [] },
   docReload: { title: "Reload painting", hint: "As last saved; changes dropped", kind: "file", icon: "reloadFile", options: [{ name: "discard", type: "boolean", doc: "its changes dropped without asking" }] },
   docOpenCopy: { title: "Open as untitled", hint: "A saved painting as a new one", kind: "file", icon: "openAsNew", options: [{ name: "hash", type: "text", doc: "the library item (default: chosen in a list)" }, { name: "templates", type: "boolean", doc: "the list shows only templates (New From Template)" }] },
   docTemplate: { title: "Create template", hint: "The painting kept as a starting point", kind: "file", icon: "templateFile", options: [{ name: "name", type: "text", doc: "the template's name (default: asked)" }] },

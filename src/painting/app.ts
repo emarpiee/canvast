@@ -181,6 +181,8 @@ export interface PaintingHost {
   gradientFiles(): Promise<Array<{ id: string; name: string; file: string; bytes: () => Promise<Uint8Array | null> }>>;
   /** The patterns of the resource folder (and its bundles): each one's id, file name, and its bytes when wanted. */
   patternFiles(): Promise<Array<{ id: string; name: string; bytes: () => Promise<Uint8Array | null> }>>;
+  /** File › Open Recent: the paintings opened or saved lately, newest first, with their names now. */
+  recentPaintings(): Promise<Array<{ hash: string; name: string }>>;
   /** The resource folder's tip pictures (brush tip files and pictures), by name, each read when asked. */
   tipFiles(): Promise<Array<{ name: string; bytes: () => Promise<Uint8Array | null> }>>;
   /** The palettes of the resource folder (and its bundles): each one's id, name, file name, and its colours when wanted. */
@@ -2369,7 +2371,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (svm) {
       // (the original's File menu's saves)
       const off = painting ? {} : { off: "Open a painting first" };
-      host.menu(svm, "File", [
+      // (Open Recent's list read first: the menu opens with it)
+      void host.recentPaintings().then((recent) => host.menu(svm, "File", [
+        { name: "Open Recent", icon: "folderClock", hint: "Paintings opened lately", ...(recent.length ? {} : { off: "Nothing opened yet" }), sub: [
+          ...recent.map((r) => ({ name: r.name, icon: "folderClock", hint: "Open it again", does: ["open", { hash: r.hash }] as [PaintingAction, Record<string, unknown>] })),
+          { name: "Clear", icon: "listX", hint: "Empty this list", does: ["recentClear", {}] as [PaintingAction, Record<string, unknown>], sep: true },
+        ] },
         { name: "New From Template…", icon: "templateFile", hint: "A copy of a template", does: ["docOpenCopy", { templates: true }] },
         { name: "Open existing Document as Untitled Document…", icon: "openAsNew", hint: "Save makes a new file", does: ["docOpenCopy"] },
         { name: "Reload", icon: "reloadFile", hint: "As last saved", does: ["docReload"], ...(painting && tag ? {} : { off: "It was never saved" }) },
@@ -2382,7 +2389,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
         { name: "Document Information", icon: "info", hint: "Its title, dates and author", does: ["docInfo", { ask: true }], sep: true, ...off },
         { name: "Close All", icon: "x", hint: "Ctrl+Shift+W", does: ["docCloseAll"], ...off },
-      ]);
+      ]));
     }
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));

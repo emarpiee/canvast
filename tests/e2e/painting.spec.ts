@@ -3177,6 +3177,18 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).unsaved).toBe(false);
     expect((await state(p)).name).toBe("Night study.ora");
     const saved = (await state(p)).hash!;
+    // File › Open Recent, as the original's: the paintings saved and opened (each file once, its newest version); Clear empties it
+    await p.getByRole("button", { name: "File options" }).click();
+    await p.getByRole("menuitem", { name: /Open Recent/ }).click();
+    await expect(p.getByRole("menuitem", { name: /Night study\.ora/ })).toBeVisible();
+    await expect(p.getByRole("menuitem", { name: new RegExp(`${stem}_001\\.ora`) })).toBeVisible();
+    await expect(p.getByRole("menuitem", { name: new RegExp(`^${stem}\\.ora`) })).toBeVisible();
+    await p.keyboard.press("Escape");
+    await p.keyboard.press("Escape");
+    await command(p, "painting.recentClear");
+    await p.getByRole("button", { name: "File options" }).click();
+    await expect(p.getByRole("menuitem", { name: /Open Recent/ })).toBeDisabled();
+    await p.keyboard.press("Escape");
     await command(p, "painting.docOpenCopy", { hash: saved });
     await expect.poll(async () => (await state(p)).hash).toBeNull();
     // Create Copy From Current Image: a new tab, "(Copy)", its layers, not saved

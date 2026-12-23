@@ -96,7 +96,7 @@ export interface PaintingHostApi {
 
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 /** What Reset All Settings keeps: where paintings and resources are, the shortcuts (the original keeps those in a file of their own), the workspaces and the panels' places, the painting last open. Its own settings (painting.prefs) are reset by the package. */
-const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.dock", "painting.last", "painting.quick"]);
+const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.dock", "painting.last", "painting.recent", "painting.quick"]);
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
 const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets"];
@@ -193,6 +193,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         putBack: (id) => putBack(id),
         panelShown: (id) => panelShown(id),
         setting: (n) => settings.get(`painting.${n}` as never),
+        recentPaintings: () => recentPaintings(),
         onSetting: (fn) => void settings.subscribe((k) => String(k).startsWith("painting.") && fn(String(k).slice(9))),
         keysChanged: () => listKeys(),
         keepQuick: (json) => setSetting("painting.quick", json),
@@ -538,7 +539,37 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       // (left out when it cannot be read)
     }
     setSetting("painting.last", h);
+    await remember(h);
     return true;
+  }
+  /** File › Open Recent, as the original's: the last ten paintings opened or saved, newest first, by their library items only (their names
+   *  are read when the list is shown; a hidden item is never listed). `was`: the item it replaces (a new version saved). */
+  async function remember(h: string, was?: string): Promise<void> {
+    const e = await session.catalog?.entry(h).catch(() => undefined);
+    let list: string[] = [];
+    try {
+      list = JSON.parse(settings.get("painting.recent")) as string[];
+    } catch {
+      /* (unreadable: started again) */
+    }
+    list = list.filter((x) => x !== h && x !== was);
+    if (e && !meta(e).hidden) list.unshift(h);
+    setSetting("painting.recent", JSON.stringify(list.slice(0, 10)));
+  }
+  /** The recent paintings still in the library, with their names now. */
+  async function recentPaintings(): Promise<Array<{ hash: string; name: string }>> {
+    let list: string[] = [];
+    try {
+      list = JSON.parse(settings.get("painting.recent")) as string[];
+    } catch {
+      return [];
+    }
+    const out: Array<{ hash: string; name: string }> = [];
+    for (const h of list) {
+      const e = await session.catalog?.entry(h).catch(() => undefined);
+      if (e && !e.deletedAt && !meta(e).hidden) out.push({ hash: h, name: e.name });
+    }
+    return out;
   }
   let saving: Promise<string | null> = Promise.resolve(null);
   /** Save the painting into the library (a new version of its item, or a new item in the paintings' folder). Its hash, or null. */
@@ -619,6 +650,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       a.saved(as ?? a.name);
     }
     setSetting("painting.last", h);
+    await remember(h, as ? undefined : (hash ?? undefined));
     return h;
   }
   /** A picture of the painting as a file in the library (by `name`, cleaned, with the type's extension), tagged; its item, or null when it could not be made. */
@@ -1061,6 +1093,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       case "helpAbout":
         // (the original's Help menu: About, and the system's information for a bug report, are the app's About and diagnostics page)
         return commands.press("settings.tab:about", {}, ctx.caller) ? { ok: true } : { ok: false, error: "The About page cannot open now." };
+      case "recentClear":
+        // (File › Open Recent › Clear, as the original's)
+        setSetting("painting.recent", "[]");
+        return { ok: true };
       case "docReload": {
         // (as the original's Reload: the painting as last saved, its changes dropped after asking)
         const h = ap.tag;
