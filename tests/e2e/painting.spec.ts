@@ -192,6 +192,15 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 200, 100))![0]).toBe(255);
     await command(p, "painting.undo");
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows"]);
+    // Split Layer: one layer per colour in a "Color" group (second from the bottom, as the original puts it); one undo step
+    await command(p, "painting.layerSplit", { layer: (await state(p)).layers[2]!.id });
+    const split = (await state(p)).layers;
+    expect(split.map((l) => l.name).slice(0, 2)).toEqual(["Paper", "Color"]);
+    expect(split[2]!.name).toMatch(/^Red \d+ Green \d+ Blue \d+ Alpha 255$/);
+    expect(split.map((l) => l.name).slice(3)).toEqual(["Layer 1", "Shadows"]);
+    expect((await state(p)).undo).toBe("Split Layer");
+    await command(p, "painting.undo");
+    expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows"]);
   });
 
   test("the Layers panel: its bottom bar, Add menu and right-click menu as in the original; fill, filter, clone and file layers; masks; several picked layers; cut and paste; clipping group; isolate; find", async ({ app }) => {

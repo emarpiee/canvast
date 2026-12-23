@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.255 — Painting: Split Layer (2026-12-23)
+
+- **Added:** the Layers panel's menu has Split layer…: a layer (or a local selection mask) for every colour of the layer, with the original's options ([Painting](MANUAL.md#painting))
+
 ## 1.4.254 — Painting: Reset Display and Merge Selected Layers (2026-12-23)
 
 - **Added:** View › Zoom, Rotate, and Mirror › Reset Display puts the painting's view upright, not mirrored, all in view ([Painting](MANUAL.md#painting))

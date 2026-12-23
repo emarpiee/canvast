@@ -1167,6 +1167,7 @@ Keep the sketch, the colours and the light apart, and change one without spoilin
 | On each | Show or hide (the eye), lock, and lock its transparency (paint only where it has paint, for shading inside a shape) |
 | Blend and opacity | Normal, Multiply, Screen, Overlay, Darken, Lighten, Colour dodge and burn, Hard and Soft light, Difference, Exclusion, Hue, Saturation, Colour and Luminosity |
 | Transform layers | The Layers panel's menu (the arrow beside its properties button): **Transform** mirrors, scales, rotates (by an angle, 90° or 180°), shears or offsets the picked layers, round the middle of what they hold, keeping the painting's size; with a selection, only the selected pixels change. **Transform All Layers** does the same to every layer. Locked layers are left as they are |
+| Split layer | The Layers panel's menu › **Split layer…**: a new layer for every colour of the layer (clear parts left out), named by the nearest swatch of the Palette panel's palette or by its red, green, blue and alpha values. **Fuzziness** (0 to 200) counts near colours as one; the layers can go in a *Color* group, each in a group of its own, alpha-locked, sorted with the fewest pixels on top, the original hidden; or **Split Into Local Selection Masks** puts one selection mask per colour on the layer |
 | Keys | New paint layer (`Insert`), Group (`Ctrl`+`G`), Ungroup (`Ctrl`+`Alt`+`G`), Duplicate (`Ctrl`+`J`), Merge down (`Ctrl`+`E`; with several layers picked it merges them into one, where the top one was), Flatten image (`Ctrl`+`Shift`+`E`), Remove (`Shift`+`Delete`), up and down (`Ctrl`+`Page Up` and `Page Down`: past a group's edge it goes in or out), the layer above or below (`Page Up`, `Page Down`), the one active before (`;`). Copy or cut the selection to a new layer: `Ctrl`+`Alt`+`J`, `Ctrl`+`Shift`+`J` |
 
 ### Painting selections
@@ -3541,6 +3542,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Painting | The mirror lines' places are not saved with a painting; mirror painting does not mirror a shape's fill, nor a stroke made by a command alone |
 | Painting | Wrap Around Mode wraps the brush, line and shape tools only (not the fill, selection or other tools, nor a press outside the painting with them), and a Multibrush making more than 200 copies is not wrapped |
 | Painting | In a browser, `Ctrl`+`Shift`+`W` closes the browser window, not the paintings (use the File menu's **Close All**); Save Incremental Version has no key (`Ctrl`+`Alt`+`S` is Save checkpoint) |
+| Painting | Split Layer stops at 256 colours (raise the Fuzziness for a photo) |
 | Painting | Show Canvas Only hides the painting's own bars and panels, not the app's around it; a browser may refuse full screen, and `Esc` leaves full screen but not Canvas only |
 | Text | No Indic shaping; other computers can wrap missing characters differently |
 | Text | Letter spacing, case, OpenType features, outline, gradient and the paragraph options are the whole text's, never a few selected words' |

@@ -5,6 +5,8 @@ import type { EncloseOptions, FillOptions, Reference, SelectToolOptions } from "
 import { brushArea, encloseRegions } from "./enclose";
 import { inpaint } from "./inpaint";
 import { colorRangeMask, type ColorRange } from "./color-range";
+import { colourName, splitColours } from "./split-layer";
+import { plural } from "../doc/plural";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershed, type ColorizeMeta } from "./colorize";
 import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
 import type { StrokePoint } from "./stroke";
@@ -162,6 +164,73 @@ export function mergeLayers(p: Painting, ids: readonly string[]): Done {
     return m.id;
   });
   return { ok: true, id: out };
+}
+
+export interface SplitOptions {
+  masks: boolean;
+  fuzziness: number;
+  group: boolean;
+  separate: boolean;
+  alphaLock: boolean;
+  hideOriginal: boolean;
+  sort: boolean;
+  disregardOpacity: boolean;
+  /** A colour's name from a palette (null: none near), else its channels' values. */
+  name?: (rgba: readonly number[]) => string | null;
+}
+
+/**
+ * Split Layer, as the original's: the layer as it shows, one paint layer per colour (in a "Color" group, each in a group of its own,
+ * alpha-locked, the original hidden, fewest pixels on top, as asked), or one local selection mask per colour on it. One undo step.
+ */
+export function splitLayer(p: Painting, id: string, o: SplitOptions): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind === "mask") return no("Pick a layer to split.");
+  const pic = p.layerPicture(id), px = ctxOf(pic).getImageData(0, 0, p.width, p.height).data;
+  const parts = splitColours(px, o.fuzziness, o.disregardOpacity);
+  if (!parts) return no("It has more than 256 colours: raise the Fuzziness.");
+  if (!parts.length) return no("The layer is empty.");
+  if (o.sort) parts.sort((a, b) => a.at.length - b.at.length);
+  const named = (c: readonly number[]): string => {
+    const n = o.name?.(c)?.trim() ?? "";
+    return !n || n.toLowerCase() === "untitled" || n.toLowerCase() === "none" ? colourName(c) : n;
+  };
+  const group = (name: string): LayerMeta => ({ id: newId("g"), name, kind: "group", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", children: [] });
+  p.change("Split Layer", () => {
+    let colorGroup: LayerMeta | null = null;
+    for (const part of parts) {
+      const name = named(part.rgba);
+      // (the part's pixels as they were, every other pixel clear)
+      const out = new ImageData(p.width, p.height), d = out.data;
+      for (const k of part.at) for (let c = 0; c < 4; c++) d[k * 4 + c] = px[k * 4 + c]!;
+      if (o.masks) {
+        // (a local selection: selected as much as each pixel was opaque)
+        for (const k of part.at) (d[k * 4] = 255), (d[k * 4 + 1] = 255), (d[k * 4 + 2] = 255);
+        const m: LayerMeta = { ...base(newId("m"), name, "mask"), mask: "selection" };
+        ctxOf(p.givePixels(m)).putImageData(out, 0, 0);
+        (f.node.masks ??= []).unshift(m);
+        p.touched(m.id, FULL(p));
+        continue;
+      }
+      let into = f.list;
+      if (o.group) {
+        if (!colorGroup) f.list.splice(1, 0, (colorGroup = group("Color")));
+        into = colorGroup.children!;
+      }
+      if (o.separate) {
+        const g = group(name);
+        into.splice(1, 0, g);
+        into = g.children!;
+      }
+      const n = p.addPaintNode(name, []);
+      n.alphaLock = o.alphaLock;
+      ctxOf(p.canvases.get(n.id)!).putImageData(out, 0, 0);
+      into.unshift(n);
+      p.touched(n.id, FULL(p));
+    }
+    if (!o.masks && o.hideOriginal) f.node.visible = false;
+  });
+  return { ok: true, what: `Split into ${plural(parts.length, o.masks ? "mask" : "layer")}` };
 }
 
 /** Move a layer one place up or down; past a group's edge it goes into or out of the group. */

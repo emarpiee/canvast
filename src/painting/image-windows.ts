@@ -117,7 +117,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     close();
     f.ok(v);
   };
-  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
+  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
   dlg.addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
     if (el.closest("[data-i-cancel]")) return cancel();
@@ -175,6 +175,39 @@ export function openRotateImage(ctx: ImageWindowCtx, layer?: LayerWindow): void 
     ok: (v) => {
       const deg = v["angle"] === "custom" ? Number(v["custom"]) : Number(v["angle"]);
       ctx.run("imageRotate", { angle: v["direction"] === "left" ? -deg : deg, ...targetOf(layer) });
+    },
+  });
+}
+
+// ---- Split Layer
+
+/** What Split Layer last kept (this session), as the original keeps its window's state; its defaults the original's. */
+const splitKept: Values = { mode: "layers", fuzziness: 20, group: true, separate: false, alphaLock: true, hideOriginal: false, sort: true, disregardOpacity: true };
+
+/** Layer › Split › Split Layer: into layers or local selection masks, the layer options shown only for layers. */
+export function openSplitLayer(ctx: ImageWindowCtx): void {
+  openForm(ctx, {
+    title: "Split Layer",
+    testid: "painting-split-layer",
+    values: { ...splitKept },
+    above: `<p>Creates a new layer for every color in the active layer. Names come from the Palette panel's palette.</p>`,
+    sections: (v) => [{ title: "Split Layer", items: [
+      { k: "mode", t: "choice", label: "Mode", opts: [["layers", "Split Into Layers"], ["masks", "Split Into Local Selection Masks"]], def: "layers", dropdown: true },
+      ...(v["mode"] === "masks" ? [] : [
+        { k: "group", t: "toggle", label: "Put all new layers in a group layer", def: true },
+        { k: "separate", t: "toggle", label: "Put every layer in its own, separate group layer", def: false },
+        { k: "alphaLock", t: "toggle", label: "Alpha-lock every new layer", def: true },
+        { k: "hideOriginal", t: "toggle", label: "Hide the original layer", def: false },
+      ] as PaintSetting[]),
+      { k: "sort", t: "toggle", label: "Sort layers by amount of non-transparent pixels", def: true },
+      { k: "disregardOpacity", t: "toggle", label: "Disregard opacity", def: true },
+      { k: "fuzziness", t: "range", label: "Fuzziness", min: 0, max: 200, step: 1, def: 20, usual: [0, 200] },
+    ] }],
+    set: () => undefined,
+    ok: (v) => {
+      Object.assign(splitKept, v);
+      const { mode, ...rest } = v;
+      ctx.run("layerSplit", { ...rest, masks: mode === "masks", fuzziness: Math.round(Number(v["fuzziness"])) });
     },
   });
 }

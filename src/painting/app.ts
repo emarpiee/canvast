@@ -34,8 +34,9 @@ function filterOf(v: unknown): LayerMeta["filter"] | undefined {
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
+import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -5470,6 +5471,28 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawColours();
         return { ok: true, what: hex };
+      }
+      case "layerSplit": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (o["ask"] === true) {
+          openSplitLayer(imageCtx);
+          return { ok: true, what: "Asked" };
+        }
+        const id = str(o["layer"]) ?? p!.active;
+        // (each colour named by the nearest swatch of the Palette panel's palette, as the original names them by its chosen palette)
+        const sw = palDoc ? palDoc.groups.flatMap((g) => Object.values(g.cells)).map((s) => ({ name: s.name, lab: labOf(...rgbOf(s.hex)) })) : [];
+        const name = (c: readonly number[]): string | null => {
+          if (!sw.length) return null;
+          const l = labOf(c[0]!, c[1]!, c[2]!);
+          return sw.reduce((b, s) => (Math.hypot(s.lab[0] - l[0], s.lab[1] - l[1], s.lab[2] - l[2]) < Math.hypot(b.lab[0] - l[0], b.lab[1] - l[1], b.lab[2] - l[2]) ? s : b)).name;
+        };
+        const bool = (k: string, d: boolean): boolean => (typeof o[k] === "boolean" ? (o[k] as boolean) : d);
+        const r = ops.splitLayer(p!, id, { masks: bool("masks", false), fuzziness: Math.round(clamp(num(o["fuzziness"]) ?? 20, 0, 200)), group: bool("group", true), separate: bool("separate", false), alphaLock: bool("alphaLock", true), hideOriginal: bool("hideOriginal", false), sort: bool("sort", true), disregardOpacity: bool("disregardOpacity", true), name });
+        if (!r.ok) return fail(r.error);
+        changed();
+        return { ok: true, what: r.what ?? "Split Layer" };
       }
       case "selectColorRange": {
         const n = needs();
