@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.350 — Painting: Overview presses land exactly (2026-12-24)
+
+- **Fixed:** a press on the Overview panel brings the view exactly to that place of the painting, also in Firefox, where it could land a few pixels off ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The Overview maps a press with the picture's measured box for both its corner and its size. Tests: it is measured once the panel has settled.
+
 ## 1.4.349 — Painting: a pinned panel returns exactly (2026-12-24)
 
 - **Fixed:** a panel pinned at a place and brought to the pointer by its key goes back exactly where it was pinned, not a pixel off ([Painting](MANUAL.md#painting))

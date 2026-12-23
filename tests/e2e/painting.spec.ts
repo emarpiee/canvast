@@ -1593,6 +1593,9 @@ test.describe("the Painting view", () => {
     await command(p, "painting.showPanel", { panel: "overview", on: true });
     const panel = p.getByTestId("painting-overview"), pic = panel.locator("[data-overview-pic]");
     await expect(pic).toBeVisible();
+    // (measured once the panel has settled: the same box twice)
+    let last = "";
+    await expect.poll(async () => { const now = JSON.stringify(await pic.boundingBox()); const same = now === last; last = now; return same; }).toBe(true);
     const box = (await pic.boundingBox())!;
     // (the 800 × 600 painting fitted in the panel)
     const k = Math.min(box.width / 800, box.height / 600), at = (x: number, y: number) => ({ x: box.x + (box.width - 800 * k) / 2 + x * k, y: box.y + (box.height - 600 * k) / 2 + y * k });

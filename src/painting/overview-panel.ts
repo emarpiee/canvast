@@ -35,12 +35,13 @@ export function createOverview(c: OverviewCtx): { draw(): void; changed(): void 
   let drag: { last: Pt; pointer: number } | null = null, hover = false;
 
   /** The painting fitted in the panel: its scale and top left, as the original's preview. */
-  const fitOf = (p: Painting): { k: number; x: number; y: number } => {
-    const w = pic.clientWidth, h = pic.clientHeight, k = Math.min(w / p.width, h / p.height);
+  const fitOf = (p: Painting, w = pic.clientWidth, h = pic.clientHeight): { k: number; x: number; y: number } => {
+    const k = Math.min(w / p.width, h / p.height);
     return { k, x: (w - p.width * k) / 2, y: (h - p.height * k) / 2 };
   };
   const toPainting = (e: { clientX: number; clientY: number }, p: Painting): Pt => {
-    const r = pic.getBoundingClientRect(), f = fitOf(p);
+    // (fitted in the box as measured, the same box the press is read in: its whole-pixel size can be a fraction off)
+    const r = pic.getBoundingClientRect(), f = fitOf(p, r.width, r.height);
     return [(e.clientX - r.left - f.x) / f.k, (e.clientY - r.top - f.y) / f.k];
   };
   /** The view's outline in painting px: the stage's corners through the view. */
