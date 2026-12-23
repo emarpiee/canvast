@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.253 — Painting: Create Copy and Close All (2026-12-23)
+
+- **Added:** the painting's File menu (the arrow beside Save) has Create Copy From Current Image (a copy in a new tab) and Close All (`Ctrl`+`Shift`+`W`, changes asked about) ([Saving paintings](MANUAL.md#saving-paintings))
+
 ## 1.4.252 — Painting: Save As, incremental versions and backups (2026-12-23)
 
 - **Added:** the painting's Save button has a menu: Save As… (`Ctrl`+`Shift`+`S`), Save Incremental Version (`name_001.ora`) and Save Incremental Backup (`F4`, the old file kept as `name~000.ora`) ([Saving paintings](MANUAL.md#saving-paintings))

@@ -512,7 +512,8 @@ export interface PaintingApp {
   /** Run an action (the command's `exec`). File actions are the host's: this answers false for them. */
   act(action: PaintingAction, options: Record<string, unknown>, allowPaint: boolean): Done;
   /** Show this painting in a tab of its own, beside the paintings open (the tab picked). */
-  show(p: Painting, name: string): void;
+  /** Opens a painting in a tab of its own; `changed`: not in the library yet (a copy), so it is saved before it is lost. */
+  show(p: Painting, name: string, changed?: boolean): void;
   /** The painting was saved (as `name`). */
   saved(name: string): void;
   /** Its view is shown or hidden (pointer and keys are its own while shown). */
@@ -822,7 +823,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   root.innerHTML = `
     <div class="pt-bar" role="toolbar" aria-label="Painting">
-      <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-save-menu aria-label="Save options" title="Save As, a numbered version or a backup">${I("chevronDown")}</button>${actBtn("place")}<span class="pt-name" data-name></span></div>
+      <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-save-menu aria-label="File options" title="Save As, versions, a copy, Close All">${I("chevronDown")}</button>${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
       <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
@@ -1900,10 +1901,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (svm) {
       // (the original's File menu's saves)
       const off = painting ? {} : { off: "Open a painting first" };
-      host.menu(svm, "Save", [
+      host.menu(svm, "File", [
         { name: "Save As…", icon: "save", hint: "Ctrl+Shift+S", does: ["saveAs"], ...off },
         { name: "Save Incremental Version", icon: "save", hint: "As name_001, then _002", does: ["saveVersion"], ...off },
         { name: "Save Incremental Backup", icon: "save", hint: "F4", does: ["saveBackup"], ...off },
+        { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
+        { name: "Close All", icon: "x", hint: "Ctrl+Shift+W", does: ["docCloseAll"], ...off },
       ]);
     }
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
@@ -7647,7 +7650,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return name;
     },
     act,
-    show(p, n) {
+    show(p, n, changed) {
       stash();
       // (an empty painting not changed, as the view starts with, gives its tab to the one opened)
       const blank = docs.find((d) => d.p === painting && !unsaved && d.p.strokes === 0 && !tag);
@@ -7657,7 +7660,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       p.undoKept = Number(host.setting("undoSteps") ?? 200) || 200;
       loadRefPictures(p);
-      const d: Doc = { p, name: n, unsaved: false, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };
+      const d: Doc = { p, name: n, unsaved: changed === true, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };
       d.recorder.reset(p);
       docs.push(d);
       fitted = false;
@@ -7776,6 +7779,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return {
         open: !!p,
         name,
+        docs: docs.map((d) => d.name),
         unsaved,
         localPies,
         width: p?.width ?? 0,

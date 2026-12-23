@@ -13,6 +13,7 @@ import { openArchive } from "../assets/archive";
 import { listedFolders } from "../assets/asset-catalog";
 import { newObjectId } from "../doc/model";
 import { cleanName, splitName } from "../doc/file-names";
+import { plural } from "../doc/plural";
 import { ICONS } from "./icons";
 import { toolCursor } from "./tool-cursor";
 import { mountSettings } from "./setting-rows";
@@ -756,6 +757,30 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const r = ap.act("docClose", { ...(i >= 0 && o["discard"] === true ? { index: i } : {}), discard: true }, allowPaint);
         if (r.ok && !ap.painting) await blank(ap);
         return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+      }
+      case "docCloseAll": {
+        // (as the original's Close All: each painting closed in turn, its changes asked about; Cancel keeps the rest open)
+        // (as many as were open: closing the last opens a blank one, which stays)
+        const open = (ap.state()["docs"] as string[]).length;
+        let n = 0;
+        while (n < open) {
+          const r = await exec("docClose", { index: 0, ...(o["discard"] === true ? { discard: true } : {}) }, ctx);
+          if (!r.ok || r.unseen) return n ? { ok: true, what: `Closed ${plural(n, "painting")}` } : r;
+          n++;
+        }
+        return { ok: true, what: `Closed ${plural(n, "painting")}` };
+      }
+      case "docCopy": {
+        // (as the original's Create Copy From Current Image: the painting as it is now, layers and all, in a new tab, "(Copy)" after its name, not saved)
+        const p = ap.painting;
+        if (!p) return { ok: false, error: "Open a painting first." };
+        const pkg = await import("../painting");
+        const zip = await writeZip((await pkg.oraParts(p, [])).map((x) => ({ name: x.name, data: x.data })));
+        const copy = await pkg.fromOra((name) => zipEntry(zip, [name]));
+        if (typeof copy === "string") return { ok: false, error: copy };
+        const name = `${baseName(ap)} (Copy).ora`;
+        ap.show(copy, name, true);
+        return { ok: true, what: name };
       }
       case "save": {
         const h = await save(ap);

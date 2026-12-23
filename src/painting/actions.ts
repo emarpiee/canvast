@@ -42,6 +42,8 @@ export const PAINTING_ACTIONS = {
   new: { title: "New painting", hint: "A blank painting, ready to paint", kind: "file", icon: "squarePlus", options: [{ name: "width", type: "number", doc: "px (default: as Settings say)", min: 16, max: 8192 }, { name: "height", type: "number", doc: "px", min: 16, max: 8192 }] },
   open: { title: "Open painting", hint: "A painting from the Library", kind: "file", icon: "folderOpen", options: [{ name: "hash", type: "text", doc: "the Library item (default: choose one)" }] },
   docPick: { title: "Show painting", hint: "One of the paintings open, by its tab", kind: "view", icon: "panelTop", options: [{ name: "index", type: "number", doc: "0 for the first tab, left to right", min: 0, required: true }] },
+  docCloseAll: { title: "Close all", hint: "Every painting open (changes asked about)", kind: "file", icon: "x", keys: "Ctrl+Shift+W", options: [{ name: "discard", type: "boolean", doc: "closed without changes not saved" }] },
+  docCopy: { title: "Create copy", hint: "A copy of the painting, in a new tab", kind: "file", icon: "copyPlus" },
   docClose: { title: "Close painting", hint: "Its tab (changes not saved are asked about)", kind: "file", icon: "x", options: [{ name: "index", type: "number", doc: "0 for the first tab (default: the one shown)", min: 0 }, { name: "discard", type: "boolean", doc: "close it without saving its changes" }] },
   save: { title: "Save painting", hint: "Into the Library, as OpenRaster", kind: "file", icon: "save", keys: "Ctrl+S" },
   saveAs: { title: "Save as", hint: "As a new file, by a new name", kind: "file", icon: "save", keys: "Ctrl+Shift+S", options: [{ name: "name", type: "text", doc: "the new file's name (.ora added)" }] },
