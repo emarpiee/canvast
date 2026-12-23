@@ -2546,6 +2546,13 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docExport", { name: "Final" });
     await command(p, "painting.docExport", { name: "Final", type: "jpeg", quality: 90 });
     await expect.poll(names).toEqual(expect.arrayContaining(["Final.png", "Final.jpg"]));
+    // Create Template From Image: an OpenRaster file of the name, tagged "template"; New From Template opens a copy, not tied to it
+    await command(p, "painting.docTemplate", { name: "Comic page" });
+    await expect.poll(names).toContain("Comic page.ora");
+    const tpl = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Comic page.ora")!;
+    expect(tpl.tags).toContain("template");
+    await command(p, "painting.docOpenCopy", { hash: tpl.hash, templates: true });
+    await expect.poll(async () => (await state(p)).hash).toBeNull();
     await command(p, "painting.undo");
     await command(p, "painting.new", { width: 64, height: 64 });
     expect((await state(p)).width).toBe(64);

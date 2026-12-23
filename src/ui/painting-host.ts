@@ -891,8 +891,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!h) {
           if (ctx.caller === "agent") return { ok: false, error: '"hash" names the library item to open.' };
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
-          const items = list.filter((e) => e.present && !meta(e).hidden && /\.ora$/i.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
-          h = await openLibraryPicker(null, items, { noun: ["painting", "paintings"] });
+          // (New From Template: only the paintings Create Template made, by their tag)
+          const templates = o["templates"] === true;
+          const items = list.filter((e) => e.present && !meta(e).hidden && /\.ora$/i.test(e.name) && (!templates || meta(e).tags.includes("template"))).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          if (templates && !items.length) return { ok: false, error: "There are no templates yet: make one with Create Template From Image." };
+          h = await openLibraryPicker(null, items, { noun: templates ? ["template", "templates"] : ["painting", "paintings"] });
           if (!h) return { ok: true, unseen: true };
         }
         if (!(await load(ap, h))) return { ok: false, error: "That item is not a painting this can open (OpenRaster, .ora)." };
@@ -910,6 +913,24 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           n++;
         }
         return { ok: true, what: `Closed ${plural(n, "painting")}` };
+      }
+      case "docTemplate": {
+        // (as the original's Create Template From Image: the painting kept as a template, which New From Template opens a copy of;
+        // here an OpenRaster file in the library tagged "template")
+        const p = ap.painting;
+        if (!p) return { ok: false, error: "Open a painting first." };
+        let name = typeof o["name"] === "string" ? o["name"].trim() : "";
+        if (!name) {
+          if (ctx.caller === "agent") return { ok: false, error: '"name" names the template.' };
+          name = (await promptDialog({ title: "Create Template", lines: [], value: baseName(ap), confirmLabel: "Create" }))?.trim() ?? "";
+          if (!name) return { ok: true, unseen: true };
+        }
+        const pkg = await import("../painting");
+        const zip = await writeZip((await pkg.oraParts(p, [])).map((x) => ({ name: x.name, data: x.data })));
+        const { record } = await assets.importFileDetailed(new File([zip], `${cleanName(name, "kept", "painting")}.ora`, { type: pkg.ORA_MIME }), true);
+        const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["template"]);
+        d.say(`Template “${record.name}” saved to ${where}`);
+        return { ok: true, made: [record.hash], what: record.name };
       }
       case "docCopy": {
         // (as the original's Create Copy From Current Image: the painting as it is now, layers and all, in a new tab, "(Copy)" after its name, not saved)

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.267 — Painting: templates (2026-12-23)
+
+- **Added:** the painting's File menu has Create Template From Image… and New From Template…: templates are paintings in the Library tagged *template* ([Saving paintings](MANUAL.md#saving-paintings))
+
 ## 1.4.266 — Painting: Export and Export Advanced (2026-12-23)
 
 - **Added:** the painting's File menu has Export (a PNG in the Library) and Export Advanced… (PNG, JPEG or WebP with its quality and a JPEG's background), as the original's ([Saving paintings](MANUAL.md#saving-paintings))

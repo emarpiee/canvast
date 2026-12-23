@@ -1909,6 +1909,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (the original's File menu's saves)
       const off = painting ? {} : { off: "Open a painting first" };
       host.menu(svm, "File", [
+        { name: "New From Template…", icon: "templateFile", hint: "A copy of a template", does: ["docOpenCopy", { templates: true }] },
         { name: "Open existing Document as Untitled Document…", icon: "openAsNew", hint: "Save makes a new file", does: ["docOpenCopy"] },
         { name: "Reload", icon: "reloadFile", hint: "As last saved", does: ["docReload"], ...(painting && tag ? {} : { off: "It was never saved" }) },
         { name: "Save As…", icon: "save", hint: "Ctrl+Shift+S", does: ["saveAs"], sep: true, ...off },
@@ -1916,6 +1917,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         { name: "Save Incremental Backup", icon: "save", hint: "F4", does: ["saveBackup"], ...off },
         { name: "Export", icon: "imageDown", hint: "As a PNG in the Library", does: ["docExport"], sep: true, ...off },
         { name: "Export Advanced…", icon: "imageDown", hint: "Its type and options first", does: ["docExport", { ask: true }], ...off },
+        { name: "Create Template From Image…", icon: "templateFile", hint: "Kept to start new ones from", does: ["docTemplate"], sep: true, ...off },
         { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
         { name: "Close All", icon: "x", hint: "Ctrl+Shift+W", does: ["docCloseAll"], ...off },
       ]);
