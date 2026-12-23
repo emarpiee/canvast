@@ -3956,7 +3956,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const curveNow = (): Curve => CURVES[String(host.setting("curvePreset") ?? "linear")] ?? prefs.curve;
   /** The gradient in use with the colours of the moment, for a brush whose colour comes from it. */
   const brushGradient = (b: Brush): Gradient | null => {
-    if (b.colourSource !== "gradient") return null;
+    // (a brush whose colours come from the current gradient, or a pixel brush's texture in Gradient Map mode)
+    if (b.colourSource !== "gradient" && !(b.kind === "paint" && b.texture?.mode === "gradient")) return null;
     const g = gradientNow();
     return g ? gradientBaked(g) : null;
   };
