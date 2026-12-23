@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.325 — Painting: every layer blending mode (2026-12-23)
+
+- **Added:** Painting: a layer's Blending Mode list has every mode of the 8-bit colour space (134, under their groups), as the original's: Behind, Greater, Grain Merge and Extract, Divide, Hard Mix, the HSI, HSL, HSV and HSY modes, Modulo, Quadratic and the rest; kept in the painting's file and read from other programs' files ([Painting](MANUAL.md#painting))
+- **Added:** Painting: Image › Wavelet Decompose… splits what shows into scales of detail in Grain Merge over a residual, in a group ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `composite-ops.ts` gains `blendLayer` (a whole layer composited by any mode, alpha unlocked, as the original's generic, HSL and special ops), `LAYER_BLEND_GROUPS`, `LAYER_BLEND_OPTS`, `LAYER_BLEND_NAMES` and `layerBlendId`. A layer's `blend` is now a `LayerBlend` (string); `drawBlended` (engine) draws a layer by its mode everywhere one is drawn (the stack, a styled layer, Merge Down, Merge Selected). The graphics-card view hands a painting with a non-canvas mode to the one-picture view. OpenRaster writes such a mode as `canvast:<id>` and reads any `name:<id>` it knows.
+- Choice settings take an optional third element, a group, shown as the dropdown's `<optgroup>` (`src/ui/setting-rows.ts`).
+- `image-ops.ts`: `waveletBlur`, `waveletScales`, `waveletDecompose`; command `painting.imageWavelet`.
+- Tests: unit (layer compositing, the mode list, the wavelet round trip); E2E: a Subtract layer in the painting and on screen, the grouped list and Behind, Wavelet Decompose's layers.
+
 ## 1.4.324 — Painting: Transform tool's turn in space (2026-12-23)
 
 - **Added:** the Transform tool's Free mode turns about X and Y, as the original's: `Ctrl` and a drag (up and down about X, across about Y), or the Rotation X, Rotation Y and Camera height fields in Tool Options; the handles keep working on the turned box ([Painting](MANUAL.md#painting)).

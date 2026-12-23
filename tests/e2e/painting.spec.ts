@@ -190,6 +190,12 @@ test.describe("the Painting view", () => {
     const px = (await pixel(p, 200, 100))!;
     expect(px[0]).toBe(255);
     expect(px[1]).toBeGreaterThan(100);
+    // a mode the canvas lacks, composited pixel by pixel, in the painting and on screen: Subtract takes the red away from the white
+    await command(p, "painting.layerSet", { blend: "subtract" });
+    const subtracted = (c: number[] | null): unknown => c && [c[0]! < 200, c[1], c[2]];
+    expect(subtracted(await pixel(p, 200, 100))).toEqual([true, 255, 255]);
+    await expect.poll(async () => subtracted(await p.evaluate(() => window.__canvastDebug.paintingShownPixel(200, 100)))).toEqual([true, 255, 255]);
+    await command(p, "painting.layerSet", { blend: "multiply" });
     await command(p, "painting.layerGroup");
     s = await state(p);
     expect(s.layers.map((l) => l.kind)).toEqual(["paint", "paint", "group", "paint"]);
@@ -260,6 +266,11 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe(undoBefore);
     await panel.getByRole("combobox", { name: "Blending Mode" }).selectOption("multiply");
     await expect.poll(async () => (await activeLayer()).blend).toBe("multiply");
+    await command(p, "painting.undo");
+    // every mode of the original's list this space has, under its group's heading
+    await expect(panel.getByRole("combobox", { name: "Blending Mode" }).locator("optgroup")).toHaveCount(13);
+    await panel.getByRole("combobox", { name: "Blending Mode" }).selectOption("behind");
+    await expect.poll(async () => (await activeLayer()).blend).toBe("behind");
     await command(p, "painting.undo");
     await bar.getByRole("button", { name: "Add new layer or mask" }).click();
     await expect.poll(async () => (await state(p)).layers.length).toBe(3);
@@ -706,6 +717,15 @@ test.describe("the Painting view", () => {
     sep = await state(p);
     expect(sep.layers.slice(0, 4).map((l) => l.name)).toEqual(["Alpha", "Red", "Green", "Blue"]);
     expect((await pixel(p, 150, 100, sep.layers[1]!.id))!.slice(1, 3)).toEqual([0, 0]);
+    await command(p, "painting.undo");
+    // Wavelet Decompose: the detail of each scale in Grain Merge over the residual, in a group on top; together they show what showed
+    const was = (await pixel(p, 150, 100))!;
+    await command(p, "painting.imageWavelet", { scales: 2 });
+    const wd = await state(p);
+    expect(wd.undo).toBe("Wavelet decompose");
+    expect(wd.layers.slice(-4).map((l) => [l.name, l.blend])).toEqual([["Wavelet decompose", "normal"], ["Residual", "normal"], ["Scale 2", "grain_merge"], ["Scale 1", "grain_merge"]]);
+    const now = (await pixel(p, 150, 100))!;
+    for (let c = 0; c < 4; c++) expect(Math.abs(now[c]! - was[c]!)).toBeLessThanOrEqual(3);
     await command(p, "painting.undo");
     // Image Split: its window, then two pieces saved in the library
     await command(p, "painting.imageSplit", { ask: true });

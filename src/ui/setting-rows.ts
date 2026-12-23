@@ -29,11 +29,22 @@ export function settingRowHtml(s: Setting, v: SettingValue, extra = "", /** Uniq
   if (s.t === "range") return `<div class="adj-row" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label>${s.exp ? `<input type="range" min="0" max="${PLACES}" step="1" value="${placeOf(s, Number(v))}" aria-label="${esc(s.label)}">` : `<input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)}">`}<input type="number" class="adj-num" id="${idPrefix}${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)} value"></div>`;
   if (s.t === "toggle") return `<div class="adj-row pg-line" data-k="${s.k}"><label class="pg-check"><input type="checkbox"${v ? " checked" : ""}> <span>${esc(s.label)}</span>${extra}</label></div>`;
   // (more than a few: a dropdown, one line, however many there are)
-  if (s.t === "choice" && (s.opts.length > MOST_BUTTONS || s.dropdown)) return `<div class="adj-row has-select" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><select data-choice aria-label="${esc(s.label)}">${s.opts.map(([o, l]) => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
+  if (s.t === "choice" && (s.opts.length > MOST_BUTTONS || s.dropdown)) return `<div class="adj-row has-select" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><select data-choice aria-label="${esc(s.label)}">${optionsHtml(s.opts, v)}</select></div>`;
   if (s.t === "choice") return `<div class="adj-row pg-line" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><div class="adj-layers pg-seg" role="group" aria-label="${esc(s.label)}">${s.opts.map(([o, l]) => `<button type="button" data-v="${esc(o)}" aria-pressed="${o === v}">${esc(l)}</button>`).join("")}</div></div>`;
   if (s.t === "text") return `<div class="adj-row has-select" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label><input type="text" class="prompt-input" id="${idPrefix}${s.k}" maxlength="${s.max ?? 200}" value="${esc(String(v))}" autocomplete="off" spellcheck="false"></div>`;
   const none = v === "";
   return `<div class="adj-row pg-line" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><div class="pg-colour"><button type="button" class="pg-swatch" data-swatch aria-label="${esc(s.label)} colour"></button><code>${none ? "none" : String(v).toUpperCase()}</code>${s.hide ? `<button type="button" class="pg-eye" data-eye aria-pressed="${!none}" aria-label="Show ${esc(s.label)}" title="${none ? "Show" : "Hide"} ${esc(s.label.toLowerCase())}">${none ? ICONS.eyeOff : ICONS.eye}</button>` : ""}</div></div>`;
+}
+
+/** A dropdown's options; those with a group (the third part) under its heading, in the order given. */
+function optionsHtml(opts: readonly (readonly [string, string, string?])[], v: SettingValue): string {
+  let out = "", group: string | undefined;
+  for (const [o, l, g] of opts) {
+    if (g !== group) out += `${group !== undefined ? "</optgroup>" : ""}${g !== undefined ? `<optgroup label="${esc(g)}">` : ""}`;
+    group = g;
+    out += `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(l)}</option>`;
+  }
+  return out + (group !== undefined ? "</optgroup>" : "");
 }
 
 /** Makes a row work. `get` reads a value now, `set` changes it; `reset` is its double-click. */

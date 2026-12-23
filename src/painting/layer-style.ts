@@ -204,9 +204,10 @@ const opacityOf = (pct: number, layer: number): number => (Math.round((255 / 100
 /**
  * The layer `img` (the painting's size, its masks applied) drawn onto `x` with its style, as the original's projection plane: Drop Shadow
  * under it; the layer with Color Overlay, Inner Glow and Inner Shadow over it, kept only where the layer has paint; Outer Glow over all.
- * `gco` turns a blending mode into the canvas's. `draw` draws the layer itself as it is drawn without a style.
+ * `gco` turns an effect's blending mode into the canvas's. `draw` draws a picture of the layer as the layer is drawn without a style
+ * (its opacity and mode).
  */
-export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; height: number }, s: LayerStyle, layer: { opacity: number; blend: BlendMode }, gco: (b: BlendMode) => GlobalCompositeOperation, draw: (to: Ctx) => void): void {
+export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; height: number }, s: LayerStyle, layer: { opacity: number }, gco: (b: BlendMode) => GlobalCompositeOperation, draw: (to: Ctx, pic: CanvasImageSource) => void): void {
   const W = img.width, H = img.height, pad = styleReach(s), w = W + 2 * pad, h = H + 2 * pad;
   const src = document.createElement("canvas");
   (src.width = W), (src.height = H);
@@ -226,7 +227,7 @@ export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; hei
   };
   put(x, "dropShadow");
   const overlays = s.colorOverlay.on || s.innerGlow.on || s.innerShadow.on;
-  if (!overlays) draw(x);
+  if (!overlays) draw(x, img);
   else {
     // (what is under, with the layer drawn on it fully opaque, then the overlays; that kept only where the layer has paint)
     const t = document.createElement("canvas");
@@ -238,11 +239,7 @@ export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; hei
     const so = solid.getContext("2d")!, sd = new ImageData(W, H);
     for (let i = 0; i < W * H; i++) (sd.data[i * 4] = px[i * 4]!), (sd.data[i * 4 + 1] = px[i * 4 + 1]!), (sd.data[i * 4 + 2] = px[i * 4 + 2]!), (sd.data[i * 4 + 3] = 255);
     so.putImageData(sd, 0, 0);
-    tx.globalAlpha = layer.opacity;
-    tx.globalCompositeOperation = gco(layer.blend);
-    tx.drawImage(solid, 0, 0);
-    tx.globalAlpha = 1;
-    tx.globalCompositeOperation = "source-over";
+    draw(tx, solid);
     if (s.colorOverlay.on) {
       tx.save();
       tx.globalAlpha = opacityOf(s.colorOverlay.opacity, layer.opacity);

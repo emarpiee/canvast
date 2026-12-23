@@ -4,7 +4,8 @@ import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, wi
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
-import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES } from "./engine";
+import { LAYER_BLEND_OPTS } from "./composite-ops";
+import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendName, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -41,7 +42,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openAsk, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openAsk, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -1925,7 +1926,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("imageOffset", "Offset Image…", { ask: true }),
       row("imageCanvasSize", "Resize Canvas…", { ask: true }),
       row("imageSplit", "Image Split…", { ask: true }, { sep: true }),
-      off("Wavelet Decompose…", "layers", "Needs the Grain Merge blending mode, which layers here don't have yet"),
+      row("imageWavelet", "Wavelet Decompose…", { ask: true }),
       row("imageSeparate", "Separate Image…", { ask: true }),
     ];
   };
@@ -5494,8 +5495,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
         case "tool":
           return TOOLS.map((t) => ({ value: t.id, label: t.name, icon: t.icon }));
         case "blend":
+          return BLEND_MODES.filter((m) => m !== "erase").map((m) => ({ value: m, label: BLEND_NAMES[m], text: BLEND_NAMES[m] }));
         case "layerBlend":
-          return BLEND_MODES.filter((m) => kind === "layerBlend" || m !== "erase").map((m) => ({ value: m, label: BLEND_NAMES[m], text: BLEND_NAMES[m] }));
+          return LAYER_BLEND_OPTS.map(([m, n]) => ({ value: m, label: n, text: n }));
         case "action":
           return PIE_ACTIONS.map((x) => ({ value: x.id, label: x.name, icon: x.icon }));
         case "colour":
@@ -6803,9 +6805,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         else if (a === "layerFromSelection") r = ops.selectionToLayer(p!, o["cut"] === true);
         else if (a === "layerBlendNew") {
-          const m = str(o["blend"]) as BlendMode | undefined;
-          if (!m || !BLEND_MODES.includes(m)) return fail(`"blend" is one of ${BLEND_MODES.join(", ")}.`);
-          r = ops.addLayer(p!, BLEND_NAMES[m], m); // (one undo step: the layer comes in its mode)
+          const m = str(o["blend"]);
+          if (!knownLayerBlend(m)) return fail('"blend" is a mode of the layer\'s Blending Mode list (normal, multiply, erase, behind…).');
+          r = ops.addLayer(p!, layerBlendName(m), m); // (one undo step: the layer comes in its mode)
         } else if (a === "layerUngroup") r = ops.ungroup(p!, p!.find(id)?.node.kind === "group" ? id : (p!.find(id)?.parent?.id ?? id));
         else if (a === "layerDuplicate") r = ops.duplicateLayer(p!, id);
         else if (a === "layerMerge") r = o["layer"] === undefined && layersPanel.picked().length > 1 ? ops.mergeLayers(p!, layersPanel.picked()) : ops.mergeDown(p!, id);
@@ -6828,7 +6830,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(typeof o["alphaLock"] === "boolean" ? { alphaLock: o["alphaLock"] } : {}),
             ...(typeof o["inherit"] === "boolean" ? { inherit: o["inherit"] } : {}),
             ...(num(o["opacity"]) !== undefined ? { opacity: num(o["opacity"])! } : {}),
-            ...(blend !== undefined ? { blend: blend as BlendMode } : {}),
+            ...(blend !== undefined ? { blend } : {}),
             ...(num(o["label"]) !== undefined ? { label: Math.round(num(o["label"])!) } : {}),
             ...(str(o["fill"]) !== undefined ? { fill: str(o["fill"])! } : {}),
             ...(o["gen"] === null ? { gen: null } : genOf(o["gen"]) ? { gen: genOf(o["gen"])! } : {}),
@@ -8624,6 +8626,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (the window here; the pieces are saved by the host, into the library)
         openImageSplit(imageCtx, name.split(".")[0] ?? name, p!.comp, p!.guides);
         return { ok: true, what: "Image Split" };
+      }
+      case "imageWavelet": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (o["ask"] === true) {
+          openWaveletDecompose(imageCtx);
+          return { ok: true, what: "Wavelet Decompose" };
+        }
+        const r = imageOps.waveletDecompose(p!, num(o["scales"]) ?? 5);
+        if (r.ok) changed();
+        return r.ok ? { ok: true, what: "Wavelet decompose" } : r;
       }
       case "imageSeparate": {
         const n = needs();

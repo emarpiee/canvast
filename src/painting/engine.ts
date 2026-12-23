@@ -1,4 +1,5 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
+import { LAYER_BLEND_NAMES, blendLayer } from "./composite-ops";
 import { TILE, TileBank, tileDiff, tileKey, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
 import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, BRISTLE_DEFAULTS, CLONE_DEFAULTS, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, tangentColour, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
@@ -39,6 +40,34 @@ export const BLEND_NAMES: Record<BlendMode, string> = {
   saturation: "Saturation", color: "Colour", luminosity: "Luminosity", add: "Addition", erase: "Erase",
 };
 export const gco = (b: BlendMode): GlobalCompositeOperation => (b === "normal" ? "source-over" : b === "add" ? "lighter" : b === "erase" ? "destination-out" : b);
+/** A layer's blending mode: one the canvas draws itself (a BlendMode), or any other of the original's list, by its id. */
+export type LayerBlend = string;
+export const isNativeBlend = (b: string): b is BlendMode => (BLEND_MODES as readonly string[]).includes(b);
+/** A layer mode's name, as its list shows it. */
+export const layerBlendName = (b: string): string => (isNativeBlend(b) ? BLEND_NAMES[b] : (LAYER_BLEND_NAMES.get(b) ?? b));
+/** Whether a kept id is a layer mode this space has. */
+export const knownLayerBlend = (b: unknown): b is LayerBlend => typeof b === "string" && (isNativeBlend(b) || LAYER_BLEND_NAMES.has(b));
+/**
+ * The layer picture `img` drawn onto `x` in the box `b` (the same place in both), at `opacity`, by the layer's mode: the canvas's own
+ * where it has the mode, else pixel by pixel as the original composites a layer.
+ */
+export function drawBlended(x: Ctx, img: CanvasImageSource, blend: LayerBlend, opacity: number, b: Box): void {
+  const w = b.x1 - b.x0, h = b.y1 - b.y0;
+  if (w <= 0 || h <= 0) return;
+  x.save();
+  if (isNativeBlend(blend)) {
+    x.globalAlpha = opacity;
+    x.globalCompositeOperation = gco(blend);
+    x.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+  } else {
+    const t = makeCanvas(w, h), tx = t.getContext("2d", { willReadFrequently: true })!;
+    tx.drawImage(img, b.x0, b.y0, w, h, 0, 0, w, h);
+    const under = x.getImageData(b.x0, b.y0, w, h);
+    blendLayer(under.data, tx.getImageData(0, 0, w, h).data, blend, opacity);
+    x.putImageData(under, b.x0, b.y0);
+  }
+  x.restore();
+}
 
 /** The largest side of a painting, in px (one 8192 × 8192 layer is about 256 MB). */
 export const MAX_SIDE = 8192;
@@ -117,7 +146,7 @@ export interface LayerMeta {
   /** A colour label, 1 to 8 (none: 0 or absent), to find layers by. */
   label?: number;
   opacity: number;
-  blend: BlendMode;
+  blend: LayerBlend;
   /** A paint layer's squares (their versions). */
   tiles?: TileMap;
   /** A group's layers, the lowest first. */
@@ -1089,20 +1118,14 @@ export class Painting {
       const under = flags && w > 0 && h > 0 ? x.getImageData(b.x0, b.y0, w, h) : null;
       // (a layer with effects: its style draws it, as the original's)
       if (img && hasEffects(n.style) && img instanceof HTMLCanvasElement && !n.inherit) {
-        drawStyled(x, img, n.style!, { opacity: n.opacity, blend: n.blend }, gco, (to) => {
-          to.save();
-          to.globalAlpha = n.opacity;
-          to.globalCompositeOperation = gco(n.blend);
-          to.drawImage(img, 0, 0);
-          to.restore();
-        });
+        drawStyled(x, img, n.style!, { opacity: n.opacity }, gco, (to, pic) => drawBlended(to, pic, n.blend, n.opacity, { x0: 0, y0: 0, x1: img.width, y1: img.height }));
         if (under) keepChannels(x, under, flags!, b);
         for (const c of made) this.give(c);
         continue;
       }
       if (img) {
         x.globalAlpha = n.opacity;
-        x.globalCompositeOperation = gco(n.blend);
+        x.globalCompositeOperation = isNativeBlend(n.blend) ? gco(n.blend) : "source-over";
         if (n.inherit) {
           // (inherit alpha: only where what is under it has paint, then blended as the layer says)
           if (n.blend === "normal") {
@@ -1117,9 +1140,9 @@ export class Painting {
             gx.globalCompositeOperation = "destination-in";
             gx.drawImage(x.canvas as CanvasImageSource, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
             gx.globalCompositeOperation = "source-over";
-            x.drawImage(g, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+            drawBlended(x, g, n.blend, n.opacity, b);
           }
-        } else x.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        } else drawBlended(x, img, n.blend, n.opacity, b);
         if (under) keepChannels(x, under, flags!, b);
       }
       for (const c of made) this.give(c);

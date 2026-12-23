@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { COMPOSITE_DEFAULT, COMPOSITE_GROUPS, COMPOSITE_LIST, compositeId, compositePixel } from "../../src/painting/composite-ops";
+import { COMPOSITE_DEFAULT, COMPOSITE_GROUPS, COMPOSITE_LIST, LAYER_BLEND_NAMES, blendLayer, compositeId, compositePixel } from "../../src/painting/composite-ops";
 import type { FilterIO, FilterValues } from "../../src/painting/filter-kit";
 import { MAP_FILTERS } from "../../src/painting/filter-map";
 
@@ -160,5 +160,37 @@ describe("Fast Color Overlay's Custom", () => {
     // an older canvast id, and an original file that keeps the mode's id in "compositeop" itself
     expect(run([100, 0, 0, 255], { color: "#c80000", compositeop: "custom", compositeopCustom: "color-burn" })).toEqual([57, 0, 0, 255]);
     expect(run([100, 0, 0, 255], { color: "#c80000", compositeop: "burn" })).toEqual([57, 0, 0, 255]);
+  });
+});
+
+describe("a layer composited by its mode (alpha unlocked)", () => {
+  const lay = (id: string, d: number[], s: number[], opacity = 1): number[] => {
+    const o = new Uint8ClampedArray(d);
+    blendLayer(o, new Uint8ClampedArray(s), id, opacity);
+    return Array.from(o);
+  };
+  it("blends where both have paint, keeps each one's own elsewhere, and joins the alpha", () => {
+    // Subtract over opaque white: white less the layer
+    expect(lay("subtract", [255, 255, 255, 255], [100, 50, 0, 255])).toEqual([155, 205, 255, 255]);
+    // over nothing: the layer's own colour and alpha, whatever the mode
+    expect(lay("subtract", [0, 0, 0, 0], [100, 50, 0, 128])).toEqual([100, 50, 0, 128]);
+    // a clear layer pixel leaves what is under alone
+    expect(lay("subtract", [10, 20, 30, 200], [100, 50, 0, 0])).toEqual([10, 20, 30, 200]);
+    // half over half: the alpha joined (128 + 128 − 128·128/255 = 192)
+    expect(lay("normal", [0, 0, 0, 128], [255, 255, 255, 128])[3]).toBe(192);
+  });
+  it("runs the modes whose alpha is their own", () => {
+    // Behind: under an opaque pixel nothing changes; on a clear one the layer shows
+    expect(lay("behind", [10, 20, 30, 255], [200, 200, 200, 255])).toEqual([10, 20, 30, 255]);
+    expect(lay("behind", [0, 0, 0, 0], [200, 100, 0, 255])).toEqual([200, 100, 0, 255]);
+    // Erase takes the layer's alpha away; Destination In keeps only where the layer has paint, clear pixels too
+    expect(lay("erase", [10, 20, 30, 255], [0, 0, 0, 255])[3]).toBe(0);
+    expect(lay("destination-in", [10, 20, 30, 255], [0, 0, 0, 0])[3]).toBe(0);
+  });
+  it("lists the modes this space has, by the id a layer keeps", () => {
+    expect(LAYER_BLEND_NAMES.get("color-dodge")).toBe("Color Dodge");
+    expect(LAYER_BLEND_NAMES.has("dodge")).toBe(false);
+    expect(LAYER_BLEND_NAMES.has("dodge_hdr")).toBe(false);
+    expect(LAYER_BLEND_NAMES.get("behind")).toBe("Behind");
   });
 });

@@ -5,7 +5,7 @@
  * even where the browser draws its 2D canvases without the graphics card. When WebGL2 is not there, the view draws as before (null).
  */
 import { hasEffects } from "./layer-style";
-import { BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting } from "./engine";
+import { BLEND_MODES, isNativeBlend, type BlendMode, type Box, type Canvas, type LayerMeta, type Painting } from "./engine";
 
 /**
  * Which channels the view shows (the Channels panel, as the original's canvas): only one colour channel ticked shows it in grey, its alpha
@@ -413,6 +413,8 @@ export class GlLayers {
         if (n.kind === "filter" || n.kind === "clone") return !n.visible;
         // (a layer style is drawn by the one-picture view, which draws its effects)
         if (n.visible && hasEffects(n.style)) return false;
+        // (a mode the canvas does not have is composited pixel by pixel by the one-picture view)
+        if (n.visible && !isNativeBlend(n.blend)) return false;
         // (active channels are kept by the one-picture view's compositing)
         if (n.visible && n.channels?.some((on) => !on)) return false;
         const masks = (n.masks ?? []).filter((m) => m.visible && m.mask !== "selection");
@@ -619,7 +621,7 @@ export class GlLayers {
     gl.uniform1i(u("u_kind"), group ? 2 : n.kind === "fill" && !n.gen ? 1 : 0);
     const f = rgb(n.fill ?? "#000000");
     gl.uniform4f(u("u_fill"), f[0]!, f[1]!, f[2]!, 1);
-    gl.uniform1i(u("u_mode"), BLEND_MODES.indexOf(n.blend));
+    gl.uniform1i(u("u_mode"), BLEND_MODES.indexOf(n.blend as BlendMode));
     gl.uniform1f(u("u_opacity"), n.opacity);
     gl.uniform1i(u("u_inherit"), n.inherit ? 1 : 0);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

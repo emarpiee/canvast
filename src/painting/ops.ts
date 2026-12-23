@@ -7,7 +7,7 @@ import { inpaint } from "./inpaint";
 import { colorRangeMask, type ColorRange } from "./color-range";
 import { colourName, splitColours } from "./split-layer";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershed, type ColorizeMeta } from "./colorize";
-import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
+import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, newId, type LayerBlend } from "./engine";
 import * as tfm from "./transform";
 import { gridWarp, warpCells } from "./grid-warp";
 import type { StrokePoint } from "./stroke";
@@ -41,7 +41,7 @@ const layerOfNode = (p: Painting, id: string): LayerMeta | null => {
 const FULL = (p: Painting): Box => ({ x0: 0, y0: 0, x1: p.width, y1: p.height });
 const base = (id: string, name: string, kind: LayerMeta["kind"]): LayerMeta => ({ id, name, kind, visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" });
 
-export function addLayer(p: Painting, name?: string, blend: BlendMode = "normal"): Done {
+export function addLayer(p: Painting, name?: string, blend: LayerBlend = "normal"): Done {
   const id = p.change("New layer", () => {
     const { list, index } = slot(p);
     const tmp: LayerMeta[] = [];
@@ -118,11 +118,13 @@ export function mergeDown(p: Painting, id = p.active): Done {
   if (!top || !low) return no("There is no such layer.");
   p.change(`Merge “${f.node.name}” down`, () => {
     const x = ctxOf(low);
-    x.globalAlpha = f.node.visible ? f.node.opacity : 0;
-    x.globalCompositeOperation = f.node.blend === "normal" ? (below.alphaLock ? "source-atop" : "source-over") : gco(f.node.blend);
-    x.drawImage(top, 0, 0);
-    x.globalAlpha = 1;
-    x.globalCompositeOperation = "source-over";
+    if (f.node.blend === "normal" && below.alphaLock) {
+      x.globalAlpha = f.node.visible ? f.node.opacity : 0;
+      x.globalCompositeOperation = "source-atop";
+      x.drawImage(top, 0, 0);
+      x.globalAlpha = 1;
+      x.globalCompositeOperation = "source-over";
+    } else drawBlended(x, top, f.node.blend, f.node.visible ? f.node.opacity : 0, FULL(p));
     p.touched(below.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
     p.remove(id);
     p.active = below.id;
@@ -152,9 +154,7 @@ export function mergeLayers(p: Painting, ids: readonly string[]): Done {
     const m = p.addPaintNode(name, []), x = ctxOf(p.canvases.get(m.id)!);
     for (const { n, pic } of pics) {
       if (!n.visible) continue;
-      x.globalAlpha = n.opacity;
-      x.globalCompositeOperation = n.blend === "normal" ? "source-over" : gco(n.blend);
-      x.drawImage(pic, 0, 0);
+      drawBlended(x, pic, n.blend, n.opacity, FULL(p));
     }
     x.globalAlpha = 1;
     x.globalCompositeOperation = "source-over";
@@ -306,7 +306,7 @@ export interface LayerProps {
   locked?: boolean;
   alphaLock?: boolean;
   opacity?: number;
-  blend?: BlendMode;
+  blend?: LayerBlend;
   fill?: string;
   /** A fill layer's generator; null: back to its colour. */
   gen?: LayerMeta["gen"] | null;
@@ -321,7 +321,7 @@ export interface LayerProps {
 export function setLayer(p: Painting, id: string, props: LayerProps): Done {
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
-  if (props.blend !== undefined && !BLEND_MODES.includes(props.blend)) return no(`A blend mode is one of: ${BLEND_MODES.join(", ")}.`);
+  if (props.blend !== undefined && !knownLayerBlend(props.blend)) return no("That is not a blending mode a layer has (see the layer's Blending Mode list).");
   const name = props.name?.trim().slice(0, 120);
   if (props.name !== undefined && !name) return no("A layer's name cannot be empty.");
   if (props.source !== undefined && (props.source === id || !p.find(props.source))) return no("A clone shows another layer of the painting.");

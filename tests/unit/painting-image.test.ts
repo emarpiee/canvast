@@ -1,5 +1,6 @@
-import { describe, expect, test } from "vitest";
-import { movedGuides, splitRects } from "../../src/painting/image-ops";
+import { describe, expect, it, test } from "vitest";
+import { movedGuides, splitRects, waveletScales } from "../../src/painting/image-ops";
+import { blendLayer } from "../../src/painting/composite-ops";
 import { devOf, exactBounds, FILTERS, filterById, mapRect, mirrored, offsetIn, quarterTurn, transformDev, workerMatrix, type Dev } from "../../src/painting/resample";
 
 /** A w × h picture whose pixel i has red i, alpha 255. */
@@ -86,5 +87,17 @@ describe("Image Split's pieces, as the original's", () => {
     expect(movedGuides(g, [1, 0.2, 0.3, 1, 0, 0])).toBe(g);
     // Use guides: the guides cut it instead of the counts (in order, cut to whole pixels, those outside left out)
     expect(splitRects(10, 8, 5, 0, true, { h: [6.5, 2], v: [20] })).toEqual([{ x: 0, y: 0, w: 10, h: 2 }, { x: 0, y: 2, w: 10, h: 4 }, { x: 0, y: 6, w: 10, h: 2 }]);
+  });
+});
+
+describe("Wavelet Decompose", () => {
+  it("splits a picture into details that Grain Merge puts back on the residual exactly", () => {
+    const w = 16, h = 12, d = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) (d[i * 4] = (i * 37) % 256), (d[i * 4 + 1] = (i * 91) % 256), (d[i * 4 + 2] = (i * 13) % 256), (d[i * 4 + 3] = 255);
+    const { details, residual } = waveletScales(d, w, h, 3);
+    expect(details.length).toBe(3);
+    const out = new Uint8ClampedArray(residual);
+    for (let i = details.length - 1; i >= 0; i--) blendLayer(out, details[i]!, "grain_merge", 1);
+    expect(Array.from(out)).toEqual(Array.from(d));
   });
 });

@@ -4,7 +4,8 @@
  * A change that keeps the painting's size is one undo step on it; one that changes its size gives a new painting (the app keeps the
  * one before to go back to, as for a crop).
  */
-import { type Canvas, type LayerMeta, type Painting, ctxOf, makeCanvas, MAX_SIDE } from "./engine";
+import { blendLayer } from "./composite-ops";
+import { type Canvas, type LayerMeta, type Painting, ctxOf, makeCanvas, MAX_SIDE, newId } from "./engine";
 import { cut, devOf, exactBounds, filterById, mapRect, mirrored, offsetIn, transformDev, workerMatrix, type Dev, type FilterStrategy } from "./resample";
 
 export type ImageChange = { ok: true; title: string; next?: Painting; what?: string } | { ok: false; error: string };
@@ -209,6 +210,75 @@ export function separateImage(p: Painting, o: { source: "layer" | "all"; alpha: 
       x.putImageData(img, 0, 0);
       p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
     }
+  });
+  return { ok: true };
+}
+
+// ---- Wavelet Decompose
+
+/**
+ * One step of the original's wavelet blur, in place: each pixel ¼ the one `r` px before, ½ itself, ¼ the one `r` px after, across then
+ * down, the edge pixels repeated past the edge; colour weighted by alpha, as its convolution does.
+ */
+export function waveletBlur(d: Uint8ClampedArray, w: number, h: number, r: number): void {
+  const pass = (from: Float32Array, to: Float32Array, across: boolean): void => {
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const at = (dx: number): number => (across ? y * w + Math.min(w - 1, Math.max(0, x + dx)) : Math.min(h - 1, Math.max(0, y + dx)) * w + x) * 4;
+        const a = at(-r), b = (y * w + x) * 4, c = at(r);
+        for (let k = 0; k < 4; k++) to[b + k] = 0.25 * from[a + k]! + 0.5 * from[b + k]! + 0.25 * from[c + k]!;
+      }
+  };
+  const pre = new Float32Array(d.length), mid = new Float32Array(d.length);
+  for (let i = 0; i < d.length; i += 4) {
+    const al = d[i + 3]!;
+    (pre[i] = d[i]! * al), (pre[i + 1] = d[i + 1]! * al), (pre[i + 2] = d[i + 2]! * al), (pre[i + 3] = al);
+  }
+  pass(pre, mid, true);
+  pass(mid, pre, false);
+  for (let i = 0; i < d.length; i += 4) {
+    const al = pre[i + 3]!;
+    for (let k = 0; k < 3; k++) d[i + k] = al > 0 ? Math.round(pre[i + k]! / al) : 0;
+    d[i + 3] = Math.round(al);
+  }
+}
+
+/** The pictures Wavelet Decompose makes of `d`: the detail of each scale (what that step's blur took away, by Grain Extract), then the residual. */
+export function waveletScales(d: Uint8ClampedArray, w: number, h: number, scales: number): { details: Uint8ClampedArray[]; residual: Uint8ClampedArray } {
+  const details: Uint8ClampedArray[] = [];
+  let original = new Uint8ClampedArray(d);
+  for (let level = 0; level < scales; level++) {
+    const blur = new Uint8ClampedArray(original);
+    waveletBlur(blur, w, h, 1 << level);
+    blendLayer(original, blur, "grain_extract", 1);
+    details.push(original);
+    original = blur;
+  }
+  return { details, residual: original };
+}
+
+/**
+ * Wavelet Decompose, as the original's: what shows, split into `scales` (1 to 10) layers of detail in Grain Merge, "Scale 1" the finest on
+ * top, over the "Residual" (what is left once blurred), in a group "Wavelet decompose" at the top of the stack. One step.
+ */
+export function waveletDecompose(p: Painting, scales: number): { ok: true } | { ok: false; error: string } {
+  if (!Number.isInteger(scales) || scales < 1 || scales > 10) return { ok: false, error: "The wavelet scales are 1 to 10." };
+  const { details, residual } = waveletScales(ctxOf(p.comp).getImageData(0, 0, p.width, p.height).data, p.width, p.height, scales);
+  p.change("Wavelet decompose", () => {
+    const g: LayerMeta = { id: newId("g"), name: "Wavelet decompose", kind: "group", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", children: [] };
+    p.nodes.push(g);
+    const add = (name: string, px: Uint8ClampedArray, blend: string): void => {
+      const n = p.addPaintNode(name, []);
+      n.blend = blend;
+      g.children!.unshift(n);
+      const x = ctxOf(p.canvases.get(n.id)!), img = x.createImageData(p.width, p.height);
+      img.data.set(px);
+      x.putImageData(img, 0, 0);
+      p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+    };
+    details.forEach((d, i) => add(`Scale ${i + 1}`, d, "grain_merge"));
+    add("Residual", residual, "normal");
+    p.active = g.id;
   });
   return { ok: true };
 }

@@ -727,6 +727,24 @@ export function openSeparateImage(ctx: ImageWindowCtx): void {
   });
 }
 
+// ---- Wavelet Decompose
+
+const waveletKept: Values = { scales: 5 };
+
+/** Wavelet Decompose, as the original's: how many scales. */
+export function openWaveletDecompose(ctx: ImageWindowCtx): void {
+  openForm(ctx, {
+    title: "Wavelet Decompose",
+    testid: "painting-wavelet",
+    values: { ...waveletKept },
+    sections: () => [{ title: "Wavelet Decompose", items: [{ k: "scales", t: "range", label: "Wavelet scales", min: 1, max: 10, step: 1, def: 5, usual: [1, 10] }] }],
+    ok: (x) => {
+      Object.assign(waveletKept, x);
+      ctx.run("imageWavelet", { scales: Number(x["scales"]) });
+    },
+  });
+}
+
 // ---- Image Split
 
 /** The file types a piece can be saved as here, as the original lists them (by their type's name). */

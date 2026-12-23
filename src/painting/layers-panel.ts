@@ -1,5 +1,6 @@
 import { type PaintingAction } from "./actions";
-import { BLEND_MODES, BLEND_NAMES, maskHasPixels, type LayerMeta, type Painting, type MaskKind } from "./engine";
+import { LAYER_BLEND_OPTS } from "./composite-ops";
+import { layerBlendName, maskHasPixels, type LayerMeta, type Painting, type MaskKind } from "./engine";
 import { FILTERS, FILTER_IDS, GENERATOR_DEFS, GENERATOR_IDS, defaultValues } from "./filters";
 import { mountFilterFields, type FilterFieldsCtx } from "./filter-window";
 import { MASK_NAMES } from "./ops";
@@ -130,7 +131,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   /** A layer's opacity and blending mode as the text beside its name ("" for none), as the settings ask. */
   const infoText = (n: LayerMeta): string => {
     if (look.info === "none" || n.kind === "mask") return "";
-    const pct = Math.round(n.opacity * 100), plain = n.blend === "normal", blend = BLEND_NAMES[n.blend];
+    const pct = Math.round(n.opacity * 100), plain = n.blend === "normal", blend = layerBlendName(n.blend);
     if (look.info !== "detailed" && pct === 100 && plain) return "";
     if (look.info === "simple") {
       if (pct === 100) return blend;
@@ -145,7 +146,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   restEl.className = "pt-layer-rest";
   let propRows: { build(): void; sync(): void } | null = null, rowsKey = "";
   const ROWS: readonly PaintSetting[] = [
-    { k: "blend", t: "choice", label: "Blending Mode", opts: BLEND_MODES.map((b) => [b, BLEND_NAMES[b]] as const), def: "normal", dropdown: true },
+    { k: "blend", t: "choice", label: "Blending Mode", opts: LAYER_BLEND_OPTS, def: "normal", dropdown: true },
     { k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] },
   ];
   /** A group's indent, px: the share the settings give of a row's picture and its margins (8 px at least). */
@@ -596,7 +597,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       const out: PaintSetting[] = [];
       if (n.kind !== "mask") {
         out.push({ k: "label", t: "choice", label: "Colour label", opts: LABEL_COLOURS.map((_x, i) => [String(i), i ? `Label ${i}` : "None"] as const), def: "0", dropdown: true });
-        out.push({ k: "blend", t: "choice", label: "Blending Mode", opts: BLEND_MODES.map((b) => [b, BLEND_NAMES[b]] as const), def: "normal", dropdown: true });
+        out.push({ k: "blend", t: "choice", label: "Blending Mode", opts: LAYER_BLEND_OPTS, def: "normal", dropdown: true });
       }
       out.push({ k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] });
       if (n.kind === "group") out.push({ k: "pass", t: "toggle", label: "Pass through", def: false });

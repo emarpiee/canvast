@@ -1,5 +1,6 @@
 import { cleanStyle } from "./layer-style";
-import { BLEND_MODES, type BlendMode, LAYER_INFO, type LayerMeta, maskHasPixels } from "./engine";
+import { layerBlendId } from "./composite-ops";
+import { BLEND_MODES, type BlendMode, isNativeBlend, knownLayerBlend, type LayerBlend, LAYER_INFO, type LayerMeta, maskHasPixels } from "./engine";
 import { cleanColorize, type ColorizeMeta } from "./colorize";
 import { GENERATOR_DEFS, cleanValues, defaultValues, filterIdOf } from "./filters";
 
@@ -12,7 +13,15 @@ import { GENERATOR_DEFS, cleanValues, defaultValues, filterIdOf } from "./filter
 export const ORA_MIME = "image/openraster";
 
 const OPS: Record<BlendMode, string> = Object.fromEntries(BLEND_MODES.map((b) => [b, b === "normal" ? "svg:src-over" : `svg:${b}`])) as Record<BlendMode, string>;
-const opOf = (s: string | undefined): BlendMode => (BLEND_MODES.find((b) => OPS[b] === s) ?? "normal");
+/** The composite-op written for a layer's mode: the format's own where it has one; another mode as its id, after the app's name. */
+const opFor = (b: LayerBlend): string => (isNativeBlend(b) ? OPS[b] : `canvast:${b}`);
+/** A composite-op read: the format's own, or any program's "name:id" whose id is a mode a layer has; else Normal. */
+const opOf = (s: string | undefined): LayerBlend => {
+  const own = BLEND_MODES.find((b) => OPS[b] === s);
+  if (own) return own;
+  const id = layerBlendId(s?.slice(s.indexOf(":") + 1) ?? "");
+  return knownLayerBlend(id) ? id : "normal";
+};
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const unesc = (s: string): string => s.replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#(\d+);/g, (_m, n: string) => String.fromCharCode(Number(n))).replace(/&amp;/g, "&");
@@ -48,7 +57,7 @@ const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
 export function stackXml(w: number, h: number, nodes: readonly LayerMeta[], active: string, res = 72, background: readonly number[] = [0, 0, 0, 0]): string {
   const one = (n: LayerMeta, pad: string): string => {
     const extra = extraOf(n);
-    const common = `name="${esc(n.name)}" opacity="${n.opacity.toFixed(3)}" visibility="${n.visible ? "visible" : "hidden"}" composite-op="${OPS[n.blend]}"${n.locked ? ' edit-locked="true"' : ""}${n.id === active ? ' selected="true"' : ""}${n.label ? ` canvast-label="${n.label}"` : ""}${n.inherit ? ' canvast-inherit-alpha="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
+    const common = `name="${esc(n.name)}" opacity="${n.opacity.toFixed(3)}" visibility="${n.visible ? "visible" : "hidden"}" composite-op="${opFor(n.blend)}"${n.locked ? ' edit-locked="true"' : ""}${n.id === active ? ' selected="true"' : ""}${n.label ? ` canvast-label="${n.label}"` : ""}${n.inherit ? ' canvast-inherit-alpha="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
     if (n.kind === "group") return `${pad}<stack ${common} isolation="${n.passThrough ? "auto" : "isolate"}">\n${[...(n.children ?? [])].reverse().map((c) => one(c, `${pad} `)).join("")}${pad}</stack>\n`;
     // (a layer of another kind is written as its picture too, so other programs show it)
     return `${pad}<layer ${common}${n.alphaLock ? ' alpha-preserve="true"' : ""} src="${layerFile(n.id)}" x="0" y="0"/>\n`;

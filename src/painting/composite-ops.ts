@@ -683,6 +683,18 @@ export const COMPOSITE_LIST: readonly (readonly [string, string])[] = COMPOSITE_
 /** The original's default mode (Normal). */
 export const COMPOSITE_DEFAULT = "normal";
 
+/** The canvas's own name for a mode it draws itself, where canvast kept that name (the rest have the original's id). */
+const NATIVE_IDS: Record<string, string> = { dodge: "color-dodge", burn: "color-burn", hard_light: "hard-light", soft_light_svg: "soft-light", diff: "difference", luminize: "luminosity" };
+/** The groups a layer's mode is picked from: the modes this 8-bit space has (the HDR ones left out, as the original lists them only for
+ *  float colour), each by the id a layer keeps. */
+export const LAYER_BLEND_GROUPS: readonly { name: string; ops: readonly { id: string; name: string }[] }[] = COMPOSITE_GROUPS.map((g) => ({
+  name: g.name,
+  ops: g.ops.filter((o) => SEP[o.id] || HSL_MODES[o.id] || SPECIAL[o.id]).map((o) => ({ id: NATIVE_IDS[o.id] ?? o.id, name: o.name })),
+})).filter((g) => g.ops.length);
+/** A mode id as a layer keeps it: the canvas's name where canvast has one (an id of the original's list, as another program writes it, read too). */
+export const layerBlendId = (id: string): string => NATIVE_IDS[id] ?? id;
+export const LAYER_BLEND_NAMES: ReadonlyMap<string, string> = new Map(LAYER_BLEND_GROUPS.flatMap((g) => g.ops.map((o) => [o.id, o.name] as const)));
+
 /** canvast's own older blend ids, as the overlay kept them, to the original's. */
 const OLD_IDS: Record<string, string> = {
   "color-dodge": "dodge", "color-burn": "burn", "hard-light": "hard_light", "soft-light": "soft_light_svg", difference: "diff", luminosity: "luminize",
@@ -709,3 +721,116 @@ export function pixelOp(id: string): PixelOp {
 /** Composites one pixel: the colour (r, g, b, a, 0..255) at `opacity` (0..1) onto d[i..i+3] by mode `id`, alpha locked as the overlay runs it. */
 export const compositePixel = (id: string, d: Uint8ClampedArray, i: number, r: number, g: number, b: number, a: number, opacity: number): void =>
   pixelOp(id)(d, i, r, g, b, a, opacity);
+
+// ---- a whole layer over what is under it, as the original composites a layer (alpha not locked)
+
+/** The original's three-way blend of a channel: the part only under, the part only over, and the mode's colour where both are. */
+const blend3 = (s: number, sa: number, d: number, da: number, cf: number): number => mul3(255 - sa, da, d) + mul3(255 - da, sa, s) + mul3(sa, da, cf);
+const divC = (a: number, b: number): number => Math.min(255, div(a, b));
+type LayerOp = (d: Uint8ClampedArray, s: Uint8ClampedArray, i: number, op8: number) => void;
+/** A separable mode over a layer pixel, as the original's generic one with alpha unlocked (its four cases). */
+const sepLayer = (f: Sep): LayerOp => (d, s, i, op8) => {
+  const sa = mul3(s[i + 3]!, 255, op8), da = d[i + 3]!;
+  if (!sa) return;
+  if (!da) {
+    (d[i] = s[i]!), (d[i + 1] = s[i + 1]!), (d[i + 2] = s[i + 2]!), (d[i + 3] = sa);
+    return;
+  }
+  for (let c = 0; c < 3; c++) {
+    const sc = s[i + c]!, dc = d[i + c]!, cf = f(sc, dc);
+    d[i + c] = da === 255 ? lerp(dc, cf, sa) : sa === 255 ? lerp(sc, cf, da) : divC(blend3(sc, sa, dc, da, cf), union(sa, da));
+  }
+  d[i + 3] = da === 255 || sa === 255 ? 255 : union(sa, da);
+};
+const hslLayer = (f: Hsl): LayerOp => (d, s, i, op8) => {
+  const sa = mul3(s[i + 3]!, 255, op8), da = d[i + 3]!, na = union(sa, da);
+  if (!na) return;
+  for (let c = 0; c < 3; c++) (S3[c] = toF(s[i + c]!)), (D3[c] = toF(d[i + c]!));
+  f(S3, D3);
+  for (let c = 0; c < 3; c++) d[i + c] = divC(blend3(s[i + c]!, sa, d[i + c]!, da, u8f(D3[c]!)), na);
+  d[i + 3] = na;
+};
+/** The modes whose alpha is their own (the original's special ones), over a layer pixel. */
+const SPECIAL_LAYER: Record<string, LayerOp> = {
+  normal: (d, s, i, op8) => {
+    const sa = mul3(s[i + 3]!, 255, op8), da = d[i + 3]!;
+    if (!sa) return;
+    if (!da || sa === 255) return void ((d[i] = s[i]!), (d[i + 1] = s[i + 1]!), (d[i + 2] = s[i + 2]!), (d[i + 3] = sa));
+    const na = union(sa, da), t = divC(sa, na);
+    for (let c = 0; c < 3; c++) d[i + c] = lerp(d[i + c]!, s[i + c]!, t);
+    d[i + 3] = na;
+  },
+  behind: (d, s, i, op8) => {
+    const da = d[i + 3]!, sa = mul3(s[i + 3]!, 255, op8);
+    if (da === 255 || !sa) return;
+    const na = union(da, sa);
+    for (let c = 0; c < 3; c++) d[i + c] = da ? divC(lerp(mul(s[i + c]!, sa), d[i + c]!, da), na) : s[i + c]!;
+    d[i + 3] = na;
+  },
+  greater: (d, s, i, op8) => {
+    const da = d[i + 3]!, sa = mul3(s[i + 3]!, 255, op8);
+    if (da === 255 || !sa) return;
+    const dA = toF(da), w = 1 / (1 + Math.exp(-40 * (dA - toF(sa))));
+    let a = Math.min(1, Math.max(0, dA * w + toF(sa) * (1 - w)));
+    if (a < dA) a = dA;
+    const fake = 1 - (1 - a) / (1 - dA + 1e-16), na = u8f(a);
+    if (!na) return void (d[i + 3] = 0);
+    for (let c = 0; c < 3; c++) d[i + c] = da ? divC(lerp(mul(d[i + c]!, da), s[i + c]!, u8f(fake)), na) : s[i + c]!;
+    d[i + 3] = na;
+  },
+  erase: (d, s, i, op8) => void (d[i + 3] = mul(255 - mul(s[i + 3]!, op8), d[i + 3]!)),
+  copy: (d, s, i, op8) => {
+    const sa = s[i + 3]!, da = d[i + 3]!;
+    if (op8 === 255) return void ((d[i] = s[i]!), (d[i + 1] = s[i + 1]!), (d[i + 2] = s[i + 2]!), (d[i + 3] = sa));
+    if (!op8) return;
+    const na = lerp(da, sa, op8);
+    if (na) for (let c = 0; c < 3; c++) d[i + c] = divC(lerp(mul(d[i + c]!, da), mul(s[i + c]!, sa), op8), na);
+    d[i + 3] = na;
+  },
+  "destination-in": (d, s, i, op8) => void (d[i + 3] = mul(d[i + 3]!, mul3(s[i + 3]!, 255, op8))),
+  "destination-atop": (d, s, i, op8) => {
+    const sa = s[i + 3]!, da = d[i + 3]!;
+    if (da && sa) for (let c = 0; c < 3; c++) d[i + c] = lerp(s[i + c]!, d[i + c]!, da);
+    else if (sa) (d[i] = s[i]!), (d[i + 1] = s[i + 1]!), (d[i + 2] = s[i + 2]!);
+    d[i + 3] = mul3(sa, 255, op8);
+  },
+  // (Alpha Darken and Marker with full flow, as a layer is composited: the colour toward the layer's, the alpha up to its opacity)
+  alphadarken: (d, s, i, op8) => {
+    const m = s[i + 3]!, sa = mul(m, op8), da = d[i + 3]!;
+    for (let c = 0; c < 3; c++) d[i + c] = da ? lerp(d[i + c]!, s[i + c]!, sa) : s[i + c]!;
+    d[i + 3] = op8 > da ? lerp(da, op8, m) : da;
+  },
+  marker: (d, s, i, op8) => {
+    const m = s[i + 3]!, sa = mul(m, op8), da = d[i + 3]!, t = da ? Math.min(255, div(sa, da)) : 255;
+    for (let c = 0; c < 3; c++) d[i + c] = da ? lerp(d[i + c]!, s[i + c]!, t) : s[i + c]!;
+    d[i + 3] = op8 > da ? lerp(da, op8, m) : da;
+  },
+  dissolve: (d, s, i, op8) => {
+    const bl = mul(op8, s[i + 3]!);
+    if (bl && Math.floor(Math.random() * 256) <= bl) (d[i] = s[i]!), (d[i + 1] = s[i + 1]!), (d[i + 2] = s[i + 2]!), (d[i + 3] = 255);
+  },
+};
+/** The alpha-locked one-pixel op run on a layer pixel (the modes that keep what is under's alpha anyway: copy a channel, Bumpmap). */
+const lockedLayer = (op: PixelOp): LayerOp => (d, s, i, op8) => op(d, i, s[i]!, s[i + 1]!, s[i + 2]!, s[i + 3]!, op8 / 255);
+const LAYER_CACHE = new Map<string, LayerOp>();
+function layerOp(id: string): LayerOp {
+  let op = LAYER_CACHE.get(id);
+  if (!op) {
+    const k = compositeId(id), s = SEP[k], h = HSL_MODES[k];
+    op = s ? sepLayer(s) : h ? hslLayer(h) : (SPECIAL_LAYER[k] ?? lockedLayer(SPECIAL[k]!));
+    LAYER_CACHE.set(id, op);
+  }
+  return op;
+}
+/**
+ * A layer's pixels `src` composited onto `dst` (both RGBA, the same size) by mode `id` at `opacity` (0..1), as the original composites a
+ * layer onto what is under it: the mode's colour where both have paint, each one's own where only it has, the alpha joined.
+ */
+export function blendLayer(dst: Uint8ClampedArray, src: Uint8ClampedArray, id: string, opacity: number): void {
+  // (the modes that take what is under away where the layer is clear run on every pixel; the rest only where the layer has paint)
+  const k = compositeId(id), op = layerOp(id), op8 = u8f(opacity), every = k === "copy" || k === "destination-in" || k === "destination-atop";
+  for (let i = 0; i < dst.length; i += 4) if (every || src[i + 3]) op(dst, src, i, op8);
+}
+
+/** The layer modes as a dropdown's options: [id, name, group]. */
+export const LAYER_BLEND_OPTS: readonly (readonly [string, string, string])[] = LAYER_BLEND_GROUPS.flatMap((g) => g.ops.map((o) => [o.id, o.name, g.name] as const));
