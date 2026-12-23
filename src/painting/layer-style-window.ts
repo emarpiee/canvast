@@ -1,10 +1,11 @@
 /**
  * The Layer Styles window, as the original's: Enable Effects, the list of effects (each with its tick, the page shown picked), the picked
- * effect's settings, and OK and Cancel. The painting shows the style as it changes; OK keeps it as one undo step, Cancel puts back the one before.
+ * effect's settings, its saved styles (New Style, Import Style, Export Style), and OK and Cancel. The painting shows the style as it changes; OK keeps it as one undo step, Cancel puts back the one before.
  */
 import { LAYER_BLEND_OPTS } from "./composite-ops";
 import { cleanStyle, defaultStyle, FILL_TYPES, GRADIENT_STYLES, STROKE_POSITIONS, type FxKey, type LayerStyle } from "./layer-style";
 import type { PaintingAction } from "./actions";
+import type { NamedStyle } from "./asl";
 import { resourceRowHtml } from "./filter-window";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 
@@ -20,9 +21,13 @@ export interface LayerStyleWindowCtx {
   /** A gradient or a pattern chosen from its list (null: none chosen), and the name shown for one. */
   pick(kind: "gradient" | "pattern", anchor: HTMLElement): Promise<string | null>;
   nameOf(kind: "gradient" | "pattern", id: string): string;
+  /** The saved styles, by the layer style library of the resource folder each is in. */
+  libraries(): Promise<Array<{ file: string; styles: NamedStyle[] }>>;
+  /** Told when the libraries may have changed (a style saved or a library brought in); gives back what stops it. */
+  watch(fn: () => void): () => void;
 }
 
-/** The original's list, in its order (the Styles page is not made yet). Contour and Texture are parts of Bevel and Emboss, ticked by their own key. */
+/** The original's list, in its order. Contour and Texture are parts of Bevel and Emboss, ticked by their own key. */
 type PageId = FxKey | "contour" | "texture" | "styles";
 const PAGES: ReadonlyArray<{ id: PageId; name: string; fx?: FxKey; under?: true; tick?: "contourOn" | "textureOn" }> = [
   { id: "styles", name: "Styles" },
@@ -39,7 +44,6 @@ const PAGES: ReadonlyArray<{ id: PageId; name: string; fx?: FxKey; under?: true;
   { id: "patternOverlay", name: "Pattern Overlay", fx: "patternOverlay" },
   { id: "stroke", name: "Stroke", fx: "stroke" },
 ];
-const NOT_YET = "Not in this version yet";
 const esc = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 const BLEND_OPTS = LAYER_BLEND_OPTS;
 const cap = (t: string): string => t[0]!.toUpperCase() + t.slice(1);
@@ -129,7 +133,9 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
   const s: LayerStyle = was ? structuredClone(was) : defaultStyle();
   const kept = PAGES.find((x) => x.id === ctx.page() && x.fx);
   let page: PageId = kept?.id ?? "dropShadow";
-  const fxOf = (id: PageId): FxKey => PAGES.find((x) => x.id === id)!.fx!;
+  const fxOf = (id: PageId): FxKey => PAGES.find((x) => x.id === id)?.fx ?? "dropShadow";
+  /** The Styles page: the library shown, and its styles as last read. */
+  let lib = "", libs: Array<{ file: string; styles: NamedStyle[] }> = [];
   let done = false;
   const dlg = ctx.dialog({
     className: "confirm list-dialog pt-filter-dlg pt-style-dlg",
@@ -139,7 +145,7 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
       <label class="pg-check pt-style-master"><input type="checkbox" data-ls-master> <span>Enable Effects</span></label>
       <div class="pt-filter-body"><div class="choice-list pt-filter-list" data-ls-list></div><div class="pt-filter-fields"><div data-ls-res></div><div data-ls-fields></div></div></div>
       <div class="confirm-actions">
-        <div class="confirm-start"><button type="button" disabled title="${NOT_YET}">Save as…</button><button type="button" disabled title="${NOT_YET}">Import…</button><button type="button" disabled title="${NOT_YET}">Export…</button></div>
+        <div class="confirm-start"><button type="button" data-ls-run="layerStyleNew" title="Keep this style among the saved styles">New Style…</button><button type="button" data-ls-run="layerStylesImport" title="Bring in a layer style library (.asl)">Import Style…</button><button type="button" data-ls-run="layerStyleExport" title="Save this style as a library file">Export Style…</button></div>
         <button type="button" data-ls-cancel>Cancel</button>
         <button type="button" class="is-primary" data-ls-ok>OK</button>
       </div>`,
@@ -149,6 +155,7 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
   const defaults = defaultStyle();
   /** The gradient or pattern the page's effect fills with, as a button that opens its list (none for the others). */
   const resKind = (): "gradient" | "pattern" | null => {
+    if (page === "styles") return null;
     const f = fx() as unknown as Record<string, unknown>;
     return page === "gradientOverlay" || (page === "stroke" && f["fill"] === "gradient") ? "gradient" : page === "patternOverlay" || page === "texture" || (page === "stroke" && f["fill"] === "pattern") ? "pattern" : null;
   };
@@ -158,8 +165,25 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
     const kind = resKind(), f = fx() as unknown as Record<string, string>, id = kind ? f[resKey(kind)]! : "";
     q("[data-ls-res]").innerHTML = kind ? resourceRowHtml(kind === "gradient" ? "Gradient" : "Pattern", kind, kind, ctx.nameOf(kind, id) || id) : "";
   };
+  /** The Styles page: a library chosen from a list, then its styles; one picked is the style the window edits. */
+  const drawStyles = (): void => {
+    const shown = libs.find((l) => l.file === lib) ?? libs[0];
+    q("[data-ls-res]").innerHTML = shown
+      ? `<div class="adj-row pg-line has-select"><label class="adj-label" for="pt-style-lib">Library</label><select id="pt-style-lib" data-ls-lib>${libs.map((l) => `<option value="${esc(l.file)}"${l === shown ? " selected" : ""}>${esc(l.file.replace(/\.asl$/i, ""))}</option>`).join("")}</select></div>
+        <ul class="choice-tree" role="tree" aria-label="Saved styles">${shown.styles.map((x, i) => `<li class="tree-row choice-row pt-style-row" role="treeitem"><label class="choice-name"><input type="radio" name="pt-style-saved" data-ls-saved="${i}"><span>${esc(x.name)}</span></label></li>`).join("") || `<li class="pt-empty">This library has no styles.</li>`}</ul>`
+      : `<p class="pt-empty">No saved styles yet: New Style keeps this one, Import Style brings in a library (.asl).</p>`;
+  };
+  const readStyles = (): void => {
+    void ctx.libraries().then((l) => {
+      libs = l;
+      if (!done && page === "styles") drawStyles();
+    });
+  };
   const build = (): void => {
-    drawRes();
+    if (page === "styles") {
+      drawStyles();
+      readStyles();
+    } else drawRes();
     rows.build();
   };
   const rows = ctx.rows(q("[data-ls-fields]"), {
@@ -188,8 +212,8 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
   });
   const list = (): string =>
     `<ul class="choice-tree" role="tree" aria-label="Effects">${PAGES.map((x) => {
-      const on = x.fx ? (s[x.fx] as unknown as Record<string, boolean>)[x.tick ?? "on"] : false, tick = x.id === "styles" ? "" : `<input type="checkbox" data-ls-on="${x.id}" aria-label="Use ${esc(x.name)}"${on ? " checked" : ""}${x.fx ? "" : ` disabled title="${NOT_YET}"`}>`;
-      return `<li class="tree-row choice-row pt-style-row" role="treeitem" style="--depth:${x.under ? 1 : 0}">${tick}<label class="choice-name"${x.fx ? "" : ` title="${NOT_YET}"`}><input type="radio" name="pt-style-page" data-ls-page="${x.id}"${x.id === page ? " checked" : ""}${x.fx ? "" : " disabled"}><span>${esc(x.name)}</span></label></li>`;
+      const on = x.fx ? (s[x.fx] as unknown as Record<string, boolean>)[x.tick ?? "on"] : false, tick = x.id === "styles" ? "" : `<input type="checkbox" data-ls-on="${x.id}" aria-label="Use ${esc(x.name)}"${on ? " checked" : ""}>`;
+      return `<li class="tree-row choice-row pt-style-row" role="treeitem" style="--depth:${x.under ? 1 : 0}">${tick}<label class="choice-name"><input type="radio" name="pt-style-page" data-ls-page="${x.id}"${x.id === page ? " checked" : ""}><span>${esc(x.name)}</span></label></li>`;
     }).join("")}</ul>`;
   const render = (): void => {
     q<HTMLInputElement>("[data-ls-master]").checked = s.on;
@@ -205,9 +229,11 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
       if (!done) ctx.preview(layer, structuredClone(s));
     });
   };
+  const unwatch = ctx.watch(() => page === "styles" && readStyles());
   const finish = (keep: boolean): void => {
     if (done) return;
     done = true;
+    unwatch();
     cancelAnimationFrame(frame);
     ctx.preview(layer, was);
     if (dlg.open) dlg.close();
@@ -222,9 +248,20 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
       const p = PAGES.find((x) => x.id === el.dataset["lsOn"]);
       if (!p?.fx) return;
       (s[p.fx] as unknown as Record<string, boolean>)[p.tick ?? "on"] = el.checked;
+    } else if (el.matches("[data-ls-lib]")) {
+      lib = el.value;
+      drawStyles();
+      return;
+    } else if (el.matches("[data-ls-saved]")) {
+      // (as the original's: a saved style picked is the style shown and edited; OK puts it on the layer)
+      const got = (libs.find((l) => l.file === lib) ?? libs[0])?.styles[Number(el.dataset["lsSaved"])];
+      if (!got) return;
+      Object.assign(s, structuredClone(got.style));
+      q<HTMLInputElement>("[data-ls-master]").checked = s.on;
+      q("[data-ls-list]").innerHTML = list();
     } else if (el.matches("[data-ls-page]")) {
       const p = PAGES.find((x) => x.id === el.dataset["lsPage"]);
-      if (!p?.fx) return;
+      if (!p) return;
       page = p.id;
       ctx.keepPage(p.id);
       build();
@@ -232,9 +269,15 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
     } else return;
     show();
   });
-  // commands: painting.layerStyle (OK); Cancel puts back the style before
+  // commands: painting.layerStyle (OK), painting.layerStyleNew, painting.layerStylesImport, painting.layerStyleExport; Cancel puts back the style before
   dlg.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    const run = t.closest<HTMLElement>("[data-ls-run]");
+    if (run) {
+      const a = run.dataset["lsRun"] as PaintingAction;
+      ctx.run(a, a === "layerStylesImport" ? {} : { style: cleanStyle(s) });
+      return;
+    }
     const res = t.closest<HTMLElement>("[data-f-res]");
     if (res) {
       const kind = res.dataset["fKind"] as "gradient" | "pattern", at = page;

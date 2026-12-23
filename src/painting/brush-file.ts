@@ -546,7 +546,7 @@ async function embeddedPattern(p: Map<string, string>): Promise<void> {
  * The resource folder's own folders, as the original keeps them: brush presets, tip pictures, patterns and bundles are read; the others
  * are kept for what comes later (gradients, palettes, workspaces, tags).
  */
-export const RESOURCE_KINDS = ["bundles", "brushes", "paintoppresets", "patterns", "gradients", "palettes", "gamutmasks", "workspaces", "tags"] as const;
+export const RESOURCE_KINDS = ["bundles", "brushes", "paintoppresets", "patterns", "gradients", "palettes", "gamutmasks", "asl", "workspaces", "tags"] as const;
 /** Which of them a file goes into, by its kind (null: none reads it). */
 export function resourceKindOf(name: string): ResourceFile["kind"] | null {
   if (/\.bundle$/i.test(name)) return "bundles";
@@ -556,6 +556,7 @@ export function resourceKindOf(name: string): ResourceFile["kind"] | null {
   if (/\.(gbr|gih|abr|svg)$/i.test(name)) return "brushes";
   if (/\.pat$/i.test(name)) return "patterns";
   if (/\.kgm$/i.test(name)) return "gamutmasks";
+  if (/\.asl$/i.test(name)) return "asl";
   if (/\.(png|jpe?g|webp)$/i.test(name)) return "brushes";
   return null;
 }
@@ -564,7 +565,7 @@ export function resourceKindOf(name: string): ResourceFile["kind"] | null {
 export interface ResourceFile {
   hash: string;
   name: string;
-  kind: "paintoppresets" | "brushes" | "patterns" | "bundles" | "gradients" | "palettes" | "gamutmasks";
+  kind: "paintoppresets" | "brushes" | "patterns" | "bundles" | "gradients" | "palettes" | "gamutmasks" | "asl";
   bytes: () => Promise<Uint8Array | null>;
   tags: readonly string[];
 }
@@ -606,17 +607,19 @@ export interface IndexedFile {
   palettes: Record<string, { name: string; path: string | null }>;
   /** Gamut masks by file name, the same way. */
   masks: Record<string, { name: string; path: string | null }>;
+  /** Layer style libraries by file name, with their place in a bundle (null: the file itself); their styles are read when wanted. */
+  styles: Record<string, string | null>;
 }
 /**
  * The resource index, as the original keeps one: each resource's name, tags and picture, read once when its file first comes, kept
  * with the resource folder and checked at each start; a brush is read from its file only when it is picked.
  */
 export interface ResourceIndex {
-  /** 4: gamut masks are listed too (an older index is made again once). */
-  v: 4;
+  /** 5: layer style libraries are listed too (an older index is made again once). */
+  v: 5;
   files: Record<string, IndexedFile>;
 }
-export const emptyIndex = (): ResourceIndex => ({ v: 4, files: {} });
+export const emptyIndex = (): ResourceIndex => ({ v: 5, files: {} });
 const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker", "experimentbrush", "duplicate", "tangentnormal", "hairybrush", "mypaintbrush"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
@@ -667,7 +670,7 @@ async function indexPreset(bytes: Uint8Array, file: string, tags: string[], src:
  * (a bundle's list, its presets' names and pictures); a file gone leaves it. `changed` says whether it is to be kept again.
  */
 export async function indexResources(files: readonly ResourceFile[], openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>, known: ResourceIndex): Promise<{ index: ResourceIndex; changed: boolean; left: Array<{ name: string; why: string }> }> {
-  const index: ResourceIndex = { v: 4, files: {} };
+  const index: ResourceIndex = { v: 5, files: {} };
   const left: Array<{ name: string; why: string }> = [];
   let changed = false;
   for (const f of files) {
@@ -678,8 +681,9 @@ export async function indexResources(files: readonly ResourceFile[], openBundle:
       continue;
     }
     changed = true;
-    const entry: IndexedFile = { name: f.name, kind: f.kind, presets: [], tips: {}, patterns: {}, gradients: {}, palettes: {}, masks: {} };
+    const entry: IndexedFile = { name: f.name, kind: f.kind, presets: [], tips: {}, patterns: {}, gradients: {}, palettes: {}, masks: {}, styles: {} };
     if (f.kind === "brushes") entry.tips[f.name] = null;
+    else if (f.kind === "asl") entry.styles[f.name] = null;
     else if (f.kind === "patterns") entry.patterns[f.name] = null;
     else if (f.kind === "gradients") {
       const bytes = await f.bytes();
@@ -723,6 +727,7 @@ export async function indexResources(files: readonly ResourceFile[], openBundle:
             const d = await b.read(n), pl = d ? await readPaletteFile(leaf, d, openBundle) : null;
             if (pl) entry.palettes[leaf] = { name: pl.name || leaf.replace(/\.[^.]+$/, ""), path: n };
           }
+          else if (dir === "asl" && /\.asl$/i.test(leaf)) entry.styles[leaf] = n;
           else if (dir === "gamutmasks" && /\.kgm$/i.test(leaf)) {
             const d = await b.read(n), name = d ? await maskTitle(d, openBundle) : null;
             if (name !== null) entry.masks[leaf] = { name: name || leaf.replace(/\.[^.]+$/, ""), path: n };
@@ -748,6 +753,13 @@ export function indexedGradients(index: ResourceIndex): Array<{ id: string; name
   for (const [hash, f] of Object.entries(index.files))
     for (const [file, g] of Object.entries(f.gradients ?? {})) out.push({ id: `gradient:${hash}:${g.path ?? ""}`, name: g.name, file, src: g.path ? { hash, path: g.path } : { hash } });
   return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Every layer style library the index lists: its file name and where to read it. */
+export function indexedStyleFiles(index: ResourceIndex): Array<{ file: string; src: ResourceSource }> {
+  const out: Array<{ file: string; src: ResourceSource }> = [];
+  for (const [hash, f] of Object.entries(index.files)) for (const [file, path] of Object.entries(f.styles ?? {})) out.push({ file, src: path ? { hash, path } : { hash } });
+  return out.sort((a, b) => a.file.localeCompare(b.file));
 }
 
 /** Every pattern the index lists: an id for it, its file name (patterns are known by it), and where to read it. */

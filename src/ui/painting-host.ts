@@ -230,20 +230,16 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         savePalette: async (file, parts) => {
           // (as the original's new palette version: its own file in the palettes folder saved again; one from a bundle gets one there)
-          const where = await resourceFolders(true);
-          const folder = where?.get("palettes");
-          if (!folder) return "Settings > Painting > Resource folder is empty: give it a folder name first.";
           const ext = /\.gpl$/i.test(file) ? ".gpl" : ".kpl", name = `${cleanName(file.replace(/\.(kpl|gpl)$/i, ""), "kept", "palette").replace(/\s+/g, "_")}${ext}`;
           const blob = ext === ".gpl" ? new File([parts[0]![1]], name, { type: "text/plain" }) : new File([await writeZip(parts.map(([n, t]) => ({ name: n, data: new Blob([t]) })))], name, { type: "application/zip" });
-          const own = ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).find((e) => e.present && !e.deletedAt && e.name === name && (e.folderIds ?? []).includes(folder));
-          if (own) await session.saveVersion(own.hash, blob);
-          else {
-            const { record } = await assets.importFileDetailed(blob, false);
-            await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Save palette");
-          }
-          if (app) await readResources(app);
-          return null;
+          return saveResource("palettes", blob, "Save palette");
         },
+        styleFiles: async () => {
+          const pkg = await import("../painting");
+          return index ? pkg.indexedStyleFiles(index).map((g) => ({ file: g.file, own: !g.src.path, bytes: () => readSource(g.src) })) : [];
+        },
+        saveStyles: async (file, bytes) => saveResource("asl", new File([bytes as BlobPart], file, { type: "application/octet-stream" }), "Save layer styles"),
+        download: (file, bytes) => download(`${cleanName(file.replace(/\.[^.]+$/, ""), "kept", "file")}${/\.[^.]+$/.exec(file)?.[0] ?? ""}`, bytes),
         bundleFiles: async () => {
           const where = await resourceFolders(false), folder = where?.get("bundles");
           if (!folder) return [];
@@ -267,19 +263,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         saveGamutMask: async (file, parts) => {
           // (as the original's: a mask saved into the gamutmasks folder, a new version of its own file there when it has one)
-          const where = await resourceFolders(true);
-          const folder = where?.get("gamutmasks");
-          if (!folder) return "Settings > Painting > Resource folder is empty: give it a folder name first.";
           const name = `${cleanName(file.replace(/\.kgm$/i, ""), "kept", "mask").replace(/\s+/g, "_")}.kgm`;
-          const blob = new File([await writeZip(parts.map(([n, b]) => ({ name: n, data: b })))], name, { type: "application/zip" });
-          const own = ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).find((e) => e.present && !e.deletedAt && e.name === name && (e.folderIds ?? []).includes(folder));
-          if (own) await session.saveVersion(own.hash, blob);
-          else {
-            const { record } = await assets.importFileDetailed(blob, false);
-            await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Save gamut mask");
-          }
-          if (app) await readResources(app);
-          return null;
+          return saveResource("gamutmasks", new File([await writeZip(parts.map(([n, b]) => ({ name: n, data: b })))], name, { type: "application/zip" }), "Save gamut mask");
         },
         exportPalette: async (file) => {
           const pkg = await import("../painting");
@@ -287,13 +272,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           if (!g) return false;
           if (!g.src.path) return downloadOriginal(assets, g.src.hash);
           const b = await readSource(g.src);
-          if (!b) return false;
-          const a = document.createElement("a");
-          a.href = URL.createObjectURL(new Blob([b as BlobPart]));
-          a.download = file;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-          return true;
+          return b ? download(file, b) : false;
         },
         pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
         say: d.say,
@@ -763,7 +742,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const pkg = await import("../painting");
     const where = await resourceFolders(false);
     if (!where) return null;
-    const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients" || k === "palettes" || k === "gamutmasks").map(([k, id]) => [id, k as ResourceFile["kind"]]));
+    const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients" || k === "palettes" || k === "gamutmasks" || k === "asl").map(([k, id]) => [id, k as ResourceFile["kind"]]));
     const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
     const files: ResourceFile[] = [];
     let kept: { hash: string } | undefined;
@@ -778,7 +757,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const raw = await bytesOf(kept.hash);
       try {
         const o = raw ? (JSON.parse(new TextDecoder().decode(raw)) as ResourceIndex) : null;
-        if (o?.v === 4 && o.files) index = o;
+        if (o?.v === 5 && o.files) index = o;
       } catch {
         /* (unreadable: made again) */
       }
@@ -816,6 +795,29 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (r.left.length) parts.push(`${r.left.length} left out: ${r.left.slice(0, 3).map((x) => `${x.name} (${x.why})`).join(", ")}${r.left.length > 3 ? "…" : ""}`);
     return parts.join("; ");
   };
+  /** A file saved into a kind's folder of the resource folder: a new version of its own file there when it has one; an error, or null. */
+  async function saveResource(kind: string, blob: File, label: string): Promise<string | null> {
+    const where = await resourceFolders(true);
+    const folder = where?.get(kind);
+    if (!folder) return "Settings > Painting > Resource folder is empty: give it a folder name first.";
+    const own = ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).find((e) => e.present && !e.deletedAt && e.name === blob.name && (e.folderIds ?? []).includes(folder));
+    if (own) await session.saveVersion(own.hash, blob);
+    else {
+      const { record } = await assets.importFileDetailed(blob, false);
+      await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), label);
+    }
+    if (app) await readResources(app);
+    return null;
+  }
+  /** Bytes downloaded to the device as a file. */
+  function download(file: string, bytes: Uint8Array): boolean {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([bytes as BlobPart]));
+    a.download = file;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    return true;
+  }
   /** Files chosen on this device (none when the chooser is closed). */
   const chooseFiles = (accept: string): Promise<File[]> =>
     new Promise((resolve) => {
@@ -1145,6 +1147,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         return { ok: true };
       }
       case "patternsImport":
+      case "layerStylesImport":
       case "palettesImport":
       case "brushesImport": {
         const pkg = await import("../painting");
@@ -1152,7 +1155,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (ctx.caller === "agent") return { ok: false, error: "Resource files are chosen on the device in the Painting view; or put them in the resource folder in the library and reload." };
         // (the Patterns panel's Import takes the original's pattern files: its own .pat and pictures)
         // (and the Palette panel's Import its palettes: the original's .kpl and GIMP's .gpl)
-        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : a === "palettesImport" ? ".kpl,.gpl" : ".kpp,.myb,.bundle,.gbr,.gih,.png,.pat,.kgm");
+        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : a === "palettesImport" ? ".kpl,.gpl" : a === "layerStylesImport" ? ".asl" : ".kpp,.myb,.bundle,.gbr,.gih,.png,.pat,.kgm");
         if (!files.length) return { ok: true, unseen: true };
         const where = await resourceFolders(true);
         if (!where) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };

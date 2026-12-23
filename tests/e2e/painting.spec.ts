@@ -414,8 +414,6 @@ test.describe("the Painting view", () => {
     const win = p.getByTestId("painting-layer-style");
     await command(p, "painting.layerStyle", { ask: true });
     await expect(win).toBeVisible();
-    // (only the effects made so far can be ticked; the others say so)
-    await expect(win.getByRole("radio", { name: "Styles" })).toBeDisabled(); // (saved styles: not yet)
     await win.getByRole("checkbox", { name: "Use Drop Shadow" }).check();
     await expect.poll(async () => (await layers()).find((l) => l.id === ink)!.styled).toBe(true); // (the preview)
     await win.getByRole("button", { name: "Cancel" }).click();
@@ -455,7 +453,16 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerStyle", { ask: true });
     await win.getByRole("radio", { name: "Gradient Overlay" }).check();
     await expect(win.locator("[data-f-res]")).toBeVisible();
+    // saved styles: New Style keeps one in the resource folder's CustomStyles.asl; the Styles page lists it, and one picked is the style edited
+    await command(p, "painting.layerStyleNew", { name: "Blue Edge", style: { stroke: { on: true, colour: "#0000ff" } } });
+    await win.getByRole("radio", { name: "Styles" }).check();
+    await win.getByRole("radio", { name: "Blue Edge" }).check();
+    await expect(win.getByRole("checkbox", { name: "Use Stroke" })).toBeChecked();
+    await expect(win.getByRole("checkbox", { name: "Use Bevel and Emboss" })).not.toBeChecked();
     await win.getByRole("button", { name: "Cancel" }).click();
+    // Export Style: the style alone in a library file of its name
+    const [down] = await Promise.all([p.waitForEvent("download"), command(p, "painting.layerStyleExport", { name: "Edge", style: { bevel: { on: true } } })]);
+    expect(down.suggestedFilename()).toBe("Edge.asl");
   });
   test("selections: painting stays inside; Select opaque replaces, adds, subtracts and intersects", async ({ app }) => {
     const p = app.page;

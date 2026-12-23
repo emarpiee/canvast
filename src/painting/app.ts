@@ -99,6 +99,7 @@ import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
 import { openLayerStyle, type LayerStyleWindowCtx } from "./layer-style-window";
+import { readAsl, writeAsl, type NamedStyle } from "./asl";
 
 /**
  * The painting tool's view and panels. It knows nothing of the app around it: what it needs of its host is in `PaintingHost` (icons,
@@ -163,6 +164,12 @@ export interface PaintingHost {
   savePalette(file: string, parts: ReadonlyArray<readonly [string, string]>): Promise<string | null>;
   /** A palette's file downloaded to the device; whether it was. */
   exportPalette(file: string): Promise<boolean>;
+  /** The layer style libraries (.asl) of the resource folder (and its bundles): each one's file name, whether it is its own file there, and its bytes. */
+  styleFiles(): Promise<Array<{ file: string; own: boolean; bytes: () => Promise<Uint8Array | null> }>>;
+  /** A layer style library saved into the resource folder's asl folder (a new version of its own file there); an error, or null. */
+  saveStyles(file: string, bytes: Uint8Array): Promise<string | null>;
+  /** Bytes downloaded to the device as a file; whether they were. */
+  download(file: string, bytes: Uint8Array): boolean;
   /** The gamut masks of the resource folder (and its bundles): each one's file name, title, and its SVG when wanted. */
   gamutMaskFiles(): Promise<MaskItem[]>;
   /** A gamut mask's files zipped into the resource folder's gamutmasks (a new version of its own file there when it has one); an error, or null. */
@@ -1446,7 +1453,28 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return n && n.kind !== "mask" ? n : null;
   };
   const activeStyle = (): LayerStyle | undefined => styleTarget()?.style;
+  /** The open Layer Styles window's list of saved styles, drawn again when the resource folder is read. */
+  const styleWatch = new Set<() => void>();
+  /** The saved styles of each layer style library of the resource folder (one that cannot be read lists none). */
+  const styleLibraries = async (): Promise<Array<{ file: string; styles: NamedStyle[] }>> =>
+    Promise.all(
+      (await host.styleFiles().catch(() => [])).map(async (f) => {
+        const b = await f.bytes().catch(() => null);
+        let styles: NamedStyle[] = [];
+        try {
+          styles = b ? readAsl(b) : [];
+        } catch {
+          /* (not a library: listed empty) */
+        }
+        return { file: f.file, styles };
+      }),
+    );
   const styleCtx: LayerStyleWindowCtx = {
+    libraries: styleLibraries,
+    watch: (fn) => {
+      styleWatch.add(fn);
+      return () => void styleWatch.delete(fn);
+    },
     dialog: (o) => host.dialog(o),
     rows: (el, o) => host.settingRows(el, o),
     run: (a, o) => host.runCommand(a, o),
@@ -7018,6 +7046,33 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (r.ok) (unsaved = true), refresh();
         return r;
       }
+      case "layerStylesImport":
+        return fail("Layer style libraries are brought in by the app's Import.");
+      case "layerStyleNew":
+      case "layerStyleExport": {
+        // (as the original's New Style: the style by a name, added to the user's own library CustomStyles.asl; and its Export Style:
+        // the style alone in a library file of its name)
+        const style = o["style"] !== undefined ? cleanStyle(o["style"]) : activeStyle();
+        if (!style) return fail(o["style"] !== undefined ? "That is not a layer style." : "The active layer has no layer style.");
+        const given = str(o["name"])?.trim(), isNew = a === "layerStyleNew";
+        const work = (async (): Promise<Done> => {
+          const name = given || (await host.askText(isNew ? "Enter new style name" : "Export Style", "Name:", "New Style"))?.trim();
+          if (!name) return ok;
+          if (!isNew) return host.download(`${name}.asl`, writeAsl([{ name, style }])) ? ok : fail("The file could not be downloaded.");
+          const own = (await host.styleFiles().catch(() => [])).find((f) => f.own && f.file === "CustomStyles.asl");
+          const had = own ? await own.bytes() : null;
+          let list: NamedStyle[] = [];
+          try {
+            list = had ? readAsl(had) : [];
+          } catch (e) {
+            // (never written over: a library that cannot be read is left as it is)
+            return fail(`CustomStyles.asl could not be read (${(e as Error).message}), so the style was not added.`);
+          }
+          const err = await host.saveStyles("CustomStyles.asl", writeAsl([...list, { name, style }]));
+          return err ? fail(err) : ok;
+        })();
+        return { ok: true, wait: work };
+      }
       case "layerStyleCopy": {
         const n = needs();
         if (n) return n;
@@ -9284,6 +9339,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (a brush kept as chosen that has just been listed is read; previews of brushes gone are dropped)
       previews.clear();
       if (brushById(prefs.brush)?.stub) readBrush(prefs.brush);
+      for (const fn of styleWatch) fn();
       drawBrushes();
       void patternsPanel.draw();
       void gamutPanel.draw().then(loadGamut);

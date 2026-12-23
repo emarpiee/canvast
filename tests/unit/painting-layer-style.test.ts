@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { readAsl, writeAsl } from "../../src/painting/asl";
 import { bevelAlphas, bumpmap, cleanStyle, defaultStyle, dilate, hasEffects, satinAlpha, shadowAlpha, strokeAlpha, styleReach } from "../../src/painting/layer-style";
 
 describe("painting layer styles", () => {
@@ -69,5 +70,23 @@ describe("Bevel and Emboss", () => {
     expect(outer.shadow[15 * W + 8]! + outer.highlight[15 * W + 8]! + outer.shadow[15 * W + 21]! + outer.highlight[15 * W + 21]!).toBeGreaterThan(0);
     const left = inner.highlight[15 * W + 10]! - inner.shadow[15 * W + 10]!, right = inner.highlight[15 * W + 19]! - inner.shadow[15 * W + 19]!;
     expect(Math.sign(left)).toBe(-Math.sign(right));
+  });
+});
+
+describe("Layer style libraries (.asl)", () => {
+  test("styles written are read back with their names and effects; a file that is not one is refused", () => {
+    const s = defaultStyle();
+    s.dropShadow = { ...s.dropShadow, on: true, colour: "#123456", distance: 12, blend: "color-burn", globalLight: false, angle: 45 };
+    s.bevel = { ...s.bevel, on: true, style: "pillow", direction: "down", size: 9, textureDepth: -250 };
+    s.stroke = { ...s.stroke, on: true, position: "center", fill: "gradient", size: 5 };
+    const b = writeAsl([{ name: "Mine é", style: s }, { name: "Two", style: defaultStyle() }]);
+    expect(b.length % 4).toBe(0);
+    const r = readAsl(b);
+    expect(r.map((x) => x.name)).toEqual(["Mine é", "Two"]);
+    expect(r[0]!.style.dropShadow).toEqual(s.dropShadow);
+    expect(r[0]!.style.bevel).toEqual(s.bevel);
+    expect([r[0]!.style.stroke.position, r[0]!.style.stroke.fill, r[0]!.style.stroke.size]).toEqual(["center", "gradient", 5]);
+    expect(r[1]!.style.dropShadow.on).toBe(false);
+    expect(() => readAsl(new Uint8Array(10))).toThrow("not a layer style library");
   });
 });

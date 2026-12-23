@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.328 — Painting: saved layer styles (2026-12-23)
+
+- **Added:** Painting: saved layer styles: New Style, Import Style and Export Style in the Layer Styles window, and its Styles page listing the style libraries (.asl) of the resource folder ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `src/painting/asl.ts`: the layer style library format (descriptors read and written; effects mapped by the original's keys; patterns, gradients and contours not carried). The resource index (now version 5) lists `.asl` files of the resource folder's `asl` folder and of bundles; the host's palette and gamut mask saves are folded into one `saveResource`, its download into `download`. Commands `layerStyleNew`, `layerStylesImport`, `layerStyleExport`.
+- Tests: unit (a library written and read back); E2E: a saved style listed and picked, an exported file's name.
+
 ## 1.4.327 — Painting: Bevel and Emboss (2026-12-23)
 
 - **Added:** Painting: the Bevel and Emboss layer style, with its Contour and Texture: outer and inner bevels, emboss and pillow emboss, lit from an angle and altitude ([Painting](MANUAL.md#painting))
