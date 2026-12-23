@@ -7,6 +7,8 @@
 - **Added:** View › Show Status Bar hides the bar under the painting or shows it again, kept as set ([Painting](MANUAL.md#painting))
 - **Changed:** a duplicated layer is named “Copy of …”, as the original's; Settings › Painting has its automatic layer naming switches: “Merged”, “(pasted)” and “Copy of” names ([Painting](MANUAL.md#painting))
 - **Added:** Settings › Painting › Maximum brush size, as the original's: 1000 px at first, up to 10000 ([Painting](MANUAL.md#painting))
+- **Added:** Settings › Painting › Display, as the original's: the checkers' two colours and Move checkers; the pixel grid's colour ([Painting](MANUAL.md#painting))
+- **Fixed:** Checkers size, Canvas border and Pixel grid from in Settings › Painting › Display changed nothing; they now set the painting's view. The Pixel grid switch there is gone: View › Show Pixel Grid turns it on or off ([Painting](MANUAL.md#painting))
 
 ### For developers
 

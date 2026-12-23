@@ -4925,8 +4925,15 @@ test.describe("the Painting view", () => {
     await expect(p.locator(".pt-gl")).toHaveCount(0);
     await stroke(p, [[100, 200, 1], [300, 200, 1]]);
     expect((await pixel(p, 200, 200, s0.active))![3]).toBe(255);
+    // Settings › Painting › Display, as the original's: the checkers' colours under see-through paint, the same in both views
+    await p.evaluate(() => (window.__canvastDebug.setSetting("painting.checkerColour1", "#ff0000"), window.__canvastDebug.setSetting("painting.checkerColour2", "#0000ff")));
+    await command(p, "painting.layerSet", { layer: s0.layers.find((l) => l.name === "Paper")!.id, visible: false });
+    const shownAt = (): Promise<string> => p.evaluate(() => window.__canvastDebug.paintingShownPixel(500, 400)!.slice(0, 3).join());
+    await expect.poll(shownAt).toMatch(/^(255,0,0|0,0,255)$/);
+    const in2d = await shownAt();
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", true));
     await expect.poll(view).toMatch(gpu ? /^graphics card/ : /^2d$/);
+    await expect.poll(shownAt).toBe(in2d);
   });
   test("the layers put together on the graphics card show the same colours as the painting itself: every blending mode, opacity, a group, inherit alpha and a colour overlay", async ({ app }) => {
     const p = app.page;

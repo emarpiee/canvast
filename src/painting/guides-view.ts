@@ -6,7 +6,7 @@
  * is one undo step, by its command.
  */
 import type { Painting } from "./engine";
-import { GUIDE_REACH_PX, PIXEL_GRID_FROM, SNAP_PX, dashOf, gridLines, guideAt, snapPoint, type GridLook, type GuidesLook, type Pt, type SnapConfig } from "./guides";
+import { GUIDE_REACH_PX, SNAP_PX, dashOf, gridLines, guideAt, snapPoint, type GridLook, type GuidesLook, type Pt, type SnapConfig } from "./guides";
 
 export interface GuidesViewCtx {
   stage: HTMLElement;
@@ -14,7 +14,8 @@ export interface GuidesViewCtx {
   /** Painting px → the stage's CSS px. */
   matrix(): DOMMatrix;
   pose(): { cx: number; cy: number; zoom: number; mirror: boolean };
-  look(): { grid: GridLook; guides: GuidesLook; snap: SnapConfig; rulers: boolean; track: boolean; pixelGrid: boolean };
+  /** `pixelFrom`: the zoom (1 is 100 %) from which the pixel grid shows; `pixelColour` its colour (drawn at half opacity). */
+  look(): { grid: GridLook; guides: GuidesLook; snap: SnapConfig; rulers: boolean; track: boolean; pixelGrid: boolean; pixelFrom: number; pixelColour: string };
   /** The guides' places kept, as one undo step (their command); `show`: Show guides turned on with it. */
   commit(h: number[], v: number[], show: boolean): void;
   redrawOver(): void;
@@ -176,16 +177,18 @@ export function createGuidesView(c: GuidesViewCtx): {
       ox.save();
       ox.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(m));
       ox.lineWidth = 1 / z;
-      // (the pixel grid, from 2400 %: a line between every two pixels, white at half opacity)
-      if (look.pixelGrid && z >= PIXEL_GRID_FROM) {
+      // (the pixel grid, from the zoom Settings › Painting › Display says (2400 % at first): a line between every two pixels, in its colour at half opacity)
+      if (look.pixelGrid && z >= look.pixelFrom) {
         const inv = m.inverse(), pts = [[0, 0], [r.width, 0], [0, r.height], [r.width, r.height]].map(([a, b]) => inv.transformPoint(new DOMPoint(a, b)));
         const x0 = Math.max(0, Math.floor(Math.min(...pts.map((q) => q.x)))), x1 = Math.min(p.width, Math.ceil(Math.max(...pts.map((q) => q.x))));
         const y0 = Math.max(0, Math.floor(Math.min(...pts.map((q) => q.y)))), y1 = Math.min(p.height, Math.ceil(Math.max(...pts.map((q) => q.y))));
-        ox.strokeStyle = "rgba(255,255,255,.5)";
+        ox.strokeStyle = look.pixelColour;
+        ox.globalAlpha = 0.5;
         ox.beginPath();
         for (let x = x0; x <= x1; x++) ox.moveTo(x, y0), ox.lineTo(x, y1);
         for (let y = y0; y <= y1; y++) ox.moveTo(x0, y), ox.lineTo(x1, y);
         ox.stroke();
+        ox.globalAlpha = 1;
       }
       // (the grid, inside the painting, in its look's colours and lines)
       if (p.grid.show) {

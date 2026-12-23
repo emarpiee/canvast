@@ -15,7 +15,7 @@ import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAU
 import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
-import { GlLayers, GlView, channelShow } from "./gl-view";
+import { GlLayers, GlView, channelShow, checkLook } from "./gl-view";
 import { GlStrokes } from "./gl-stroke";
 import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
 import { type Done } from "./ops";
@@ -96,7 +96,7 @@ import { cleanGamut, createGamutPanel, maskThumb, gamutStart, type GamutState, t
 import { type GamutMask, maskShapesOf, maskSvg, readMaskSvg } from "./gamut-mask";
 import { cleanTaskSets, createTaskSets, type TaskAction, type TaskSet } from "./task-sets";
 import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
-import { GRID_DEFAULTS, GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
+import { GRID_DEFAULTS, GRID_LOOK, GUIDES_LOOK, PIXEL_GRID_FROM, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
 /** A command's "style" option: the style, or what is wrong with it (a part it does not have, or not a style at all). */
@@ -1081,7 +1081,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     painting: () => painting,
     matrix: () => matrix(),
     pose: () => pose,
-    look: () => ({ grid: prefs.gridLook, guides: prefs.guidesLook, snap: prefs.snap, rulers: prefs.rulers.show, track: prefs.rulers.track, pixelGrid: prefs.rulers.pixelGrid }),
+    look: () => ({ grid: prefs.gridLook, guides: prefs.guidesLook, snap: prefs.snap, rulers: prefs.rulers.show, track: prefs.rulers.track, pixelGrid: prefs.rulers.pixelGrid,
+      pixelFrom: (Number(host.setting("pixelGridFrom")) || PIXEL_GRID_FROM * 100) / 100, pixelColour: String(host.setting("pixelGridColour") ?? "#ffffff") }),
     commit: (h, v, show) => host.runCommand("guides", { h, v, ...(show ? { show: true } : {}) }),
     redrawOver: () => redrawOver(),
     say: (t) => host.say(t),
@@ -3858,22 +3859,44 @@ export function createPainting(host: PaintingHost): PaintingApp {
       x.stroke(shown);
     }
   }
-  let checks: CanvasPattern | null = null;
+  // ---- the checkerboard under see-through paint and the colour around the painting, as Settings › Painting › Display sets them (the
+  // original's); one look for both views (checkLook, src/painting/gl-view.ts)
+  const unitRgb = (hex: unknown, def: string): [number, number, number] => {
+    const h = typeof hex === "string" && /^#[0-9a-f]{6}$/i.test(hex) ? hex : def;
+    return [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255) as [number, number, number];
+  };
+  const displayLook = (): void => {
+    Object.assign(checkLook, {
+      size: Number(host.setting("checkerSize")) || 32,
+      c1: unitRgb(host.setting("checkerColour1"), "#dcdcdc"),
+      c2: unitRgb(host.setting("checkerColour2"), "#ffffff"),
+      scroll: host.setting("checkerScroll") === true,
+    });
+    const border = host.setting("borderColour");
+    stage.style.background = typeof border === "string" && /^#[0-9a-f]{6}$/i.test(border) ? border : "";
+    checks = null;
+  };
+  let checks: { pattern: CanvasPattern; size: number } | null = null;
   function drawChecks(p: Painting): void {
-    if (!checks) {
-      const c = makeCanvas(16, 16), x = ctxOf(c);
-      x.fillStyle = "#e6e6e6";
-      x.fillRect(0, 0, 16, 16);
-      x.fillStyle = "#cfcfcf";
-      x.fillRect(0, 0, 8, 8);
-      x.fillRect(8, 8, 8, 8);
-      checks = sx.createPattern(c, "repeat");
+    const L = checkLook, n = Math.max(1, Math.round(L.size * (window.devicePixelRatio || 1)));
+    if (!checks || checks.size !== n) {
+      const c = makeCanvas(2 * n, 2 * n), x = ctxOf(c), css = (q: readonly number[]): string => `rgb(${q.map((v) => Math.round(v * 255)).join(",")})`;
+      x.fillStyle = css(L.c2);
+      x.fillRect(0, 0, 2 * n, 2 * n);
+      x.fillStyle = css(L.c1);
+      x.fillRect(0, 0, n, n);
+      x.fillRect(n, n, n, n);
+      const pattern = sx.createPattern(c, "repeat");
+      if (!pattern) return;
+      checks = { pattern, size: n };
     }
-    if (checks) {
-      sx.fillStyle = checks;
-      sx.fillRect(0, 0, p.width, p.height);
-    }
+    // (its squares in screen px: from the view's corner, or the painting's when they scroll with it)
+    const t = sx.getTransform();
+    checks.pattern.setTransform(t.inverse().translate(L.scroll ? t.e : 0, L.scroll ? t.f : 0));
+    sx.fillStyle = checks.pattern;
+    sx.fillRect(0, 0, p.width, p.height);
   }
+  displayLook();
   function tracePath(s: { kind: Tool; pts: Array<[number, number]> }): void {
     const sx = ox;
     sx.beginPath();
@@ -5809,6 +5832,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const tableKeys = (): void => void (keyTable = new Map(allKeys().map((k) => [k.key, k] as const)));
   tableKeys();
   host.onSetting((n) => n === "quick" && tableKeys());
+  host.onSetting((n) => /^(checker|borderColour)/.test(n) && (displayLook(), redraw()));
   host.onSetting((n) => n === "maxBrushSize" && (syncValues(), toolOptions.draw()));
   host.onSetting((n) => n.startsWith("canvasOnly") && (canvasOnlyParts(), redraw()));
   host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());

@@ -275,10 +275,13 @@ export const SETTINGS = {
   /** What a press of the right button on the canvas opens: one of the pies (its quick key's id) or nothing. */
   "painting.rightClick": { scope: "workspace", default: "pie.brushes", validate: text(60), effect: "immediate" } as Def<string>,
   // display
-  "painting.pixelGrid": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   /** The zoom (%) from which the pixel grid shows. */
   "painting.pixelGridFrom": { scope: "workspace", default: 2400, validate: range(100, 6400), effect: "immediate" } as Def<number>,
+  "painting.pixelGridColour": { scope: "workspace", default: "#ffffff", validate: colour, effect: "immediate" } as Def<string>,
   "painting.checkerSize": { scope: "workspace", default: 32, validate: range(4, 128), effect: "immediate" } as Def<number>,
+  "painting.checkerColour1": { scope: "workspace", default: "#dcdcdc", validate: colour, effect: "immediate" } as Def<string>,
+  "painting.checkerColour2": { scope: "workspace", default: "#ffffff", validate: colour, effect: "immediate" } as Def<string>,
+  "painting.checkerScroll": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   /** The painting shown through the graphics card (WebGL2); off, or where it cannot, drawn in 2D. */
   "painting.gpuCanvas": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.borderColour": { scope: "workspace", default: "#808080", validate: colour, effect: "immediate" } as Def<string>,

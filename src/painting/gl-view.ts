@@ -24,6 +24,28 @@ const setChannels = (gl: WebGL2RenderingContext, prog: WebGLProgram): void => {
   gl.uniform1i(gl.getUniformLocation(prog, "u_one"), channelShow.one);
 };
 
+/**
+ * The checkerboard under see-through paint, as Settings › Painting › Display sets it (the original's): squares of `size` screen px in two
+ * colours, fixed to the screen, or moving with the painting when it is scrolled (`scroll`). Set before each frame.
+ */
+export const checkLook: { size: number; c1: [number, number, number]; c2: [number, number, number]; scroll: boolean } = { size: 32, c1: [220 / 255, 220 / 255, 220 / 255], c2: [1, 1, 1], scroll: false };
+/** The same for a shader: `checks()` is the checkerboard's colour at this fragment. */
+const CHECKS_GLSL = `uniform vec3 u_ck;
+uniform vec3 u_c1;
+uniform vec3 u_c2;
+vec3 checks() {
+  // (counted down from the top, as the 2D view's pattern: u_ck.yz is where they start, y up)
+  vec2 cell = floor(vec2(gl_FragCoord.x - u_ck.y, u_ck.z - gl_FragCoord.y) / u_ck.x);
+  return mod(cell.x + cell.y, 2.0) < 0.5 ? u_c1 : u_c2;
+}`;
+/** `m` takes painting px to device px (y down), on a view `vh` device px tall: the squares start at the painting's corner when they scroll. */
+const setChecks = (gl: WebGL2RenderingContext, prog: WebGLProgram, m: DOMMatrix, vh: number): void => {
+  const L = checkLook;
+  gl.uniform3f(gl.getUniformLocation(prog, "u_ck"), Math.max(1, Math.round(L.size * (window.devicePixelRatio || 1))), L.scroll ? m.e : 0, L.scroll ? vh - m.f : vh);
+  gl.uniform3fv(gl.getUniformLocation(prog, "u_c1"), L.c1);
+  gl.uniform3fv(gl.getUniformLocation(prog, "u_c2"), L.c2);
+};
+
 const VS = `#version 300 es
 precision highp float;
 layout(location = 0) in vec2 a_pos;
@@ -46,6 +68,7 @@ uniform float u_zoom;
 uniform float u_nearest;
 out vec4 o;
 ${CHANNELS_GLSL}
+${CHECKS_GLSL}
 void main() {
   // the painting's edge: a thin line one screen pixel wide, as the 2D view draws it
   float edge = 1.0 / u_zoom;
@@ -55,10 +78,8 @@ void main() {
     o = line ? vec4(0.0, 0.0, 0.0, 0.35) : vec4(0.0);
     return;
   }
-  // the checkerboard under transparent paint: 8 painting px squares
-  vec2 cell = floor(v_px / 8.0);
-  float dark = mod(cell.x + cell.y, 2.0) < 0.5 ? 1.0 : 0.0;
-  vec3 check = mix(vec3(230.0), vec3(207.0), dark) / 255.0;
+  // the checkerboard under transparent paint
+  vec3 check = checks();
   vec2 uv = v_px / u_size;
   if (u_nearest > 0.5) uv = (floor(v_px) + 0.5) / u_size;
   vec4 c = channels(texture(u_tex, uv));
@@ -210,6 +231,7 @@ export class GlView {
     gl.uniform1f(this.u.nearest, zoom >= 6 ? 1 : 0);
     gl.uniform1i(this.u.tex, 0);
     setChannels(gl, this.prog);
+    setChecks(gl, this.prog, m, vh);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -333,6 +355,7 @@ uniform float u_vh;
 uniform float u_zoom;
 out vec4 o;
 ${CHANNELS_GLSL}
+${CHECKS_GLSL}
 void main() {
   vec2 fc = gl_FragCoord.xy;
   vec2 p = (u_toPaint * vec3(fc.x, u_vh - fc.y, 1.0)).xy;
@@ -343,8 +366,7 @@ void main() {
     o = line ? vec4(0.0, 0.0, 0.0, 0.35) : vec4(0.0);
     return;
   }
-  vec2 cell = floor(p / 8.0);
-  vec3 check = mix(vec3(230.0), vec3(207.0), mod(cell.x + cell.y, 2.0) < 0.5 ? 1.0 : 0.0) / 255.0;
+  vec3 check = checks();
   vec4 c = texelFetch(u_pic, ivec2(fc), 0);
   // (premultiplied here: the channels are picked on straight colour)
   if (u_one >= 0 || u_chan != vec4(1.0)) {
@@ -471,6 +493,7 @@ export class GlLayers {
     gl.uniform1f(u("u_vh"), vh);
     gl.uniform1f(u("u_zoom"), Math.max(1e-3, Math.hypot(m.a, m.b)));
     setChannels(gl, this.finalProg);
+    setChecks(gl, this.finalProg, m, vh);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(0, 0, 0, 0);
