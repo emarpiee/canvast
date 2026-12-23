@@ -414,7 +414,12 @@ export const PAINTING_ACTIONS = {
   transformOptions: {
     title: "Transform tool options", hint: "Mode, place, turn, scale, shear, flips", kind: "view", icon: "scaling",
     options: [
-      { name: "mode", type: "choice", doc: "free, perspective (the free transform so far becomes its start), warp or cage (both start again)", choices: ["free", "perspective", "warp", "cage"] },
+      { name: "mode", type: "choice", doc: "free, perspective (the free transform so far becomes its start), warp, cage or liquify (these start again)", choices: ["free", "perspective", "warp", "cage", "liquify"] },
+      { name: "liquifyMode", type: "choice", doc: "what the Liquify brush does", choices: ["move", "rotate", "scale", "offset", "undo"] },
+      { name: "size", type: "number", doc: "the Liquify brush's size, px", min: 5, max: 1000 }, { name: "amount", type: "number", doc: "the Liquify brush's amount (Undo: at most 1)", min: 0, max: 5 },
+      { name: "spacing", type: "number", doc: "between the Liquify brush's dabs, times a third of its size", min: 0, max: 3 }, { name: "flow", type: "number", doc: "Wash: how fast it reaches its limit", min: 0, max: 1 },
+      { name: "sizePressure", type: "boolean", doc: "the Liquify size follows pen pressure" }, { name: "amountPressure", type: "boolean", doc: "the Liquify amount follows pen pressure" },
+      { name: "reverse", type: "boolean", doc: "the Liquify brush works the other way" }, { name: "wash", type: "boolean", doc: "Wash, not Build Up" },
       { name: "cageEdit", type: "boolean", doc: "true: place the cage's points; false: bend with them (three points first)" },
       { name: "granularity", type: "number", doc: "the cage's grid step when kept: 4, 8, 16 or 32 px" }, { name: "previewGranularity", type: "number", doc: "the cage's grid step while dragging: 4, 8, 16 or 32 px" },
       { name: "warpType", type: "choice", doc: "how warp points pull", choices: ["affine", "rigid", "similitude"] }, { name: "alpha", type: "number", doc: "Anchor Strength", min: 0, max: 10 },

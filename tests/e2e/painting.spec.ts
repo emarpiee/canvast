@@ -2287,7 +2287,7 @@ test.describe("the Painting view", () => {
     const m = await screenOf(p, 600, 500);
     await p.mouse.click(m.x, m.y, { button: "right" });
     const menu = p.getByRole("menu", { name: "Transform Tool Actions" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Perspective", "Warp", "Cage", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Perspective", "Warp", "Cage", "Liquify", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
     await expect(p.getByTestId("painting-pie")).toBeHidden();
     await menu.getByRole("menuitem", { name: "Mirror Horizontal" }).click();
     await expect.poll(async () => (await tf())?.args.sx).toBe(-1);
@@ -2360,7 +2360,25 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Transform");
     expect((await pixel(p, 340, 270, layer))![3]).toBe(0);
     expect((await pixel(p, 400, 270, layer))![3]).toBeGreaterThan(200);
-    await command(p, "painting.transformOptions", { mode: "free" });
+    // Liquify mode, as the original's: a stroke of the Move brush across the paint's left edge pushes it along, away from where it was;
+    // paint further than three times a third of the brush's size from the stroke stays
+    await opts.getByRole("combobox", { name: "Mode" }).selectOption("liquify");
+    await expect(opts.getByRole("combobox", { name: "Brush mode" })).toHaveValue("move");
+    await command(p, "painting.transformOptions", { size: 200, amount: 1 });
+    expect((await pixel(p, 104, 250, layer))![3]).toBeGreaterThan(200);
+    const l0 = await screenOf(p, 60, 250), l1 = await screenOf(p, 160, 250);
+    await p.mouse.move(l0.x, l0.y);
+    await p.mouse.down();
+    await p.mouse.move(l1.x, l1.y, { steps: 10 });
+    await p.mouse.up();
+    await expect.poll(async () => ((await tf()) as unknown as { liquifyMoved?: number } | null)?.liquifyMoved ?? 0).toBeGreaterThan(0);
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => await tf()).toBeNull();
+    expect((await state(p)).undo).toBe("Transform");
+    expect((await pixel(p, 104, 250, layer))![3]).toBe(0);
+    expect((await pixel(p, 420, 250, layer))![3]).toBeGreaterThan(200);
+    await command(p, "painting.transformOptions", { mode: "free", size: 60, amount: 0.05 });
     await command(p, "painting.tool", { tool: "brush" });
   });
 

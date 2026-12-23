@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.322 — Painting: Transform tool's Liquify mode (2026-12-23)
+
+- **Added:** the Transform tool's Liquify mode, as the original's: a brush that moves, rotates, scales, offsets or undoes the paint along the stroke, with Size (`Shift` and a drag), Amount, Spacing, pen pressure, Reverse (or `Ctrl`), Build Up or Wash at a Flow, each brush mode keeping its own settings ([Painting](MANUAL.md#painting)).
+
+### For developers
+
+- `src/painting/grid-warp.ts`: the Liquify grid and its brush dab, drawn by the shared grid; unit tests.
+
 ## 1.4.321 — Painting: Transform tool's Cage mode (2026-12-23)
 
 - **Added:** the Transform tool's Cage mode, as the original's: a cage of points clicked round part of the paint and closed on its first point, then dragged (picked with `Ctrl`, moved, turned and scaled together) to bend only what is inside; Add/Edit Anchor Points or Deform Selection, and the preview and real granularity ([Painting](MANUAL.md#painting)).

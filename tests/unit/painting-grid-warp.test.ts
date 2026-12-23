@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cageMap, gridCoords, gridWarp, insidePoly, warpFnAt, warpGrid, warpPoint, warpStep, type Pt } from "../../src/painting/grid-warp";
+import { cageMap, gridCoords, gridWarp, insidePoly, liquifyDab, liquifyGrid, liquifyMap, liquifyMoved, warpFnAt, warpGrid, warpPoint, warpStep, type Pt } from "../../src/painting/grid-warp";
 
 describe("the shared grid warp", () => {
   it("lays its places as the original's: the start, each multiple of the step, the end", () => {
@@ -82,5 +82,38 @@ describe("the Cage mode's maths", () => {
     gridWarp(src, w, h, { x0: 10, y0: 10, x1: 90, y1: 90 }, cageMap(cage, to), 8, out, (x, y) => insidePoly(cage, x, y));
     expect(out[(80 * w + 80) * 4 + 3]).toBe(0);
     expect(out[(20 * w + 20) * 4 + 3]).toBe(255);
+  });
+});
+
+describe("the Liquify mode's maths", () => {
+  const box = { x0: 0, y0: 0, x1: 100, y1: 100 };
+  it("lays its grid as the shared grid does, unmoved at first", () => {
+    const g = liquifyGrid(box);
+    expect(g.cols).toEqual(gridCoords(0, 100, 8));
+    expect(liquifyMoved(g)).toBe(0);
+    expect(liquifyMap(g)(48, 56)).toEqual([48, 56]);
+  });
+  it("pushes the points near a Move dab its way, the most at its middle, and leaves far ones", () => {
+    const g = liquifyGrid(box);
+    liquifyDab(g, "move", [48, 48], [1, 0], 10, 1, false, 0.2);
+    const at = liquifyMap(g);
+    expect(at(48, 48)[0]).toBeCloseTo(58, 6);
+    expect(at(48, 56)[0] - 48).toBeLessThan(10);
+    expect(at(96, 96)).toEqual([96, 96]);
+  });
+  it("turns round the dab with Rotate, grows away with Scale, and Undo brings the points back", () => {
+    const g = liquifyGrid(box);
+    liquifyDab(g, "scale", [48, 48], [1, 0], 10, 0.5, false, 0.2);
+    expect(liquifyMap(g)(56, 48)[0]).toBeGreaterThan(56);
+    liquifyDab(g, "undo", [48, 48], [1, 0], 10, 1, false, 0.2);
+    expect(liquifyMap(g)(48, 48)).toEqual([48, 48]);
+    const r = liquifyGrid(box);
+    liquifyDab(r, "rotate", [48, 48], [1, 0], 10, 0.05, false, 0.2);
+    expect(liquifyMap(r)(56, 48)[1]).not.toBeCloseTo(48, 3);
+  });
+  it("washes toward a limit at its flow, never past it", () => {
+    const g = liquifyGrid(box);
+    for (let i = 0; i < 50; i++) liquifyDab(g, "move", [48, 48], [1, 0], 10, 1, true, 0.5);
+    expect(liquifyMap(g)(48, 48)[0]).toBeCloseTo(58, 3);
   });
 });

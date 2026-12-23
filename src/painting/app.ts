@@ -9,7 +9,7 @@ import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
-import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAULTS, type MeasureUnit, type PaintSetting, type SamplerOptions, type SettingRowsOptions, GRANULARITIES, TRANSFORM_MODES, type TransformMode, WARP_TYPES } from "./tool-options";
+import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAULTS, type MeasureUnit, type PaintSetting, type SamplerOptions, type SettingRowsOptions, cleanLiquify, GRANULARITIES, type LiquifyOptions, TRANSFORM_MODES, type TransformMode, WARP_TYPES } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
@@ -61,7 +61,7 @@ import { presetOf, type PresetSettings } from "./preset";
 import { openBrushEditor } from "./brush-editor";
 import { Scratchpad } from "./scratchpad";
 import * as tfm from "./transform";
-import { cageMap, insidePoly, warpFnAt, warpGrid, warpPicked, warpPoint, warpStep, type WarpFn, type WarpType } from "./grid-warp";
+import { cageMap, insidePoly, LIQUIFY_MODES, liquifyDab, liquifyGrid, liquifyMap, liquifyMoved, warpFnAt, warpGrid, warpPicked, warpPoint, warpStep, type LiquifyGrid, type LiquifyMode, type WarpFn, type WarpType } from "./grid-warp";
 import { angleSnap, flatten, makeSmooth, cleanNodes, type BezierNode } from "./bezier";
 import { combinePoints, fitCurve } from "./fit";
 import { cleanMagnetic, greyOf, MagneticWorker, MAGNETIC_DEFAULTS, type MagneticOptions } from "./magnetic";
@@ -276,7 +276,7 @@ interface Prefs {
   /** Brushes taken out of the lists (Delete preset, as the original's: its file is kept). */
   removed: string[];
   /** The Transform tool's switches: scale keeps its ratio; scale and the like go about the pivot (Alt the other way). */
-  transformTool: { keepAspect: boolean; aroundPivot: boolean; mode: TransformMode; warpType: WarpType; alpha: number; density: number; custom: boolean; granularity: number; previewGranularity: number };
+  transformTool: { keepAspect: boolean; aroundPivot: boolean; mode: TransformMode; warpType: WarpType; alpha: number; density: number; custom: boolean; granularity: number; previewGranularity: number; liquifyMode: LiquifyMode; liquify: Record<LiquifyMode, LiquifyOptions> };
   multibrush: MultiOptions;
   dyna: DynaOptions;
   magnetic: MagneticOptions;
@@ -324,7 +324,7 @@ const CURVES: Record<string, Curve> = {
 };
 /** Strings of a kept list (anything else dropped). */
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16 }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions> }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -374,7 +374,7 @@ function readPrefs(raw: string): Prefs {
       gradientTool: cleanGradientOptions(o.gradientTool as Partial<Record<keyof GradientOptions, unknown>> | undefined),
       crop: cleanCrop(o.crop as Partial<Record<keyof CropOptions, unknown>> | undefined),
       editorPanels: { scratchpad: o.editorPanels?.scratchpad !== false, presets: o.editorPanels?.presets !== false, engine: typeof o.editorPanels?.engine === "string" && (o.editorPanels.engine === "all" || o.editorPanels.engine in ENGINE_NAMES) ? o.editorPanels.engine : "all" },
-      transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true, mode: (TRANSFORM_MODES as readonly unknown[]).includes(o.transformTool?.mode) ? o.transformTool!.mode! : "free", warpType: (WARP_TYPES as readonly unknown[]).includes(o.transformTool?.warpType) ? o.transformTool!.warpType! : "rigid", alpha: typeof o.transformTool?.alpha === "number" && Number.isFinite(o.transformTool.alpha) ? clamp(o.transformTool.alpha, 0, 10) : 1, density: typeof o.transformTool?.density === "number" && Number.isFinite(o.transformTool.density) ? Math.round(clamp(o.transformTool.density, 2, 30)) : 3, custom: o.transformTool?.custom === true, granularity: GRANULARITIES.includes(o.transformTool?.granularity as number) ? o.transformTool!.granularity! : 8, previewGranularity: GRANULARITIES.includes(o.transformTool?.previewGranularity as number) ? o.transformTool!.previewGranularity! : 16 },
+      transformTool: { keepAspect: o.transformTool?.keepAspect === true, aroundPivot: o.transformTool?.aroundPivot === true, mode: (TRANSFORM_MODES as readonly unknown[]).includes(o.transformTool?.mode) ? o.transformTool!.mode! : "free", warpType: (WARP_TYPES as readonly unknown[]).includes(o.transformTool?.warpType) ? o.transformTool!.warpType! : "rigid", alpha: typeof o.transformTool?.alpha === "number" && Number.isFinite(o.transformTool.alpha) ? clamp(o.transformTool.alpha, 0, 10) : 1, density: typeof o.transformTool?.density === "number" && Number.isFinite(o.transformTool.density) ? Math.round(clamp(o.transformTool.density, 2, 30)) : 3, custom: o.transformTool?.custom === true, granularity: GRANULARITIES.includes(o.transformTool?.granularity as number) ? o.transformTool!.granularity! : 8, previewGranularity: GRANULARITIES.includes(o.transformTool?.previewGranularity as number) ? o.transformTool!.previewGranularity! : 16, liquifyMode: LIQUIFY_MODES.includes(o.transformTool?.liquifyMode as LiquifyMode) ? o.transformTool!.liquifyMode! : "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(o.transformTool?.liquify?.[m])])) as Record<LiquifyMode, LiquifyOptions> },
       magnetic: cleanMagnetic(o.magnetic as Partial<Record<keyof MagneticOptions, unknown>> | undefined),
       enclose: cleanEnclose(o.enclose as Partial<Record<keyof EncloseOptions, unknown>> | undefined),
       smartPatch: cleanSmartPatch(o.smartPatch as Partial<Record<keyof SmartPatchOptions, unknown>> | undefined),
@@ -1516,12 +1516,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     transform: () => {
       const t = tf, tt = prefs.transformTool;
       const cage = t && caging() ? warpOf(t) : null, cageState = { ready: !!cage && cage.orig.length >= 3, editing: !cage || cage.editing };
-      if (!t) return { values: null, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot: 8, mode: tt.mode, warp: tt, cage: cageState };
+      if (!t) return { values: null, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot: 8, mode: tt.mode, warp: tt, cage: cageState, liquify: { ...liqOptions(), mode: tt.liquifyMode } };
       const a = t.args, [x, y] = tfm.positionOf(a), r2 = (v: number): number => Math.round(v * 100) / 100;
       const hw = (t.bounds.x1 - t.bounds.x0) / 2, hh = (t.bounds.y1 - t.bounds.y0) / 2;
       const pivot = tfm.PIVOT_DIRS.findIndex(([dx, dy]) => Math.abs(dx * hw - a.pivot[0]) < 1e-6 && Math.abs(dy * hh - a.pivot[1]) < 1e-6);
       const deg = ((((a.az * 180) / Math.PI) % 360) + 360) % 360;
-      return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot, mode: tt.mode, warp: tt, cage: cageState };
+      return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot, mode: tt.mode, warp: tt, cage: cageState, liquify: { ...liqOptions(), mode: tt.liquifyMode } };
     },
     crop: () => ({ options: prefs.crop, rect: cropBox.rect, locks: { width: cropBox.widthLocked, height: cropBox.heightLocked, ratio: cropBox.ratioLocked }, ratio: cropBox.ratio, typeOff: !cropTypeSelectable() }),
     references: () => {
@@ -4221,13 +4221,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
   // (Perspective mode: its projective matrix, after the free transform's; its handles and drag of their own, as the original's strategies)
-  type Tf = { ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null };
+  type Tf = { ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null };
   /** The Warp mode's points, as the original's: where each started and where it is now, the picked ones, and whether points are being placed. */
   type Warp = { orig: tfm.Pt[]; transf: tfm.Pt[]; sel: number[]; editing: boolean };
   let tf: Tf | null = null;
   /** The whole transform: the free one, then the perspective. */
   const tfFinal = (t: Tf): tfm.Projective => tfm.mulP(t.persp, tfm.fromAffine(tfm.matrixOf(t.args)));
-  const tfChanged = (t: Tf): boolean => (warping() ? warpOf(t).transf.some((q, i) => q[0] !== warpOf(t).orig[i]![0] || q[1] !== warpOf(t).orig[i]![1]) : !tfm.isIdentity(t.args) || !tfm.isPIdentity(t.persp));
+  const liquifying = (): boolean => prefs.transformTool.mode === "liquify";
+  const liqOf = (t: Tf): LiquifyGrid => (t.liq ??= liquifyGrid(t.bounds));
+  const liqOptions = (): LiquifyOptions => prefs.transformTool.liquify[prefs.transformTool.liquifyMode];
+  const tfChanged = (t: Tf): boolean => liquifying() ? liquifyMoved(liqOf(t)) > 0 : (warping() ? warpOf(t).transf.some((q, i) => q[0] !== warpOf(t).orig[i]![0] || q[1] !== warpOf(t).orig[i]![1]) : !tfm.isIdentity(t.args) || !tfm.isPIdentity(t.persp));
   const warping = (): boolean => prefs.transformTool.mode === "warp" || prefs.transformTool.mode === "cage";
   const caging = (): boolean => prefs.transformTool.mode === "cage";
   /** The Warp mode's points, made when first needed: a grid of Subdivide by Subdivide over the box, or none to place (Draw). */
@@ -4239,6 +4242,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const warpOf = (t: Tf): Warp => (t.warp ??= freshWarp(t.bounds));
   /** What the transform does to the pixels: the Warp mode's bend, or the matrix. */
   const tfMap = (t: Tf, preview = false): ops.AnyMatrix => {
+    if (liquifying()) return { box: t.bounds, fn: liquifyMap(liqOf(t)) };
     if (!warping()) return tfFinal(t);
     const w = warpOf(t), tt = prefs.transformTool, orig = w.orig.slice(), transf = w.transf.slice();
     if (!caging()) return { box: t.bounds, fn: (x, y) => warpPoint(tt.warpType, [x, y], orig, transf, tt.alpha) };
@@ -4336,6 +4340,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
     redraw();
     toolOptions.draw();
   }
+  /**
+   * The Liquify brush along the pointer, as the original's: a dab every Spacing times a third of its size, each going the way the pointer
+   * goes; `Ctrl` reverses it while held. With no move at all, one dab where it was let go.
+   */
+  function liquifyTo(e: PointerEvent, q: tfm.Pt, last: boolean): void {
+    const t = tf!, d = t.ldrag!, g = liqOf(t), mode = prefs.transformTool.liquifyMode, o = liqOptions();
+    const pr = e.pointerType === "mouse" || !e.pressure ? 1 : e.pressure, sigma = ((o.sizePressure ? pr : 1) * o.size) / 3;
+    const amount = (o.amountPressure ? pr : 1) * o.amount * (mode !== "undo" && o.reverse !== (e.ctrlKey || e.metaKey) ? -1 : 1);
+    const step = Math.max(0.5, o.spacing * sigma), dx = q[0] - d.last[0], dy = q[1] - d.last[1], len = Math.hypot(dx, dy);
+    if (len > 0) {
+      const dir: tfm.Pt = [dx / len, dy / len];
+      let at = step - d.left;
+      for (; at <= len; at += step) liquifyDab(g, mode, [d.last[0] + dir[0] * at, d.last[1] + dir[1] * at], dir, sigma, amount, o.wash, o.flow), (d.painted = true);
+      d.left = len - (at - step);
+      d.last = q;
+    }
+    if (last && !d.painted) liquifyDab(g, mode, q, [1, 0], sigma, amount, o.wash, o.flow);
+  }
   /** The layers put back as they were (the transform not kept). */
   function transformRestore(): void {
     const p = painting, t = tf;
@@ -4364,6 +4386,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (tool !== "transform" || !t || !painting) return;
     if (prefs.transformTool.mode === "perspective") return drawPerspective(t);
     if (warping()) return drawWarp(t);
+    if (liquifying()) return drawLiquify(t);
     const z = pose.zoom, m = tfm.matrixOf(t.args), b = t.bounds;
     const sx = Math.hypot(m[0], m[1]) * z || 1, sy = Math.hypot(m[2], m[3]) * z || 1, maxD = 0.2 * Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0));
     const dX = Math.min(maxD, 12 / sx), dY = Math.min(maxD, 12 / sy);
@@ -4475,8 +4498,30 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ox.fill(fill);
     ox.restore();
   }
+  /** The Liquify brush's outline at the pointer, as the original's: a circle of its size (with Rotate a mark of the way it turns). */
+  function drawLiquify(t: Tf): void {
+    const q = t.ldrag && !t.ldrag.resize ? t.ldrag.last : t.lhover;
+    if (!q) return;
+    const z = pose.zoom, r = liqOptions().size / 2, path = new Path2D();
+    path.ellipse(q[0], q[1], r, r, 0, 0, Math.PI * 2);
+    if (prefs.transformTool.liquifyMode === "rotate") {
+      const k = liqOptions().reverse ? -1 : 1, s = Math.min(1, (2 * r) / 15);
+      path.moveTo(q[0] + r - 3 * s, q[1] + 4 * s * k);
+      path.lineTo(q[0] + r, q[1]);
+      path.lineTo(q[0] + r + 3 * s, q[1] + 4 * s * k);
+    }
+    ox.save();
+    ox.lineWidth = 2 / z;
+    ox.strokeStyle = "#ffffff";
+    ox.stroke(path);
+    ox.lineWidth = 1 / z;
+    ox.strokeStyle = "#000000";
+    ox.stroke(path);
+    ox.restore();
+  }
   /** The cursor over the box: what a press would drag (the original's scale cursors by direction, a hand on the pivot). */
   const transformCursor = (): string => {
+    if (tf && liquifying()) return "crosshair";
     if (tf && warping()) {
       const k = (tf.wdrag?.fn ?? tf.whover)?.kind;
       return k === "point" ? "pointer" : k === "multi" ? "crosshair" : k === "move" ? "move" : k === "rotate" ? "alias" : k === "scale" ? "ns-resize" : "default";
@@ -4514,6 +4559,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       { name: "Perspective", icon: "perspective", hint: "", checked: prefs.transformTool.mode === "perspective", does: ["transformOptions", { mode: "perspective" }] },
       { name: "Warp", icon: "warpGrid", hint: "", checked: prefs.transformTool.mode === "warp", does: ["transformOptions", { mode: "warp" }] },
       { name: "Cage", icon: "cage", hint: "", checked: caging(), does: ["transformOptions", { mode: "cage" }] },
+      { name: "Liquify", icon: "push", hint: "", checked: liquifying(), does: ["transformOptions", { mode: "liquify" }] },
       // (the free transform's own rows only in Free mode, as the original's)
       ...(prefs.transformTool.mode !== "free"
         ? []
@@ -4794,7 +4840,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (tool === "move") return startMove(e);
     if (tool === "transform" && e.button === 0) {
       if (!tf && !transformStart()) return;
-      if (warping()) {
+      if (liquifying()) {
+        // (Shift and a drag sizes the brush, as the original's)
+        tf!.ldrag = e.shiftKey ? { last: at(e), left: 0, painted: false, resize: { x0: e.clientX, size0: liqOptions().size } } : { last: at(e), left: Math.max(0.5, (liqOptions().spacing * liqOptions().size) / 3), painted: false };
+      } else if (warping()) {
         const t = tf!, w = warpOf(t), q = at(e), fn = warpFnAt(w.transf, w.editing, q, 8 / pose.zoom, e.ctrlKey || e.metaKey);
         if (!fn) return;
         if (fn.kind === "add") {
@@ -4988,6 +5037,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
       transformPreview();
       return redrawOver();
     }
+    if (tf?.ldrag) {
+      const d = tf.ldrag;
+      if (d.resize) {
+        liqOptions().size = Math.min(1000, Math.max(5, d.resize.size0 + (e.clientX - d.resize.x0) / pose.zoom));
+        toolOptions.draw();
+      } else {
+        liquifyTo(e, at(e), false);
+        transformPreview();
+      }
+      return redrawOver();
+    }
+    if (tool === "transform" && tf && liquifying()) {
+      tf.lhover = at(e);
+      redrawOver();
+    }
     if (tf?.wdrag) {
       const d = tf.wdrag, w = warpOf(tf), q = at(e);
       if (d.fn.kind === "point") {
@@ -5115,6 +5179,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         w.transf = w.orig.map((p) => [p[0], p[1]] as tfm.Pt);
         toolOptions.draw();
       } else if (w.orig.length === 3 && w.editing) toolOptions.draw();
+    }
+    if (tf?.ldrag) {
+      if (tf.ldrag.resize) keep();
+      else (liquifyTo(e, at(e), true), transformPreview());
+      tf.ldrag = null;
+      return redrawOver();
     }
     if (tf?.drag || tf?.pdrag || tf?.wdrag) {
       tf.drag = null;
@@ -8749,6 +8819,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           tf.args = tf.start;
           tf.persp = tfm.P_IDENTITY;
           delete tf.warp;
+          delete tf.liq;
           transformPreview();
         }
         redrawOver();
@@ -8778,10 +8849,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const mode = str(o["mode"]);
         if (mode !== undefined && !(TRANSFORM_MODES as readonly string[]).includes(mode)) return fail(`"mode" is ${TRANSFORM_MODES.join(" or ")}.`);
         if (mode && mode !== tt.mode) {
-          const fromPoints = tt.mode === "warp" || tt.mode === "cage";
+          const fromPoints = tt.mode === "warp" || tt.mode === "cage" || tt.mode === "liquify";
           tt.mode = mode as TransformMode;
           // (into or out of Warp or Cage the transform starts again, as the original's; into Perspective the whole free transform becomes its matrix)
-          if (tf && (fromPoints || warping())) (tf.args = tf.start), (tf.persp = tfm.P_IDENTITY), delete tf.warp;
+          if (tf && (fromPoints || warping() || liquifying())) (tf.args = tf.start), (tf.persp = tfm.P_IDENTITY), delete tf.warp, delete tf.liq;
           if (mode === "cage") host.say("Create 3 points on the canvas to begin");
           else if (tf && mode === "perspective") (tf.persp = tfFinal(tf)), (tf.args = tfm.freeArgs(tf.bounds));
           if (tf) transformPreview();
@@ -8798,6 +8869,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (de !== undefined) {
           tt.density = Math.round(Math.min(30, Math.max(2, de)));
           if (tf && !tt.custom) delete tf.warp;
+        }
+        const lm = str(o["liquifyMode"]);
+        if (lm !== undefined && !(LIQUIFY_MODES as readonly string[]).includes(lm)) return fail(`"liquifyMode" is ${LIQUIFY_MODES.join(", ")}.`);
+        if (lm) tt.liquifyMode = lm as LiquifyMode;
+        {
+          // (the brush's settings, kept for the brush mode in use; Undo's amount at most 1, as the original's)
+          const lo = liqOptions(), lims = { size: [5, 1000], amount: [0, tt.liquifyMode === "undo" ? 1 : 5], spacing: [0, 3], flow: [0, 1] } as const;
+          for (const k of ["size", "amount", "spacing", "flow"] as const) {
+            const v = num(o[k]);
+            if (v !== undefined) lo[k] = Math.min(lims[k][1], Math.max(lims[k][0], v));
+          }
+          for (const k of ["sizePressure", "amountPressure", "reverse", "wash"] as const) if (typeof o[k] === "boolean") lo[k] = o[k] as boolean;
         }
         for (const k of ["granularity", "previewGranularity"] as const) {
           const g = num(o[k]);
@@ -9130,7 +9213,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         selectAction: prefs.selectAction,
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
         brushEdited: edited.has(prefs.brush),
-        transform: tf ? { bounds: tf.bounds, args: tf.args, persp: tf.persp, options: prefs.transformTool, ...(warping() ? { warp: warpOf(tf) } : {}) } : null,
+        transform: tf ? { bounds: tf.bounds, args: tf.args, persp: tf.persp, options: prefs.transformTool, ...(warping() ? { warp: warpOf(tf) } : {}), ...(liquifying() ? { liquifyMoved: liquifyMoved(liqOf(tf)) } : {}) } : null,
         dyna: prefs.dyna,
         bezier: figure?.kind === "bezier" ? figure.nodes.map((n) => n.p) : null,
         colorize: ((): Record<string, unknown> | null => {

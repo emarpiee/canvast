@@ -86,7 +86,7 @@ export interface ToolOptionsCtx {
   /** The Freehand Brush's or the Multibrush's Snap to Assistants. */
   assistSnap(): { on: boolean; magnetism: number; singleLine: boolean; eraser: boolean };
   /** The Transform tool's values as its fields show them (null: no box yet), and its switches. */
-  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number; mode: TransformMode; warp: { warpType: string; alpha: number; density: number; custom: boolean; granularity: number; previewGranularity: number }; cage: { ready: boolean; editing: boolean } };
+  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number; mode: TransformMode; warp: { warpType: string; alpha: number; density: number; custom: boolean; granularity: number; previewGranularity: number }; cage: { ready: boolean; editing: boolean }; liquify: LiquifyOptions & { mode: string } };
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -97,12 +97,35 @@ export interface ToolOptionsCtx {
 }
 
 /** The Transform tool's modes, as the original's buttons (the others come later). */
-export const TRANSFORM_MODES = ["free", "perspective", "warp", "cage"] as const;
+export const TRANSFORM_MODES = ["free", "perspective", "warp", "cage", "liquify"] as const;
+/** The Liquify brush's settings, kept for each of its modes, as the original's. */
+export type LiquifyOptions = { size: number; amount: number; spacing: number; flow: number; sizePressure: boolean; amountPressure: boolean; reverse: boolean; wash: boolean };
+export const LIQUIFY_DEFAULTS: LiquifyOptions = { size: 60, amount: 0.05, spacing: 0.2, flow: 0.2, sizePressure: false, amountPressure: false, reverse: false, wash: false };
+/** Liquify settings from saved data: each one checked, the original's default where it is missing or wrong. */
+export function cleanLiquify(v: unknown): LiquifyOptions {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>, d = LIQUIFY_DEFAULTS;
+  const n = (k: keyof LiquifyOptions, lo: number, hi: number): number => (typeof o[k] === "number" && Number.isFinite(o[k]) ? Math.min(hi, Math.max(lo, o[k] as number)) : (d[k] as number));
+  const b = (k: keyof LiquifyOptions): boolean => (typeof o[k] === "boolean" ? (o[k] as boolean) : (d[k] as boolean));
+  return { size: n("size", 5, 1000), amount: n("amount", 0, 5), spacing: n("spacing", 0, 3), flow: n("flow", 0, 1), sizePressure: b("sizePressure"), amountPressure: b("amountPressure"), reverse: b("reverse"), wash: b("wash") };
+}
 /** The Cage mode's grid steps, px (the original's granularity). */
 export const GRANULARITIES: readonly number[] = [4, 8, 16, 32];
 export const WARP_TYPES = ["affine", "rigid", "similitude"] as const;
 export type TransformMode = (typeof TRANSFORM_MODES)[number];
-const MODE_ROW: PaintSetting = { k: "mode", t: "choice", label: "Mode", def: "free", opts: [["free", "Free"], ["perspective", "Perspective"], ["warp", "Warp"], ["cage", "Cage"]], dropdown: true, tip: "How the box changes the paint" };
+const MODE_ROW: PaintSetting = { k: "mode", t: "choice", label: "Mode", def: "free", opts: [["free", "Free"], ["perspective", "Perspective"], ["warp", "Warp"], ["cage", "Cage"], ["liquify", "Liquify"]], dropdown: true, tip: "How the box changes the paint" };
+const BRUSHING = ["liquifyMode", "move", "rotate", "scale", "offset"];
+/** The Liquify mode's rows, as the original's: what the brush does, its size, amount and spacing, and how it builds up. */
+const LIQUIFY_ROWS: readonly PaintSetting[] = [
+  { k: "liquifyMode", t: "choice", label: "Brush mode", def: "move", dropdown: true, opts: [["move", "Move"], ["rotate", "Rotate"], ["scale", "Scale"], ["offset", "Offset"], ["undo", "Undo"]] },
+  { k: "size", t: "range", label: "Size", min: 5, max: 1000, step: 1, def: 60, usual: [5, 300], exp: 3, tip: "Size of the deformation brush" },
+  { k: "sizePressure", t: "toggle", label: "Size pressure", def: false, tip: "Scale Size by stylus pressure" },
+  { k: "amount", t: "range", label: "Amount", min: 0, max: 5, step: 0.01, def: 0.05, usual: [0, 1], tip: "Amount of the deformation you get" },
+  { k: "amountPressure", t: "toggle", label: "Amount pressure", def: false, tip: "Scale Amount by stylus pressure" },
+  { k: "buildUp", t: "choice", label: "Build mode", def: "build", opts: [["build", "Build Up"], ["wash", "Wash"]], when: BRUSHING },
+  { k: "flow", t: "range", label: "Flow", min: 0, max: 1, step: 0.01, def: 0.2, usual: [0, 1], when: ["buildUp", "wash"], tip: "Wash: how fast the deformation limit is reached" },
+  { k: "reverse", t: "toggle", label: "Reverse", def: false, when: BRUSHING, tip: "Reverse direction of the current deformation tool" },
+  { k: "spacing", t: "range", label: "Spacing", min: 0, max: 3, step: 0.01, def: 0.2, usual: [0, 1], exp: 3, tip: "Space between two applications of the deformation" },
+];
 const GRAIN_OPTS = GRANULARITIES.map((g) => [String(g), String(g)] as const);
 /** The Cage mode's rows, as the original's: placing the cage or bending with it (once it has three points), and its grid steps. */
 const CAGE_ROWS: readonly PaintSetting[] = [
@@ -301,7 +324,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
     if (t.id === "transform") {
       const m = c.transform().mode;
-      return m === "perspective" ? [{ title: "Perspective", items: [MODE_ROW] }] : m === "warp" ? [{ title: "Warp", items: [MODE_ROW, ...WARP_ROWS] }] : m === "cage" ? [{ title: "Cage", items: [MODE_ROW, ...CAGE_ROWS] }] : [{ title: "Free Transform", items: [MODE_ROW, ...TRANSFORM_ROWS] }];
+      return m === "perspective" ? [{ title: "Perspective", items: [MODE_ROW] }] : m === "warp" ? [{ title: "Warp", items: [MODE_ROW, ...WARP_ROWS] }] : m === "cage" ? [{ title: "Cage", items: [MODE_ROW, ...CAGE_ROWS] }] : m === "liquify" ? [{ title: "Liquify", items: [MODE_ROW, ...LIQUIFY_ROWS] }] : [{ title: "Free Transform", items: [MODE_ROW, ...TRANSFORM_ROWS] }];
     }
     if (t.id === "zoom") return [{ title: t.name, items: [{ k: "zoomMode", t: "choice", label: "Zoom", opts: [["in", "Zoom in"], ["out", "Zoom out"]], def: "in" }] }];
     if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : []), ...(t.id === "magnetic" ? [{ title: "Path options", items: MAGNETIC_ROWS }] : [])];
@@ -349,6 +372,9 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       if (k === "mode") return tr.mode;
       if (k === "custom") return tr.warp.custom ? "draw" : "grid";
       if (k === "cageReady") return tr.cage.ready ? "yes" : "no";
+      if (k === "liquifyMode") return tr.liquify.mode;
+      if (k === "buildUp") return tr.liquify.wash ? "wash" : "build";
+      if (k in LIQUIFY_DEFAULTS) return tr.liquify[k as keyof LiquifyOptions];
       if (k === "cageEdit") return tr.cage.editing ? "edit" : "deform";
       if (k === "granularity" || k === "previewGranularity") return String(tr.warp[k]);
       if (k === "warpType" || k === "alpha" || k === "density") return tr.warp[k];
@@ -402,7 +428,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t === "fill") c.run("fillOptions", rest);
     else if (t === "enclose") c.run("encloseOptions", rest);
     else if (t === "gradient") c.run("gradientOptions", rest);
-    else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : k === "custom" ? v === "draw" : k === "cageEdit" ? v === "edit" : k === "granularity" || k === "previewGranularity" ? Number(v) : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
+    else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k === "buildUp" ? "wash" : k, k === "buildUp" ? v === "wash" : k === "pivot" ? Number(v) : k === "custom" ? v === "draw" : k === "cageEdit" ? v === "edit" : k === "granularity" || k === "previewGranularity" ? Number(v) : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
     else if (t === "crop") c.run("cropOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [CROP_NAMES[k] ?? k, v])));
     else if (isSelectTool(t)) c.run("selectOptions", { tool: t, ...rest });
     else c.run("smoothing", rest);

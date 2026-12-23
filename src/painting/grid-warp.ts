@@ -334,3 +334,57 @@ export function cageMap(orig: readonly Pt[], transf: readonly Pt[]): (x: number,
     return [x, y];
   };
 }
+
+// ---- the Liquify mode's maths, as the original's: a fine grid over the box whose points a brush pushes, turns, grows or brings back
+
+export type LiquifyMode = "move" | "scale" | "rotate" | "offset" | "undo";
+export const LIQUIFY_MODES: readonly LiquifyMode[] = ["move", "rotate", "scale", "offset", "undo"];
+export type LiquifyGrid = { readonly cols: number[]; readonly rows: number[]; readonly orig: Pt[]; transf: Pt[] };
+/** The grid over the box: a point every `step` px, as the shared grid lays them. */
+export function liquifyGrid(b: { x0: number; y0: number; x1: number; y1: number }, step = 8): LiquifyGrid {
+  const cols = gridCoords(b.x0, b.x1, step), rows = gridCoords(b.y0, b.y1, step);
+  const orig = rows.flatMap((y) => cols.map((x): Pt => [x, y]));
+  return { cols, rows, orig, transf: orig.slice() };
+}
+/** Where each grid place went (a place not on the grid stays). */
+export function liquifyMap(g: LiquifyGrid): (x: number, y: number) => Pt {
+  const ci = new Map(g.cols.map((c, i) => [c, i])), ri = new Map(g.rows.map((r, i) => [r, i])), n = g.cols.length, t = g.transf.slice();
+  return (x, y) => {
+    const c = ci.get(x), r = ri.get(y);
+    return c === undefined || r === undefined ? [x, y] : t[r * n + c]!;
+  };
+}
+export const liquifyMoved = (g: LiquifyGrid): number => g.transf.reduce((k, q, i) => k + (Math.abs(q[0] - g.orig[i]![0]) + Math.abs(q[1] - g.orig[i]![1]) > 1e-6 ? 1 : 0), 0);
+/**
+ * One dab of the brush at `at` going `dir` (a unit vector), as the original's: `sigma` is a third of the brush's size, `amount` already
+ * signed by Reverse. Build Up moves the points where they are now; Wash moves them toward the dab's own result, at Flow, only further.
+ */
+export function liquifyDab(g: LiquifyGrid, mode: LiquifyMode, at: Pt, dir: Pt, sigma: number, amount: number, wash: boolean, flow: number): void {
+  const max = 3 * sigma, right = inward(dir, -1);
+  const op = (pt: Pt, d: Pt, lam: number): Pt => {
+    if (mode === "move" || mode === "offset") {
+      const o = mode === "move" ? dir : right;
+      return [pt[0] + lam * o[0] * sigma * amount, pt[1] + lam * o[1] * sigma * amount];
+    }
+    if (mode === "scale") return [at[0] + (1 + amount * lam) * d[0], at[1] + (1 + amount * lam) * d[1]];
+    const a = 2 * Math.PI * amount * lam, s = Math.sin(a), c = Math.cos(a);
+    return [at[0] + c * d[0] + s * d[1], at[1] - s * d[0] + c * d[1]];
+  };
+  for (let i = 0; i < g.orig.length; i++) {
+    if (mode === "undo") {
+      const q = g.transf[i]!, d = Math.hypot(q[0] - at[0], q[1] - at[1]);
+      if (d > max) continue;
+      const lam = Math.exp(-0.5 * (d / sigma) ** 2) * amount, o = g.orig[i]!;
+      g.transf[i] = [o[0] * lam + q[0] * (1 - lam), o[1] * lam + q[1] * (1 - lam)];
+    } else if (!wash) {
+      const q = g.transf[i]!, d: Pt = [q[0] - at[0], q[1] - at[1]], dist = Math.hypot(d[0], d[1]);
+      if (dist > max) continue;
+      g.transf[i] = op(q, d, Math.exp(-0.5 * (dist / sigma) ** 2));
+    } else {
+      const o = g.orig[i]!, d: Pt = [o[0] - at[0], o[1] - at[1]], dist = Math.hypot(d[0], d[1]);
+      if (dist > max) continue;
+      const dst = op(o, d, Math.exp(-0.5 * (dist / sigma) ** 2)), q = g.transf[i]!;
+      if (Math.hypot(dst[0] - o[0], dst[1] - o[1]) > Math.hypot(q[0] - o[0], q[1] - o[1])) g.transf[i] = [(1 - flow) * q[0] + flow * dst[0], (1 - flow) * q[1] + flow * dst[1]];
+    }
+  }
+}
