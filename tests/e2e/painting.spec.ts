@@ -2402,6 +2402,20 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Transform");
     expect((await pixel(p, mx, my - 20, layer))![3]).toBeGreaterThan(200);
     await command(p, "painting.transformOptions", { mode: "free", size: 60, amount: 0.05 });
+    // Free mode's turn about X and Y, as the original's: Ctrl and a drag up turns it about X (the pivot kept), its field shows the turn
+    const x0 = await screenOf(p, 200, 250), x1 = await screenOf(p, 200, 200);
+    await p.keyboard.down("Control");
+    await p.mouse.move(x0.x, x0.y);
+    await p.mouse.down();
+    await p.mouse.move(x1.x, x1.y, { steps: 6 });
+    await p.mouse.up();
+    await p.keyboard.up("Control");
+    await expect.poll(async () => ((await tf()) as unknown as { args: { ax?: number } } | null)?.args.ax ?? 0).toBeGreaterThan(0);
+    await expect(opts.getByRole("spinbutton", { name: "Rotation X value" })).not.toHaveValue("0");
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => await tf()).toBeNull();
+    expect((await state(p)).undo).toBe("Transform");
     await command(p, "painting.tool", { tool: "brush" });
   });
 

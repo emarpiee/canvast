@@ -428,7 +428,7 @@ export const PAINTING_ACTIONS = {
       { name: "warpType", type: "choice", doc: "how warp points pull", choices: ["affine", "rigid", "similitude"] }, { name: "alpha", type: "number", doc: "Anchor Strength", min: 0, max: 10 },
       { name: "custom", type: "boolean", doc: "warp points placed by clicking, not a grid" }, { name: "density", type: "number", doc: "warp grid points per side", min: 2, max: 30 },
       { name: "x", type: "number", doc: "the pivot's place across, px" }, { name: "y", type: "number", doc: "the pivot's place down, px" },
-      { name: "rotation", type: "number", doc: "degrees, clockwise" }, { name: "width", type: "number", doc: "horizontal scale, %" }, { name: "height", type: "number", doc: "vertical scale, %" },
+      { name: "rotation", type: "number", doc: "degrees, clockwise" }, { name: "rotationX", type: "number", doc: "turn about X, degrees" }, { name: "rotationY", type: "number", doc: "turn about Y, degrees" }, { name: "camera", type: "number", doc: "the camera's height over the picture, px (the turns about X and Y)", min: 1, max: 20000 }, { name: "width", type: "number", doc: "horizontal scale, %" }, { name: "height", type: "number", doc: "vertical scale, %" },
       { name: "shearX", type: "number", doc: "horizontal shear, %", min: -500, max: 500 }, { name: "shearY", type: "number", doc: "vertical shear, %", min: -500, max: 500 },
       { name: "keepAspect", type: "boolean", doc: "scale keeps its ratio" }, { name: "aroundPivot", type: "boolean", doc: "transform around the pivot point (Alt)" },
       { name: "pivot", type: "number", doc: "the pivot on the box: 0 right, then anticlockwise to 7, 8 the centre", min: 0, max: 8 },

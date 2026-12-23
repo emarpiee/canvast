@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.324 — Painting: Transform tool's turn in space (2026-12-23)
+
+- **Added:** the Transform tool's Free mode turns about X and Y, as the original's: `Ctrl` and a drag (up and down about X, across about Y), or the Rotation X, Rotation Y and Camera height fields in Tool Options; the handles keep working on the turned box ([Painting](MANUAL.md#painting)).
+
+### For developers
+
+- `src/painting/transform.ts`: `FreeArgs` gains `ax`, `ay` and `cam`; `fullOf`, `turnOf`, `mapA`, `unmapA`; scaling a turned box is solved by Gauss-Newton steps.
+
 ## 1.4.323 — Painting: Transform tool's Mesh mode (2026-12-23)
 
 - **Added:** the Transform tool's Mesh mode, as the original's: a grid of patches with curved sides, bent by dragging its nodes, handles, sides or patches; `Shift` on a border node drags its line, `Ctrl` picks nodes, `Alt` adds or moves a line, and outside it turns, moves or scales; Columns, Rows, Show handles, Lock handles symmetrically and Scale handles proportionally in Tool Options ([Painting](MANUAL.md#painting)).

@@ -1522,8 +1522,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const a = t.args, [x, y] = tfm.positionOf(a), r2 = (v: number): number => Math.round(v * 100) / 100;
       const hw = (t.bounds.x1 - t.bounds.x0) / 2, hh = (t.bounds.y1 - t.bounds.y0) / 2;
       const pivot = tfm.PIVOT_DIRS.findIndex(([dx, dy]) => Math.abs(dx * hw - a.pivot[0]) < 1e-6 && Math.abs(dy * hh - a.pivot[1]) < 1e-6);
-      const deg = ((((a.az * 180) / Math.PI) % 360) + 360) % 360;
-      return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot, mode: tt.mode, warp: tt, cage: cageState, liquify: { ...liqOptions(), mode: tt.liquifyMode }, mesh };
+      const deg = ((((a.az * 180) / Math.PI) % 360) + 360) % 360, degOf = (v: number | undefined): number => r2(((((v ?? 0) * 180) / Math.PI) % 360 + 360) % 360);
+      return { values: { x: Math.round(x), y: Math.round(y), rotation: r2(deg), rotationX: degOf(a.ax), rotationY: degOf(a.ay), camera: Math.round(a.cam ?? 1024), width: Math.round(a.sx * 100), height: Math.round(a.sy * 100), shearX: r2(a.shx * 100), shearY: r2(a.shy * 100) }, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot, mode: tt.mode, warp: tt, cage: cageState, liquify: { ...liqOptions(), mode: tt.liquifyMode }, mesh };
     },
     crop: () => ({ options: prefs.crop, rect: cropBox.rect, locks: { width: cropBox.widthLocked, height: cropBox.heightLocked, ratio: cropBox.ratioLocked }, ratio: cropBox.ratio, typeOff: !cropTypeSelectable() }),
     references: () => {
@@ -4228,7 +4228,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   type Warp = { orig: tfm.Pt[]; transf: tfm.Pt[]; sel: number[]; editing: boolean };
   let tf: Tf | null = null;
   /** The whole transform: the free one, then the perspective. */
-  const tfFinal = (t: Tf): tfm.Projective => tfm.mulP(t.persp, tfm.fromAffine(tfm.matrixOf(t.args)));
+  const tfFinal = (t: Tf): tfm.Projective => tfm.mulP(t.persp, tfm.fullOf(t.args));
   const liquifying = (): boolean => prefs.transformTool.mode === "liquify";
   const meshing = (): boolean => prefs.transformTool.mode === "mesh";
   /** The Mesh mode's mesh, made when first needed: one patch over the box, as the original's. */
@@ -4422,7 +4422,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const z = pose.zoom, m = tfm.matrixOf(t.args), b = t.bounds;
     const sx = Math.hypot(m[0], m[1]) * z || 1, sy = Math.hypot(m[2], m[3]) * z || 1, maxD = 0.2 * Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0));
     const dX = Math.min(maxD, 12 / sx), dY = Math.min(maxD, 12 / sy);
-    const path = new Path2D(), map = (q: tfm.Pt): [number, number] => tfm.applyP(t.persp, tfm.apply(m, q)) ?? [0, 0];
+    const path = new Path2D(), map = (q: tfm.Pt): [number, number] => tfm.applyP(t.persp, tfm.mapA(t.args, q)) ?? [0, 0];
     const poly = (pts: tfm.Pt[]): void => {
       pts.forEach((q, i) => (i ? path.lineTo(...map(q)) : path.moveTo(...map(q))));
       path.closePath();
@@ -4613,9 +4613,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (h === "move") return "move";
     if (h === "pivot") return "pointer";
     if (h === "rotate") return "alias";
-    const m = tfm.matrixOf(tf!.args), b = tf!.bounds, c = tfm.apply(m, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
+    if (h === "perspective") return "alias";
+    const b = tf!.bounds, c = tfm.mapA(tf!.args, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
     const at: Record<string, [number, number]> = { top: [0.5, 0], bottom: [0.5, 1], left: [0, 0.5], right: [1, 0.5], topLeft: [0, 0], topRight: [1, 0], bottomLeft: [0, 1], bottomRight: [1, 1], topShear: [0.5, 0], bottomShear: [0.5, 1], leftShear: [0, 0.5], rightShear: [1, 0.5] };
-    const q = tfm.apply(m, tfm.handlePoint(b, ...at[h]!));
+    const q = tfm.mapA(tf!.args, tfm.handlePoint(b, ...at[h]!));
     let ang = Math.atan2(q[1] - c[1], q[0] - c[0]);
     if (h.endsWith("Shear")) ang += Math.PI / 2;
     const oct = ((Math.round((ang * 4) / Math.PI) % 4) + 4) % 4;
@@ -4966,7 +4967,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (!fn) return;
         tf!.pdrag = { fn, from: q, click: tf!.persp };
       } else {
-        const q = prePersp(tf!, at(e)), fn = tfm.handleAt(tf!.args, tf!.bounds, q, 8 / pose.zoom);
+        // (Ctrl and a drag turns it about X and Y, as the original's)
+        const q = prePersp(tf!, at(e)), fn: tfm.Handle = e.ctrlKey || e.metaKey ? "perspective" : tfm.handleAt(tf!.args, tf!.bounds, q, 8 / pose.zoom);
         tf!.drag = { fn, from: q, click: tf!.args };
       }
       capture(e.pointerId);
@@ -5203,7 +5205,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         placeCursor();
       }
     } else if (tool === "transform" && tf) {
-      const h = tfm.handleAt(tf.args, tf.bounds, prePersp(tf, at(e)), 8 / pose.zoom);
+      const h: tfm.Handle = e.ctrlKey || e.metaKey ? "perspective" : tfm.handleAt(tf.args, tf.bounds, prePersp(tf, at(e)), 8 / pose.zoom);
       if (h !== tf.hover) {
         tf.hover = h;
         placeCursor();
@@ -9032,7 +9034,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (tf && warping() && (wt || al !== undefined || de !== undefined || typeof o["custom"] === "boolean" || num(o["granularity"]) !== undefined)) transformPreview();
         syncTransformBar();
         keep();
-        const shaping = ["x", "y", "rotation", "width", "height", "shearX", "shearY", "pivot", "flip", "turn"].some((k) => o[k] !== undefined);
+        const shaping = ["x", "y", "rotation", "rotationX", "rotationY", "camera", "width", "height", "shearX", "shearY", "pivot", "flip", "turn"].some((k) => o[k] !== undefined);
         if (shaping && !tf && (tool !== "transform" || !transformStart())) return fail("Pick the Transform tool with paint on the layer first.");
         if (tf) {
           let a = tf.args;
@@ -9044,11 +9046,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
           const keepAt = (change: (v: tfm.FreeArgs) => tfm.FreeArgs): tfm.FreeArgs => {
             // (about the pivot when transforming around it, as the original's anchor holder)
             if (!tt.aroundPivot) return change(a);
-            const at = tfm.pivotAt(a), before = tfm.apply(tfm.matrixOf(a), at), next = change(a), after = tfm.apply(tfm.matrixOf(next), at);
-            return { ...next, tc: [next.tc[0] + before[0] - after[0], next.tc[1] + before[1] - after[1]] };
+            return tfm.keeping(a, tfm.pivotAt(a), change);
           };
           const rot = num(o["rotation"]);
           if (rot !== undefined) a = keepAt((v) => ({ ...v, az: (rot * Math.PI) / 180 }));
+          // (the turns about X and Y, and the camera's height, about the pivot always, as the original's)
+          const rx = num(o["rotationX"]), ry = num(o["rotationY"]), cam = num(o["camera"]);
+          if (rx !== undefined || ry !== undefined || cam !== undefined)
+            a = tfm.keeping(a, tfm.pivotAt(a), (v) => ({ ...v, ...(rx !== undefined ? { ax: (rx * Math.PI) / 180 } : {}), ...(ry !== undefined ? { ay: (ry * Math.PI) / 180 } : {}), ...(cam !== undefined ? { cam: Math.min(20000, Math.max(1, cam)) } : {}) }));
           const w = num(o["width"]), h = num(o["height"]);
           if (w !== undefined || h !== undefined) {
             a = keepAt((v) => {

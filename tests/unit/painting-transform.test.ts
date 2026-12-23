@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apply, drag, flip, freeArgs, handleAt, matrixOf, pivotTo, positionOf, positionTo, quarterTurn, type Bounds } from "../../src/painting/transform";
+import { apply, drag, flip, freeArgs, fromAffine, fullOf, handleAt, mapA, matrixOf, pivotAt, pivotTo, positionOf, positionTo, quarterTurn, unmapA, type Bounds } from "../../src/painting/transform";
 
 const b: Bounds = { x0: 100, y0: 100, x1: 300, y1: 200 };
 const none = { shift: false, alt: false };
@@ -72,5 +72,21 @@ describe("free transform", () => {
     const q = quarterTurn(a, true, true);
     near(apply(matrixOf(q), [100, 100]), [100, 100]);
     near(positionOf(positionTo(a, 10, 20)), [10, 20]);
+  });
+  it("turns about X and Y as the original's: Ctrl and a drag, the pivot kept, the plane matrix when untilted, scale handles still exact", () => {
+    const b: Bounds = { x0: 100, y0: 100, x1: 300, y1: 200 }, keys = { shift: false, alt: false }, o = { aroundPivot: false, keepAspect: false };
+    const a = { ...freeArgs(b), sx: 1.5, shx: 0.2, az: 0.3, tc: [220, 160] as const };
+    expect(fullOf(a).map((v, i) => Math.abs(v - fromAffine(matrixOf(a))[i]!) < 1e-12)).not.toContain(false);
+    const t = drag("perspective", a, b, [200, 150], [230, 120], keys, o);
+    expect(t.ax).toBeGreaterThan(0);
+    expect(t.ay).toBeGreaterThan(0);
+    const p = mapA(t, pivotAt(t));
+    expect(Math.hypot(p[0] - 220, p[1] - 160)).toBeLessThan(1e-6);
+    const back = unmapA(t, mapA(t, [130, 120]))!;
+    expect(Math.hypot(back[0] - 130, back[1] - 120)).toBeLessThan(1e-6);
+    const from = mapA(t, [300, 200]), to: [number, number] = [from[0] + 20, from[1] + 10], s = drag("bottomRight", t, b, from, to, keys, o);
+    const fixed = mapA(s, [100, 100]), was = mapA(t, [100, 100]), moved = mapA(s, [300, 200]);
+    expect(Math.hypot(fixed[0] - was[0], fixed[1] - was[1])).toBeLessThan(1e-3);
+    expect(Math.hypot(moved[0] - to[0], moved[1] - to[1])).toBeLessThan(1e-3);
   });
 });

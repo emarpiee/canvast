@@ -157,7 +157,10 @@ const TRANSFORM_ROWS: readonly PaintSetting[] = [
   { k: "pivot", t: "choice", label: "Pivot point", def: "8", opts: PIVOT_NAMES },
   { k: "x", t: "range", label: "Position X", min: -10000, max: 10000, step: 1, def: 0, usual: [0, 4000], tip: "Horizontal Translation", exp: 3 },
   { k: "y", t: "range", label: "Position Y", min: -10000, max: 10000, step: 1, def: 0, usual: [0, 4000], tip: "Vertical Translation", exp: 3 },
+  { k: "rotationX", t: "range", label: "Rotation X", min: 0, max: 360, step: 0.01, def: 0, usual: [0, 360], tip: "Rotate around X-Axis (Ctrl and a drag)" },
+  { k: "rotationY", t: "range", label: "Rotation Y", min: 0, max: 360, step: 0.01, def: 0, usual: [0, 360], tip: "Rotate around Y-Axis (Ctrl and a drag)" },
   { k: "rotation", t: "range", label: "Rotation", min: 0, max: 360, step: 0.01, def: 0, usual: [0, 360], tip: "Rotate around Z-Axis" },
+  { k: "camera", t: "range", label: "Camera height", min: 1, max: 20000, step: 1, def: 1024, usual: [100, 4000], exp: 3, tip: "Z-coordinate of the camera position over the scene" },
   { k: "width", t: "range", label: "Width", min: -10000, max: 10000, step: 1, def: 100, usual: [1, 400], tip: "Horizontal Scale", exp: 3 },
   { k: "height", t: "range", label: "Height", min: -10000, max: 10000, step: 1, def: 100, usual: [1, 400], tip: "Vertical Scale", exp: 3 },
   { k: "keepAspect", t: "toggle", label: "Keep Aspect Ratio", def: false, tip: "Keep Aspect Ratio" },
@@ -392,7 +395,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       if (k === "keepAspect") return tr.keepAspect;
       if (k === "aroundPivot") return tr.aroundPivot;
       if (k === "pivot") return String(tr.pivot);
-      return tr.values?.[k] ?? 0;
+      return tr.values?.[k] ?? (k === "camera" ? 1024 : 0);
     }
     if (t === "crop") {
       const cr = c.crop(), r = cr.rect;
