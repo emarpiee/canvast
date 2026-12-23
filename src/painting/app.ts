@@ -95,7 +95,7 @@ import { cleanGamut, createGamutPanel, maskThumb, gamutStart, type GamutState, t
 import { type GamutMask, maskShapesOf, maskSvg, readMaskSvg } from "./gamut-mask";
 import { cleanTaskSets, createTaskSets, type TaskAction, type TaskSet } from "./task-sets";
 import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
-import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
+import { GRID_DEFAULTS, GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
 /** A command's "style" option: the style, or what is wrong with it (a part it does not have, or not a style at all). */
@@ -604,6 +604,8 @@ export interface PaintingApp {
   showTag(tag: string): boolean;
   /** What was last cut or copied here, as one picture for the system clipboard (null: nothing, or nothing in it). */
   clipPicture(): HTMLCanvasElement | null;
+  /** The painting flattened, at a size (Export Advanced's Resize: scaled after it is flattened, by a filter's id). */
+  exportPicture(w: number, h: number, filter: string): HTMLCanvasElement;
   /** The tip of a layer's row, as the original's: its name, its picture and its switches (false: no such layer). */
   layerTip(id: string, box: HTMLElement): boolean;
   /** Whether it has changes not saved. */
@@ -6541,7 +6543,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (only Export Advanced's window here: the file is made by the host)
         const n = needs();
         if (n) return n;
-        openExportAdvanced(imageCtx, name.replace(/\.ora$/i, ""));
+        // (what a flat file loses, as the original's warning: the layers merged, the assistants, the reference images, the grid)
+        const many = (list: readonly { children?: unknown }[]): number => list.reduce((n, l) => n + 1 + many((l.children ?? []) as typeof list), 0);
+        const loses = [
+          ...(many(p!.nodes) > 1 ? ["The layers are merged into one picture."] : []),
+          ...(p!.assists.list.length ? ["The assistants are not kept."] : []),
+          ...(p!.refImages.length ? ["The reference images are not kept."] : []),
+          ...(JSON.stringify(p!.grid) !== JSON.stringify(GRID_DEFAULTS) ? ["The grid is not kept."] : []),
+        ];
+        openExportAdvanced(imageCtx, name.replace(/\.ora$/i, ""), { w: p!.width, h: p!.height, res: p!.resolution }, loses);
         return { ok: true, what: "Asked" };
       }
       case "groupsSave": {
@@ -9364,6 +9374,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       tag = t;
     },
     layerTip: (id, box) => layersPanel.tip(id, box),
+    exportPicture(w, h, filter) {
+      return imageOps.scaledComposite(painting!, w, h, filterById(filter));
+    },
     clipPicture() {
       return layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null;
     },

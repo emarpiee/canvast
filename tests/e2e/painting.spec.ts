@@ -3155,6 +3155,15 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docExport", { name: "Final" });
     await command(p, "painting.docExport", { name: "Final", type: "jpeg", quality: 90 });
     await expect.poll(names).toEqual(expect.arrayContaining(["Final.png", "Final.jpg"]));
+    // Export Advanced's window, as the original's: what a flat file loses, Also save painting, and Resize (width and height linked)
+    await command(p, "painting.docExport", { ask: true });
+    const ex = p.getByTestId("painting-export");
+    await expect(ex.locator(".pt-loses li").first()).toHaveText("The layers are merged into one picture.");
+    await expect(ex.getByRole("switch", { name: "Also save painting" }).or(ex.getByRole("checkbox", { name: "Also save painting" }))).toHaveCount(1);
+    await ex.getByRole("spinbutton", { name: "Width value" }).fill("400");
+    await ex.getByRole("spinbutton", { name: "Width value" }).press("Tab");
+    await expect(ex.getByRole("spinbutton", { name: "Height value" })).toHaveValue("300");
+    await ex.getByRole("button", { name: "Cancel" }).click();
     // Create Template From Image: an OpenRaster file of the name, tagged "template"; New From Template opens a copy, not tied to it
     await command(p, "painting.docTemplate", { name: "Comic page" });
     await expect.poll(names).toContain("Comic page.ora");

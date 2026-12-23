@@ -9,6 +9,7 @@ import { meta } from "../assets/asset-catalog";
 import { zipEntry } from "../assets/art-preview";
 import { readZip, writeZip } from "../storage/zip";
 import { fileInLibrary } from "../app/library-filing";
+import { pngWithDpi } from "../app/export-files";
 import { openArchive } from "../assets/archive";
 import { listedFolders } from "../assets/asset-catalog";
 import { newObjectId } from "../doc/model";
@@ -615,11 +616,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     return h;
   }
   /** A picture of the painting as a file in the library (by `name`, cleaned, with the type's extension), tagged; its item, or null when it could not be made. */
-  async function keepPicture(pic: HTMLCanvasElement | OffscreenCanvas, name: string, tag: string, type: "png" | "jpeg" | "webp" = "png", quality?: number): Promise<{ hash: string; name: string; where: string } | null> {
+  async function keepPicture(pic: HTMLCanvasElement | OffscreenCanvas, name: string, tag: string, type: "png" | "jpeg" | "webp" = "png", quality?: number, dpi?: number): Promise<{ hash: string; name: string; where: string } | null> {
     const mime = `image/${type}`, q = quality === undefined ? undefined : quality / 100;
     const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, mime, q)) : await (pic as OffscreenCanvas).convertToBlob({ type: mime, ...(q === undefined ? {} : { quality: q }) });
     if (!blob || blob.type !== mime) return null;
-    const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(name, "kept", "picture")}.${type === "jpeg" ? "jpg" : type}`, { type: mime }), true);
+    const { record } = await assets.importFileDetailed(new File([dpi ? await pngWithDpi(blob, dpi) : blob], `${cleanName(name, "kept", "picture")}.${type === "jpeg" ? "jpg" : type}`, { type: mime }), true);
     return { hash: record.hash, name: record.name, where: await fileInLibrary(session, record.hash, settings.get("painting.folder"), [tag]) };
   }
   /**
@@ -631,19 +632,26 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!p) return { ok: false, error: "Open a painting first." };
     const type = o["type"] === "jpeg" || o["type"] === "webp" ? o["type"] : "png";
     const quality = typeof o["quality"] === "number" ? Math.min(100, Math.max(0, Math.round(o["quality"]))) : undefined;
-    let pic: HTMLCanvasElement | OffscreenCanvas = p.comp;
-    if (type === "jpeg") {
+    // (Export Advanced's Resize: the picture flattened, then scaled by its filter)
+    const size = (k: string, was: number): number => (typeof o[k] === "number" && Number.isFinite(o[k]) ? Math.min(90000, Math.max(1, Math.round(o[k] as number))) : was);
+    const w = size("width", p.width), h = size("height", p.height);
+    let pic: HTMLCanvasElement | OffscreenCanvas = w === p.width && h === p.height ? p.comp : ap.exportPicture(w, h, typeof o["filter"] === "string" ? o["filter"] : "Bicubic");
+    // (a JPEG has no transparency; a PNG or WebP without its alpha channel is filled too)
+    if (type === "jpeg" || o["alpha"] === false) {
       const c = document.createElement("canvas");
-      c.width = p.width;
-      c.height = p.height;
+      c.width = pic.width;
+      c.height = pic.height;
       const g = c.getContext("2d")!;
       g.fillStyle = typeof o["background"] === "string" && /^#[0-9a-f]{6}$/i.test(o["background"]) ? o["background"] : "#ffffff";
       g.fillRect(0, 0, c.width, c.height);
-      g.drawImage(p.comp, 0, 0);
+      g.drawImage(pic, 0, 0);
       pic = c;
     }
-    const kept = await keepPicture(pic, typeof o["name"] === "string" && o["name"].trim() ? o["name"].trim() : baseName(ap), "painting", type, type === "png" ? undefined : quality ?? 80);
+    const res = typeof o["resolution"] === "number" && o["resolution"] > 0 && type === "png" ? o["resolution"] : undefined;
+    const kept = await keepPicture(pic, typeof o["name"] === "string" && o["name"].trim() ? o["name"].trim() : baseName(ap), "painting", type, type === "png" ? undefined : quality ?? 80, res);
     if (!kept) return { ok: false, error: `This browser cannot write ${type.toUpperCase()} pictures.` };
+    // (Also save: the painting kept too, with its layers, as the original's "Also save your image as" its own file)
+    if (o["alsoSave"] === true) await commands.press("painting.save");
     d.say(`“${kept.name}” saved to ${kept.where}`);
     return { ok: true, made: [kept.hash], what: kept.name };
   }

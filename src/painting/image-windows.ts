@@ -44,6 +44,7 @@ export const fromUnit = (v: number, unit: string, f: ImageFacts, y = false): num
 const unitOpts = (list: readonly string[]): ReadonlyArray<readonly [string, string]> => list.map((u) => [u, u] as const);
 const decimals = (unit: string, n = 4): number => (unit === "px" ? 0 : n);
 const rounded = (v: number, d: number): number => Math.round(v * 10 ** d) / 10 ** d;
+const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
 
 // ---- one window
 
@@ -182,17 +183,58 @@ export function openRotateImage(ctx: ImageWindowCtx, layer?: LayerWindow): void 
 
 // ---- Export Advanced
 
-/** File › Export Advanced, as the original's export with its options window: the type and what that type takes (the file goes into the library). */
-export function openExportAdvanced(ctx: ImageWindowCtx, name: string): void {
+/** What Export Advanced last kept (this session): its type and Also save, as the original keeps "AlsoSaveAsKra". */
+const exportKept: Values = { type: "png", alsoSave: false };
+
+/**
+ * File › Export Advanced, as the original's export window: the file type (here in the window: there is no file dialog before it), what
+ * the picture will lose in a flat file (as its warning: the layers merged, assistants, reference images, the grid) with Also save the
+ * painting, the type's Options (transparency kept or filled, quality) and Resize (pixel size, linked; resolution; filter), the picture
+ * flattened before it is scaled, as the original does for a one-layer file. The file goes into the library.
+ */
+export function openExportAdvanced(ctx: ImageWindowCtx, name: string, f: ImageFacts, loses: readonly string[]): void {
+  const aspect = f.w / f.h;
+  const filterOpts = (w: number, h: number): ReadonlyArray<readonly [string, string]> => [["auto", `Auto (${autoFilter({ w: f.w, h: f.h }, { w, h }).name})`], ...[...FILTERS].sort((a, b) => a.name.localeCompare(b.name)).map((x) => [x.id, x.name] as const)];
+  const TYPES: ReadonlyArray<readonly [string, string]> = [["png", "PNG image"], ["jpeg", "JPEG image"], ["webp", "WebP image"]];
   openForm(ctx, {
     title: "Export Advanced",
     testid: "painting-export",
-    values: { type: "png", quality: 80, background: "#ffffff" },
-    sections: (v) => [
-      { title: `File ${name}`, items: [{ k: "type", t: "choice", label: "File type", opts: [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"]], def: "png" } as PaintSetting] },
-      ...(v["type"] === "png" ? [] : [{ title: "Options", items: [{ k: "quality", t: "range", label: "Quality", min: 0, max: 100, step: 1, def: 80, usual: [0, 100] } as PaintSetting, ...(v["type"] === "jpeg" ? [{ k: "background", t: "colour", label: "Transparent pixel fill color", def: "#ffffff" } as PaintSetting] : [])] }]),
-    ],
-    ok: (v) => ctx.run("docExport", { name, type: v["type"], quality: v["quality"], background: v["background"] }),
+    values: { ...exportKept, quality: 80, alpha: true, background: "#ffffff", w: f.w, h: f.h, keep: true, res: rounded(f.res, 2), filter: "auto" },
+    ...(loses.length ? { above: `<p><b>Saving as a flat picture loses some of the painting:</b></p><ul class="pt-loses">${loses.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` } : {}),
+    sections: (v) => {
+      const type = String(v["type"]), fill = type === "jpeg" || v["alpha"] === false;
+      return [
+        { title: `File ${name}`, items: [
+          { k: "type", t: "choice", label: "File type", opts: TYPES, def: "png" } as PaintSetting,
+          ...(loses.length ? [{ k: "alsoSave", t: "toggle", label: "Also save painting", def: false, tip: "The painting saved too, with its layers" } as PaintSetting] : []),
+        ] },
+        { title: "Options", items: [
+          ...(type === "jpeg" ? [] : [{ k: "alpha", t: "toggle", label: "Store alpha channel", def: true, tip: "Transparency kept; off: filled with the colour below" } as PaintSetting]),
+          ...(type === "png" ? [] : [{ k: "quality", t: "range", label: "Quality", min: 0, max: 100, step: 1, def: 80, usual: [0, 100] } as PaintSetting]),
+          ...(fill ? [{ k: "background", t: "colour", label: "Transparent pixel fill color", def: "#ffffff" } as PaintSetting] : []),
+        ] },
+        { title: "Resize", items: [
+          { k: "w", t: "range", label: "Width", min: 1, max: 90000, step: 1, def: f.w, usual: [1, f.w * 2] } as PaintSetting,
+          { k: "h", t: "range", label: "Height", min: 1, max: 90000, step: 1, def: f.h, usual: [1, f.h * 2] } as PaintSetting,
+          { k: "keep", t: "toggle", label: "Constrain proportions", def: true } as PaintSetting,
+          ...(type === "png" ? [{ k: "res", t: "range", label: "Resolution", min: 1, max: 10000, step: 0.01, def: rounded(f.res, 2), usual: [72, 600], tip: "Pixels per inch, kept in the PNG file" } as PaintSetting] : []),
+          { k: "filter", t: "choice", label: "Filter", opts: filterOpts(Number(v["w"]), Number(v["h"])), def: "auto", dropdown: true } as PaintSetting,
+        ] },
+      ];
+    },
+    set: (k, x, v) => {
+      if (!v["keep"]) return;
+      if (k === "w") v["h"] = Math.max(1, Math.round(Number(x) / aspect));
+      if (k === "h") v["w"] = Math.max(1, Math.round(Number(x) * aspect));
+      if (k === "keep" && x === true) v["h"] = Math.max(1, Math.round(Number(v["w"]) / aspect));
+    },
+    ok: (v) => {
+      exportKept["type"] = v["type"]!;
+      exportKept["alsoSave"] = v["alsoSave"] === true;
+      const w = Math.round(Number(v["w"])), h = Math.round(Number(v["h"]));
+      const filter = v["filter"] === "auto" ? autoFilter({ w: f.w, h: f.h }, { w, h }).id : String(v["filter"]);
+      ctx.run("docExport", { name, type: v["type"], quality: v["quality"], background: v["background"], alpha: v["type"] === "jpeg" ? false : v["alpha"] !== false, width: w, height: h, filter, ...(v["type"] === "png" ? { resolution: Number(v["res"]) } : {}), alsoSave: loses.length > 0 && v["alsoSave"] === true });
+    },
   });
 }
 
@@ -619,7 +661,6 @@ const backgroundRows = (): PaintSection["items"] => [
  * background colour and opacity, which change the painting while the window is open (kept on Cancel too, as there).
  */
 export function openImageProperties(ctx: ImageWindowCtx, f: ImageFacts & { layers: number; background: Background }): void {
-  const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;");
   const res = f.res.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const facts: Array<[string, string]> = [["Width", `${f.w}`], ["Height", `${f.h}`], ["Resolution", `${res} ppi`], ["Number of Layers", `${f.layers}`], ["Image Color Space", "RGB/Alpha, 8-bit integer/channel, sRGB"]];
   const v: Values = { colour: f.background.hex, opacity: f.background.opacity };

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.343 — Painting: Export Advanced as the original (2026-12-24)
+
+- **Changed:** Export Advanced shows what a flat picture loses (the layers merged, assistants, reference images, the grid) with Also save painting, and has the original's Options (keep the transparency or fill it, quality) and Resize (width and height linked, a PNG's resolution, the scaling filter), the picture flattened before it is scaled ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `painting.docExport` takes `alpha`, `width`, `height`, `filter`, `resolution` and `alsoSave`; `scaledComposite` in `image-ops.ts`; the host's `keepPicture` writes a PNG's resolution (`pngWithDpi`).
+
 ## 1.4.342 — Painting: one toolbox on vector layers, layer tips (2026-12-24)
 
 - **Changed:** on a vector layer the canvas's own tools take the toolbox's place, so there is one set of tools; the painting's tools, the brush's bar and Tool Options step aside while it is picked, and the tools work exactly as on the canvas ([Painting](MANUAL.md#painting))

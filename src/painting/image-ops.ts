@@ -170,6 +170,13 @@ export function trimToLayer(p: Painting, id = p.active): ImageChange {
 /** A copy of the painting's pixels for Image Split and Separate Image to read. */
 export const compositeDev = (p: Painting): Dev => devOfCanvas(p.comp);
 
+/** The painting flattened at a size (Export Advanced's Resize: flattened first, then scaled, as the original does for a flat file). */
+export function scaledComposite(p: Painting, w: number, h: number, filter: FilterStrategy): Canvas {
+  w = Math.max(1, Math.round(w));
+  h = Math.max(1, Math.round(h));
+  return w === p.width && h === p.height ? p.comp : canvasOfDev(cut(transformDev(compositeDev(p), { sx: w / p.width, sy: h / p.height, filter }), 0, 0, w, h));
+}
+
 /** A canvas of a picture's box (for a new painting or a file). */
 export function canvasOfDev(v: Dev): Canvas {
   const c = makeCanvas(Math.max(1, v.w), Math.max(1, v.h));
