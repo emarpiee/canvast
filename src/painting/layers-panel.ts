@@ -84,6 +84,8 @@ export interface LayersCtx {
   dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
   /** What a filter layer's or filter mask's settings need (as the filter window's). */
   filterFields: FilterFieldsCtx;
+  /** Whether a layer style was copied (Paste Layer Style is listed then, as the original's). */
+  styleCopied(): boolean;
 }
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -287,6 +289,10 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     const modes = (["replace", "add", "subtract", "intersect"] as const).map((m) => ({ name: { replace: "Replace", add: "Add", subtract: "Subtract", intersect: "Intersect" }[m], icon: "wandSparkles", hint: { replace: "The selection is where it has paint", add: "Added to the selection", subtract: "Taken from the selection", intersect: "Where both are" }[m], does: ["selectOpaque", { mode: m }] as const }));
     return [
       { name: "Properties…", icon: "slidersHorizontal", hint: "Its name, settings, opacity and blend (F3)", does: ["layerProperties"] },
+      // (as the original's: on a layer, Layer Style; Copy when it has one; Paste when one was copied)
+      ...(isMask ? [] : [{ name: "Layer style…", icon: "sparkles", hint: "Shadows, glows and overlays from its shape", does: ["layerStyle", { ask: true }] } as PaintMenuRow]),
+      ...(!isMask && n?.style ? [{ name: "Copy layer style", icon: "clipboardCopy", hint: "To paste on another layer", does: ["layerStyleCopy"] } as PaintMenuRow] : []),
+      ...(!isMask && c.styleCopied() ? [{ name: "Paste layer style", icon: "clipboardPaste", hint: "The copied style on this layer", does: ["layerStylePaste"] } as PaintMenuRow] : []),
       { name: "Cut layer", icon: "scissors", hint: "To paste elsewhere", does: ["layerClipCut"], sep: true },
       { name: "Copy layer", icon: "clipboardCopy", hint: "To paste", does: ["layerClipCopy"] },
       { name: "Paste layer", icon: "clipboardPaste", hint: "Above the active layer", does: ["layerClipPaste"] },

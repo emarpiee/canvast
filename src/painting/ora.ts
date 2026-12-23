@@ -1,3 +1,4 @@
+import { cleanStyle } from "./layer-style";
 import { BLEND_MODES, type BlendMode, type LayerMeta } from "./engine";
 import { cleanColorize, type ColorizeMeta } from "./colorize";
 import { cleanValues, defaultValues, filterIdOf } from "./filters";
@@ -33,6 +34,7 @@ const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
     ...(n.file ? { file: n.file } : {}),
     ...(n.vector ? { vector: n.vector } : {}),
     ...(n.passThrough ? { passThrough: true } : {}),
+    ...(n.style ? { style: n.style } : {}),
     ...(masks?.length ? { masks } : {}),
   };
   return Object.keys(e).length ? e : null;
@@ -160,6 +162,8 @@ export function readStack(xml: string): OraStack | null {
       node = { id: own("l"), kind: "paint", ...common, tiles: new Map() };
       files.set(node.id, { src: a["src"], x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) });
     } else return null;
+    const style = cleanStyle(extra["style"]);
+    if (style) node.style = style;
     if (Array.isArray(extra["masks"])) {
       const kinds = ["transparency", "filter", "overlay", "transform", "selection", "colorize"];
       node.masks = (extra["masks"] as Array<Record<string, unknown>>).filter((m) => m && kinds.includes(m["mask"] as string)).slice(0, 16).map((m) => {

@@ -4,6 +4,7 @@
  * all in one pass at the screen's size. The view's frames then cost the graphics card a few microseconds, whatever the painting's size,
  * even where the browser draws its 2D canvases without the graphics card. When WebGL2 is not there, the view draws as before (null).
  */
+import { hasEffects } from "./layer-style";
 import { BLEND_MODES, type Box, type Canvas, type LayerMeta, type Painting } from "./engine";
 
 const VS = `#version 300 es
@@ -385,6 +386,8 @@ export class GlLayers {
     const ok = (list: readonly LayerMeta[]): boolean =>
       list.every((n) => {
         if (n.kind === "filter" || n.kind === "clone") return !n.visible;
+        // (a layer style is drawn by the one-picture view, which draws its effects)
+        if (n.visible && hasEffects(n.style)) return false;
         const masks = (n.masks ?? []).filter((m) => m.visible && m.mask !== "selection");
         if (masks.length > 2 || masks.some((m) => m.mask !== "transparency" && m.mask !== "overlay")) return false;
         if (n.kind === "paint" || n.kind === "file" || n.kind === "vector") bytes += p.width * p.height * 4;

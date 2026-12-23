@@ -273,7 +273,7 @@ test.describe("the Painting view", () => {
     // the right-click menu, as in the original
     await panel.locator(`[data-layer="${src}"] .pt-layer-name`).click({ button: "right" });
     const op = p.getByRole("menu", { name: "Layer" });
-    await expect.poll(() => namesOf(op.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
+    await expect.poll(() => namesOf(op.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Layer style…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
     await p.keyboard.press("Escape");
     // several picked: Ctrl+click picks one more, the quick group holds both, Remove takes both away
     const names = (await state(p)).layers.map((l) => l.name);
@@ -333,6 +333,42 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 260, 100))!.slice(0, 3)).toEqual([128, 128, 128]); // (the fill layer on top covers it)
   });
 
+  test("layer styles, as the original's: the window previews as it changes, OK keeps it as one undo step, Cancel puts back the one before; Copy and Paste Layer Style", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type L = { id: string; kind: string; styled?: true };
+    const layers = async (): Promise<L[]> => (await state(p)).layers as unknown as L[];
+    const [, ink] = (await layers()).map((l) => l.id);
+    await command(p, "painting.layerPick", { layer: ink });
+    const win = p.getByTestId("painting-layer-style");
+    await command(p, "painting.layerStyle", { ask: true });
+    await expect(win).toBeVisible();
+    // (only the effects made so far can be ticked; the others say so)
+    await expect(win.getByRole("checkbox", { name: "Use Satin" })).toBeDisabled();
+    await win.getByRole("checkbox", { name: "Use Drop Shadow" }).check();
+    await expect.poll(async () => (await layers()).find((l) => l.id === ink)!.styled).toBe(true); // (the preview)
+    await win.getByRole("button", { name: "Cancel" }).click();
+    await expect(win).toBeHidden();
+    expect((await layers()).find((l) => l.id === ink)!.styled).toBeUndefined();
+    const before = (await state(p)).undo;
+    await command(p, "painting.layerStyle", { ask: true });
+    await win.getByRole("checkbox", { name: "Use Drop Shadow" }).check();
+    await win.getByRole("button", { name: "OK" }).click();
+    await expect.poll(async () => (await state(p)).undo).toBe("Change Layer Style");
+    expect((await layers()).find((l) => l.id === ink)!.styled).toBe(true);
+    // copied, then pasted on a new layer: one more step; the Edit menu's rows are on
+    await command(p, "painting.layerStyleCopy");
+    await command(p, "painting.layerNew");
+    const fresh = (await state(p)).active;
+    await command(p, "painting.layerStylePaste");
+    expect((await layers()).find((l) => l.id === fresh)!.styled).toBe(true);
+    await command(p, "painting.undo");
+    expect((await layers()).find((l) => l.id === fresh)!.styled).toBeUndefined();
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    expect((await layers()).find((l) => l.id === ink)!.styled).toBeUndefined();
+    expect((await state(p)).undo).toBe(before);
+  });
   test("selections: painting stays inside; Select opaque replaces, adds, subtracts and intersects", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

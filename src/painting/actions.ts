@@ -318,6 +318,12 @@ export const PAINTING_ACTIONS = {
   layersToggle: { title: "Toggle picked layers", hint: "Shown, locked, inherit alpha or alpha lock", kind: "edit", icon: "eye", options: [{ name: "what", type: "choice", doc: "visible, locked, inherit or alphaLock", choices: ["visible", "locked", "inherit", "alphaLock"], required: true }] },
   isolate: { title: "Isolate layer", hint: "Only the active layer or group shows", kind: "view", icon: "scanEye", options: [{ name: "group", type: "boolean", doc: "its group (default: the layer)" }, { name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
   layerProperties: { title: "Layer properties", hint: "Its name, kind's settings, opacity and blend", kind: "view", icon: "slidersHorizontal", keys: "F3", options: [LAYER] },
+  layerStyle: {
+    title: "Layer style", hint: "Shadows, glows and overlays made from its shape", kind: "edit", icon: "sparkles",
+    options: [LAYER, { name: "style", type: "json", doc: 'the style: {"on":true,"dropShadow":{"on":true,"distance":21,…},…} (each effect\'s values, any left out at their defaults)' }, { name: "ask", type: "boolean", doc: "open the Layer Styles window instead" }],
+  },
+  layerStyleCopy: { title: "Copy layer style", hint: "The active layer's style, to paste on another", kind: "view", icon: "clipboardCopy" },
+  layerStylePaste: { title: "Paste layer style", hint: "The copied style on the active layer", kind: "edit", icon: "clipboardPaste", options: [LAYER] },
   layerPick: { title: "Pick layer", hint: "The layer to paint on", kind: "view", icon: "layers", options: [{ ...LAYER, required: true }] },
   layerSet: {
     title: "Layer settings", hint: "Name, shown, locks, opacity, blend", kind: "edit", icon: "slidersHorizontal",

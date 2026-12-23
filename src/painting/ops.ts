@@ -1,3 +1,4 @@
+import type { LayerStyle } from "./layer-style";
 import { borderMask, exactBox, featherMask, growMask, shrinkMask, smoothMask, type SelMask } from "./select-filters";
 import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } from "./fill";
 import type { EncloseOptions, FillOptions, Reference, SelectToolOptions } from "./fill-options";
@@ -727,6 +728,18 @@ function outermost(p: Painting, ids: readonly string[]): string[] {
 }
 
 /** Show, hide, lock or unlock several layers as one step. */
+/** A layer's style, or none, as one undo step named as the original's (KisSetLayerStyleCommand): the window's OK and Paste Layer Style. */
+export function setLayerStyle(p: Painting, id: string, style: LayerStyle | undefined): Done {
+  const f = p.find(id);
+  if (!f) return no("There is no such layer.");
+  if (f.node.kind === "mask") return no("A mask has no layer style.");
+  p.change("Change Layer Style", () => {
+    if (style) f.node.style = structuredClone(style);
+    else delete f.node.style;
+  });
+  return { ok: true };
+}
+
 export function setLayers(p: Painting, ids: readonly string[], props: Pick<LayerProps, "visible" | "locked" | "alphaLock" | "label" | "inherit">): Done {
   const list = ids.filter((id) => p.find(id));
   if (!list.length) return no("There is no such layer.");

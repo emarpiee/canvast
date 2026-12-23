@@ -68,6 +68,8 @@ import { createOverview } from "./overview-panel";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
+import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
+import { openLayerStyle, type LayerStyleWindowCtx } from "./layer-style-window";
 
 /**
  * The painting tool's view and panels. It knows nothing of the app around it: what it needs of its host is in `PaintingHost` (icons,
@@ -245,6 +247,8 @@ interface Prefs {
   rulers: { show: boolean; track: boolean; pixelGrid: boolean };
   /** The Overview panel's Pin navigation controls (the original keeps it for the whole program). */
   overviewPin: boolean;
+  /** The Layer Styles window's page shown last (kept for next time, as the original's). */
+  stylePage: string;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -252,7 +256,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow" };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -315,6 +319,7 @@ function readPrefs(raw: string): Prefs {
       snap: { imageBounds: o.snap?.imageBounds === true, imageCenter: o.snap?.imageCenter === true, toPixel: o.snap?.toPixel === true },
       rulers: { show: o.rulers?.show === true, track: o.rulers?.track !== false, pixelGrid: o.rulers?.pixelGrid !== false },
       overviewPin: o.overviewPin !== false,
+      stylePage: typeof o.stylePage === "string" && o.stylePage.length < 40 ? o.stylePage : "dropShadow",
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -1148,6 +1153,33 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return c && e.altKey && !e.shiftKey ? "xor" : c && !e.altKey && !e.shiftKey ? "replace" : e.shiftKey && e.altKey && !c ? "intersect" : e.shiftKey && !c ? "add" : e.altKey && !c ? "subtract" : prefs.selectAction;
   };
   const thumbs = new Map<string, Canvas>();
+  /** The layer style copied last (Copy Layer Style), for Paste Layer Style; it goes on the system clipboard as text too, as the original's. */
+  let styleClip: LayerStyle | null = null;
+  /** The active node when it can have a style (a layer, not a mask), else null. */
+  const styleTarget = (): LayerMeta | null => {
+    const n = painting?.find(painting.active)?.node;
+    return n && n.kind !== "mask" ? n : null;
+  };
+  const activeStyle = (): LayerStyle | undefined => styleTarget()?.style;
+  const styleCtx: LayerStyleWindowCtx = {
+    dialog: (o) => host.dialog(o),
+    rows: (el, o) => host.settingRows(el, o),
+    run: (a, o) => host.runCommand(a, o),
+    // (shown as it changes, kept by nothing: OK keeps it as one undo step, Cancel puts back the style before)
+    preview: (layer, style) => {
+      const n = painting?.find(layer)?.node;
+      if (!n) return;
+      if (style) n.style = style;
+      else delete n.style;
+      painting!.recompose(null);
+      redraw();
+    },
+    page: () => prefs.stylePage,
+    keepPage: (id) => {
+      prefs.stylePage = id;
+      keep();
+    },
+  };
   const layersPanel = createLayersPanel({
     el: panels.layers,
     bar: bars.layers!,
@@ -1162,6 +1194,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     rows: (el, o) => host.settingRows(el, o),
     dialog: (o) => host.dialog(o),
     filterFields,
+    styleCopied: () => !!styleClip,
     thumb: (slot, id, size) => {
       const p = painting;
       const n = p?.find(id)?.node;
@@ -1423,14 +1456,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("editCut", "Cut (sharp)", { sharp: true }, { icon: "scissorsLineDashed", ...noSel }),
       row("editCopy", "Copy (sharp)", { sharp: true }, { icon: "copy", ...noSel }),
       row("editCopyMerged", "Copy merged"),
-      off("Copy Layer Style", "copy", "Layers here have no layer styles yet"),
+      row("layerStyleCopy", "Copy Layer Style", undefined, activeStyle() ? {} : { off: "The active layer has no layer style" }),
       row("editPaste", "Paste"),
       row("editPaste", "Paste at Cursor", { at: true }, { hint: "Ctrl+Alt+V" }),
       row("editPasteInto", "Paste into Active Layer", undefined, { hint: "Ctrl+Shift+V" }),
       row("editPasteNew", "Paste into New Image"),
       row("referenceAdd", "Paste as Reference Image", { from: "clipboard", tool: true }, { hint: "Ctrl+Shift+R" }),
       off("Paste Shape Style", "clipboardPaste", "Vector layers use the canvas's own styles"),
-      off("Paste Layer Style", "clipboardPaste", "Layers here have no layer styles yet"),
+      row("layerStylePaste", "Paste Layer Style", undefined, !styleClip ? { off: "No layer style was copied" } : !styleTarget() ? { off: "A mask has no layer style" } : {}),
       row("clear", "Clear", undefined, { sep: true }),
       row("fill", "Fill with Foreground Color", undefined, { sep: true, hint: "Shift+Backspace" }),
       row("fill", "Fill with Background Color", { second: true }, { hint: "Backspace" }),
@@ -5394,6 +5427,46 @@ export function createPainting(host: PaintingHost): PaintingApp {
         layersPanel.properties(id);
         return ok;
       }
+      case "layerStyle": {
+        const n = needs();
+        if (n) return n;
+        const id = layerArg(o), node = p!.find(id)?.node;
+        if (!node) return fail("There is no such layer.");
+        if (node.kind === "mask") return fail("A mask has no layer style.");
+        if (o["ask"] === true) {
+          // (as the original's: a locked layer's style is not opened)
+          if (node.locked) return fail("The layer is locked.");
+          openLayerStyle(styleCtx, id, node.style);
+          return ok;
+        }
+        if (o["style"] === undefined) return fail('"style" is the layer style, or "ask": true opens the Layer Styles window.');
+        const style = cleanStyle(o["style"]);
+        if (!style) return fail('"style" is {"on": true, "dropShadow": {"on": true, …}, …}.');
+        const r = ops.setLayerStyle(p!, id, style);
+        if (r.ok) (unsaved = true), refresh();
+        return r;
+      }
+      case "layerStyleCopy": {
+        const n = needs();
+        if (n) return n;
+        const s = activeStyle();
+        if (!s) return fail("The active layer has no layer style.");
+        styleClip = structuredClone(s);
+        // (the system clipboard gets it as text too, as the original's; a browser that refuses keeps it here only)
+        void navigator.clipboard?.writeText(JSON.stringify(s)).catch(() => undefined);
+        return ok;
+      }
+      case "layerStylePaste": {
+        const n = needs();
+        if (n) return n;
+        if (!styleClip) return fail("No layer style was copied.");
+        const id = layerArg(o), node = p!.find(id)?.node;
+        if (!node) return fail("There is no such layer.");
+        if (node.kind === "mask") return fail("A mask has no layer style.");
+        const r = ops.setLayerStyle(p!, id, styleClip);
+        if (r.ok) (unsaved = true), refresh();
+        return r;
+      }
       case "layersView": {
         const info = str(o["info"]);
         if (info !== undefined && !(INFO_STYLES as readonly string[]).includes(info)) return fail(`"info" is ${INFO_STYLES.join(", ")}.`);
@@ -7106,7 +7179,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         localPies,
         width: p?.width ?? 0,
         height: p?.height ?? 0,
-        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.kind === "vector" ? { items: (JSON.parse(n.vector ?? "[]") as unknown[]).length, editing: n.id === vectorEd?.id } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
+        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(hasEffects(n.style) ? { styled: true } : {}), ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.kind === "vector" ? { items: (JSON.parse(n.vector ?? "[]") as unknown[]).length, editing: n.id === vectorEd?.id } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
         picked: layersPanel.picked(),
         isolated: !!isolated,
         active: p?.active ?? "",

@@ -328,13 +328,13 @@ function gaussLine(r: number): Float64Array {
   return k;
 }
 /** The original's gaussian blur: the full 2D kernel (column × row) normalised by its sum, read past the edges by repeating them. */
-function gaussianBlur(io: FilterIO, xr: number, yr: number, dst: Uint8ClampedArray): void {
+export function gaussianBlur(io: FilterIO, xr: number, yr: number, dst: Uint8ClampedArray): void {
   const hk = gaussLine(xr), vk = gaussLine(yr);
   let f = 0;
   for (let i = 0; i < hk.length; i++) for (let j = 0; j < vk.length; j++) f += vk[j]! * hk[i]!;
   convolveSeparable(io, hk, vk, f, dst);
 }
-const gaussReach = (r: number): number => gaussSize(r) >> 1;
+export const gaussReach = (r: number): number => gaussSize(r) >> 1;
 
 /** A quint8 conversion of a double as the original's (towards zero; NaN gives 0). */
 const u8 = (v: number): number => (v | 0) & 255;

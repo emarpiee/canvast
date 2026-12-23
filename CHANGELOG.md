@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.230 — Painting: layer styles (2026-12-23)
+
+- **Added:** the painting's **Layer Styles** window, as the original's: **Drop Shadow**, **Inner Shadow**, **Outer Glow**, **Inner Glow** and **Color Overlay** made from a layer's shape, shown on the painting as they change, kept as one undo step by OK, put back by Cancel, and saved in the painting's file ([Painting layers](MANUAL.md#painting-layers))
+- **Added:** **Copy Layer Style** and **Paste Layer Style**, in the Layers panel's right-click menu and the Edit menu ([Painting layers](MANUAL.md#painting-layers))
+
+### For developers
+
+- The painting tests: the rectangle selection is pressed away from the guide; the panels' start lists have Grid and Guides, Overview and Compositions; a new layer styles test and unit tests.
+
 ## 1.4.227 — Painting: the Compositions panel (2026-12-22)
 
 - **Added:** the painting's **Compositions** panel, as the original's: which layers show kept by a name, applied by a double-click, updated, renamed, moved and deleted, and **Export Images** for a PNG of each ticked one in the library; kept with the painting ([The Painting view](MANUAL.md#the-painting-view))

@@ -1,3 +1,4 @@
+import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Brush, type DabInput, type DabLook, type Texture, SMUDGE_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
@@ -96,6 +97,8 @@ export interface LayerMeta {
   alphaLock: boolean;
   /** Shown only where the layers under it (in its group) have paint: a clipping layer. */
   inherit?: boolean;
+  /** Its layer style (effects made from its shape), as the original's. */
+  style?: LayerStyle;
   /** A colour label, 1 to 8 (none: 0 or absent), to find layers by. */
   label?: number;
   opacity: number;
@@ -231,6 +234,7 @@ const cloneMeta = (n: LayerMeta): LayerMeta => ({
   ...(n.masks ? { masks: n.masks.map(cloneMeta) } : {}),
   ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}),
   ...(n.transform ? { transform: { ...n.transform } } : {}),
+  ...(n.style ? { style: structuredClone(n.style) } : {}),
   ...(n.colorize ? { colorize: { ...n.colorize, strokes: n.colorize.strokes.map((s) => ({ ...s })) } } : {}),
 });
 /** Whether two layers are the same: their settings, and every pixel layer in them holding the same squares. */
@@ -929,6 +933,18 @@ export class Painting {
       }
       const made: Canvas[] = [];
       const img = this.layerImage(n, b, x, made);
+      // (a layer with effects: its style draws it, as the original's)
+      if (img && hasEffects(n.style) && img instanceof HTMLCanvasElement && !n.inherit) {
+        drawStyled(x, img, n.style!, { opacity: n.opacity, blend: n.blend }, gco, (to) => {
+          to.save();
+          to.globalAlpha = n.opacity;
+          to.globalCompositeOperation = gco(n.blend);
+          to.drawImage(img, 0, 0);
+          to.restore();
+        });
+        for (const c of made) this.give(c);
+        continue;
+      }
       if (img) {
         x.globalAlpha = n.opacity;
         x.globalCompositeOperation = gco(n.blend);
@@ -1076,6 +1092,7 @@ export class Painting {
       if (!n.visible) continue;
       if (n.kind === "mask" && n.mask === "transform") return true;
       if (n.filter && filterReach(n.filter)) return true;
+      if (hasEffects(n.style)) return true;
     }
     return false;
   }
