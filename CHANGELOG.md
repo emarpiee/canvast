@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.296 — Painting: What's This (2026-12-23)
+
+- **Added:** What's This? (`Shift`+`F1`) in the painting's Help menu, as the original's: the next press on a control says what it does instead of pressing it ([Painting](MANUAL.md#painting))
+
 ## 1.4.295 — Painting: Help log and colour information (2026-12-23)
 
 - **Added:** the painting's Help menu has Show canvast log for bug reports (the session's errors, the same list as the About page's) and Show color management information; Show crash log is greyed out, as a browser keeps none ([Painting](MANUAL.md#painting))

@@ -4245,6 +4245,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--canvas-bg); isolation: isolate; }
 .pt-surface { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: var(--pt-cursor, crosshair); outline: none; }
 .pt-surface.is-sizing { cursor: none; }
+.pt-view.is-whats-this, .pt-view.is-whats-this * { cursor: help; }
 .pt-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 /* where a tool's menu opens: the point right-clicked */
 .pt-menu-at { position: absolute; left: var(--pt-at-x, 0); top: var(--pt-at-y, 0); width: 0; height: 0; pointer-events: none; }

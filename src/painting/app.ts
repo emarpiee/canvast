@@ -828,6 +828,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
   root.className = "pt-view";
   root.dataset["testid"] = "painting-view";
   root.tabIndex = -1;
+  /** What's This (Shift+F1): the next press on the painting's view says what the control under it does and presses nothing, as the original's. */
+  let whatsThis = false;
+  // view-state: (What's This: a press tells what a control does, changes nothing; its click is swallowed too)
+  root.addEventListener("pointerdown", (e) => {
+    if (!whatsThis) return;
+    e.preventDefault();
+    e.stopPropagation();
+    whatsThis = false;
+    root.classList.remove("is-whats-this");
+    const el = (e.target as HTMLElement).closest<HTMLElement>("[title], [aria-label]");
+    host.say(el ? el.title || el.getAttribute("aria-label")! : "Nothing to tell here.");
+    // view-state: (the press's own click, swallowed)
+    root.addEventListener("click", (c) => (c.preventDefault(), c.stopPropagation()), { capture: true, once: true });
+  }, true);
   const toolBtn = (t: (typeof TOOLS)[number]): string => `<button type="button" class="pt-btn" data-tool="${t.id}" aria-pressed="false" aria-label="${t.name} (${t.key})" title="${t.name} (${t.key})">${I(t.icon)}</button>`;
   const actBtn = (a: PaintingAction, extra = ""): string => {
     const s = PAINTING_ACTIONS[a];
@@ -2017,6 +2031,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const hm = t.closest<HTMLElement>("[data-help-menu]");
     // (the original's Help menu rows this app has: both open its About and diagnostics page, which saves the report)
     if (hm) host.menu(hm, "Help", [
+      { name: "What's This?", icon: "circleHelp", hint: "Shift+F1", does: ["helpWhatsThis", {}], sep: true },
       { name: "Show system information for bug reports", icon: "tabAbout", hint: "Saved as a diagnostic report", does: ["helpAbout", {}] },
       { name: "Show canvast log for bug reports", icon: "circleAlert", hint: "This session's errors", does: ["helpLog", {}] },
       { name: "Show color management information", icon: "info", hint: "How colours are kept", does: ["helpColour", {}] },
@@ -5695,6 +5710,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         changed();
         return { ok: true, what: "Color Range Selection" };
       }
+      case "helpWhatsThis":
+        whatsThis = typeof o["on"] === "boolean" ? o["on"] : !whatsThis;
+        root.classList.toggle("is-whats-this", whatsThis);
+        return { ok: true, what: whatsThis ? "Press a control to see what it does" : "What's This off" };
       case "selectGlobalMask": {
         const n = needs();
         if (n) return n;

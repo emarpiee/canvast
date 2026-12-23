@@ -3200,6 +3200,12 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("y");
     expect((await state(p)).pose.mirror).toBe(true);
     expect(await p.evaluate(() => window.__canvastDebug.getSetting("keys.custom"))).not.toContain("painting.");
+    // Help: What's This (Shift+F1): the next press on a control presses nothing (its words are told), then the mode ends
+    await command(p, "painting.helpWhatsThis", { on: true });
+    const toolWas = (await state(p)).tool;
+    await p.getByTestId("painting-view").locator('[data-tool]:not([aria-pressed="true"])').first().click();
+    expect((await state(p)).tool).toBe(toolWas);
+    await expect(p.getByTestId("painting-view")).not.toHaveClass(/is-whats-this/);
     // Help: the log lists this session's errors, as the About page does; the colour information says what colours are kept as
     await command(p, "painting.helpLog");
     await p.getByTestId("about-errors-dialog-close").click();
