@@ -19,7 +19,8 @@ import { toolCursor } from "./tool-cursor";
 import { mountSettings } from "./setting-rows";
 import { makeModal } from "./modal";
 import { treeGuides, treeSlot } from "./tree";
-import { chooseDialog, confirmDialog, promptDialog, promptFields } from "./confirm";
+import { chooseDialog, confirmDialog, listDialog, promptDialog, promptFields } from "./confirm";
+import { errorsDialog } from "./settings-view";
 import { downloadOriginal } from "./file-actions";
 import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
@@ -888,6 +889,16 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!r.ok) return { ok: false, error: r.error };
         for (const k of Object.keys(SETTINGS)) if (k.startsWith("painting.") && !KEPT_BY_RESET.has(k)) resetSetting(k);
         return { ok: true, what: "Reset" };
+      }
+      case "helpLog":
+        // (the original's Show log for bug reports: here the session's errors, as the About page lists them)
+        errorsDialog();
+        return { ok: true };
+      case "helpColour": {
+        // (the original's colour management information: here what the app keeps and what the screen can show)
+        const wide = typeof matchMedia === "function" && matchMedia("(color-gamut: p3)").matches;
+        listDialog({ title: "Color management", testid: "painting-colour-info", lines: ["Paintings are kept as 8-bit sRGB: every layer, mask and saved file.", `This screen ${wide ? "can show wider colours than sRGB (Display P3); sRGB is shown as the browser maps it" : "shows sRGB"}.`, "There are no colour profiles, soft proofing or other colour spaces."], body: () => "" });
+        return { ok: true };
       }
       case "helpAbout":
         // (the original's Help menu: About, and the system's information for a bug report, are the app's About and diagnostics page)

@@ -3200,6 +3200,12 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("y");
     expect((await state(p)).pose.mirror).toBe(true);
     expect(await p.evaluate(() => window.__canvastDebug.getSetting("keys.custom"))).not.toContain("painting.");
+    // Help: the log lists this session's errors, as the About page does; the colour information says what colours are kept as
+    await command(p, "painting.helpLog");
+    await p.getByTestId("about-errors-dialog-close").click();
+    await command(p, "painting.helpColour");
+    await expect(p.getByTestId("painting-colour-info")).toContainText("8-bit sRGB");
+    await p.getByTestId("painting-colour-info-close").click();
     // Help: About opens the app's About and diagnostics page
     await command(p, "painting.helpAbout");
     await expect(p.getByTestId("about-version")).toBeVisible();

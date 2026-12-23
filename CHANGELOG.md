@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.295 — Painting: Help log and colour information (2026-12-23)
+
+- **Added:** the painting's Help menu has Show canvast log for bug reports (the session's errors, the same list as the About page's) and Show color management information; Show crash log is greyed out, as a browser keeps none ([Painting](MANUAL.md#painting))
+
 ## 1.4.294 — Painting: import rule fix (2026-12-23)
 
 ### For developers

@@ -33,6 +33,12 @@ import { markCommands } from "../commands/from-bars";
 import { injectStyles, renderMarkdown } from "../markdown-editor";
 import { DOC_CSS } from "../markdown-editor/style";
 
+const errorLine = (e: { at: number; what: string }): string => `<li><time>${new Date(e.at).toLocaleTimeString()}</time> ${esc(e.what)}</li>`;
+/** This session's errors, the newest first (the About page's list; also the painting's Help › Show canvast log). */
+export function errorsDialog(): void {
+  listDialog({ title: "Errors this session", testid: "about-errors-dialog", lines: ["The newest first."], body: () => `<ul class="set-errors">${[...errorLog()].reverse().map(errorLine).join("") || "<li>None</li>"}</ul>` });
+}
+
 /** The desktop build (ADR 0177): the workspace is a folder, so what Settings says about storage, privacy and the page differs. */
 /** A row for something that is not a stored setting (Sharing's), with the settings rows' look. */
 export const plainRowHtml: SettingRow = (o) =>
@@ -749,7 +755,6 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
       all.textContent = `Show all ${errorLog().length}…`;
     }
   };
-  const errorLine = (e: { at: number; what: string }): string => `<li><time>${new Date(e.at).toLocaleTimeString()}</time> ${esc(e.what)}</li>`;
   onErrorLog(showErrors);
   // view-state: (lists to read: concealed folders, errors, about)
   root.addEventListener("click", (e) => {
@@ -760,7 +765,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-about]");
     if (!b) return;
     if (b.dataset["about"] === "clear") clearErrorLog();
-    else if (b.dataset["about"] === "all") listDialog({ title: "Errors this session", testid: "about-errors-dialog", lines: ["The newest first."], body: () => `<ul class="set-errors">${[...errorLog()].reverse().map(errorLine).join("")}</ul>` });
+    else if (b.dataset["about"] === "all") errorsDialog();
     else {
       const blob = new Blob([diagnosticReport(backup ? { "Settings changed from the defaults": settings.changedKeys() } : {})], { type: "text/plain" });
       const a = document.createElement("a");

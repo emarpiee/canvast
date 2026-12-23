@@ -2018,6 +2018,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (the original's Help menu rows this app has: both open its About and diagnostics page, which saves the report)
     if (hm) host.menu(hm, "Help", [
       { name: "Show system information for bug reports", icon: "tabAbout", hint: "Saved as a diagnostic report", does: ["helpAbout", {}] },
+      { name: "Show canvast log for bug reports", icon: "circleAlert", hint: "This session's errors", does: ["helpLog", {}] },
+      { name: "Show color management information", icon: "info", hint: "How colours are kept", does: ["helpColour", {}] },
+      { name: "Show crash log for bug reports", icon: "circleAlert", hint: "Not in a browser", off: "A browser keeps no crash log: the errors are in the log above" },
       { name: "About canvast", icon: "tabAbout", hint: "Its version and licences", does: ["helpAbout", {}], sep: true },
     ]);
     if (t.closest("[data-gradient-btn]")) host.runCommand("gradientPick", { pick: true });
