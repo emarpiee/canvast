@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.293 — Painting: Show Global Selection Mask (2026-12-23)
+
+- **Added:** Show Global Selection Mask in the Select menu, as the original's: the selection as a row at the top of the Layers panel; picked, brush strokes paint on the selection itself ([Painting](MANUAL.md#painting))
+
 ## 1.4.292 — Painting: the MyPaint brush engine (2026-12-23)
 
 - **Added:** the MyPaint brush engine, as the original's: MyPaint's brush model (every setting following the pen by its own lines, dabs stepped by radius and time, speed, tracking, offsets, colour changes, colorize, smudge, stroke length, custom input), drawn on the layer as the original draws it; its pages Basic, Speed, Dabs, Tracking, Stroke, Custom, Color, Opacity and Smudge; its presets and MyPaint brush files (`.myb`) brought in ([Painting](MANUAL.md#painting))

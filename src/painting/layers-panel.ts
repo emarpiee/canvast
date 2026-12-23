@@ -150,6 +150,10 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   const indentPx = (): number => Math.max(8, Math.round((look.indent * (look.thumb + 8)) / 100));
 
   /** The rows as they show, top first (a folded group's layers left out), each with its depth. */
+  /** The global selection's row, at the top as the original shows it (Show Global Selection Mask): picked, the brush tools paint on it. */
+  function selectionRow(p: Painting): string {
+    return `<li class="pt-layer is-mask${p.onSelection ? " is-active" : ""}" data-gsel style="--pt-depth:0" role="treeitem" aria-selected="${p.onSelection}"><span class="pt-layer-text"><span class="pt-layer-name">Selection</span></span><span class="pt-layer-marks"><span class="pt-mark pt-kind-mark" title="Global selection mask">${I("boxSelect")}</span></span></li>`;
+  }
   function rows(p: Painting): Array<{ n: LayerMeta; depth: number; owner?: LayerMeta }> {
     const out: Array<{ n: LayerMeta; depth: number; owner?: LayerMeta }> = [];
     const match = (n: LayerMeta): boolean => (!find || n.name.toLowerCase().includes(find.toLowerCase())) && (!labels.size || labels.has(n.label ?? 0));
@@ -188,7 +192,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask) && !!n.tiles) || n.kind === "fill" || n.kind === "clone" || n.kind === "file" || n.kind === "vector";
       const label = n.label ? `;--pt-label:${LABEL_COLOURS[n.label]}` : "";
       const info = infoText(n);
-      return `<li class="pt-layer${n.id === p.active ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth}${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
+      return `<li class="pt-layer${n.id === p.active && !p.onSelection ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth}${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
         ${look.checkboxes ? `<button type="button" class="pt-btn pt-tick" data-tick role="checkbox" aria-checked="${picked.has(n.id)}" aria-label="Pick ${esc(n.name)} with the others" title="Pick it with the others">${I(picked.has(n.id) ? "squareCheckBig" : "squareIcon")}</button>` : ""}
         <button type="button" class="pt-btn pt-eye" data-vis aria-pressed="${n.visible}" aria-label="${n.visible ? "Hide" : "Show"} ${esc(n.name)}" title="${n.visible ? "Hide" : "Show"}">${I(n.visible ? "eye" : "eyeOff")}</button>
         ${isGroup ? `<button type="button" class="pt-btn pt-fold" data-fold aria-label="${folded ? "Open" : "Fold"} ${esc(n.name)}" title="${folded ? "Open" : "Fold"}">${I(folded ? "chevronRight" : "chevronDown")}</button>` : pic ? `<span class="pt-thumb" data-thumb="${n.id}" title="Ctrl+click: select opaque (Shift adds, Alt takes away)"></span>` : `<span class="pt-kind" aria-hidden="true">${I(kindIcon)}</span>`}
@@ -230,7 +234,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     } else propRows.sync();
     restEl.innerHTML = `
       ${showFilter || find || labels.size ? `<div class="pt-layer-find"><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}"><span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span></div>` : ""}
-      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${rows(p).map(row).join("")}</ul>`;
+      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${p.showGlobalSelection ? selectionRow(p) : ""}${rows(p).map(row).join("")}</ul>`;
     // (the action bar, as the original's bottom row: Add with its menu, Duplicate, Move down, Move up, Properties with its menu, and Delete at the far end)
     c.bar.hidden = false;
     c.bar.innerHTML = `<button type="button" class="pt-btn" data-run="layerNew" aria-label="Add new layer or mask" title="Add new layer or mask (Insert)">${I("squarePlus")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-add-menu aria-label="Add a layer or mask of a kind" title="Add a layer or mask of a kind">${I("chevronDown")}</button>
@@ -422,6 +426,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       else labels.add(i);
       return draw();
     }
+    if (t.closest("[data-gsel]")) return p.onSelection ? undefined : c.run("selectMaskEdit");
     const id = layerOf(t);
     if (t.closest("[data-fold]") && id) {
       if (open.has(id)) open.delete(id);
@@ -457,7 +462,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       picked.add(id);
       anchor = id;
     }
-    if (id !== p.active) c.run("layerPick", { layer: id });
+    if (id !== p.active || p.onSelection) c.run("layerPick", { layer: id });
     else draw();
   };
   // commands: (as above: the list's clicks)

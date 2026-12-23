@@ -1646,6 +1646,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("selectSmooth", "Smooth", undefined, none),
       row("selectColorRange", "Color Range…", { ask: true }, { sep: true }),
       row("selectDisplay", "Display Selection", { on: !selShown }, { sep: true, checked: selShown }),
+      row("selectGlobalMask", "Show Global Selection Mask", { on: !painting?.showGlobalSelection }, { checked: !!painting?.showGlobalSelection }),
       row("selectScale", "Scale…", { ask: true }, none),
       row("selectToShape", "Convert to Shape", undefined, none),
       row("selectionBar", "Enable selection actions bar", { on: host.setting("selectionBar") === false }, { sep: true, checked: host.setting("selectionBar") !== false }),
@@ -5691,6 +5692,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
         changed();
         return { ok: true, what: "Color Range Selection" };
       }
+      case "selectGlobalMask": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        p!.showGlobalSelection = typeof o["on"] === "boolean" ? o["on"] : !p!.showGlobalSelection;
+        if (!p!.showGlobalSelection) p!.onSelection = false;
+        drawLayers();
+        return { ok: true, what: `Global selection mask ${p!.showGlobalSelection ? "shown" : "hidden"}` };
+      }
+      case "selectMaskEdit": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (!p!.showGlobalSelection) return fail("Show the global selection mask first (Select menu).");
+        p!.onSelection = true;
+        drawLayers();
+        return { ok: true, what: "Painting on the selection" };
+      }
       case "selectDisplay": {
         selShown = typeof o["on"] === "boolean" ? o["on"] : !selShown;
         redrawOver();
@@ -6258,6 +6277,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (n) return n;
         const before = p!.active;
         const r = ops.pick(p!, layerArg(o));
+        if (r.ok) p!.onSelection = false;
         if (r.ok && p!.active !== before) lastActive = before;
         if (r.ok && isolated) isolateNow();
         if (r.ok) refresh();

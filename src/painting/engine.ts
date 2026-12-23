@@ -278,6 +278,8 @@ let filterReach: (f: FilterSettings) => boolean = () => false;
 export const setFilterReach = (f: typeof filterReach): void => void (filterReach = f);
 
 /** A mask kind that keeps pixels (a filter mask, where its filter shows: white everywhere, or the selection it was made with, as the original). */
+/** The global selection, painted on as a selection mask (the Layers panel's Selection row). */
+export const SELECTION_NODE: LayerMeta = { id: "selection", name: "Selection", kind: "mask", mask: "selection", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal" };
 export const maskHasPixels = (m: MaskKind | undefined): boolean => m === "transparency" || m === "selection" || m === "colorize" || m === "filter";
 
 let idCounter = 0;
@@ -389,9 +391,24 @@ export class Painting {
   compositions: Composition[] = [];
   private selAlphaCache: { canvas: Canvas; version: number | null; data: Uint8Array } | null = null;
   /** The selection's alpha, a byte a pixel (null: no selection), read from its sheet once for each selection. */
+  /** Painting on the global selection itself (the Layers panel's Selection row, shown by Show Global Selection Mask), not the active layer. */
+  onSelection = false;
+  /** The Layers panel shows the global selection as a row of its own (Show Global Selection Mask: the view's, not kept). */
+  showGlobalSelection = false;
+  /** A stroke on the selection runs: the selection does not hold back the stroke that changes it. */
+  private paintingSelection = false;
+  /** The stroke on the selection ended: the selection kept as a version (inside `change`), none when nothing is selected. */
+  endSelectionStroke(keep: boolean): void {
+    this.paintingSelection = false;
+    if (keep && this.selection && !this.selectionAlpha()?.some((v) => v)) this.selection = null;
+    if (keep) return this.keepSelection();
+    // (thrown away: the selection as it was)
+    this.selection = this.selVersion === null ? null : canvasOf(this.selBank.get(this.selVersion)!);
+  }
+
   selectionAlpha(): Uint8Array | null {
     const s = this.selection;
-    if (!s) return null;
+    if (!s || this.paintingSelection) return null;
     const c = this.selAlphaCache;
     if (c && c.canvas === s && c.version === this.selVersion) return c.data;
     const data = new Uint8Array(this.width * this.height), x = ctxOf(s);
@@ -1204,6 +1221,12 @@ export class Painting {
 
   /** Start a stroke on the active layer (null and why when it cannot). */
   begin(style: StrokeStyle): StrokeSession | string {
+    if (this.onSelection) {
+      // (on the selection: a selection mask, as the original's global one; an empty one to paint on when nothing is selected)
+      this.selection ??= makeCanvas(this.width, this.height);
+      this.paintingSelection = true;
+      return new StrokeSession(this, SELECTION_NODE, this.selection, style);
+    }
     const why = this.whyNotPaint();
     if (why) return why;
     return new StrokeSession(this, this.find(this.active)!.node, this.canvases.get(this.active)!, style);
@@ -2871,6 +2894,7 @@ export class StrokeSession {
     if (this.gpu && this.box) this.p.recompose(this.box);
     this.p.standIn(null);
     this.wipe();
+    if (this.layer === SELECTION_NODE) this.p.endSelectionStroke(true);
     return this.box;
   }
   /** The stroke's sheets cleared where it used them, for the next stroke. */
@@ -2887,7 +2911,8 @@ export class StrokeSession {
     this.gpu?.end(this.box);
     this.p.standIn(null);
     this.wipe();
-    this.p.revert(this.layer.id);
+    if (this.layer === SELECTION_NODE) this.p.endSelectionStroke(false);
+    else this.p.revert(this.layer.id);
   }
 
   get changesLayer(): boolean {

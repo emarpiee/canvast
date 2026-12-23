@@ -497,6 +497,8 @@ export const PAINTING_ACTIONS = {
       ASK,
     ],
   },
+  selectGlobalMask: { title: "Global selection mask", hint: "The selection as a row in Layers", kind: "view", icon: "boxSelect", options: [{ name: "on", type: "boolean", doc: "shown or hidden (default: the other)" }] },
+  selectMaskEdit: { title: "Paint the selection", hint: "Brush strokes paint the selection", kind: "view", icon: "boxSelect", options: [] },
   selectDisplay: { title: "Display selection", hint: "The selection's outline shown or hidden", kind: "view", icon: "eye", keys: "Ctrl+H", options: [{ name: "on", type: "boolean", doc: "shown or hidden (default: the other)" }] },
   selectScale: {
     title: "Scale selection", hint: "Its box to a new size", kind: "edit", icon: "imageUpscale",

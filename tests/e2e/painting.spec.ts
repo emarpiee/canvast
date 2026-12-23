@@ -462,7 +462,7 @@ test.describe("the Painting view", () => {
     const near = async (want: number): Promise<void> => void expect(Math.abs((await selected(p)) * area - want)).toBeLessThan(area * 0.002);
     await p.getByRole("button", { name: "Select", exact: true }).click();
     const menu = p.getByRole("menu", { name: "Select" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Select all", "Deselect", "Reselect", "Invert selection", "Select opaque", "Feather selection…", "Grow selection…", "Shrink selection…", "Border selection…", "Smooth", "Color Range…", "Display Selection", "Scale…", "Convert to Shape", "Enable selection actions bar"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Select all", "Deselect", "Reselect", "Invert selection", "Select opaque", "Feather selection…", "Grow selection…", "Shrink selection…", "Border selection…", "Smooth", "Color Range…", "Display Selection", "Show Global Selection Mask", "Scale…", "Convert to Shape", "Enable selection actions bar"]);
     // (with nothing selected there is nothing to change)
     await expect(menu.getByRole("menuitem", { name: "Grow selection…" })).toBeDisabled();
     await p.keyboard.press("Escape");
@@ -509,6 +509,17 @@ test.describe("the Painting view", () => {
     await command(p, "painting.selectDisplay", { on: false });
     await near(300 * 200);
     await command(p, "painting.selectDisplay", { on: true });
+    // Show Global Selection Mask: its row in the Layers panel; picked, a stroke paints on the selection (one undo step), not the layer
+    expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.selectMaskEdit", {}, "test"))).ok).toBe(false);
+    await command(p, "painting.selectGlobalMask", { on: true });
+    await command(p, "painting.selectMaskEdit");
+    const selWas = await selected(p), layerWas = (await state(p)).layers;
+    await stroke(p, [[700, 500, 1], [760, 500, 1]], { size: 30, opacity: 1 });
+    expect(await selected(p)).toBeGreaterThan(selWas);
+    expect((await state(p)).layers).toEqual(layerWas);
+    await command(p, "painting.undo");
+    expect(await selected(p)).toBeCloseTo(selWas, 5);
+    await command(p, "painting.selectGlobalMask", { on: false });
     // Convert to Shape: the outline as a path on a new vector layer above, one undo step; the selection kept
     const nLayers = (await state(p)).layers.length;
     await command(p, "painting.selectToShape");
