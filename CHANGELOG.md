@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.298 — Painting: Canvas-only settings (2026-12-23)
+
+- **Added:** Canvas-only settings in Settings › Painting, as the original's: what Show Canvas Only hides (menus, toolbar and tabs, panels, status bar) and whether it goes full screen ([Painting](MANUAL.md#painting))
+
 ## 1.4.297 — Painting: Tip of the Day (2026-12-23)
 
 - **Added:** Tip of the Day in the painting's Help menu: a tip at a time on what the painting can do, with Previous and Next ([Painting](MANUAL.md#painting))

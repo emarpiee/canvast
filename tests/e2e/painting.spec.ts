@@ -3171,6 +3171,13 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Tab");
     await expect(p.getByTestId("painting-area-right")).toBeVisible();
     expect(((await state(p)) as unknown as { canvasOnly: boolean }).canvasOnly).toBe(false);
+    // Canvas-only settings: with the panels kept, Tab hides the bars only
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.canvasOnlyDockers", false));
+    await command(p, "painting.canvasOnly", { on: true });
+    await expect(p.getByRole("toolbar", { name: "Painting" })).toBeHidden();
+    await expect(p.getByTestId("painting-area-right")).toBeVisible();
+    await command(p, "painting.canvasOnly", { on: false });
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.canvasOnlyDockers", true));
     // Show Dockers off: the panels hidden, the bars kept; on again
     await command(p, "painting.dockersShow", { on: false });
     await expect(p.getByTestId("painting-area-right")).toBeHidden();

@@ -4228,7 +4228,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .painting-view[hidden] { display: none; }
 .pt-view { position: relative; display: flex; flex-direction: column; height: 100%; outline: none; }
 /* Show Canvas Only: the painting alone (Tab again brings the bars and panels back) */
-.pt-view.is-canvas-only :is(.pt-bar, .pt-docs, .pt-status, .pt-area, .pt-floats) { display: none; }
+.pt-view.co-menu.co-toolbar .pt-bar, .pt-view.co-toolbar .pt-bar > :not(.pt-menus), .pt-view.co-menu .pt-menus, .pt-view.co-toolbar .pt-docs, .pt-view.co-status .pt-status, .pt-view.co-dockers :is(.pt-area, .pt-floats) { display: none; }
 .pt-view.is-dockers-hidden :is(.pt-area, .pt-floats) { display: none; }
 .pt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-6); border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); }
 .pt-group { display: flex; align-items: center; gap: var(--s-1); padding-right: var(--s-4); border-right: var(--line-w) solid var(--hud-border); }

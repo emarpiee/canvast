@@ -852,7 +852,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     <div class="pt-bar" role="toolbar" aria-label="Painting">
       <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-save-menu aria-label="File options" title="Save As, versions, a copy, Close All">${I("chevronDown")}</button>${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
-      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button><button type="button" class="pt-btn" data-settings-menu aria-haspopup="menu" aria-label="Settings" title="Settings: configure, reset">${I("settings")}</button><button type="button" class="pt-btn" data-help-menu aria-haspopup="menu" aria-label="Help" title="Help: about canvast, system information">${I("tabAbout")}</button></div>
+      <div class="pt-group pt-menus" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button><button type="button" class="pt-btn" data-settings-menu aria-haspopup="menu" aria-label="Settings" title="Settings: configure, reset">${I("settings")}</button><button type="button" class="pt-btn" data-help-menu aria-haspopup="menu" aria-label="Help" title="Help: about canvast, system information">${I("tabAbout")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
         ${actBtn("brushEditor", 'data-brush-editor aria-pressed="false"')}
         <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
@@ -946,6 +946,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   /** Show Canvas Only: the bars and panels hidden, the window full screen (as the original's Canvas-only settings start); `full`: it made the window full screen. */
   const canvasOnly = { on: false, full: false };
+  /** What Canvas only hides, as Settings › Painting says (the original's Canvas-only settings). */
+  const canvasOnlyParts = (): void => {
+    root.classList.toggle("is-canvas-only", canvasOnly.on);
+    for (const [k, c] of [["canvasOnlyMenu", "co-menu"], ["canvasOnlyToolbar", "co-toolbar"], ["canvasOnlyDockers", "co-dockers"], ["canvasOnlyStatus", "co-status"]] as const) root.classList.toggle(c, canvasOnly.on && host.setting(k) !== false);
+  };
   /** Show Dockers (the original's Settings menu): off hides every panel, the toolbox too; on shows them again where they were. */
   let dockersShown = true;
   const fullScreen = (on: boolean): Promise<void> => {
@@ -4858,6 +4863,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const tableKeys = (): void => void (keyTable = new Map(allKeys().map((k) => [k.key, k] as const)));
   tableKeys();
   host.onSetting((n) => n === "quick" && tableKeys());
+  host.onSetting((n) => n.startsWith("canvasOnly") && (canvasOnlyParts(), redraw()));
   host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());
   host.onSetting((n) => n === "gpuCanvas" && (glOn(), redraw()));
   host.onSetting((n) => /^(eraser)?(cursorShape|outlineShape|outlineWhilePainting|outlineEffectiveSize|cursorColour|eraserSeparate|CursorShape|OutlineShape|OutlineWhilePainting|OutlineEffectiveSize|CursorColour)$/.test(n) && redrawOver());
@@ -5755,9 +5761,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "canvasOnly": {
         canvasOnly.on = typeof o["on"] === "boolean" ? o["on"] : !canvasOnly.on;
-        root.classList.toggle("is-canvas-only", canvasOnly.on);
+        canvasOnlyParts();
         let wait: Promise<void>;
-        if (canvasOnly.on && !document.fullscreenElement) {
+        if (canvasOnly.on && !document.fullscreenElement && host.setting("canvasOnlyFull") !== false) {
           canvasOnly.full = true;
           wait = fullScreen(true);
         } else {

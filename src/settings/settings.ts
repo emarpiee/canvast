@@ -210,6 +210,13 @@ export const SETTINGS = {
   "painting.last": { scope: "workspace", default: "", validate: text(200), effect: "immediate" } as Def<string>,
   /** The selection's bar of actions, shown while there is a selection; pinned: at the bottom of the view. */
   "painting.selectionBar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** What Show Canvas Only (Tab) hides, as the original's Canvas-only settings: the menus, the toolbar, the panels and toolbox, the
+   *  status bar; and whether it goes full screen (the original's title bar). */
+  "painting.canvasOnlyMenu": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.canvasOnlyToolbar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.canvasOnlyDockers": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.canvasOnlyStatus": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.canvasOnlyFull": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.selectionBarPin": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   // cursor (the cursor icon the system draws over the painting, the brush outline the view draws; the eraser's when separate)
   "painting.cursorShape": { scope: "workspace", default: "none", validate: oneOf("none", "tool", "arrow", "circle", "crosshair", "triangleRight", "triangleLeft", "blackPixel", "whitePixel"), effect: "immediate" } as Def<"none" | "tool" | "arrow" | "circle" | "crosshair" | "triangleRight" | "triangleLeft" | "blackPixel" | "whitePixel">,
