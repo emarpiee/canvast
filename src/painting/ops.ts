@@ -95,11 +95,12 @@ export function deleteLayer(p: Painting, id = p.active): Done {
   return { ok: true };
 }
 
-export function duplicateLayer(p: Painting, id = p.active): Done {
+export function duplicateLayer(p: Painting, id = p.active, copyOf = true): Done {
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
   const copy = p.change(`Duplicate “${f.node.name}”`, () => {
-    const c = p.copyNode(f.node, `${f.node.name} copy`);
+    // (as the original's automatic layer naming: "Copy of" before the name, once; off, the same name)
+    const c = p.copyNode(f.node, copyOf && !f.node.name.startsWith("Copy of") ? `Copy of ${f.node.name}` : f.node.name);
     f.list.splice(f.index + 1, 0, c);
     p.active = c.id;
     return c.id;
@@ -134,9 +135,9 @@ export function mergeDown(p: Painting, id = p.active): Done {
 
 /**
  * Merge Selected Layers, as the original's: the picked layers (a picked group whole) drawn bottom to top as they show, each with its
- * opacity and blend, into one paint layer where the top one was, named after the bottom one with " Merged"; hidden ones add nothing.
+ * opacity and blend, into one paint layer where the top one was, named after the bottom one with " Merged" (`merged`); hidden ones add nothing.
  */
-export function mergeLayers(p: Painting, ids: readonly string[]): Done {
+export function mergeLayers(p: Painting, ids: readonly string[], merged = true): Done {
   const want = new Set(ids);
   // (a layer inside a picked group comes with its group)
   const inPicked = (id: string): boolean => {
@@ -150,7 +151,7 @@ export function mergeLayers(p: Painting, ids: readonly string[]): Done {
   const pics = picked.map((n) => ({ n, pic: p.layerPicture(n.id) }));
   const out = p.change("Merge Selected Nodes", () => {
     const top = p.find(picked.at(-1)!.id)!;
-    const name = picked[0]!.name.endsWith(" Merged") ? picked[0]!.name : `${picked[0]!.name} Merged`;
+    const name = !merged || picked[0]!.name.endsWith(" Merged") ? picked[0]!.name : `${picked[0]!.name} Merged`;
     const m = p.addPaintNode(name, []), x = ctxOf(p.canvases.get(m.id)!);
     for (const { n, pic } of pics) {
       if (!n.visible) continue;

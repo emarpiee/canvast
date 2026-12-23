@@ -224,6 +224,9 @@ export const SETTINGS = {
   "painting.zoomSteps": { scope: "workspace", default: 2, validate: range(1, 32), effect: "immediate" } as Def<number>,
   "painting.zoomHorizontal": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.pasteTransform": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.renameMerged": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.renamePasted": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.renameDuplicated": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.switchSelectionCtrlAlt": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   /** The colour sampler's preview while it is held, as the original's Color Sampler Shape: none, a ring (its diameter in screen px, its
    *  thickness a share of it, an outline, two bumps inside for more room to compare), or a box left, right or above the pointer. */

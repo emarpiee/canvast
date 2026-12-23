@@ -7007,8 +7007,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (!knownLayerBlend(m)) return fail('"blend" is a mode of the layer\'s Blending Mode list (normal, multiply, erase, behind…).');
           r = ops.addLayer(p!, layerBlendName(m), m); // (one undo step: the layer comes in its mode)
         } else if (a === "layerUngroup") r = ops.ungroup(p!, p!.find(id)?.node.kind === "group" ? id : (p!.find(id)?.parent?.id ?? id));
-        else if (a === "layerDuplicate") r = ops.duplicateLayer(p!, id);
-        else if (a === "layerMerge") r = o["layer"] === undefined && layersPanel.picked().length > 1 ? ops.mergeLayers(p!, layersPanel.picked()) : ops.mergeDown(p!, id);
+        else if (a === "layerDuplicate") r = ops.duplicateLayer(p!, id, host.setting("renameDuplicated") !== false);
+        else if (a === "layerMerge") r = o["layer"] === undefined && layersPanel.picked().length > 1 ? ops.mergeLayers(p!, layersPanel.picked(), host.setting("renameMerged") !== false) : ops.mergeDown(p!, id);
         else if (a === "layerDelete") r = o["layer"] === undefined && layersPanel.picked().length > 1 ? ops.deleteLayers(p!, layersPanel.picked()) : ops.deleteLayer(p!, id);
         else if (a === "layerUp" || a === "layerDown") r = ops.moveLayer(p!, id, a === "layerUp" ? "up" : "down");
         else if (a === "layerSet") {
@@ -8756,7 +8756,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           const from = pic ?? (layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null);
           if (!from) return fail("There is nothing to paste.");
           const q = new Painting(from.width, from.height, (np) => {
-            const l = np.addPaintNode("Layer 1 (pasted)");
+            const l = np.addPaintNode(host.setting("renamePasted") !== false ? "Layer 1 (pasted)" : "Layer 1");
             ctxOf(np.canvases.get(l.id)!).drawImage(from, 0, 0);
             np.touched(l.id, { x0: 0, y0: 0, x1: np.width, y1: np.height });
             np.active = l.id;
@@ -8766,7 +8766,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return { ok: true, what: `${q.width} × ${q.height} px` };
         }
         let r: Done;
-        if (pic) r = editOps.pastePicture(p!, pic, at);
+        if (pic) r = editOps.pastePicture(p!, pic, at, host.setting("renamePasted") !== false);
         else if (layerClip) r = ops.pasteLayers(p!, layerClip, editOps.pasteOffset(p!, "box" in layerClip ? (layerClip as editOps.PixelClip).box : null, at), true);
         else return fail("There is nothing to paste.");
         if (r.ok) changed();

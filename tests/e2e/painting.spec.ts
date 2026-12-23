@@ -3775,6 +3775,18 @@ test.describe("the Painting view", () => {
     await undoable("lock", () => command(p, "painting.layerSet", { locked: true }));
     await command(p, "painting.layerSet", { locked: false, visible: true, alphaLock: false, opacity: 1, blend: "normal" });
     await undoable("duplicate", () => command(p, "painting.layerDuplicate"));
+    // (named as the original's automatic layer naming: "Copy of" before the name; with its switch off in Settings, the same name)
+    const activeName = async (): Promise<string | undefined> => {
+      const now = await state(p);
+      return now.layers.find((l) => l.id === now.active)?.name;
+    };
+    const copied = (await activeName())!;
+    expect(copied).toMatch(/^Copy of /);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.renameDuplicated", false));
+    await command(p, "painting.layerDuplicate");
+    expect(await activeName()).toBe(copied);
+    await command(p, "painting.undo");
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.renameDuplicated", true));
     await undoable("group", () => command(p, "painting.layerGroup"));
     await command(p, "painting.layerGroup");
     await undoable("ungroup", () => command(p, "painting.layerUngroup"));

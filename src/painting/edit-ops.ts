@@ -111,7 +111,7 @@ export function pasteOffset(p: Painting, box: PixelClip["box"], cursor: readonly
  * A picture from another program as a new paint layer above the active one, named as a new layer with "(pasted)": in the middle of the
  * painting, or centred on the pointer. The selection goes; one step ("Add Layer").
  */
-export function pastePicture(p: Painting, pic: CanvasImageSource & { width: number; height: number }, cursor: readonly [number, number] | null): Done {
+export function pastePicture(p: Painting, pic: CanvasImageSource & { width: number; height: number }, cursor: readonly [number, number] | null, pasted = true): Done {
   const w = pic.width, h = pic.height;
   if (!(w > 0 && h > 0)) return no("The clipboard's picture is empty.");
   let x: number, y: number;
@@ -125,7 +125,7 @@ export function pastePicture(p: Painting, pic: CanvasImageSource & { width: numb
     if (f?.node.kind === "mask" && f.parent) f = p.find(f.parent.id);
     const list = f ? f.list : p.nodes, index = f ? f.index + 1 : p.nodes.length;
     const tmp: LayerMeta[] = [];
-    const n = p.addPaintNode(`${nextName(p, "Layer")} (pasted)`, tmp);
+    const n = p.addPaintNode(`${nextName(p, "Layer")}${pasted ? " (pasted)" : ""}`, tmp);
     list.splice(index, 0, n);
     ctxOf(p.canvases.get(n.id)!).drawImage(pic, x, y);
     p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
