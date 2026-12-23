@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.317 — Painting: every fill layer generator (2026-12-28)
+
+- **Added:** a fill layer's Gradient, Multigrid, Screentone and Simplex Noise generators, beside Color and Pattern: the original's generators that Halftone already uses, with their own settings in the layer's Properties ([Painting](MANUAL.md#painting)).
+
 ## 1.4.316 — Painting: fill layer Pattern generator (2026-12-28)
 
 - **Added:** a fill layer's Pattern generator, as the original's: a pattern repeated over the layer at its size, position, shear and rotation, aligned to the pixel grid if you like; kept in the painting's file ([Painting](MANUAL.md#painting)).

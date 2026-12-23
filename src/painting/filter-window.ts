@@ -10,7 +10,7 @@ import { levelsBins, mountLevels, mountThreshold } from "./levels-widget";
 import type { Painting } from "./engine";
 import { curveText, curveValue, parseCurve } from "./filter-adjust";
 import type { FilterValue, FilterWidget } from "./filter-kit";
-import { FILTERS, FILTER_GROUPS, type FilterRun, asks, defaultValues, filterBox, previewSheet } from "./filters";
+import { FILTERS, FILTER_GROUPS, type FilterRun, asks, defaultValues, filterDef, filterBox, previewSheet } from "./filters";
 import type { PaintingAction } from "./actions";
 import type { PaintMenuRow } from "./layers-panel";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
@@ -47,7 +47,7 @@ const WIDGET_LABEL: Record<ResourceKind | "colours", string> = { gradient: "Grad
 export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: () => FilterRun, changed: () => void): { build(): void } {
   el.innerHTML = `<div data-f-wrows></div><div data-f-widgets></div><div data-f-rows></div><div data-f-rows-h></div>`;
   const q = <T extends HTMLElement>(sel: string): T => el.querySelector<T>(sel)!;
-  const def = () => FILTERS[run().filter]!;
+  const def = () => filterDef(run().filter)!;
   const curveW = (): Extract<FilterWidget, { kind: "curves" | "crossCurves" }> | undefined => def().widgets?.find((w): w is Extract<FilterWidget, { kind: "curves" | "crossCurves" }> => w.kind === "curves" || w.kind === "crossCurves");
   const active = (): number => Number(run().values["activeCh"] ?? 0) || 0;
   /** The rows of a curves widget: which channel's curve is shown, and (Cross-channel) the channel that drives it. */

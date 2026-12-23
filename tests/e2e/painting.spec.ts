@@ -276,17 +276,21 @@ test.describe("the Painting view", () => {
     let s = await state(p);
     expect(s.layers.at(-1)).toMatchObject({ kind: "fill", fill: "#808080", name: "Fill layer 1" });
     expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([128, 128, 128]);
-    // its Pattern generator, as the original's: the Patterns panel's pattern (the app's grain, 256 px) at Size 50 %, so it repeats
-    // every 128 px; Size Y follows with the aspect kept
+    // its generator, as the original's list: Pattern paints the Patterns panel's pattern (the app's grain, 256 px) over the layer; at
+    // half its size it repeats every 128 px
     await command(p, "painting.layerProperties");
-    await props.getByRole("group", { name: "Generator" }).getByRole("button", { name: "Pattern" }).click();
-    await expect(props.getByRole("button", { name: "Choose pattern" })).toHaveText("grain");
-    await props.getByRole("spinbutton", { name: "Size X value" }).fill("50");
-    await props.getByRole("spinbutton", { name: "Size X value" }).press("Enter");
+    await props.getByRole("combobox", { name: "Generator" }).selectOption("gen:pattern");
     await props.getByRole("button", { name: "OK" }).click();
-    await expect.poll(async () => (await state(p)).layers.at(-1)!.gen).toMatchObject({ kind: "pattern", pattern: "grain", scaleX: 0.5, scaleY: 0.5 });
-    expect(await pixel(p, 10, 10)).toEqual(await pixel(p, 138, 138));
+    await expect.poll(async () => (await state(p)).layers.at(-1)!.gen).toMatchObject({ id: "gen:pattern", values: { pattern: "grain" } });
+    const genOf = async (): Promise<Record<string, unknown>> => (await state(p)).layers.at(-1)!.gen!;
+    await command(p, "painting.layerSet", { gen: { id: "gen:pattern", values: { ...((await genOf())["values"] as object), transform_scale_x: 50, transform_scale_y: 50 } } });
+    await expect.poll(async () => JSON.stringify(await pixel(p, 10, 10))).toBe(JSON.stringify(await pixel(p, 138, 138)));
     expect(await pixel(p, 10, 10)).not.toEqual(await pixel(p, 74, 74));
+    // Simplex Noise paints grey noise
+    await command(p, "painting.layerSet", { gen: { id: "gen:simplex_noise", values: {} } });
+    await expect.poll(async () => JSON.stringify(await pixel(p, 10, 10))).not.toBe(JSON.stringify(await pixel(p, 400, 300)));
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
     await command(p, "painting.undo");
     await expect.poll(async () => (await state(p)).layers.at(-1)!.gen).toBeUndefined();
     // a filter layer cancelled in its properties goes again

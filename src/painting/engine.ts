@@ -11,8 +11,7 @@ import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslT
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
-import { type FillGen, genMatrix } from "./fill-gen";
-import { type Mask, gpuTexture, hasPattern, maskOf, patternPicture, textureFn, textureMode } from "./resources";
+import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resources";
 import { handLook, mapPoint, type Hand } from "./hands";
 import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
@@ -81,8 +80,8 @@ export interface LayerMeta {
   kind: "paint" | "group" | "fill" | "filter" | "clone" | "file" | "vector" | "mask";
   /** A fill layer's colour, or a colour overlay mask's. */
   fill?: string;
-  /** A fill layer's generator in place of its colour (the original's Pattern generator). */
-  gen?: FillGen;
+  /** A fill layer's generator in place of its colour (one of the original's: its id, as `gen:<id>`, and its settings). */
+  gen?: FilterSettings;
   /** A filter layer's or filter mask's filter. */
   filter?: FilterSettings;
   /** The layer a clone layer shows. */
@@ -276,6 +275,9 @@ function* walk(nodes: readonly LayerMeta[]): Generator<LayerMeta> {
 /** Runs a filter on a sheet's box (set by the filters' module, which needs the painting's types: kept apart to stay one way round). */
 let filterRunner: ((src: Canvas, f: FilterSettings, b: Box) => ImageData) | null = null;
 export const setFilterRunner = (f: typeof filterRunner): void => void (filterRunner = f);
+/** Counts the resources read (a pattern, a gradient), so a generated fill layer drawn while one was missing is drawn again. */
+let resourcesRead = 0;
+export const resourceRead = (): void => void resourcesRead++;
 /** Whether a filter reads pixels round the box it changes (a blur): set by the filters' module too. */
 let filterReach: (f: FilterSettings) => boolean = () => false;
 export const setFilterReach = (f: typeof filterReach): void => void (filterReach = f);
@@ -399,18 +401,14 @@ export class Painting {
   /** A layer shown in place of a layer's own pixels while a stroke is painted. */
   private stand: { id: string; canvas: Canvas } | null = null;
   private genPics = new Map<string, { key: string; c: Canvas }>();
-  /** A generated fill layer's picture, the painting's size: its pattern repeated under its transform (null: no generator, or its
-   *  pattern is not read yet: the app reads it and draws again). */
+  /** A generated fill layer's picture, the painting's size, as its generator paints it (kept until its settings, the painting's size or
+   *  the resources read change). */
   fillPicture(n: LayerMeta): Canvas | null {
-    if (!n.gen) return null;
-    const key = `${JSON.stringify(n.gen)}|${this.width}x${this.height}`, had = this.genPics.get(n.id);
+    if (!n.gen || !filterRunner) return null;
+    const key = `${JSON.stringify(n.gen)}|${this.width}x${this.height}|${resourcesRead}`, had = this.genPics.get(n.id);
     if (had?.key === key) return had.c;
-    const pat = hasPattern(n.gen.pattern) || n.gen.pattern === "grain" ? patternPicture(n.gen.pattern) : null;
-    if (!pat) return null;
-    const c = makeCanvas(this.width, this.height), x = ctxOf(c), fill = x.createPattern(pat, "repeat")!;
-    fill.setTransform(new DOMMatrix(genMatrix(n.gen, pat.width, pat.height)));
-    x.fillStyle = fill;
-    x.fillRect(0, 0, this.width, this.height);
+    const c = makeCanvas(this.width, this.height); // (a new one: the view sends a picture again when it is another)
+    ctxOf(c).putImageData(filterRunner(c, n.gen, { x0: 0, y0: 0, x1: this.width, y1: this.height }), 0, 0);
     this.genPics.set(n.id, { key, c });
     return c;
   }

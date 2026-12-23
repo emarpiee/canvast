@@ -1,8 +1,7 @@
-import { cleanGen } from "./fill-gen";
 import { cleanStyle } from "./layer-style";
 import { BLEND_MODES, type BlendMode, LAYER_INFO, type LayerMeta, maskHasPixels } from "./engine";
 import { cleanColorize, type ColorizeMeta } from "./colorize";
-import { cleanValues, defaultValues, filterIdOf } from "./filters";
+import { GENERATOR_DEFS, cleanValues, defaultValues, filterIdOf } from "./filters";
 
 /**
  * OpenRaster (.ora), the open layered format that painting apps and PhotoCraft read: a ZIP with `mimetype` first, `stack.xml` (the
@@ -158,8 +157,8 @@ export function readStack(xml: string): OraStack | null {
     } else if (t.name === "layer" && kind) {
       node = { id: own("l"), kind, ...common };
       if (str(extra["fill"], 40)) node.fill = str(extra["fill"], 40)!;
-      const gen = kind === "fill" ? cleanGen(extra["gen"]) : undefined;
-      if (gen) node.gen = gen;
+      const g = extra["gen"] as { id?: unknown; values?: unknown } | undefined;
+      if (kind === "fill" && typeof g?.id === "string" && GENERATOR_DEFS[g.id]) node.gen = { id: g.id, values: cleanValues(g.id, g.values) };
       const f = filt(extra["filter"]);
       if (f) node.filter = f;
       if (str(extra["source"], 40)) node.source = str(extra["source"], 40)!;

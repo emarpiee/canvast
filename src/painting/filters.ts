@@ -12,12 +12,35 @@ import { CONVOLVE_FILTERS } from "./filter-convolve";
 import { ART_FILTERS } from "./filter-art";
 import { MAP_FILTERS } from "./filter-map";
 import { HALFTONE_FILTERS } from "./filter-halftone";
+import { GENERATORS } from "./generators";
 
 export type { FilterDef, FilterValues } from "./filter-kit";
 
 /** Every filter, by the original's id. */
 export const FILTERS: Readonly<Record<string, FilterDef>> = Object.fromEntries([...ADJUST_FILTERS, ...CONVOLVE_FILTERS, ...ART_FILTERS, ...HALFTONE_FILTERS, ...MAP_FILTERS].map((d) => [d.id, d]));
 export const FILTER_IDS: readonly string[] = Object.keys(FILTERS).sort();
+
+/** The original's generators as a fill layer uses them (`gen:<id>`): settings the filter window's fields show, painted by the runner over
+ *  the whole box. Kept out of the Filter menu; Color is a plain fill layer. */
+export const GENERATOR_DEFS: Readonly<Record<string, FilterDef>> = Object.fromEntries(
+  GENERATORS.filter((g) => g.id !== "color").map((g): [string, FilterDef] => [
+    `gen:${g.id}`,
+    {
+      id: `gen:${g.id}`,
+      name: g.name,
+      menu: g.name,
+      group: "other",
+      rows: g.rows,
+      ...(g.widgets ? { widgets: g.widgets } : {}),
+      ...(g.links ? { links: g.links } : {}),
+      ...(g.hidden ? { hidden: g.hidden } : {}),
+      run: (io) => g.fill({ out: io.out, w: io.w, h: io.h, x0: io.x0, y0: io.y0, width: io.width, height: io.height, v: io.v, res: io.res }),
+    },
+  ]),
+);
+export const GENERATOR_IDS: readonly string[] = Object.keys(GENERATOR_DEFS);
+/** A filter's or a fill layer generator's settings. */
+export const filterDef = (id: string): FilterDef | undefined => FILTERS[id] ?? GENERATOR_DEFS[id];
 
 /** The Filter menu's groups in the original's order, each one's filters ordered by id as the original's menu (empty groups left out). */
 export const FILTER_GROUPS: ReadonlyArray<{ id: FilterGroup; name: string; ids: readonly string[] }> = FILTER_GROUP_IDS.map((g) => ({ id: g, name: FILTER_GROUP_NAMES[g], ids: FILTER_IDS.filter((id) => FILTERS[id]!.group === g) })).filter((g) => g.ids.length > 0);
@@ -34,7 +57,7 @@ export function filterIdOf(id: unknown): string | null {
 
 /** Whether the filter has a window (settings to set, or the original's "No configuration options" window). */
 export const asks = (id: string): boolean => {
-  const d = FILTERS[id];
+  const d = filterDef(id);
   return !!d && (!!d.rows?.length || !!d.widgets?.length || !!d.asks);
 };
 
@@ -46,7 +69,7 @@ export function widgetKeys(w: FilterWidget): string[] {
 
 /** The filter's values at their defaults. */
 export function defaultValues(id: string): FilterValues {
-  const d = FILTERS[id];
+  const d = filterDef(id);
   if (!d) return {};
   const out: FilterValues = {};
   for (const w of d.widgets ?? []) for (const k of widgetKeys(w)) out[k] = k === "activeCh" ? 0 : "";
@@ -57,7 +80,7 @@ export function defaultValues(id: string): FilterValues {
 
 /** Values as given, kept only where the filter has such a value and of the same kind as its default (a number in its row's range). */
 export function cleanValues(id: string, raw: unknown): FilterValues {
-  const out = defaultValues(id), d = FILTERS[id];
+  const out = defaultValues(id), d = filterDef(id);
   if (!d || !raw || typeof raw !== "object") return out;
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
     if (!(k in out) || typeof v !== typeof out[k]) continue;
@@ -100,7 +123,7 @@ export function filterBox(p: Painting): Box {
 export function filtered(p: Painting | null, layer: Canvas, run: FilterRun, b: Box): ImageData {
   const w = b.x1 - b.x0, h = b.y1 - b.y0, x = ctxOf(layer);
   const before = x.getImageData(b.x0, b.y0, w, h), after = new ImageData(new Uint8ClampedArray(before.data), w, h);
-  const d = FILTERS[run.filter];
+  const d = filterDef(run.filter);
   if (d) {
     const v = { ...defaultValues(run.filter), ...run.values };
     const m = d.margin?.(v) ?? 0;
@@ -156,7 +179,7 @@ export function applyFilter(p: Painting, id: string, run: FilterRun): Done {
 
 // (filter layers and filter masks draw with these filters: by the original's id, or an older one of canvast's)
 setFilterRunner((src, f, b) => {
-  const id = filterIdOf(f.id);
+  const id = filterIdOf(f.id) ?? (typeof f.id === "string" && GENERATOR_DEFS[f.id] ? f.id : null);
   return id ? filtered(null, src, { filter: id, values: cleanValues(id, f.values) }, b) : ctxOf(src).getImageData(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
 });
 setFilterReach((f) => {

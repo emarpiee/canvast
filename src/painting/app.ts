@@ -4,7 +4,7 @@ import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, wi
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
-import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, LAYER_INFO, MAX_SIDE, Painting, filterSig, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES } from "./engine";
+import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -20,7 +20,7 @@ import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, LABEL_COLOURS, type LayersLook, type PaintMenuRow } from "./layers-panel";
 import type { Pixels } from "./fill";
-import { FILTERS, FILTER_IDS, applyFilter, asks, cleanValues, filterIdOf, setFilterResources, type FilterRun } from "./filters";
+import { FILTERS, FILTER_IDS, GENERATOR_DEFS, GENERATOR_IDS, applyFilter, asks, cleanValues, filterIdOf, setFilterResources, type FilterRun } from "./filters";
 import { filterMenuRows, openFilterWindow, FILTER_RESOURCE_READY, type FilterFieldsCtx, type FilterWindowCtx } from "./filter-window";
 import type { FilterImage, FilterPalette } from "./filter-kit";
 
@@ -30,6 +30,11 @@ function filterOf(v: unknown): LayerMeta["filter"] | undefined {
   const f = v && typeof v === "object" ? (v as { id?: unknown; values?: unknown }) : null;
   const id = filterIdOf(f?.id);
   return id ? { id, values: cleanValues(id, id === f!.id ? f!.values : undefined) } : undefined;
+}
+/** A fill layer's generator from an option: `{id: "gen:<id>", values}`. */
+function genOf(v: unknown): LayerMeta["gen"] | undefined {
+  const g = v && typeof v === "object" ? (v as { id?: unknown; values?: unknown }) : null;
+  return typeof g?.id === "string" && GENERATOR_DEFS[g.id] ? { id: g.id, values: cleanValues(g.id, g.values) } : undefined;
 }
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import * as imageOps from "./image-ops";
@@ -64,7 +69,6 @@ import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type M
 import { hasPattern, patternNames, patternPicture } from "./resources";
 import { assistantsXml, readAssistantsXml } from "./assistant-file";
 import { picturePng } from "./file";
-import { cleanGen } from "./fill-gen";
 import { readReferencesXml, referencesXml } from "./ref-file";
 import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
 import { createAssistantTool } from "./assistant-tool";
@@ -688,6 +692,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   const resReading = new Set<string>();
   const resourceReady = (): void => {
+    resourceRead();
     painting?.recompose(null);
     document.dispatchEvent(new Event(FILTER_RESOURCE_READY));
   };
@@ -1471,7 +1476,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     filterFields,
     styleCopied: () => !!styleClip,
     pattern: () => prefs.pattern,
-    ensurePattern: (name) => ensurePattern(name),
     thumb: (slot, id, size) => {
       const p = painting;
       const n = p?.find(id)?.node;
@@ -2016,19 +2020,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     p.peek = new Set(p.all().filter((n) => !keep.has(n.id)).map((n) => n.id));
     p.recompose(null);
   }
-  /** File layers' pictures, read from the library once each (drawn the painting's size, from the top left); and the patterns that
-   *  generated fill layers need, read, then the painting drawn again. */
+  /** File layers' pictures, read from the library once each (drawn the painting's size, from the top left). */
   function loadFiles(): void {
     const p = painting;
     if (!p) return;
-    for (const n of p.all())
-      if (n.kind === "fill" && n.gen && !hasPattern(n.gen.pattern))
-        void ensurePattern(n.gen.pattern).then((got) => {
-          if (!got || painting !== p) return;
-          p.recompose(null);
-          redraw();
-          drawThumbs();
-        });
+
     for (const n of p.all()) {
       if (n.kind !== "file" || !n.file || (p.images.get(n.id) as (Canvas & { from?: string }) | undefined)?.from === n.file) continue;
       const want = n.file;
@@ -6399,6 +6395,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else if (a === "layerUp" || a === "layerDown") r = ops.moveLayer(p!, id, a === "layerUp" ? "up" : "down");
         else if (a === "layerSet") {
           const blend = str(o["blend"]);
+          if (o["gen"] !== undefined && o["gen"] !== null && !genOf(o["gen"])) return fail(`"gen" is {"id": one of ${GENERATOR_IDS.join(", ")}, "values": {…}}, or null.`);
           if (o["filter"] !== undefined && !filterOf(o["filter"])) return fail('"filter" is {"id": a filter\'s id, "values": {…}}.');
           const tf = o["transform"];
           if (tf !== undefined && (!tf || typeof tf !== "object" || Object.entries(tf).some(([k, v]) => !["dx", "dy", "sx", "sy", "angle"].includes(k) || typeof v !== "number" || !Number.isFinite(v))))
@@ -6416,7 +6413,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(blend !== undefined ? { blend: blend as BlendMode } : {}),
             ...(num(o["label"]) !== undefined ? { label: Math.round(num(o["label"])!) } : {}),
             ...(str(o["fill"]) !== undefined ? { fill: str(o["fill"])! } : {}),
-            ...(o["gen"] !== undefined ? { gen: o["gen"] === null ? null : cleanGen(o["gen"])! } : {}),
+            ...(o["gen"] === null ? { gen: null } : genOf(o["gen"]) ? { gen: genOf(o["gen"])! } : {}),
             ...(filterOf(o["filter"]) ? { filter: filterOf(o["filter"])! } : {}),
             ...(str(o["source"]) !== undefined ? { source: str(o["source"])! } : {}),
             ...(str(o["file"]) !== undefined ? { file: str(o["file"])! } : {}),
@@ -6424,7 +6421,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(tf ? { transform: tf as LayerMeta["transform"] } : {}),
             ...(chs ? { channels: chs as boolean[] } : {}),
           });
-          if (r.ok && (str(o["file"]) !== undefined || o["gen"])) loadFiles();
+          if (r.ok && str(o["file"]) !== undefined) loadFiles();
         } else if (a === "select") {
           const s = o["shape"] as Record<string, unknown> | undefined;
           const kind = str(s?.["kind"]);
@@ -6480,12 +6477,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
           }
           r = ops.addKindLayer(p!, kind, {
             ...(str(o["name"]) ? { name: str(o["name"])! } : {}),
-            ...(kind === "fill" ? { fill: str(o["fill"]) ?? prefs.colour, ...(cleanGen(o["gen"]) ? { gen: cleanGen(o["gen"])! } : {}) } : {}),
+            ...(kind === "fill" ? { fill: str(o["fill"]) ?? prefs.colour, ...(genOf(o["gen"]) ? { gen: genOf(o["gen"])! } : {}) } : {}),
             ...(kind === "filter" ? { filter: filterOf(o["filter"]) ?? { id: "levels", values: cleanValues("levels", undefined) } } : {}),
             ...(kind === "clone" ? { source: str(o["source"]) ?? p!.active } : {}),
             ...(kind === "file" ? { file: str(o["file"]) ?? "" } : {}),
           });
-          if (r.ok && (kind === "file" || kind === "fill")) loadFiles();
+          if (r.ok && kind === "file") loadFiles();
         } else if (a === "vectorLayerNew") r = ops.addKindLayer(p!, "vector", str(o["name"]) ? { name: str(o["name"])! } : {});
         else if (a === "vectorItems") {
           if (!Array.isArray(o["items"])) return fail('"items" is a list of the app\'s items.');
