@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.333 — Painting: colour smudge with colour tips and thick paint (2026-12-23)
+
+- **Added:** Painting: Colour Smudge brushes with colour picture tips: the picture's own colours mixed in, or thick paint with a lightness tip, kept for the next strokes on the layer; the Paint Thickness and Gradient pages ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `colour-smudge.ts`: `SmudgeDab.stamp`; `engine.ts`: `thickDab`, `Painting.thickPaint` (kept while the layer's `revOf` is unchanged); options `gradient`, `paintThickness`, `SmudgeSettings.thicknessMode`; `lightnessBy` shared in `tip.ts`. Unit: a stamp's colour in the colour rate.
+
 ## 1.4.332 — Painting: the Blur brush's filter (2026-12-23)
 
 - **Fixed before release:** Painting: the built-in Blur brush carries its filter, so saving it as a preset and reading it back gives the same brush ([Painting](MANUAL.md#painting))

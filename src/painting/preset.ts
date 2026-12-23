@@ -232,8 +232,8 @@ export function writeTip(t: TipDef): string {
 
 const MIX_NUM: Record<SensorMix, number> = { multiply: 0, add: 1, max: 2, min: 3, difference: 4 };
 /** The option ids in files, for the options a brush has. */
-const OPTION_KEYS: Partial<Record<OptionId, string>> = { lineWidth: "Line width", curvesOpacity: "Curves opacity", hatchAngle: "Angle", crosshatching: "Crosshatching", separation: "Separation", thickness: "Thickness", offsetScale: "Offset scale", density: "Density", size: "Size", opacity: "Opacity", flow: "Flow", ratio: "Ratio", rotation: "Rotation", spacing: "Spacing", scatter: "Scatter", softness: "Softness", mirror: "Mirror", sharpness: "Sharpness", texture: "Texture/Strength/", smudge: "SmudgeRate", colour: "ColorRate", radius: "SmudgeRadius", hue: "h", saturation: "s", value: "v", darken: "Darken", mix: "Mix", rate: "Rate" };
-const CHECKABLE: ReadonlySet<string> = new Set(["Angle", "Crosshatching", "Separation", "Thickness", "Curves opacity", "Size", "Ratio", "Rotation", "Spacing", "Scatter", "Softness", "Mirror", "Sharpness", "Texture/Strength/", "SmudgeRate", "ColorRate", "SmudgeRadius", "h", "s", "v", "Darken", "Mix", "Rate", "Line width", "Offset scale", "Density"]);
+const OPTION_KEYS: Partial<Record<OptionId, string>> = { lineWidth: "Line width", curvesOpacity: "Curves opacity", hatchAngle: "Angle", crosshatching: "Crosshatching", separation: "Separation", thickness: "Thickness", offsetScale: "Offset scale", density: "Density", size: "Size", opacity: "Opacity", flow: "Flow", ratio: "Ratio", rotation: "Rotation", spacing: "Spacing", scatter: "Scatter", softness: "Softness", mirror: "Mirror", sharpness: "Sharpness", texture: "Texture/Strength/", smudge: "SmudgeRate", colour: "ColorRate", radius: "SmudgeRadius", hue: "h", saturation: "s", value: "v", darken: "Darken", mix: "Mix", rate: "Rate", gradient: "Gradient", paintThickness: "PaintThickness" };
+const CHECKABLE: ReadonlySet<string> = new Set(["Angle", "Crosshatching", "Separation", "Thickness", "Curves opacity", "Size", "Ratio", "Rotation", "Spacing", "Scatter", "Softness", "Mirror", "Sharpness", "Texture/Strength/", "SmudgeRate", "ColorRate", "SmudgeRadius", "h", "s", "v", "Darken", "Mix", "Rate", "Line width", "Offset scale", "Density", "Gradient", "PaintThickness"]);
 
 /** An option of the brush as the original keeps it (sensors from the brush's; the shared curve is the first's when they all match). */
 function optionToState(o: BrushOption | undefined, key: string, strength: number): CurveOption {
@@ -299,6 +299,7 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("SmudgeRateUseNewEngine", bool(m.newEngine));
     p.set("SmudgeRadiusVersion", "2");
     p.set("MergedPaint", bool(m.overlay));
+    p.set("PaintThicknessThicknessMode", m.thicknessMode === "overwrite" ? "1" : "2");
   }
   if (engine === "sketchbrush") {
     const k = b.sketch ?? SKETCH_DEFAULTS;

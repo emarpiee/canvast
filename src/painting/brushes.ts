@@ -255,8 +255,11 @@ export interface SmudgeSettings {
   newEngine: boolean;
   /** Overlay Mode: the paint is taken from all the visible layers. */
   overlay: boolean;
+  /** A lightness tip's paint thickness: it overwrites the thickness there (smoothing it out when low), or is painted over it (by the
+   *  smudge length). */
+  thicknessMode: "overwrite" | "overlay";
 }
-export const SMUDGE_DEFAULTS: SmudgeSettings = { dulling: false, smearAlpha: true, newEngine: false, overlay: false };
+export const SMUDGE_DEFAULTS: SmudgeSettings = { dulling: false, smearAlpha: true, newEngine: false, overlay: false, thicknessMode: "overlay" };
 
 export type SensorId =
   | "pressure" | "pressurein" | "speed" | "drawingangle" | "rotation" | "xtilt" | "ytilt" | "tiltdirection" | "tiltelevation"
@@ -282,7 +285,7 @@ export interface BrushOption {
   sensors: readonly Sensor[];
   mix: SensorMix;
 }
-export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density" | "curvesOpacity" | "hatchAngle" | "crosshatching" | "separation" | "thickness";
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density" | "curvesOpacity" | "hatchAngle" | "crosshatching" | "separation" | "thickness" | "gradient" | "paintThickness";
 
 /** The masked brush's modes by the names brush files keep them by. */
 export const MASKING_OPS: Readonly<Record<string, TextureMode>> = {
@@ -654,6 +657,10 @@ export interface DabLook {
   smudge: number;
   colour: number;
   radius: number;
+  /** Colour smudge: where in the gradient the paint colour is taken from (null when off), and a lightness tip's paint thickness (1 when
+   *  off). */
+  gradient: number | null;
+  thickness: number;
   /** Hue, Saturation and Value: how far the paint colour is turned, each -1 to 1 (null when none of them is on). */
   hsv: readonly [h: number, s: number, v: number] | null;
   /** Darken: how dark the colour is made (null: off). Mix: the part of the paint colour against the second colour (1 when off). */
@@ -692,6 +699,8 @@ export function dabLook(b: Brush, d: DabInput): DabLook {
     smudge: o.smudge ? sizeLike(o.smudge, d, "smudge") : 1,
     colour: o.colour ? sizeLike(o.colour, d, "colour") : 0,
     radius: o.radius ? sizeLike(o.radius, d, "radius", true, 0, b.smudge?.newEngine ? 1 : 3) : 0,
+    gradient: o.gradient ? sizeLike(o.gradient, d, "gradient") : null,
+    thickness: o.paintThickness ? sizeLike(o.paintThickness, d, "paintThickness") : 1,
     darken: o.darken ? sizeLike(o.darken, d, "darken") : null,
     mix: o.mix ? sizeLike(o.mix, d, "mix") : 1,
     hsv: o.hue || o.saturation || o.value ? [o.hue ? hueAt(o.hue, d) : 0, o.saturation ? shiftAt(o.saturation, d, "saturation") : 0, o.value ? shiftAt(o.value, d, "value") : 0] : null,

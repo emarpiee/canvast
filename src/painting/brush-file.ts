@@ -285,9 +285,12 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   if (engine === "colorsmudge") {
     kind = "smudge";
     // (as the original reads them: the smudge length's mode and two ticks, the overlay mode, and the radius kept in hundredths before)
-    smudge = { dulling: num(p.get("SmudgeRateMode"), 0) === 1, smearAlpha: p.get("SmudgeRateSmearAlpha") !== "false", newEngine: yes(p.get("SmudgeRateUseNewEngine")), overlay: yes(p.get("MergedPaint")) };
+    smudge = { dulling: num(p.get("SmudgeRateMode"), 0) === 1, smearAlpha: p.get("SmudgeRateSmearAlpha") !== "false", newEngine: yes(p.get("SmudgeRateUseNewEngine")), overlay: yes(p.get("MergedPaint")),
+      thicknessMode: num(p.get("PaintThicknessThicknessMode"), 2) === 1 ? "overwrite" : "overlay" };
     put("smudge", optionOf(p, "SmudgeRate", false));
     put("colour", optionOf(p, "ColorRate", false));
+    put("gradient", optionOf(p, "Gradient", false));
+    put("paintThickness", optionOf(p, "PaintThickness", false));
     const radius = optionOf(p, "SmudgeRadius", false);
     if (radius) {
       const max = smudge.newEngine ? 1 : 3;

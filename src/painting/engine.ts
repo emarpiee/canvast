@@ -18,7 +18,7 @@ import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
 import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
 import type { Composition } from "./compositions";
-import { type Shape, type TipPicture, autoShape, autoTip, colourTip, pictureShape, tipPicture, tipPictureOf } from "./tip";
+import { type Shape, type TipPicture, autoShape, autoTip, colourTip, lightnessBy, pictureShape, tipApplication, tipPicture, tipPictureOf } from "./tip";
 import type { ColorizeMeta } from "./colorize";
 
 /**
@@ -408,6 +408,9 @@ export class Painting {
   private readonly revs = new Map<string, number>();
   /** Each colorize mask's results, made by its Update (not undone): its colouring, its prefiltered source, and what they were made from. */
   readonly colorizing = new Map<string, ColorizeState>();
+  /** A lightness colour smudge brush's paint kept between its strokes on a layer (as the original's): the colours alone and the paint's
+   *  height (grey and alpha a pixel), good only while the layer is at `rev` (anything else that changes it starts them again). */
+  readonly thickPaint = new Map<string, { rev: number; colour: ExactPixels; height: Uint8ClampedArray }>();
   private bump(id: string): void {
     this.revs.set(id, (this.revs.get(id) ?? 0) + 1);
   }
@@ -1645,7 +1648,9 @@ export class StrokeSession {
     this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || style.brush.kind === "hatching" || style.brush.kind === "deform" || style.brush.kind === "mypaint" || (style.brush.kind !== "paint" && style.brush.kind !== "quick" && style.brush.kind !== "tangent" && !this.erase);
     // (a colour picture tip, made ready once: how much each pixel paints and, but as a mask, its colour)
     const it = style.brush.tip, ip = it.type === "image" ? tipPicture(it.file) : undefined, g = style.gradient;
-    this.ctip = it.type === "image" && ip?.rgba ? colourTip(ip, it, rgbOf(style.colour), g ? (t) => { const c = colourAt(g, t); return c && [c[0] * 255, c[1] * 255, c[2] * 255, c[3] * 255]; } : null) : null;
+    // (a colour smudge brush's lightness tip keeps its greys, the paint's height: middle grey paint gives them back as they are)
+    this.lightSmudge = style.brush.kind === "smudge" && it.type === "image" && !!ip?.rgba && tipApplication(it, ip) === "lightness";
+    this.ctip = it.type === "image" && ip?.rgba ? colourTip(ip, it, this.lightSmudge ? [127.5, 127.5, 127.5] : rgbOf(style.colour), g ? (t) => { const c = colourAt(g, t); return c && [c[0] * 255, c[1] * 255, c[2] * 255, c[3] * 255]; } : null) : null;
     this.dabColours = !this.erase && (dabsHaveColour(style.brush) || !!this.ctip?.rgb);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1765,6 +1770,8 @@ export class StrokeSession {
     }
     this.box = unite(this.box, box);
     this.p.touched(this.layer.id, box);
+    // (thick paint stays good for this brush's next stroke while nothing else changes the layer)
+    if (this.cs?.thick) this.p.thickPaint.set(this.layer.id, { ...this.cs.thick, rev: this.p.revOf(this.layer.id) });
     this.p.recompose(box);
     return box;
   }
@@ -2838,6 +2845,7 @@ export class StrokeSession {
   }
   private readonly dabColours: boolean;
   private readonly ctip: TipPicture | null;
+  private readonly lightSmudge: boolean;
   /** The brush's texture as this stroke uses it (inverted while erasing when it says so). */
   private readonly tex: Texture | undefined;
   /** A dab's colour, as the original's pixel brush picks it: from its source (mixed with the second colour), darkened, then turned. */
@@ -2911,7 +2919,7 @@ export class StrokeSession {
   }
 
   /** The colour smudge stroke's state: the layer (and in overlay mode the picture) as exact numbers, the last dab's centre. */
-  private cs: { layer: ExactPixels; image: ExactPixels | null; last: { x: number; y: number } | null; engine: SmudgeEngine; dulled: Float32Array; colour: Float32Array } | null = null;
+  private cs: { layer: ExactPixels; image: ExactPixels | null; last: { x: number; y: number } | null; engine: SmudgeEngine; dulled: Float32Array; colour: Float32Array; thick: { colour: ExactPixels; height: Uint8ClampedArray } | null } | null = null;
   /** A colour smudge dab, as the original's engine lays it (`colour-smudge.ts`). Returns the box it changed. */
   private colourSmudge(cx: number, cy: number, ds: DabShape, look: DabLook): Box | null {
     const b = this.style.brush, m = b.smudge ?? SMUDGE_DEFAULTS, W = this.p.width, H = this.p.height;
@@ -2925,7 +2933,14 @@ export class StrokeSession {
         engine: { dulling: m.dulling, smearAlpha: m.smearAlpha, legacy: !m.newEngine, colourOp: compositeOf(b.blend) },
         dulled: new Float32Array(4),
         colour: Float32Array.of(r / 255, g / 255, bl / 255, 1),
+        thick: null,
       };
+      if (this.lightSmudge) {
+        // (the paint kept from this brush's last strokes on the layer, if nothing else changed it since)
+        const k = this.p.thickPaint.get(this.layer.id);
+        this.cs.thick = k && k.rev === this.p.revOf(this.layer.id) ? k : { colour: new ExactPixels(W, H, bytes(lx)), height: new Uint8ClampedArray(W * H * 2) };
+        this.cs.image = null;
+      }
     }
     const cs = this.cs;
     // (the dab's turned size, placed on whole pixels; smearing reads whole pixels, so its shape is too)
@@ -2961,21 +2976,63 @@ export class StrokeSession {
       }
     const opacity = Math.max(0, Math.min(1, look.opacity * this.style.opacity));
     const maxSmudge = b.options.smudge?.value ?? b.strength;
-    // (the paint colour turned by the brush's Hue, Saturation and Value at this dab)
+    // (the paint colour taken from the gradient where the pen says, then turned by the brush's Hue, Saturation and Value at this dab)
     let colour = cs.colour;
+    const gc = look.gradient !== null && this.style.gradient ? colourAt(this.style.gradient, look.gradient) : null;
+    if (gc) colour = Float32Array.of(gc[0] * gc[3], gc[1] * gc[3], gc[2] * gc[3], gc[3]);
     if (look.hsv) {
-      colour = Float32Array.from(cs.colour);
+      colour = Float32Array.from(colour);
       hsvAdjust(colour, look.hsv[0], look.hsv[1], look.hsv[2]);
     }
-    smudgeDab(cs.engine, cs.image ?? cs.layer, cs.image ? [cs.layer, cs.image] : [cs.layer], {
-      dst: rect, src, mask, colour, opacity, colourRate: look.colour, smudgeRate: look.smudge, maxSmudgeRate: maxSmudge, radius: look.radius,
+    // (a colour picture tip painting as itself or through the gradient: its own colours, premultiplied, laid in by the colour rate)
+    let stamp: Float32Array | undefined;
+    if (sh.colourAt && !cs.thick) {
+      stamp = new Float32Array(rect.w * rect.h * 4);
+      for (let y = 0, i = 0; y < rect.h; y++)
+        for (let x = 0; x < rect.w; x++, i += 4) {
+          const dx = rect.x + x + 0.5 - mx, dy = rect.y + y + 0.5 - my, u = (dx * cos + dy * sin) * fx, v = (-dx * sin + dy * cos) * fy;
+          const a = sh.at(u, v), c3 = sh.colourAt(u, v);
+          stamp[i] = (c3[0] / 255) * a; stamp[i + 1] = (c3[1] / 255) * a; stamp[i + 2] = (c3[2] / 255) * a; stamp[i + 3] = a;
+        }
+    }
+    const work = cs.thick?.colour ?? cs.layer;
+    smudgeDab(cs.engine, cs.image ?? work, cs.image ? [work, cs.image] : [work], {
+      dst: rect, src, mask, colour, ...(stamp ? { stamp } : {}), opacity, colourRate: look.colour, smudgeRate: look.smudge, maxSmudgeRate: maxSmudge, radius: look.radius,
     }, this.layer.alphaLock, cs.dulled);
     // (the dab's pixels back on the layer)
     const box = clampBox({ x0: rect.x, y0: rect.y, x1: rect.x + rect.w, y1: rect.y + rect.h }, W, H);
     if (!box) return null;
-    const w = box.x1 - box.x0, h = box.y1 - box.y0;
-    ctxOf(this.canvas).putImageData(new ImageData(cs.layer.bytes({ x: box.x0, y: box.y0, w, h }) as Uint8ClampedArray<ArrayBuffer>, w, h), box.x0, box.y0);
+    const w = box.x1 - box.x0, h = box.y1 - box.y0, px = work.bytes({ x: box.x0, y: box.y0, w, h });
+    if (cs.thick) this.thickDab(cs.thick.height, box, px, sh, mx, my, cos, sin, fx, fy, mask, rect, opacity, look);
+    ctxOf(this.canvas).putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, w, h), box.x0, box.y0);
     return box;
+  }
+  /**
+   * A lightness tip's dab of thick paint (the original's): its greys (pulled to middle grey by a thin paint thickness) laid over the
+   * paint's height, then the colours shown lighter or darker by that height. `px` (the box's colours alone) becomes what the layer shows.
+   */
+  private thickDab(height: Uint8ClampedArray, box: Box, px: Uint8ClampedArray, sh: Shape, mx: number, my: number, cos: number, sin: number, fx: number, fy: number,
+    mask: Float32Array, rect: { x: number; y: number; w: number; h: number }, opacity: number, look: DabLook): void {
+    const W = this.p.width, t = look.thickness, m = this.style.brush.smudge ?? SMUDGE_DEFAULTS;
+    // (painted over: by the smudge length, thinner paint keeping more of what is there; overwritten: at the dab's opacity)
+    const k = opacity * (m.thicknessMode === "overwrite" ? 1 : look.smudge - 0.01 + (1 - (look.smudge - 0.01)) * t);
+    const c: [number, number, number] = [0, 0, 0];
+    for (let y = box.y0; y < box.y1; y++)
+      for (let x = box.x0; x < box.x1; x++) {
+        const j = (y - rect.y) * rect.w + (x - rect.x), hi = (y * W + x) * 2, o = ((y - box.y0) * (box.x1 - box.x0) + (x - box.x0)) * 4;
+        const a = mask[j]! * k;
+        if (a > 0 && sh.colourAt) {
+          const dx = x + 0.5 - mx, dy = y + 0.5 - my, g0 = sh.colourAt((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy)[0];
+          const g = t < 1 ? 127 + (g0 - 127) * t : g0, da = height[hi + 1]! / 255, oa = a + da * (1 - a);
+          height[hi] = (g * a + height[hi]! * da * (1 - a)) / oa;
+          height[hi + 1] = oa * 255;
+        }
+        const ha = height[hi + 1]! / 255;
+        if (ha <= 0 || px[o + 3] === 0) continue;
+        c[0] = px[o]! / 255; c[1] = px[o + 1]! / 255; c[2] = px[o + 2]! / 255;
+        lightnessBy(c, (height[hi]! / 255 - 0.5) * ha + 0.5);
+        px[o] = c[0] * 255; px[o + 1] = c[1] * 255; px[o + 2] = c[2] * 255;
+      }
   }
 
   /** The pen lifted: the stroke goes onto the layer. Returns the box it changed (null: it painted nothing). */

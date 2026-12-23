@@ -50,6 +50,10 @@ describe("colour smudge, as the original's engine", () => {
     const p = picture(2, 1, () => [0, 0, 0, 0]);
     smudgeDab(engine(), p, [p], { dst: { x: 1, y: 0, w: 1, h: 1 }, src: { x: 0, y: 0, w: 1, h: 1 }, mask: full(1), colour: Float32Array.of(1, 0, 0, 1), opacity: 1, colourRate: 0.5, smudgeRate: 1, maxSmudgeRate: 1, radius: 0 }, false, new Float32Array(4));
     expect(Array.from(p.bytes({ x: 1, y: 0, w: 1, h: 1 }))).toEqual([255, 0, 0, 64]);
+    // (a colour picture tip's own colour takes the paint colour's place)
+    const q = picture(2, 1, () => [0, 0, 0, 0]);
+    smudgeDab(engine(), q, [q], { dst: { x: 1, y: 0, w: 1, h: 1 }, src: { x: 0, y: 0, w: 1, h: 1 }, mask: full(1), colour: Float32Array.of(1, 0, 0, 1), stamp: Float32Array.of(0, 1, 0, 1), opacity: 1, colourRate: 0.5, smudgeRate: 1, maxSmudgeRate: 1, radius: 0 }, false, new Float32Array(4));
+    expect(Array.from(q.bytes({ x: 1, y: 0, w: 1, h: 1 }))).toEqual([0, 255, 0, 64]);
   });
 
   it("dulls: one colour sampled where the last dab was, weighted by the dab's shape", () => {

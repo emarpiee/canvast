@@ -166,6 +166,12 @@ function withLight(c: [number, number, number], light: number): void {
   if (n < 0) for (let k = 0; k < 3; k++) c[k] = l + ((c[k]! - l) * l) / (l - n);
   if (x > 1 && x - l > 1e-6) for (let k = 0; k < 3; k++) c[k] = l + ((c[k]! - l) * (1 - l)) / (x - l);
 }
+/** A colour (0 to 1) made lighter or darker by a grey `m` (0 to 1), as the original's lightness curve: through black, the colour's own
+ *  lightness at middle grey, and white. */
+export function lightnessBy(c: [number, number, number], m: number): void {
+  const lb = 4 * lightOf(c[0], c[1], c[2]) - 1;
+  withLight(c, Math.max(0, Math.min(1, (1 - lb) * m * m + lb * m)));
+}
 
 /**
  * A colour picture tip made ready for a stroke: how much each pixel paints and its colour, by the tip's way of painting (the picture
@@ -179,16 +185,13 @@ export function colourTip(pic: TipPicture, tip: ImageTip, paint: readonly [numbe
     return withSmaller({ w: pic.w, h: pic.h, a });
   }
   const rgb = new Float32Array(n * 3), c: [number, number, number] = [0, 0, 0];
-  const pl = lightOf(paint[0] / 255, paint[1] / 255, paint[2] / 255), lb = 4 * pl - 1, la = 1 - lb;
   for (let i = 0; i < n; i++) {
     let al = px[i * 4 + 3]! / 255;
     if (mode === "stamp") {
       c[0] = px[i * 4]!; c[1] = px[i * 4 + 1]!; c[2] = px[i * 4 + 2]!;
     } else if (mode === "lightness") {
-      // (the original's lightness curve: through black, the paint colour's own lightness at middle grey, and white)
-      const m = g![i]! / 255;
       c[0] = paint[0] / 255; c[1] = paint[1] / 255; c[2] = paint[2] / 255;
-      withLight(c, Math.max(0, Math.min(1, la * m * m + lb * m)));
+      lightnessBy(c, g![i]! / 255);
       c[0] *= 255; c[1] *= 255; c[2] *= 255;
     } else {
       const gc = gradient?.(g![i]! / 255) ?? [255, 0, 0, 255];

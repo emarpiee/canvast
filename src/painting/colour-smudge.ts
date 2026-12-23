@@ -292,6 +292,8 @@ export interface SmudgeDab {
   mask: Float32Array;
   /** The paint colour, premultiplied. */
   colour: Float32Array;
+  /** A colour picture tip's own colours (premultiplied, `dst`'s size), laid in by the colour rate in place of the paint colour. */
+  stamp?: Float32Array;
   opacity: number;
   colourRate: number;
   smudgeRate: number;
@@ -321,7 +323,7 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
     return b;
   };
   const isOver = e.colourOp === overOp;
-  if (colourRateOpacity > 0 && e.dulling && ((smearOp === overOp && isOver) || (smearOp === copyOp && near1(dullingRate)))) {
+  if (colourRateOpacity > 0 && e.dulling && !dab.stamp && ((smearOp === overOp && isOver) || (smearOp === copyOp && near1(dullingRate)))) {
     // (the colour sampled and the paint colour mixed once, then laid in: the original's quicker way, the same result)
     const mixed = Float32Array.from(dulled);
     e.colourOp(mixed, 0, colour, 0, colourRateOpacity);
@@ -344,7 +346,10 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
       blend = source.read(dst);
       for (let i = 0; i < n * 4; i += 4) smearOp(blend, i, dulled, 0, dullingRate);
     }
-    if (colourRateOpacity > 0) for (let i = 0; i < n * 4; i += 4) e.colourOp(blend, i, colour, 0, colourRateOpacity);
+    if (colourRateOpacity > 0) {
+      const st = dab.stamp;
+      for (let i = 0; i < n * 4; i += 4) e.colourOp(blend, i, st ?? colour, st ? i : 0, colourRateOpacity);
+    }
   }
   // (laid in the dab's shape: copied in the new way, and in the older way copied or put over, by the smudge length)
   const finalOp: Composite = e.legacy && !e.smearAlpha ? overOp : copyOp;

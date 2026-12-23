@@ -98,6 +98,14 @@ const SMUDGE_LENGTH: BrushPage = {
 /** (its strength reaches 3 in the older way of mixing, 1 in the new one) */
 const SMUDGE_RADIUS: BrushPage = { id: "smudgeRadius", label: "Smudge Radius", category: "General", kind: "curve", curve: curve("SmudgeRadius", { max: 3 }) };
 const COLOR_RATE: BrushPage = { id: "colorRate", label: "Colour Rate", category: "General", kind: "curve", curve: curve("ColorRate") };
+// (a lightness tip's paint thickness, with how it meets thick paint already there)
+const PAINT_THICKNESS: BrushPage = {
+  id: "paintThickness", label: "Paint Thickness", category: "General", kind: "curve", curve: curve("PaintThickness"),
+  rows: [{ k: "PaintThicknessThicknessMode", t: "choice", label: "Thickness mode", def: "2", opts: [["1", "Overwrite existing thickness"], ["2", "Paint over thickness"]], dropdown: true }],
+  note: "Describes how the brush's paint thickness interacts with existing thick paint, especially at low values. Works only with a brush tip in Lightness mode.",
+};
+// (the paint colour taken from the gradient, where the pen says)
+const GRADIENT: BrushPage = { id: "gradient", label: "Gradient", category: "Colour", kind: "curve", curve: curve("Gradient") };
 // (Hue, Saturation and Value: the paint colour turned at each dab, with the original's labels under their curves)
 const HUE: BrushPage = { id: "hue", label: "Hue", category: "Colour", kind: "curve", curve: curve("h", { lo: "-180° CCW hue", hi: "+180° CW hue" }) };
 const SATURATION: BrushPage = { id: "saturation", label: "Saturation", category: "Colour", kind: "curve", curve: curve("s", { lo: "-100% Less saturation", hi: "+100% More saturation" }) };
@@ -378,7 +386,7 @@ const MP_CUSTOM: BrushPage = { id: "mpCustom", label: "Custom", category: "Gener
 /** Each engine's pages, in the original's order. */
 export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH, ...MASK_PAGES],
-  colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
+  colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, PAINT_THICKNESS, ROTATION, SCATTER, OVERLAY, GRADIENT, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER, FILTER],
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
   experimentbrush: [SHAPE, BLEND],
