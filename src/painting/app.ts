@@ -2218,6 +2218,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.image… (the Image menu), painting.edit… (the Edit menu), painting.assistantView (the View menu), painting.gradientPick, painting.mirrorX, painting.mirrorY (their menus)
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    // (a vector layer's floating toolbar is the canvas's: its buttons run the canvas's own commands, never the painting's tools)
+    if (t.closest(".pt-vector")) return;
     const mm = t.closest<HTMLElement>("[data-mirror-menu]");
     if (mm) {
       // (the original's menu on each mirror button: hide its line, lock it, move it to the canvas center)

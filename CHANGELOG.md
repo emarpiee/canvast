@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.338 — Painting: windows that move (2026-12-23)
+
+- **Changed:** Painting: the brush editor and the painting's other windows move by their title and size from every edge; the brush editor fits the window, its option list, page and side columns each scrolling on their own ([Painting](MANUAL.md#painting))
+- **Fixed:** a place read out while dragging (a mirror line, a guide, the crop box) replaces the last one instead of piling up notices ([Painting](MANUAL.md#painting))
+- **Fixed before release:** Painting: on a vector layer, a tool of its floating toolbar no longer shows an error about a tool name ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `makeModal({ movable })` (src/ui/modal.ts) with the shared `resizeEdges`; the painting host makes its windows movable. Notices: a "readout" channel for `X:`, `Y:` and `Width:` words. Tests: the notices unit test; the vector layer test checks no tool notice.
+
 ## 1.4.337 — Painting: panels that fit (2026-12-23)
 
 - **Changed:** Painting: the Layers panel's filter and settings buttons are on its bottom bar, so Blending Mode and Opacity each take one line ([Painting](MANUAL.md#painting))

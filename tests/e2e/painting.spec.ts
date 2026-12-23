@@ -1830,6 +1830,8 @@ test.describe("the Painting view", () => {
     for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(vec.locator(`#toolbar ${hidden}`)).toBeHidden();
     // a shape dragged out with the canvas's Shape tool, then filled blue from the toolbar's command
     await vec.locator('#toolbar [data-tool="shape"]').click();
+    // (the toolbar's tools are the canvas's: the painting's tool list never hears of them, so no notice says the name is unknown)
+    await expect(p.getByText(/is one of brush/)).toHaveCount(0);
     const own = async (): Promise<{ tool: string; items: number }> => ((await state(p)) as unknown as { vector: { tool: string; items: number } }).vector;
     await expect.poll(async () => (await own()).tool).toBe("shape"); // (the toolbar's tool is the vector layer's, not the canvas's behind)
     const a = await screenOf(p, 200, 150), b = await screenOf(p, 400, 300);

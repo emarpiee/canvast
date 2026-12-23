@@ -4605,6 +4605,15 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: 180px; }
 .pt-brush-pad { display: block; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); touch-action: none; cursor: crosshair; }
 .pt-brush-pad-btns { display: flex; gap: var(--s-2); }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
+/* (a window of the page's height at most; its option list, its page and its side columns each scroll on their own, the head and buttons stay) */
+dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+dialog.pt-brush-dlg .pt-brush-main > * { min-height: 0; overflow-y: auto; align-content: start; }
+dialog.pt-brush-dlg .pt-brush-body { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+dialog.pt-brush-dlg .pt-brush-body > * { min-height: 0; overflow-y: auto; }
+dialog.pt-brush-dlg:not(:modal) { height: min(var(--dlg-l), calc(100dvh - 2 * var(--edge))); }
+dialog.pt-brush-dlg > :is(h2, .pt-brush-head, .confirm-actions) { flex: none; }
+/* a window moved by its title */
+dialog.is-movable > h2 { cursor: move; user-select: none; touch-action: none; }
 dialog.pt-brush-dlg.has-pad { --b-pad: calc(250px + var(--s-8)); }
 dialog.pt-brush-dlg.has-presets { --b-presets: calc(180px + var(--s-8)); }
 dialog.pt-brush-dlg.has-pad, dialog.pt-brush-dlg.has-presets { width: min(calc(var(--dlg-l) + var(--b-pad) + var(--b-presets)), calc(100vw - 2 * var(--edge))); }

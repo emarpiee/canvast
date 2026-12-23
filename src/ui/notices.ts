@@ -45,6 +45,8 @@ export function classify(text: string): Notice {
   if (/^Importing\b/.test(text)) return { text, kind: "progress", progress: null, channel: "import" };
   const pct = /^Indexing .*?(\d+)%/.exec(text);
   if (pct) return { text, kind: "progress", progress: Number(pct[1]) / 100, channel: "index" };
+  // (a place or size read out while something is dragged: each one replaces the last, never a stack)
+  if (/^(X|Y|Width): -?\d/.test(text)) return { text, kind: "info", channel: "readout" };
   if (/^(Could not|Not saved|Save failed|Storage unavailable|Upgrade could not|The browser reset|Text is too long|That bookmark)/i.test(text) || /failed|error/i.test(text)) return { text, kind: "error" };
   if (/^(Read-only|Skipped|Upgrading|canvast was upgraded|Select at least|Pasted in place)/i.test(text)) return { text, kind: "warning" };
   if (/^(Imported|Deleted|Copied|Showed|Unlocked|Saved|Upgraded|Exported)/i.test(text) || /^\d+ new file/.test(text)) return { text, kind: "success" };
