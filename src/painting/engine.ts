@@ -18,7 +18,7 @@ import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
 import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
 import type { Composition } from "./compositions";
-import { type Shape, autoShape, autoTip, pictureShape, tipPicture, tipPictureOf } from "./tip";
+import { type Shape, type TipPicture, autoShape, autoTip, colourTip, pictureShape, tipPicture, tipPictureOf } from "./tip";
 import type { ColorizeMeta } from "./colorize";
 
 /**
@@ -1643,7 +1643,10 @@ export class StrokeSession {
     this.erase = style.erase || style.brush.blend === "erase";
     // (the sketch, spray and curve engines draw on the layer itself, erasing too)
     this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || style.brush.kind === "hatching" || style.brush.kind === "deform" || style.brush.kind === "mypaint" || (style.brush.kind !== "paint" && style.brush.kind !== "quick" && style.brush.kind !== "tangent" && !this.erase);
-    this.dabColours = !this.erase && dabsHaveColour(style.brush);
+    // (a colour picture tip, made ready once: how much each pixel paints and, but as a mask, its colour)
+    const it = style.brush.tip, ip = it.type === "image" ? tipPicture(it.file) : undefined, g = style.gradient;
+    this.ctip = it.type === "image" && ip?.rgba ? colourTip(ip, it, rgbOf(style.colour), g ? (t) => { const c = colourAt(g, t); return c && [c[0] * 255, c[1] * 255, c[2] * 255, c[3] * 255]; } : null) : null;
+    this.dabColours = !this.erase && (dabsHaveColour(style.brush) || !!this.ctip?.rgb);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
     const bt = style.brush.texture;
@@ -1653,7 +1656,7 @@ export class StrokeSession {
     this.shown = shown;
     const tip = style.brush.tip;
     // (a brush whose dabs each have their own colour is painted on the processor, which keeps each pixel's colour)
-    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || (tip.type === "image" && tipPicture(tip.file))) && !dabsHaveColour(style.brush) && (!style.brush.texture || gpuTexture(style.brush.texture)) && !style.brush.masking) {
+    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || (tip.type === "image" && tipPicture(tip.file))) && !dabsHaveColour(style.brush) && !this.ctip && (!style.brush.texture || gpuTexture(style.brush.texture)) && !style.brush.masking) {
       const blend = this.erase ? 0 : Math.max(0, BLEND_MODES.indexOf(style.blend ?? "normal"));
       this.gpu = p.gpu.begin(p, layer.id, { colour: rgbOf(this.erase ? "#000000" : style.colour), erase: this.erase, blend, alphaLock: layer.alphaLock, opacity: style.brush.wash ? style.opacity : 1, selection: p.selectionAlpha() });
     }
@@ -1692,7 +1695,7 @@ export class StrokeSession {
     // (the brush file's angle turns counter-clockwise; the view's turn and the tip's own add to it)
     const theta = tip.angle + look.rotation + ((this.style.angle ?? 0) * Math.PI) / 180;
     // (a text tip in pipe mode: this dab's letter, all of them at the first one's scale, as the original's)
-    const pic = tipPictureOf(tip, this.inputNow?.index ?? 0);
+    const pic = this.ctip && b === this.style.brush ? this.ctip : tipPictureOf(tip, this.inputNow?.index ?? 0);
     let shape: Shape, w: number, h: number;
     if (pic) {
       const k = size / Math.max(1, (tip.type === "text" ? tipPictureOf(tip, 0) ?? pic : pic).w);
@@ -2834,6 +2837,7 @@ export class StrokeSession {
     return Math.max(0.5, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
   }
   private readonly dabColours: boolean;
+  private readonly ctip: TipPicture | null;
   /** The brush's texture as this stroke uses it (inverted while erasing when it says so). */
   private readonly tex: Texture | undefined;
   /** A dab's colour, as the original's pixel brush picks it: from its source (mixed with the second colour), darkened, then turned. */

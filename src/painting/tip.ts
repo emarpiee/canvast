@@ -38,7 +38,18 @@ export interface ImageTip {
   /** The picture's size as a part of its own pixels. */
   scale: number;
   angle: number;
+  /** How a colour picture paints (as the original's): its greys as a mask of the paint colour, the picture itself, its greys as the
+   *  paint colour's lightness, or its greys through the gradient. Left out: the picture itself when it has colour, else the mask. */
+  application?: TipApplication;
+  /** A colour picture's greys made brighter or darker (−1 to 1) and harder or softer (−1 to 1) round a middle grey (0 to 255, or the
+   *  picture's own average), for every way but the picture itself. */
+  brightness?: number;
+  contrast?: number;
+  midPoint?: number;
+  autoMid?: boolean;
 }
+export const TIP_APPLICATIONS = ["mask", "stamp", "lightness", "gradient"] as const;
+export type TipApplication = (typeof TIP_APPLICATIONS)[number];
 /** Letters as a tip: the text drawn in its font, dark where it paints; `pipe` paints one letter a dab, in turn, from the stroke's start. */
 export interface TextTip {
   type: "text";
@@ -93,24 +104,118 @@ export interface TipPicture {
   w: number;
   h: number;
   a: Float32Array;
+  /** Its own colours (RGBA, 0 to 255) when it has any (a picture of greys has none). */
+  rgba?: Uint8ClampedArray;
+  /** The colour each pixel paints (RGB, 0 to 255), in a tip made ready for a stroke by `colourTip`. */
+  rgb?: Float32Array;
   smaller?: TipPicture;
 }
 const pictures = new Map<string, TipPicture>();
-/** A tip picture made known by its name (from a brush file or the resource folder). */
-export function addTipPicture(name: string, w: number, h: number, a: Float32Array): void {
-  pictures.set(name, withSmaller({ w, h, a }));
+/** A tip picture made known by its name (from a brush file or the resource folder); its colours kept when it is not all greys. */
+export function addTipPicture(name: string, w: number, h: number, a: Float32Array, rgba?: Uint8ClampedArray): void {
+  let colour = false;
+  if (rgba) for (let i = 0; i < rgba.length && !colour; i += 4) colour = rgba[i] !== rgba[i + 1] || rgba[i] !== rgba[i + 2];
+  pictures.set(name, withSmaller(colour && rgba ? { w, h, a, rgba } : { w, h, a }));
+}
+/** How a picture tip paints: as it says, or the picture itself when it has colour, else the mask. */
+export const tipApplication = (tip: ImageTip, pic: TipPicture): TipApplication => tip.application ?? (pic.rgba ? "stamp" : "mask");
+
+const grey = (r: number, g: number, b: number): number => (r * 11 + g * 16 + b * 5) >> 5;
+/** A colour picture's greys after its brightness and contrast (the original's), 0 to 255. */
+export function adjustedGreys(pic: TipPicture, tip: ImageTip): Uint8ClampedArray {
+  const px = pic.rgba!, n = pic.w * pic.h, out = new Uint8ClampedArray(n);
+  let midX = tip.midPoint ?? 127;
+  if (tip.autoMid) {
+    let l = 0, al = 0;
+    for (let i = 0; i < n; i++) {
+      l += Math.round((grey(px[i * 4]!, px[i * 4 + 1]!, px[i * 4 + 2]!) * px[i * 4 + 3]!) / 255);
+      al += px[i * 4 + 3]!;
+    }
+    midX = al ? (255 * l) / al : 0;
+  }
+  const br = tip.brightness ?? 0, ct = tip.contrast ?? 0;
+  const plain = Math.abs(midX - 127) <= 0.1 && br === 0 && ct === 0;
+  const midY = br > 0 ? 127 + (255 - 127) * br : 127 * (1 + br);
+  let loA = 0, hiA = 0, loB = 0, hiB = 255;
+  if (ct !== 1) {
+    if (ct > 0) {
+      loA = midY / (1 - ct) / midX;
+      hiA = (255 - midY) / (1 - ct) / (255 - midX);
+    } else {
+      loA = (midY * (1 + ct)) / midX;
+      hiA = ((255 - midY) * (1 + ct)) / (255 - midX);
+    }
+    loB = midY - midX * loA;
+    hiB = midY - midX * hiA;
+  }
+  for (let i = 0; i < n; i++) {
+    const v = grey(px[i * 4]!, px[i * 4 + 1]!, px[i * 4 + 2]!);
+    out[i] = plain ? v : v >= midX ? Math.min(255, Math.round(hiA * v + hiB)) : Math.max(0, Math.round(loA * v + loB));
+  }
+  return out;
+}
+
+/** HSL lightness, and a colour given another lightness with its hue and saturation kept (the original's, clipped into range). */
+const lightOf = (r: number, g: number, b: number): number => (Math.max(r, g, b) + Math.min(r, g, b)) / 2;
+function withLight(c: [number, number, number], light: number): void {
+  const d = light - lightOf(c[0], c[1], c[2]);
+  c[0] += d;
+  c[1] += d;
+  c[2] += d;
+  const l = lightOf(c[0], c[1], c[2]), n = Math.min(c[0], c[1], c[2]), x = Math.max(c[0], c[1], c[2]);
+  if (n < 0) for (let k = 0; k < 3; k++) c[k] = l + ((c[k]! - l) * l) / (l - n);
+  if (x > 1 && x - l > 1e-6) for (let k = 0; k < 3; k++) c[k] = l + ((c[k]! - l) * (1 - l)) / (x - l);
+}
+
+/**
+ * A colour picture tip made ready for a stroke: how much each pixel paints and its colour, by the tip's way of painting (the picture
+ * itself; the paint colour at the lightness of its greys; or its greys through the gradient). A mask tip is its greys as coverage.
+ */
+export function colourTip(pic: TipPicture, tip: ImageTip, paint: readonly [number, number, number], gradient: ((t: number) => readonly [number, number, number, number] | null) | null): TipPicture {
+  const mode = tipApplication(tip, pic), px = pic.rgba!, n = pic.w * pic.h, a = new Float32Array(n);
+  const g = mode === "stamp" ? null : adjustedGreys(pic, tip);
+  if (mode === "mask") {
+    for (let i = 0; i < n; i++) a[i] = (1 - g![i]! / 255) * (px[i * 4 + 3]! / 255);
+    return withSmaller({ w: pic.w, h: pic.h, a });
+  }
+  const rgb = new Float32Array(n * 3), c: [number, number, number] = [0, 0, 0];
+  const pl = lightOf(paint[0] / 255, paint[1] / 255, paint[2] / 255), lb = 4 * pl - 1, la = 1 - lb;
+  for (let i = 0; i < n; i++) {
+    let al = px[i * 4 + 3]! / 255;
+    if (mode === "stamp") {
+      c[0] = px[i * 4]!; c[1] = px[i * 4 + 1]!; c[2] = px[i * 4 + 2]!;
+    } else if (mode === "lightness") {
+      // (the original's lightness curve: through black, the paint colour's own lightness at middle grey, and white)
+      const m = g![i]! / 255;
+      c[0] = paint[0] / 255; c[1] = paint[1] / 255; c[2] = paint[2] / 255;
+      withLight(c, Math.max(0, Math.min(1, la * m * m + lb * m)));
+      c[0] *= 255; c[1] *= 255; c[2] *= 255;
+    } else {
+      const gc = gradient?.(g![i]! / 255) ?? [255, 0, 0, 255];
+      c[0] = gc[0]; c[1] = gc[1]; c[2] = gc[2];
+      al *= gc[3] / 255;
+    }
+    a[i] = al;
+    rgb[i * 3] = c[0]; rgb[i * 3 + 1] = c[1]; rgb[i * 3 + 2] = c[2];
+  }
+  return withSmaller({ w: pic.w, h: pic.h, a, rgb });
 }
 export const tipPicture = (name: string): TipPicture | undefined => pictures.get(name);
 export const hasTipPicture = (name: string): boolean => pictures.has(name);
 function withSmaller(p: TipPicture): TipPicture {
   if (p.w < 4 || p.h < 4) return p;
-  const w = Math.max(1, p.w >> 1), h = Math.max(1, p.h >> 1), a = new Float32Array(w * h);
+  const w = Math.max(1, p.w >> 1), h = Math.max(1, p.h >> 1), a = new Float32Array(w * h), rgb = p.rgb ? new Float32Array(w * h * 3) : undefined;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      const i = y * 2 * p.w + x * 2;
-      a[y * w + x] = (p.a[i]! + p.a[i + 1]! + p.a[i + p.w]! + p.a[i + p.w + 1]!) / 4;
+      const i = y * 2 * p.w + x * 2, q = [i, i + 1, i + p.w, i + p.w + 1] as const;
+      a[y * w + x] = (p.a[q[0]]! + p.a[q[1]]! + p.a[q[2]]! + p.a[q[3]]!) / 4;
+      if (rgb) {
+        // (colours weighed by how much each pixel paints, so a clear pixel's colour does not bleed in)
+        const sum = q.reduce((t, j) => t + p.a[j]!, 0), wt = (j: number): number => (sum > 0 ? p.a[j]! / sum : 0.25);
+        for (let k = 0; k < 3; k++) rgb[(y * w + x) * 3 + k] = q.reduce((t, j) => t + p.rgb![j * 3 + k]! * wt(j), 0);
+      }
     }
-  p.smaller = withSmaller({ w, h, a });
+  p.smaller = withSmaller(rgb ? { w, h, a, rgb } : { w, h, a });
   return p;
 }
 
@@ -123,6 +228,8 @@ export function erf(x: number): number {
 /** A dab's shape ready to read: coverage (0 to 1) at (x, y) px from its centre, in its own axes, and how far it reaches. */
 export interface Shape {
   at(x: number, y: number): number;
+  /** The colour (RGB, 0 to 255) at the same place, for a tip that paints colours of its own (a colour picture). */
+  colourAt?(x: number, y: number): readonly [number, number, number];
   /** Half its width and height, in px. */
   readonly hw: number;
   readonly hh: number;
@@ -312,7 +419,15 @@ export function pictureShape(p: TipPicture, scale: number): Shape {
     const px = (ix: number, iy: number): number => (ix < 0 || iy < 0 || ix >= pw || iy >= ph ? 0 : a[iy * pw + ix]!);
     return (px(i, j) * (1 - fu) + px(i + 1, j) * fu) * (1 - fv) + (px(i, j + 1) * (1 - fu) + px(i + 1, j + 1) * fu) * fv;
   };
-  return { at, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1, gpu: { mode: 7, u: [w, h, k, pw, ph], pic, spikes: 0 } };
+  const rgb = pic.rgb;
+  if (!rgb) return { at, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1, gpu: { mode: 7, u: [w, h, k, pw, ph], pic, spikes: 0 } };
+  const out: [number, number, number] = [0, 0, 0];
+  const colourAt = (x: number, y: number): readonly [number, number, number] => {
+    const i = Math.max(0, Math.min(pw - 1, Math.floor((x + w / 2) * k))), j = Math.max(0, Math.min(ph - 1, Math.floor((y + h / 2) * k))), o = (j * pw + i) * 3;
+    out[0] = rgb[o]!; out[1] = rgb[o + 1]!; out[2] = rgb[o + 2]!;
+    return out;
+  };
+  return { at, colourAt, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1 };
 }
 
 /** How much paint a picture's pixel puts down: dark and opaque is all of it. */

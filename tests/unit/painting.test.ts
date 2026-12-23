@@ -6,7 +6,7 @@ import { TileBank, tileDiff, tilesIn, TILE } from "../../src/painting/tiles";
 import { encodeGif, makePalette } from "../../src/painting/gif";
 import { readStack, stackXml, parseXml } from "../../src/painting/ora";
 import { STARTER_BRUSHES, brushById, dabLook, dabOpacity, dabSize, makeBrush, rotationAt, sizeLike, spacingOf, withPressure, type DabInput } from "../../src/painting/brushes";
-import { autoShape, autoTip, pictureShape, type Shape } from "../../src/painting/tip";
+import { adjustedGreys, autoShape, autoTip, colourTip, pictureShape, type Shape } from "../../src/painting/tip";
 import { parseCurve, spline } from "../../src/painting/curve";
 import { PAINTING_ACTIONS, ACTION_IDS } from "../../src/painting/actions";
 import { ICONS } from "../../src/ui/icons";
@@ -394,6 +394,22 @@ describe("brush tips, as brush files describe them", () => {
     const sh = pictureShape({ w: 4, h: 4, a }, 10);
     expect(sh.at(0, 0)).toBeCloseTo(1, 2);
     expect(sh.at(18, 18)).toBeCloseTo(0, 2);
+  });
+  test("a colour picture tip: itself, its greys as the paint's lightness, or as a mask", () => {
+    // (a 2×1 picture: an opaque red pixel and a clear one)
+    const rgba = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 0, 0]), pic = { w: 2, h: 1, a: new Float32Array(2), rgba };
+    const stamp = colourTip(pic, { type: "image", file: "", scale: 1, angle: 0 }, [0, 0, 255], null);
+    expect([...stamp.rgb!.slice(0, 3)]).toEqual([255, 0, 0]);
+    expect([...stamp.a]).toEqual([1, 0]);
+    // (red's grey is 87 of 255: darker than middle grey, so blue paint comes out a darker blue)
+    const light = colourTip(pic, { type: "image", file: "", scale: 1, angle: 0, application: "lightness" }, [0, 0, 255], null);
+    expect(light.rgb![2]!).toBeLessThan(255);
+    expect(light.rgb![0]!).toBeCloseTo(0, 5);
+    const mask = colourTip(pic, { type: "image", file: "", scale: 1, angle: 0, application: "mask" }, [0, 0, 255], null);
+    expect(mask.rgb).toBeUndefined();
+    expect(mask.a[0]!).toBeCloseTo(1 - 87 / 255, 5);
+    // (contrast 1 turns the greys to black or white round the middle)
+    expect([...adjustedGreys(pic, { type: "image", file: "", scale: 1, angle: 0, contrast: 1 })]).toEqual([0, 0]);
   });
   test("a dab lands where it is put, to the part of a pixel, and a small one keeps a little coverage", () => {
     const c = new Coverage(64, 64);

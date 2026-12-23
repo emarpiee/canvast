@@ -9,7 +9,7 @@ import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
 import { readPaletteFile } from "./palette-file";
-import { type AutoTip, type ImageTip, type TextTip, TEXT_TIP_FONT, addTipPicture, autoTip, hasTipPicture, pictureCoverage, tipPicture, tipPictureOf } from "./tip";
+import { type AutoTip, type ImageTip, type TextTip, TEXT_TIP_FONT, TIP_APPLICATIONS, addTipPicture, autoTip, hasTipPicture, pictureCoverage, tipPicture, tipPictureOf } from "./tip";
 
 // ---- the PNG's text
 
@@ -158,7 +158,7 @@ function tipOf(def: string): { tip: AutoTip | ImageTip | TextTip; size: number; 
     return { tip, size: Math.max(1, num(g["diameter"], 20)), spacing, auto };
   }
   if (a["type"] === "png_brush" || a["type"] === "gbr_brush" || a["type"] === "abr_brush" || a["type"] === "svg_brush") {
-    const tip: ImageTip = { type: "image", file: a["filename"] ?? "", scale: num(a["scale"], 1), angle: num(a["angle"], 0) };
+    const tip: ImageTip = { type: "image", file: a["filename"] ?? "", scale: num(a["scale"], 1), angle: num(a["angle"], 0), ...colourWays(a) };
     return { tip, size: 0, spacing, auto };
   }
   if (a["type"] === "kis_text_brush") {
@@ -166,6 +166,27 @@ function tipOf(def: string): { tip: AutoTip | ImageTip | TextTip; size: number; 
     return { tip, size: 0, spacing, auto };
   }
   return null;
+}
+
+/** How a colour picture tip paints, from its settings (the original's, older files' ways too). */
+function colourWays(a: Record<string, string>): Partial<ImageTip> {
+  const out: Partial<ImageTip> = {};
+  if (a["preserveLightness"] !== undefined && yes(a["preserveLightness"])) out.application = "lightness";
+  else if (a["brushApplication"] !== undefined) out.application = TIP_APPLICATIONS[Math.round(num(a["brushApplication"], 0))] ?? "mask";
+  else if (a["ColorAsMask"] !== undefined && yes(a["ColorAsMask"])) out.application = "mask";
+  let mid = num(a["AdjustmentMidPoint"], 127), br = num(a["BrightnessAdjustment"], 0), ct = num(a["ContrastAdjustment"], 0);
+  if (num(a["AdjustmentVersion"], 1) < 2 && a["AutoAdjustMidPoint"] === undefined) {
+    // (older files kept them at half their range, as the original reads them)
+    mid = Math.max(0, Math.min(255, 127 + (Math.trunc(mid) - 127) * 2));
+    br *= 2;
+    ct *= 2;
+    if (ct < 0) ct = 1 / (1 - ct) - 1;
+  }
+  if (mid !== 127) out.midPoint = mid;
+  if (br) out.brightness = br;
+  if (ct) out.contrast = ct;
+  if (yes(a["AutoAdjustMidPoint"])) out.autoMid = true;
+  return out;
 }
 
 /** What became of one preset. */
@@ -455,7 +476,7 @@ export function gridOf(p: Map<string, string>): GridSettings {
 // ---- tip pictures and patterns
 
 /** A GIMP brush (.gbr): its size and how much paint each pixel puts down; null when it is not one. Also its place after it ends. */
-export function readGbr(b: Uint8Array, at = 0): { w: number; h: number; a: Float32Array; end: number } | null {
+export function readGbr(b: Uint8Array, at = 0): { w: number; h: number; a: Float32Array; rgba?: Uint8ClampedArray; end: number } | null {
   if (b.length < at + 28) return null;
   const header = u32(b, at), version = u32(b, at + 4), w = u32(b, at + 8), h = u32(b, at + 12), bytes = u32(b, at + 16);
   if (version < 1 || version > 3 || w < 1 || h < 1 || w > 8192 || h > 8192 || (bytes !== 1 && bytes !== 4)) return null;
@@ -469,10 +490,10 @@ export function readGbr(b: Uint8Array, at = 0): { w: number; h: number; a: Float
       a[i] = pictureCoverage(b[o]!, b[o + 1]!, b[o + 2]!, b[o + 3]!);
     }
   }
-  return { w, h, a, end };
+  return bytes === 4 ? { w, h, a, rgba: new Uint8ClampedArray(b.subarray(start, end)), end } : { w, h, a, end };
 }
 /** A GIMP animated brush (.gih): its first picture (the rest change dab by dab, which this app does not do yet). */
-export function readGih(b: Uint8Array): { w: number; h: number; a: Float32Array } | null {
+export function readGih(b: Uint8Array): ReturnType<typeof readGbr> {
   // (two lines of text, then the pictures one after another)
   let i = b.indexOf(10);
   if (i < 0) return null;
@@ -500,19 +521,19 @@ export async function pictureOf(bytes: Uint8Array): Promise<{ w: number; h: numb
 export async function addTipFile(name: string, bytes: Uint8Array): Promise<boolean> {
   if (/\.gbr$/i.test(name)) {
     const g = readGbr(bytes);
-    if (g) addTipPicture(name, g.w, g.h, g.a);
+    if (g) addTipPicture(name, g.w, g.h, g.a, g.rgba);
     return !!g;
   }
   if (/\.gih$/i.test(name)) {
     const g = readGih(bytes);
-    if (g) addTipPicture(name, g.w, g.h, g.a);
+    if (g) addTipPicture(name, g.w, g.h, g.a, g.rgba);
     return !!g;
   }
   const pic = await pictureOf(bytes);
   if (!pic) return false;
   const a = new Float32Array(pic.w * pic.h);
   for (let i = 0; i < a.length; i++) a[i] = pictureCoverage(pic.px[i * 4]!, pic.px[i * 4 + 1]!, pic.px[i * 4 + 2]!, pic.px[i * 4 + 3]!);
-  addTipPicture(name, pic.w, pic.h, a);
+  addTipPicture(name, pic.w, pic.h, a, pic.px);
   return true;
 }
 /** A GIMP pattern (.pat): its size and RGBA pixels; null when it is not one. */

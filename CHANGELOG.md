@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.331 — Painting: colour picture tips (2026-12-23)
+
+- **Added:** Painting: a picture tip with colours paints as the picture itself, as a mask, as a lightness map of the paint colour or through the gradient, with its brightness, contrast and middle grey, read from and saved to presets ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `tip.ts`: `TipPicture.rgba`/`rgb`, `colourTip`, `adjustedGreys`, `Shape.colourAt`; `Coverage.stamp` takes a pixel's colour from the shape. `.gbr`/`.gih`/picture tips keep their colours when not all grey. Unit test: the three ways and contrast.
+
 ## 1.4.330 — Painting: the Filter brush's page (2026-12-23)
 
 - **Added:** Painting: the Filter brush's Filter page in the brush editor: the filter, Smudge mode, and the filter's own settings; its own preset paints with Copy, so a blur thins an edge as the original's does ([Painting](MANUAL.md#painting))

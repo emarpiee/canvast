@@ -11,7 +11,7 @@
 import { type Curve, LINEAR } from "./curve";
 import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, FILTER_BRUSH_DEFAULTS, BRISTLE_DEFAULTS, CLONE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import { MYPAINT_DEFAULT_JSON, myPaintBase, myPaintSetBase } from "./mypaint";
-import type { AutoTip, ImageTip, TextTip } from "./tip";
+import { type AutoTip, type ImageTip, type TextTip, TIP_APPLICATIONS } from "./tip";
 
 export type Params = Map<string, string>;
 /** A brush's settings: its engine (paintbrush, colorsmudge, filter) and its keys. */
@@ -205,7 +205,12 @@ export function writeTip(t: TipDef): string {
   const b: Record<string, string> = { ...t.brushAttrs, spacing: n6(t.spacing), useAutoSpacing: t.autoSpacing ? "1" : "0", autoSpacingCoeff: n6(t.autoSpacingCoeff) };
   const tag = (name: string, a: Record<string, string>, inner = ""): string => `<${name}${Object.entries(a).map(([k, v]) => ` ${k}="${esc(v)}"`).join("")}${inner ? `>${inner}</${name}>` : "/>"}`;
   if (t.tip.type === "image") {
-    Object.assign(b, { type: b["type"] ?? "png_brush", filename: t.tip.file, scale: n6(t.tip.scale), angle: n6(t.tip.angle) });
+    const it = t.tip;
+    Object.assign(b, { type: b["type"] ?? "png_brush", filename: it.file, scale: n6(it.scale), angle: n6(it.angle) });
+    // (how a colour picture paints: the original's own keys, the older ColorAsMask beside them as it writes it)
+    for (const k of ["preserveLightness", "brushApplication", "ColorAsMask", "AdjustmentMidPoint", "BrightnessAdjustment", "ContrastAdjustment", "AutoAdjustMidPoint", "AdjustmentVersion"]) delete b[k];
+    if (it.application) Object.assign(b, { brushApplication: String(TIP_APPLICATIONS.indexOf(it.application)), ColorAsMask: it.application === "stamp" ? "0" : "1" });
+    Object.assign(b, { AdjustmentMidPoint: String(Math.round(it.midPoint ?? 127)), BrightnessAdjustment: n6(it.brightness ?? 0), ContrastAdjustment: n6(it.contrast ?? 0), AutoAdjustMidPoint: it.autoMid ? "1" : "0", AdjustmentVersion: "2" });
     return tag("Brush", b);
   }
   if (t.tip.type === "text") {
