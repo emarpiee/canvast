@@ -1644,7 +1644,6 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushHud", { props: ["size", "opacity", "angle"] });
     // Create new mask: its painting opens (the wheel, under the vector layer maskShapesLayer); a shape made there and saved is the mask
     await command(p, "painting.showPanel", { panel: "gamut", on: true });
-    const tabs = (await state(p)).docs.length;
     await p.getByRole("button", { name: "Create new mask" }).click();
     await expect.poll(async () => (await state(p)).layers.map((l) => l.name).sort()).toEqual(["Wheel", "maskShapesLayer"]);
     await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 0, w: 300, h: 600 } });
@@ -1652,7 +1651,8 @@ test.describe("the Painting view", () => {
     await p.locator("[data-mask-title]").fill("Right Half");
     await p.locator('[data-mask-do="save"]').click();
     await expect.poll(gm).toMatchObject({ file: "Right_Half.kgm", on: true, loaded: "Right Half" });
-    expect((await state(p)).docs.length).toBe(tabs);
+    // (saved: the mask's painting closes; it had taken the tab of the empty painting the view started with)
+    expect((await state(p)).docs).not.toContain("new mask.ora");
     // Delete: asked first, then out of the list and no mask used
     await p.getByRole("button", { name: "Delete selected mask" }).click();
     await p.getByTestId("painting-ask").getByRole("button", { name: "OK" }).click();
