@@ -2806,16 +2806,30 @@ test.describe("the Painting view", () => {
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");
     await expect(ed).toBeHidden();
-    // the colour sampler held down samples where it goes and takes the colour when let go (its ring shown meanwhile)
+    // the colour sampler, held with Alt over a brush, samples where it goes and takes the colour when let go (its ring shown meanwhile)
     await command(p, "painting.colour", { hex: "#ff0000" });
-    await command(p, "painting.tool", { tool: "picker" });
+    await command(p, "painting.tool", { tool: "brush" });
     const off = await screenOf(p, 550, 600), on = await screenOf(p, 550, 450);
     await p.mouse.move(off.x, off.y);
+    await p.keyboard.down("Alt");
     await p.mouse.down();
     await p.mouse.move(on.x, on.y, { steps: 4 });
     expect((await state(p)).colour).toBe("#ff0000");
     await p.mouse.up();
+    await p.keyboard.up("Alt");
     await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
+    // the Colour panel's eyedropper (the Color Sampler tool's place, as the owner asked) reads the painting itself under the pointer
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await p.getByTestId("painting-tab-colour").click();
+    await p.locator(".pt-panel-colour [data-eye]").click();
+    await p.mouse.move(on.x, on.y);
+    await p.mouse.down();
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
+    // its settings show the painting's own rows under the eyedropper's
+    await p.locator(".pt-panel-colour [data-settings-toggle]").click();
+    await expect(p.locator(".pt-panel-colour .cp-settings .cp-set-name")).toHaveText(["Radius", "Blend", "Update colour", "Sample", "Add to palette"]);
+    await p.locator(".pt-panel-colour [data-settings-toggle]").click();
     // its options, as the original's: Blend 50 mixes the sample half into red; a wide radius takes in the white paper round the line
     // too (the picture's pixels averaged): a light blue
     await command(p, "painting.colour", { hex: "#ff0000" });
@@ -4321,7 +4335,7 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
     const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colour sampler", "Colorize mask", "Smart patch", "Fill", "Enclose and fill"], ["Assistant", "Measure", "Reference Images"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
+    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colorize mask", "Smart patch", "Fill", "Enclose and fill"], ["Assistant", "Measure", "Reference Images"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");
@@ -4379,8 +4393,8 @@ test.describe("the Painting view", () => {
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);
     // the toolbox's tools pick the tool
-    await p.getByTestId("painting-area-left").getByRole("button", { name: /^Colour sampler/ }).click();
-    await expect.poll(async () => (await state(p)).tool).toBe("picker");
+    await p.getByTestId("painting-area-left").getByRole("button", { name: /^Gradient/ }).click();
+    await expect.poll(async () => (await state(p)).tool).toBe("gradient");
     // a tab picked shows its panel in its group
     await right.getByRole("tab", { name: "Versions" }).click();
     await expect(right.getByTestId("painting-versions")).toBeVisible();

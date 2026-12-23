@@ -74,6 +74,10 @@ The full reference, with types and every option, is [docs/api.md](docs/api.md). 
 | `harmony`, `groups` | none | Harmony swatches that follow the colour; swatch rows you supply (recent colours, a palette). |
 | `size` | `232` | Side of the hue ring in CSS px; every layout is this wide. |
 | `fit` | none | A box (or a function that finds it) the picker fills: the ring as large as the room left, and beside the other parts when the box is short. `size` is then only the first size. |
+| `sampler`, `onSampler` | `{ radius: 1, blend: 100, update: true }` | The eyedropper's settings, shown under the picker's settings button: the pixels within `radius` px mixed, `blend` % of the sample mixed into the current colour, `update` off to leave the colour (the sample still goes to `onSample`). |
+| `sample` | none | `(x, y, radius) => [r, g, b, a] \| null`: your own picture under a point of the window (a painting there), read before the window's picture. |
+| `onSample` | none | Each colour the eyedropper takes, blended, whether or not it set the colour. |
+| `settings` | none | More rows of the settings, yours: `{ name, type: "switch", value, onChange }` or `{ name, type: "choice", value, choices, onChange }`. `setSampler` and `setSettings` draw them again. |
 | `labels` | English | Every word the picker shows. |
 | `onInput`, `onChange` | none | The hex on every step; once when a gesture ends (not when the value did not change). |
 | `onModel`, `onView`, `onFormat`, `onCopy` | none | The user switched; a swatch was copied. Keep the switches to reopen the same way. |

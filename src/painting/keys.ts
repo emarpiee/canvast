@@ -76,7 +76,6 @@ const G = KEY_GROUPS;
 /** The keys of the tools, the brush, the view, the layers and the selection, as the painting apps artists know have them. */
 export const PAINT_KEYS: readonly PaintKey[] = [
   k("tool.brush", "Freehand brush tool", G.tools, "B", "tool", { tool: "brush" }),
-  k("tool.picker", "Colour sampler tool", G.tools, "P", "tool", { tool: "picker" }),
   k("tool.line", "Line tool", G.tools, null, "tool", { tool: "line" }),
   k("tool.rectangle", "Rectangle tool", G.tools, null, "tool", { tool: "rectangle" }),
   k("tool.oval", "Ellipse tool", G.tools, null, "tool", { tool: "oval" }),

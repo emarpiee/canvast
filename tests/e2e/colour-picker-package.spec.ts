@@ -104,6 +104,23 @@ test("colour picker package: six layouts (the triangle and the circle too), plan
   // (its value set as a drag of it would: Firefox's native slider takes no Page Up)
   await cp.locator('[data-slider="0"]').fill("120");
   await expect(hex).not.toHaveValue(picked);
+  // The slider channel (in the settings, as painting programs offer the square's kinds): with the value on the slider, the hue goes across
+  // the square and the saturation up; its slider is the value's, the hue's hidden.
+  await cp.locator("[data-settings-toggle]").click();
+  await expect(cp.locator(".cp-plane")).toBeHidden(); // (open, the settings take the picker's place)
+  await cp.locator('[data-set="axis"]').selectOption("2");
+  await cp.locator("[data-settings-toggle]").click();
+  await expect(cp.locator('.cp-field[data-row="2"]')).toBeVisible();
+  await expect(cp.locator('.cp-field[data-row="0"]')).toBeHidden();
+  const sq = (await cp.locator(".cp-plane").boundingBox())!;
+  await page.mouse.click(sq.x + sq.width * 0.02, sq.y + sq.height * 0.02);
+  await expect.poll(() => cp.locator('[data-strip="0"]').inputValue()).toMatch(/^[0-9]$/);
+  await page.mouse.click(sq.x + sq.width * 0.5, sq.y + sq.height * 0.02);
+  await expect.poll(async () => Math.abs(Number(await cp.locator('[data-strip="0"]').inputValue()) - 180)).toBeLessThan(8);
+  await expect.poll(async () => Number(await cp.locator('[data-strip="1"]').inputValue())).toBeGreaterThan(90);
+  await cp.locator("[data-settings-toggle]").click();
+  await cp.locator('[data-set="axis"]').selectOption("0");
+  await cp.locator("[data-settings-toggle]").click();
 
   // Transparency: the opacity slider adds two digits; typing rgb() with a slash takes the alpha; the format switch rewrites the text.
   await expect(cp.locator(".cp-alpha")).toBeVisible();
@@ -186,7 +203,7 @@ test("colour picker package: turning only the hue keeps the saturation and light
   await cp.locator("[data-view-select]").selectOption("sliders");
   // (OKLCH's middle field is the chroma itself: one inside sRGB at every hue, else the field shows what sRGB can show at each hue)
   for (const [model, sat] of [["okhsl", "50"], ["oklch", "0.05"]] as const) {
-    await cp.locator(`[data-model="${model}"]`).click();
+    await cp.locator("[data-model-select]").selectOption(model);
     await num(1).fill(sat);
     await num(1).press("Enter");
     await set(2, 55);

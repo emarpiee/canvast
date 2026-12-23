@@ -38,9 +38,11 @@ import {
   type Triple,
 } from "./colour";
 import { ensureStyles } from "./style";
-import { pagePicture, pickFromPicture, type ScreenPicture } from "./eyedropper";
+import { blendSample, pagePicture, pickFromPicture, type Rgba, type ScreenPicture } from "./eyedropper";
 import { scrubNumbers } from "./scrub";
 
+/** A channel of the triple by its place: 0 the hue, 1 the saturation (or chroma), 2 the value (or lightness). */
+export type Axis = 0 | 1 | 2;
 export type View = "wheel" | "triangle" | "circle" | "plane" | "sliders" | "mixer";
 /** The layouts offered. ("mixer", the wheel with its sliders, is still taken: it is the wheel and square with Sliders on.) */
 export const VIEWS: readonly View[] = ["wheel", "triangle", "circle", "plane", "sliders"];
@@ -61,6 +63,14 @@ export interface Labels {
   alpha: string;
   text: string;
   eyedropper: string;
+  /** The button that shows the picker's settings, and their names. */
+  settings: string;
+  sampler: string;
+  radius: string;
+  blend: string;
+  update: string;
+  /** The settings row that says which channel the square's or the disc's slider sets. */
+  axis: string;
   /** The switch that shows the three channels' sliders under any layout. */
   sliders: string;
   /** The button that sets the shape and the hues back to upright. */
@@ -78,6 +88,23 @@ export interface Labels {
   /** The name of a field for a screen reader, from the channel's name. */
   field: (name: string) => string;
 }
+
+/**
+ * The eyedropper's settings, as the original's colour sampler: the pixels within `radius` px are mixed (1: one pixel); `blend` % of the
+ * sample is mixed into the current colour (100: the sample alone); `update`: a sample sets the colour (off: it only goes to `onSample`).
+ */
+export interface SamplerSettings {
+  radius: number;
+  blend: number;
+  update: boolean;
+}
+export const SAMPLER_DEFAULTS: SamplerSettings = { radius: 1, blend: 100, update: true };
+
+/** A row the host adds to the picker's settings: a switch, or a choice of several. */
+export type SettingRow = { name: string; hint?: string } & (
+  | { type: "switch"; value: boolean; onChange: (on: boolean) => void }
+  | { type: "choice"; value: string; choices: ReadonlyArray<readonly [value: string, label: string]>; onChange: (value: string) => void }
+);
 
 export interface SwatchGroup {
   label: string;
@@ -98,6 +125,15 @@ export interface PickerOptions {
   eyedropper?: boolean;
   /** The picture the eyedropper picks from (default: the page's canvases, pictures and videos, `pagePicture`); a host that can take a picture of its whole window gives it here. */
   screen?: () => Promise<ScreenPicture>;
+  /** The eyedropper's settings (default SAMPLER_DEFAULTS), shown under the settings button; changed there, `onSampler` hears it. */
+  sampler?: Partial<SamplerSettings>;
+  onSampler?: (s: SamplerSettings) => void;
+  /** The host's own picture under a point of the window (a painting there): its colour within the radius, or null to read the window's. */
+  sample?: (x: number, y: number, radius: number) => Rgba | null;
+  /** Every colour the eyedropper takes ("#rrggbb", blended), whether or not it sets the colour. */
+  onSample?: (hex: string) => void;
+  /** More rows of the settings, the host's own (under the eyedropper's). */
+  settings?: readonly SettingRow[];
   /** Show the WCAG contrast of the colour against this one ("#ffffff"). */
   contrast?: string;
   /** Show these colour harmonies of the current colour, as swatches that follow it. */
@@ -122,6 +158,12 @@ export interface PickerOptions {
   onView?: (view: View) => void;
   /** Show the three channels' sliders under the layout (default false; always shown with "sliders"). */
   sliders?: boolean;
+  /**
+   * The channel on the slider of the square and of the disc (0 hue, 1 saturation or chroma, 2 value or lightness), the other two on the
+   * shape, as painting programs offer them; the disc's angle is always the hue (0 there means 2). Default 0 for the square, 2 for the disc.
+   */
+  axis?: Axis;
+  onAxis?: (axis: Axis) => void;
   onSliders?: (on: boolean) => void;
   /** How far the shape inside the wheel (the square, the triangle) and the hues are turned, in degrees clockwise (default 0, 0). */
   turn?: { shape: number; hue: number };
@@ -139,6 +181,10 @@ export interface ColourPicker {
   readonly value: string;
   /** Show a colour from outside (does not fire onInput/onChange). `asOriginal` also makes it the "before" half of the preview. */
   setValue(text: string, asOriginal?: boolean): void;
+  /** The eyedropper's settings from outside (does not fire onSampler). */
+  setSampler(s: Partial<SamplerSettings>): void;
+  /** The host's own rows of the settings, drawn again. */
+  setSettings(rows: readonly SettingRow[]): void;
   setModel(model: Model): void;
   setView(view: View): void;
   setSliders(on: boolean): void;
@@ -153,9 +199,9 @@ export interface ColourPicker {
 export const VIEW_LABELS: Labels["views"] = { wheel: "Wheel and square", triangle: "Wheel and triangle", circle: "Colour disc", plane: "Square and slider", sliders: "Sliders", mixer: "Wheel and sliders" };
 
 const DEFAULT_LABELS: Labels = {
-  models: { okhsl: "OKHSL", okhsv: "OKHSV", oklch: "OKLCH" },
+  models: { okhsl: "OKHSL", okhsv: "OKHSV", oklch: "OKLCH", hsv: "HSV", hsl: "HSL", hsi: "HSI", hsy: "HSY'" },
   views: VIEW_LABELS,
-  channels: { okhsl: ["Hue", "Saturation", "Lightness"], okhsv: ["Hue", "Saturation", "Value"], oklch: ["Hue", "Chroma", "Lightness"] },
+  channels: { okhsl: ["Hue", "Saturation", "Lightness"], okhsv: ["Hue", "Saturation", "Value"], oklch: ["Hue", "Chroma", "Lightness"], hsv: ["Hue", "Saturation", "Value"], hsl: ["Hue", "Saturation", "Lightness"], hsi: ["Hue", "Saturation", "Intensity"], hsy: ["Hue", "Saturation", "Luma"] },
   formats: { hex: "HEX", rgb: "RGB", oklch: "OKLCH" },
   harmonies: { complementary: "Complement", split: "Split", triad: "Triad", analogous: "Analogous", tetrad: "Tetrad" },
   modelGroup: "Colour model",
@@ -168,6 +214,12 @@ const DEFAULT_LABELS: Labels = {
   text: "Colour",
   eyedropper: "Pick a colour from the window (hold Ctrl to magnify)",
   sliders: "Show the sliders",
+  settings: "Settings",
+  sampler: "Eyedropper",
+  radius: "Radius",
+  blend: "Blend",
+  update: "Update colour",
+  axis: "Slider channel",
   turnReset: "Set the shape and the hues upright",
   turnHint: "Drag to turn (Ctrl: hues)",
   spinHint: "Ctrl-drag to turn hues",
@@ -183,7 +235,7 @@ const clamp = (v: number, lo: number, hi: number): number => (v < lo ? lo : v > 
 const css = (rgb: readonly number[]): string => `rgb(${rgb[0]},${rgb[1]},${rgb[2]})`;
 
 // What the ring and the hue slider show for each model: hue at a fixed second and third channel.
-const HUE_REF: Record<Model, readonly [number, number]> = { okhsl: [0.9, 0.65], okhsv: [0.85, 0.95], oklch: [0.3, 0.72] };
+const HUE_REF: Record<Model, readonly [number, number]> = { okhsl: [0.9, 0.65], okhsv: [0.85, 0.95], oklch: [0.3, 0.72], hsv: [1, 1], hsl: [1, 0.5], hsi: [1, 0.45], hsy: [1, 0.75] };
 const RING = 0.1; // the ring's thickness, as a fraction of the size
 const MIN_SIZE = 120; // the smallest ring, CSS px
 const FIT_MIN = 80; // the smallest ring when it fits a box (a short panel), CSS px
@@ -200,6 +252,7 @@ const RING_STEP = 4; // degrees between the ring's gradient stops
 
 const SLIDERS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></svg>';
 const UNDO_TURN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>';
+const GEAR = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 9-8.414 8.414A2 2 0 0 0 3 18.828v1.344a2 2 0 0 1-.586 1.414A2 2 0 0 1 3.828 21h1.344a2 2 0 0 0 1.414-.586L15 12"/><path d="m18 9 .4.4a1 1 0 1 1-3 3l-3.8-3.8a1 1 0 1 1 3-3l.4.4 3.4-3.4a1 1 0 1 1 3 3z"/><path d="m2 22 .414-.414"/></svg>';
 
 const grade = (r: number, fail: string): string => (r >= 7 ? "AAA" : r >= 4.5 ? "AA" : r >= 3 ? "AA large" : fail);
@@ -218,6 +271,11 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   let model: Model = options.model ?? "okhsv";
   let view: View = views.includes(options.view ?? "wheel") ? (options.view ?? "wheel") : options.view === "mixer" && views.includes("wheel") ? "wheel" : views[0]!;
   let withSliders = options.sliders === true || options.view === "mixer";
+  let axis: Axis = options.axis === 1 || options.axis === 2 ? options.axis : 0;
+  /** The channel the slider sets in this view (the disc's angle is the hue, so it never takes it). */
+  const axisNow = (): Axis => (view === "circle" && axis === 0 ? 2 : axis);
+  /** The two channels on the shape, in order (the first across or round, the second up or out). */
+  const freeOf = (k: Axis): [Axis, Axis] => (k === 0 ? [1, 2] : k === 1 ? [0, 2] : [0, 1]);
   const turn = { shape: options.turn?.shape ?? 0, hue: options.turn?.hue ?? 0 };
   let format: TextFormat = options.format ?? "hex";
   let groups = options.groups ?? [];
@@ -240,6 +298,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   if (options.theme === "light" || options.theme === "dark") root.dataset["cpTheme"] = options.theme;
   root.style.setProperty("--cp-size", `${size}px`);
   root.dataset["view"] = view;
+  root.dataset["axis"] = String(axisNow());
   if (withSliders) root.dataset["sliders"] = "";
   root.dataset["alpha"] = String(useAlpha);
 
@@ -247,13 +306,15 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     `<div class="cp-field" data-row="${i}"><label data-label="${i}"></label><input type="range" class="cp-slider" data-slider="${i}" min="0" max="${i === 0 ? 360 : 100}" step="1"><input type="number" class="cp-num" data-num="${i}" min="0" max="${i === 0 ? 360 : 100}" step="1" inputmode="numeric"></div>`;
   root.innerHTML = `
     <div class="cp-bar">
-      <div class="cp-seg" role="radiogroup" aria-label="${esc(L.modelGroup)}">${MODELS.map((m) => `<button type="button" role="radio" data-model="${m}">${esc(L.models[m])}</button>`).join("")}</div>
-      <div class="cp-row">
+      <div class="cp-row cp-bar-row">
+        <select class="cp-select cp-model" data-model-select aria-label="${esc(L.modelGroup)}" title="${esc(L.modelGroup)}">${MODELS.map((m) => `<option value="${m}">${esc(L.models[m])}</option>`).join("")}</select>
         <select class="cp-select cp-view" data-view-select aria-label="${esc(L.layout)}">${views.map((v) => `<option value="${v}">${esc(L.views[v])}</option>`).join("")}</select>
-        <button type="button" class="cp-tool" data-sliders-toggle aria-pressed="${withSliders}" title="${esc(L.sliders)}" aria-label="${esc(L.sliders)}">${SLIDERS}</button>
+        <span class="cp-tools"><button type="button" class="cp-tool" data-sliders-toggle aria-pressed="${withSliders}" title="${esc(L.sliders)}" aria-label="${esc(L.sliders)}">${SLIDERS}</button>
         ${eye ? `<button type="button" class="cp-tool" data-eye title="${esc(L.eyedropper)}" aria-label="${esc(L.eyedropper)}">${EYE}</button>` : ""}
+        <button type="button" class="cp-tool" data-settings-toggle aria-expanded="false" title="${esc(L.settings)}" aria-label="${esc(L.settings)}">${GEAR}</button></span>
       </div>
     </div>
+    <div class="cp-settings" data-settings hidden></div>
     <div class="cp-wheel" data-wheel>
       <button type="button" class="cp-turn-reset" data-turn-reset hidden title="${esc(L.turnReset)}" aria-label="${esc(L.turnReset)}">${UNDO_TURN}</button>
       <div class="cp-ring" data-ring></div>
@@ -319,6 +380,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   const hash = q<HTMLElement>("[data-hash]");
   const formatSel = q<HTMLSelectElement>("[data-format]");
   const viewSel = q<HTMLSelectElement>("[data-view-select]");
+  const modelSel = q<HTMLSelectElement>("[data-model-select]");
   const beforeBtn = q<HTMLButtonElement>("[data-before]");
   const afterEl = q<HTMLElement>(".cp-after");
   const contrastEl = q<HTMLElement>("[data-contrast]");
@@ -410,7 +472,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
           rgb = toRgb(model, tri.h, t.s, t.x); // (clamped into the triangle: past its edge, the colour of the edge)
         } else {
           const dx = i + 0.5 - half, dy = j + 0.5 - half, d = Math.hypot(dx, dy) / half;
-          if (d <= 1 + 2 * pad) rgb = toRgb(model, hueFrom(dx, dy), Math.min(1, d), tri.x);
+          if (d <= 1 + 2 * pad) rgb = axisNow() === 2 ? toRgb(model, hueFrom(dx, dy), Math.min(1, d), tri.x) : toRgb(model, hueFrom(dx, dy), tri.s, Math.min(1, d));
         }
         px[o] = rgb ? rgb[0] : 0;
         px[o + 1] = rgb ? rgb[1] : 0;
@@ -425,13 +487,26 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   let boxKey = "";
   function paintBoxes(): void {
     boxFrame = 0;
-    const key = `${model}:${view === "circle" ? Math.round(tri.x * 400) : Math.round(tri.h * 4)}:${view}`;
+    const k = view === "circle" || view === "plane" ? axisNow() : 0;
+    const key = `${model}:${view}:${k}:${Math.round([tri.h / 360, tri.s, tri.x][k]! * 1440)}`;
     if (key === boxKey) return;
     boxKey = key;
     if (view === "triangle" || view === "circle") return paintShape();
     const active = view === "plane" ? planeBox : box;
     const data = view === "plane" ? planeData : boxData;
-    paintPlane(model, tri.h, data.width, data.height, data.data);
+    if (k === 0) paintPlane(model, tri.h, data.width, data.height, data.data);
+    else {
+      // (a square without the hue on its slider: the hue across, the other channel up; each pixel exactly, as the plane is small)
+      const { width: w, height: h, data: px } = data;
+      for (let j = 0; j < h; j++)
+        for (let i = 0; i < w; i++) {
+          const u = (i / Math.max(1, w - 1)) * 360, v = 1 - j / Math.max(1, h - 1), c = k === 1 ? toRgb(model, u, tri.s, v) : toRgb(model, u, v, tri.x), o = (j * w + i) * 4;
+          px[o] = c[0];
+          px[o + 1] = c[1];
+          px[o + 2] = c[2];
+          px[o + 3] = 255;
+        }
+    }
     active.getContext("2d")?.putImageData(data, 0, 0);
   }
   const scheduleBox = (): void => {
@@ -470,7 +545,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       el.step = model === "oklch" ? "0.001" : "1";
       if (el instanceof HTMLInputElement && el.type === "number") el.inputMode = model === "oklch" ? "decimal" : "numeric";
     }
-    for (const b of root.querySelectorAll<HTMLElement>("[data-model]")) b.setAttribute("aria-checked", String(b.dataset["model"] === model));
+    modelSel.value = model;
     tracks.fill("");
   }
 
@@ -525,10 +600,11 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const [tx, ty] = triAt(effS(), tri.x);
     triThumb.style.transform = `translate(${tx}px, ${ty}px)`;
     triThumb.style.background = solid;
-    const dr = (effS() * size) / 2;
+    const dr = ((axisNow() === 2 ? effS() : tri.x) * size) / 2;
     discThumb.style.transform = `translate(${size / 2 + Math.cos(rad) * dr}px, ${size / 2 + Math.sin(rad) * dr}px)`;
     discThumb.style.background = solid;
-    planeThumb.style.transform = `translate(${effS() * size}px, ${(1 - tri.x) * planeH()}px)`;
+    const vals = [tri.h / 360, effS(), tri.x], [pu, pv] = freeOf(axisNow());
+    planeThumb.style.transform = `translate(${vals[pu]! * size}px, ${(1 - vals[pv]!) * planeH()}px)`;
     planeThumb.style.background = solid;
     hueEl.setAttribute("aria-valuenow", String(Math.round(tri.h)));
     hueEl.setAttribute("aria-valuetext", `${Math.round(tri.h)}°`);
@@ -667,14 +743,25 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     } else if (mode === "disc") {
       const r = disc.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      setTriple({ h: hueFrom(dx, dy), s: Math.min(1, Math.hypot(dx, dy) / (r.width / 2)) });
+      const out = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
+      setTriple(axisNow() === 2 ? { h: hueFrom(dx, dy), s: out } : { h: hueFrom(dx, dy), x: out });
     } else if (mode === "area" && activeArea === area) {
       const [u, v] = inSquare(localOf(e, wheel));
       setTriple({ s: clamp(u, 0, 1), x: 1 - clamp(v, 0, 1) });
     } else if (mode === "area") {
       const a = activeArea.getBoundingClientRect();
-      setTriple({ s: (e.clientX - a.left) / a.width, x: 1 - (e.clientY - a.top) / a.height });
+      setTriple(onShape(clamp((e.clientX - a.left) / a.width, 0, 1), clamp(1 - (e.clientY - a.top) / a.height, 0, 1)));
     }
+  };
+  /** The plane's two shares (across, up) as the channels they set. */
+  const onShape = (u: number, v: number): Partial<Triple> => {
+    const [a, b] = freeOf(axisNow()), t: Partial<Triple> = {};
+    for (const [k, val] of [[a, u], [b, v]] as const) {
+      if (k === 0) t.h = clamp(val, 0, 1) * 360;
+      else if (k === 1) t.s = clamp(val, 0, 1);
+      else t.x = clamp(val, 0, 1);
+    }
+    return t;
   };
   /** What a press at `p` (picker px) on the wheel does: pick a hue on the ring (Ctrl: turn the hues), a colour in the shape, or turn the shape round it. */
   const wheelModeAt = (p: [number, number], ctrl: boolean): Mode => {
@@ -777,7 +864,11 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       if (!dx && !dy) return;
       e.preventDefault();
       const u = step(e, 0.01);
-      setTriple({ s: effS() + dx * u, x: tri.x + dy * u });
+      if (el === area) setTriple({ s: effS() + dx * u, x: tri.x + dy * u });
+      else {
+        const vals = [tri.h / 360, effS(), tri.x], [a, b] = freeOf(axisNow());
+        setTriple(onShape(vals[a]! + dx * u, vals[b]! + dy * u));
+      }
       commit();
     });
   }
@@ -896,10 +987,62 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.querySelector("[data-eye]")?.addEventListener("click", async () => {
     try {
-      const hex = await pickFromPicture(options.screen ? await options.screen() : pagePicture(), root);
-      if (hex && !destroyed && setText(hex)) commit();
+      const was = hex, mix = (c: Rgba): string => blendSample(was.slice(0, 7), c, sampler.blend);
+      const c = await pickFromPicture(options.screen ? await options.screen() : pagePicture(), root, { radius: sampler.radius, ...(options.sample ? { sample: options.sample } : {}), show: mix });
+      if (!c || destroyed || c[3] === 0) return;
+      const got = mix(c);
+      options.onSample?.(got);
+      if (sampler.update && setText(got)) commit();
     } catch {
       // (no picture to pick from: nothing is chosen)
+    }
+  });
+
+  // The settings: the eyedropper's (as the original's colour sampler), then the host's own rows.
+  let sampler: SamplerSettings = { ...SAMPLER_DEFAULTS, ...options.sampler };
+  const settingsEl = q<HTMLElement>("[data-settings]"), settingsBtn = q<HTMLButtonElement>("[data-settings-toggle]");
+  const drawSettings = (): void => {
+    const host = (options.settings ?? []).map((r, i) => {
+      const name = `<span class="cp-set-name"${r.hint ? ` title="${esc(r.hint)}"` : ""}>${esc(r.name)}</span>`;
+      return r.type === "switch"
+        ? `<label class="cp-opt-row">${name}<input type="checkbox" data-set-host="${i}"${r.value ? " checked" : ""}></label>`
+        : `<label class="cp-opt-row">${name}<select class="cp-select" data-set-host="${i}">${r.choices.map(([v, l]) => `<option value="${esc(v)}"${v === r.value ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;
+    });
+    const k = axisNow(), names = L.channels[model];
+    const axisRow = view === "circle" || view === "plane"
+      ? `<label class="cp-opt-row"><span class="cp-set-name">${esc(L.axis)}</span><select class="cp-select" data-set="axis">${(view === "circle" ? [2, 1] : [0, 1, 2]).map((i) => `<option value="${i}"${i === k ? " selected" : ""}>${esc(names[i]!)}</option>`).join("")}</select></label>`
+      : "";
+    settingsEl.innerHTML = `${axisRow}${eye ? `<p class="cp-set-head">${esc(L.sampler)}</p>
+      <label class="cp-opt-row"><span class="cp-set-name">${esc(L.radius)}</span><input type="number" class="cp-num" data-set="radius" min="1" max="900" step="1" value="${sampler.radius}"></label>
+      <div class="cp-opt-row cp-field"><span class="cp-set-name">${esc(L.blend)}</span><input type="range" class="cp-slider" data-set="blend" min="0" max="100" step="1" value="${sampler.blend}" aria-label="${esc(L.blend)}"><input type="number" class="cp-num" data-set="blend" min="0" max="100" step="1" value="${sampler.blend}" aria-label="${esc(L.blend)}"></div>
+      <label class="cp-opt-row"><span class="cp-set-name">${esc(L.update)}</span><input type="checkbox" data-set="update"${sampler.update ? " checked" : ""}></label>` : ""}${host.join("")}`;
+    settingsBtn.hidden = !settingsEl.innerHTML.trim();
+  };
+  drawSettings();
+  // view-state: (the settings' fold: only what is shown)
+  settingsBtn.addEventListener("click", () => {
+    settingsEl.hidden = !settingsEl.hidden;
+    settingsBtn.setAttribute("aria-expanded", String(!settingsEl.hidden));
+    // (open, the settings take the picker's place, so a small panel shows them whole)
+    if (settingsEl.hidden) delete root.dataset["showSettings"];
+    else root.dataset["showSettings"] = "";
+  });
+  // view-state: (a chooser's own settings: what they set goes to onSampler and the host's rows)
+  settingsEl.addEventListener("input", (e) => {
+    const t = e.target as HTMLInputElement | HTMLSelectElement, k = t.dataset["set"], h = t.dataset["setHost"];
+    if (k === "axis") return setAxis(Number(t.value) as Axis, true);
+    if (k === "radius" || k === "blend") {
+      const v = clamp(Math.round(Number(t.value) || 0), k === "radius" ? 1 : 0, k === "radius" ? 900 : 100);
+      sampler = { ...sampler, [k]: v };
+      for (const o of settingsEl.querySelectorAll<HTMLInputElement>(`[data-set="${k}"]`)) if (o !== t) o.value = String(v);
+      options.onSampler?.(sampler);
+    } else if (k === "update") {
+      sampler = { ...sampler, update: (t as HTMLInputElement).checked };
+      options.onSampler?.(sampler);
+    } else if (h !== undefined) {
+      const r = options.settings?.[Number(h)];
+      if (r?.type === "switch") r.onChange((t as HTMLInputElement).checked);
+      else if (r?.type === "choice") r.onChange(t.value);
     }
   });
 
@@ -910,6 +1053,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     boxKey = "";
     paintRing();
     showModel();
+    drawSettings();
     show();
     if (notify) options.onModel?.(m);
   };
@@ -922,6 +1066,14 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     show();
     if (notify) options.onSliders?.(on);
   };
+  const setAxis = (k: Axis, notify = false): void => {
+    if (k === axisNow()) return;
+    axis = k;
+    root.dataset["axis"] = String(axisNow());
+    boxKey = "";
+    show();
+    if (notify) options.onAxis?.(k);
+  };
   const setView = (v: View, notify = false): void => {
     if (v === "mixer" && views.includes("wheel")) {
       setSliders(true, notify);
@@ -930,30 +1082,22 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     if (v === view || !views.includes(v)) return;
     view = v;
     root.dataset["view"] = v;
+    root.dataset["axis"] = String(axisNow());
     viewSel.value = v;
     boxKey = "";
+    drawSettings();
     show();
     if (notify) options.onView?.(v);
   };
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   viewSel.addEventListener("change", () => setView(viewSel.value as View, true));
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
+  modelSel.addEventListener("change", () => setModel(modelSel.value as Model, true));
+  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    const b = t.closest<HTMLElement>("[data-model]");
-    if (b) setModel(b.dataset["model"] as Model, true);
     if (t.closest("[data-sliders-toggle]")) setSliders(!withSliders, true);
     if (t.closest("[data-turn-reset]")) setTurn(0, 0, true);
-  });
-  // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
-  root.addEventListener("keydown", (e) => {
-    const seg = (e.target as HTMLElement).closest<HTMLElement>(".cp-seg");
-    if (!seg || (e.key !== "ArrowRight" && e.key !== "ArrowLeft")) return;
-    const btns = [...seg.querySelectorAll<HTMLElement>("button")];
-    const next = btns[(btns.indexOf(e.target as HTMLElement) + (e.key === "ArrowRight" ? 1 : -1) + btns.length) % btns.length]!;
-    e.preventDefault();
-    next.click();
-    next.focus();
   });
 
   // Unique ids so a slider's label can name it.
@@ -1021,6 +1165,14 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
 
   const api: ColourPicker = {
     el: root,
+    setSampler(s) {
+      sampler = { ...sampler, ...s };
+      drawSettings();
+    },
+    setSettings(rows) {
+      options.settings = rows;
+      drawSettings();
+    },
     get value() {
       return hex;
     },

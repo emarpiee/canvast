@@ -211,8 +211,8 @@ test("shortcuts: every key can be changed, to a key or a chord, with warnings; t
   await panel.getByRole("button", { name: "Press keys" }).click();
   await p.keyboard.press("p");
   await expect(find).toHaveValue("P");
-  // (P is the Pen on the canvas and the Colour sampler in the Painting view)
-  await expect(panel.locator("[data-key-row]:not([hidden])")).toHaveText([/Pen/, /Colour sampler/]);
+  // (P is the Pen on the canvas)
+  await expect(panel.locator("[data-key-row]:not([hidden])")).toHaveText([/Pen/]);
   await expect(panel).toBeVisible(); // (the key pressed to find it ran nothing)
   await command(p, "go.canvas");
   await p.keyboard.press("v");

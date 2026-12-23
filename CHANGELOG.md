@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.341 — Colour picker: sampler, models and kinds (2026-12-24)
+
+- **Changed:** the colour picker's eyedropper is a colour sampler with its own settings under a cog in the picker's bar: Radius (the pixels mixed), Blend (how much of the sample goes into the colour) and Update colour, kept for next time ([Colour picker](MANUAL.md#the-colour-picker))
+- **Added:** the colour picker offers the classic HSV, HSL, HSI and HSY' models beside OKHSL, OKHSV and OKLCH, chosen in a list ([Colour picker](MANUAL.md#the-colour-picker))
+- **Added:** *Square and slider* and *Colour disc* can put any channel on their slider (the hue across the square with the value up it, a disc with the lightness out from its middle), as painting programs offer their selectors ([Colour picker](MANUAL.md#the-colour-picker))
+- **Changed:** in the Painting view, the Colour panel's eyedropper is the colour sampler: it reads the painting itself in the browser too, with Sample (all layers or the current one) and Add to palette in its settings; the Colour sampler tool left the toolbox (`Alt` with a brush still samples) ([Painting](MANUAL.md#painting))
+- **Fixed:** the painting's tools with no key no longer show empty brackets in their names ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The picker package: `sampler`, `onSampler`, `sample`, `onSample`, `settings`, `axis`, `onAxis`, `setSampler`, `setSettings`; `sampleCircle` and `blendSample` exported; `MODELS` has `hsv`, `hsl`, `hsi`, `hsy` (the original selector's formulas). Settings `colour.sampleRadius`, `colour.sampleBlend`, `colour.sampleUpdate`, `colour.axis`.
+- Tests: the picker's unit tests cover the sample maths and the classic models; the package spec the slider channel; the painting spec samples with `Alt` and the panel's eyedropper.
+
 ## 1.4.340 — Painting: layers, menus and colours (2026-12-24)
 
 - **Fixed:** a double-click on a layer's name renames it again (the first click redrew the row, so the second was not counted) ([Painting](MANUAL.md#painting))

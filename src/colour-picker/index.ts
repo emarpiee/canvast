@@ -1,5 +1,5 @@
-export { VIEWS, VIEW_LABELS, createColourPicker } from "./picker";
-export type { ColourPicker, PickerOptions, Labels, SwatchGroup, View } from "./picker";
+export { SAMPLER_DEFAULTS, VIEWS, VIEW_LABELS, createColourPicker } from "./picker";
+export type { Axis, ColourPicker, PickerOptions, Labels, SamplerSettings, SettingRow, SwatchGroup, View } from "./picker";
 export { CHROMA_REF, HARMONIES, MODELS, TEXT_FORMATS, colourToHex, contrastRatio, convert, formatColour, fromRgb, harmonies, hexToTriple, oklchEdge, oklchToRgb, paintPlane, parseColour, parseHex, prefersDarkText, rgbToHex, rgbToOklch, toRgb, tripleToHex, turned } from "./colour";
 export type { Colour, Harmony, Model, Rgb, TextFormat, Triple } from "./colour";
 export { defineColourPickerElement } from "./element";
@@ -7,7 +7,7 @@ export { createGradientEditor } from "./gradient";
 export type { GradientEditor, GradientEditorOptions, GradientLabels, GradientStopValue, GradientValue } from "./gradient";
 export { PICKER_CSS, ensureStyles } from "./style";
 export { scrubNumbers } from "./scrub";
-export { pagePicture, pickFromPicture } from "./eyedropper";
-export type { ScreenPicture } from "./eyedropper";
+export { blendSample, pagePicture, pickFromPicture, sampleCircle } from "./eyedropper";
+export type { PickOptions, Rgba, ScreenPicture } from "./eyedropper";
 export { copyToClipboard, flashCopied, onLongPress } from "./press";
 export type { LongPressOptions } from "./press";

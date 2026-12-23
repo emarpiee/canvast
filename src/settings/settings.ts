@@ -117,12 +117,18 @@ export const SETTINGS = {
   "ui.view": { scope: "device", default: "canvas", validate: oneOf("canvas", "assets", "notes", "painting"), effect: "restart" } as Def<"canvas" | "assets" | "notes" | "painting">,
   "pen.color": { scope: "device", default: "#1f2329", validate: colour, effect: "immediate" } as Def<string>,
   // The colour picker (ADR 0098): which colour model and layout it opens in, and the colours picked lately.
-  "colour.model": { scope: "device", default: "okhsv", validate: (v: unknown) => (v === "okhcl" ? "oklch" : oneOf("okhsl", "okhsv", "oklch")(v)), effect: "immediate" } as Def<"okhsl" | "okhsv" | "oklch">,
+  "colour.model": { scope: "device", default: "okhsv", validate: (v: unknown) => (v === "okhcl" ? "oklch" : oneOf("okhsl", "okhsv", "oklch", "hsv", "hsl", "hsi", "hsy")(v)), effect: "immediate" } as Def<"okhsl" | "okhsv" | "oklch" | "hsv" | "hsl" | "hsi" | "hsy">,
   "colour.view": { scope: "device", default: "wheel", validate: (v: unknown) => (v === "mixer" ? "wheel" : oneOf("wheel", "triangle", "circle", "plane", "sliders")(v)), effect: "immediate" } as Def<"wheel" | "triangle" | "circle" | "plane" | "sliders" | "mixer">,
   // The picker's Sliders switch, and how far its shape and its hues are turned (degrees), as last left (dragged in the picker itself)
   "colour.sliders": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "colour.axis": { scope: "device", default: 0, validate: (v: unknown) => (v === 1 || v === 2 ? v : 0), effect: "immediate" } as Def<0 | 1 | 2>,
   "colour.turnShape": { scope: "device", default: 0, validate: range(0, 360), effect: "immediate" } as Def<number>,
   "colour.turnHue": { scope: "device", default: 0, validate: range(0, 360), effect: "immediate" } as Def<number>,
+  // The picker's eyedropper, as the original's colour sampler (set in the picker's own settings): the radius mixed, the blend into the
+  // current colour, whether a sample sets the colour
+  "colour.sampleRadius": { scope: "device", default: 1, validate: range(1, 900), effect: "immediate" } as Def<number>,
+  "colour.sampleBlend": { scope: "device", default: 100, validate: range(0, 100), effect: "immediate" } as Def<number>,
+  "colour.sampleUpdate": { scope: "device", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "colour.format": { scope: "device", default: "hex", validate: oneOf("hex", "rgb", "oklch"), effect: "immediate" } as Def<"hex" | "rgb" | "oklch">,
   "colour.recent": { scope: "device", default: "#1f2329,#2563eb,#dc2626,#16a34a", validate: colourList, effect: "immediate" } as Def<string>,
   // Saved searches (search/saved.ts): the library's and the canvas search's own lists, as JSON. Not shown in Settings: the search boxes manage them.

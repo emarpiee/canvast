@@ -34,7 +34,7 @@ test("colour picker: ring, box, hex, models, layouts, recent colours, Settings (
 
   // Another model keeps the colour; typing a hex sets it; the layouts switch.
   await chip.click();
-  await pop.getByRole("radio", { name: "OKHSL" }).click();
+  await pop.getByRole("combobox", { name: "Colour model" }).selectOption("okhsl");
   expect(await hex.inputValue()).toBe(picked);
   await pop.locator("[data-view-select]").selectOption("sliders");
   await expect(pop.locator("[data-wheel]")).toBeHidden();

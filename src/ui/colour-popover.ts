@@ -6,7 +6,7 @@ import { popHost } from "./modal";
 import type { AlignChoice, CapChoice, DashChoice, JoinChoice } from "../doc/stroke-look";
 import { NOTE_CARD, NOTE_COLOURS } from "../text/text-style";
 import type { Arrow } from "../doc/path";
-import { createColourPicker, type ColourPicker, type SwatchGroup, type View } from "../colour-picker/picker";
+import { createColourPicker, type Axis, type ColourPicker, type Model, type SamplerSettings, type SwatchGroup, type View } from "../colour-picker/picker";
 import { pagePicture, type ScreenPicture } from "../colour-picker/eyedropper";
 import { desktopBridge } from "../storage/desktop-bridge";
 import { copyToClipboard, flashCopied, onLongPress } from "../colour-picker/press";
@@ -371,11 +371,20 @@ export function pickerPrefs(relayout: () => void) {
     model: store?.get("colour.model") ?? "okhsv",
     view: store?.get("colour.view") ?? "wheel",
     sliders: store?.get("colour.sliders") ?? false,
+    axis: store?.get("colour.axis") ?? 0,
+    onAxis: (k: Axis) => void (store && setSetting("colour.axis", k)),
     turn: { shape: store?.get("colour.turnShape") ?? 0, hue: store?.get("colour.turnHue") ?? 0 },
     format: store?.get("colour.format") ?? "hex",
     groups: swatchGroups(),
     display: swatchBackground,
-    onModel: (m: "okhsl" | "okhsv" | "oklch") => void (store && setSetting("colour.model", m)),
+    sampler: { radius: store?.get("colour.sampleRadius") ?? 1, blend: store?.get("colour.sampleBlend") ?? 100, update: store?.get("colour.sampleUpdate") ?? true },
+    onSampler: (o: SamplerSettings) => {
+      if (!store) return;
+      void setSetting("colour.sampleRadius", o.radius);
+      void setSetting("colour.sampleBlend", o.blend);
+      void setSetting("colour.sampleUpdate", o.update);
+    },
+    onModel: (m: Model) => void (store && setSetting("colour.model", m)),
     onFormat: (f: "hex" | "rgb" | "oklch") => void (store && setSetting("colour.format", f)),
     onView: (v: View) => {
       void (store && setSetting("colour.view", v));

@@ -14,7 +14,13 @@ Makes a picker. Append `picker.el` where you want it. The picker is `size` px wi
 | `views` | `View[]` | all four | The layouts the switch offers. |
 | `alpha` | boolean | `false` | Offer transparency. Off: colours are opaque and values are `#rrggbb`. On: a fourth slider, and `#rrggbbaa` when the colour is not opaque. |
 | `format` | `"hex" \| "rgb" \| "oklch"` | `"hex"` | How the text field writes the colour. Typing accepts every format whatever this is. |
-| `eyedropper` | boolean | `true` | Show a button that picks a colour from the screen, where the browser has `EyeDropper` (Chromium; hidden elsewhere). |
+| `eyedropper` | boolean | `true` | Show the picker's own eyedropper: a crosshair, the colour under it, a magnifier while Ctrl is held; on every browser. |
+| `screen` | `() => Promise<ScreenPicture>` | the page's canvases, pictures and videos | The picture the eyedropper reads (a host that can take a picture of its whole window gives it). |
+| `sampler` | `Partial<SamplerSettings>` | `SAMPLER_DEFAULTS` | `{ radius, blend, update }`: pixels within `radius` px mixed (1 to 900), `blend` % of the sample into the current colour (0 to 100), `update` whether a sample sets the colour. |
+| `onSampler` | `(s: SamplerSettings) => void` | none | The user changed them in the settings. |
+| `sample` | `(x, y, radius) => Rgba \| null` | none | The host's own picture under a window point, read before `screen`'s. |
+| `onSample` | `(hex: string) => void` | none | Each colour the eyedropper takes, blended. |
+| `settings` | `readonly SettingRow[]` | none | The host's rows, under the eyedropper's: a switch or a choice. |
 | `contrast` | string | none | A colour to compare against; the picker shows the WCAG 2 ratio and grade (AAA, AA, AA large, Fail). A transparent colour is mixed over it first. |
 | `harmony` | `Harmony[]` | none | Show swatches of the colour with its hue turned: `complementary`, `split`, `triad`, `analogous`, `tetrad`. They follow the colour as it moves. |
 | `groups` | `{ label, colours[] }[]` | none | Swatch rows under the picker (your recent colours, a palette). Choosing one sets the colour. |
@@ -44,6 +50,7 @@ Makes a picker. Append `picker.el` where you want it. The picker is `size` px wi
 | `el` | The root element. |
 | `value` | The current colour: `"#rrggbb"`, or `"#rrggbbaa"` when `alpha` is on and the colour is not opaque. |
 | `setValue(text, asOriginal?)` | Show a colour from outside. Fires nothing. `asOriginal` also makes it the "before" half of the preview. An opaque value (`#rrggbb`) keeps the current opacity when `alpha` is on, as a swatch does. |
+| `setSampler(s)`, `setSettings(rows)` | The eyedropper's settings and the host's rows from outside; the settings are drawn again. Fires nothing. |
 | `setModel(m)`, `setView(v)`, `setFormat(f)` | Switch from outside (the `on…` callbacks are for the user's switches only). |
 | `setGroups(groups)` | Replace the swatch rows, for example after a colour is added to the recent list. |
 | `setSize(px)` | A new side for the hue ring, in CSS px (at least 120); every layout is laid out and painted again at it. For a picker that fills a panel, call it as the panel's width changes. |

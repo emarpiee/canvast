@@ -50,7 +50,10 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp-seg button[aria-checked="true"] { background: var(--cp-accent); color: var(--cp-accent-fg); }
 .cp-select { min-width: 0; min-height: var(--cp-field-h, 0px); padding: 3px var(--cp-gap-sm); background: var(--cp-field); border: 1px solid transparent; border-radius: var(--cp-radius-sm); font-size: var(--cp-text-sm); cursor: pointer; }
 .cp-select:hover { background: var(--cp-hover); }
-.cp-view { flex: 1; }
+.cp-view { flex: 3 1 8em; }
+.cp-model { flex: 1 1 5.5em; }
+.cp-bar-row { flex-wrap: wrap; }
+.cp-tools { display: flex; gap: var(--cp-gap-sm); flex: none; }
 .cp-tool { flex: none; display: grid; place-items: center; width: 28px; min-height: var(--cp-field-h, 0px); padding: 0; background: var(--cp-field); border: 0; border-radius: var(--cp-radius-sm); cursor: pointer; color: var(--cp-muted); }
 .cp-tool:hover { background: var(--cp-hover); color: var(--cp-fg); }
 
@@ -79,9 +82,12 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 
 .cp-fields { display: grid; gap: var(--cp-gap-sm); }
 .cp:is([data-view="wheel"], [data-view="triangle"]) .cp-fields { display: none; }
-.cp[data-view="circle"] .cp-field:is([data-row="0"], [data-row="1"]) { display: none; } /* (the circle sets the first two; its slider the third) */
-.cp[data-view="plane"] .cp-field[data-row="1"], .cp[data-view="plane"] .cp-field[data-row="2"], .cp[data-view="plane"] .cp-field[data-row="0"] .cp-num { display: none; }
-.cp[data-view="plane"] .cp-field[data-row="0"] { grid-template-columns: 1.4em 1fr; }
+/* (the square and the disc set two channels; their slider the third, data-axis; its number is in the row of numbers) */
+.cp:is([data-view="circle"], [data-view="plane"])[data-axis="0"] .cp-field:is([data-row="1"], [data-row="2"]),
+.cp:is([data-view="circle"], [data-view="plane"])[data-axis="1"] .cp-field:is([data-row="0"], [data-row="2"]),
+.cp:is([data-view="circle"], [data-view="plane"])[data-axis="2"] .cp-field:is([data-row="0"], [data-row="1"]),
+.cp:is([data-view="circle"], [data-view="plane"]) .cp-field[data-row] .cp-num { display: none; }
+.cp:is([data-view="circle"], [data-view="plane"]) .cp-field[data-row] { grid-template-columns: 1.4em 1fr; }
 .cp-field { display: grid; grid-template-columns: 1.4em 1fr 4.2em; align-items: center; gap: var(--cp-gap-sm); }
 .cp-field label { color: var(--cp-muted); font-size: var(--cp-text-sm); text-align: center; }
 .cp-alpha { display: none; }
@@ -94,7 +100,16 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp[data-sliders][data-view] .cp-field[data-row] .cp-num { display: block; }
 .cp[data-sliders] .cp-nums { display: none; }
 .cp[data-view="sliders"] [data-sliders-toggle] { display: none; }
-.cp-tool[aria-pressed="true"] { background: var(--cp-accent); color: var(--cp-accent-fg); }
+.cp-tool:is([aria-pressed="true"], [aria-expanded="true"]) { background: var(--cp-accent); color: var(--cp-accent-fg); }
+/* the settings, under the bar: a name at the left, its control at the right edge, one row each */
+.cp-settings { display: grid; gap: var(--cp-gap-sm); padding: var(--cp-gap-sm); background: var(--cp-field); border-radius: var(--cp-radius-sm); }
+.cp-settings[hidden] { display: none; }
+.cp-set-head { margin: 0; font-size: var(--cp-text-sm); font-weight: 600; color: var(--cp-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.cp-opt-row { display: flex; align-items: center; justify-content: space-between; gap: var(--cp-gap-sm); font-size: var(--cp-text-sm); }
+.cp-opt-row.cp-field { display: grid; grid-template-columns: max-content 1fr 4.2em; }
+.cp-set-name { color: var(--cp-fg); }
+.cp .cp-opt-row > .cp-num { width: 4.2em; }
+.cp[data-show-settings] > :not(.cp-bar, .cp-settings) { display: none; }
 /* Set upright: in the wheel's free corner, only while something is turned */
 .cp-turn-reset { position: absolute; left: 0; top: 0; z-index: 1; display: inline-flex; align-items: center; justify-content: center; width: calc(var(--cp-thumb) + 8px); height: calc(var(--cp-thumb) + 8px); padding: 0; color: var(--cp-fg); background: var(--cp-field); border: 0; border-radius: var(--cp-radius-sm); cursor: pointer; }
 .cp-turn-reset:hover { background: var(--cp-hover); }

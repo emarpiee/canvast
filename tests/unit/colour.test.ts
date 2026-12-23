@@ -157,3 +157,30 @@ describe("colour text and alpha", () => {
     expect(harmonies([37, 99, 235], "triad")).toHaveLength(2);
   });
 });
+
+describe("the eyedropper's sample, as the original's colour sampler", () => {
+  it("mixes the pixels within its radius by their alpha, and blends the sample into the current colour", async () => {
+    const { blendSample, sampleCircle } = await import("../../src/colour-picker/eyedropper");
+    // (5×5: red in the middle, a transparent blue to its left, white around)
+    const d = new Uint8ClampedArray(25 * 4).fill(255);
+    d.set([255, 0, 0, 255], 12 * 4);
+    d.set([0, 0, 255, 0], 11 * 4);
+    expect(sampleCircle(d, 5, 5, 2, 2, 1)).toEqual([255, 0, 0, 255]);
+    // radius 3: the nine pixels nearer than 2, the transparent one weighing nothing in the colour (and lowering the alpha)
+    expect(sampleCircle(d, 5, 5, 2, 2, 3)).toEqual([255, 223, 223, 227]);
+    expect(blendSample("#ff0000", [0, 0, 255, 255], 100)).toBe("#0000ff");
+    expect(blendSample("#ff0000", [0, 0, 255, 255], 50)).toBe("#80007f");
+  });
+});
+
+describe("the classic models, by the original colour selector's formulas", () => {
+  it("HSV, HSL, HSI (equal weights) and HSY' (Rec. 709 luma, gamma 2.2) give the pure hues where those formulas put them", () => {
+    expect(toRgb("hsv", 0, 1, 1)).toEqual([255, 0, 0]);
+    expect(toRgb("hsl", 120, 1, 0.5)).toEqual([0, 255, 0]);
+    expect(toRgb("hsi", 240, 1, 1 / 3)).toEqual([0, 0, 255]);
+    // (a pure red's luma is its weight, 0.2126, shown through the gamma)
+    expect(fromRgb("hsy", 255, 0, 0).x).toBeCloseTo(0.2126 ** (1 / 2.2), 6);
+    // (a grey keeps the hue it had)
+    expect(fromRgb("hsl", 128, 128, 128, 200)).toEqual({ h: 200, s: 0, x: 128 / 255 });
+  });
+});

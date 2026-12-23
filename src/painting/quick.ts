@@ -133,7 +133,7 @@ export function defaultPies(): Pie[] {
   const p = (id: string, name: string, kind: PieKind, values: string[], more: Partial<Pie> = {}): Pie => ({ id, name, kind, values, deadzone: "nothing", scale: 1, iconScale: 1, lines: 2, signs: 8, dot: true, ...more });
   const red = { override: true, bg: TINTS.red.bg, active: TINTS.red.active }, green = { override: true, bg: TINTS.green.bg, active: TINTS.green.active }, blue = { override: true, bg: TINTS.blue.bg, active: TINTS.blue.active };
   return [
-    p("pie.misc", "Pick misc tools", "tool", ["picker", "pan", "move"], { scale: 0.9 }),
+    p("pie.misc", "Pick misc tools", "tool", ["pan", "move"], { scale: 0.9 }),
     p("pie.actions", "Activate action (red)", "action", ["eraser", "alphaLock", "mirror"], red),
     p("pie.actions2", "Activate action (green)", "action", ["record"], green),
     p("pie.actions3", "Activate action (blue)", "action", ["layerNew", "layerVisible", "layerInherit", "alphaLock", "layerLock"], blue),
@@ -202,7 +202,8 @@ export function readPies(raw: string, defaults: Pie[]): Pie[] {
         id: o.id,
         name: typeof o.name === "string" ? o.name.slice(0, 60) : o.id,
         kind: o.kind as PieKind,
-        values: (o.values as unknown[]).filter((v): v is string => typeof v === "string").slice(0, 24),
+        // (the Colour sampler tool left the toolbox, its eyedropper now the Colour panel's: a pie kept with it drops it)
+        values: (o.values as unknown[]).filter((v): v is string => typeof v === "string" && !(o.kind === "tool" && v === "picker")).slice(0, 24),
         deadzone: o.deadzone === "top" || o.deadzone === "previous" ? o.deadzone : "nothing",
         scale: typeof o.scale === "number" ? clamp(o.scale, 0.5, 2) : 1,
         iconScale: typeof o.iconScale === "number" ? clamp(o.iconScale, 0.5, 2) : 1,

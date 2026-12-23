@@ -109,6 +109,15 @@ import { readAsl, writeAsl, type NamedStyle } from "./asl";
  */
 export { PANELS, type PanelId } from "./keys";
 
+/** What the colour picker's eyedropper needs of the painting: its colour under a point, the sampler's settings and its own rows. */
+export interface PickerEye {
+  sample(x: number, y: number, radius: number): readonly [number, number, number, number] | null;
+  sampler(): { radius: number; blend: number; update: boolean };
+  onSampler(s: { radius: number; blend: number; update: boolean }): void;
+  onSample(hex: string): void;
+  rows(): ReadonlyArray<{ name: string; hint: string } & ({ type: "switch"; value: boolean; onChange: (on: boolean) => void } | { type: "choice"; value: string; choices: ReadonlyArray<readonly [string, string]>; onChange: (v: string) => void })>;
+}
+
 export interface PaintingHost {
   /** Run an action as its command (`painting.<action>`); it comes back to `act`. */
   runCommand(action: PaintingAction, options?: Record<string, unknown>): void;
@@ -123,8 +132,14 @@ export interface PaintingHost {
   treeSlot(at: { hasKids: boolean; open: boolean }, attrs: string): string;
   /** The CSS cursor of a tool, by its icon's name, as the app's canvas tools have theirs (the brush's Tool icon cursor). */
   toolCursor(icon: string): string;
-  /** The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Gives back a way to show another colour in it. */
-  colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void): (hex: string) => void;
+  /**
+   * The colour picker, in `el`, showing `value`; `pick` is told the colour chosen. Its eyedropper reads the painting through `eye` (where
+   * the painting is under the pointer) and keeps its settings there. Gives back a way to show another colour in it, and to draw its
+   * settings again.
+   */
+  colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void, eye: PickerEye): { show(hex: string): void; refresh(): void };
+  /** A sampled colour mixed into `current` as the original's colour sampler does: `blend` % of it, by its alpha (the picker's own maths). */
+  blendSample(current: string, c: readonly [number, number, number, number], blend: number): string;
   /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   /** A menu at `anchor`: each row runs its action (`painting.<action>`) with its options. */
@@ -438,7 +453,7 @@ function readPrefs(raw: string): Prefs {
 const ZOOM_LEVELS = [1, 2, 3, 4, 5, 6, 8, 10, 12.5, 16.67, 20, 25, 33.33, 50, 66.67, 100, 133.33, 200, 300, 400, 600, 800, 1200, 1600, 2400, 3200];
 const pct = (v: number): string => `${Math.round(v * 100) / 100}%`;
 
-export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "colorize" | "picker" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "assistant" | "refImages" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
+export type Tool = "brush" | "line" | "rectangle" | "oval" | "polygon" | "polyline" | "gradient" | "fill" | "enclose" | "smartPatch" | "colorize" | "multibrush" | "dyna" | "bezier" | "path" | "zoom" | "pan" | "measure" | "assistant" | "refImages" | "move" | "transform" | "crop" | "rect" | "ellipse" | "polygonal" | "lasso" | "contiguous" | "similar" | "bezierSelect" | "magnetic";
 /**
  * The zoom levels the zoom keys and the wheel step through, as the original's: two to each doubling, with the thirds among them (…,
  * 50 %, 66.7 %, 100 %, 133 %, 200 % …), from `lo` to `hi`.
@@ -487,7 +502,6 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "dyna", name: "Dynamic brush", icon: "penLine", key: "", section: "shape", place: 10 },
   { id: "multibrush", name: "Multibrush", icon: "snowflake", key: "Q", section: "shape", place: 11 },
   { id: "gradient", name: "Gradient", icon: "paintLinear", key: "G", section: "fill", place: 1 },
-  { id: "picker", name: "Colour sampler", icon: "pipette", key: "P", section: "fill", place: 2 },
   { id: "colorize", name: "Colorize mask", icon: "colorize", key: "", section: "fill", place: 3 },
   { id: "smartPatch", name: "Smart patch", icon: "smartPatch", key: "", section: "fill", place: 4 },
   { id: "fill", name: "Fill", icon: "paintBucket", key: "F", section: "fill", place: 14 },
@@ -919,7 +933,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // view-state: (the press's own click, swallowed)
     root.addEventListener("click", (c) => (c.preventDefault(), c.stopPropagation()), { capture: true, once: true });
   }, true);
-  const toolBtn = (t: (typeof TOOLS)[number]): string => `<button type="button" class="pt-btn" data-tool="${t.id}" aria-pressed="false" aria-label="${t.name} (${t.key})" title="${t.name} (${t.key})">${I(t.icon)}</button>`;
+  const toolBtn = (t: (typeof TOOLS)[number]): string => `<button type="button" class="pt-btn" data-tool="${t.id}" aria-pressed="false" aria-label="${t.name}${t.key ? ` (${t.key})` : ""}" title="${t.name}${t.key ? ` (${t.key})` : ""}">${I(t.icon)}</button>`;
   /** The bar laid out as Configure Toolbars left it: its groups in their places, actions added in groups between separators. */
   function layoutBar(): void {
     const bar = root.querySelector<HTMLElement>(".pt-bar")!, fill = bar.querySelector<HTMLElement>(".pt-bar-fill")!;
@@ -1342,7 +1356,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // colour
   panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}</div><div class="pt-picker" data-picker></div><div class="pt-recent" data-recent aria-label="Colours used lately"></div>`;
-  const showPicked = host.colourPicker(panels.colour.querySelector<HTMLElement>("[data-picker]")!, prefs.colour, (hex) => host.runCommand("colour", { hex }));
+  // (its eyedropper, as the original's colour sampler: the painting under the pointer, all visible layers or the current one; elsewhere
+  // in the window, the window's picture)
+  const pickerEye: PickerEye = {
+    sample: (x, y, radius) => {
+      const under = document.elementsFromPoint(x, y).find((e) => !e.closest(".cp-eye-layer"));
+      if (!painting || !under || !stage.contains(under)) return null;
+      const [px, py] = toPainting(x, y);
+      return painting.sampleAt(px, py, radius, prefs.sampler.from === "layer" ? painting.active ?? undefined : undefined);
+    },
+    sampler: () => prefs.sampler,
+    onSampler: (s) => host.runCommand("samplerOptions", { radius: s.radius, blend: s.blend, update: s.update }),
+    onSample: (hex) => {
+      if (prefs.sampler.palette && palDoc) host.runCommand("paletteAdd", { group: palDoc.groups[0]?.name ?? "", colour: hex });
+    },
+    rows: () => [
+      { name: "Sample", hint: "All visible layers, or only the current one", type: "choice", value: prefs.sampler.from, choices: [["merged", "All visible layers"], ["layer", "Current layer"]], onChange: (v) => host.runCommand("samplerOptions", { from: v }) },
+      { name: "Add to palette", hint: "Each sample to the Palette panel's palette", type: "switch", value: prefs.sampler.palette, onChange: (on) => host.runCommand("samplerOptions", { palette: on }) },
+    ],
+  };
+  const pickerView = host.colourPicker(panels.colour.querySelector<HTMLElement>("[data-picker]")!, prefs.colour, (hex) => host.runCommand("colour", { hex }), pickerEye);
   // commands: painting.swap, painting.colour (the second colour, a colour used lately)
   panels.colour.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
@@ -1552,7 +1585,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     zoomMode: () => zoomMode,
     multibrush: () => prefs.multibrush,
     dyna: () => prefs.dyna,
-    sampler: () => prefs.sampler,
     magnetic: () => prefs.magnetic,
     measure: () => ({ ...measured(), unit: prefs.measureUnit, ppi: painting?.resolution ?? 72 }),
     transform: () => {
@@ -1987,11 +2019,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return pat;
   };
   /** A sample taken as the original's Color Sampler takes it: mixed into the foreground by Blend (100: the sample itself), each by its opacity. */
-  const sampledHex = (c: readonly [number, number, number, number], blend: number): string => {
-    const b = Math.trunc(blend * 2.55), fg = [1, 3, 5].map((i) => parseInt(prefs.colour.slice(i, i + 2), 16));
-    const wf = blend >= 100 ? 0 : 255 * (255 - b), ws = c[3] * (blend >= 100 ? 1 : b), w = wf + ws;
-    return `#${[0, 1, 2].map((i) => Math.round(w ? (fg[i]! * wf + c[i]! * ws) / w : c[i]!).toString(16).padStart(2, "0")).join("")}`;
-  };
+  const sampledHex = (c: readonly [number, number, number, number], blend: number): string => host.blendSample(prefs.colour, c, blend);
   /** Manage Resources while open (drawn again after a change). */
   let resMan: { again(): void } | null = null;
   /** The resources of a type as Manage Resources lists them, deleted ones too. */
@@ -4952,7 +4980,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand("cloneSource", { x, y, keepLayer: e.altKey });
       return;
     }
-    if (tool === "picker" || (freehand(tool) && e.altKey && !e.shiftKey)) {
+    if (freehand(tool) && e.altKey && !e.shiftKey) {
       // (as the original's: held down it samples where it goes, its preview by the pointer; the colour is taken when let go)
       capture(e.pointerId);
       sampleAt(e);
@@ -6362,7 +6390,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "resetColours": {
         prefs.colour = "#000000";
         prefs.second = "#ffffff";
-        showPicked(prefs.colour);
+        pickerView.show(prefs.colour);
         keep();
         drawColours();
         return ok;
@@ -6377,7 +6405,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return ok;
         }
         prefs.colour = hex;
-        showPicked(hex);
+        pickerView.show(hex);
         previews.clear();
         keep();
         drawColours();
@@ -6386,7 +6414,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "swap": {
         [prefs.colour, prefs.second] = [prefs.second, prefs.colour];
-        showPicked(prefs.colour);
+        pickerView.show(prefs.colour);
         keep();
         drawColours();
         return ok;
@@ -6412,7 +6440,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const hex = sampledHex(got, blend);
         if (o["update"] ?? so.update) {
           prefs.colour = hex;
-          showPicked(hex);
+          pickerView.show(hex);
           keep();
           drawColours();
         }
@@ -7295,6 +7323,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         prefs.sampler = cleanSampler({ ...prefs.sampler, ...Object.fromEntries(Object.entries(o).filter(([k]) => k in SAMPLER_DEFAULTS)) });
         keep();
         toolOptions.draw();
+        pickerView.refresh();
         return ok;
       }
       case "dynaOptions": {

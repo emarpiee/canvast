@@ -12,8 +12,14 @@
  * A triple is { h, s, x }: hue in degrees (0..360), s the saturation (OKHSL, OKHSV) or the chroma as a fraction of CHROMA_REF (OKLCH), x the
  * lightness (OKHSL, OKLCH) or value (OKHSV); s and x run 0..1.
  */
-export type Model = "okhsl" | "okhsv" | "oklch";
-export const MODELS: readonly Model[] = ["okhsl", "okhsv", "oklch"];
+export type Model = "okhsl" | "okhsv" | "oklch" | "hsv" | "hsl" | "hsi" | "hsy";
+/**
+ * The perceptual models first, then the classic ones painting programs offer (the original's colour selector: HSV, HSL, HSI and HSY',
+ * by its own formulas: HSI with equal weights on sRGB, HSY' with Rec. 709 luma on linear light and a gamma of 2.2 on the luma).
+ */
+export const MODELS: readonly Model[] = ["okhsl", "okhsv", "oklch", "hsv", "hsl", "hsi", "hsy"];
+/** The classic models: channels straight from sRGB numbers, not perceptual. */
+export const isClassic = (m: Model): m is "hsv" | "hsl" | "hsi" | "hsy" => m === "hsv" || m === "hsl" || m === "hsi" || m === "hsy";
 
 /** The chroma that is 1 on an OKLCH slider: 0.4, the range CSS gives `oklch()` percentages (sRGB tops out near 0.32). */
 export const CHROMA_REF = 0.4;
@@ -243,11 +249,78 @@ function relativeChromaToRgb(hDeg: number, c: number, L: number): Rgb {
   return rgbOf(L, C * a, C * b);
 }
 
+// ---- the classic models, as the original's KoColorConversions (floats 0..1, hue 0..360 or 0..1 as there) -------------------
+
+function hsvToRgbF(h: number, s: number, v: number): [number, number, number] {
+  if (s < 1e-6) return [v, v, v];
+  const hh = (h >= 360 - 1e-6 ? h - 360 : h) / 60, i = Math.floor(hh), f = hh - i, p = v * (1 - s), q = v * (1 - s * f), t = v * (1 - s * (1 - f));
+  return ([[v, t, p], [q, v, p], [p, v, t], [p, q, v], [t, p, v], [v, p, q]] as const)[i % 6]!.slice() as [number, number, number];
+}
+function rgbToHsvF(r: number, g: number, b: number): [number, number, number] | [null, number, number] {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), s = max > 1e-6 ? (max - min) / max : 0;
+  if (s < 1e-6) return [null, 0, max];
+  const d = max - min, h = (r === max ? (g - b) / d : g === max ? 2 + (b - r) / d : 4 + (r - g) / d) * 60;
+  return [h < 0 ? h + 360 : h, s, max];
+}
+function hslToRgbF(h: number, sl: number, l: number): [number, number, number] {
+  const v = l <= 0.5 ? l * (1 + sl) : l + sl - l * sl;
+  if (v <= 0) return [0, 0, 0];
+  const m = l + l - v, sv = (v - m) / v, hh = (h % 360) / 60, sextant = Math.floor(hh), vsf = v * sv * (hh - sextant), mid1 = m + vsf, mid2 = v - vsf;
+  return ([[v, mid1, m], [mid2, v, m], [m, v, mid1], [m, mid2, v], [mid1, m, v], [v, m, mid2]] as const)[sextant % 6]!.slice() as [number, number, number];
+}
+function rgbToHslF(r: number, g: number, b: number): [number, number, number] | [null, number, number] {
+  const v = Math.max(r, g, b), m = Math.min(r, g, b), l = (m + v) / 2;
+  if (l <= 0) return [null, 0, l];
+  const vm = v - m;
+  if (vm <= 0) return [null, 0, l];
+  const s = vm / (l <= 0.5 ? v + m : 2 - v - m), r2 = (v - r) / vm, g2 = (v - g) / vm, b2 = (v - b) / vm;
+  const h = r === v ? (g === m ? 5 + b2 : 1 - g2) : g === v ? (b === m ? 1 + r2 : 3 - b2) : r === m ? 3 + g2 : 5 - r2;
+  return [(h * 60) % 360, s, l];
+}
+/** The most luma a hue reaches at full chroma (its segment's mix of the weights). */
+function maxSatOf(hue: number, R: number, G: number, B: number): number {
+  const seg = 0.166667, k = (n: number): number => (hue - n * seg) * 6;
+  return hue < seg ? R + G * (hue * 6) : hue < 2 * seg ? G + R - R * k(1) : hue < 3 * seg ? G + B * k(2) : hue < 4 * seg ? B + G - G * k(3) : hue < 5 * seg ? B + R * k(4) : R + B - B * k(5);
+}
+function hsyToRgbF(h: number, s: number, y: number, R: number, G: number, B: number): [number, number, number] {
+  const hue = h > 1 || h < 0 ? ((h % 1) + 1) % 1 : h, sat = Math.max(0, s), luma = Math.max(0, y), maxSat = maxSatOf(hue, R, G, B);
+  const la = luma <= maxSat ? (luma / maxSat) * 0.5 : ((luma - maxSat) / (1 - maxSat)) * 0.5 + 0.5;
+  const chroma = luma <= maxSat ? sat * 2 * la : sat * (2 - 2 * la), fract = hue * 6, x = (1 - Math.abs((fract % 2) - 1)) * chroma;
+  const seg = Math.min(5, Math.floor(hue * 6));
+  const [r, g, b] = ([[chroma, x, 0], [x, chroma, 0], [0, chroma, x], [0, x, chroma], [x, 0, chroma], [chroma, 0, x]] as const)[seg]!;
+  const m = luma - (R * r + G * g + B * b);
+  return [Math.max(0, r + m), Math.max(0, g + m), Math.max(0, b + m)];
+}
+function rgbToHsyF(r: number, g: number, b: number, R: number, G: number, B: number): [number, number, number] | [null, number, number] {
+  const min = Math.min(r, g, b), max = Math.max(r, g, b), luma = R * Math.max(0, r) + G * Math.max(0, g) + B * Math.max(0, b), chroma = max - min;
+  if (chroma === 0) return [null, 0, luma];
+  let hue = (max === r ? (g - b) / chroma + (min === b ? 0 : 6) : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4) / 6;
+  if (hue > 1 || hue < 0) hue = ((hue % 1) + 1) % 1;
+  const maxSat = maxSatOf(hue, R, G, B), la = luma <= maxSat ? (luma / maxSat) * 0.5 : ((luma - maxSat) / (1 - maxSat)) * 0.5 + 0.5;
+  return [hue * 360, Math.max(0, luma <= maxSat ? chroma / (2 * la) : chroma / (2 - 2 * la)), luma];
+}
+const THIRD = 1 / 3, LUMA = [0.2126, 0.7152, 0.0722] as const, HSY_GAMMA = 2.2;
+const bytes = (c: readonly number[]): Rgb => [Math.round(clamp01(c[0]!) * 255), Math.round(clamp01(c[1]!) * 255), Math.round(clamp01(c[2]!) * 255)];
+function classicToRgb(model: "hsv" | "hsl" | "hsi" | "hsy", h: number, s: number, x: number): Rgb {
+  if (model === "hsv") return bytes(hsvToRgbF(h, s, x));
+  if (model === "hsl") return bytes(hslToRgbF(h, s, x));
+  if (model === "hsi") return bytes(hsyToRgbF(h / 360, s, x, THIRD, THIRD, THIRD));
+  // (HSY': the luma raised by the gamma, the colour made in linear light, then back to sRGB)
+  return bytes(hsyToRgbF(h / 360, s, x ** HSY_GAMMA, ...LUMA).map((c) => gamma(clamp01(c))));
+}
+function rgbToClassic(model: "hsv" | "hsl" | "hsi" | "hsy", r: number, g: number, b: number, hue: number): Triple {
+  const f = [r / 255, g / 255, b / 255] as const;
+  const t = model === "hsv" ? rgbToHsvF(...f) : model === "hsl" ? rgbToHslF(...f) : model === "hsi" ? rgbToHsyF(...f, THIRD, THIRD, THIRD) : rgbToHsyF(toLinear(f[0]), toLinear(f[1]), toLinear(f[2]), ...LUMA);
+  const x = model === "hsy" ? t[2] ** (1 / HSY_GAMMA) : t[2];
+  return { h: t[0] ?? hue, s: clamp01(t[1]), x: clamp01(x) };
+}
+
 /** The sRGB colour (bytes 0..255) of a triple in a model. */
 export function toRgb(model: Model, h: number, s: number, x: number): Rgb {
   const hue = ((h % 360) + 360) % 360;
   const sat = clamp01(s);
   const val = clamp01(x);
+  if (isClassic(model)) return classicToRgb(model, hue, sat, val);
   return model === "okhsl" ? okhslToRgb(hue, sat, val) : model === "okhsv" ? okhsvToRgb(hue, sat, val) : oklchModelToRgb(hue, sat, val);
 }
 
@@ -260,6 +333,7 @@ const GREY = 1e-4;
  * jump to 0 when the colour passes through grey.
  */
 export function fromRgb(model: Model, r: number, g: number, b: number, hue = 0): Triple {
+  if (isClassic(model)) return rgbToClassic(model, r, g, b, hue);
   const [L, A, B] = linearToOklab(toLinear(clamp01(r / 255)), toLinear(clamp01(g / 255)), toLinear(clamp01(b / 255)));
   const C = Math.hypot(A, B);
   if (C < GREY) return { h: hue, s: 0, x: clamp01(model === "oklch" ? L : toe(L)) };
@@ -356,6 +430,18 @@ const lutByte = (lin: number): number => GAMMA_LUT[lin <= 0 ? 0 : lin >= 1 ? LUT
  * value (or lightness) upwards. Display only: the gamma curve is tabulated, so a byte can differ by one from `toRgb`.
  */
 export function paintPlane(model: Model, hueDeg: number, w: number, h: number, out: Uint8ClampedArray): void {
+  if (isClassic(model)) {
+    // (the classic models: each pixel by its formula, cheap enough at the plane's small size)
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const c = classicToRgb(model, (((hueDeg % 360) + 360) % 360), x / Math.max(1, w - 1), 1 - y / Math.max(1, h - 1)), i = (y * w + x) * 4;
+        out[i] = c[0];
+        out[i + 1] = c[1];
+        out[i + 2] = c[2];
+        out[i + 3] = 255;
+      }
+    return;
+  }
   const hue = (((hueDeg % 360) + 360) % 360 * TAU) / 360;
   const a = Math.cos(hue);
   const b = Math.sin(hue);
