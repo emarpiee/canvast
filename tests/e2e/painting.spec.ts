@@ -2596,6 +2596,23 @@ test.describe("the Painting view", () => {
     await stroke(p, [[300, 560, 1], [500, 560, 1]], { size: 30 });
     expect((await pixel(p, 400, 560, (await state(p)).active))![3]).toBeLessThan(40);
     await command(p, "painting.brushReload");
+    // the Filter engine: its Filter page last, with the filter's own settings; with Invert, a stroke over black paint turns it white
+    // (Copy, the engine's own blend), and Smudge mode is kept in the preset
+    await command(p, "painting.brushNew", { engine: "filter" });
+    await expect(ed.getByText("Filter Engine")).toBeVisible();
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Opacity", "Size", "Ratio", "Spacing", "Mirror", "Rotation", "Scatter", "Filter"]);
+    await command(p, "painting.layerNew", {});
+    const fl = (await state(p)).active;
+    await command(p, "painting.select", { shape: { kind: "rect", x: 250, y: 440, w: 300, h: 80 } });
+    await command(p, "painting.fill", { colour: "#000000" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.brushSettings", { set: { "Filter/id": "invert" } });
+    await stroke(p, [[300, 480, 1], [400, 480, 1], [500, 480, 1]], { size: 30 });
+    expect((await pixel(p, 400, 480, fl))!.slice(0, 4)).toEqual([255, 255, 255, 255]);
+    await ed.locator('button[data-b-page="filter"]').click();
+    await expect(ed.getByRole("combobox", { name: "Filter", exact: true })).toHaveValue("invert");
+    await command(p, "painting.brushSettings", { set: { "Filter/id": "gaussian blur" } });
+    await expect(ed.getByText("Horizontal Radius")).toBeVisible();
     // the Sketch engine: its pages in the original's order; a stroke draws its lines (the connection line along the pen's path), and with
     // Paint connection line off and Density 0 nothing at all
     await command(p, "painting.brushNew", { engine: "sketchbrush" });
@@ -3896,7 +3913,7 @@ test.describe("the Painting view", () => {
       const where = (name: string): string => l.folders.find((f) => f.id === l.entries.find((e) => e.name === name)?.folderIds?.[0])?.name ?? "";
       return { subs, kpp: where("Test_Square.kpp"), bundle: where("Mine.bundle") };
     }));
-    expect(filed).toEqual({ subs: ["brushes", "bundles", "gamutmasks", "gradients", "paintoppresets", "palettes", "patterns", "tags", "workspaces"], kpp: "paintoppresets", bundle: "bundles" });
+    expect(filed).toEqual({ subs: ["asl", "brushes", "bundles", "gamutmasks", "gradients", "paintoppresets", "palettes", "patterns", "tags", "workspaces"], kpp: "paintoppresets", bundle: "bundles" });
     // by tag, and by name
     await panel.getByRole("combobox", { name: "Brush tag" }).selectOption("Stamps");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Dot Stamp"]);

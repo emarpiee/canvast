@@ -18,6 +18,9 @@ import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-opti
 import type { Painting } from "./engine";
 import type { Scratchpad } from "./scratchpad";
 import { MYPAINT_DEFAULT_JSON, myPaintBase, myPaintSetBase } from "./mypaint";
+import { FILTERS, cleanValues } from "./filters";
+import { paramsOf } from "./brush-file";
+import { paramsXml } from "./preset";
 
 export interface BrushEditorCtx {
   /** The brush in use (without the pen switches of the Brushes panel) and its settings now (with what was changed). */
@@ -185,8 +188,14 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
 
   // ---- a page's rows (the app's rows of settings)
   let rows: { build(): void; sync(): void } | null = null;
+  /** The Filter brush's filter and its settings as they are now (each at its default when the preset leaves it out). */
+  const filterNow = (): { id: string; values: Record<string, string | number | boolean> } => {
+    const p = params(), id = p.get("Filter/id") ?? "blur";
+    return { id, values: cleanValues(id, Object.fromEntries(paramsOf(p.get("Filter/configuration") ?? ""))) };
+  };
   const valueOf = (pg: BrushPage, k: string): number | string | boolean => {
     const p = params();
+    if (k.startsWith("#flt.")) return filterNow().values[k.slice(5)] ?? "";
     if (k === "#strength") {
       if (pg.id === "opacity") return Math.round(ctx.opacity() * 100);
       return Math.round(optionOf(pg).strength * pg.curve!.shown * 100) / 100;
@@ -237,6 +246,10 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (k.startsWith("#tip.")) return setTip(k.slice(5), v);
     if (k === "#blend") return ctx.run("blend", { mode: String(v) });
     if (k === "EraserMode") return put({ EraserMode: bool(v === true) });
+    if (k.startsWith("#flt.")) {
+      const f = filterNow();
+      return put({ "Filter/configuration": paramsXml({ ...f.values, [k.slice(5)]: v }) });
+    }
     if (k.startsWith("#mp.")) return put({ "MyPaint/json": myPaintSetBase(params().get("MyPaint/json") ?? MYPAINT_DEFAULT_JSON, k.slice(4), Number(v)) });
     if (k.startsWith("Texture/")) {
       const r = patternRows().find((x) => x.k === k);
@@ -389,6 +402,11 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (pg.kind === "pattern") return [{ title: pg.label, items: patternRows() }];
     const out: PaintSection[] = [];
     if (pg.rows) out.push({ title: pg.label, items: pg.rows });
+    if (pg.id === "filter") {
+      // (the chosen filter's own settings, as the original shows its settings under the list)
+      const d = FILTERS[filterNow().id];
+      if (d?.rows?.length) out.push({ title: d.name.replace(/…$|\.\.\.$/, ""), items: d.rows.map((r) => ({ ...r, k: `#flt.${r.k}`, ...(r.when ? { when: [`#flt.${r.when[0]}`, ...r.when.slice(1)] } : {}) }) as PaintSetting) });
+    }
     if (pg.curve) {
       const c = pg.curve;
       const lo = Math.round((c.min ?? 0) * c.shown), hi = Math.round(maxOf(pg) * c.shown);

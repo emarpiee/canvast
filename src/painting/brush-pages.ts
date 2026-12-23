@@ -6,6 +6,8 @@
 import type { CurveOptionDef } from "./preset";
 import type { PaintSetting } from "./tool-options";
 import { MYPAINT_DEFAULT_JSON, MYPAINT_SETTINGS } from "./mypaint";
+import { FILTER_BRUSH_IDS } from "./brushes";
+import { FILTERS } from "./filters";
 
 export type PageCategory = "General" | "Colour" | "Texture" | "Masked Brush";
 export interface CurvePage extends CurveOptionDef {
@@ -287,6 +289,16 @@ const CLONE: BrushPage = {
   ],
 };
 
+// (the filter brush's page, as the original's: the filters that can paint, Smudge mode, then the chosen filter's own settings, which the
+// editor adds under it)
+const FILTER: BrushPage = {
+  id: "filter", label: "Filter", category: "Colour", kind: "mode",
+  rows: [
+    { k: "Filter/id", t: "choice", label: "Filter", def: "blur", opts: FILTER_BRUSH_IDS.map((id) => [id, FILTERS[id]?.name.replace(/…$|\.\.\.$/, "") ?? id] as const), dropdown: true },
+    tick("Filter/smudgeMode", "Smudge mode"),
+  ],
+};
+
 // (the shape brush's page, named as the original's: how the outline is made and filled; its Global Pattern fill is left out)
 const SHAPE: BrushPage = {
   id: "shape", label: "Experiment Option", category: "General", kind: "mode",
@@ -367,7 +379,7 @@ const MP_CUSTOM: BrushPage = { id: "mpCustom", label: "Custom", category: "Gener
 export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH, ...MASK_PAGES],
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
-  filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
+  filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER, FILTER],
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
   experimentbrush: [SHAPE, BLEND],
   hairybrush: [TIP, BRISTLES, INK, BLEND, OPACITY, SIZE, ROTATION, MODE],

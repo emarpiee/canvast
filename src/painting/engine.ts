@@ -2233,7 +2233,28 @@ export class StrokeSession {
     wx.drawImage(this.flt.before, need.x0, need.y0, nw, nh, need.x0, need.y0, nw, nh);
     const out = filterRunner(this.flt.work, f, box);
     wx.putImageData(out, box.x0, box.y0);
-    this.layDab(this.throughTip(out.data, box, x, y, ds), box, look.opacity * this.style.opacity);
+    if (this.style.brush.blend !== "copy" || this.erase) return this.layDab(this.throughTip(out.data, box, x, y, ds), box, look.opacity * this.style.opacity);
+    // (Copy, the engine's own default: the filtered pixels take the place of the layer's through the tip, its alpha too, so a blur thins
+    // an edge as the original's does)
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, tip = this.throughTip(new Uint8ClampedArray(bw * bh * 4).fill(255), box, x, y, ds);
+    const lx = ctxOf(this.canvas), img = lx.getImageData(box.x0, box.y0, bw, bh), d = img.data, o = out.data, sel = this.p.selectionAlpha();
+    const k = Math.max(0, Math.min(1, look.opacity * this.style.opacity)), lock = this.layer.alphaLock;
+    for (let yy = 0; yy < bh; yy++)
+      for (let xx = 0; xx < bw; xx++) {
+        const i = (yy * bw + xx) * 4;
+        let m = tip[i + 3]! * k;
+        if (sel) m *= sel[(box.y0 + yy) * W + box.x0 + xx]! / 255;
+        if (m <= 0) continue;
+        const da = d[i + 3]! / 255, sa = o[i + 3]! / 255, a = lock ? da : da + (sa - da) * m;
+        if (a <= 0) {
+          d[i + 3] = 0;
+          continue;
+        }
+        for (let c = 0; c < 3; c++) d[i + c] = Math.round((d[i + c]! * da + (o[i + c]! * sa - d[i + c]! * da) * m) / a);
+        d[i + 3] = Math.round(a * 255);
+      }
+    lx.putImageData(img, box.x0, box.y0);
+    this.added = unite(this.added, box);
   }
 
   // ---- the shape engine (the original's): the pen's way, closed, is an outline filled with the colour; Speed throws its points ahead,

@@ -3,7 +3,7 @@
  * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, BRISTLE_DEFAULTS, CLONE_DEFAULTS, FILTER_BRUSH_IDS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, BRISTLE_DEFAULTS, CLONE_DEFAULTS, FILTER_BRUSH_DEFAULTS, FILTER_BRUSH_IDS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { myPaintBase, myPaintMappings } from "./mypaint";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
@@ -379,7 +379,8 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     };
     if (num(p.get("Experiment/fillType"), 0) === 1) notes.push("it fills with the pattern, which this app does not do yet: the colour stands in");
   } else if (engine === "filter") {
-    const fid = p.get("Filter/id") ?? "";
+    // (a preset that names no filter, as the engine's own default one: the Blur filter)
+    const fid = p.get("Filter/id") || FILTER_BRUSH_DEFAULTS.id;
     if (!FILTER_BRUSH_IDS.includes(fid)) return { brush: null, notes: [`its ${fid || "missing"} filter is not one a brush paints with`], missing };
     kind = "blur";
     filter = { id: fid, values: Object.fromEntries(paramsOf(p.get("Filter/configuration") ?? "")), smudge: yes(p.get("Filter/smudgeMode")) };
@@ -667,7 +668,7 @@ async function indexPreset(bytes: Uint8Array, file: string, tags: string[], src:
   if (!t) return null;
   const engine = t.engine || t.params.get("paintop") || "";
   const filter = t.params.get("Filter/id") ?? "";
-  const off = !ENGINES.has(engine) ? `its ${engine || "unknown"} engine is not in this app yet` : engine === "filter" && !FILTER_BRUSH_IDS.includes(filter) ? `its ${filter || "filter"} filter is not a brush in this app yet` : undefined;
+  const off = !ENGINES.has(engine) ? `its ${engine || "unknown"} engine is not in this app yet` : engine === "filter" && !FILTER_BRUSH_IDS.includes(filter || FILTER_BRUSH_DEFAULTS.id) ? `its ${filter || "filter"} filter is not a brush in this app yet` : undefined;
   const icon = await presetIcon(bytes);
   return { id: `file:${file}`, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, file, tags: tags.length ? tags : ["brought in"], engine, src, ...(icon ? { icon } : {}), ...(off ? { off } : {}) };
 }

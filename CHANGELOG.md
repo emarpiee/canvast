@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.330 — Painting: the Filter brush's page (2026-12-23)
+
+- **Added:** Painting: the Filter brush's Filter page in the brush editor: the filter, Smudge mode, and the filter's own settings; its own preset paints with Copy, so a blur thins an edge as the original's does ([Painting](MANUAL.md#painting))
+- **Fixed before release:** Painting: a Filter preset that names no filter (the engine's own) reads as Blur
+
+### For developers
+
+- `brush-pages.ts`: the `FILTER` page; `brush-editor.ts`: `#flt.<name>` keys read and written in `Filter/configuration`. Tests: the Filter engine's pages, an Invert stroke, the filter's settings shown; the resource folder's subfolders now include `asl`.
+
 ## 1.4.329 — Painting: the Filter brush engine (2026-12-23)
 
 - **Changed:** Painting: a Filter brush paints with any of the 34 filters the original allows (not only blur), with its filter's settings and Smudge mode, read from and saved to brush presets ([Painting](MANUAL.md#painting))
