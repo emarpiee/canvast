@@ -2,6 +2,7 @@
 
 ## 1.4.355 — Painting: cumulative undo (2026-12-24)
 
+- **Fixed:** with Density at Dense, the picked tool's highlight in the toolbox no longer looks cut at the top ([Painting](MANUAL.md#painting))
 - **Added:** cumulative undo, from the Undo History panel's right-click menu: quick strokes merge into one undo step once they are a few seconds old, the newest ones kept apart; its settings window sets when ([Painting](MANUAL.md#painting))
 
 ## 1.4.354 — Painting: memory in the status bar (2026-12-24)

@@ -4390,6 +4390,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* the toolbox, as the original's: a section of tools per row (or per column, laid across), a line between two; as many buttons on a row as
    its width holds; its buttons and icons as large as its right-click menu says (--pt-tbtn, --pt-ticon, set by the panel) */
 .pt-dbody > .pt-panel-tools { padding: var(--s-2); overflow: auto; scrollbar-gutter: auto; }
+/* (Dense: room enough that the picked tool's highlight never reads as cut by the strip above it or the panel's edge) */
+:root[data-density="dense"] .pt-dbody > .pt-panel-tools { padding: var(--s-4); }
 .pt-toolbox { display: flex; flex-direction: column; }
 .pt-toolbox.is-across { flex-direction: row; }
 /* (as many columns as its width holds: the original's buttons per row) */
