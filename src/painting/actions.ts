@@ -411,6 +411,15 @@ export const PAINTING_ACTIONS = {
       { name: "name", type: "text", doc: "the new layer's name (default: the file's name)" },
     ],
   },
+  groupsSave: {
+    title: "Save group layers", hint: "Each group as a picture file", kind: "file", icon: "save",
+    options: [
+      { name: "name", type: "text", doc: "the files' first part (default: the painting's name)" },
+      { name: "invisible", type: "boolean", doc: "Convert Invisible Groups (default false)" },
+      { name: "topOnly", type: "boolean", doc: "Export Only Toplevel Groups (default true)" },
+      ASK,
+    ],
+  },
   clonesArray: {
     title: "Clones array", hint: "Clones of the layer in a grid", kind: "edit", icon: "copy",
     options: [

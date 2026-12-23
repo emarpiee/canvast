@@ -2510,6 +2510,12 @@ test.describe("the Painting view", () => {
     await command(p, "painting.splitAlphaSave", { layer: mask });
     await expect.poll(async () => (await names()).filter((n) => n.startsWith("Ink")).length).toBe(inks + 1);
     expect((await state(p)).undo).toBe("Split alpha into a mask");
+    // Save Group Layers: each group as "<name>_<group, spaces as _>.png"; none without groups
+    expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.groupsSave", { name: "Night" }, "test"))).ok).toBe(false);
+    await command(p, "painting.layerGroup");
+    const group = (await state(p)).layers.find((l) => l.kind === "group")!.name;
+    await command(p, "painting.groupsSave", { name: "Night" });
+    await expect.poll(names).toContain(`Night_${group.replace(/ /g, "_")}.png`);
     await command(p, "painting.undo");
     await command(p, "painting.new", { width: 64, height: 64 });
     expect((await state(p)).width).toBe(64);

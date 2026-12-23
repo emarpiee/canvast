@@ -117,7 +117,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     close();
     f.ok(v);
   };
-  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.clonesArray, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
+  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.clonesArray, painting.groupsSave, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
   dlg.addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
     if (el.closest("[data-i-cancel]")) return cancel();
@@ -176,6 +176,19 @@ export function openRotateImage(ctx: ImageWindowCtx, layer?: LayerWindow): void 
       const deg = v["angle"] === "custom" ? Number(v["custom"]) : Number(v["angle"]);
       ctx.run("imageRotate", { angle: v["direction"] === "left" ? -deg : deg, ...targetOf(layer) });
     },
+  });
+}
+
+// ---- Save Group Layers
+
+/** Layer › Import/Export › Save Group Layers, as the original's window: its two switches (the files go into the library). */
+export function openSaveGroups(ctx: ImageWindowCtx, name: string): void {
+  openForm(ctx, {
+    title: "Save Group Layers",
+    testid: "painting-save-groups",
+    values: { invisible: false, topOnly: true },
+    sections: () => [{ title: `Files named ${name}_<group>.png`, items: [{ k: "invisible", t: "toggle", label: "Convert Invisible Groups", def: false }, { k: "topOnly", t: "toggle", label: "Export Only Toplevel Groups", def: true }] }],
+    ok: (v) => ctx.run("groupsSave", { name, invisible: v["invisible"] === true, topOnly: v["topOnly"] !== false }),
   });
 }
 

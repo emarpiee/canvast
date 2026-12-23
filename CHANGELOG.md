@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.261 — Painting: Save Group Layers (2026-12-23)
+
+- **Added:** the Layers panel's menu › Import/Export › Save Group Layers…: each group layer as a PNG in the Library, as the original's ([Painting](MANUAL.md#painting))
+
 ## 1.4.260 — Painting: test-run fixes (2026-12-23)
 
 - **Fixed before release:** Save As, Save Incremental Version and Save Incremental Backup of an unchanged painting now make a file of their own, not the same library item again ([Saving paintings](MANUAL.md#saving-paintings))

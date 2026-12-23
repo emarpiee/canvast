@@ -36,7 +36,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -5501,6 +5501,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return r;
         })();
         return { ok: true, wait };
+      }
+      case "groupsSave": {
+        // (only its window here: the files are saved by the host)
+        const n = needs();
+        if (n) return n;
+        openSaveGroups(imageCtx, name.replace(/\.ora$/i, ""));
+        return { ok: true, what: "Asked" };
       }
       case "clonesArray": {
         const n = needs();

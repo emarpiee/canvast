@@ -560,6 +560,38 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     setSetting("painting.last", h);
     return h;
   }
+  /**
+   * Save Group Layers, as the original's: each group layer (only the top ones unless asked; invisible ones only when asked) as a
+   * picture of the painting's size, named "<name>_<group name, spaces as _>": here PNG files into the library. The original stops
+   * looking inside a group at its first child that is not a group; here every group inside is saved.
+   */
+  async function saveGroups(ap: PaintingApp, o: Record<string, unknown>): Promise<Result> {
+    const p = ap.painting;
+    if (!p) return { ok: false, error: "Open a painting first." };
+    const invisible = o["invisible"] === true, topOnly = o["topOnly"] !== false;
+    const base = typeof o["name"] === "string" && o["name"].trim() ? o["name"].trim() : splitName(ap.name).stem;
+    const groups: Array<{ id: string; name: string }> = [];
+    const walk = (list: readonly { id: string; name: string; kind: string; visible: boolean; children?: unknown }[], top: boolean): void => {
+      for (const n of [...list].reverse()) {
+        if (n.kind !== "group" || (!n.visible && !invisible)) continue;
+        groups.push({ id: n.id, name: n.name });
+        if (!topOnly || !top) walk((n.children ?? []) as typeof list, false);
+      }
+    };
+    walk(p.nodes, true);
+    if (!groups.length) return { ok: false, error: invisible ? "The painting has no group layers." : "The painting has no visible group layers." };
+    const made: string[] = [];
+    for (const g of groups) {
+      const pic = p.layerPicture(g.id);
+      const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
+      if (!blob) return { ok: false, error: "The picture could not be made here." };
+      const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(`${base}_${g.name.replace(/ /g, "_")}`, "kept", "layer")}.png`, { type: "image/png" }), true);
+      await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
+      made.push(record.hash);
+    }
+    d.say(`${made.length === 1 ? "1 group" : `${made.length} groups`} saved to the library`);
+    return { ok: true, made, what: made.length === 1 ? "1 group saved" : `${made.length} groups saved` };
+  }
   async function keepFile(blob: Blob | null, name: string, what: string): Promise<Result> {
     if (!blob) return { ok: false, error: `The ${what} could not be made here.` };
     const { record } = await assets.importFileDetailed(new File([blob], name, { type: blob.type }), true);
@@ -728,6 +760,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   async function exec(a: PaintingAction, o: Record<string, unknown>, ctx: RunContext): Promise<Result> {
     const ap = await ensure();
     const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
+    // (Save Group Layers' window is the painting's own; it then comes back here without "ask")
+    if (a === "groupsSave" && o["ask"] !== true) return saveGroups(ap, o);
     switch (a) {
       case "new": {
         // (a new painting opens in a tab of its own; the others stay open as they are)
