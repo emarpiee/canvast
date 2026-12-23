@@ -70,6 +70,7 @@ import { ALL_CHANNELS, CHANNEL_NAMES, channelView, createChannels, showChannels,
 import { createPalettePanel, openNewPalette, openPaletteEditor, openRemoveGroup, openSwatchWindow, type PalettePlace } from "./palette-panel";
 import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, removeGroup, removeSwatch, setColumns, setSwatch, swatchAt, swatchesOf, type PaletteDoc } from "./palette-file";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
+import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
@@ -937,7 +938,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -947,7 +948,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions") };
   bars.toolOptions!.hidden = true;
 
   // brushes
@@ -1502,6 +1503,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     menu: (at, title, rows) => host.menu(at, title, rows),
     icon: (n) => I(n),
   });
+  // ---- the Snapshot panel (src/painting/snapshots.ts)
+  const snapshotsPanel = createSnapshotsPanel({ el: panels.snapshot, bar: bars.snapshot!, painting: () => painting, run: (o) => host.runCommand("snapshot", o), icon: (n) => I(n) });
   const patternsPanel = createPatternsPanel({
     el: panels.patterns,
     bar: bars.patterns!,
@@ -4842,6 +4845,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     channelsPanel.changed();
     channelPic = null;
     compositionsPanel.draw();
+    snapshotsPanel.draw();
     syncColorizeBar();
     colorizeSoon();
     if (tool === "colorize") toolOptions.draw();
@@ -6477,6 +6481,41 @@ export function createPainting(host: PaintingHost): PaintingApp {
         compositionsPanel.draw();
         return { ok: true, what: what === "new" ? list.at(-1)!.name : (c?.name ?? "") };
       }
+      case "snapshot": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const l = snapshotsOf(p!), what = str(o["do"]), i = num(o["index"]) ?? snapshotsPanel.picked(), s = l.list[i];
+        if (what !== "create" && !s) return fail("There is no such snapshot.");
+        switch (what) {
+          case "create": {
+            l.list.push({ name: `Snapshot ${l.next++}`, kept: p!.keep() });
+            snapshotsPanel.pick(l.list.length - 1);
+            return { ok: true, what: l.list.at(-1)!.name };
+          }
+          case "switch":
+            p!.backTo(s!.kept, `Switch to ${s!.name}`);
+            changed();
+            break;
+          case "remove":
+            p!.letGo(s!.kept);
+            l.list.splice(i, 1);
+            break;
+          case "rename": {
+            const name = str(o["name"])?.trim().slice(0, 120);
+            if (name) s!.name = name;
+            else if (o["ask"] === true) {
+              void host.askText("Rename snapshot", "Name:", s!.name).then((v) => v?.trim() && host.runCommand("snapshot", { do: "rename", index: i, name: v.trim() }));
+              return ok;
+            } else return fail('"name" is its new name.');
+            break;
+          }
+          default:
+            return fail('"do" is create, switch, remove or rename.');
+        }
+        snapshotsPanel.draw();
+        return { ok: true, what: s!.name };
+      }
       case "channels": {
         const n = needs();
         if (n) return n;
@@ -7553,6 +7592,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         })(),
         magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
         compositions: painting ? painting.compositions.map((c) => ({ ...c })) : [],
+        snapshots: painting ? snapshotsOf(painting).list.map((x) => x.name) : [],
         vector: vectorEd?.ed.info?.() ?? null,
         histogram: histogram.peaks(),
         channels: [...channelsOf(p ?? null)],

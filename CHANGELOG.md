@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.244 — Painting: the Snapshot panel (2026-12-23)
+
+- **Added:** the painting's **Snapshot** panel: copies of the whole painting kept while it is open, switched back to (one undo step), renamed and removed ([Painting](MANUAL.md#painting))
+
 ## 1.4.243 — Painting: fixes from the test run (2026-12-23)
 
 - **Fixed before release:** a brush's settings may again be changed by any setting name the original uses, not only those its file already lists; a panel shown at the pointer by its key stays centred on the pointer while its content is drawn ([Painting](MANUAL.md#painting))

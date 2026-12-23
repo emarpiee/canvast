@@ -2962,6 +2962,31 @@ test.describe("the Painting view", () => {
     await expect(sheet.getByTestId("painting-layers")).toBeVisible();
   });
 
+  test("the Snapshot panel, as the original's: a copy of the painting kept, switched back to (one undo step here), renamed and removed", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await command(p, "painting.showPanel", { panel: "snapshot", on: true });
+    const panel = p.getByTestId("painting-snapshot"), bar = p.getByTestId("painting-snapshot-bar");
+    const snaps = async (): Promise<string[]> => ((await state(p)) as unknown as { snapshots: string[] }).snapshots;
+    const alpha = async (): Promise<number> => (await pixel(p, 400, 300))?.[3] ?? 0;
+    await expect(bar.getByRole("button", { name: "Switch to snapshot" })).toBeDisabled();
+    await bar.getByRole("button", { name: "Create snapshot" }).click();
+    await expect.poll(snaps).toEqual(["Snapshot 1"]);
+    const a = await screenOf(p, 300, 300), b = await screenOf(p, 500, 300);
+    await app.drag(a, b);
+    await expect.poll(alpha).toBeGreaterThan(0);
+    await bar.getByRole("button", { name: "Switch to snapshot" }).click();
+    await expect.poll(async () => (await state(p)).undo).toBe("Switch to Snapshot 1");
+    expect(await alpha()).toBe(0);
+    await command(p, "painting.undo");
+    await expect.poll(alpha).toBeGreaterThan(0);
+    await command(p, "painting.snapshot", { do: "rename", index: 0, name: "Before the hair" });
+    await expect(panel.getByRole("option", { name: "Before the hair" })).toBeVisible();
+    await panel.getByRole("option", { name: "Before the hair" }).click();
+    await bar.getByRole("button", { name: "Remove snapshot" }).click();
+    await expect.poll(snaps).toEqual([]);
+  });
+
   test("the Palette panel, as the original's: a new palette; an empty place takes the foreground colour, a swatch gives it; its own undo; a group; saved into its file and read back; locked", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -3671,7 +3696,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own

@@ -217,6 +217,14 @@ export const PAINTING_ACTIONS = {
       { name: "on", type: "boolean", doc: "export: its tick" }, { name: "ask", type: "boolean", doc: "rename: ask for the name" },
     ],
   },
+  snapshot: {
+    title: "Snapshot", hint: "Copies of the painting to go back to", kind: "edit", icon: "history", words: "snapshots copy state switch back",
+    options: [
+      { name: "do", type: "choice", doc: "create (a copy of the painting as it is now), switch (the painting made as it was, one undo step), remove, rename", choices: ["create", "switch", "remove", "rename"], required: true },
+      { name: "index", type: "number", doc: "which, 0 for the first (default: the one selected in the panel)", min: 0, max: 9999 }, { name: "name", type: "text", doc: "rename: its new name" },
+      { name: "ask", type: "boolean", doc: "rename: ask for the name" },
+    ],
+  },
   compositionsExport: { title: "Export compositions", hint: "A picture of each ticked composition", kind: "file", icon: "imageDown" },
   snapTo: {
     title: "Snap to", hint: "What else a shape, line or gradient snaps to", kind: "view", icon: "magnet",

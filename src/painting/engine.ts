@@ -583,6 +583,28 @@ export class Painting {
     this.drop(s.after);
   }
 
+  /** The painting as it is now, kept until let go (the Snapshot panel): its squares are shared with the history, not copied. */
+  keep(): object {
+    const s = this.head;
+    s.refs++;
+    return s;
+  }
+  /** A copy kept by `keep` let go of. */
+  letGo(k: object): void {
+    this.drop(k as Snapshot);
+  }
+  /** The painting made as a copy kept by `keep` was, as one undo step (the original switches with no undo: here undo goes back). */
+  backTo(k: object, title: string): void {
+    const s = k as Snapshot, before = this.head;
+    if (s === before) return;
+    before.refs++;
+    this.restore(s);
+    s.refs++;
+    this.undoSteps.push({ title, before, after: s, strokes: 0 });
+    for (const r of this.redoSteps.splice(0)) this.dropStep(r);
+    while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
+  }
+
   /** Every step that undo and redo reach, oldest first, and how many are done (the rest can be redone): the Undo History panel. */
   get history(): { titles: string[]; done: number; steps: readonly object[] } {
     const steps = [...this.undoSteps, ...this.redoSteps.slice().reverse()];
