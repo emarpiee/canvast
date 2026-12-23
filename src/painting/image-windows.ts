@@ -2,6 +2,7 @@
  * The Image menu's windows, with the original's fields, limits and links: Rotate Image, Shear Image, Offset Image, Resize Canvas and
  * Scale To New Size. They are drawn with the app's own rows and dialog; OK runs the menu's command with what was set.
  */
+import { AUTHOR_FIELDS, type DocInfo } from "./engine";
 import type { PaintingAction } from "./actions";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 import { FILTERS, autoFilter } from "./resample";
@@ -630,6 +631,53 @@ export function openImageProperties(ctx: ImageWindowCtx, f: ImageFacts & { layer
     sections: () => [{ title: "Dimensions", items: backgroundRows() }],
     live: (values) => ctx.run("imageBackground", { colour: values["colour"], opacity: Number(values["opacity"]) }),
     ok: () => undefined,
+  });
+}
+
+// ---- Document Information
+
+/** Seconds as the original's dialog says them: the largest unit and the next ("2 hours and 5 minutes"), or seconds alone. */
+export function editingTime(secs: number): string {
+  const n = (v: number, one: string): string => `${v} ${one}${v === 1 ? "" : "s"}`;
+  const d = Math.floor(secs / 86400), h = Math.floor(secs / 3600) % 24, m = Math.floor(secs / 60) % 60, sec = secs % 60;
+  if (d) return `${n(d, "day")} and ${n(h, "hour")}`;
+  if (h) return `${n(h, "hour")} and ${n(m, "minute")}`;
+  if (m) return `${n(m, "minute")} and ${n(sec, "second")}`;
+  return n(sec, "second");
+}
+
+/** Document Information, as the original's: About (its title, subject, keywords, licence and description to edit; its dates, saves
+ *  and editing time, Reset starting those again) and Author (who saved it last, from the active author profile). */
+export function openDocInfo(ctx: ImageWindowCtx, info: DocInfo): void {
+  const esc = (t: string): string => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  const date = (iso: string): string => (iso ? new Date(iso).toLocaleString() : "Unknown");
+  const v: Values = { title: info.title, subject: info.subject, keywords: info.keywords, license: info.license, description: info.description };
+  let reset = false;
+  const field = (k: string, label: string): string => `<div class="adj-row has-select"><label class="adj-label" for="pt-di-${k}">${label}</label><input type="text" class="prompt-input" id="pt-di-${k}" data-di="${k}" autocomplete="off" value="${esc(String(v[k]))}"></div>`;
+  const facts = (rows: Array<[string, string]>): string => `<dl class="confirm-facts">${rows.map(([k, x]) => `<dt>${esc(k)}</dt><dd data-di-fact="${esc(k)}">${esc(x)}</dd>`).join("")}</dl>`;
+  const about = (): Array<[string, string]> => (reset ? [["Created", date(new Date().toISOString())], ["Modified", date(info.modified)], ["Revision number", "0"], ["Total editing time", editingTime(0)]] : [["Created", date(info.created)], ["Modified", date(info.modified)], ["Revision number", `${info.revision}`], ["Total editing time", editingTime(info.editSecs)]]);
+  const who = AUTHOR_FIELDS.filter(([k]) => info.author[k]).map(([k, label]): [string, string] => [label, info.author[k]!]);
+  openForm(ctx, {
+    title: "Document Information",
+    testid: "painting-doc-info",
+    values: v,
+    above: `<h3 class="confirm-sub">About</h3>${field("title", "Title")}${field("subject", "Subject")}${field("keywords", "Keywords")}${field("license", "License/Rights")}<div class="adj-row has-select"><label class="adj-label" for="pt-di-description">Description</label><textarea class="prompt-input" id="pt-di-description" data-di="description" rows="3">${esc(String(v["description"]))}</textarea></div><div data-di-about>${facts(about())}</div><div class="confirm-actions pt-image-more"><button type="button" data-di-reset title="Start the revision number, creation date and editing time again">Reset</button></div>
+      <h3 class="confirm-sub">Author</h3>${who.length ? facts(who) : `<p class="confirm-facts">Anonymous: no author was saved with it.</p>`}`,
+    sections: () => [],
+    shown: (dlg) => {
+      // view-state: (the about fields are held in the window; OK runs painting.docInfo with them)
+      dlg.addEventListener("input", (e) => {
+        const el = (e.target as HTMLElement).closest<HTMLInputElement | HTMLTextAreaElement>("[data-di]");
+        if (el) v[el.dataset["di"]!] = el.value;
+      });
+    },
+    clicked: (el) => {
+      if (!el.closest("[data-di-reset]")) return false;
+      reset = true;
+      el.closest("dialog")!.querySelector("[data-di-about]")!.innerHTML = facts(about());
+      return false;
+    },
+    ok: (x) => ctx.run("docInfo", { title: x["title"], subject: x["subject"], keywords: x["keywords"], license: x["license"], description: x["description"], reset }),
   });
 }
 

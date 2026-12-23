@@ -4,7 +4,7 @@ import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, wi
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
-import { BLEND_MODES, BLEND_NAMES, LAYER_INFO, MAX_SIDE, Painting, filterSig, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES } from "./engine";
+import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, LAYER_INFO, MAX_SIDE, Painting, filterSig, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -36,7 +36,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -1975,6 +1975,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         { name: "Export Advanced…", icon: "imageDown", hint: "Its type and options first", does: ["docExport", { ask: true }], ...off },
         { name: "Create Template From Image…", icon: "templateFile", hint: "Kept as a starting point", does: ["docTemplate"], sep: true, ...off },
         { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
+        { name: "Document Information", icon: "info", hint: "Its title, dates and author", does: ["docInfo", { ask: true }], sep: true, ...off },
         { name: "Close All", icon: "x", hint: "Ctrl+Shift+W", does: ["docCloseAll"], ...off },
       ]);
     }
@@ -2032,6 +2033,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (the original's Settings menu rows this app has; its dockers are the Panels menu, Show Dockers is in View)
     if (stm) host.menu(stm, "Settings", [
       { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
+      {
+        name: "Active Author Profile", icon: "userPen", hint: "Saved into paintings",
+        sub: [
+          { name: "Anonymous", icon: "userPen", hint: "No author saved", checked: host.setting("authorActive") !== "profile", does: ["authorProfile", { profile: "anonymous" }] },
+          { name: String(host.setting("authorNickname") || "Your profile"), icon: "userPen", hint: "Settings › Painting › Author", checked: host.setting("authorActive") === "profile", does: ["authorProfile", { profile: "profile" }] },
+        ],
+      },
       { name: "Reset All Settings", icon: "settingReset", hint: "Asked first", does: ["prefsReset", {}], sep: true },
     ]);
     const hm = t.closest<HTMLElement>("[data-help-menu]");
@@ -5250,6 +5258,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   const changed = (): void => {
     unsaved = true;
+    painting?.editTick();
     recorder.afterStroke(painting!);
     refresh();
   };
@@ -7600,6 +7609,36 @@ export function createPainting(host: PaintingHost): PaintingApp {
         void new ED().open().then((c) => host.runCommand("colour", { hex: c.sRGBHex.slice(0, 7) }), () => undefined);
         return { ok: true, what: "Sampling" };
       }
+      case "docInfo": {
+        const n = needs();
+        if (n) return n;
+        if (o["ask"] === true) {
+          openDocInfo(imageCtx, p!.info);
+          return { ok: true, what: "Document Information" };
+        }
+        // (as the original's: the about fields kept, no undo step; Reset starts the revision count, creation date and editing time again)
+        const inf = p!.info;
+        let any = false;
+        for (const k of DOC_INFO_TEXTS) {
+          const t = str(o[k]);
+          if (t === undefined || t === inf[k]) continue;
+          inf[k] = t.slice(0, k === "description" ? 4000 : 300);
+          any = true;
+        }
+        if (o["reset"] === true) {
+          Object.assign(inf, { revision: 0, created: new Date().toISOString(), editSecs: 0 });
+          any = true;
+        }
+        if (!any) return { ok: true, what: "Unchanged" };
+        changed();
+        return { ok: true, what: inf.title || "Document Information" };
+      }
+      case "authorProfile": {
+        const pr = str(o["profile"]);
+        if (pr !== "anonymous" && pr !== "profile") return fail('"profile" is anonymous or profile.');
+        host.keepSetting("authorActive", pr);
+        return { ok: true, what: pr === "anonymous" ? "Anonymous" : String(host.setting("authorNickname") || "Your profile") };
+      }
       case "imageProperties":
       case "imageBackground": {
         const n = needs();
@@ -8285,6 +8324,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         mirror: { ...mirrorCfg, at: painting ? mirrorAxes.at(painting) : null },
         wrap: { ...wrap },
         canvasOnly: canvasOnly.on,
+        info: p ? { ...p.info } : null,
         dockersShown,
         snap: { ...prefs.snap },
         rulers: { ...prefs.rulers },

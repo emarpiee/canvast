@@ -552,6 +552,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       { name: "canvast/timelapse.json", data: new Blob([JSON.stringify({ frames: frames.length, every: a.recorder.every, on: a.recorder.on })], { type: "application/json" }) },
       ...(Object.keys(a.localPies).length ? [{ name: "canvast/pies.json", data: new Blob([JSON.stringify(a.localPies)], { type: "application/json" }) }] : []),
     ];
+    // (its Document Information: one more revision, the date and editing time, the active author profile, as the original's on saving)
+    const author: Record<string, string> = {};
+    if (settings.get("painting.authorActive") === "profile") for (const [k] of pkg.AUTHOR_FIELDS) {
+      const v = String(settings.get(`painting.author${k[0]!.toUpperCase()}${k.slice(1)}` as "painting.authorNickname") ?? "").trim();
+      if (v) author[k] = v;
+    }
+    p.infoSaved(author);
     const parts = await pkg.oraParts(p, extras);
     const blob = await writeZip(parts.map((x) => ({ name: x.name, data: x.data })));
     const file = new File([blob], as ?? a.name, { type: pkg.ORA_MIME });

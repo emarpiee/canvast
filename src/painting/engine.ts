@@ -285,6 +285,36 @@ export const maskHasPixels = (m: MaskKind | undefined): boolean => m === "transp
 let idCounter = 0;
 export const newId = (prefix: string): string => `${prefix}${Date.now().toString(36)}${(idCounter++).toString(36)}`;
 
+/** A painting's Document Information (the original's about fields and author). Dates are ISO strings ("" when not known). */
+export interface DocInfo {
+  title: string;
+  subject: string;
+  keywords: string;
+  license: string;
+  description: string;
+  created: string;
+  modified: string;
+  revision: number;
+  editSecs: number;
+  author: Record<string, string>;
+}
+export const DOC_INFO_TEXTS = ["title", "subject", "keywords", "license", "description"] as const;
+export const AUTHOR_FIELDS = [["nickname", "Nickname"], ["first", "First Name"], ["last", "Last Name"], ["initials", "Initials"], ["title", "Title"], ["position", "Position"], ["company", "Company"], ["contact", "Contact"]] as const;
+export const newDocInfo = (created = new Date().toISOString()): DocInfo => ({ title: "", subject: "", keywords: "", license: "", description: "", created, modified: "", revision: 0, editSecs: 0, author: {} });
+/** Document Information read from a file (anything unreadable left out). */
+export function readDocInfo(raw: unknown): DocInfo {
+  const d = newDocInfo(""), o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  const text = (v: unknown, max: number): string => (typeof v === "string" ? v.slice(0, max) : "");
+  for (const k of DOC_INFO_TEXTS) d[k] = text(o[k], k === "description" ? 4000 : 300);
+  d.created = text(o["created"], 40);
+  d.modified = text(o["modified"], 40);
+  d.revision = Number.isInteger(o["revision"]) && (o["revision"] as number) >= 0 ? (o["revision"] as number) : 0;
+  d.editSecs = typeof o["editSecs"] === "number" && o["editSecs"] >= 0 ? Math.round(o["editSecs"]) : 0;
+  const a = o["author"] && typeof o["author"] === "object" ? (o["author"] as Record<string, unknown>) : {};
+  for (const [k] of AUTHOR_FIELDS) if (typeof a[k] === "string" && a[k]) d.author[k] = (a[k] as string).slice(0, 200);
+  return d;
+}
+
 export class Painting {
   readonly width: number;
   readonly height: number;
@@ -389,6 +419,29 @@ export class Painting {
   guides: GuidesConfig = { ...GUIDES_DEFAULTS, h: [], v: [] };
   /** Named sets of which layers show (Compositions), kept with the painting, not undone (as the original's). */
   compositions: Composition[] = [];
+  /** Document Information, as the original's: its about fields, dates, saves and editing time, and the author saved last. */
+  info: DocInfo = newDocInfo();
+  private firstMod = Date.now();
+  private lastMod = this.firstMod;
+  /** A change: the editing time grows as the original's counts it (a pause of more than 30 s between changes is not counted). */
+  editTick(force = false): void {
+    const now = Date.now(), first = Math.round((now - this.firstMod) / 1000), last = Math.round((now - this.lastMod) / 1000);
+    if (last > 30) {
+      this.info.editSecs += Math.round((this.lastMod - this.firstMod) / 1000);
+      this.firstMod = now;
+    } else if (first > 60 || force) {
+      this.info.editSecs += first;
+      this.firstMod = now;
+    }
+    this.lastMod = now;
+  }
+  /** Saved: one more revision, the date, the editing time so far and the active author (none when anonymous). */
+  infoSaved(author: Readonly<Record<string, string>>): void {
+    this.editTick(true);
+    this.info.revision++;
+    this.info.modified = new Date().toISOString();
+    this.info.author = { ...author };
+  }
   private selAlphaCache: { canvas: Canvas; version: number | null; data: Uint8Array } | null = null;
   /** The selection's alpha, a byte a pixel (null: no selection), read from its sheet once for each selection. */
   /** Painting on the global selection itself (the Layers panel's Selection row, shown by Show Global Selection Mask), not the active layer. */

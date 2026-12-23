@@ -614,6 +614,19 @@ export const PAINTING_ACTIONS = {
     title: "Stroke selection", hint: "Its edge painted on the layer", kind: "paint", icon: "penLine",
     options: [{ name: "brush", type: "boolean", doc: "with the current brush (else a solid line)" }, { name: "colour", type: "colour", doc: "#rrggbb (default: the foreground colour)" }, { name: "width", type: "number", doc: "solid line: px, 1 or more", min: 1, max: 1000000 }, { name: "fill", type: "colour", doc: "solid line: the inside filled with this #rrggbb" }, { name: "ask", type: "boolean", doc: "open its window" }],
   },
+  docInfo: {
+    title: "Document information", hint: "Its title, description, dates and author", kind: "edit", icon: "info",
+    options: [
+      { name: "title", type: "text", doc: "its title" },
+      { name: "subject", type: "text", doc: "its subject" },
+      { name: "keywords", type: "text", doc: "its keywords" },
+      { name: "license", type: "text", doc: "its licence or rights" },
+      { name: "description", type: "text", doc: "its description" },
+      { name: "reset", type: "boolean", doc: "start its revision count, creation date and editing time again" },
+      { name: "ask", type: "boolean", doc: "open its window" },
+    ],
+  },
+  authorProfile: { title: "Author profile", hint: "Saved into paintings as their author", kind: "view", icon: "userPen", options: [{ name: "profile", type: "text", doc: "anonymous, or profile (the one in Settings)", required: true }] },
   imageProperties: { title: "Image properties", hint: "Its size, resolution, background and layers", kind: "view", icon: "fileCog" },
   imageBackground: {
     title: "Background colour", hint: "The colour under every layer, and how opaque", kind: "edit", icon: "paintRoller",

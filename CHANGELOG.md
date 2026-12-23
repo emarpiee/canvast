@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.301 — Painting: Document Information and author profile (2026-12-23)
+
+- **Added:** File › Document Information for paintings: title, subject, keywords, licence, description, dates, revision number and editing time, kept in the file, as the original's ([Painting](MANUAL.md#painting))
+- **Added:** an author profile in Settings › Painting and Settings › Active Author Profile: the author saved into each painting ([Painting](MANUAL.md#painting))
+
 ## 1.4.300 — Painting: colour sampler preview (2026-12-23)
 
 - **Added:** the painting's colour sampler, held down, samples where it goes and shows the new colour beside the old one in a ring (or a box), as the original's Color Sampler Shape settings in Settings › Painting; the colour is taken when let go ([Painting](MANUAL.md#painting))

@@ -1,4 +1,4 @@
-import { Painting, ctxOf, makeCanvas, type Canvas, type LayerMeta } from "./engine";
+import { Painting, newDocInfo, readDocInfo, ctxOf, makeCanvas, type Canvas, type LayerMeta } from "./engine";
 import { ORA_MIME, layerFile, readStack, stackXml } from "./ora";
 import { colorizeSig } from "./colorize";
 import { readAssistants, writeAssistants } from "./assistants";
@@ -10,6 +10,8 @@ import { readRefs, type RefImage } from "./ref-images";
 export const GRID_PART = "canvast/grid.json";
 /** Where canvast keeps a painting's compositions in its file. */
 export const COMPOSITIONS_PART = "canvast/compositions.json";
+/** Its Document Information (the original keeps it in its own file's documentinfo.xml). */
+export const INFO_PART = "canvast/info.json";
 /** Where canvast keeps a painting's assistants in its file (other programs skip it). */
 export const ASSISTANTS_PART = "canvast/assistants.json";
 /** Its reference images, and the pictures of those kept with it (a linked one only names its library item). */
@@ -55,6 +57,7 @@ async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
     }
   }
   if (JSON.stringify(p.grid) !== JSON.stringify(GRID_DEFAULTS) || JSON.stringify(p.guides) !== JSON.stringify(GUIDES_DEFAULTS)) parts.push({ name: GRID_PART, data: new Blob([JSON.stringify({ grid: p.grid, guides: p.guides })], { type: "application/json" }) });
+  parts.push({ name: INFO_PART, data: new Blob([JSON.stringify(p.info)], { type: "application/json" }) });
   if (p.compositions.length) parts.push({ name: COMPOSITIONS_PART, data: new Blob([JSON.stringify(p.compositions)], { type: "application/json" }) });
   if (p.assists.list.length) parts.push({ name: ASSISTANTS_PART, data: new Blob([JSON.stringify({ ...writeAssistants(p.assists, p.assistShared), colour: p.assistColour })], { type: "application/json" }) });
   if (p.refImages.length) {
@@ -115,6 +118,16 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
       /* (unreadable: none) */
     }
   }
+  // (its Document Information: a file without it has no dates known)
+  let info = newDocInfo("");
+  const ij = await get(INFO_PART);
+  if (ij) {
+    try {
+      info = readDocInfo(JSON.parse(await ij.text()));
+    } catch {
+      /* (unreadable: none) */
+    }
+  }
   // (its grid and guides, where it has them)
   let grid: { grid: ReturnType<typeof readGrid>; guides: ReturnType<typeof readGuides> } | null = null;
   const gj = await get(GRID_PART);
@@ -154,6 +167,7 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
     for (const [k, v] of refPics) p.refPictures.set(k, v);
     if (grid) (p.grid = grid.grid), (p.guides = grid.guides);
     p.compositions = comps;
+    p.info = info;
     if (assists) {
       p.assists = assists.layout;
       for (const [k, v] of assists.shared) p.assistShared.set(k, v);

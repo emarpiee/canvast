@@ -208,6 +208,7 @@ import splineIcon from "lucide-static/icons/spline.svg";
 import circleOffIcon from "lucide-static/icons/circle-off.svg";
 import circleHelpIcon from "lucide-static/icons/circle-help.svg";
 import graduationCapIcon from "lucide-static/icons/graduation-cap.svg";
+import userPenIcon from "lucide-static/icons/user-pen.svg";
 import frameIcon from "lucide-static/icons/frame.svg";
 import squareStackIcon from "lucide-static/icons/square-stack.svg";
 import blocksIcon from "lucide-static/icons/blocks.svg";
@@ -581,6 +582,7 @@ export const ICONS = {
   circleOff: clean(circleOffIcon),
   circleHelp: clean(circleHelpIcon),
   graduationCap: clean(graduationCapIcon),
+  userPen: clean(userPenIcon),
   frame: clean(frameIcon),
   squareStack: clean(squareStackIcon),
   blocks: clean(blocksIcon),

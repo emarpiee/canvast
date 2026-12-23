@@ -406,3 +406,4 @@ One icon per function: two buttons that do different things never share an icon,
 | `folder-open-dot` | Open existing Document as Untitled Document (painting File menu) |
 | `clapperboard` | Film a drawing (Actions bar, Export) |
 | `graduation-cap` | Tip of the day (painting Help menu) |
+| `user-pen` | The author saved into a painting: Active Author Profile (painting Settings menu) |

@@ -7,7 +7,7 @@ export { versionName, backupName } from "./versions";
 export { alphaMerged } from "./ops";
 export type { PaintKey } from "./keys";
 export type { PaintingApp, PaintingHost, PanelId, Tool, VectorEditOptions, VectorEditor, ViewPose } from "./app";
-export { Painting, BLEND_MODES, MAX_SIDE } from "./engine";
+export { Painting, BLEND_MODES, MAX_SIDE, AUTHOR_FIELDS } from "./engine";
 export { STARTER_BRUSHES, addBrushes, extraBrushes, makeBrush } from "./brushes";
 export { pngWithText, presetXml } from "./preset";
 export { RESOURCE_KINDS, resourceKindOf, indexResources, indexedPresets, indexedGradients, indexedPalettes, indexedPatterns, addPatternFile, loadIndexedBrush, emptyIndex } from "./brush-file";

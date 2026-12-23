@@ -2692,8 +2692,19 @@ test.describe("the Painting view", () => {
     await command(p, "painting.saveBackup");
     await expect.poll(names).toContain(`${stem}_001~000.ora`);
     expect((await state(p)).name).toBe(`${stem}_001.ora`);
+    // Document Information: its title typed in its window; a save counts a revision and keeps the active author profile
+    type Info = { title: string; revision: number; author: Record<string, string> };
+    const info = async (): Promise<Info> => ((await state(p)) as unknown as { info: Info }).info;
+    await p.evaluate(() => (window.__canvastDebug.setSetting("painting.authorActive", "profile"), window.__canvastDebug.setSetting("painting.authorNickname", "Ink")));
+    const rev = (await info()).revision;
+    await command(p, "painting.docInfo", { ask: true });
+    const di = p.getByTestId("painting-doc-info");
+    await di.getByLabel("Title", { exact: true }).fill("Night study");
+    await di.getByRole("button", { name: "OK" }).click();
+    await expect.poll(async () => (await info()).title).toBe("Night study");
     await command(p, "painting.saveAs", { name: "Night study" });
     await expect.poll(async () => (await state(p)).name).toBe("Night study.ora");
+    expect([(await info()).revision, (await info()).author["nickname"]]).toEqual([rev + 1, "Ink"]);
     // Reload: as last saved, the stroke after it dropped; Open as Untitled: not tied to its file (Save makes a new one)
     await stroke(p, [[100, 400, 1], [200, 400, 1]]);
     await command(p, "painting.docReload", { discard: true });
@@ -2706,6 +2717,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docCopy");
     await expect.poll(async () => (await state(p)).name).toBe("Night study (Copy).ora");
     expect([(await state(p)).unsaved, (await state(p)).layers.length, (await state(p)).docs.length]).toEqual([true, 3, 2]);
+    expect((await info()).title).toBe("Night study"); // (kept in the file's parts)
     await command(p, "painting.docClose", { discard: true });
     // Save Layer/Mask: the active layer as a PNG in the library; Import Layer brings it back as a new paint layer by its name
     await command(p, "painting.layerSaveImage");
