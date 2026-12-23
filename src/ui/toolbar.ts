@@ -532,7 +532,8 @@ export function mountToolbar(root: HTMLElement, editor: EditorState, doc: Docume
   // (the same holds for the bar of the colours of a selection, made just below: `own` lists both)
   const barEl = root.querySelector<HTMLElement>(".toolbar")!;
   const barRow = barEl.querySelector<HTMLElement>(".tb-options-row")!;
-  const own: HTMLElement[] = [barEl];
+  // (its parts that may be shown elsewhere and still work as here: the Properties bar, the tools' rail (a painting's toolbox))
+  const own: HTMLElement[] = [barEl, root.querySelector<HTMLElement>(":scope > .rail")!];
   const away = (): HTMLElement[] => own.filter((el) => !root.contains(el));
   function q<E extends Element = Element>(sel: string): E | null {
     return root.querySelector<E>(sel) ?? away().map((el) => el.querySelector<E>(sel)).find((e) => e) ?? null;

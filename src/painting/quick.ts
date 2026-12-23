@@ -877,11 +877,13 @@ export function createQuick(h: QuickHost): Quick {
     const g: Floating = { id, el, pinned: false, away: false, pinAt: null };
     floats.set(id, g);
     toPointer(g, x, y);
-    // (placed again while its content settles, the first moments after it opens: a panel drawn as it is shown grows then)
+    // (placed again while its content settles (a panel drawn as it is shown grows then), until it is first pressed: from then on it stays
+    // where the person has it)
     if (typeof ResizeObserver === "function") {
-      const ro = new ResizeObserver(() => live(id)?.el === el && !g.pinned && toPointer(g, x, y));
+      const ro = new ResizeObserver(() => (live(id)?.el === el && !g.pinned ? toPointer(g, x, y) : ro.disconnect()));
       ro.observe(el);
-      setTimeout(() => ro.disconnect(), 500);
+      // view-state: (the first press on it: it no longer follows its size)
+      el.addEventListener("pointerdown", () => ro.disconnect(), { capture: true, once: true });
     }
     // view-state: (with the setting on, the panel goes back once the pointer leaves it, but not while a button is held: a drag)
     el.addEventListener("pointerleave", (e) => {

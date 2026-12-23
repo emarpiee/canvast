@@ -4320,8 +4320,12 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-vector > #toolbar { left: var(--edge); right: var(--edge); }
 .pt-vector > #toolbar > .rail { top: var(--edge); }
 /* (hidden on a painting: the canvas's panels, moving the canvas, scaling everything, sheets, notes, importing, screenshots and search) */
-.pt-vector > #toolbar > .dock, .pt-vector [data-tool="hand"], .pt-vector [data-scale-tool], .pt-vector [data-tool="sheet"], .pt-vector [data-tool="note"],
-.pt-vector [data-action="import"], .pt-vector .rail-tools[aria-label="Screenshot and search"], .pt-vector .rail > span.rail-sep:nth-of-type(2) { display: none; }
+.pt-vector > #toolbar > .dock, :is(.pt-vector, .pt-vector-tools) :is([data-tool="hand"], [data-scale-tool], [data-tool="sheet"], [data-tool="note"], [data-action="import"]),
+:is(.pt-vector, .pt-vector-tools) .rail-tools[aria-label="Screenshot and search"], :is(.pt-vector, .pt-vector-tools) .rail > span.rail-sep:nth-of-type(2) { display: none; }
+/* a vector layer: the canvas's tools are the toolbox (one set, as the original's), in its place; what only paints steps aside */
+.pt-vector-tools > .pt-toolbox { display: none; }
+.pt-vector-tools > .rail { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--s-2); }
+.pt-view[data-vector] .pt-bar :is([data-tb="brush"], [data-tb="mirror"], [data-tb="values"]) { display: none; }
 .pt-assist-layer[hidden] { display: none; }
 .pt-assist { position: absolute; display: flex; align-items: stretch; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-sm); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); pointer-events: auto; touch-action: none; }
 .pt-assist[data-selected] { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--line-w) var(--hud-accent), var(--hud-lift); }
@@ -4526,6 +4530,14 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-layer .pt-btn[aria-pressed="true"]:not(.pt-eye) { background: transparent; color: inherit; }
 .pt-thumb { flex: none; display: grid; place-items: center; width: calc(var(--row-btn) * 1.6); height: var(--row-btn); border-radius: var(--r-xs); background-image: conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0); background-size: var(--s-6) var(--s-6); overflow: hidden; }
 .pt-thumb canvas { max-width: 100%; max-height: 100%; }
+/* a layer row's tip, as the original's: the name over the picture (framed, on the checks) and the layer's switches beside it */
+.app-tip.is-rich { max-width: calc(100vw - 2 * var(--near)); padding: var(--s-6); white-space: normal; }
+.pt-tip-name { margin: 0 0 var(--s-4); font-size: var(--text-md); font-weight: 600; text-align: center; }
+.pt-tip-body { display: flex; align-items: center; gap: var(--s-6); }
+.pt-tip-pic { flex: none; display: grid; border: var(--line-w) solid var(--hud-border); background-image: conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0); background-size: var(--s-6) var(--s-6); }
+.pt-tip-rows { border-collapse: collapse; }
+.pt-tip-rows th { padding: var(--s-1) var(--s-4) var(--s-1) 0; font-weight: 400; color: var(--hud-muted); text-align: right; white-space: nowrap; }
+.pt-tip-rows td { padding: var(--s-1) 0; text-align: left; white-space: nowrap; }
 .pt-layer-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .pt-layers.is-inline .pt-layer-text { flex-direction: row; align-items: baseline; gap: var(--s-4); }
 .pt-layer-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }

@@ -32,6 +32,7 @@ import { blendSample, createColourPicker } from "../colour-picker";
 import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
 import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
+import { addTipBody } from "./tooltip";
 
 /**
  * The painting tool in canvast (src/painting/, a package that knows nothing of the app): this file is its one link. It gives the package
@@ -120,6 +121,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   let dock: Dock | null = null;
   let section: HTMLElement | null = null;
   let autoTimer = 0;
+  // (a layer's row: the tip is its picture and its switches, as the original's)
+  addTipBody((el, box) => {
+    const id = el.matches("li.pt-layer[data-layer]") ? el.dataset["layer"] : undefined;
+    return !!id && !!app?.root.contains(el) && app.layerTip(id, box);
+  });
 
   /** The tool's keys in Settings > Shortcuts (kept with the workspace): listed now, and again when the person makes or deletes a pie. */
   const listKeys = (): void => {
@@ -1375,7 +1381,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!on()) return [];
     return ACTION_IDS.filter((a) => a !== "photocraft" || !!d.photoCraft).map((a): Command => {
       const s = PAINTING_ACTIONS[a];
-      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" ? "confirm" : RISK[s.kind];
+      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" || a === "resourceActive" ? "confirm" : RISK[s.kind];
       return {
         id: `painting.${a}`, title: s.title, group: "Painting", kind: "painting", hint: s.hint, icon: (ICONS as Record<string, string>)[s.icon] ?? ICONS.painting, risk,
         ...("keys" in s && s.keys ? { keys: s.keys } : {}),

@@ -121,7 +121,7 @@ export const SETTINGS = {
   "colour.view": { scope: "device", default: "wheel", validate: (v: unknown) => (v === "mixer" ? "wheel" : oneOf("wheel", "triangle", "circle", "plane", "sliders")(v)), effect: "immediate" } as Def<"wheel" | "triangle" | "circle" | "plane" | "sliders" | "mixer">,
   // The picker's Sliders switch, and how far its shape and its hues are turned (degrees), as last left (dragged in the picker itself)
   "colour.sliders": { scope: "device", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
-  "colour.axis": { scope: "device", default: 0, validate: (v: unknown) => (v === 1 || v === 2 ? v : 0), effect: "immediate" } as Def<0 | 1 | 2>,
+  "colour.axis": { scope: "device", default: 0, validate: (v: unknown) => (v === 0 || v === 1 || v === 2 ? v : undefined), effect: "immediate" } as Def<0 | 1 | 2>,
   "colour.turnShape": { scope: "device", default: 0, validate: range(0, 360), effect: "immediate" } as Def<number>,
   "colour.turnHue": { scope: "device", default: 0, validate: range(0, 360), effect: "immediate" } as Def<number>,
   // The picker's eyedropper, as the original's colour sampler (set in the picker's own settings): the radius mixed, the blend into the

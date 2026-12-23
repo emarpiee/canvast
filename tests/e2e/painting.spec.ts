@@ -267,7 +267,8 @@ test.describe("the Painting view", () => {
     const shape = await p.evaluate(() => {
       const b = document.querySelector<HTMLElement>('[data-testid="painting-layers-bar"]')!, body = document.querySelector<HTMLElement>('[data-testid="painting-panel-layers"]')!;
       const g = b.parentElement!, group = g.getBoundingClientRect(), edge = g.clientLeft, br = b.getBoundingClientRect(), dr = body.getBoundingClientRect();
-      return { under: Math.round(br.top - dr.bottom), bottom: Math.round(group.bottom - edge - br.bottom), left: Math.round(br.left - group.left - edge), right: Math.round(group.right - edge - br.right), inside: body.contains(b) };
+      // (|| 0: a -0 is 0 here)
+      return { under: Math.round(br.top - dr.bottom) || 0, bottom: Math.round(group.bottom - edge - br.bottom) || 0, left: Math.round(br.left - group.left - edge) || 0, right: Math.round(group.right - edge - br.right) || 0, inside: body.contains(b) };
     });
     expect(shape).toEqual({ under: 0, bottom: 0, left: 0, right: 0, inside: false });
     // a double-click on a layer that is not the active one opens its name for typing (its first click picks it and draws the row again)
@@ -1837,11 +1838,16 @@ test.describe("the Painting view", () => {
     const vec = p.getByTestId("painting-vector");
     await expect(vec).toBeVisible();
     await expect.poll(async () => (await layers()).at(-1)!.editing).toBe(true);
-    // (the canvas's floating toolbar, over the painting, without what a painting has no use for)
-    await expect(vec.locator('#toolbar [data-tool="select"]')).toBeVisible();
-    for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(vec.locator(`#toolbar ${hidden}`)).toBeHidden();
+    // (one set of tools, as the original's toolbox: the canvas's own, in the toolbox's place, without what a painting has no use for; the
+    // painting's own tools, the brush's bar and its options step aside)
+    const tools = p.locator(".pt-vector-tools");
+    await expect(tools.locator('[data-tool="select"]')).toBeVisible();
+    await expect(tools.locator(".pt-toolbox")).toBeHidden();
+    await expect(p.locator('.pt-bar [data-tb="values"]')).toBeHidden();
+    await expect(vec.locator("#toolbar > .rail")).toHaveCount(0);
+    for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(tools.locator(hidden)).toBeHidden();
     // a shape dragged out with the canvas's Shape tool, then filled blue from the toolbar's command
-    await vec.locator('#toolbar [data-tool="shape"]').click();
+    await tools.locator('[data-tool="shape"]').click();
     // (the toolbar's tools are the canvas's: the painting's tool list never hears of them, so no notice says the name is unknown)
     await expect(p.getByText(/is one of brush/)).toHaveCount(0);
     const own = async (): Promise<{ tool: string; items: number }> => ((await state(p)) as unknown as { vector: { tool: string; items: number } }).vector;
@@ -1857,7 +1863,9 @@ test.describe("the Painting view", () => {
     // another layer picked: the canvas's tools go, the toolbar goes back, and the painting shows the layer as the canvas draws it
     await command(p, "painting.layerPick", { layer: paper });
     await expect(vec).toHaveCount(0);
-    await expect(p.locator("#canvas-host > #toolbar")).toHaveCount(1);
+    await expect(p.locator("#canvas-host > #toolbar > .rail")).toHaveCount(1);
+    await expect(p.locator(".pt-vector-tools")).toHaveCount(0);
+    await expect(p.locator('.pt-bar [data-tb="values"]')).toBeVisible();
     const vid = (await layers()).at(-1)!.id;
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 4)).toEqual([0, 0, 255, 255]);
     await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([0, 0, 255]);
@@ -1894,7 +1902,7 @@ test.describe("the Painting view", () => {
     // the vector layer picked again: the canvas's Comic panel tool makes a page of six panels on it, as on the canvas
     await command(p, "painting.layerPick", { layer: vid });
     await expect(vec).toBeVisible();
-    await vec.locator('#toolbar [data-tool="panel"]').click();
+    await tools.locator('[data-tool="panel"]').click();
     const c = await screenOf(p, 100, 80), e = await screenOf(p, 700, 520);
     await p.mouse.move(c.x, c.y);
     await p.mouse.down();
@@ -2861,7 +2869,7 @@ test.describe("the Painting view", () => {
     await ed.getByRole("button", { name: "Smudge Length", exact: true }).click();
     await expect(ed.getByRole("checkbox", { name: "Smear alpha" })).toBeChecked();
     await expect(ed.getByRole("checkbox", { name: "Use new smudge algorithm" })).not.toBeChecked();
-    expect((await state(p)).brushSmudge).toEqual({ dulling: false, smearAlpha: true, newEngine: false, overlay: false });
+    expect((await state(p)).brushSmudge).toEqual({ dulling: false, smearAlpha: true, newEngine: false, overlay: false, thicknessMode: "overlay" });
     // smearing drags the red into the blue
     await stroke(p, [[150, 150, 1], [190, 150, 1], [230, 150, 1], [250, 150, 1]], { size: 30 });
     const smeared = (await pixel(p, 215, 150, layer))!;
@@ -4625,7 +4633,7 @@ test.describe("the Painting view", () => {
     // every group shows the title bar of the panel in front: its name, a lock, float and close
     await expect(right.getByTestId("painting-title-colour").getByRole("heading")).toHaveText("Colour");
     const layersTitle = right.getByTestId("painting-title-layers");
-    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Lock Layers in place", "Float Layers", "Close Layers"]);
+    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Lock Layers in place", "Filter the layers", "Panel settings", "Float Layers", "Close Layers"]);
     // a tab dragged along its group's tabs: they change order (Timelapse before Layers), and it stays in its group
     const tl = (await right.getByRole("tab", { name: "Timelapse" }).boundingBox())!, ly = (await right.getByRole("tab", { name: "Layers" }).boundingBox())!;
     await p.mouse.move(tl.x + tl.width / 2, tl.y + tl.height / 2);

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.342 — Painting: one toolbox on vector layers, layer tips (2026-12-24)
+
+- **Changed:** on a vector layer the canvas's own tools take the toolbox's place, so there is one set of tools; the painting's tools, the brush's bar and Tool Options step aside while it is picked, and the tools work exactly as on the canvas ([Painting](MANUAL.md#painting))
+- **Added:** resting the pointer on a layer's row shows its name, a larger picture of it and its opacity, blending mode and switches, as in the original ([Painting](MANUAL.md#painting))
+- **Fixed:** a panel shown at the pointer by its key stays centred on the pointer while its content settles, on slower computers too ([Painting](MANUAL.md#painting))
+- **Fixed:** deleting a resource in Manage Resources asks first, as deleting a brush or a palette does; the libraries' Import button shows its icon ([Painting](MANUAL.md#painting))
+- **Fixed before release:** the picker's slider channel setting refuses a value it does not know instead of storing it as the hue
+
+### For developers
+
+- The New style and Export style commands refuse a "style" option that is not a layer style (they asked for a name instead); one check for both.
+- Tests: the smudge engine's thickness mode, the Layers title's buttons and a Firefox −0 in the Layers spec; the vector layer spec reads the tools in the toolbox.
+- The shared tooltip takes a richer body from `addTipBody` (`src/ui/tooltip.ts`); the canvas toolbar's rail is one of its parts that may be shown elsewhere (`own`, `src/ui/toolbar.ts`).
+
 ## 1.4.341 — Colour picker: sampler, models and kinds (2026-12-24)
 
 - **Changed:** the colour picker's eyedropper is a colour sampler with its own settings under a cog in the picker's bar: Radius (the pixels mixed), Blend (how much of the sample goes into the colour) and Update colour, kept for next time ([Colour picker](MANUAL.md#the-colour-picker))

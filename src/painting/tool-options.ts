@@ -50,6 +50,8 @@ export interface ToolOptionsCtx {
   el: HTMLElement;
   /** The tool in use, and its name. */
   tool(): { id: string; name: string };
+  /** A vector layer is edited: its tools are the app's own, with their options in its own bar. */
+  vector(): boolean;
   smoothing(): SmoothingOptions;
   selectAction(): SelectMode;
   /** The Fill tool's options, and a selection tool's own. */
@@ -515,6 +517,11 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   const plain = make(false), headed = make(true);
 
   function draw(): void {
+    if (c.vector()) {
+      showing = "";
+      c.el.innerHTML = `<p class="op-note">A vector layer's tools show their options in the bar over the painting.</p>`;
+      return;
+    }
     const t = c.tool(), list = sections();
     if (t.id === "measure") {
       // (the original's: the length and the angle, read only)

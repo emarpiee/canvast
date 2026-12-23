@@ -21,7 +21,7 @@ import type { TextEditor } from "../ui/text-editor";
 
 /** Where a painting is seen (the painting's own words, src/painting/app.ts `ViewPose`; not imported: only its host reaches into it). */
 interface ViewPose { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }
-interface VectorEditOptions { stage: HTMLElement; items: string; width: number; height: number; pose: ViewPose; commit(items: unknown[], title: string): void; undo(): void; redo(): void; posed(p: ViewPose): void }
+interface VectorEditOptions { stage: HTMLElement; tools: HTMLElement; items: string; width: number; height: number; pose: ViewPose; commit(items: unknown[], title: string): void; undo(): void; redo(): void; posed(p: ViewPose): void }
 interface VectorEditor { pose(p: ViewPose): void; items(json: string): void; keys(): boolean; info(): { tool: string; items: number }; close(): void }
 
 /** A view of a canvas's parts, as the canvas's wiring takes them (app/main.ts `ViewParts`). */
@@ -129,9 +129,12 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
         if (source !== "do" || loading) return;
         o.commit([...doc.all()].map(serializeWorld), doc.lastLabel ?? "Edit shapes");
       });
-      // (the floating toolbar comes with it, and goes back where it was)
+      // (the floating toolbar comes with it, its tools in the painting's toolbox (one set of tools there), and both go back where they were)
       const home = d.toolbar.parentElement, next = d.toolbar.nextSibling;
       box.append(d.toolbar);
+      const rail = d.toolbar.querySelector<HTMLElement>(":scope > .rail"), railNext = rail?.nextSibling ?? null;
+      if (rail) o.tools.append(rail);
+      o.tools.classList.add("pt-vector-tools");
       // ---- seen as the painting is: its pixel at the stage's middle, its zoom, its turn and mirror; and the other way when the canvas's keys or wheel move it
       let posed = "";
       // (the turn read as 0 to 360 on both sides: the canvas keeps it from -180 to 180, the painting from 0 to 360)
@@ -169,10 +172,13 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
       let here = false;
       const away = (e: PointerEvent): void => {
         const t = e.target as Element | null;
-        if (!box.contains(t) && !t?.closest?.(".colour-pop, [role=menu], [role=listbox], dialog")) here = false;
+        if (!box.contains(t) && !o.tools.contains(t) && !t?.closest?.(".colour-pop, [role=menu], [role=listbox], dialog")) here = false;
       };
+      const press = (): void => void ((here = true), focusCanvasView(id));
       // view-state: (pressed: the canvas's commands, keys and floating toolbar act on the vector layer)
-      box.addEventListener("pointerdown", () => void ((here = true), focusCanvasView(id)), true);
+      box.addEventListener("pointerdown", press, true);
+      // view-state: (its tools, in the painting's toolbox, are the vector layer's too)
+      o.tools.addEventListener("pointerdown", press, true);
       // view-state: (something else pressed: the painting's keys again)
       window.addEventListener("pointerdown", away, true);
       focusCanvasView(id);
@@ -194,6 +200,9 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
         close() {
           if (text.isOpen) text.commit();
           window.removeEventListener("pointerdown", away, true);
+          o.tools.removeEventListener("pointerdown", press, true);
+          o.tools.classList.remove("pt-vector-tools");
+          if (rail) d.toolbar.insertBefore(rail, railNext);
           ro.disconnect();
           offPose();
           offFollow();

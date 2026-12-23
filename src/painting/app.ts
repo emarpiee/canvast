@@ -98,6 +98,12 @@ import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, 
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
+/** A command's "style" option: the style, or what is wrong with it (a part it does not have, or not a style at all). */
+function styleOption(v: unknown): LayerStyle | string {
+  const style = cleanStyle(v);
+  const unknown = style && typeof v === "object" ? Object.keys(v as object).filter((k) => !(k in style)) : [];
+  return style && !unknown.length ? style : `"style" is {"on": true, "dropShadow": {"on": true, …}, …}${unknown.length ? `: no such part as ${unknown.join(", ")}` : ""}.`;
+}
 import { openLayerStyle, type LayerStyleWindowCtx } from "./layer-style-window";
 import { readAsl, writeAsl, type NamedStyle } from "./asl";
 
@@ -222,6 +228,8 @@ export interface VectorEditOptions {
   width: number;
   height: number;
   pose: ViewPose;
+  /** Where the app's own tools go while it is edited: the toolbox (one set of tools, as the original's toolbox on a vector layer). */
+  tools: HTMLElement;
   /** The items as a change left them, and its name: one undo step of the painting. */
   commit(items: unknown[], title: string): void;
   undo(): void;
@@ -596,6 +604,8 @@ export interface PaintingApp {
   showTag(tag: string): boolean;
   /** What was last cut or copied here, as one picture for the system clipboard (null: nothing, or nothing in it). */
   clipPicture(): HTMLCanvasElement | null;
+  /** The tip of a layer's row, as the original's: its name, its picture and its switches (false: no such layer). */
+  layerTip(id: string, box: HTMLElement): boolean;
   /** Whether it has changes not saved. */
   readonly unsaved: boolean;
   /** Whether the painting shown has another view open (closing this one then loses nothing). */
@@ -1555,24 +1565,33 @@ export function createPainting(host: PaintingHost): PaintingApp {
     styleCopied: () => !!styleClip,
     pattern: () => prefs.pattern,
     thumb: (slot, id, size) => {
-      const p = painting;
-      const n = p?.find(id)?.node;
-      if (!p || !n) return;
-      const k = Math.min(1, size / Math.max(p.width, p.height));
-      const src = n.tiles ? p.canvases.get(id) : p.layerPicture(id);
-      if (!src) return;
-      let t = thumbs.get(id);
-      if (!t || t.width !== Math.max(1, Math.round(p.width * k))) thumbs.set(id, (t = makeCanvas(Math.max(1, p.width * k), Math.max(1, p.height * k))));
-      const x = ctxOf(t);
-      x.clearRect(0, 0, t.width, t.height);
-      x.drawImage(src, 0, 0, t.width, t.height);
+      const t = layerShot(id, size, thumbs.get(id));
+      if (!t) return;
+      thumbs.set(id, t);
       if (t.parentElement !== slot) slot.replaceChildren(t);
     },
+    shot: (id, size) => layerShot(id, size),
   });
   layersPanel.setLook(prefs.layers);
+  /** A layer's picture `size` px at most a side (its pixels, or what it shows), drawn into `into` when that is the right size. */
+  function layerShot(id: string, size: number, into?: HTMLCanvasElement): HTMLCanvasElement | null {
+    const p = painting, n = p?.find(id)?.node;
+    if (!p || !n) return null;
+    const k = Math.min(1, size / Math.max(p.width, p.height));
+    const src = n.tiles ? p.canvases.get(id) : p.layerPicture(id);
+    if (!src) return null;
+    const t = into?.width === Math.max(1, Math.round(p.width * k)) ? into : makeCanvas(Math.max(1, p.width * k), Math.max(1, p.height * k));
+    const x = ctxOf(t);
+    x.clearRect(0, 0, t.width, t.height);
+    x.drawImage(src, 0, 0, t.width, t.height);
+    return t;
+  }
+  /** The vector layer edited by the app's own tools now (Tool Options reads it from its first drawing). */
+  let vectorEd: { p: Painting; id: string; ed: VectorEditor; items: string } | null = null;
   const toolOptions = createToolOptions({
     el: panels.toolOptions,
     tool: () => ({ id: tool, name: TOOLS.find((t) => t.id === tool)!.name }),
+    vector: () => !!vectorEd,
     smoothing: () => prefs.smoothing,
     selectAction: () => prefs.selectAction,
     fill: () => prefs.fill,
@@ -2117,7 +2136,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   /** Vector layers' pictures, drawn by the app from their items (again whenever the items change), and the app's tools on the active one. */
   const vectorWant = new Map<string, string>();
-  let vectorEd: { p: Painting; id: string; ed: VectorEditor; items: string } | null = null;
   function syncVectors(): void {
     const p = painting;
     if (p && host.vectorPicture)
@@ -2149,7 +2167,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (p && n && id && !vectorEd) {
       const items = n.vector ?? "[]";
       const ed = host.vectorEdit!({
-        stage, items, width: p.width, height: p.height, pose: { ...pose },
+        stage, items, width: p.width, height: p.height, pose: { ...pose }, tools: panels.tools,
         commit: (list, title) => {
           if (!vectorEd || painting !== p) return;
           vectorEd.items = JSON.stringify(list); // (the same text the command keeps: not sent back to the tools as a change from elsewhere)
@@ -2167,6 +2185,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     } else if (vectorEd && n && (n.vector ?? "[]") !== vectorEd.items) {
       vectorEd.items = n.vector ?? "[]";
       vectorEd.ed.items(vectorEd.items);
+    }
+    // (a vector layer: the app's own tools stand in the toolbox, and what only paints steps aside: its bars, its options)
+    if ((root.dataset["vector"] !== undefined) !== !!vectorEd) {
+      if (vectorEd) root.dataset["vector"] = "";
+      else delete root.dataset["vector"];
+      toolOptions.draw();
     }
     if (p && p.vectorEditing !== (vectorEd?.id ?? null)) {
       p.vectorEditing = vectorEd?.id ?? null;
@@ -2428,8 +2452,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   for (const el of [...Object.values(panels), ...Object.values(bars)]) {
     // commands: painting.<action>, painting.tool, painting.assistants (a panel's buttons and its action bar's that name one; the toolbox's tools)
     el.addEventListener("click", (e) => {
+      // (the canvas's tools, in the toolbox on a vector layer, are the canvas's own: never the painting's tool list)
       const tl = (e.target as HTMLElement).closest<HTMLElement>("[data-tool]");
-      if (tl) return host.runCommand("tool", { tool: tl.dataset["tool"] });
+      if (tl && !tl.closest(".rail")) return host.runCommand("tool", { tool: tl.dataset["tool"] });
+      if (tl) return;
       // (the Assistant tool's All: every assistant taken away, one step to undo, as the original's)
       if ((e.target as HTMLElement).closest("[data-assist-clear]")) return host.runCommand("assistants", { assistants: { points: [], list: [] }, title: "Edit Assistants" });
       // (the Reference Images tool's buttons, as the original's: add one four ways, delete the picked or all)
@@ -7084,9 +7110,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return ok;
         }
         if (o["style"] === undefined) return fail('"style" is the layer style, or "ask": true opens the Layer Styles window.');
-        const style = cleanStyle(o["style"]);
-        const unknown = style && typeof o["style"] === "object" ? Object.keys(o["style"] as object).filter((k) => !(k in style)) : [];
-        if (!style || unknown.length) return fail(`"style" is {"on": true, "dropShadow": {"on": true, …}, …}${unknown.length ? `: no such part as ${unknown.join(", ")}` : ""}.`);
+        const style = styleOption(o["style"]);
+        if (typeof style === "string") return fail(style);
         const r = ops.setLayerStyle(p!, id, style);
         if (r.ok) (unsaved = true), refresh();
         return r;
@@ -7097,8 +7122,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "layerStyleExport": {
         // (as the original's New Style: the style by a name, added to the user's own library CustomStyles.asl; and its Export Style:
         // the style alone in a library file of its name)
-        const style = o["style"] !== undefined ? cleanStyle(o["style"]) : activeStyle();
-        if (!style) return fail(o["style"] !== undefined ? "That is not a layer style." : "The active layer has no layer style.");
+        const style = o["style"] !== undefined ? styleOption(o["style"]) : activeStyle();
+        if (typeof style === "string") return fail(style);
+        if (!style) return fail("The active layer has no layer style.");
         const given = str(o["name"])?.trim(), isNew = a === "layerStyleNew";
         const work = (async (): Promise<Done> => {
           const name = given || (await host.askText(isNew ? "Enter new style name" : "Export Style", "Name:", "New Style"))?.trim();
@@ -9337,6 +9363,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     set tag(t: string | null) {
       tag = t;
     },
+    layerTip: (id, box) => layersPanel.tip(id, box),
     clipPicture() {
       return layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null;
     },

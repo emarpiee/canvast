@@ -84,6 +84,8 @@ export interface LayersCtx {
   pickPicture(anchor: HTMLElement): Promise<{ hash: string; name: string } | null>;
   /** A layer's small picture (its pixels, or what it shows), drawn into `slot`. */
   thumb(slot: HTMLElement, id: string, size: number): void;
+  /** A layer's picture of its own, up to `size` px a side (the tip's: never the row's). */
+  shot(id: string, size: number): HTMLCanvasElement | null;
   isolated(): boolean;
   /** The app's own rows of settings (the blending mode and the opacity). */
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
@@ -106,6 +108,8 @@ const MASK_ICON: Record<MaskKind, string> = { transparency: "droplets", filter: 
 export interface LayersPanel {
   draw(): void;
   thumbs(): void;
+  /** Fill a row's tip with the layer's name, its picture and its switches, as the original's (false: no such layer). */
+  tip(id: string, box: HTMLElement): boolean;
   /** The layers picked (the active one among them), top first. */
   picked(): string[];
   pick(ids: readonly string[]): void;
@@ -200,11 +204,11 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask) && !!n.tiles) || n.kind === "fill" || n.kind === "clone" || n.kind === "file" || n.kind === "vector" || n.kind === "group";
       const label = n.label ? `;--pt-label:${LABEL_COLOURS[n.label]}` : "";
       const info = infoText(n);
-      return `<li class="pt-layer${n.id === p.active && !p.onSelection ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth}${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
+      return `<li class="pt-layer${n.id === p.active && !p.onSelection ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}" title="${esc(n.name)}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth}${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
         ${look.checkboxes ? `<button type="button" class="pt-btn pt-tick" data-tick role="checkbox" aria-checked="${picked.has(n.id)}" aria-label="Pick ${esc(n.name)} with the others" title="Pick it with the others">${I(picked.has(n.id) ? "squareCheckBig" : "squareIcon")}</button>` : ""}
         <button type="button" class="pt-btn pt-eye" data-vis aria-pressed="${n.visible}" aria-label="${n.visible ? "Hide" : "Show"} ${esc(n.name)}" title="${n.visible ? "Hide" : "Show"}">${I(n.visible ? "eye" : "eyeOff")}</button>
         ${isGroup ? `<button type="button" class="pt-btn pt-fold" data-fold aria-label="${folded ? "Open" : "Fold"} ${esc(n.name)}" title="${folded ? "Open" : "Fold"}">${I(folded ? "chevronRight" : "chevronDown")}</button>` : ""}${pic ? `<span class="pt-thumb" data-thumb="${n.id}" title="Ctrl+click: select opaque (Shift adds, Alt takes away)"></span>` : `<span class="pt-kind" aria-hidden="true">${I(kindIcon)}</span>`}
-        <span class="pt-layer-text">${renaming === n.id ? `<input class="pt-rename" data-rename value="${esc(n.name)}" maxlength="120" aria-label="Layer name">` : `<span class="pt-layer-name" data-name-of="${n.id}" title="Double-click to rename">${esc(n.name)}</span>`}${info ? `<span class="pt-layer-info">${esc(info)}</span>` : ""}</span>
+        <span class="pt-layer-text">${renaming === n.id ? `<input class="pt-rename" data-rename value="${esc(n.name)}" maxlength="120" aria-label="Layer name">` : `<span class="pt-layer-name" data-name-of="${n.id}">${esc(n.name)}</span>`}${info ? `<span class="pt-layer-info">${esc(info)}</span>` : ""}</span>
         <span class="pt-layer-marks">${!isGroup && n.kind !== "paint" ? `<span class="pt-mark pt-kind-mark" title="${esc(kindTitle(n))}">${I(kindIcon)}</span>` : ""}</span>
         ${isMask ? "" : `<button type="button" class="pt-btn" data-lock aria-pressed="${n.locked}" aria-label="${n.locked ? "Unlock" : "Lock"} ${esc(n.name)}" title="${n.locked ? "Unlock" : "Lock"}">${I(n.locked ? "lockKeyhole" : "lockKeyholeOpen")}</button>`}
         ${isGroup ? `<button type="button" class="pt-btn" data-pass aria-pressed="${!!n.passThrough}" aria-label="Pass through ${esc(n.name)}" title="Pass through: its layers blend with what is under the group">${I("layers2")}</button>` : isMask ? "" : `<button type="button" class="pt-btn" data-inherit aria-pressed="${!!n.inherit}" aria-label="Inherit alpha of ${esc(n.name)}" title="Inherit alpha: shown only where the layers under it have paint">${I("layers")}</button>`}
@@ -785,6 +789,26 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   return {
     draw,
     thumbs,
+    tip(id, box) {
+      const n = c.painting()?.find(id)?.node;
+      if (!n) return false;
+      const isMask = n.kind === "mask", isGroup = n.kind === "group", yes = (b: boolean | undefined): string => (b ? "Yes" : "No");
+      // (the original's rows: its properties as the model lists them, each a name and Yes, No or its value)
+      const rows: Array<[string, string]> = [["Opacity", `${Math.round(n.opacity * 100)}%`]];
+      if (!isMask) rows.push(["Blending", layerBlendName(n.blend)]);
+      rows.push(["Visible", yes(n.visible)]);
+      if (!isMask) rows.push(["Locked", yes(n.locked)]);
+      if (isGroup) rows.push(["Pass through", yes(n.passThrough)]);
+      else if (!isMask) rows.push(["Inherit alpha", yes(n.inherit)]);
+      if (n.kind === "paint") rows.push(["Alpha locked", yes(n.alphaLock)]);
+      box.innerHTML = `<p class="pt-tip-name">${esc(n.name)}</p><div class="pt-tip-body"><span class="pt-tip-pic"></span><table class="pt-tip-rows">${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${esc(v)}</td></tr>`).join("")}</table></div>`;
+      const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1, pic = c.shot(id, Math.round(250 * dpr)), slot = box.querySelector<HTMLElement>(".pt-tip-pic")!;
+      if (pic) {
+        pic.style.width = `${pic.width / dpr}px`;
+        slot.append(pic);
+      } else slot.remove();
+      return true;
+    },
     picked: () => {
       const o = order();
       return [...picked].sort((a, b) => o.indexOf(a) - o.indexOf(b));

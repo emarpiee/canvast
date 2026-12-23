@@ -5,6 +5,12 @@ const DELAY = 600;
 /** Within this time of one tip closing, the next shows at once (moving along a row of buttons). */
 const CHAIN = 400;
 
+/** What fills a tip richer than its words (a layer's picture and facts): it fills `box` and says yes, or leaves it and says no. */
+type TipBody = (el: HTMLElement, box: HTMLElement) => boolean;
+const bodies: TipBody[] = [];
+/** A richer tip for some elements (still found by their `title`, which stays the tip's words elsewhere). */
+export const addTipBody = (fill: TipBody): void => void bodies.push(fill);
+
 /**
  * Tooltips drawn by the app (B45): every `title` of the page shows as the app's own tip, placed inside the window, so a long one by
  * an edge is shown whole (the system's own are cut at the edge on some Linux desktops). While the pointer rests on an element its
@@ -44,7 +50,10 @@ export function installTooltips(on: () => boolean): void {
   };
   const show = (): void => {
     if (!el?.isConnected || !text || !on()) return;
-    tip.textContent = text;
+    tip.replaceChildren();
+    const rich = bodies.some((fill) => fill(el!, tip));
+    tip.classList.toggle("is-rich", rich);
+    if (!rich) tip.textContent = text;
     if (!shown()) tip.showPopover();
     const r = el.getBoundingClientRect();
     const at = placeBy({ left: r.left, right: r.right, top: r.top, bottom: r.bottom, roomW: innerWidth, roomH: innerHeight }, tip.offsetWidth, tip.offsetHeight, "below", 6);
