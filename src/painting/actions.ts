@@ -411,6 +411,7 @@ export const PAINTING_ACTIONS = {
       { name: "name", type: "text", doc: "the new layer's name (default: the file's name)" },
     ],
   },
+  selectToShape: { title: "Convert to shape", hint: "The selection's outline as a vector shape", kind: "edit", icon: "shapes" },
   layerToFile: { title: "To file layer", hint: "Saved as a picture it then shows", kind: "edit", icon: "fileImage", options: [LAYER, { name: "file", type: "text", doc: "the library picture it shows (default: the layer saved as a PNG first)" }] },
   layerInfo: {
     title: "Edit metadata", hint: "The layer's creator, rights, title and more", kind: "edit", icon: "info",

@@ -11,6 +11,9 @@ import type { CanvasActions } from "./canvas-commands";
 import { EditorState } from "./editor-state";
 import { renderExport } from "./export-render";
 import { svgOfPage } from "./actions";
+import { outlines } from "../assets/trace-colours";
+import { normalizeUnit } from "../doc/edit-ops";
+import { newObjectId, type PathObject } from "../doc/model";
 import { ViewState } from "./view-state";
 import { addCanvasView, dropBarActions, focusCanvasView, focusedCanvasView, setBarActions } from "../canvas/focus";
 import { createFocusCycle } from "../interaction/item-navigation";
@@ -70,9 +73,17 @@ const docOf = (json: string): DocumentStore => {
  * painting's top left at the origin). Drawn by the canvas's renderer, and edited by the canvas's own view, tools, menu and floating toolbar,
  * laid over the painting and seen as it is; each change is one undo step of the painting.
  */
-export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; edit(o: VectorEditOptions): VectorEditor | null } {
+export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; shape(items: string, alpha: Uint8Array, width: number, height: number, colour: string): string | null; edit(o: VectorEditOptions): VectorEditor | null } {
   let count = 0;
   return {
+    // (a selection's outline, at half its coverage as its marching ants, as a path with a 1 px outline of the colour and no fill, on top of the items)
+    shape(items, alpha, width, height, colour) {
+      const sub = outlines((x, y) => x >= 0 && y >= 0 && x < width && y < height && alpha[y * width + x]! > 127, width, height, 0, 0.5);
+      if (!sub.length) return null;
+      const doc = docOf(items), all = [...doc.all()];
+      const o = normalizeUnit({ id: newObjectId(), kind: "path", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: Math.max(0, ...all.map((x) => x.z)) + 1, opacity: 1, attachmentTargetId: null, sub, fill: null, stroke: colour, width: 1, name: "Selection" } as PathObject);
+      return JSON.stringify([...all, o].map(serializeWorld));
+    },
     svg: (items, width, height) => svgOfPage(docOf(items), { w: width, h: height }),
     async picture(items, width, height) {
       const doc = docOf(items), index = new FrameIndex(() => doc.space), off = syncIndex(doc, index);

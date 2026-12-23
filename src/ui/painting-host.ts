@@ -57,7 +57,7 @@ export interface PaintingDeps {
   /** A library item opened in PhotoCraft (when it is in this build). */
   photoCraft?: (hash: string) => void;
   /** Vector layers: the canvas's own items, drawn and edited by the canvas's own renderer, tools and floating toolbar (app/vector-layer.ts). */
-  vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; edit(o: VectorEditOptions): VectorEditor | null };
+  vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; shape(items: string, alpha: Uint8Array, width: number, height: number, colour: string): string | null; edit(o: VectorEditOptions): VectorEditor | null };
 }
 
 export interface PaintingHostApi {
@@ -239,7 +239,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
         say: d.say,
         writeClipboard: async (png) => (await writeSystemClipboard({ image: png })) !== "failed",
-        ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit } : {}),
+        ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit, vectorShape: d.vector.shape } : {}),
       });
       section.append(made.root);
       // the panels' areas round the painting (left, right, below), each a column of groups of tabs; windows float over the view

@@ -1242,18 +1242,18 @@ export type NewKind = "fill" | "filter" | "clone" | "file" | "vector";
 const KIND_NAMES: Record<NewKind, string> = { fill: "Fill layer", filter: "Filter layer", clone: "Clone layer", file: "File layer", vector: "Vector Layer" };
 
 /** A fill, filter, clone, file or vector layer above the active one (a vector layer starts with no items). */
-export function addKindLayer(p: Painting, kind: NewKind, props: Pick<LayerMeta, "fill" | "filter" | "source" | "file"> & { name?: string }): Done {
+export function addKindLayer(p: Painting, kind: NewKind, props: Pick<LayerMeta, "fill" | "filter" | "source" | "file" | "vector"> & { name?: string }, title?: string): Done {
   if (kind === "clone" && !(props.source && p.find(props.source))) return no("A clone layer needs a layer to show.");
   if (kind === "file" && !props.file) return no("A file layer needs a picture of the library.");
   if (kind === "filter" && !props.filter) return no("A filter layer needs a filter.");
-  const id = p.change(kind === "vector" ? "Add Layer" : `New ${KIND_NAMES[kind].toLowerCase()}`, () => {
+  const id = p.change(title ?? (kind === "vector" ? "Add Layer" : `New ${KIND_NAMES[kind].toLowerCase()}`), () => {
     const { list, index } = slot(p);
     const n: LayerMeta = { ...base(newId("l"), props.name?.trim() || nextName(p, kind === "clone" ? `${p.find(props.source!)!.node.name} (clone)` : KIND_NAMES[kind]), kind) };
     if (kind === "fill") n.fill = props.fill ?? "#000000";
     if (kind === "filter") n.filter = props.filter!;
     if (kind === "clone") n.source = props.source!;
     if (kind === "file") n.file = props.file!;
-    if (kind === "vector") n.vector = "[]";
+    if (kind === "vector") n.vector = props.vector ?? "[]";
     list.splice(index, 0, n);
     p.active = n.id;
     return n.id;

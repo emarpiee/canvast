@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.265 — Painting: Convert to Shape (2026-12-23)
+
+- **Added:** the Select menu › Convert to Shape: the selection's outline as a vector shape on a vector layer, as the original's ([Painting](MANUAL.md#painting))
+
 ## 1.4.264 — Painting: Convert to File Layer (2026-12-23)
 
 - **Added:** the Layers panel's menu › Convert › To file layer: the layer saved as a PNG in the Library and shown by a file layer in its place, as the original's ([Painting](MANUAL.md#painting))

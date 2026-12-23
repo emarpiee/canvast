@@ -154,6 +154,8 @@ export interface PaintingHost {
   writeClipboard(png: Blob): Promise<boolean>;
   /** A vector layer's items (the app's JSON) drawn the painting's size, from its top left (null: they cannot be drawn). */
   vectorPicture?(items: string, width: number, height: number): Promise<Canvas | null>;
+  /** The items with the selection's outline added as a path (Convert to Shape), or null when it has none. */
+  vectorShape?(items: string, alpha: Uint8Array, width: number, height: number, colour: string): string | null;
   /** The app's own tools on a vector layer's items, over the stage, seen as the painting is (null: they cannot be shown). */
   vectorEdit?(o: VectorEditOptions): VectorEditor | null;
 }
@@ -1610,6 +1612,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("selectColorRange", "Color Range…", { ask: true }, { sep: true }),
       row("selectDisplay", "Display Selection", { on: !selShown }, { sep: true, checked: selShown }),
       row("selectScale", "Scale…", { ask: true }, none),
+      row("selectToShape", "Convert to Shape", undefined, none),
       row("selectionBar", "Enable selection actions bar", { on: host.setting("selectionBar") === false }, { sep: true, checked: host.setting("selectionBar") !== false }),
     ];
   };
@@ -5501,6 +5504,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return r;
         })();
         return { ok: true, wait };
+      }
+      case "selectToShape": {
+        // (as the original's Convert to Shape: the selection's outline as a path, a 1 px outline of the foreground colour, on the active
+        // vector layer, or a new one above the active layer)
+        const n = needs();
+        if (n) return n;
+        if (!p!.selection) return fail("Select something first.");
+        if (!host.vectorShape) return fail("Vector layers are not in this build.");
+        const f = p!.find(p!.active), onVector = f?.node.kind === "vector";
+        const items = host.vectorShape(onVector ? f!.node.vector ?? "[]" : "[]", p!.selectionAlpha()!, p!.width, p!.height, prefs.colour);
+        if (!items) return fail("The selection has no outline.");
+        const r = onVector ? ops.setVector(p!, f!.node.id, items, "Convert to Shape") : ops.addKindLayer(p!, "vector", { vector: items }, "Convert to Shape");
+        if (!r.ok) return fail(r.error);
+        changed();
+        return { ok: true, what: "Convert to Shape" };
       }
       case "layerToFile": {
         // (the picture saved by the host first, which gives its library item here)
