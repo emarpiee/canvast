@@ -2338,6 +2338,19 @@ test.describe("the Painting view", () => {
     expect(inked).toBeGreaterThan(20);
     expect(inked).toBeLessThan(300);
     expect((await pixel(p, 400, 340, ht))![3]).toBe(0);
+    // the Deform engine: its pages; Grow at full amount, just inside a black square's edge, pushes the black out past the edge
+    await command(p, "painting.brushNew", { engine: "deformbrush" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush size", "Blending Mode", "Opacity", "Size", "Rotation", "Deform Options", "Airbrush", "Rate"]);
+    await command(p, "painting.brushSettings", { set: { "Deform/deformAmount": "1" } });
+    await command(p, "painting.layerNew", {});
+    const df = (await state(p)).active;
+    await command(p, "painting.colour", { hex: "#000000" });
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 100, h: 100 } });
+    await command(p, "painting.fill");
+    await command(p, "painting.selectNone");
+    expect((await pixel(p, 203, 150, df))![3]).toBe(0);
+    await stroke(p, [[195, 150, 1]], { size: 40 });
+    expect((await pixel(p, 203, 150, df))![3]).toBeGreaterThan(200);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

@@ -14,7 +14,25 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform";
+/** The deform engine's own settings (the original's defaults): its brush's shape and spacing, and how it moves the paint under it. */
+export interface DeformSettings {
+  diameter: number;
+  aspect: number;
+  rotation: number;
+  scale: number;
+  spacing: number;
+  /** A part of the pixels moved (0 to 1). */
+  density: number;
+  jitter: boolean;
+  jitterAmount: number;
+  /** 1 grow, 2 shrink, 3 swirl clockwise, 4 swirl counter-clockwise, 5 move, 6 and 7 lens, 8 colour deformation (the original's numbers). */
+  mode: number;
+  amount: number;
+  bilinear: boolean;
+  useOldData: boolean;
+}
+export const DEFORM_DEFAULTS: DeformSettings = { diameter: 20, aspect: 1, rotation: 0, scale: 1, spacing: 0.3, density: 1, jitter: false, jitterAmount: 0, mode: 1, amount: 0.2, bilinear: false, useOldData: false };
 /** The hatching engine's own settings (the original's defaults): its lines' angle, separation, thickness and origin, and how it crosses them. */
 export interface HatchingSettings {
   angle: number;
@@ -208,6 +226,7 @@ export interface Brush {
   grid?: GridSettings;
   particle?: ParticleSettings;
   hatching?: HatchingSettings;
+  deform?: DeformSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;

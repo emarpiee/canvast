@@ -182,3 +182,16 @@ describe("the hatching engine's brushes", () => {
     expect(cols.slice(1).map((c, i) => c - cols[i]!)).toEqual([6, 6, 6]);
   });
 });
+
+describe("the deform engine's brushes", () => {
+  it("are read from a preset (its size the brush's diameter), and written back the same", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const d = ENGINE_DEFAULTS["deformbrush"]!;
+    const b = brushFromPreset({ name: d.name, engine: "deformbrush", params: new Map([["paintop", "deformbrush"], ...Object.entries(d.params), ["Deform/deformAction", "6"], ["Brush/density", "0.5"], ["Deform/bilinear", "true"]]) }, "d.kpp").brush!;
+    expect(b.kind).toBe("deform");
+    expect(b.size).toBe(20);
+    expect(b.deform).toMatchObject({ mode: 6, density: 0.5, bilinear: true, amount: 0.2, spacing: 0.3, useOldData: false });
+    const back = brushFromPreset({ name: "d", engine: "deformbrush", params: presetOf(b).params }, "d2.kpp").brush!;
+    expect(back.deform).toEqual(b.deform);
+  });
+});

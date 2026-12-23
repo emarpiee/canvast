@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.285 — Painting: the Deform brush engine (2026-12-23)
+
+- **Added:** the Deform brush engine, as the original's: the paint under its ellipse grown, shrunk, swirled, moved, seen through a lens or jittered, with bilinear interpolation and reading the layer as it was before the stroke; its Brush size and Deform Options pages; deform presets brought in from brush files ([Painting](MANUAL.md#painting))
+
 ## 1.4.284 — Painting: test fixes (2026-12-23)
 
 ### For developers

@@ -1,7 +1,7 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
-import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
+import { TILE, TileBank, tileDiff, tileKey, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
-import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
@@ -516,6 +516,16 @@ export class Painting {
     if (--s.refs > 0) return;
     for (const n of walk(s.nodes)) if (n.tiles) this.bank.releaseAll(n.tiles);
     this.selBank.release(s.selection ?? undefined);
+  }
+
+  /** A layer's pixel (RGBA 0 to 255, into `out`) as its kept squares hold it: as it was before the change now running. */
+  keptPixel(n: LayerMeta, x: number, y: number, out: number[]): void {
+    out[0] = out[1] = out[2] = out[3] = 0;
+    if (x < 0 || y < 0 || x >= this.width || y >= this.height || !n.tiles) return;
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), id = n.tiles.get(tileKey(tx, ty)), t = id === undefined ? undefined : this.bank.get(id);
+    if (!t) return;
+    const i = ((y - ty * TILE) * t.width + (x - tx * TILE)) * 4;
+    for (let c = 0; c < 4; c++) out[c] = t.data[i + c]!;
   }
 
   /** Mark where a change painted on a layer (its squares become new versions when the change ends). */
@@ -1427,7 +1437,7 @@ interface DabShape {
  * layer itself, dab by dab, as wet paint is pushed.
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
-const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt"] as const;
+const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev"] as const;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -1477,7 +1487,7 @@ export class StrokeSession {
     }
     this.erase = style.erase || style.brush.blend === "erase";
     // (the sketch, spray and curve engines draw on the layer itself, erasing too)
-    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || style.brush.kind === "hatching" || (style.brush.kind !== "paint" && !this.erase);
+    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || style.brush.kind === "hatching" || style.brush.kind === "deform" || (style.brush.kind !== "paint" && !this.erase);
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1545,6 +1555,11 @@ export class StrokeSession {
   /** How far to the next dab, going in `angle` (from the last dab's spacing, which may differ along and across it). */
   private step(angle: number): number {
     if (this.style.brush.kind === "spray") return this.sprayStep();
+    // (the deform engine: a part of its radius, never under a pixel, as the original's)
+    if (this.style.brush.kind === "deform") {
+      const r = this.style.size * 0.5;
+      return Math.max(0.5, r > 1 ? r * (this.style.brush.deform ?? DEFORM_DEFAULTS).spacing : 1);
+    }
     // (the grid steps by its cell's width, as the original's)
     if (this.style.brush.kind === "grid") return Math.max(0.5, (this.style.brush.grid ?? GRID_BRUSH_DEFAULTS).width * (this.style.brush.grid ?? GRID_BRUSH_DEFAULTS).scale);
     if (!this.space) return Math.max(0.5, this.style.size * 0.1);
@@ -1619,6 +1634,7 @@ export class StrokeSession {
   private dab(d: Dab): void {
     if (this.style.brush.kind === "spray") return this.sprayDab(d);
     if (this.style.brush.kind === "grid") return this.gridDab(d);
+    if (this.style.brush.kind === "deform") return this.deformDab(d);
     const b = this.style.brush, input = this.input(d), look = dabLook(b, input), ds = this.shapeOf(look);
     if (b.airbrush) this.airInterval = airbrushInterval(b, input);
     const turn = -ds.angle;
@@ -1769,6 +1785,117 @@ export class StrokeSession {
       }
     lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
+  }
+
+  // ---- the deform engine (the original's): each dab takes the paint inside its ellipse from elsewhere, grown, shrunk, swirled, moved,
+  // seen through a lens or jittered, and lays it back
+  /** Where the last dab was (Move pushes the paint by the way the pen went). */
+  private dfPrev: readonly [number, number] | null = null;
+
+  private deformDab(d: Dab): void {
+    const b = this.style.brush, k = b.deform ?? DEFORM_DEFAULTS, input = this.input(d), look = dabLook(b, input), rand = this.rand, D = this.style.size;
+    if (b.airbrush) this.airInterval = airbrushInterval(b, input);
+    this.lastScale = look.scale;
+    let px = d.x, py = d.y;
+    if (k.jitter) {
+      px += (D * rand() - D * 0.5) * k.jitterAmount;
+      py += (D * rand() - D * 0.5) * k.jitterAmount;
+    }
+    // (its rotation option added to its angle in degrees, as the original adds them)
+    const rot = look.rotation + k.rotation, scale = look.scale * k.scale, fW = D * scale, fH = D * k.aspect * scale, iw = Math.trunc(fW), ih = Math.trunc(fH);
+    if (iw < 1 || ih < 1) return;
+    const rr = (rot * Math.PI) / 180, fc = Math.cos(rr), fs = Math.sin(rr);
+    const W = Math.round(Math.abs(iw * fc) + Math.abs(ih * fs)), H = Math.round(Math.abs(iw * fs) + Math.abs(ih * fc));
+    const ox = px - W / 2, oy = py - H / 2, dx0 = Math.floor(ox), dy0 = Math.floor(oy), cx = W * 0.5 + (ox - dx0), cy = H * 0.5 + (oy - dy0);
+    // (the action's setting at this dab: Move begins with the first dab and pushes by the pen's way since the last, turned with the brush)
+    const mode = k.mode, a = k.amount;
+    let mx = 0, my = 0;
+    if (mode === 5) {
+      const prev = this.dfPrev;
+      this.dfPrev = [d.x, d.y];
+      if (!prev) return;
+      const ux = d.x - prev[0], uy = d.y - prev[1];
+      mx = ux * fc - uy * fs;
+      my = ux * fs + uy * fc;
+    }
+    const grow = mode === 1 || mode === 2 ? 1 + (mode === 1 ? 1 : -1) * a : 0, swirl = mode === 3 || mode === 4 ? 360 * a * 0.5 * (mode === 3 ? 1 : -1) * (Math.PI / 180) : 0;
+    const lensR = D * 0.5, lensOut = mode === 7;
+    const box = clampBox({ x0: dx0, y0: dy0, x1: dx0 + W, y1: dy0 + H }, this.p.width, this.p.height);
+    if (!box) return;
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, dab = new Float32Array(bw * bh * 4);
+    // (the paint read from the layer as it is now, a box around the dab at once, or as it was before the stroke)
+    const reach = Math.ceil(D) + 2, rx0 = Math.max(0, box.x0 - reach), ry0 = Math.max(0, box.y0 - reach), rx1 = Math.min(this.p.width, box.x1 + reach), ry1 = Math.min(this.p.height, box.y1 + reach);
+    const lx = ctxOf(this.canvas), near = k.useOldData ? null : lx.getImageData(rx0, ry0, rx1 - rx0, ry1 - ry0).data, rw = rx1 - rx0, one = [0, 0, 0, 0];
+    const read = (x: number, y: number, out: number[]): void => {
+      if (k.useOldData) return this.p.keptPixel(this.layer, x, y, out);
+      if (x < 0 || y < 0 || x >= this.p.width || y >= this.p.height) return void out.fill(0);
+      if (x >= rx0 && y >= ry0 && x < rx1 && y < ry1) {
+        const i = ((y - ry0) * rw + (x - rx0)) * 4;
+        for (let c = 0; c < 4; c++) out[c] = near![i + c]!;
+        return;
+      }
+      const t = lx.getImageData(x, y, 1, 1).data;
+      for (let c = 0; c < 4; c++) out[c] = t[c]!;
+    };
+    const px4 = [0, 0, 0, 0], acc = [0, 0, 0, 0];
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        const gx = dx0 + x, gy = dy0 + y;
+        if (gx < box.x0 || gy < box.y0 || gx >= box.x1 || gy >= box.y1) continue;
+        const u0 = x - cx, v0 = y - cy;
+        let u = u0 * fc - v0 * fs, v = u0 * fs + v0 * fc;
+        const dist = ((u * 2) / fW) ** 2 + ((v * 2) / fH) ** 2;
+        if (dist > 1) continue;
+        if (k.density !== 1 && k.density < rand()) continue;
+        if (grow) {
+          const f = (grow >= 0 ? 1 : -1) * (Math.abs((1 - dist) * grow) + dist);
+          u /= f;
+          v /= f;
+        } else if (swirl) {
+          const t = -swirl * (1 - dist), c = Math.cos(t), s = Math.sin(t);
+          [u, v] = [c * u - s * v, s * u + c * v];
+        } else if (mode === 5) {
+          u -= mx * a * (1 - dist);
+          v -= my * a * (1 - dist);
+        } else if (mode === 6 || mode === 7) {
+          const nx = u / lensR, ny = v / lensR, r2 = nx * nx + ny * ny, f = 1 + a * r2;
+          u = lensR * (lensOut ? nx * f : nx / f);
+          v = lensR * (lensOut ? ny * f : ny / f);
+        } else if (mode === 8) {
+          u += a * (rand() * 2 - 1);
+          v += a * (rand() * 2 - 1);
+        }
+        // (turned back, from the pen's own point)
+        let sx = u * fc + v * fs + d.x, sy = -u * fs + v * fc + d.y;
+        if (!k.bilinear) {
+          sx = Math.round(sx);
+          sy = Math.round(sy);
+          read(sx, sy, px4);
+        } else {
+          // (between the four pixels around it, their colours weighed by their alpha)
+          const ix = Math.floor(sx - 0.5), iy = Math.floor(sy - 0.5), fx = sx - 0.5 - ix, fy = sy - 0.5 - iy;
+          acc.fill(0);
+          for (const [ax, ay, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]] as const) {
+            read(ix + ax, iy + ay, one);
+            const al = (one[3]! / 255) * w;
+            acc[0]! += one[0]! * al;
+            acc[1]! += one[1]! * al;
+            acc[2]! += one[2]! * al;
+            acc[3]! += al;
+          }
+          const al = acc[3]!;
+          px4[0] = al > 0 ? acc[0]! / al : 0;
+          px4[1] = al > 0 ? acc[1]! / al : 0;
+          px4[2] = al > 0 ? acc[2]! / al : 0;
+          px4[3] = al * 255;
+        }
+        const i = ((gy - box.y0) * bw + (gx - box.x0)) * 4, al = px4[3]! / 255;
+        dab[i] = (px4[0]! / 255) * al;
+        dab[i + 1] = (px4[1]! / 255) * al;
+        dab[i + 2] = (px4[2]! / 255) * al;
+        dab[i + 3] = al;
+      }
+    this.layDab(dab, box, look.opacity * this.style.opacity);
   }
 
   // ---- the hatching engine (the original's): parallel lines fixed to the canvas (through its origin), crossed as asked, cut to the tip

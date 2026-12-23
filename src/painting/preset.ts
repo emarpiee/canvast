@@ -9,7 +9,7 @@
  * one curve (`<Id>UseSameCurve`, `<Id>commonCurve`), how several are put together (`<Id>curveMode`), and its strength (`<Id>Value`).
  */
 import { type Curve, LINEAR } from "./curve";
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import type { AutoTip, ImageTip } from "./tip";
 
 export type Params = Map<string, string>;
@@ -250,7 +250,7 @@ function optionToState(o: BrushOption | undefined, key: string, strength: number
 /** A brush's settings as the original would keep them (for a brush of the app's own, or to save one changed in the editor). */
 export function presetOf(b: Brush): PresetSettings {
   const p: Params = new Map();
-  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : b.kind === "spray" ? "spraybrush" : b.kind === "curve" ? "curvebrush" : b.kind === "grid" ? "gridbrush" : b.kind === "particle" ? "particlebrush" : b.kind === "hatching" ? "hatchingbrush" : "paintbrush";
+  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : b.kind === "spray" ? "spraybrush" : b.kind === "curve" ? "curvebrush" : b.kind === "grid" ? "gridbrush" : b.kind === "particle" ? "particlebrush" : b.kind === "hatching" ? "hatchingbrush" : b.kind === "deform" ? "deformbrush" : "paintbrush";
   p.set("paintop", engine);
   const tip: TipDef = {
     tip: b.tip, diameter: b.tip.type !== "auto" ? 0 : b.kind === "spray" ? (b.spray?.tip ?? b.size) : b.size, spacing: b.spacing, autoSpacing: b.autoSpacing !== null, autoSpacingCoeff: b.autoSpacing ?? 1,
@@ -304,6 +304,13 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("Curve/strokeHistorySize", String(c.history));
     p.set("Curve/lineWidth", String(c.lineWidth));
     p.set("Curve/curvesOpacity", String(c.opacity));
+  }
+  if (engine === "deformbrush") {
+    const k = b.deform ?? DEFORM_DEFAULTS;
+    for (const [key, v] of [["Brush/diameter", Math.round(b.size)], ["Brush/aspect", k.aspect], ["Brush/rotation", k.rotation], ["Brush/scale", k.scale], ["Brush/spacing", k.spacing], ["Brush/density", k.density], ["Brush/jitterMovement", k.jitterAmount], ["Deform/deformAction", k.mode], ["Deform/deformAmount", k.amount]] as const) p.set(key, String(v));
+    p.set("Brush/jitterMovementEnabled", bool(k.jitter));
+    p.set("Deform/bilinear", bool(k.bilinear));
+    p.set("Deform/useOldData", bool(k.useOldData));
   }
   if (engine === "hatchingbrush") {
     const h = b.hatching ?? HATCHING_DEFAULTS;
