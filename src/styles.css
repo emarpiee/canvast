@@ -4630,6 +4630,7 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5);
 .pt-thumb-edit canvas { flex: none; }
 .pt-thumb-btns { display: flex; flex-direction: column; gap: var(--s-2); }
 .pt-thumb-btns button { white-space: nowrap; text-align: start; }
+dialog.pt-image-dlg:has(.pt-thumb-edit) { max-width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
 /* (a window of the page's height at most: its title, head and buttons stay, what is between them scrolls) */
 dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; overflow-y: auto; }
