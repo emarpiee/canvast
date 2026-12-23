@@ -64,6 +64,8 @@ interface Form {
   /** A click on something of its own (a lock, a link, an anchor). */
   clicked?(el: HTMLElement, values: Values): boolean;
   ok(values: Values): void;
+  /** Cancel or Escape: what it did while open taken back. */
+  cancel?(): void;
 }
 
 function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
@@ -107,14 +109,18 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
   f.shown?.(dlg, v, redraw);
   shownOnce = true;
   const close = (): void => dlg.close();
+  const cancel = (): void => {
+    close();
+    f.cancel?.();
+  };
   const ok = (): void => {
     close();
     f.ok(v);
   };
-  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale (OK runs one with its settings)
+  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
   dlg.addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
-    if (el.closest("[data-i-cancel]")) return close();
+    if (el.closest("[data-i-cancel]")) return cancel();
     if (el.closest("[data-i-ok]")) return ok();
     if (f.clicked?.(el, v)) redraw();
   });
@@ -122,7 +128,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
   dlg.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       e.preventDefault();
-      close();
+      cancel();
     } else if (e.key === "Enter" && !(e.target as HTMLElement).closest("select, button")) {
       e.preventDefault();
       ok();
@@ -169,6 +175,45 @@ export function openRotateImage(ctx: ImageWindowCtx, layer?: LayerWindow): void 
     ok: (v) => {
       const deg = v["angle"] === "custom" ? Number(v["custom"]) : Number(v["angle"]);
       ctx.run("imageRotate", { angle: v["direction"] === "left" ? -deg : deg, ...targetOf(layer) });
+    },
+  });
+}
+
+// ---- Color Range
+
+/**
+ * Select › Color Range, as the original's: the range, its fuzziness (0 to 200), Invert, Add or Subtract; **Select** adds a step at
+ * once and **Deselect** takes the last back; Cancel takes them all back, OK keeps them (and selects once when nothing was).
+ */
+export function openColorRange(ctx: ImageWindowCtx, names: ReadonlyArray<readonly [string, string]>): void {
+  let made = 0;
+  const pick = (v: Values): void => {
+    made++;
+    ctx.run("selectColorRange", { range: v["range"], fuzziness: Math.round(Number(v["fuzziness"])), invert: v["invert"] === true, mode: v["mode"] });
+  };
+  let deselect: HTMLButtonElement | null = null;
+  openForm(ctx, {
+    title: "Color Range",
+    testid: "painting-color-range",
+    values: { range: "reds", fuzziness: 100, invert: false, mode: "add" },
+    sections: () => [{ title: "Color Range", items: [
+      { k: "range", t: "choice", label: "Select", opts: names, def: "reds", dropdown: true },
+      { k: "fuzziness", t: "range", label: "Fuzziness", min: 0, max: 200, step: 10, def: 100, usual: [0, 200] },
+      { k: "mode", t: "choice", label: "Selection mode", opts: [["add", "Add"], ["subtract", "Subtract"]], def: "add" },
+      { k: "invert", t: "toggle", label: "Invert", def: false },
+    ] }],
+    below: `<div class="confirm-actions pt-image-more"><button type="button" data-i-select>Select</button><button type="button" data-i-deselect disabled title="Take back the last Select">Deselect</button></div>`,
+    shown: (dlg) => void (deselect = dlg.querySelector<HTMLButtonElement>("[data-i-deselect]")),
+    clicked: (el, v) => {
+      if (el.closest("[data-i-select]")) pick(v);
+      else if (el.closest("[data-i-deselect]") && made > 0) (made--, ctx.run("undo"));
+      else return false;
+      if (deselect) deselect.disabled = made === 0;
+      return false;
+    },
+    ok: (v) => void (made === 0 && pick(v)),
+    cancel: () => {
+      for (; made > 0; made--) ctx.run("undo");
     },
   });
 }

@@ -419,7 +419,7 @@ test.describe("the Painting view", () => {
     const near = async (want: number): Promise<void> => void expect(Math.abs((await selected(p)) * area - want)).toBeLessThan(area * 0.002);
     await p.getByRole("button", { name: "Select", exact: true }).click();
     const menu = p.getByRole("menu", { name: "Select" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Select all", "Deselect", "Reselect", "Invert selection", "Select opaque", "Feather selection…", "Grow selection…", "Shrink selection…", "Border selection…", "Smooth", "Display Selection", "Scale…", "Enable selection actions bar"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Select all", "Deselect", "Reselect", "Invert selection", "Select opaque", "Feather selection…", "Grow selection…", "Shrink selection…", "Border selection…", "Smooth", "Color Range…", "Display Selection", "Scale…", "Enable selection actions bar"]);
     // (with nothing selected there is nothing to change)
     await expect(menu.getByRole("menuitem", { name: "Grow selection…" })).toBeDisabled();
     await p.keyboard.press("Escape");
@@ -452,6 +452,16 @@ test.describe("the Painting view", () => {
     await expect(p.getByTestId("painting-scale-image")).toContainText("Scale Selection");
     await expect(p.getByTestId("painting-scale-image")).not.toContainText("Print Size");
     await p.getByTestId("painting-scale-image").getByRole("button", { name: "Cancel" }).click();
+    // Color Range: its Select adds a step at once, Cancel takes it back
+    await command(p, "painting.selectColorRange", { ask: true });
+    const cr = p.getByTestId("painting-color-range");
+    await expect(cr.getByRole("button", { name: "Deselect" })).toBeDisabled();
+    await cr.getByRole("button", { name: "Select", exact: true }).click();
+    await expect.poll(async () => (await state(p)).undo).toBe("Color Range Selection");
+    await expect(cr.getByRole("button", { name: "Deselect" })).toBeEnabled();
+    await cr.getByRole("button", { name: "Cancel" }).click();
+    await expect.poll(async () => (await state(p)).undo).not.toBe("Color Range Selection");
+    await near(300 * 200);
     // Display Selection (Ctrl+H): only its outline hidden, the selection kept
     await command(p, "painting.selectDisplay", { on: false });
     await near(300 * 200);

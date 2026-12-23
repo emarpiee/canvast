@@ -33,8 +33,9 @@ function filterOf(v: unknown): LayerMeta["filter"] | undefined {
 }
 import { openSelectWindow, type SelectWindow } from "./select-window";
 import * as imageOps from "./image-ops";
+import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import * as editOps from "./edit-ops";
-import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -1601,6 +1602,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("selectShrink", "Shrink selection…", { ask: true }, none),
       row("selectBorder", "Border selection…", { ask: true }, none),
       row("selectSmooth", "Smooth", undefined, none),
+      row("selectColorRange", "Color Range…", { ask: true }, { sep: true }),
       row("selectDisplay", "Display Selection", { on: !selShown }, { sep: true, checked: selShown }),
       row("selectScale", "Scale…", { ask: true }, none),
       row("selectionBar", "Enable selection actions bar", { on: host.setting("selectionBar") === false }, { sep: true, checked: host.setting("selectionBar") !== false }),
@@ -5453,6 +5455,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawColours();
         return { ok: true, what: hex };
+      }
+      case "selectColorRange": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        if (o["ask"] === true) {
+          openColorRange(imageCtx, COLOR_RANGES.map((r) => [r, COLOR_RANGE_NAMES[r]] as const));
+          return { ok: true, what: "Asked" };
+        }
+        const mode = str(o["mode"]) === "subtract" ? "subtract" : "add";
+        const r = ops.selectColorRange(p!, (str(o["range"]) ?? "reds") as ColorRange, Math.round(clamp(num(o["fuzziness"]) ?? 100, 0, 200)), o["invert"] === true, mode);
+        if (!r.ok) return fail(r.error);
+        changed();
+        return { ok: true, what: "Color Range Selection" };
       }
       case "selectDisplay": {
         selShown = typeof o["on"] === "boolean" ? o["on"] : !selShown;

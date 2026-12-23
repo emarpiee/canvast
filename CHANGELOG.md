@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.251 — Painting: Color Range (2026-12-23)
+
+- **Added:** the painting's Select menu has Color Range…: select a kind of colour, or the highlights, midtones or shadows, with a fuzziness ([Painting](MANUAL.md#painting))
+
 ## 1.4.250 — Painting: Scale Selection and Display Selection (2026-12-23)
 
 - **Added:** the painting's Select menu has Scale… (the selection's box to a new size) and Display Selection (`Ctrl`+`H`, its outline hidden or shown) ([Painting](MANUAL.md#painting))

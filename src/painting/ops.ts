@@ -4,6 +4,7 @@ import { adjustRegion, floodRegion, similarRegion, type Adjust, type Pixels } fr
 import type { EncloseOptions, FillOptions, Reference, SelectToolOptions } from "./fill-options";
 import { brushArea, encloseRegions } from "./enclose";
 import { inpaint } from "./inpaint";
+import { colorRangeMask, type ColorRange } from "./color-range";
 import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershed, type ColorizeMeta } from "./colorize";
 import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, gco, makeCanvas, newId } from "./engine";
 import type { StrokePoint } from "./stroke";
@@ -664,6 +665,14 @@ export function selectOpaque(p: Painting, id: string, mode: SelectMode): Done {
       if (c) x.drawImage(c, 0, 0);
     }
   });
+}
+
+/** Select › Color Range on the active layer's pixels (see color-range.ts), added to the selection or taken from it. */
+export function selectColorRange(p: Painting, range: ColorRange, fuzziness: number, invert: boolean, mode: "add" | "subtract"): Done {
+  const c = p.canvases.get(p.active);
+  if (!c) return no("Pick a layer with pixels.");
+  const px = ctxOf(c).getImageData(0, 0, p.width, p.height).data;
+  return selectMask(p, "Color Range Selection", mode, colorRangeMask(px, range, fuzziness, invert));
 }
 
 export function selectAll(p: Painting): Done {
