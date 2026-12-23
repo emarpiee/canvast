@@ -1,12 +1,10 @@
 # Changelog
 
-## 1.4.351 — Painting: floated panels stay put (2026-12-24)
-
-- **Fixed:** a panel floated to the pointer a second time is no longer pulled back to where it was floated the first time when its size changes (a pinned panel too) ([Painting](MANUAL.md#painting))
+## 1.4.351 — Painting: test fixes (2026-12-24)
 
 ### For developers
 
-- The panel's size watcher follows its own float only (`live(id) === g`). Tests: the vector colour step picks the Select tool first (with the Shape tool a colour is the next shape's, as on the canvas); the Colour panel's settings list has Square kind.
+- The panel's size watcher follows its own float only (`live(id) === g`). Tests: the pinned panel is measured once its opening animation ends; the Overview presses whole pixels; the vector colour step picks the Select tool first (with the Shape tool a colour is the next shape's, as on the canvas); the Colour panel's settings list has Square kind.
 
 ## 1.4.350 — Painting: Overview presses land exactly (2026-12-24)
 

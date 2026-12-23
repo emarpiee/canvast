@@ -1598,17 +1598,19 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => { const now = JSON.stringify(await pic.boundingBox()); const same = now === last; last = now; return same; }).toBe(true);
     const box = (await pic.boundingBox())!;
     // (the 800 × 600 painting fitted in the panel)
-    const k = Math.min(box.width / 800, box.height / 600), at = (x: number, y: number) => ({ x: box.x + (box.width - 800 * k) / 2 + x * k, y: box.y + (box.height - 600 * k) / 2 + y * k });
+    // (pressed on whole pixels, as a pointer is in every browser, and the painting's point of that pixel expected)
+    const k = Math.min(box.width / 800, box.height / 600), x0 = box.x + (box.width - 800 * k) / 2, y0 = box.y + (box.height - 600 * k) / 2;
+    const at = (x: number, y: number) => ({ x: Math.round(x0 + x * k), y: Math.round(y0 + y * k) }), of = (s: { x: number; y: number }) => ({ x: (s.x - x0) / k, y: (s.y - y0) / k });
     const c = at(100, 500);
     await p.mouse.click(c.x, c.y);
-    await expect.poll(async () => Math.abs((await state(p)).pose.cx - 100)).toBeLessThan(4);
-    expect(Math.abs((await state(p)).pose.cy - 500)).toBeLessThan(4);
+    await expect.poll(async () => Math.abs((await state(p)).pose.cx - of(c).x)).toBeLessThan(2);
+    expect(Math.abs((await state(p)).pose.cy - of(c).y)).toBeLessThan(2);
     const d = at(150, 450);
     await p.mouse.move(c.x, c.y);
     await p.mouse.down();
     await p.mouse.move(d.x, d.y, { steps: 4 });
     await p.mouse.up();
-    await expect.poll(async () => Math.abs((await state(p)).pose.cx - 150)).toBeLessThan(6);
+    await expect.poll(async () => Math.abs((await state(p)).pose.cx - of(d).x)).toBeLessThan(6);
     const z = (await state(p)).pose.zoom;
     await p.mouse.move(d.x, d.y);
     await p.mouse.wheel(0, -100);
@@ -3556,7 +3558,8 @@ test.describe("the Painting view", () => {
     await expect(p.getByTestId("painting-under")).toHaveCount(2);
     await q("dock.colour");
     await expect(p.getByTestId("painting-under")).toHaveCount(1);
-    // pinned: the pointer over it and Ctrl+` (its default key)
+    // pinned: the pointer over it and Ctrl+` (its default key); measured once it has risen in (its opening animation)
+    await pop.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
     b = await box();
     await p.mouse.move(b.x + b.w / 2, b.y + 12);
     await p.keyboard.press("Control+Backquote");
