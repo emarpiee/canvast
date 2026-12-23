@@ -88,11 +88,11 @@ const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
     left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
-    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot"], active: "layers", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "taskSets"], active: "layers", size: 0 }] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
-  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot"],
+  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "taskSets"],
   sized: true,
 };
 

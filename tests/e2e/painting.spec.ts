@@ -2261,6 +2261,23 @@ test.describe("the Painting view", () => {
     await stroke(p, [[300, 560, 1], [500, 560, 1]], { size: 30 });
     expect((await pixel(p, 400, 560, (await state(p)).active))![3]).toBeLessThan(40);
     await command(p, "painting.brushReload");
+    // the Sketch engine: its pages in the original's order; a stroke draws its lines (the connection line along the pen's path), and with
+    // Paint connection line off and Density 0 nothing at all
+    await command(p, "painting.brushNew", { engine: "sketchbrush" });
+    await expect(ed.getByText("Sketch Engine")).toBeVisible();
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Brush size", "Blending Mode", "Opacity", "Size", "Rotation", "Line width", "Offset scale", "Density", "Airbrush", "Rate", "Painting Mode"]);
+    await command(p, "painting.layerNew", {});
+    let sk = (await state(p)).active;
+    await stroke(p, [[300, 480, 1], [400, 480, 1], [500, 480, 1]], { size: 40, colour: "#000000" });
+    expect((await pixel(p, 450, 480, sk))![3]).toBeGreaterThan(0);
+    await command(p, "painting.brushSettings", { set: { "Sketch/makeConnection": "false", "Sketch/probability": "0" } });
+    await command(p, "painting.layerNew", {});
+    sk = (await state(p)).active;
+    await stroke(p, [[300, 480, 1], [400, 480, 1], [500, 480, 1]], { size: 40, colour: "#000000" });
+    expect((await pixel(p, 450, 480, sk))![3]).toBe(0);
+    await command(p, "painting.brushSettings", { set: { "Sketch/probability": "1", "Sketch/distanceDensity": "false" } });
+    await stroke(p, [[300, 480, 1], [310, 480, 1], [320, 480, 1], [330, 480, 1]], { size: 40, colour: "#000000" });
+    expect((await pixel(p, 315, 480, sk))![3]).toBeGreaterThan(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");
@@ -3735,7 +3752,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", taskSets: "right 2" });
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);

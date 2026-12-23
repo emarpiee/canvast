@@ -1036,8 +1036,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const had = previews.get(key);
     if (had) return had;
     const p = Painting.blank(w, h, "#00000000");
-    // (a smudge or blur brush needs paint to push: two strokes of colour under it)
-    if (b.kind !== "paint") {
+    // (a smudge or blur brush needs paint to push: two strokes of colour under it; a sketch brush paints its own)
+    if (b.kind === "smudge" || b.kind === "blur") {
       const under = p.begin({ brush: brushById("round-hard")!, size: h * 0.35, opacity: 1, colour: prefs.colour, erase: false, curve: DEFAULT_CURVE });
       if (typeof under !== "string") p.change("", () => (under.add([[w * 0.2, h * 0.35, 1], [w * 0.5, h * 0.35, 1]]), under.add([[w * 0.5, h * 0.7, 1], [w * 0.85, h * 0.6, 1]]), under.end()));
       const more = p.begin({ brush: brushById("round-hard")!, size: h * 0.3, opacity: 1, colour: prefs.second === "#f2efe8" ? "#c8553d" : prefs.second, erase: false, curve: DEFAULT_CURVE });

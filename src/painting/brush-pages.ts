@@ -102,6 +102,28 @@ const OVERLAY: BrushPage = {
   note: "Paints on the current layer but uses all layers that are currently visible for smudge input. This mode is only able to work correctly with a fully opaque background.",
 };
 
+// (the sketch engine's own page, named Brush size as the original's, with its rows in its order, and its three options that follow the pen)
+const SKETCH: BrushPage = {
+  id: "sketch", label: "Brush size", category: "General", kind: "mode",
+  rows: [
+    { k: "Sketch/lineWidth", t: "range", label: "Line width", min: 1, max: 100, step: 1, def: 1, usual: [1, 100] },
+    { k: "Sketch/offset", t: "range", label: "Offset scale", min: 0, max: 200, step: 1, def: 30, usual: [0, 200] },
+    { k: "%Sketch/probability", t: "range", label: "Density", min: 0, max: 100, step: 1, def: 50, usual: [0, 100] },
+    { k: "Sketch/distanceDensity", t: "toggle", label: "Use distance density", def: true },
+    { k: "Sketch/simpleMode", t: "toggle", label: "Simple mode", def: false },
+    { k: "Sketch/magnetify", t: "toggle", label: "Magnetify", def: true },
+    { k: "Sketch/makeConnection", t: "toggle", label: "Paint connection line", def: true },
+    { k: "Sketch/randomOpacity", t: "toggle", label: "Random opacity", def: false },
+    { k: "Sketch/randomRGB", t: "toggle", label: "Random RGB", def: false },
+    { k: "Sketch/distanceOpacity", t: "toggle", label: "Distance opacity", def: false },
+    { k: "Sketch/antiAliasing", t: "toggle", label: "Anti-aliasing", def: false },
+  ],
+};
+const LINE_WIDTH: BrushPage = { id: "lineWidth", label: "Line width", category: "General", kind: "curve", curve: curve("Line width") };
+const OFFSET_SCALE: BrushPage = { id: "offsetScale", label: "Offset scale", category: "General", kind: "curve", curve: curve("Offset scale") };
+const DENSITY: BrushPage = { id: "density", label: "Density", category: "General", kind: "curve", curve: curve("Density") };
+const SKETCH_MODE: BrushPage = { ...MODE, rows: [{ k: "PaintOpAction", t: "choice", label: "Painting mode", def: "1", opts: [["1", "Build up"], ["2", "Wash"]] }] };
+
 // (the masked brush: a pixel brush of its own under its prefix, its tip with the mode it masks the stroke by, and its own options)
 const MP = "MaskingBrush/Preset/";
 const MASK_TIP: BrushPage = {
@@ -130,15 +152,17 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH, ...MASK_PAGES],
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
+  sketchbrush: [TIP, SKETCH, BLEND, OPACITY, SIZE, ROTATION, LINE_WIDTH, OFFSET_SCALE, DENSITY, AIRBRUSH, RATE, SKETCH_MODE],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */
-export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter" };
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch" };
 
 /** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
  * it turns on; every other setting at the option's default). */
 export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Readonly<Record<string, string>> }>> = {
   paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
   colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
+  sketchbrush: { name: "Sketch", params: { CompositeOp: "normal", PressureOpacity: "true", PaintOpAction: "1", brush_definition: autoTipXml(40, 0.5) } },
   filter: { name: "DFP", params: { CompositeOp: "copy", PressureSize: "true", brush_definition: autoTipXml(5, 0.5) } },
 };
 function autoTipXml(diameter: number, fade: number): string {

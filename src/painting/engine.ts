@@ -1,6 +1,6 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
-import { type Brush, type DabInput, type DabLook, type Texture, SMUDGE_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, spacingOf } from "./brushes";
+import { type Brush, type DabInput, type DabLook, type Texture, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
@@ -1239,6 +1239,71 @@ const clampBox = (b: Box, w: number, h: number): Box | null => {
 let blurWorks: boolean | null = null;
 /** Whether the 2D canvas blurs with `filter` here (else blur is made by scaling down and up). */
 /**
+ * One line of the sketch engine into its dab (premultiplied RGBA, 0 to 1), over what the move drew already. As the original's painter:
+ * 1 px wide, a DDA line, or Wu's line when anti-aliased; wider, a band of that width. shortcut: the wide band has square ends cut at the
+ * points and is anti-aliased by distance, not the original's polygon fill; the same where it matters (thin sketch lines).
+ */
+export function sketchLine(dab: Float32Array, w: number, h: number, x0: number, y0: number, x1: number, y1: number, width: number, aa: boolean, c: readonly [number, number, number], o: number): void {
+  const plot = (x: number, y: number, cov: number): void => {
+    if (x < 0 || y < 0 || x >= w || y >= h || cov <= 0) return;
+    const a = Math.min(1, cov) * o, i = (y * w + x) * 4;
+    dab[i] = dab[i]! * (1 - a) + c[0] * a;
+    dab[i + 1] = dab[i + 1]! * (1 - a) + c[1] * a;
+    dab[i + 2] = dab[i + 2]! * (1 - a) + c[2] * a;
+    dab[i + 3] = dab[i + 3]! * (1 - a) + a;
+  };
+  if (width <= 1) {
+    if (!aa) {
+      // (DDA: a whole pixel at each step along the longer side, from the first point's pixel)
+      let x = Math.floor(x0), y = Math.floor(y0);
+      const x2 = Math.floor(x1), y2 = Math.floor(y1), xd = x2 - x, yd = y2 - y;
+      plot(x, y, 1);
+      if (Math.abs(yd) > Math.abs(xd)) {
+        const inc = yd > 0 ? 1 : -1, m = (xd / yd) * inc;
+        let fx = x;
+        while (y !== y2) {
+          y += inc;
+          fx += m;
+          plot(Math.round(fx), y, 1);
+        }
+      } else if (xd !== 0) {
+        const inc = xd > 0 ? 1 : -1, m = (yd / xd) * inc;
+        let fy = y;
+        while (x !== x2) {
+          x += inc;
+          fy += m;
+          plot(x, Math.round(fy), 1);
+        }
+      }
+      return;
+    }
+    // (Wu's line: two pixels across each step, shared by how near the line passes)
+    const steep = Math.abs(y1 - y0) > Math.abs(x1 - x0);
+    let ax = x0, ay = y0, bx = x1, by = y1;
+    if (steep) [ax, ay, bx, by] = [ay, ax, by, bx];
+    if (ax > bx) [ax, ay, bx, by] = [bx, by, ax, ay];
+    const dx = bx - ax, g = dx === 0 ? 1 : (by - ay) / dx;
+    const put = (u: number, v: number, cov: number): void => (steep ? plot(v, u, cov) : plot(u, v, cov));
+    for (let u = Math.round(ax); u <= Math.round(bx); u++) {
+      const v = ay + g * (u - ax), f = v - Math.floor(v);
+      put(u, Math.floor(v), 1 - f);
+      put(u, Math.floor(v) + 1, f);
+    }
+    return;
+  }
+  const len = Math.hypot(x1 - x0, y1 - y0), ux = len ? (x1 - x0) / len : 1, uy = len ? (y1 - y0) / len : 0, half = width / 2;
+  const xa = Math.max(0, Math.floor(Math.min(x0, x1) - half - 1)), xb = Math.min(w - 1, Math.ceil(Math.max(x0, x1) + half + 1));
+  const ya = Math.max(0, Math.floor(Math.min(y0, y1) - half - 1)), yb = Math.min(h - 1, Math.ceil(Math.max(y0, y1) + half + 1));
+  for (let y = ya; y <= yb; y++)
+    for (let x = xa; x <= xb; x++) {
+      const px = x + 0.5 - x0, py = y + 0.5 - y0, along = px * ux + py * uy, across = Math.abs(-px * uy + py * ux);
+      if (along < -0.5 || along > len + 0.5) continue;
+      const cov = aa ? Math.max(0, Math.min(1, half - across + 0.5)) * Math.max(0, Math.min(1, Math.min(along + 0.5, len + 0.5 - along))) : across <= half && along >= 0 && along <= len ? 1 : 0;
+      plot(x, y, cov);
+    }
+}
+
+/**
  * The original's channel flags in compositing: a channel that is off keeps what was under the layer; with alpha off, the alpha stays and the
  * layer shows only where there was paint (KoCompositeOpBase, alpha locked). shortcut: the colour where alpha is locked over half-clear
  * paint is the canvas's source-over, not the original's plain mix by the layer's alpha (the same over opaque paint); exact would need the
@@ -1300,7 +1365,7 @@ interface DabShape {
  * layer itself, dab by dab, as wet paint is pushed.
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
-const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs"] as const;
+const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk"] as const;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -1349,7 +1414,8 @@ export class StrokeSession {
       });
     }
     this.erase = style.erase || style.brush.blend === "erase";
-    this.onLayer = style.brush.kind !== "paint" && !this.erase;
+    // (the sketch engine draws its lines on the layer itself, erasing too)
+    this.onLayer = style.brush.kind === "sketch" || (style.brush.kind !== "paint" && !this.erase);
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1465,6 +1531,7 @@ export class StrokeSession {
 
   /** Dabs along the points (and the masking brush's), from where the stroke had got to. */
   private lay(points: readonly StrokePoint[]): void {
+    if (this.style.brush.kind === "sketch") return this.sketchLay(points);
     const going = this.last !== null;
     const from = going ? [this.last!, ...points] : points;
     this.last = points[points.length - 1]!;
@@ -1522,6 +1589,109 @@ export class StrokeSession {
     }
     if (this.onLayer) this.smudge(x, y, ds, look);
     else this.paint(x, y, ds, look);
+    this.added = unite(this.added, box);
+  }
+
+  // ---- the sketch engine (the original's, after the Harmony project): no dabs; each move of the pen joins its point to the stroke's
+  // earlier points that fall inside the brush, by chance, with thin lines
+  /** Its points so far, the radius it measures by (simple mode: once), and its count of moves. */
+  private sk: { pts: Array<readonly [number, number]>; radius: number; count: number } | null = null;
+
+  private sketchLay(points: readonly StrokePoint[]): void {
+    const going = this.last !== null;
+    const from = going ? [this.last!, ...points] : points;
+    this.last = points[points.length - 1]!;
+    // (the first point alone, then each move; a point where the pen did not move draws nothing, as the original's zero spacing)
+    if (!going) this.sketchMove(from[0]!, from[0]!);
+    for (let i = 1; i < from.length; i++) {
+      const a = from[i - 1]!, q = from[i]!;
+      this.gone += Math.hypot(q[0] - a[0], q[1] - a[1]);
+      if (q[0] !== a[0] || q[1] !== a[1]) this.sketchMove(a, q);
+    }
+  }
+
+  private sketchMove(a: StrokePoint, q: StrokePoint): void {
+    const b = this.style.brush, k = b.sketch ?? SKETCH_DEFAULTS, W = this.p.width, H = this.p.height;
+    const angle = Math.atan2(q[1] - a[1], q[0] - a[0]);
+    const input = this.input({ x: q[0], y: q[1], p: q[2], angle, time: q[3] ?? 0, tiltX: q[4] ?? 0, tiltY: q[5] ?? 0, twist: q[6] ?? 0, tangential: q[7] ?? 0, distance: this.gone });
+    const look = dabLook(b, input), sl = sketchLook(b, input);
+    this.lastScale = look.scale;
+    const sk = (this.sk ??= { pts: [], radius: 0, count: 0 });
+    const mx = q[0], my = q[1];
+    sk.pts.push([mx, my]);
+    const size = this.style.size, scale = look.scale;
+    if (size * scale <= 0.01) return;
+    const lineWidth = Math.max(0.9, sl.lineWidth * k.lineWidth), offsetScale = sl.offsetScale * k.offset * 0.01, chance = sl.density * k.probability;
+    const lines: Array<{ x0: number; y0: number; x1: number; y1: number; c: readonly [number, number, number]; o: number }> = [];
+    const [cr, cg, cb] = rgbOf(this.style.colour), plain = [cr / 255, cg / 255, cb / 255] as const;
+    if (k.makeConnection) lines.push({ x0: a[0], y0: a[1], x1: mx, y1: my, c: plain, o: 1 });
+    // (simple mode: a circle of the brush's size measured once; else the brush's own shape at this move)
+    let threshold: number, inside: (dx: number, dy: number, d2: number) => boolean;
+    if (k.simpleMode) {
+      if (sk.count === 0) sk.radius = 0.5 * size;
+      threshold = (sk.radius * scale) ** 2;
+      inside = (_x, _y, d2) => d2 < threshold;
+    } else {
+      const ds = this.shapeOf(look), r = Math.max(ds.w, ds.h) * 0.5, cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1;
+      threshold = r * r;
+      inside = (dx, dy) => Math.abs(dx) <= r && Math.abs(dy) <= r && ds.shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy) > 0;
+    }
+    const density = threshold * chance;
+    let probability = 1 - chance;
+    for (const [px, py] of sk.pts) {
+      const dx = px - mx, dy = py - my, d2 = dx * dx + dy * dy;
+      if (!inside(dx, dy, d2)) continue;
+      if (k.distanceDensity) probability = d2 / density;
+      // (as the original's test: a line only when the chance is at least it, so never when it is not a number, at no distance and no density)
+      if (!(this.rand() >= probability)) continue;
+      const ox = dx * offsetScale, oy = dy * offsetScale;
+      const c = k.randomRGB ? ([this.rand() * plain[0], this.rand() * plain[1], this.rand() * plain[2]] as const) : plain;
+      let o = 1;
+      if (k.distanceOpacity) o *= Math.round(1 - d2 / threshold);
+      if (k.randomOpacity) o *= this.rand();
+      if (k.magnetify) lines.push({ x0: mx + ox, y0: my + oy, x1: px - ox, y1: py - oy, c, o });
+      else lines.push({ x0: mx + ox, y0: my + oy, x1: mx - ox, y1: my - oy, c, o });
+    }
+    sk.count++;
+    if (!lines.length) return;
+    // (the move's lines drawn together, then laid on the layer at the brush's opacity, as the original's dab)
+    const pad = Math.ceil(lineWidth / 2) + 2;
+    const box = clampBox({
+      x0: Math.floor(Math.min(...lines.map((l) => Math.min(l.x0, l.x1))) - pad), y0: Math.floor(Math.min(...lines.map((l) => Math.min(l.y0, l.y1))) - pad),
+      x1: Math.ceil(Math.max(...lines.map((l) => Math.max(l.x0, l.x1))) + pad), y1: Math.ceil(Math.max(...lines.map((l) => Math.max(l.y0, l.y1))) + pad),
+    }, W, H);
+    if (!box) return;
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, dab = new Float32Array(bw * bh * 4);
+    for (const l of lines) sketchLine(dab, bw, bh, l.x0 - box.x0, l.y0 - box.y0, l.x1 - box.x0, l.y1 - box.y0, lineWidth, k.antiAliasing, l.c, l.o);
+    const lx = ctxOf(this.canvas), img = lx.getImageData(box.x0, box.y0, bw, bh), d = img.data, sel = this.p.selectionAlpha();
+    const opacity = Math.max(0, Math.min(1, look.opacity * this.style.opacity)), lock = this.layer.alphaLock;
+    for (let y = 0; y < bh; y++)
+      for (let x = 0; x < bw; x++) {
+        const i = (y * bw + x) * 4;
+        let sa = dab[i + 3]! * opacity;
+        if (sel) sa *= sel[(box.y0 + y) * W + box.x0 + x]! / 255;
+        if (sa <= 0) continue;
+        const da = d[i + 3]! / 255;
+        if (this.erase) {
+          d[i + 3] = Math.round(da * (1 - sa) * 255);
+          continue;
+        }
+        // (the dab keeps its colour premultiplied: its own colour is that over its alpha)
+        const inv = 1 / dab[i + 3]!, sr = dab[i]! * inv, sg = dab[i + 1]! * inv, sb = dab[i + 2]! * inv;
+        if (lock) {
+          if (da === 0) continue;
+          d[i] = Math.round((d[i]! / 255 + (sr - d[i]! / 255) * sa) * 255);
+          d[i + 1] = Math.round((d[i + 1]! / 255 + (sg - d[i + 1]! / 255) * sa) * 255);
+          d[i + 2] = Math.round((d[i + 2]! / 255 + (sb - d[i + 2]! / 255) * sa) * 255);
+          continue;
+        }
+        const oa = sa + da * (1 - sa);
+        d[i] = Math.round(((sr * sa + (d[i]! / 255) * da * (1 - sa)) / oa) * 255);
+        d[i + 1] = Math.round(((sg * sa + (d[i + 1]! / 255) * da * (1 - sa)) / oa) * 255);
+        d[i + 2] = Math.round(((sb * sa + (d[i + 2]! / 255) * da * (1 - sa)) / oa) * 255);
+        d[i + 3] = Math.round(oa * 255);
+      }
+    lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
   }
 

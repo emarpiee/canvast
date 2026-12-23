@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.277 — Painting: the Sketch brush engine (2026-12-23)
+
+- **Added:** the Sketch brush engine, as the original's: thin lines joining each move of the pen to the stroke's earlier points inside the brush; its Brush size page and its Line width, Offset scale and Density options; sketch presets brought in from brush files ([Painting](MANUAL.md#painting))
+- **Fixed before release:** the Digital Colors Mixer and Task Sets panels start hidden with the other extra panels
+
+### For developers
+
+- The brush editor's range rows take a `%Key` form: shown in %, kept as 0 to 1 (Density).
+
 ## 1.4.276 — Painting: test-run fixes (2026-12-23)
 
 ### For developers

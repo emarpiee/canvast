@@ -14,7 +14,28 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch";
+/** The sketch engine's own settings, as brush files keep them (the original's defaults). */
+export interface SketchSettings {
+  /** Offset scale, % (0 to 200). */
+  offset: number;
+  /** Density: the chance of a line, 0 to 1. */
+  probability: number;
+  simpleMode: boolean;
+  /** Paint connection line: each move drawn as a line too. */
+  makeConnection: boolean;
+  magnetify: boolean;
+  randomRGB: boolean;
+  randomOpacity: boolean;
+  distanceOpacity: boolean;
+  distanceDensity: boolean;
+  antiAliasing: boolean;
+  /** Line width, px (1 to 100). */
+  lineWidth: number;
+}
+export const SKETCH_DEFAULTS: SketchSettings = {
+  offset: 30, probability: 0.5, simpleMode: false, makeConnection: true, magnetify: true, randomRGB: false, randomOpacity: false, distanceOpacity: false, distanceDensity: true, antiAliasing: false, lineWidth: 1,
+};
 /** The colour smudge engine's own settings, as brush files keep them. */
 export interface SmudgeSettings {
   /** Dulling: one colour sampled where the last dab was (else smearing: the paint itself dragged along). */
@@ -52,7 +73,7 @@ export interface BrushOption {
   sensors: readonly Sensor[];
   mix: SensorMix;
 }
-export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate";
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density";
 
 /** The masked brush's modes by the names brush files keep them by. */
 export const MASKING_OPS: Readonly<Record<string, TextureMode>> = {
@@ -89,6 +110,7 @@ export interface Brush {
   name: string;
   kind: BrushKind;
   smudge?: SmudgeSettings;
+  sketch?: SketchSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;
@@ -452,6 +474,12 @@ export function dabLook(b: Brush, d: DabInput): DabLook {
     mix: o.mix ? sizeLike(o.mix, d, "mix") : 1,
     hsv: o.hue || o.saturation || o.value ? [o.hue ? hueAt(o.hue, d) : 0, o.saturation ? shiftAt(o.saturation, d, "saturation") : 0, o.value ? shiftAt(o.value, d, "value") : 0] : null,
   };
+}
+
+/** The sketch engine's three options that follow the pen: line width, offset scale and density (1 when off). */
+export function sketchLook(b: Brush, d: DabInput): { lineWidth: number; offsetScale: number; density: number } {
+  const o = b.options;
+  return { lineWidth: sizeLike(o.lineWidth, d, "lineWidth"), offsetScale: sizeLike(o.offsetScale, d, "offsetScale"), density: sizeLike(o.density, d, "density") };
 }
 
 /** An airbrush's time between dabs at a dab, ms, as the original's: its rate, scaled by the Rate option (none when that is 0). */

@@ -203,7 +203,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (k === "EraserMode") return yes(p.get(k));
     const s = pg.rows?.find((r) => r.k === k) ?? (k.startsWith("Texture/") ? patternRows().find((r) => r.k === k) : undefined);
     if (s?.t === "toggle") return p.has(k) ? yes(p.get(k)) : s.def;
-    if (s?.t === "range") return num(p.get(k), s.def);
+    // (a key written "%Key": shown in %, kept as 0 to 1, as the original's Density)
+    if (s?.t === "range") return k.startsWith("%") ? Math.round(num(p.get(k.slice(1)), s.def / 100) * 100) : num(p.get(k), s.def);
     if (s?.t === "choice") return p.get(k) ?? s.def;
     return "";
   };
@@ -238,6 +239,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     }
     const s = pg.rows?.find((r) => r.k === k);
     if (!s) return;
+    if (s.t === "range" && k.startsWith("%")) return put({ [k.slice(1)]: String(Math.round(Number(v)) / 100) });
     put({ [k]: s.t === "toggle" ? bool(v === true) : String(s.t === "range" ? Math.round(Number(v)) : v) });
   };
   /** The sensor whose curve and settings a page shows: the one picked, else its first that is on. */

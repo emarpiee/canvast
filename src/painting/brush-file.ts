@@ -3,7 +3,7 @@
  * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, MASKING_OPS, SENSOR_IDS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, MASKING_OPS, SENSOR_IDS, SKETCH_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
@@ -171,7 +171,7 @@ export interface PresetResult {
 export function brushFromPreset(t: PresetText, file: string, tags: readonly string[] = []): PresetResult {
   const p = t.params, notes: string[] = [], missing: string[] = [];
   const engine = t.engine || p.get("paintop") || "";
-  if (engine !== "paintbrush" && engine !== "colorsmudge" && engine !== "filter") return { brush: null, notes: [`its ${engine || "unknown"} engine is not in this app yet`], missing };
+  if (!ENGINES.has(engine)) return { brush: null, notes: [`its ${engine || "unknown"} engine is not in this app yet`], missing };
   const def = tipOf(p.get("brush_definition") ?? "");
   if (!def) return { brush: null, notes: ["its tip could not be read"], missing };
   let size = def.size;
@@ -245,7 +245,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     else if (src !== "plain") notes.push(`its ${src === "total_random" ? "Total random" : "pattern"} colour source is painted as the plain colour`);
   }
   const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
-  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"];
+  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"];
   if (engine === "colorsmudge") {
     kind = "smudge";
     // (as the original reads them: the smudge length's mode and two ticks, the overlay mode, and the radius kept in hundredths before)
@@ -261,13 +261,26 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     put("hue", optionOf(p, "h", false));
     put("saturation", optionOf(p, "s", false));
     put("value", optionOf(p, "v", false));
+  } else if (engine === "sketchbrush") {
+    kind = "sketch";
+    // (as the original reads them, with its defaults: Sketch/… and its three options that follow the pen)
+    const d = SKETCH_DEFAULTS, b = (k: string, v: boolean): boolean => (p.has(`Sketch/${k}`) ? yes(p.get(`Sketch/${k}`)) : v);
+    sketch = {
+      offset: Math.max(0, Math.min(200, num(p.get("Sketch/offset"), d.offset))), probability: Math.max(0, Math.min(1, num(p.get("Sketch/probability"), d.probability))),
+      simpleMode: b("simpleMode", d.simpleMode), makeConnection: b("makeConnection", d.makeConnection), magnetify: b("magnetify", d.magnetify), randomRGB: b("randomRGB", d.randomRGB),
+      randomOpacity: b("randomOpacity", d.randomOpacity), distanceOpacity: b("distanceOpacity", d.distanceOpacity), distanceDensity: b("distanceDensity", d.distanceDensity),
+      antiAliasing: b("antiAliasing", d.antiAliasing), lineWidth: Math.max(1, Math.min(100, Math.round(num(p.get("Sketch/lineWidth"), d.lineWidth)))),
+    };
+    put("lineWidth", optionOf(p, "Line width", false));
+    put("offsetScale", optionOf(p, "Offset scale", false));
+    put("density", optionOf(p, "Density", false));
   } else if (engine === "filter") {
     if (!/blur/i.test(p.get("Filter/id") ?? "")) return { brush: null, notes: [`its ${p.get("Filter/id") ?? "filter"} filter is not a brush in this app yet`], missing };
     kind = "blur";
   }
   const id = `file:${file}`;
   const brush = makeBrush({
-    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
+    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
     isotropic: yes(p.get("Spacing/Isotropic")), wash: num(p.get("PaintOpAction"), 2) !== 1, opacity, flow, options,
     scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
     // (Eraser on its blending page makes it an eraser, whatever its mode, as the original's)
@@ -453,7 +466,7 @@ export interface ResourceIndex {
   files: Record<string, IndexedFile>;
 }
 export const emptyIndex = (): ResourceIndex => ({ v: 3, files: {} });
-const ENGINES = new Set(["paintbrush", "colorsmudge", "filter"]);
+const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
 export async function presetIcon(bytes: Uint8Array): Promise<string | null> {

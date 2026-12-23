@@ -68,3 +68,25 @@ describe("the masked brush in brush files", () => {
     expect(again.get("MaskingBrush/Preset/brush_definition")).toContain('diameter="42"');
   });
 });
+
+describe("the sketch engine's brushes", () => {
+  it("are read from a preset with the original's defaults, and written back the same", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const d = ENGINE_DEFAULTS["sketchbrush"]!;
+    const b = brushFromPreset({ name: d.name, engine: "sketchbrush", params: new Map([["paintop", "sketchbrush"], ...Object.entries(d.params), ["Sketch/probability", "0.25"], ["Sketch/magnetify", "false"]]) }, "s.kpp").brush!;
+    expect(b.kind).toBe("sketch");
+    expect(b.sketch).toMatchObject({ offset: 30, probability: 0.25, magnetify: false, makeConnection: true, distanceDensity: true, lineWidth: 1 });
+    const back = brushFromPreset({ name: "s", engine: "sketchbrush", params: presetOf(b).params }, "s2.kpp").brush!;
+    expect(back.sketch).toEqual(b.sketch);
+  });
+  it("draw a 1 px DDA line with a whole pixel at each step, and a Wu line shared between two pixels", async () => {
+    const { sketchLine } = await import("../../src/painting/engine");
+    const w = 8, h = 4, dda = new Float32Array(w * h * 4), wu = new Float32Array(w * h * 4);
+    sketchLine(dda, w, h, 0.5, 0.5, 6.5, 2.5, 1, false, [1, 0, 0], 1);
+    const lit = [...Array(w * h).keys()].filter((i) => dda[i * 4 + 3]! > 0);
+    expect(lit.length).toBe(7);
+    expect(lit.every((i) => dda[i * 4 + 3] === 1 && dda[i * 4] === 1)).toBe(true);
+    sketchLine(wu, w, h, 0.5, 1.25, 6.5, 1.25, 1, true, [0, 0, 1], 1);
+    expect(wu[(1 * w + 3) * 4 + 3]! + wu[(2 * w + 3) * 4 + 3]!).toBeCloseTo(1, 5);
+  });
+});
