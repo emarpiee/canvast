@@ -1530,6 +1530,39 @@ test.describe("the Painting view", () => {
     // (every pixel green: blue and red full at 0, green at 255; a painting under 1M pixels is counted whole)
     await expect.poll(hist).toEqual({ fullest: [0, 255, 0], counted: width * height });
   });
+  test("the Artistic Color Selector, as the original's: HSY rings of 12 hues and 7 saturations; a piece clicked is the foreground, the right button the background; the value strip; continuous hues", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    type A = { pieces: number; rings: number; model: string; piece: number; ring: number; light: number; second: string };
+    const art = async (): Promise<A> => ((await state(p)) as unknown as { artistic: A }).artistic;
+    await command(p, "painting.showPanel", { panel: "artistic", on: true });
+    const cv = p.locator("[data-artistic]");
+    await expect(cv).toBeVisible();
+    expect([(await art()).model, (await art()).pieces, (await art()).rings]).toEqual(["hsy", 12, 7]);
+    // (the wheel is the square right of the strip: a point at the left edge of the outer ring is the first hue, red, fully saturated)
+    const box = (await cv.boundingBox())!, strip = Math.trunc(box.width * 0.075), size = Math.min(box.width - strip, box.height);
+    const cx = box.x + strip + Math.trunc((box.width - strip - size) / 2) + size / 2, cy = box.y + Math.trunc((box.height - size) / 2) + size / 2, r = size / 2;
+    // the strip's middle step (of 11) first: a middle value, then the outer ring's first piece, red at full saturation
+    await p.mouse.click(box.x + strip / 2, box.y + (box.height * 5.5) / 11);
+    await expect.poll(async () => (await art()).light).toBe(5);
+    await p.mouse.click(cx - r * 0.93, cy);
+    await expect.poll(async () => [(await art()).piece, (await art()).ring]).toEqual([0, 6]);
+    const red = (await state(p)).colour;
+    expect(parseInt(red.slice(1, 3), 16)).toBeGreaterThan(parseInt(red.slice(3, 5), 16) + 100);
+    // the right button: the background, the foreground kept
+    await p.mouse.click(cx, cy - r * 0.93, { button: "right" });
+    await expect.poll(async () => (await art()).piece).toBe(3);
+    expect((await state(p)).colour).toBe(red);
+    expect((await art()).second).not.toBe("#f2efe8");
+    // the strip's top step: the lightest value of the colour taken
+    await p.mouse.click(box.x + strip / 2, box.y + 2);
+    await expect.poll(async () => (await art()).light).toBe(0);
+    // Continuous Mode: one smooth turn of hues
+    await command(p, "painting.artistic", { pieces: 1 });
+    expect((await art()).pieces).toBe(1);
+    await command(p, "painting.artistic", { reset: true });
+    expect((await art()).pieces).toBe(12);
+  });
   test("the Channels panel, as the original's: Blue, Green, Red and Alpha with their pictures; a tick hides one on the view, a double-click keeps one colour alone; the painting keeps them all", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -3950,7 +3983,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", taskSets: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", artistic: "right 2", taskSets: "right 2" });
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);
@@ -4182,7 +4215,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "taskSets"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "taskSets"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own

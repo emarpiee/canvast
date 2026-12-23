@@ -74,6 +74,7 @@ import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, remo
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
 import { cleanMixer, createMixer, mixerStart, mixesOf, type MixerState } from "./mixer-panel";
+import { artisticStart, cleanArtistic, createArtistic, type ArtisticState } from "./artistic-panel";
 import { cleanTaskSets, createTaskSets, type TaskAction, type TaskSet } from "./task-sets";
 import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
@@ -272,6 +273,7 @@ interface Prefs {
   mixer: MixerState;
   /** The Task Sets panel's kept sets. */
   taskSets: TaskSet[];
+  artistic: ArtisticState;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -279,7 +281,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [] };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart() };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -347,6 +349,7 @@ function readPrefs(raw: string): Prefs {
       palettesRemoved: Array.isArray(o.palettesRemoved) ? o.palettesRemoved.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
       mixer: cleanMixer(o.mixer),
       taskSets: cleanTaskSets(o.taskSets, (a) => a in PAINTING_ACTIONS),
+      artistic: cleanArtistic(o.artistic),
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -1022,7 +1025,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer"), taskSets: panel("taskSets") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer"), artistic: panel("artistic"), taskSets: panel("taskSets") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -1032,7 +1035,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions"), taskSets: actionBar("taskSets", "Task set actions") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions"), taskSets: actionBar("taskSets", "Task set actions"), artistic: actionBar("artistic", "Selector settings") };
   bars.toolOptions!.hidden = true;
 
   // brushes
@@ -1240,8 +1243,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const r = t.closest<HTMLElement>("[data-hex]");
     if (r) host.runCommand("colour", { hex: r.dataset["hex"] });
   });
+  // ---- the Artistic Color Selector panel (src/painting/artistic-panel.ts): its settings kept with the painting's preferences
+  const artisticPanel = createArtistic({ el: panels.artistic, bar: bars.artistic!, state: () => prefs.artistic, colours: () => ({ fg: prefs.colour, bg: prefs.second }), run: (a, o) => host.runCommand(a, o), menu: (at, t, rows) => host.menu(at, t, rows(), rows), icon: (n) => I(n) });
   function drawColours(): void {
     const m = panels.colour.querySelector<HTMLElement>('[data-swatch="main"]')!, s = panels.colour.querySelector<HTMLElement>('[data-swatch="second"]')!;
+    artisticPanel.draw();
     m.style.setProperty("--pt-swatch", prefs.colour);
     s.style.setProperty("--pt-swatch", prefs.second);
     panels.colour.querySelector<HTMLElement>("[data-recent]")!.innerHTML = prefs.recent.map((c) => `<button type="button" class="pt-chip" data-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("");
@@ -5660,6 +5666,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "colour": {
         const hex = str(o["hex"])?.toLowerCase();
         if (!hex || !HEX.test(hex)) return fail('"hex" is #rrggbb.');
+        if (o["second"] === true) {
+          prefs.second = hex;
+          keep();
+          drawColours();
+          return ok;
+        }
         prefs.colour = hex;
         showPicked(hex);
         previews.clear();
@@ -7128,6 +7140,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
         taskPanel.draw();
         return { ok: true, what: nm };
       }
+      case "artistic": {
+        const a0 = prefs.artistic, nx: Record<string, unknown> = { ...a0, luma: [...a0.luma], defaults: [...a0.defaults] };
+        for (const k of ["model", "pieces", "rings", "lights", "inverse", "showBg", "numbers"] as const) if (o[k] !== undefined) nx[k] = o[k];
+        (["lumaR", "lumaG", "lumaB", "gamma"] as const).forEach((k, i) => typeof o[k] === "number" && ((nx["luma"] as number[])[i] = o[k] as number));
+        (["defHue", "defSat", "defValue"] as const).forEach((k, i) => typeof o[k] === "number" && ((nx["defaults"] as number[])[i] = o[k] as number));
+        if (o["reset"] === true) [nx["pieces"], nx["rings"], nx["lights"]] = a0.defaults;
+        prefs.artistic = cleanArtistic(nx);
+        keep();
+        artisticPanel.draw();
+        return ok;
+      }
       case "mixer": {
         // (as the original's Digital Colors Mixer: a mix pressed is the foreground colour; its sliders and colours, and Reset)
         const what = str(o["do"]), i = Math.round(num(o["index"]) ?? -1), hex = str(o["hex"]);
@@ -8315,6 +8338,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         compositions: painting ? painting.compositions.map((c) => ({ ...c })) : [],
         snapshots: painting ? snapshotsOf(painting).list.map((x) => x.name) : [],
         mixer: mixesOf(prefs.mixer, prefs.colour),
+        artistic: { ...prefs.artistic, second: prefs.second, ...artisticPanel.picked() },
         tasks: { recording: tasks.on, list: tasks.list.map((x) => x.a), sets: prefs.taskSets.map((s) => s.name) },
         vector: vectorEd?.ed.info?.() ?? null,
         histogram: histogram.peaks(),

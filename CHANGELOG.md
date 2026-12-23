@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.302 — Painting: Artistic Color Selector (2026-12-23)
+
+- **Added:** the Artistic Color Selector panel for paintings, as the original's: rings of hues and saturations and a value strip, in HSY, HSV, HSL or HSI, with its wheel preferences and docker settings ([Painting](MANUAL.md#painting))
+
 ## 1.4.301 — Painting: Document Information and author profile (2026-12-23)
 
 - **Added:** File › Document Information for paintings: title, subject, keywords, licence, description, dates, revision number and editing time, kept in the file, as the original's ([Painting](MANUAL.md#painting))
