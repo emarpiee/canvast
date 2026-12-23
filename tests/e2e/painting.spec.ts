@@ -3890,6 +3890,35 @@ test.describe("the Painting view", () => {
     expect((await state(p)).strokes).toBe(1);
   });
 
+  test("Touch painting, as the original's: Auto paints with a finger until a pen is used, then a finger moves the view; Disabled never paints", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    // (a line drawn as the browser sends it: down, a few moves, up, by `kind`)
+    const line = (kind: string, id: number): Promise<number> =>
+      p.evaluate(([kind, id]) => {
+        const el = document.querySelector<HTMLCanvasElement>(".pt-surface")!, b = el.getBoundingClientRect();
+        const ev = (type: string, i: number): PointerEvent => new PointerEvent(type, { pointerId: id as number, pointerType: kind as string, pressure: type === "pointerup" ? 0 : 0.7, button: 0, buttons: type === "pointerup" ? 0 : 1, isPrimary: true, bubbles: true, clientX: b.left + b.width * 0.3 + i * 20, clientY: b.top + b.height * 0.5 });
+        el.dispatchEvent(ev("pointerdown", 0));
+        for (let i = 1; i <= 6; i++) el.dispatchEvent(ev("pointermove", i));
+        el.dispatchEvent(ev("pointerup", 6));
+        return (window.__canvastDebug.painting() as unknown as { strokes: number }).strokes;
+      }, [kind, id] as const);
+    const strokes = async (): Promise<number> => (await state(p)).strokes;
+    const s0 = await strokes();
+    await line("touch", 31);
+    await expect.poll(strokes).toBe(s0 + 1);
+    await line("pen", 32);
+    await expect.poll(strokes).toBe(s0 + 2);
+    // (a pen was used: a finger now moves the view)
+    const pose = (await state(p)).pose;
+    await line("touch", 33);
+    await expect.poll(async () => (await state(p)).pose.cx !== pose.cx || (await state(p)).pose.cy !== pose.cy).toBe(true);
+    expect(await strokes()).toBe(s0 + 2);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "on"));
+    await line("touch", 34);
+    await expect.poll(strokes).toBe(s0 + 3);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "auto"));
+  });
   test("on a small screen the touch bar shows and the panels are tabs of one sheet under the painting", async ({ app }) => {
     const p = app.page;
     await p.setViewportSize({ width: 420, height: 820 });

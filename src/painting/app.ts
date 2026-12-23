@@ -5010,7 +5010,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     surface.focus({ preventScroll: true });
     if (e.pointerType === "pen") penSeen = Date.now();
     if (e.pointerType === "touch") {
-      if (Date.now() - penSeen < 3000) return touchNav(e); // (the palm, while a pen is used)
+      // (Settings › Painting › Touch painting, as the original's: Auto paints with a finger until a pen is used, then a finger moves the view)
+      const touchPaints = host.setting("touchPainting");
+      if (touchPaints === "off" || (touchPaints !== "on" && penSeen > 0)) return touchNav(e);
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (touches.size === 2) {
         cancelStroke();
@@ -5622,9 +5624,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     cursor = null;
     redrawOver();
   });
+  /** A finger that does not paint: one moves the view, two pinch it (as the original's touch canvas). */
   function touchNav(e: PointerEvent): void {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
-    if (touches.size === 2) startPinch();
+    if (touches.size === 1) {
+      const m = stageMid();
+      pan = { x: e.clientX, y: e.clientY, cx: pose.cx, cy: pose.cy, mode: viewMode(e, true), zoom: pose.zoom, steps: 0, a0: Math.atan2(e.clientY - m.y, e.clientX - m.x), angle: pose.angle, snapped: false };
+      capture(e.pointerId);
+    } else if (touches.size === 2) {
+      pan = null;
+      startPinch();
+    }
   }
   function startPinch(): void {
     const [a, b] = [...touches.values()];

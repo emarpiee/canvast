@@ -227,6 +227,7 @@ export const SETTINGS = {
   "painting.maxBrushSpeed": { scope: "workspace", default: 30, validate: range(1, 100), effect: "immediate" } as Def<number>,
   "painting.speedSmoothing": { scope: "workspace", default: 3, validate: range(3, 100), effect: "immediate" } as Def<number>,
   "painting.tiltOffset": { scope: "workspace", default: 0, validate: range(-180, 180), effect: "immediate" } as Def<number>,
+  "painting.touchPainting": { scope: "workspace", default: "auto", validate: oneOf("auto", "on", "off"), effect: "immediate" } as Def<"auto" | "on" | "off">,
   "painting.maxBrushSize": { scope: "workspace", default: 1000, validate: range(100, 10000), effect: "immediate" } as Def<number>,
   "painting.renameMerged": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.renamePasted": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,

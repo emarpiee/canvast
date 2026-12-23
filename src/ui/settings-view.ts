@@ -279,6 +279,7 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.zoomHorizontal", label: "Zoom drag across", help: "Dragging to zoom reads left and right, not up and down.", control: { kind: "toggle" } },
       { key: "painting.pasteTransform", label: "Transform after paste", help: "Paste picks the Transform tool on what was pasted.", control: { kind: "toggle" } },
       { key: "painting.switchSelectionCtrlAlt", label: "Swap Ctrl, Alt", help: "Selection tools: Alt starts a new selection, Ctrl takes away.", control: { kind: "toggle" } },
+      { key: "painting.touchPainting", label: "Touch painting", help: "Auto: a finger paints until a pen is used, then it moves the view.", control: { kind: "select", options: [["auto", "Auto"], ["on", "Enabled"], ["off", "Disabled"]] } },
       { key: "painting.samplerShape", label: "Sampler shape", help: "What the colour sampler shows while held: the new colour beside the old one.", control: { kind: "select", options: [["none", "None"], ["circle", "Circle"], ["left", "Rectangle left"], ["right", "Rectangle right"], ["above", "Rectangle above"]] } },
       { key: "painting.samplerDiameter", offWhen: SAMPLER_NOT_CIRCLE, label: "Sampler diameter", help: "The circle's size across.", control: { kind: "range", min: 1, max: 400, step: 1, unit: "px" } },
       { key: "painting.samplerThickness", offWhen: SAMPLER_NOT_CIRCLE, label: "Sampler thickness", help: "The ring's width, a share of its size.", control: { kind: "range", min: 1, max: 50, step: 1, unit: "%" } },
