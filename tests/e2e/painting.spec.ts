@@ -2324,6 +2324,20 @@ test.describe("the Painting view", () => {
     await stroke(p, [[300, 560, 1], [320, 560, 1], [340, 560, 1]], { colour: "#000000" });
     expect((await pixel(p, 300, 560, pa))![3]).toBeGreaterThan(0);
     expect((await pixel(p, 300, 620, pa))![3]).toBe(0);
+    // the Hatching engine: its pages; a dab is lines with gaps between them, cut to the tip, and nothing outside the tip
+    await command(p, "painting.brushNew", { engine: "hatchingbrush" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Hatching options", "Hatching preferences", "Blending Mode", "Separation", "Thickness", "Angle", "Crosshatching", "Opacity", "Size", "Mirror", "Painting Mode"]);
+    await command(p, "painting.layerNew", {});
+    const ht = (await state(p)).active;
+    await stroke(p, [[400, 300, 1]], { size: 40, colour: "#000000" });
+    const inked = await p.evaluate((l) => {
+      let n = 0;
+      for (let y = 290; y < 310; y++) for (let x = 390; x < 410; x++) if ((window.__canvastDebug.paintingPixel(x, y, l)?.[3] ?? 0) > 0) n++;
+      return n;
+    }, ht);
+    expect(inked).toBeGreaterThan(20);
+    expect(inked).toBeLessThan(300);
+    expect((await pixel(p, 400, 340, ht))![3]).toBe(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

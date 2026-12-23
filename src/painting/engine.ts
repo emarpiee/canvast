@@ -1,7 +1,7 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
-import { type Brush, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
@@ -1239,6 +1239,61 @@ const clampBox = (b: Box, w: number, h: number): Box | null => {
 
 let blurWorks: boolean | null = null;
 /** Whether the 2D canvas blurs with `filter` here (else blur is made by scaling down and up). */
+/** The hatching's separation by its option's value, as the original's: halved or doubled in steps over its intervals (2 to 7). */
+export function hatchSeparation(v: number, separation: number, intervals: number): number {
+  if (intervals < 2 || intervals > 7) return separation;
+  const size = 1 / intervals;
+  let base = Math.trunc(intervals / 2), upper = 0;
+  if (intervals % 2 === 0) base--;
+  for (let i = 0; i < intervals; i++) {
+    const lower = upper;
+    upper = i === intervals - 1 ? 1 : upper + size;
+    if (v >= lower && v <= upper) return separation * 2 ** (base - i);
+  }
+  return separation;
+}
+
+/**
+ * One pass of the hatching into a dab whose top left is (ox, oy) on the canvas: lines at `angle` degrees, `separation` apart, through the
+ * origin, crossing the dab, as the original's (its lines found by where they cross the dab's four sides, rounded without subpixel precision).
+ */
+export function hatchLines(dab: Float32Array, w: number, h: number, ox: number, oy: number, angle: number, separation: number, thickness: number, s: HatchingSettings, ink: readonly [number, number, number]): void {
+  const round = (v: number): number => (s.subpixel ? v : v - Math.floor(v) >= 0.5 ? Math.ceil(v) : Math.floor(v));
+  const line = (ax: number, ay: number, bx: number, by: number): void => sketchLine(dab, w, h, ax, ay, bx, by, thickness, s.antialias, ink, 1);
+  // (the three runs of the original: forward from the line through the dab, the one between, then back; each stops when a line misses it)
+  const runs: Array<[boolean, number, boolean]> = [[true, 1, false], [true, 0, true], [false, 1, false]];
+  const most = Math.ceil((w + h) / Math.max(0.5, separation)) * 4 + 8;
+  if (angle === 90 || angle === -90) {
+    const hot = (s.originX - ox) % separation;
+    for (const [fwd, first, one] of runs)
+      for (let i = first; i < first + most; i++) {
+        const sx = fwd ? hot + separation * i : hot - separation * i;
+        if (!(sx >= 0 && sx <= w)) break;
+        line(round(sx), 0, round(sx), round(h));
+        if (one) break;
+      }
+    return;
+  }
+  let dy = Math.abs(separation / Math.cos((angle * Math.PI) / 180));
+  if (!s.subpixel) dy = Math.trunc(dy);
+  if (!(dy > 0)) return;
+  const slope = Math.tan((angle * Math.PI) / 180), hot = (s.originY - slope * s.originX - (oy - slope * ox)) % dy;
+  for (const [fwd, first, one] of runs)
+    for (let i = first; i < first + most; i++) {
+      const c = fwd ? hot + dy * i : hot - dy * i, xs: number[] = [], ys: number[] = [];
+      if (c >= 0 && c <= h) xs.push(0), ys.push(c);
+      if (slope * w + c <= h && slope * w + c >= 0) xs.push(w), ys.push(c + slope * w);
+      if (-c / slope > 0 && -c / slope < w) xs.push(-c / slope), ys.push(0);
+      if ((h - c) / slope > 0 && (h - c) / slope < w) xs.push((h - c) / slope), ys.push(h);
+      if (!xs.length) break;
+      // (only a line with two crossings is drawn: one alone is a corner)
+      if (xs.length === 2) {
+        line(round(xs[0]!), round(ys[0]!), round(xs[1]!), round(ys[1]!));
+        if (one) break;
+      }
+    }
+}
+
 /** A pixel (RGBA 0 to 255) of a box's pixels at a point in it, or null outside it. */
 function pixelAt(px: Uint8ClampedArray, w: number, h: number, x: number, y: number): Uint8ClampedArray | null {
   const sx = Math.floor(x), sy = Math.floor(y);
@@ -1422,7 +1477,7 @@ export class StrokeSession {
     }
     this.erase = style.erase || style.brush.blend === "erase";
     // (the sketch, spray and curve engines draw on the layer itself, erasing too)
-    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || (style.brush.kind !== "paint" && !this.erase);
+    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || style.brush.kind === "hatching" || (style.brush.kind !== "paint" && !this.erase);
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1596,6 +1651,7 @@ export class StrokeSession {
     const reach = (ds.shape.round ? ds.shape.hw : Math.hypot(ds.shape.hw, ds.shape.hh)) + 1;
     const box = clampBox({ x0: Math.floor(x - reach), y0: Math.floor(y - reach), x1: Math.ceil(x + reach), y1: Math.ceil(y + reach) }, this.p.width, this.p.height);
     if (!box) return;
+    if (b.kind === "hatching") return this.hatchDab(x, y, ds, look, input, box);
     if (b.kind === "smudge") {
       const r = this.colourSmudge(x, y, ds, look);
       if (r) this.added = unite(this.added, r);
@@ -1713,6 +1769,57 @@ export class StrokeSession {
       }
     lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
+  }
+
+  // ---- the hatching engine (the original's): parallel lines fixed to the canvas (through its origin), crossed as asked, cut to the tip
+  private hatchDab(x: number, y: number, ds: DabShape, look: DabLook, input: DabInput, box: Box): void {
+    const b = this.style.brush, h = b.hatching ?? HATCHING_DEFAULTS, o = b.options;
+    // (an option that is off reads one half, as the original's)
+    const at = (op: BrushOption | undefined, key: string): number => (op ? sizeLike(op, input, key) : 0.5);
+    const angleV = at(o.hatchAngle, "hatchAngle"), crossV = at(o.crosshatching, "crosshatching"), sepV = at(o.separation, "separation"), thickV = at(o.thickness, "thickness");
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, dab = new Float32Array(bw * bh * 4), ox = box.x0, oy = box.y0;
+    const [cr, cg, cb] = rgbOf(this.style.colour), ink = [cr / 255, cg / 255, cb / 255] as const;
+    if (h.background) {
+      // (the background colour over the dab but its last row and column, as the original fills it)
+      const [br, bg, bb] = rgbOf(this.style.second ?? "#ffffff"), c = [br / 255, bg / 255, bb / 255] as const;
+      for (let yy = 0; yy < bh - 1; yy++) for (let xx = 0; xx < bw - 1; xx++) dabPlot(dab, bw, bh, xx, yy, c, 1, true);
+    }
+    const thickness = Math.max(1, Math.round(h.thickness * thickV));
+    const separation = o.separation ? hatchSeparation(sepV, h.separation, h.intervals) : h.separation;
+    const hatch = (angle: number): void => hatchLines(dab, bw, bh, ox, oy, angle, separation, thickness, h, ink);
+    const spin = (s: number): number => {
+      const t = h.angle + s, f = t < 0 ? -1 : 1, a = Math.abs(t % 180);
+      return a <= 90 ? f * a : f * -(180 - a);
+    };
+    const style = h.crosshatching;
+    if (o.crosshatching) {
+      if (style === 1 && crossV > 0.5) hatch(spin(90));
+      else if (style === 2) {
+        if (crossV > 0.33) hatch(spin(-45));
+        if (crossV > 0.67) hatch(spin(45));
+      } else if (style === 3) {
+        if (crossV > 0.33) hatch(spin(45));
+        if (crossV > 0.67) hatch(spin(-45));
+      } else if (style === 4) hatch(spin(crossV * 360));
+    } else if (style === 1) hatch(spin(90));
+    else if (style === 2 || style === 3) {
+      hatch(spin(style === 2 ? -45 : 45));
+      hatch(spin(style === 2 ? 45 : -45));
+    } else if (style === 4) hatch(spin(-10));
+    if (o.hatchAngle) hatch(spin(angleV * 360 + h.angle));
+    if (style !== 4 && !o.hatchAngle) hatch(h.angle);
+    // (cut to the brush tip, as the original's dab through its mask)
+    const cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1;
+    for (let yy = 0; yy < bh; yy++)
+      for (let xx = 0; xx < bw; xx++) {
+        const dx = ox + xx + 0.5 - x, dy = oy + yy + 0.5 - y, m = ds.shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy), i = (yy * bw + xx) * 4;
+        if (m >= 1) continue;
+        dab[i] = dab[i]! * m;
+        dab[i + 1] = dab[i + 1]! * m;
+        dab[i + 2] = dab[i + 2]! * m;
+        dab[i + 3] = dab[i + 3]! * m;
+      }
+    this.layDab(dab, box, look.opacity * this.style.opacity);
   }
 
   // ---- the particle engine (the original's): particles pulled toward the pen by springs, slowed by its gravity, each step leaving a

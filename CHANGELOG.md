@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.283 — Painting: the Hatching brush engine (2026-12-23)
+
+- **Added:** the Hatching brush engine, as the original's: parallel lines fixed to the canvas through an origin, cut to the brush tip, with its crosshatching styles, separation intervals and preferences, and its Separation, Thickness, Angle and Crosshatching options; hatching presets brought in from brush files ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- A brush-editor choice kept as one tick per answer in the file is listed in `TICK_CHOICES` (`brush-pages.ts`).
+
 ## 1.4.282 — Painting: the Particle brush engine (2026-12-23)
 
 - **Added:** the Particle brush engine, as the original's: particles pulled toward the pen by springs and slowed by gravity, drawing faint threads; its Brush size page (particles, opacity weight, dx and dy scale, gravity, iterations), Airbrush and Rate; particle presets brought in from brush files ([Painting](MANUAL.md#painting))

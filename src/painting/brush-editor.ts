@@ -12,7 +12,7 @@ import { drawCurve } from "./curve-view";
 import { editCurve } from "./curve-view";
 import type { Canvas } from "./engine";
 import { autoTip } from "./tip";
-import { CURVE_PRESETS, ENGINE_NAMES, ENGINE_PAGES, SENSOR_LENGTH, SENSOR_RANGE, type BrushPage } from "./brush-pages";
+import { CURVE_PRESETS, ENGINE_NAMES, ENGINE_PAGES, SENSOR_LENGTH, SENSOR_RANGE, TICK_CHOICES, type BrushPage } from "./brush-pages";
 import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, writeTip, yes, type CurveOption, type PresetSettings, type SensorState } from "./preset";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 import type { Painting } from "./engine";
@@ -205,6 +205,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (s?.t === "toggle") return p.has(k) ? yes(p.get(k)) : s.def;
     // (a key written "%Key": shown in %, kept as 0 to 1, as the original's Density)
     if (s?.t === "range") return k.startsWith("%") ? Math.round(num(p.get(k.slice(1)), s.def / 100) * 100) : num(p.get(k), s.def);
+    const ticks = TICK_CHOICES[k];
+    if (s?.t === "choice" && ticks) return String(Math.max(0, ticks.findIndex((t, i) => (p.has(t) ? yes(p.get(t)) : i === 0))));
     if (s?.t === "choice") return p.get(k) ?? s.def;
     return "";
   };
@@ -239,6 +241,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     }
     const s = pg.rows?.find((r) => r.k === k);
     if (!s) return;
+    const ticks = TICK_CHOICES[k];
+    if (ticks) return put(Object.fromEntries(ticks.map((t, i) => [t, bool(String(i) === String(v))])));
     if (s.t === "range" && k.startsWith("%")) return put({ [k.slice(1)]: String(Math.round(Number(v)) / 100) });
     // (a range kept to its step: whole numbers for most, hundredths for the spray's ratios and weights)
     put({ [k]: s.t === "toggle" ? bool(v === true) : String(s.t === "range" ? +(Math.round(Number(v) / s.step) * s.step).toFixed(6) : v) });

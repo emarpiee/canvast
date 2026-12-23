@@ -204,6 +204,29 @@ const PARTICLE: BrushPage = {
   ],
 };
 
+// (the hatching engine's pages: its lines and their crossing, its preferences, and the four options that follow the pen)
+const HATCHING_OPTIONS: BrushPage = {
+  id: "hatchingOptions", label: "Hatching options", category: "General", kind: "mode",
+  rows: [
+    range("Hatching/angle", "Angle", -90, 90, 1, -60), range("Hatching/separation", "Separation", 1, 30, 0.1, 6), range("Hatching/thickness", "Thickness", 1, 30, 0.1, 1),
+    range("Hatching/origin_x", "Origin X", -300, 300, 1, 50), range("Hatching/origin_y", "Origin Y", -300, 300, 1, 50),
+    { k: "Hatching/style", t: "choice", label: "Crosshatching style", def: "0", opts: [["0", "No crosshatching"], ["1", "Perpendicular plane only"], ["2", "-45° plane then +45° plane"], ["3", "+45° plane then -45° plane"], ["4", "Moiré pattern"]], dropdown: true },
+    range("Hatching/separationintervals", "Input-based intervals", 1, 7, 1, 2),
+  ],
+};
+const HATCHING_PREFERENCES: BrushPage = {
+  id: "hatchingPreferences", label: "Hatching preferences", category: "General", kind: "mode",
+  rows: [tick("Hatching/bool_antialias", "Antialiased lines"), tick("Hatching/bool_subpixelprecision", "Subpixel precision"), tick("Hatching/bool_opaquebackground", "Color background")],
+};
+/** A choice a brush file keeps as one tick per answer (the first that is on is the one), by the choice's own key. */
+export const TICK_CHOICES: Readonly<Record<string, readonly string[]>> = {
+  "Hatching/style": ["Hatching/bool_nocrosshatching", "Hatching/bool_perpendicular", "Hatching/bool_minusthenplus", "Hatching/bool_plusthenminus", "Hatching/bool_moirepattern"],
+};
+const SEPARATION: BrushPage = { id: "separation", label: "Separation", category: "General", kind: "curve", curve: curve("Separation", { lo: "0.0", hi: "1.0" }) };
+const THICKNESS: BrushPage = { id: "thickness", label: "Thickness", category: "General", kind: "curve", curve: curve("Thickness", { lo: "0.0", hi: "1.0" }) };
+const HATCH_ANGLE: BrushPage = { id: "hatchAngle", label: "Angle", category: "General", kind: "curve", curve: curve("Angle", { lo: "0.0", hi: "1.0" }) };
+const CROSSHATCHING: BrushPage = { id: "crosshatching", label: "Crosshatching", category: "General", kind: "curve", curve: curve("Crosshatching", { lo: "0.0", hi: "1.0" }) };
+
 // (the masked brush: a pixel brush of its own under its prefix, its tip with the mode it masks the stroke by, and its own options)
 const MP = "MaskingBrush/Preset/";
 const MASK_TIP: BrushPage = {
@@ -233,13 +256,14 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
+  hatchingbrush: [TIP, HATCHING_OPTIONS, HATCHING_PREFERENCES, BLEND, SEPARATION, THICKNESS, HATCH_ANGLE, CROSSHATCHING, OPACITY, SIZE, MIRROR, SKETCH_MODE],
   particlebrush: [PARTICLE, BLEND, AIRBRUSH, RATE, SKETCH_MODE],
   gridbrush: [GRID_SIZE, PARTICLE_TYPE, BLEND, COLOR_OPTIONS, SKETCH_MODE],
   curvebrush: [CURVE_VALUE, OPACITY, LINE_WIDTH, CURVES_OPACITY, BLEND, SKETCH_MODE],
   sketchbrush: [TIP, SKETCH, BLEND, OPACITY, SIZE, ROTATION, LINE_WIDTH, OFFSET_SCALE, DENSITY, AIRBRUSH, RATE, SKETCH_MODE],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */
-export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle" };
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle", hatchingbrush: "Hatching" };
 
 /** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
  * it turns on; every other setting at the option's default). */
@@ -247,6 +271,7 @@ export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Re
   paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
   colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
   spraybrush: { name: "Spray", params: { CompositeOp: "normal", PressureOpacity: "true", ShapeDynamicsVersion: "2.3", "SprayShape/enabled": "true", "SprayShape/width": "6", "SprayShape/height": "6", "Spray/diameter": "100", "Spray/particleCount": "12", "Spray/spacing": "0.5", "Spray/radialDistributionCenterBiased": "false", brush_definition: autoTipXml(5, 0.5) } },
+  hatchingbrush: { name: "Hatching", params: { CompositeOp: "normal", PressureOpacity: "true", PaintOpAction: "1", PressureSeparation: "true", "Hatching/angle": "-60", "Hatching/separation": "6", "Hatching/thickness": "1", "Hatching/origin_x": "50", "Hatching/origin_y": "50", "Hatching/bool_nocrosshatching": "true", "Hatching/separationintervals": "2", brush_definition: autoTipXml(40, 0.5) } },
   particlebrush: { name: "Particle", params: { CompositeOp: "normal", PaintOpAction: "1", "Particle/count": "50", "Particle/iterations": "10", "Particle/gravity": "0.989", "Particle/weight": "0.2", "Particle/scaleX": "0.3", "Particle/scaleY": "0.3", brush_definition: autoTipXml(5, 0.5) } },
   gridbrush: { name: "Grid", params: { CompositeOp: "normal", PaintOpAction: "1", "Grid/diameter": "25", "Grid/gridWidth": "25", "Grid/gridHeight": "25", "Grid/divisionLevel": "2", "Grid/scale": "1", brush_definition: autoTipXml(5, 0.5) } },
   curvebrush: { name: "Curve", params: { CompositeOp: "normal", PressureOpacity: "true", PaintOpAction: "1", "Curve/strokeHistorySize": "30", "Curve/lineWidth": "1", "Curve/curvesOpacity": "1", brush_definition: autoTipXml(5, 0.5) } },

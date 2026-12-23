@@ -9,7 +9,7 @@
  * one curve (`<Id>UseSameCurve`, `<Id>commonCurve`), how several are put together (`<Id>curveMode`), and its strength (`<Id>Value`).
  */
 import { type Curve, LINEAR } from "./curve";
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import type { AutoTip, ImageTip } from "./tip";
 
 export type Params = Map<string, string>;
@@ -222,8 +222,8 @@ export function writeTip(t: TipDef): string {
 
 const MIX_NUM: Record<SensorMix, number> = { multiply: 0, add: 1, max: 2, min: 3, difference: 4 };
 /** The option ids in files, for the options a brush has. */
-const OPTION_KEYS: Partial<Record<OptionId, string>> = { lineWidth: "Line width", curvesOpacity: "Curves opacity", offsetScale: "Offset scale", density: "Density", size: "Size", opacity: "Opacity", flow: "Flow", ratio: "Ratio", rotation: "Rotation", spacing: "Spacing", scatter: "Scatter", softness: "Softness", mirror: "Mirror", sharpness: "Sharpness", texture: "Texture/Strength/", smudge: "SmudgeRate", colour: "ColorRate", radius: "SmudgeRadius", hue: "h", saturation: "s", value: "v", darken: "Darken", mix: "Mix", rate: "Rate" };
-const CHECKABLE: ReadonlySet<string> = new Set(["Curves opacity", "Size", "Ratio", "Rotation", "Spacing", "Scatter", "Softness", "Mirror", "Sharpness", "Texture/Strength/", "SmudgeRate", "ColorRate", "SmudgeRadius", "h", "s", "v", "Darken", "Mix", "Rate", "Line width", "Offset scale", "Density"]);
+const OPTION_KEYS: Partial<Record<OptionId, string>> = { lineWidth: "Line width", curvesOpacity: "Curves opacity", hatchAngle: "Angle", crosshatching: "Crosshatching", separation: "Separation", thickness: "Thickness", offsetScale: "Offset scale", density: "Density", size: "Size", opacity: "Opacity", flow: "Flow", ratio: "Ratio", rotation: "Rotation", spacing: "Spacing", scatter: "Scatter", softness: "Softness", mirror: "Mirror", sharpness: "Sharpness", texture: "Texture/Strength/", smudge: "SmudgeRate", colour: "ColorRate", radius: "SmudgeRadius", hue: "h", saturation: "s", value: "v", darken: "Darken", mix: "Mix", rate: "Rate" };
+const CHECKABLE: ReadonlySet<string> = new Set(["Angle", "Crosshatching", "Separation", "Thickness", "Curves opacity", "Size", "Ratio", "Rotation", "Spacing", "Scatter", "Softness", "Mirror", "Sharpness", "Texture/Strength/", "SmudgeRate", "ColorRate", "SmudgeRadius", "h", "s", "v", "Darken", "Mix", "Rate", "Line width", "Offset scale", "Density"]);
 
 /** An option of the brush as the original keeps it (sensors from the brush's; the shared curve is the first's when they all match). */
 function optionToState(o: BrushOption | undefined, key: string, strength: number): CurveOption {
@@ -250,7 +250,7 @@ function optionToState(o: BrushOption | undefined, key: string, strength: number
 /** A brush's settings as the original would keep them (for a brush of the app's own, or to save one changed in the editor). */
 export function presetOf(b: Brush): PresetSettings {
   const p: Params = new Map();
-  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : b.kind === "spray" ? "spraybrush" : b.kind === "curve" ? "curvebrush" : b.kind === "grid" ? "gridbrush" : b.kind === "particle" ? "particlebrush" : "paintbrush";
+  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : b.kind === "spray" ? "spraybrush" : b.kind === "curve" ? "curvebrush" : b.kind === "grid" ? "gridbrush" : b.kind === "particle" ? "particlebrush" : b.kind === "hatching" ? "hatchingbrush" : "paintbrush";
   p.set("paintop", engine);
   const tip: TipDef = {
     tip: b.tip, diameter: b.tip.type !== "auto" ? 0 : b.kind === "spray" ? (b.spray?.tip ?? b.size) : b.size, spacing: b.spacing, autoSpacing: b.autoSpacing !== null, autoSpacingCoeff: b.autoSpacing ?? 1,
@@ -264,6 +264,7 @@ export function presetOf(b: Brush): PresetSettings {
     if (id === "lineWidth" && engine !== "sketchbrush" && engine !== "curvebrush") continue;
     if ((id === "offsetScale" || id === "density") && engine !== "sketchbrush") continue;
     if (id === "curvesOpacity" && engine !== "curvebrush") continue;
+    if ((id === "hatchAngle" || id === "crosshatching" || id === "separation" || id === "thickness") && engine !== "hatchingbrush") continue;
     if ((id === "hue" || id === "saturation" || id === "value" || id === "rate") && engine === "filter") continue;
     const o = b.options[id];
     const strength = id === "opacity" ? b.opacity : id === "flow" ? b.flow : id === "smudge" ? (o?.value ?? b.strength) : (o?.value ?? 1);
@@ -303,6 +304,14 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("Curve/strokeHistorySize", String(c.history));
     p.set("Curve/lineWidth", String(c.lineWidth));
     p.set("Curve/curvesOpacity", String(c.opacity));
+  }
+  if (engine === "hatchingbrush") {
+    const h = b.hatching ?? HATCHING_DEFAULTS;
+    for (const [k, v] of [["angle", h.angle], ["separation", h.separation], ["thickness", h.thickness], ["origin_x", h.originX], ["origin_y", h.originY], ["separationintervals", h.intervals]] as const) p.set(`Hatching/${k}`, String(v));
+    for (const [k, i] of [["nocrosshatching", 0], ["perpendicular", 1], ["minusthenplus", 2], ["plusthenminus", 3], ["moirepattern", 4]] as const) p.set(`Hatching/bool_${k}`, bool(h.crosshatching === i));
+    p.set("Hatching/bool_antialias", bool(h.antialias));
+    p.set("Hatching/bool_opaquebackground", bool(h.background));
+    p.set("Hatching/bool_subpixelprecision", bool(h.subpixel));
   }
   if (engine === "particlebrush") {
     const k = b.particle ?? PARTICLE_DEFAULTS;

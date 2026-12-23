@@ -14,7 +14,22 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching";
+/** The hatching engine's own settings (the original's defaults): its lines' angle, separation, thickness and origin, and how it crosses them. */
+export interface HatchingSettings {
+  angle: number;
+  separation: number;
+  thickness: number;
+  originX: number;
+  originY: number;
+  /** 0 none, 1 perpendicular plane only, 2 -45° then +45°, 3 +45° then -45°, 4 moiré pattern. */
+  crosshatching: number;
+  intervals: number;
+  antialias: boolean;
+  background: boolean;
+  subpixel: boolean;
+}
+export const HATCHING_DEFAULTS: HatchingSettings = { angle: -60, separation: 6, thickness: 1, originX: 50, originY: 50, crosshatching: 0, intervals: 2, antialias: false, background: false, subpixel: false };
 /** The particle engine's own settings (the original's defaults): its particles, the steps each move takes, their pull, gravity and weight. */
 export interface ParticleSettings {
   count: number;
@@ -150,7 +165,7 @@ export interface BrushOption {
   sensors: readonly Sensor[];
   mix: SensorMix;
 }
-export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density" | "curvesOpacity";
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density" | "curvesOpacity" | "hatchAngle" | "crosshatching" | "separation" | "thickness";
 
 /** The masked brush's modes by the names brush files keep them by. */
 export const MASKING_OPS: Readonly<Record<string, TextureMode>> = {
@@ -192,6 +207,7 @@ export interface Brush {
   curve?: CurveSettings;
   grid?: GridSettings;
   particle?: ParticleSettings;
+  hatching?: HatchingSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;

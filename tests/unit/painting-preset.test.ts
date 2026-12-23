@@ -158,3 +158,27 @@ describe("the particle engine's brushes", () => {
     expect(back.particle).toEqual(b.particle);
   });
 });
+
+describe("the hatching engine's brushes", () => {
+  it("are read from a preset (the first crossing tick on), and written back the same", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const d = ENGINE_DEFAULTS["hatchingbrush"]!;
+    const b = brushFromPreset({ name: d.name, engine: "hatchingbrush", params: new Map([["paintop", "hatchingbrush"], ...Object.entries(d.params), ["Hatching/bool_nocrosshatching", "false"], ["Hatching/bool_plusthenminus", "true"], ["Hatching/bool_antialias", "true"]]) }, "h.kpp").brush!;
+    expect(b.kind).toBe("hatching");
+    expect(b.hatching).toEqual({ angle: -60, separation: 6, thickness: 1, originX: 50, originY: 50, crosshatching: 3, intervals: 2, antialias: true, background: false, subpixel: false });
+    expect(b.options.separation).toBeTruthy();
+    const back = brushFromPreset({ name: "h", engine: "hatchingbrush", params: presetOf(b).params }, "h2.kpp").brush!;
+    expect(back.hatching).toEqual(b.hatching);
+  });
+  it("space their lines through the origin, and halve the separation at high input with two intervals", async () => {
+    const { hatchLines, hatchSeparation } = await import("../../src/painting/engine");
+    const { HATCHING_DEFAULTS } = await import("../../src/painting/brushes");
+    expect(hatchSeparation(1, 6, 2)).toBe(3);
+    expect(hatchSeparation(0.2, 6, 2)).toBe(6);
+    const w = 20, h = 10, dab = new Float32Array(w * h * 4);
+    hatchLines(dab, w, h, 0, 0, 90, 6, 1, { ...HATCHING_DEFAULTS, originX: 0, originY: 0 }, [0, 0, 0]);
+    const cols = [...Array(w).keys()].filter((x) => dab[(5 * w + x) * 4 + 3]! > 0);
+    expect(cols.length).toBe(4);
+    expect(cols.slice(1).map((c, i) => c - cols[i]!)).toEqual([6, 6, 6]);
+  });
+});
