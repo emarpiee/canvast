@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.299 — Painting: tool settings (2026-12-23)
+
+- **Added:** in Settings › Painting, as the original's General › Tools: Zoom steps, Zoom drag across, Transform after paste, and Swap Ctrl, Alt for the selection tools ([Painting](MANUAL.md#painting))
+
 ## 1.4.298 — Painting: Canvas-only settings (2026-12-23)
 
 - **Added:** Canvas-only settings in Settings › Painting, as the original's: what Show Canvas Only hides (menus, toolbar and tabs, panels, status bar) and whether it goes full screen ([Painting](MANUAL.md#painting))

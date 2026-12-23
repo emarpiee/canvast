@@ -3171,6 +3171,12 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Tab");
     await expect(p.getByTestId("painting-area-right")).toBeVisible();
     expect(((await state(p)) as unknown as { canvasOnly: boolean }).canvasOnly).toBe(false);
+    // Zoom steps in Settings: one step between doublings, so a step in from 100 % is 200 %
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.zoomSteps", 1));
+    await command(p, "painting.actualSize");
+    await command(p, "painting.zoomIn");
+    expect((await state(p)).pose.zoom).toBeCloseTo(2, 6);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.zoomSteps", 2));
     // Canvas-only settings: with the panels kept, Tab hides the bars only
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.canvasOnlyDockers", false));
     await command(p, "painting.canvasOnly", { on: true });

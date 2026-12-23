@@ -212,6 +212,12 @@ export const SETTINGS = {
   "painting.selectionBar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   /** What Show Canvas Only (Tab) hides, as the original's Canvas-only settings: the menus, the toolbar, the panels and toolbox, the
    *  status bar; and whether it goes full screen (the original's title bar). */
+  /** The original's General › Tools: zoom levels between powers of two, the drag-zoom read across, the Transform tool after pasting,
+   *  and the selection tools' Ctrl and Alt swapped. */
+  "painting.zoomSteps": { scope: "workspace", default: 2, validate: range(1, 32), effect: "immediate" } as Def<number>,
+  "painting.zoomHorizontal": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.pasteTransform": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.switchSelectionCtrlAlt": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.canvasOnlyMenu": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.canvasOnlyToolbar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.canvasOnlyDockers": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,

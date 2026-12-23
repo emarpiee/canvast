@@ -1258,8 +1258,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const modeOf = (e: MouseEvent): SelectMode => (e.shiftKey && e.altKey ? "intersect" : e.shiftKey ? "add" : e.altKey ? "subtract" : "replace");
   /** What a selection tool's press does, by its keys as the original's: Ctrl a new one, Shift adds, Alt takes away, Shift and Alt only where both are, Ctrl and Alt where only one is; else its Action. */
   const pressMode = (e: MouseEvent): SelectMode => {
-    const c = e.ctrlKey || e.metaKey;
-    return c && e.altKey && !e.shiftKey ? "xor" : c && !e.altKey && !e.shiftKey ? "replace" : e.shiftKey && e.altKey && !c ? "intersect" : e.shiftKey && !c ? "add" : e.altKey && !c ? "subtract" : prefs.selectAction;
+    // (Swap Ctrl and Alt in Settings: the two keys trade their parts, as the original's)
+    const swap = host.setting("switchSelectionCtrlAlt") === true, ctrl = e.ctrlKey || e.metaKey, c = swap ? e.altKey : ctrl, alt = swap ? ctrl : e.altKey;
+    return c && alt && !e.shiftKey ? "xor" : c && !alt && !e.shiftKey ? "replace" : e.shiftKey && alt && !c ? "intersect" : e.shiftKey && !c ? "add" : alt && !c ? "subtract" : prefs.selectAction;
   };
   const thumbs = new Map<string, Canvas>();
   /** The layer style copied last (Copy Layer Style), for Paste Layer Style; it goes on the system clipboard as text too, as the original's. */
@@ -3393,8 +3394,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     redraw();
   };
   /** A level of the original's zoom levels in (1) or out (-1), at a point of the screen (the view's middle when none). */
+  /** How far a drag to zoom went: up, or right with Zoom drag across in Settings (as the original's). */
+  const zoomDrag = (e: PointerEvent): number => (host.setting("zoomHorizontal") === true ? e.clientX - pan!.x : pan!.y - e.clientY);
   const zoomStep = (dir: 1 | -1, at?: { x: number; y: number }): void => {
-    const [lo, hi] = zoomLimits(), levels = zoomLevels(lo, hi), z = dir > 0 ? nextZoom(pose.zoom, levels) : prevZoom(pose.zoom, levels);
+    const [lo, hi] = zoomLimits(), levels = zoomLevels(lo, hi, Number(host.setting("zoomSteps")) || 2), z = dir > 0 ? nextZoom(pose.zoom, levels) : prevZoom(pose.zoom, levels);
     if (Math.abs(z - pose.zoom) < 1e-9) return;
     zoomAt(z / pose.zoom, at?.x, at?.y);
   };
@@ -4427,11 +4430,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         pose.angle = (((pan.angle + turn) % 360) + 360) % 360;
       } else if (pan.mode === "zoom") {
         // (up zooms in, twice as much every 100 px, at the point pressed)
-        zoomAt((pan.zoom * 2 ** ((pan.y - e.clientY) / 100)) / pose.zoom, pan.x, pan.y);
+        zoomAt((pan.zoom * 2 ** (zoomDrag(e) / 100)) / pose.zoom, pan.x, pan.y);
         return;
       } else if (pan.mode === "zoomStep") {
         // (a level every 50 px)
-        const want = Math.trunc((pan.y - e.clientY) / 50);
+        const want = Math.trunc(zoomDrag(e) / 50);
         while (pan.steps !== want) {
           const d = want > pan.steps ? 1 : -1;
           zoomStep(d, { x: pan.x, y: pan.y });
@@ -7490,6 +7493,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else if (layerClip) r = ops.pasteLayers(p!, layerClip, editOps.pasteOffset(p!, "box" in layerClip ? (layerClip as editOps.PixelClip).box : null, at), true);
         else return fail("There is nothing to paste.");
         if (r.ok) changed();
+        // (Transform after paste in Settings: the Transform tool on what was pasted, as the original's)
+        if (r.ok && host.setting("pasteTransform") === true) act("tool", { tool: "transform" }, allowPaint);
         return r;
       }
       case "sampleScreen": {
