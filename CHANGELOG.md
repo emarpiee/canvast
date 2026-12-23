@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.246 — Painting: Wrap Around Mode (2026-12-23)
+
+- **Added:** Wrap Around Mode in the painting (`Shift`+`W`): the painting shown repeated round itself, strokes past an edge coming in at the other, in both directions or one ([Painting](MANUAL.md#painting))
+
 ## 1.4.245 — Painting: mirror painting (2026-12-23)
 
 - **Added:** mirror painting in the painting: the Horizontal and Vertical Mirror Tools paint each stroke again across a line, with a handle to move it and a menu to hide, lock or center it ([Painting](MANUAL.md#painting))

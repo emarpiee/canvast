@@ -2993,6 +2993,14 @@ test.describe("the Painting view", () => {
     await p.locator('[data-mirror-menu="x"]').click();
     await p.getByRole("menuitem", { name: /Move to Canvas Center X/ }).click();
     await expect.poll(async () => (await mirror()).at[0]).toBe(width / 2);
+    // Wrap Around Mode (Shift+W): a stroke across the right edge comes in at the left
+    await command(p, "painting.mirrorX", { on: false });
+    await p.locator("[data-surface]").focus();
+    await p.keyboard.press("Shift+W");
+    await expect.poll(async () => ((await state(p)) as unknown as { wrap: { on: boolean } }).wrap.on).toBe(true);
+    await command(p, "painting.zoomOut");
+    await app.drag(await screenOf(p, width - 40, height - 60), await screenOf(p, width + 40, height - 60));
+    await expect.poll(async () => (await pixel(p, 20, height - 60))?.[3] ?? 0).toBeGreaterThan(0);
   });
 
   test("the Snapshot panel, as the original's: a copy of the painting kept, switched back to (one undo step here), renamed and removed", async ({ app }) => {

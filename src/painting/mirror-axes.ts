@@ -32,6 +32,27 @@ export function mirrorHands(c: Pick<MirrorConfig, "x" | "y">, ax: number, ay: nu
 export function combineHands(a: readonly Hand[], b: readonly Hand[]): Hand[] {
   return a.flatMap((m) => b.map((n): Hand => [m[0] * n[0] + m[1] * n[2], m[0] * n[1] + m[1] * n[3], m[2] * n[0] + m[3] * n[2], m[2] * n[1] + m[3] * n[3], m[4] * n[0] + m[5] * n[2] + n[4], m[4] * n[1] + m[5] * n[3] + n[5]]));
 }
+export type WrapDirection = "both" | "horizontal" | "vertical";
+/**
+ * Wrap Around Mode: a stroke starting at `start` painted in the copy of the painting it starts in and in the ones around it, so what
+ * goes past an edge comes in at the other (the original wraps the pixels themselves; the same strokes land).
+ */
+export function wrapHands(start: readonly [number, number], w: number, h: number, dir: WrapDirection): Hand[] {
+  const across = dir !== "vertical", down = dir !== "horizontal";
+  const bx = across ? -Math.floor(start[0] / w) * w : 0, by = down ? -Math.floor(start[1] / h) * h : 0;
+  const out: Hand[] = [];
+  for (const i of across ? [0, -1, 1] : [0]) for (const j of down ? [0, -1, 1] : [0]) out.push([1, 0, 0, 1, bx + i * w, by + j * h]);
+  return out;
+}
+/** The copies of the painting the view shows in Wrap Around Mode, as moves (each axis at most 41 copies). */
+export function wrapTiles(box: { x0: number; y0: number; x1: number; y1: number }, w: number, h: number, dir: WrapDirection): Array<[number, number]> {
+  const span = (a: number, b: number, s: number): number[] => {
+    const lo = Math.max(-20, Math.floor(a / s)), hi = Math.min(20, Math.floor(b / s));
+    return Array.from({ length: Math.max(0, hi - lo + 1) }, (_, k) => (lo + k) * s);
+  };
+  const xs = dir !== "vertical" ? span(box.x0, box.x1, w) : [0], ys = dir !== "horizontal" ? span(box.y0, box.y1, h) : [0];
+  return xs.flatMap((x) => ys.map((y): [number, number] => [x, y]));
+}
 /** A line's place as the original takes it from the pointer: to the nearest half pixel. */
 export const halfPixel = (v: number): number => Math.round(v * 2) / 2;
 

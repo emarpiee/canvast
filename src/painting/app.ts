@@ -71,7 +71,7 @@ import { createPalettePanel, openNewPalette, openPaletteEditor, openRemoveGroup,
 import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, removeGroup, removeSwatch, setColumns, setSwatch, swatchAt, swatchesOf, type PaletteDoc } from "./palette-file";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
-import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, type MirrorConfig } from "./mirror-axes";
+import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
@@ -833,6 +833,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <div class="pt-group" role="group" aria-label="Mirror painting">
         ${actBtn("mirrorX", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="x" aria-label="Horizontal mirror options" title="Hide, lock or center the line">${I("chevronDown")}</button>
         ${actBtn("mirrorY", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="y" aria-label="Vertical mirror options" title="Hide, lock or center the line">${I("chevronDown")}</button>
+        ${actBtn("wrapAround", 'aria-pressed="false"')}
       </div>
       <div class="pt-group pt-values">
         <label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
@@ -914,9 +915,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
     placeCursor: () => placeCursor(),
     say: (t) => host.say(t),
   });
-  /** A stroke's copies as the mirror lines make them, for what paints with the brush. */
-  const mirrorPart = (): { hands?: Hand[] } => {
-    const h = mirrorAxes.hands();
+  /** Wrap Around Mode and its direction (the view's, as the original's). */
+  const wrap: { on: boolean; dir: WrapDirection } = { on: false, dir: "both" };
+  /** A stroke's copies: a Multibrush's (`base`), each mirrored by the mirror lines, each wrapped round the painting's edges. */
+  const copies = (start: readonly [number, number], base?: Hand[]): Hand[] | undefined => {
+    const mirrored = mirrorAxes.hands();
+    let hs = base && mirrored ? combineHands(base, mirrored) : (base ?? mirrored);
+    if (wrap.on && painting) {
+      const w = wrapHands(start, painting.width, painting.height, wrap.dir), all = hs ? combineHands(hs, w) : w;
+      // shortcut: past 200 copies (a large Multibrush) the stroke is not wrapped; wrapping the pixels themselves would lift the limit
+      if (all.length <= 200) hs = all;
+    }
+    return hs;
+  };
+  const copiesPart = (start: readonly [number, number]): { hands?: Hand[] } => {
+    const h = copies(start);
     return h ? { hands: h } : {};
   };
   /** The painting shown through the graphics card when it can (WebGL2): the 2D sheet under the pointer then stays clear. */
@@ -1880,6 +1893,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const vm = t.closest<HTMLElement>("[data-view-menu]");
     // (the original's View menu rows this app has: the assistants and their previews, ticked; it stays open as they are ticked)
     const viewRows = (): PaintMenuRow[] => [
+      { name: "Wrap Around Mode", icon: "wrapAround", hint: "Shift+W", checked: wrap.on, does: ["wrapAround", { on: !wrap.on }] },
+      {
+        name: "Wrap Around Mode Direction", icon: "wrapAround", hint: "",
+        sub: ([["both", "Wrap Around Both Directions"], ["horizontal", "Wrap Around Horizontally"], ["vertical", "Wrap Around Vertically"]] as const).map(([d, name]) => ({ name, icon: "wrapAround", hint: "", checked: wrap.dir === d, does: ["wrapAround", { direction: d }] }) as PaintMenuRow),
+      },
       { name: "Show Rulers", icon: "rulerDimension", hint: "", checked: prefs.rulers.show, does: ["rulers", { show: !prefs.rulers.show }] },
       { name: "Rulers Track Pointer", icon: "rulerDimension", hint: "", checked: prefs.rulers.track, does: ["rulers", { track: !prefs.rulers.track }] },
       { name: "Show Guides", icon: "rulerIcon", hint: "", checked: !!painting?.guides.show, does: ["guides", { show: !painting?.guides.show }], ...(painting ? {} : { off: "Open a painting first" }) },
@@ -2037,6 +2055,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     root.querySelector("[data-eraser]")?.setAttribute("aria-pressed", String(eraser));
     root.querySelector('[data-act="mirrorX"]')?.setAttribute("aria-pressed", String(mirrorCfg.x));
     root.querySelector('[data-act="mirrorY"]')?.setAttribute("aria-pressed", String(mirrorCfg.y));
+    root.querySelector('[data-act="wrapAround"]')?.setAttribute("aria-pressed", String(wrap.on));
     root.querySelector('[data-act="mirror"]')?.setAttribute("aria-pressed", String(pose.mirror));
     for (const x of panels.brushes.querySelectorAll<HTMLElement>("[data-brush]")) x.setAttribute("aria-selected", String(x.dataset["brush"] === b.id));
     const p = painting;
@@ -2630,7 +2649,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       glCanvas.remove();
       box = null;
     }
-    if (gl) {
+    // (Wrap Around Mode is drawn in 2D: the painting's copies round it)
+    glCanvas.hidden = wrap.on;
+    if (gl && !wrap.on) {
       if (glCanvas.width !== surface.width || glCanvas.height !== surface.height) {
         glCanvas.width = surface.width;
         glCanvas.height = surface.height;
@@ -2663,8 +2684,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       gl.draw(toDevice, surface.width, surface.height, pose.zoom, !!live);
       return;
     }
-    const at = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${surface.width},${surface.height},${p?.width},${p?.height}`;
-    if (at !== drawnAt) box = null;
+    const at = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${surface.width},${surface.height},${p?.width},${p?.height},${wrap.on},${wrap.dir}`;
+    if (at !== drawnAt || wrap.on) box = null;
     sx.setTransform(1, 0, 0, 1, 0, 0);
     if (!p) {
       sx.clearRect(0, 0, surface.width, surface.height);
@@ -2696,8 +2717,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
       sx.strokeStyle = "rgba(0,0,0,.35)";
       sx.strokeRect(-0.5 / pose.zoom, -0.5 / pose.zoom, p.width + 1 / pose.zoom, p.height + 1 / pose.zoom);
     }
-    drawChecks(p);
-    sx.drawImage(channelsOf(p) === ALL_CHANNELS ? p.comp : channelPicOf(p), 0, 0);
+    const pic = channelsOf(p) === ALL_CHANNELS ? p.comp : channelPicOf(p);
+    if (wrap.on) {
+      const inv = m.inverse(), r = stage.getBoundingClientRect(), c = [[0, 0], [r.width, 0], [0, r.height], [r.width, r.height]].map(([x, y]) => inv.transformPoint(new DOMPoint(x, y)));
+      for (const [dx, dy] of wrapTiles({ x0: Math.min(...c.map((q) => q.x)), y0: Math.min(...c.map((q) => q.y)), x1: Math.max(...c.map((q) => q.x)), y1: Math.max(...c.map((q) => q.y)) }, p.width, p.height, wrap.dir)) {
+        sx.save();
+        sx.translate(dx, dy);
+        drawChecks(p);
+        sx.drawImage(pic, 0, 0);
+        sx.restore();
+      }
+    } else {
+      drawChecks(p);
+      sx.drawImage(pic, 0, 0);
+    }
     sx.restore();
     drawnAt = at;
   }
@@ -3296,7 +3329,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       f.preview?.cancel();
       f.preview = null;
       if (f.pts.length < 2 || (f.start[0] === f.end[0] && f.start[1] === f.end[1])) return redraw();
-      const s = painting?.begin({ ...styleNow(), colour: prefs.colour, ...mirrorPart() });
+      const s = painting?.begin({ ...styleNow(), colour: prefs.colour, ...copiesPart([f.pts[0]![0], f.pts[0]![1]]) });
       if (!s || typeof s === "string") return;
       s.add(f.pts.map((q) => [q[0], q[1], q[2]] as StrokePoint));
       f.preview = s;
@@ -3922,7 +3955,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const [hx, hy] = toPainting(e.clientX, e.clientY);
     const multiHands = tool === "multibrush" ? handsFor(prefs.multibrush, multiOrigin(), { subs: multi.subs, box: multiBox(), start: [hx, hy], rand: Math.random }) : undefined;
     // (the mirror lines mirror each of the Multibrush's copies too)
-    const mirrored = mirrorAxes.hands(), hands = multiHands && mirrored ? combineHands(multiHands, mirrored) : (multiHands ?? mirrored);
+    const hands = copies([hx, hy], multiHands);
     const s = p.begin({ ...styleNow(), ...(hands ? { hands } : {}) });
     if (typeof s === "string") {
       host.say(s);
@@ -5399,6 +5432,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
         drawColours();
         return { ok: true, what: hex };
       }
+      case "wrapAround": {
+        const d = str(o["direction"]);
+        if (d) wrap.dir = d as WrapDirection;
+        if (typeof o["on"] === "boolean" || !d) wrap.on = typeof o["on"] === "boolean" ? o["on"] : !wrap.on;
+        refresh();
+        redraw();
+        return { ok: true, what: `Wrap Around Mode ${wrap.on ? "on" : "off"}` };
+      }
       case "mirrorX":
       case "mirrorY": {
         const ax = a === "mirrorX" ? "x" : "y", up = ax === "x" ? "X" : "Y", lock = `lock${up}` as const, hide = `hide${up}` as const;
@@ -6814,7 +6855,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const closed = curve ? o["closed"] === true : kind !== "line" && kind !== "polyline";
         const swap = kind !== "line" && so.outline === "bg", fg = swap ? prefs.second : prefs.colour, bg = swap ? prefs.colour : prefs.second;
         const fillWith = (closed || curve) && so.fill !== "none" ? (so.fill === "fg" ? fg : bg) : null;
-        const style = kind === "line" || so.outline !== "none" ? { ...styleNow(), colour: fg, ...mirrorPart() } : null;
+        const style = kind === "line" || so.outline !== "none" ? { ...styleNow(), colour: fg, ...copiesPart([pts[0]![0], pts[0]![1]]) } : null;
         const title = { line: "Draw line", rectangle: "Draw rectangle", oval: "Draw ellipse", polygon: "Draw polygon", polyline: "Draw polyline", bezier: "Draw Bezier Curve", path: "Draw Freehand Path" }[kind];
         const r = ops.drawFigure(p!, title, pts, closed, fillWith ? { colour: fillWith, opacity: opacityOf(brush()), blend: eraser ? "erase" : blendOf(brush()) } : null, style);
         if (!r.ok) return r;
@@ -7659,6 +7700,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         grid: painting ? { ...painting.grid, look: prefs.gridLook } : null,
         guides: painting ? { ...painting.guides, look: prefs.guidesLook } : null,
         mirror: { ...mirrorCfg, at: painting ? mirrorAxes.at(painting) : null },
+        wrap: { ...wrap },
         snap: { ...prefs.snap },
         rulers: { ...prefs.rulers },
         references: painting ? { list: painting.refImages.map((r) => ({ ...r, m: [...r.m] })), picked: [...refTool.picked()], selT: [...refTool.selT()], pictures: [...painting.refPictures.keys()].filter((k) => painting!.refImages.some((r) => r.key === k)), view: assistView.references } : null,
