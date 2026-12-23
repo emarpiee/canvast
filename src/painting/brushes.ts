@@ -14,7 +14,22 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape";
+/** The shape engine's own settings (the original's defaults): how the outline is made from the pen's way, and how it is filled. */
+export interface ShapeSettings {
+  speed: boolean;
+  /** 0 to 100 (%). */
+  speedValue: number;
+  smooth: boolean;
+  /** In px. */
+  smoothValue: number;
+  displace: boolean;
+  /** 0 to 100 (%). */
+  displaceValue: number;
+  winding: boolean;
+  hardEdge: boolean;
+}
+export const SHAPE_DEFAULTS: ShapeSettings = { speed: false, speedValue: 50, smooth: true, smoothValue: 20, displace: false, displaceValue: 50, winding: true, hardEdge: false };
 /** The deform engine's own settings (the original's defaults): its brush's shape and spacing, and how it moves the paint under it. */
 export interface DeformSettings {
   diameter: number;
@@ -227,6 +242,7 @@ export interface Brush {
   particle?: ParticleSettings;
   hatching?: HatchingSettings;
   deform?: DeformSettings;
+  shape?: ShapeSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;

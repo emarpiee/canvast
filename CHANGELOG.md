@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.287 — Painting: the Shape brush engine (2026-12-23)
+
+- **Added:** the Shape brush engine, as the original's: the pen's outline filled with the colour, with Speed, Smooth, Displace, Winding fill and Hard edge on its own page; shape presets brought in from brush files ([Painting](MANUAL.md#painting))
+
 ## 1.4.286 — Painting: the Quick brush engine (2026-12-23)
 
 - **Added:** the Quick brush engine, as the original's: a hard round marker whose stroke is one even shape, with its Brush page (diameter, spacing, auto spacing) and its Size and Spacing options; quick presets brought in from brush files ([Painting](MANUAL.md#painting))

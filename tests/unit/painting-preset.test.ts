@@ -205,3 +205,23 @@ describe("the quick engine's brushes", () => {
     expect([back.size, back.spacing, back.autoSpacing, back.kind]).toEqual([12, 0.05, 0.8, "quick"]);
   });
 });
+
+describe("the shape engine's brushes", () => {
+  it("fill an outline by the winding or the even-odd rule, soft or hard at its edge", async () => {
+    const { fillOutline } = await import("../../src/painting/shape-fill");
+    // (a square of 10 with a square of 4 inside it going the same way: a hole only by even-odd)
+    const ring = [[0, 0], [10, 0], [10, 10], [0, 10], [0, 0], [3, 3], [7, 3], [7, 7], [3, 7], [3, 3]] as [number, number][];
+    const wind = new Float32Array(100), odd = new Float32Array(100), soft = new Float32Array(4);
+    fillOutline(wind, 10, 10, 0, 0, ring, true, true);
+    fillOutline(odd, 10, 10, 0, 0, ring, false, true);
+    expect([wind[55], odd[55], odd[11]]).toEqual([1, 0, 1]);
+    fillOutline(soft, 2, 2, 0, 0, [[0, 0], [1.5, 0], [1.5, 2], [0, 2]], true, false);
+    expect([soft[0], soft[1]]).toEqual([1, 0.5]);
+  });
+  it("are read from a preset and written back the same", () => {
+    const b = brushFromPreset({ name: "s", engine: "experimentbrush", params: new Map([["paintop", "experimentbrush"], ["Experiment/speedEnabled", "true"], ["Experiment/speed", "30"], ["Experiment/windingFill", "false"]]) }, "s.kpp").brush!;
+    expect(b.kind).toBe("shape");
+    expect(b.shape).toMatchObject({ speed: true, speedValue: 30, winding: false, smooth: true, smoothValue: 20 });
+    expect(brushFromPreset({ name: "s", engine: "experimentbrush", params: presetOf(b).params }, "s2.kpp").brush!.shape).toEqual(b.shape);
+  });
+});

@@ -2359,6 +2359,15 @@ test.describe("the Painting view", () => {
     await stroke(p, [[300, 650, 1], [400, 650, 1], [500, 650, 1]], { size: 30, opacity: 1, colour: "#000000" });
     expect((await pixel(p, 450, 650, qk))![3]).toBe(255);
     expect((await pixel(p, 450, 675, qk))![3]).toBe(0);
+    // the Shape engine: its pages; the pen's way, closed, is filled, and nothing is laid outside it
+    await command(p, "painting.brushNew", { engine: "experimentbrush" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Experiment Option", "Blending Mode"]);
+    await command(p, "painting.brushSettings", { set: { "Experiment/smoothing": "false" } });
+    await command(p, "painting.layerNew", {});
+    const sh = (await state(p)).active;
+    await stroke(p, [[300, 300, 1], [500, 300, 1], [500, 500, 1], [300, 500, 1]], { size: 10, opacity: 1, colour: "#000000" });
+    expect((await pixel(p, 400, 400, sh))![3]).toBe(255);
+    expect((await pixel(p, 400, 290, sh))![3]).toBe(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

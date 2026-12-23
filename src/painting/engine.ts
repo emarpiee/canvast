@@ -1,10 +1,11 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileKey, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
-import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, SHAPE_DEFAULTS, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
+import { fillOutline } from "./shape-fill";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
@@ -519,6 +520,22 @@ export class Painting {
   }
 
   /** A layer's pixel (RGBA 0 to 255, into `out`) as its kept squares hold it: as it was before the change now running. */
+  /** A box of a layer as its kept squares hold it (as it was before the change now running), into `img` at its corner. */
+  keptBox(n: LayerMeta, x0: number, y0: number, img: ImageData): void {
+    img.data.fill(0);
+    if (!n.tiles) return;
+    const w = img.width, h = img.height;
+    for (const k of tilesIn(x0, y0, x0 + w, y0 + h, this.width, this.height)) {
+      const id = n.tiles.get(k), t = id === undefined ? undefined : this.bank.get(id);
+      if (!t) continue;
+      const [tx, ty] = tileOf(k), ax = Math.max(x0, tx * TILE), bx = Math.min(x0 + w, tx * TILE + t.width), ay = Math.max(y0, ty * TILE), by = Math.min(y0 + h, ty * TILE + t.height);
+      for (let y = ay; y < by; y++) {
+        const from = ((y - ty * TILE) * t.width + (ax - tx * TILE)) * 4;
+        img.data.set(t.data.subarray(from, from + (bx - ax) * 4), ((y - y0) * w + (ax - x0)) * 4);
+      }
+    }
+  }
+
   keptPixel(n: LayerMeta, x: number, y: number, out: number[]): void {
     out[0] = out[1] = out[2] = out[3] = 0;
     if (x < 0 || y < 0 || x >= this.width || y >= this.height || !n.tiles) return;
@@ -1437,7 +1454,7 @@ interface DabShape {
  * layer itself, dab by dab, as wet paint is pushed.
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
-const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev"] as const;
+const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh"] as const;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -1613,6 +1630,7 @@ export class StrokeSession {
   private lay(points: readonly StrokePoint[]): void {
     if (this.style.brush.kind === "sketch") return this.sketchLay(points);
     if (this.style.brush.kind === "curve") return this.curveLay(points);
+    if (this.style.brush.kind === "shape") return this.shapeLay(points);
     if (this.style.brush.kind === "particle") return this.particleLay(points);
     const going = this.last !== null;
     const from = going ? [this.last!, ...points] : points;
@@ -1785,6 +1803,82 @@ export class StrokeSession {
       }
     lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
+  }
+
+  // ---- the shape engine (the original's): the pen's way, closed, is an outline filled with the colour; Speed throws its points ahead,
+  // Smooth makes curves of them, Displace pushes the whole outline away from the pen. The layer under it is put back as it was before
+  // the stroke each time it is filled again, so the fill is laid once.
+  private sh: { pts: Array<readonly [number, number]>; spot: readonly [number, number]; smoothGone: number; speedK: number; speedPt: readonly [number, number]; box: Box | null } | null = null;
+
+  private shapeLay(points: readonly StrokePoint[]): void {
+    const k = this.style.brush.shape ?? SHAPE_DEFAULTS, going = this.last !== null, from = going ? [this.last!, ...points] : points;
+    this.last = points[points.length - 1]!;
+    for (let i = 1; i < from.length; i++) {
+      const a = from[i - 1]!, q = from[i]!;
+      this.gone += Math.hypot(q[0] - a[0], q[1] - a[1]);
+      let s = this.sh;
+      if (!s) {
+        this.sh = s = { pts: [[a[0], a[1]], [q[0], q[1]]], spot: [a[0], a[1]], smoothGone: 0, speedK: 0, speedPt: [a[0], a[1]], box: null };
+        continue;
+      }
+      let p2: readonly [number, number] = [q[0], q[1]];
+      if (k.speed) {
+        const dx = q[0] - a[0], dy = q[1] - a[1], len = Math.hypot(dx, dy);
+        if (len >= 0.1) {
+          s.speedK = 0.6 * s.speedK + 0.4 * (0.5 * len * k.speedValue * 0.01 * 35);
+          s.speedPt = [0.6 * s.speedPt[0] + 0.4 * (a[0] + (dx * s.speedK) / len), 0.6 * s.speedPt[1] + 0.4 * (a[1] + (dy * s.speedK) / len)];
+          p2 = s.speedPt;
+        }
+      }
+      const length = Math.trunc(Math.abs(p2[0] - a[0]) + Math.abs(p2[1] - a[1]));
+      if (k.smooth) {
+        s.smoothGone += length;
+        if (s.smoothGone > k.smoothValue) {
+          // (a curve through the last kept point to halfway to here, in short pieces)
+          const c = s.spot, e = [(c[0] + p2[0]) * 0.5, (c[1] + p2[1]) * 0.5] as const, st = s.pts[s.pts.length - 1]!;
+          for (let j = 1; j <= 8; j++) {
+            const t = j / 8, u = 1 - t;
+            s.pts.push([u * u * st[0] + 2 * u * t * c[0] + t * t * e[0], u * u * st[1] + 2 * u * t * c[1] + t * t * e[1]]);
+          }
+          s.spot = p2;
+          s.smoothGone = 0;
+        }
+      } else s.pts.push(p2);
+      if (k.displace) {
+        // (each point pushed away from where the outline ends, by the strength less the move, as the original's)
+        const by = Math.trunc(k.displaceValue * 0.01 * 14 + 1 - length), end = s.pts[s.pts.length - 1]!;
+        s.pts = s.pts.map((p) => {
+          const dx = p[0] - end[0], dy = p[1] - end[1], l = Math.hypot(dx, dy);
+          return l > 0.5 ? [p[0] + (dx * by) / l, p[1] + (dy * by) / l] : p;
+        });
+        if (s.pts.length % 16 === 0) s.pts = simplifyOutline(s.pts);
+      }
+    }
+    this.shapeFill();
+  }
+
+  private shapeFill(): void {
+    const s = this.sh, k = this.style.brush.shape ?? SHAPE_DEFAULTS;
+    if (!s || s.pts.length < 3) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const [x, y] of s.pts) (x0 = Math.min(x0, x), y0 = Math.min(y0, y), x1 = Math.max(x1, x), y1 = Math.max(y1, y));
+    const now = { x0: Math.floor(x0) - 1, y0: Math.floor(y0) - 1, x1: Math.ceil(x1) + 1, y1: Math.ceil(y1) + 1 };
+    const box = clampBox(s.box ? unite(s.box, now) : now, this.p.width, this.p.height);
+    s.box = now;
+    if (!box) return;
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, lx = ctxOf(this.canvas), was = lx.createImageData(bw, bh);
+    this.p.keptBox(this.layer, box.x0, box.y0, was);
+    lx.putImageData(was, box.x0, box.y0);
+    const cov = new Float32Array(bw * bh), dab = new Float32Array(bw * bh * 4), [r, g, b] = rgbOf(this.style.colour);
+    fillOutline(cov, bw, bh, box.x0, box.y0, s.pts, k.winding, k.hardEdge);
+    for (let i = 0; i < cov.length; i++) {
+      const a = Math.min(1, cov[i]!);
+      dab[i * 4] = (r / 255) * a;
+      dab[i * 4 + 1] = (g / 255) * a;
+      dab[i * 4 + 2] = (b / 255) * a;
+      dab[i * 4 + 3] = a;
+    }
+    this.layDab(dab, box, this.style.opacity);
   }
 
   // ---- the deform engine (the original's): each dab takes the paint inside its ellipse from elsewhere, grown, shrunk, swirled, moved,
@@ -2527,4 +2621,16 @@ export class StrokeSession {
   get changesLayer(): boolean {
     return this.onLayer;
   }
+}
+
+/** An outline with points closer than a hundredth of its size (at least 1 px) to the last kept one left out, as the original keeps it light. */
+function simplifyOutline(pts: Array<readonly [number, number]>): Array<readonly [number, number]> {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of pts) (x0 = Math.min(x0, x), y0 = Math.min(y0, y), x1 = Math.max(x1, x), y1 = Math.max(y1, y));
+  const near = Math.max(0.01 * Math.max(x1 - x0, y1 - y0), 1), out = [pts[0]!];
+  for (let i = 1; i < pts.length; i++) {
+    const a = out[out.length - 1]!, p = pts[i]!;
+    if (i === pts.length - 1 || Math.abs(p[0] - a[0]) + Math.abs(p[1] - a[1]) > near) out.push(p);
+  }
+  return out;
 }
