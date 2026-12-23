@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.312 — Painting: fill with a pattern (2026-12-28)
+
+- **Added:** Pattern as a Fill with choice of the Fill and Enclose and fill tools, as the original's: the Patterns panel's pattern, with its scale and rotation ([Painting](MANUAL.md#painting)).
+
 ## 1.4.311 — Painting: Color Sampler options (2026-12-28)
 
 - **Added:** the Colour sampler's options in Tool Options, as the original's: sample all visible layers or the current one, a radius whose pixels are mixed by their opacity, Blend into the current colour, Update color and Add to palette ([Painting](MANUAL.md#painting)).

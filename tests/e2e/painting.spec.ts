@@ -788,6 +788,15 @@ test.describe("the Painting view", () => {
     const pl = (await state(p)).active;
     expect((await pixel(p, 10, 10, pl))?.[3]).toBe(255);
     expect(await pixel(p, 10, 10, pl)).toEqual(await pixel(p, 266, 266, pl));
+    // the Fill tool with Pattern as its source, at half scale: it repeats every 128 px
+    await command(p, "painting.layerNew");
+    await command(p, "painting.fillOptions", { source: "pattern", patternScale: 50 });
+    await command(p, "painting.floodFill", { x: 10, y: 10, mode: "selection" });
+    const tl = (await state(p)).active;
+    expect((await pixel(p, 10, 10, tl))?.[3]).toBe(255);
+    expect(await pixel(p, 10, 10, tl)).toEqual(await pixel(p, 138, 138, tl));
+    expect(await pixel(p, 10, 10, tl)).not.toEqual(await pixel(p, 74, 74, tl));
+    await command(p, "painting.fillOptions", { source: "fg", patternScale: 100 });
     // Stroke Selection: its window; a solid blue line on the edge, past the selection, nothing inside; then with a fill
     await command(p, "painting.layerNew");
     await command(p, "painting.select", { shape: { kind: "rect", x: 300, y: 200, w: 100, h: 80 } });

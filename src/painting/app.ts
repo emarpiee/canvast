@@ -1907,6 +1907,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ];
   };
   const autoFilterOf = (p: Painting, w: number, h: number) => autoFilter({ w: p.width, h: p.height }, { w, h });
+  /**
+   * What the Fill and Enclose tools paint with: a colour, or the current pattern repeated from the painting's corner, turned and
+   * scaled as the original's (rotate, then scale); null while the pattern is being read.
+   */
+  const fillInk = (f: { source: string; patternScale: number; patternRotate: number }): string | CanvasPattern | null => {
+    if (f.source !== "pattern") return f.source === "bg" ? prefs.second : prefs.colour;
+    const pic = patternPicture(prefs.pattern);
+    if (!pic) {
+      void patternsPanel.ensure(prefs.pattern);
+      return null;
+    }
+    const pat = ctxOf(makeCanvas(1, 1)).createPattern(pic, "repeat")!, k = Math.max(1e-4, f.patternScale / 100);
+    pat.setTransform(new DOMMatrix().rotate(f.patternRotate).scale(k));
+    return pat;
+  };
   /** A sample taken as the original's Color Sampler takes it: mixed into the foreground by Blend (100: the sample itself), each by its opacity. */
   const sampledHex = (c: readonly [number, number, number, number], blend: number): string => {
     const b = Math.trunc(blend * 2.55), fg = [1, 3, 5].map((i) => parseInt(prefs.colour.slice(i, i + 2), 16));
@@ -7714,7 +7729,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
             area = { shape: { kind, x, y, w, h, angle: num(s?.["angle"]) ?? 0 } };
           } else return fail('Give "shape" (rect, ellipse, lasso or bezier) or "brush".');
         }
-        const paint = { colour: e.source === "bg" ? prefs.second : prefs.colour, opacity: e.customBlend ? e.opacity / 100 : opacityOf(b), blend: e.customBlend ? e.blend : blendOf(b) };
+        const ink = fillInk(e);
+        if (!ink) return fail("The pattern is still being read; try again in a moment.");
+        const paint = { colour: ink, opacity: e.customBlend ? e.opacity / 100 : opacityOf(b), blend: e.customBlend ? e.blend : blendOf(b) };
         const r = ops.encloseFill(p!, p!.active, area, e, paint, ops.referencePixels(p!, p!.active, e.reference, e.labels, e.useActive));
         if (r.ok) changed();
         return r;
@@ -7874,7 +7891,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const mode = (str(o["mode"]) ?? prefs.fill.mode) as FillOptions["mode"];
         if (!["selection", "contiguous", "similar"].includes(mode)) return fail('"mode" is selection, contiguous or similar.');
         const f = prefs.fill, b = brush();
-        const paint = { colour: f.source === "bg" ? prefs.second : prefs.colour, opacity: f.customBlend ? f.opacity / 100 : opacityOf(b), blend: f.customBlend ? f.blend : blendOf(b) };
+        const ink = fillInk(f);
+        if (!ink) return fail("The pattern is still being read; try again in a moment.");
+        const paint = { colour: ink, opacity: f.customBlend ? f.opacity / 100 : opacityOf(b), blend: f.customBlend ? f.blend : blendOf(b) };
         // (a press finds its regions in the pixels it began with; a later point of its drag goes on with them, in the same undo step)
         const more = o["drag"] === true && fillRun !== null;
         if (!more) {

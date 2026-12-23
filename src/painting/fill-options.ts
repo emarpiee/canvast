@@ -12,8 +12,10 @@ export type Reference = "current" | "all" | "labeled";
 export interface FillOptions {
   /** What a click fills: the selection (or all of the layer), the region like the clicked pixel, or every region of a similar colour. */
   mode: "selection" | "contiguous" | "similar";
-  /** The foreground or the background colour. */
-  source: "fg" | "bg";
+  /** The foreground or the background colour, or the current pattern (at its scale, %, and turn, degrees clockwise). */
+  source: "fg" | "bg" | "pattern";
+  patternScale: number;
+  patternRotate: number;
   customBlend: boolean;
   /** 0 to 100. */
   opacity: number;
@@ -37,7 +39,7 @@ export interface FillOptions {
   drag: "off" | "any" | "similar";
 }
 
-export const FILL_DEFAULTS: FillOptions = { mode: "contiguous", source: "fg", customBlend: false, opacity: 100, blend: "normal", reference: "current", labels: [], useActive: false, region: "flood", boundary: "#000000", threshold: 8, spread: 100, closeGap: 0, selectionBoundary: true, antiAlias: false, grow: 0, stopAtDarkest: false, feather: 0, drag: "any" };
+export const FILL_DEFAULTS: FillOptions = { mode: "contiguous", source: "fg", patternScale: 100, patternRotate: 0, customBlend: false, opacity: 100, blend: "normal", reference: "current", labels: [], useActive: false, region: "flood", boundary: "#000000", threshold: 8, spread: 100, closeGap: 0, selectionBoundary: true, antiAlias: false, grow: 0, stopAtDarkest: false, feather: 0, drag: "any" };
 
 /** A selection tool's own options (its action is shared by all of them). */
 export interface SelectToolOptions {
@@ -68,7 +70,9 @@ export function cleanFill(o: Partial<Record<keyof FillOptions, unknown>> | undef
   const d = FILL_DEFAULTS, v = o ?? {};
   return {
     mode: pick(v.mode, ["selection", "contiguous", "similar"], d.mode),
-    source: pick(v.source, ["fg", "bg"], d.source),
+    source: pick(v.source, ["fg", "bg", "pattern"], d.source),
+    patternScale: typeof v.patternScale === "number" && Number.isFinite(v.patternScale) ? Math.max(0, Math.min(10000, Math.round(v.patternScale * 100) / 100)) : d.patternScale,
+    patternRotate: typeof v.patternRotate === "number" && Number.isFinite(v.patternRotate) ? Math.round((((v.patternRotate % 360) + 540) % 360 - 180) * 100) / 100 : d.patternRotate,
     customBlend: v.customBlend === true,
     opacity: int(v.opacity, 0, 100, d.opacity),
     blend: pick(v.blend, BLEND_MODES, d.blend),
@@ -112,6 +116,12 @@ export function cleanSelect(t: SelectTool, o: Partial<Record<keyof SelectToolOpt
 
 const REFERENCE_NAMES: ReadonlyArray<readonly [Reference, string]> = [["current", "Active layer"], ["all", "All layers"], ["labeled", "Labeled layers"]];
 const REGION_NAMES: ReadonlyArray<readonly [string, string]> = [["flood", "Similar to clicked"], ["boundary", "Up to a colour"]];
+/** Fill with, as the original's: the colours or the pattern, the pattern's scale and turn shown only for it. */
+const SOURCE_ROWS: readonly PaintSetting[] = [
+  { k: "source", t: "choice", label: "Fill with", opts: [["fg", "Foreground colour"], ["bg", "Background colour"], ["pattern", "Pattern"]], def: "fg" },
+  { k: "patternScale", t: "range", label: "Pattern scale", min: 0, max: 10000, step: 1, def: 100, usual: [0, 500], tip: "Set the scale of the pattern, %", when: ["source", "pattern"] },
+  { k: "patternRotate", t: "range", label: "Pattern rotation", min: -180, max: 180, step: 1, def: 0, usual: [-180, 180], tip: "Set the rotation of the pattern, degrees", when: ["source", "pattern"] },
+];
 const range = (k: string, label: string, min: number, max: number, def: number, tip: string, when?: readonly string[]): PaintSetting => ({ k, t: "range", label, min, max, step: 1, def, usual: [min, max], tip, ...(when ? { when } : {}) });
 
 /** The Fill tool's sections, as the original's: Fill mode, Fill source, Reference, Fill extent, Adjustments, Drag-fill mode. */
@@ -121,7 +131,7 @@ export function fillSections(o: FillOptions, blendNames: Readonly<Record<BlendMo
   out.push({
     title: "Fill source",
     items: [
-      { k: "source", t: "choice", label: "Fill with", opts: [["fg", "Foreground colour"], ["bg", "Background colour"]], def: d.source },
+      ...SOURCE_ROWS,
       { k: "customBlend", t: "toggle", label: "Use custom blending options", def: false, tip: "Set custom blending options instead of using the brush ones" },
       range("opacity", "Opacity", 0, 100, 100, "Set a custom opacity for the fill", ["customBlend", "true"]),
       { k: "blend", t: "choice", label: "Blending mode", opts: BLEND_MODES.map((b) => [b, blendNames[b]] as const), def: "normal", dropdown: true, tip: "Set a custom blend mode for the fill", when: ["customBlend", "true"] },
@@ -230,7 +240,7 @@ export function encloseSections(blendNames: Readonly<Record<BlendMode, string>>)
     {
       title: "Fill source",
       items: [
-        { k: "source", t: "choice", label: "Fill with", opts: [["fg", "Foreground colour"], ["bg", "Background colour"]], def: d.source },
+        ...SOURCE_ROWS,
         { k: "customBlend", t: "toggle", label: "Use custom blending options", def: false, tip: "Set custom blending options instead of using the brush ones" },
         range("opacity", "Opacity", 0, 100, 100, "Set a custom opacity for the fill", ["customBlend", "true"]),
         { k: "blend", t: "choice", label: "Blending mode", opts: BLEND_MODES.map((b) => [b, blendNames[b]] as const), def: "normal", dropdown: true, tip: "Set a custom blend mode for the fill", when: ["customBlend", "true"] },

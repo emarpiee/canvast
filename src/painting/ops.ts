@@ -416,7 +416,7 @@ const at = (px: Pixels, x: number, y: number): [number, number, number, number] 
 };
 
 /** The colour put down where `mask` says (times the opacity, blended as said; with Preserve alpha only where the layer has paint). */
-function paintMask(p: Painting, id: string, mask: Uint8Array | null, colour: string, opacity: number, blend: BlendMode): void {
+function paintMask(p: Painting, id: string, mask: Uint8Array | null, colour: string | CanvasPattern, opacity: number, blend: BlendMode): void {
   const c = p.canvases.get(id)!, n = p.find(id)!.node, x = ctxOf(c);
   let src: Canvas;
   if (mask) {
@@ -450,7 +450,7 @@ export interface FillDrag {
  * with the colour at the opacity and blending mode. A later point of a drag fills its region too, unless it was filled already (or,
  * for similar regions only, it is not the first colour). `merge`: one undo step with the fills before it of the same press.
  */
-export function floodFill(p: Painting, id: string, x: number, y: number, o: FillOptions, paint: { colour: string; opacity: number; blend: BlendMode }, ref: Pixels, drag: FillDrag | null, merge?: string): Done {
+export function floodFill(p: Painting, id: string, x: number, y: number, o: FillOptions, paint: { colour: string | CanvasPattern; opacity: number; blend: BlendMode }, ref: Pixels, drag: FillDrag | null, merge?: string): Done {
   const why = editable(p, id);
   if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
   x = Math.floor(x);
@@ -543,7 +543,7 @@ export type EncloseArea = { shape: Shape } | { brush: ReadonlyArray<readonly [nu
  * Enclose and fill, as the original's: the regions inside the area that its options pick in `ref`, kept inside the selection when it is a
  * boundary, grown, shrunk, softened or smoothed, then filled with a colour; one step to undo.
  */
-export function encloseFill(p: Painting, id: string, area: EncloseArea, o: EncloseOptions, paint: { colour: string; opacity: number; blend: BlendMode }, ref: Pixels): Done {
+export function encloseFill(p: Painting, id: string, area: EncloseArea, o: EncloseOptions, paint: { colour: string | CanvasPattern; opacity: number; blend: BlendMode }, ref: Pixels): Done {
   const why = editable(p, id);
   if (why) return no(why === "Pick a paint layer." ? "You cannot use this tool with the selected layer type." : why);
   const c = makeCanvas(p.width, p.height), x = ctxOf(c);
