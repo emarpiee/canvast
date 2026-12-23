@@ -3282,6 +3282,10 @@ test.describe("the Painting view", () => {
     await p.mouse.move(cb.x + cb.width * 0.5, cb.y + cb.height * 0.15, { steps: 4 });
     await p.mouse.up();
     await expect.poll(async () => (await rgb())[2]).toBeGreaterThan(0x99 + 20);
+    // the point pressed in numbers (Input and Output, 0 to 255), typed to move it
+    await expect(win.getByRole("spinbutton", { name: "Input value" })).toHaveValue("128");
+    await win.getByRole("spinbutton", { name: "Output value" }).fill("255");
+    await expect.poll(async () => (await rgb())[2]).toBeGreaterThan(0xd0);
     await win.getByRole("button", { name: "OK" }).click();
     await expect.poll(async () => (await rgb(400, 300, layer))[2]).toBeGreaterThan(0x99 + 20);
     await command(p, "painting.undo");

@@ -4,9 +4,9 @@
  * a mask of the layer instead). OK runs it on the layer as one undo step; Cancel leaves the layer as it was. The filter's settings
  * (`mountFilterFields`) are the same in the window and in a filter layer's or filter mask's properties.
  */
-import type { Curve } from "./curve";
+import { type Curve, movePoint } from "./curve";
 import { drawCurve, editCurve } from "./curve-view";
-import { mountLevels } from "./levels-widget";
+import { levelsBins, mountLevels } from "./levels-widget";
 import type { Painting } from "./engine";
 import { curveText, curveValue, parseCurve } from "./filter-adjust";
 import type { FilterValue, FilterWidget } from "./filter-kit";
@@ -55,17 +55,48 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     const w = curveW();
     if (!w) return [];
     const opts = w.channels.map((c, i) => [String(i), c[1]] as const);
-    return [{ k: "activeCh", t: "choice", label: "Channel", opts, def: "0", dropdown: true }, ...(w.kind === "crossCurves" ? [{ k: `driver${active()}`, t: "choice" as const, label: "Driver channel", opts, def: String(defaultValues(run().filter)[`driver${active()}`] ?? 0), dropdown: true as const }] : [])];
+    const [inLo, inHi, outLo, outHi] = curveRange();
+    return [
+      { k: "activeCh", t: "choice", label: "Channel", opts, def: "0", dropdown: true },
+      ...(w.kind === "crossCurves" ? [{ k: `driver${active()}`, t: "choice" as const, label: "Driver channel", opts, def: String(defaultValues(run().filter)[`driver${active()}`] ?? 0), dropdown: true as const }] : []),
+      // (the point picked, in the channel's own units, as the original's Input and Output)
+      { k: "curveIn", t: "range", label: "Input", min: inLo, max: inHi, step: 1, def: inLo, usual: [inLo, inHi] },
+      { k: "curveOut", t: "range", label: "Output", min: outLo, max: outHi, step: 1, def: outLo, usual: [outLo, outHi] },
+    ];
   };
+  /** The Input and Output numbers' ranges, as the original's: a colour or alpha 0 to 255, hue, saturation and lightness 0 to 100;
+   *  Cross-channel's 0 to 100 in and -100 to 100 out. */
+  const curveRange = (): [number, number, number, number] => (curveW()?.kind === "crossCurves" ? [0, 100, -100, 100] : active() <= 4 ? [0, 255, 0, 255] : [0, 100, 0, 100]);
+  /** The point of the curve shown that was last pressed (its Input and Output numbers), -1: none. */
+  let picked = -1;
+  /** Whether the histogram behind the curve is logarithmic (the view only, as the original's). */
+  let curveLog = false;
+  const pickedPoint = (): readonly [number, number] | undefined => curveNow()[picked];
   /** Levels' view (its histogram's look, the channel last shown), kept while the window is open. */
   const levelsView = { log: false, scale: 1, lastCh: 0 };
   const isNum = (k: string): boolean => typeof defaultValues(run().filter)[k] === "number";
   const wrows = ctx.rows(q("[data-f-wrows]"), {
     sections: () => [{ title: "Curve", items: curveRows() }],
     noHeads: true,
-    get: (k) => String(run().values[k] ?? 0),
+    get: (k) => {
+      const pt = pickedPoint(), [inLo, inHi, outLo, outHi] = curveRange();
+      if (k === "curveIn") return pt ? Math.round(pt[0] * (inHi - inLo)) + inLo : inLo;
+      if (k === "curveOut") return pt ? Math.round(pt[1] * (outHi - outLo)) + outLo : outLo;
+      return String(run().values[k] ?? 0);
+    },
     set: (k, v) => {
+      if (k === "curveIn" || k === "curveOut") {
+        const pt = pickedPoint(), [inLo, inHi, outLo, outHi] = curveRange();
+        if (!pt) return;
+        const x = k === "curveIn" ? (Number(v) - inLo) / (inHi - inLo) : pt[0], y = k === "curveOut" ? (Number(v) - outLo) / (outHi - outLo) : pt[1];
+        run().values[`curve${active()}`] = curveText(movePoint(curveNow(), picked, x, y));
+        drawShownCurve();
+        wrows.sync();
+        changed();
+        return;
+      }
       run().values[k] = isNum(k) ? Number(v) : String(v);
+      if (k === "activeCh") picked = -1;
       if (k === "activeCh") {
         wrows.build();
         widgets();
@@ -78,6 +109,10 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
       wrows.build();
       widgets();
       changed();
+    },
+    // (Input and Output only while a point is picked)
+    bound: (r, s) => {
+      if ((s.k === "curveIn" || s.k === "curveOut") && !pickedPoint()) for (const c of r.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button")) c.disabled = true;
     },
   });
   const links = () => def().links ?? [];
@@ -139,7 +174,31 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
   /** The curve of the channel shown, as its points. */
   const curveNow = (): Curve => parseCurve(String(run().values[`curve${active()}`] ?? ""));
   const curveCanvas = (): string =>
-    `<canvas class="pt-curve pt-filter-curve" data-f-curve width="240" height="240" aria-label="Curve: drag a point. The channel's values in along the bottom, out up the side."></canvas>`;
+    `<div class="pt-curve-frame"><span class="pt-curve-vgrad" aria-hidden="true"></span><canvas class="pt-curve pt-filter-curve" data-f-curve width="240" height="240" aria-label="Curve: drag a point. The channel's values in along the bottom, out up the side."></canvas><span></span><span class="pt-curve-hgrad" aria-hidden="true"></span></div>
+    <div class="pt-levels-line"><label><input type="checkbox" data-f-curve-log${curveLog ? " checked" : ""}>Logarithmic</label><span class="pt-levels-gap"></span><button type="button" data-f-curve-reset>Reset</button></div>`;
+  /** The histogram of the channel shown behind its curve, as the original's: red, green, blue or alpha only, a line a value. */
+  let curveBins: { src: ImageData | null; bins: Map<number, Uint32Array | null> } | null = null;
+  const histUnder = (x: CanvasRenderingContext2D, w: number, h: number): void => {
+    const ch = active();
+    if (curveW()?.kind === undefined || ch < 1 || ch > 4) return;
+    curveBins ??= { src: ctx.source(), bins: new Map() };
+    if (!curveBins.bins.has(ch)) curveBins.bins.set(ch, curveBins.src ? levelsBins(curveBins.src.data, ch)[0] ?? null : null);
+    const b = curveBins.bins.get(ch);
+    if (!b) return;
+    const top = Math.max(...b), f = curveLog ? h / Math.log(top) : h / top;
+    x.save();
+    x.globalAlpha = 0.2;
+    x.fillStyle = getComputedStyle(x.canvas).getPropertyValue("--hud-fg") || "#888";
+    for (let i = 0; i < 256; i++) {
+      const v = b[i]!, bar = curveLog ? (v > 0 ? Math.trunc(Math.log(v) * f) : 0) : Math.trunc(v * f);
+      if (bar > 0) x.fillRect(Math.floor((i * w) / 256), h - bar, Math.max(1, Math.ceil(w / 256)), bar);
+    }
+    x.restore();
+  };
+  const drawShownCurve = (): void => {
+    const c = el.querySelector<HTMLCanvasElement>("[data-f-curve]");
+    if (c) drawCurve(c, curveNow(), curveValue, histUnder);
+  };
   /** Whether a widget or row with this `when` shows: the row it names has one of the values, and that row shows too (as the rows' own). */
   const shownWhen = (when: readonly string[] | undefined, depth = 0): boolean => {
     if (!when) return true;
@@ -185,8 +244,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     const under = (w: FilterWidget): HTMLElement | null => (w.when ? el.querySelector<HTMLElement>(`[data-f-rows] [data-k="${w.when[0]}"], [data-f-rows-h] [data-k="${w.when[0]}"]`) : null);
     box.innerHTML = shown.filter((w) => !under(w)).map(widgetHtml).join("");
     for (const w of [...shown].reverse()) under(w)?.after(placed(w));
-    const c = box.querySelector<HTMLCanvasElement>("[data-f-curve]");
-    if (c) drawCurve(c, curveNow(), curveValue);
+    drawShownCurve();
     const lv = box.querySelector<HTMLElement>("[data-f-levels]");
     if (lv) mountLevels(lv, ctx, () => run().values, changed, levelsView);
   };
@@ -205,7 +263,8 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     curveNow,
     (c, cur) => {
       run().values[`curve${active()}`] = curveText(cur);
-      drawCurve(c, cur, curveValue);
+      drawCurve(c, cur, curveValue, histUnder);
+      wrows.sync();
       changed();
     },
     (cur) => {
@@ -213,7 +272,28 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
       changed();
     },
     64,
+    (i) => {
+      const was = picked;
+      picked = i;
+      if ((was < 0) !== (i < 0)) wrows.build();
+      else wrows.sync();
+    },
   );
+  // view-state: (Reset: the channel's curve back as it starts; the run's values only, the window's OK runs the filter's command)
+  el.addEventListener("click", (e) => {
+    if (!(e.target as HTMLElement).closest("[data-f-curve-reset]")) return;
+    run().values[`curve${active()}`] = defaultValues(run().filter)[`curve${active()}`] ?? "";
+    picked = -1;
+    wrows.build();
+    drawShownCurve();
+    changed();
+  });
+  // view-state: (the histogram behind the curve, linear or logarithmic: the view only)
+  el.addEventListener("change", (e) => {
+    if (!(e.target as HTMLElement).matches("[data-f-curve-log]")) return;
+    curveLog = (e.target as HTMLInputElement).checked;
+    drawShownCurve();
+  });
   // view-state: (a grid cell's tick: the run's value only; the window's OK or the properties' OK runs the command)
   el.addEventListener("change", (e) => {
     const box = e.target as HTMLInputElement, grid = box.closest<HTMLElement>("[data-f-grid]");

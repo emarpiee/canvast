@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.235 — Painting: curves with numbers (2026-12-23)
+
+- **Added:** the painting's curves windows (Color Adjustment, Cross-channel) as the original's: the point pressed as **Input** and **Output** numbers to type, the channel's histogram behind the curve (**Logarithmic** or not), **Reset**, and the black-to-white strips along the curve ([Painting filters](MANUAL.md#painting-filters))
+
 ## 1.4.234 — Painting: the Levels window (2026-12-23)
 
 - **Added:** the painting's **Levels** window as the original's: lightness only or each channel, the channel's histogram (linear or logarithmic, fit or cut long peaks), input and output sliders with their handles and numbers, the resets, and **Auto Levels** in its own window, shown at once and taken back by Cancel ([Painting filters](MANUAL.md#painting-filters))

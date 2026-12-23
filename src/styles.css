@@ -2,6 +2,7 @@
   --disabled-opacity: 0.38;
   --pt-histogram-ground: oklch(0.2 0 0); /* (the painting Histogram's dark ground, fixed: its colours are added onto it) */
   --pt-histogram-grid: oklch(0.42 0 0);
+  --pt-curve-grad: 8px; /* (a filter curve's strips along its sides) */
   --pt-levels-hist-h: 8rem; /* (the Levels window's histogram) */
   --pt-levels-slider-h: 31px; /* (a levels slider: its 20 px bar and its 11 px handles, as the original's) */
   --pt-channel-thumb: 4rem; /* (the Channels panel's pictures: 64 px at most, as the original's) */
@@ -4509,6 +4510,10 @@ dialog.pt-filter-dlg:not(:modal), dialog.pt-brush-dlg:not(:modal) { position: fi
 .pt-filter-fields { display: grid; gap: var(--s-6); min-width: 0; }
 .pt-filter-fields > :empty { display: none; }
 .pt-filter-curve { width: 100%; aspect-ratio: 1; }
+/* a filter's curve: its black-to-white strips along the left and the bottom, as the original's */
+.pt-curve-frame { display: grid; grid-template-columns: var(--pt-curve-grad) 1fr; gap: var(--s-1); }
+.pt-curve-vgrad { background: linear-gradient(to top, var(--ground-black), var(--ground-white)); border-radius: var(--r-sm); }
+.pt-curve-hgrad { height: var(--pt-curve-grad); background: linear-gradient(to right, var(--ground-black), var(--ground-white)); border-radius: var(--r-sm); }
 /* the Levels window: its lines of buttons, the histogram and the two sliders (levels-widget.ts) */
 .pt-levels { display: grid; gap: var(--s-4); }
 .pt-levels-line { display: flex; align-items: center; gap: var(--s-2); }
