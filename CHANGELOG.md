@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.284 — Painting: test fixes (2026-12-23)
+
+### For developers
+
+- Painting tests: the Spray editor's pages in their groups' order, the two new panels in the dock order, and the brush-import check of an engine the app does not have uses a made-up engine.
+
 ## 1.4.283 — Painting: the Hatching brush engine (2026-12-23)
 
 - **Added:** the Hatching brush engine, as the original's: parallel lines fixed to the canvas through an origin, cut to the brush tip, with its crosshatching styles, separation intervals and preferences, and its Separation, Thickness, Angle and Crosshatching options; hatching presets brought in from brush files ([Painting](MANUAL.md#painting))

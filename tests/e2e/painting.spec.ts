@@ -2281,7 +2281,7 @@ test.describe("the Painting view", () => {
     // the Spray engine: its pages in the original's order; one dab of 50 pixel particles lands inside its area (the brush's size), no more
     // than 50 pixels and none outside
     await command(p, "painting.brushNew", { engine: "spraybrush" });
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Spray Area", "Spray Shape", "Brush Tip", "Opacity", "Size", "Blending Mode", "Shape dynamics", "Color options", "Rotation", "Airbrush", "Rate", "Painting Mode"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Spray Area", "Spray Shape", "Brush Tip", "Opacity", "Size", "Blending Mode", "Shape dynamics", "Rotation", "Color options", "Airbrush", "Rate", "Painting Mode"]);
     await command(p, "painting.brushSettings", { set: { "SprayShape/shape": "3", "Spray/particleCount": "50" } });
     await command(p, "painting.layerNew", {});
     const sp = (await state(p)).active;
@@ -3372,21 +3372,21 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     const square = presetXml("t)_Test_Square", "paintbrush", '<Brush type="auto_brush" spacing="0.1" useAutoSpacing="0" angle="0"><MaskGenerator type="rect" id="default" diameter="30" ratio="1" hfade="1" vfade="1" spikes="2" antialiasEdges="1"/></Brush>');
     const dot = presetXml("Dot_Stamp", "paintbrush", '<Brush type="gbr_brush" filename="dot.gbr" scale="1" spacing="0.5" useAutoSpacing="0" angle="0"/>');
-    const spray = presetXml("Spray", "spraybrush", '<Brush type="auto_brush" spacing="0.1"><MaskGenerator type="circle" id="default" diameter="10" ratio="1" hfade="1" vfade="1" spikes="2"/></Brush>');
+    const other = presetXml("Other", "otherenginebrush", '<Brush type="auto_brush" spacing="0.1"><MaskGenerator type="circle" id="default" diameter="10" ratio="1" hfade="1" vfade="1" spikes="2"/></Brush>');
     const manifest = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:media-type="paintoppresets" manifest:full-path="paintoppresets/Dot_Stamp.kpp"><manifest:tags><manifest:tag>Stamps</manifest:tag></manifest:tags></manifest:file-entry><manifest:file-entry manifest:media-type="brushes" manifest:full-path="brushes/dot.gbr"/></manifest:manifest>`;
     const bundle = zipOf([["mimetype", Buffer.from("application/zip")], ["META-INF/manifest.xml", Buffer.from(manifest)], ["brushes/dot.gbr", gbrFile(12, 12)], ["paintoppresets/Dot_Stamp.kpp", presetFile(dot)]]);
     const panel = p.getByTestId("painting-brushes");
     const [chooser] = await Promise.all([p.waitForEvent("filechooser"), panel.getByRole("button", { name: /Import brushes/ }).click()]);
     await chooser.setFiles([
       { name: "Test_Square.kpp", mimeType: "image/png", buffer: presetFile(square) },
-      { name: "Spray.kpp", mimeType: "image/png", buffer: presetFile(spray) },
+      { name: "Other.kpp", mimeType: "image/png", buffer: presetFile(other) },
       { name: "Mine.bundle", mimeType: "application/zip", buffer: bundle },
     ]);
     await expect.poll(async () => (await state(p)).brushes.filter((b) => b.id.startsWith("file:")).map((b) => [b.id, b.name, b.tags.includes("Stamps")])).toEqual(
       expect.arrayContaining([["file:Test_Square.kpp", "Test Square", false], ["file:Dot_Stamp.kpp", "Dot Stamp", true]]),
     );
     // (an engine this app does not have is left out, and said)
-    expect((await state(p)).brushes.some((b) => b.id === "file:Spray.kpp")).toBe(false);
+    expect((await state(p)).brushes.some((b) => b.id === "file:Other.kpp")).toBe(false);
     // listed from the resource index by their own pictures, not read yet: each is read when it is picked
     expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).map((b) => [b.read, b.picture])).toEqual([[false, true], [false, true]]);
     // (as the original's, a picture is drawn when its brush comes into view)
@@ -4043,7 +4043,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "taskSets"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own
