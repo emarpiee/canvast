@@ -4111,6 +4111,9 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     const status = p.locator("[data-status]");
     await expect(status).toContainText("800 × 600 px");
+    // (the brush now, by name, before the size; another brush picked: its name)
+    const named = (await state(p)).brushes.find((b) => b.id === (await state(p)).brush)!.name;
+    await expect(status.locator("[data-status-brush]")).toHaveText(named);
     const box = status.getByRole("spinbutton", { name: "View angle" }), dial = status.getByRole("slider", { name: /Turn the view/ });
     await command(p, "painting.viewAngle", { degrees: 30 });
     expect((await state(p)).pose.angle).toBe(30);

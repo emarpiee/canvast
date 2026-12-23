@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.352 — Painting: brush name in the status bar (2026-12-24)
+
+- **Added:** the painting's status bar shows the brush in use by name, before the painting's size ([Painting](MANUAL.md#painting))
+
 ## 1.4.351 — Painting: test fixes (2026-12-24)
 
 ### For developers

@@ -1025,6 +1025,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <button type="button" class="pt-btn" data-touch-pie aria-label="Brush pie" title="Brush pie: slide to a brush and lift">${I("penBrush")}</button>
     </div>
     <div class="pt-status" data-status>
+      <span class="pt-status-size" data-status-brush title="The brush now"></span>
       <span class="pt-status-size" data-status-size></span>
       <span class="pt-status-fill"></span>
       <span class="pt-angle" data-angle title="The view's turn, clockwise. Right-click: reset the angle, flip it">
@@ -3319,7 +3320,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     host.menu(g, "Selection bar", [{ name: "Turn off", icon: "eyeOff", hint: "Settings > Painting turns it on again", does: ["selectionBar", { on: false }] }]);
   });
 
-  // ---- the status bar: the painting's size, the view's angle (a dial and a box) and its zoom (a box and a slider)
+  // ---- the status bar: the brush, the painting's size, the view's angle (a dial and a box) and its zoom (a box and a slider)
   const status = root.querySelector<HTMLElement>("[data-status]")!;
   const gauge = status.querySelector<HTMLCanvasElement>("[data-gauge]")!;
   const angleIn = status.querySelector<HTMLInputElement>("[data-angle-in]")!;
@@ -3333,9 +3334,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let statusAt = "";
   function drawStatus(): void {
     const p = painting, a = viewAngle(), z = (pose.zoom / zoomUnit()) * 100;
-    const key = `${p?.width}|${p?.height}|${a}|${z}`;
+    const named = (edited.get(prefs.brush)?.brush ?? brushById(prefs.brush) ?? STARTER_BRUSHES[0]!).name;
+    const key = `${p?.width}|${p?.height}|${a}|${z}|${named}`;
     if (key === statusAt) return;
     statusAt = key;
+    status.querySelector<HTMLElement>("[data-status-brush]")!.textContent = p ? named : "";
     status.querySelector<HTMLElement>("[data-status-size]")!.textContent = p ? `${p.width} × ${p.height} px` : "";
     if (document.activeElement !== angleIn) angleIn.value = String(a);
     gauge.setAttribute("aria-valuenow", String(a));
