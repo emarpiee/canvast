@@ -21,6 +21,7 @@ import { makeModal } from "./modal";
 import { treeGuides, treeSlot } from "./tree";
 import { chooseDialog, confirmDialog, listDialog, promptDialog, promptFields } from "./confirm";
 import { errorsDialog } from "./settings-view";
+import { esc } from "./format";
 import { downloadOriginal } from "./file-actions";
 import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
@@ -43,6 +44,20 @@ import { keyCommand, registerKeyCommands } from "../settings/keymap";
  * AI agents and other outside callers may make, open, save, place and arrange paintings, but not paint strokes, fill or clear: those are
  * refused to them, except in a test setup (canvast opened with #debug, as the automated tests and test builds are).
  */
+/** The painting's Tip of the Day: this app's own tips, each on something the painting does. */
+const PAINT_TIPS = [
+  "Hold Shift and drag on the painting to change the brush size.",
+  "Press Tab to hide the painting's bars and panels and paint in the whole window.",
+  "Hold Ctrl and click the painting to take its colour for the brush.",
+  "Press M to mirror the view: a fresh look shows what went wrong in the proportions.",
+  "The Snapshot panel keeps a copy of the painting to come back to while you try something.",
+  "Alpha lock on a layer keeps its clear parts clear: you paint over its shapes only.",
+  "Ctrl+Shift+G puts the layer in a clipping group: it shows only where the layer under it has paint.",
+  "Ctrl+click a layer's picture in the Layers panel to select what it holds.",
+  "Wrap Around Mode (Shift+W) repeats the painting on every side, for patterns that tile.",
+  "Ctrl+F applies the last filter again, with the same settings.",
+];
+
 export interface PaintingDeps {
   settings: SettingsStore;
   session: Session;
@@ -889,6 +904,20 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!r.ok) return { ok: false, error: r.error };
         for (const k of Object.keys(SETTINGS)) if (k.startsWith("painting.") && !KEPT_BY_RESET.has(k)) resetSetting(k);
         return { ok: true, what: "Reset" };
+      }
+      case "helpTip": {
+        // (the original's Tip of the Day: a tip at a time, Previous and Next; the tips are this app's own)
+        let at = Math.floor(Math.random() * PAINT_TIPS.length);
+        listDialog({
+          title: "Tip of the day", testid: "painting-tip",
+          body: () => `<p data-tip-text>${esc(PAINT_TIPS[at]!)}</p><div class="confirm-actions"><button type="button" data-tip="-1" data-view-state>Previous</button><button type="button" data-tip="1" data-view-state>Next</button></div>`,
+          // view-state: (another tip shown)
+          onClick: (t, refresh) => {
+            const b = t.closest<HTMLElement>("[data-tip]");
+            if (b) (at = (at + Number(b.dataset["tip"]) + PAINT_TIPS.length) % PAINT_TIPS.length), refresh();
+          },
+        });
+        return { ok: true };
       }
       case "helpLog":
         // (the original's Show log for bug reports: here the session's errors, as the About page lists them)

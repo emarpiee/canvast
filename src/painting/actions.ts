@@ -249,6 +249,7 @@ export const PAINTING_ACTIONS = {
   settingsOpen: { title: "Painting settings", hint: "Its page of Settings", kind: "view", icon: "settings" },
   prefsReset: { title: "Reset all settings", hint: "The painting's settings as at first", kind: "edit", icon: "settingReset", options: [{ name: "sure", type: "boolean", doc: "without asking first" }] },
   helpWhatsThis: { title: "What's This?", hint: "A press on a control says what it does", kind: "view", icon: "circleHelp", keys: "Shift+F1", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
+  helpTip: { title: "Daily tip", hint: "A tip on painting here", kind: "view", icon: "graduationCap" },
   helpLog: { title: "Error log", hint: "This session's errors, for a bug report", kind: "view", icon: "circleAlert" },
   helpColour: { title: "Colour information", hint: "How colours are kept and shown", kind: "view", icon: "info" },
   helpAbout: { title: "About canvast", hint: "Its version, this system, its errors", kind: "view", icon: "tabAbout" },

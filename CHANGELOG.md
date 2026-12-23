@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.297 — Painting: Tip of the Day (2026-12-23)
+
+- **Added:** Tip of the Day in the painting's Help menu: a tip at a time on what the painting can do, with Previous and Next ([Painting](MANUAL.md#painting))
+
 ## 1.4.296 — Painting: What's This (2026-12-23)
 
 - **Added:** What's This? (`Shift`+`F1`) in the painting's Help menu, as the original's: the next press on a control says what it does instead of pressing it ([Painting](MANUAL.md#painting))

@@ -3206,6 +3206,12 @@ test.describe("the Painting view", () => {
     await p.getByTestId("painting-view").locator('[data-tool]:not([aria-pressed="true"])').first().click();
     expect((await state(p)).tool).toBe(toolWas);
     await expect(p.getByTestId("painting-view")).not.toHaveClass(/is-whats-this/);
+    // Help: Tip of the Day, another tip on Next
+    await command(p, "painting.helpTip");
+    const tip = p.getByTestId("painting-tip").locator("[data-tip-text]"), tipWas = await tip.textContent();
+    await p.getByTestId("painting-tip").getByRole("button", { name: "Next" }).click();
+    await expect(tip).not.toHaveText(tipWas!);
+    await p.getByTestId("painting-tip-close").click();
     // Help: the log lists this session's errors, as the About page does; the colour information says what colours are kept as
     await command(p, "painting.helpLog");
     await p.getByTestId("about-errors-dialog-close").click();

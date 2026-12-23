@@ -2031,7 +2031,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const hm = t.closest<HTMLElement>("[data-help-menu]");
     // (the original's Help menu rows this app has: both open its About and diagnostics page, which saves the report)
     if (hm) host.menu(hm, "Help", [
-      { name: "What's This?", icon: "circleHelp", hint: "Shift+F1", does: ["helpWhatsThis", {}], sep: true },
+      { name: "What's This?", icon: "circleHelp", hint: "Shift+F1", does: ["helpWhatsThis", {}] },
+      { name: "Tip of the Day", icon: "graduationCap", hint: "A tip on painting here", does: ["helpTip", {}], sep: true },
       { name: "Show system information for bug reports", icon: "tabAbout", hint: "Saved as a diagnostic report", does: ["helpAbout", {}] },
       { name: "Show canvast log for bug reports", icon: "circleAlert", hint: "This session's errors", does: ["helpLog", {}] },
       { name: "Show color management information", icon: "info", hint: "How colours are kept", does: ["helpColour", {}] },
