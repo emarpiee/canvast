@@ -7,6 +7,12 @@
 import type { Shape } from "./tip";
 import { TILE } from "./tiles";
 
+/**
+ * Settings › Painting › Brush flow mode, as the original's: Creamy (flow only thins each dab, the opacity caps the stroke) or Hard (its
+ * older way: the flow also scales the opacity, and a thin dab still adds over what is there).
+ */
+export const flowMode = { hard: false };
+
 /** How one dab is laid down. */
 export interface StampLook {
   /** The shape's turn, radians, and its flips across its own axes. */
@@ -101,7 +107,8 @@ export class Coverage {
     if (x0 >= x1 || y0 >= y1 || look.flow <= 0) return false;
     const cos = Math.cos(look.angle), sin = Math.sin(look.angle), fx = look.flipX ? -1 : 1, fy = look.flipY ? -1 : 1;
     const n = shape.samples, step = 1 / n, w8 = 1 / (n * n);
-    const { flow, cap, wash, threshold, texture } = look, avg = Math.max(cap, look.average);
+    const { flow, wash, threshold, texture } = look, hard = wash && flowMode.hard;
+    const cap = hard ? look.cap * flow : look.cap, avg = Math.max(look.cap, look.average) * (hard ? flow : 1);
     const rough = look.randomness > 0 || look.density < 1;
     for (let ty = Math.floor(y0 / TILE); ty <= Math.floor((y1 - 1) / TILE); ty++) {
       for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x1 - 1) / TILE); tx++) {
@@ -146,7 +153,9 @@ export class Coverage {
               let full: number;
               if (avg > cap) full = avg > dst ? a * cap + (avg - a * cap) * (dst / avg) : dst;
               else full = cap > dst ? dst + (cap - dst) * a : dst;
-              t[k] = dst + (full - dst) * flow;
+              // (the original's alpha darken: with less than full flow, from what stays (Creamy) or the dab over it (Hard) toward `full`)
+              const zero = hard ? a * cap + dst - a * cap * dst : dst;
+              t[k] = zero + (full - zero) * flow;
             }
           }
         }

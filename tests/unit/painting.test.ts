@@ -11,7 +11,7 @@ import { parseCurve, spline } from "../../src/painting/curve";
 import { PAINTING_ACTIONS, ACTION_IDS } from "../../src/painting/actions";
 import { ICONS } from "../../src/ui/icons";
 import type { LayerMeta } from "../../src/painting/engine";
-import { Coverage, outline, plainLook } from "../../src/painting/raster";
+import { Coverage, flowMode, outline, plainLook } from "../../src/painting/raster";
 import { withImageData } from "./image-data";
 
 describe("pressure curves", () => {
@@ -345,6 +345,17 @@ describe("brushes and actions", () => {
     const c = new Coverage(16, 16), round = autoShape(autoTip(), 8, 1);
     for (let i = 0; i < 40; i++) c.stamp(8, 8, round, plainLook(1, 0.4));
     expect(c.at(8, 8)).toBeCloseTo(0.4, 3);
+    // half flow, two dabs: Creamy thins each toward full (0.5, 0.75); Hard, the original's older mode, scales the opacity by the flow
+    // and lays a thin dab over what is there (0.5, 0.625)
+    for (const [hard, want] of [[false, 0.75], [true, 0.625]] as const) {
+      flowMode.hard = hard;
+      const f = new Coverage(16, 16);
+      f.stamp(8, 8, round, plainLook(0.5, 1));
+      expect(f.at(8, 8)).toBeCloseTo(0.5, 3);
+      f.stamp(8, 8, round, plainLook(0.5, 1));
+      expect(f.at(8, 8)).toBeCloseTo(want, 3);
+    }
+    flowMode.hard = false;
     // building up: each dab laid over the last, so overlaps darken past one dab's opacity
     const d = new Coverage(16, 16);
     for (let i = 0; i < 3; i++) d.stamp(8, 8, round, { ...plainLook(1, 0.4), wash: false });

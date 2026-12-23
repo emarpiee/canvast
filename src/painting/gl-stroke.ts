@@ -5,7 +5,7 @@
  * dab's own box is worked on, whatever the brush's size, so a large soft brush costs the processor nothing while it paints.
  */
 import type { Box, GpuStroke, GpuStrokes, GpuTexture, Painting } from "./engine";
-import type { StampLook } from "./raster";
+import { flowMode, type StampLook } from "./raster";
 import type { GpuShape, Shape, TipPicture } from "./tip";
 import { BLEND_GLSL, FULL_VS, type GlLayers, type Tex, program } from "./gl-view";
 
@@ -30,6 +30,7 @@ uniform float u_flow;
 uniform float u_cap;
 uniform float u_avg;
 uniform int u_wash;
+uniform int u_hard;
 uniform float u_thr;     // < 0: no sharpness
 uniform float u_soft;    // Soften edge, 0 to 100
 uniform float u_rand;    // the tip's noise
@@ -173,10 +174,11 @@ void main() {
   float v;
   if (u_wash == 0) v = dst + (1.0 - dst) * a * u_cap * u_flow;
   else {
-    float full;
-    if (u_avg > u_cap) full = u_avg > dst ? a * u_cap + (u_avg - a * u_cap) * (dst / u_avg) : dst;
-    else full = u_cap > dst ? dst + (u_cap - dst) * a : dst;
-    v = dst + (full - dst) * u_flow;
+    float full, cap = u_hard == 1 ? u_cap * u_flow : u_cap, avg = u_hard == 1 ? u_avg * u_flow : u_avg;
+    if (avg > cap) full = avg > dst ? a * cap + (avg - a * cap) * (dst / avg) : dst;
+    else full = cap > dst ? dst + (cap - dst) * a : dst;
+    float z = u_hard == 1 ? a * cap + dst - a * cap * dst : dst;
+    v = z + (full - z) * u_flow;
   }
   o = vec4(v, 0.0, 0.0, 1.0);
 }`;
@@ -379,6 +381,7 @@ export class GlStrokes implements GpuStrokes {
     gl.uniform1f(u("u_cap"), look.cap);
     gl.uniform1f(u("u_avg"), Math.max(look.cap, look.average));
     gl.uniform1i(u("u_wash"), look.wash ? 1 : 0);
+    gl.uniform1i(u("u_hard"), flowMode.hard ? 1 : 0);
     gl.uniform1f(u("u_thr"), look.threshold ?? -1);
     gl.uniform1f(u("u_soft"), look.soften);
     gl.uniform1f(u("u_rand"), look.randomness);

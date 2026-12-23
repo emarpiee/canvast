@@ -2,7 +2,7 @@ import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
 import { drawCurve as paintCurve, editCurve } from "./curve-view";
 import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, withPressure, type Brush } from "./brushes";
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
-import { edgePath, outline, rgbOf } from "./raster";
+import { edgePath, flowMode, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
 import { LAYER_BLEND_OPTS } from "./composite-ops";
 import { CUMULATIVE_DEFAULTS, type CumulativeUndo } from "./engine";
@@ -5847,8 +5847,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   host.onSetting((n) => /^(checker|borderColour)/.test(n) && (displayLook(), redraw()));
   // (the pen's speed and tilt, as Settings › Painting › Tablet says)
   const penLook = (): void => void Object.assign(penSettings, { max: Number(host.setting("maxBrushSpeed")) || 30, samples: Number(host.setting("speedSmoothing")) || 3, tiltOffset: Number(host.setting("tiltOffset")) || 0 });
+  const flowLook = (): void => void (flowMode.hard = host.setting("flowMode") === "hard");
   penLook();
+  flowLook();
   host.onSetting((n) => (n === "maxBrushSpeed" || n === "speedSmoothing" || n === "tiltOffset") && penLook());
+  host.onSetting((n) => n === "flowMode" && flowLook());
   host.onSetting((n) => n === "maxBrushSize" && (syncValues(), toolOptions.draw()));
   host.onSetting((n) => n.startsWith("canvasOnly") && (canvasOnlyParts(), redraw()));
   host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());
