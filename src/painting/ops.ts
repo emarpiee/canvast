@@ -311,6 +311,7 @@ export interface LayerProps {
   file?: string;
   passThrough?: boolean;
   transform?: LayerMeta["transform"];
+  channels?: readonly boolean[];
 }
 
 export function setLayer(p: Painting, id: string, props: LayerProps): Done {
@@ -340,6 +341,10 @@ export function setLayer(p: Painting, id: string, props: LayerProps): Done {
     if (props.file !== undefined) n.file = props.file;
     if (props.passThrough !== undefined && n.kind === "group") n.passThrough = props.passThrough;
     if (props.transform !== undefined) n.transform = props.transform;
+    if (props.channels !== undefined) {
+      if (props.channels.every((on) => on)) delete n.channels;
+      else n.channels = [...props.channels];
+    }
   }, 0, merge);
   return { ok: true };
 }

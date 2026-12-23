@@ -5959,6 +5959,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
           const tf = o["transform"];
           if (tf !== undefined && (!tf || typeof tf !== "object" || Object.entries(tf).some(([k, v]) => !["dx", "dy", "sx", "sy", "angle"].includes(k) || typeof v !== "number" || !Number.isFinite(v))))
             return fail('"transform" is {"dx", "dy", "sx", "sy", "angle"}, each a number.');
+          const chs = Array.isArray(o["channels"]) ? (o["channels"] as unknown[]) : undefined;
+          if (o["channels"] !== undefined && !(chs && chs.length === 4 && chs.every((v) => typeof v === "boolean"))) return fail('"channels" is [red, green, blue, alpha], each true (on) or false.');
+          if (chs && p!.find(id)?.node.kind === "mask") return fail("A mask has no active channels.");
           r = ops.setLayer(p!, id, {
             ...(str(o["name"]) !== undefined ? { name: str(o["name"])! } : {}),
             ...(typeof o["visible"] === "boolean" ? { visible: o["visible"] } : {}),
@@ -5974,6 +5977,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...(str(o["file"]) !== undefined ? { file: str(o["file"])! } : {}),
             ...(typeof o["passThrough"] === "boolean" ? { passThrough: o["passThrough"] } : {}),
             ...(tf ? { transform: tf as LayerMeta["transform"] } : {}),
+            ...(chs ? { channels: chs as boolean[] } : {}),
           });
           if (r.ok && str(o["file"]) !== undefined) loadFiles();
         } else if (a === "select") {

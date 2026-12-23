@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.275 — Painting: active channels (2026-12-23)
+
+- **Added:** a layer's active channels (Red, Green, Blue, Alpha) in Layer Properties, as the original's ([Painting](MANUAL.md#painting))
+- **Fixed before release:** a paint layer's metadata (Edit metadata) is read back when the painting is opened again
+
 ## 1.4.274 — Painting: Settings menu (2026-12-23)
 
 - **Added:** the painting's Settings menu: Configure opens its page of Settings, Reset All Settings puts the painting's settings back after asking ([Painting](MANUAL.md#painting))

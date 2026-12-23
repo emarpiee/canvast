@@ -413,6 +413,8 @@ export class GlLayers {
         if (n.kind === "filter" || n.kind === "clone") return !n.visible;
         // (a layer style is drawn by the one-picture view, which draws its effects)
         if (n.visible && hasEffects(n.style)) return false;
+        // (active channels are kept by the one-picture view's compositing)
+        if (n.visible && n.channels?.some((on) => !on)) return false;
         const masks = (n.masks ?? []).filter((m) => m.visible && m.mask !== "selection");
         if (masks.length > 2 || masks.some((m) => m.mask !== "transparency" && m.mask !== "overlay")) return false;
         if (n.kind === "paint" || n.kind === "file" || n.kind === "vector") bytes += p.width * p.height * 4;

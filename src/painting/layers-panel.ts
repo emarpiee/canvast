@@ -16,6 +16,8 @@ import type { PaintSetting, SettingRowsOptions } from "./tool-options";
  */
 
 /** A menu row as the host draws it: its words, icon and the action it runs (with options), or a group of rows beside it. */
+/** The original's names of an RGBA layer's channels, in its order (Layer Properties › Active Channels). */
+const CHANNEL_NAMES = ["Red", "Green", "Blue", "Alpha"] as const;
 export interface PaintMenuRow {
   name: string;
   icon: string;
@@ -563,7 +565,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     const f = p?.find(id);
     if (!p || !f) return;
     document.querySelector<HTMLDialogElement>("dialog.pt-props-dlg")?.close();
-    const n = f.node, was = JSON.stringify({ fill: n.fill, filter: n.filter, transform: n.transform, opacity: n.opacity, blend: n.blend, source: n.source });
+    const n = f.node, was = JSON.stringify({ fill: n.fill, filter: n.filter, transform: n.transform, opacity: n.opacity, blend: n.blend, source: n.source, channels: n.channels });
     const draft: LayerMeta = { ...n, ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}), ...(n.transform ? { transform: { ...n.transform } } : {}) };
     // (a filter layer or mask whose filter could not be read, as one an older file names that the release has not: Levels, to choose another)
     if (!(draft.filter && FILTERS[draft.filter.id]) && (n.kind === "filter" || n.mask === "filter")) draft.filter = { id: "levels", values: defaultValues("levels") };
@@ -590,6 +592,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       }
       out.push({ k: "opacity", t: "range", label: "Opacity", min: 0, max: 100, step: 1, def: 100, usual: [0, 100] });
       if (n.kind === "group") out.push({ k: "pass", t: "toggle", label: "Pass through", def: false });
+      // (the original's Active Channels, for a layer: red, green, blue and alpha, in its order)
+      if (n.kind !== "mask") CHANNEL_NAMES.forEach((name, i) => out.push({ k: `ch:${i}`, t: "toggle", label: name, def: true }));
       if (n.kind === "clone" && others.length) out.push({ k: "source", t: "choice", label: "Shows", opts: others.map((x) => [x.id, x.name] as const), def: others[0]!.id, dropdown: true });
       if (draft.filter) {
         const fl = draft.filter;
@@ -608,6 +612,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         if (k === "blend") return draft.blend;
         if (k === "opacity") return Math.round(draft.opacity * 100);
         if (k === "pass") return !!draft.passThrough;
+        if (k.startsWith("ch:")) return draft.channels?.[Number(k.slice(3))] !== false;
         if (k === "source") return draft.source ?? others[0]?.id ?? "";
         if (k === "filter") return draft.filter?.id ?? "levels";
         if (k.startsWith("t:")) return draft.transform?.[k.slice(2) as "dx"] ?? 0;
@@ -619,6 +624,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         else if (k === "blend") draft.blend = v as LayerMeta["blend"];
         else if (k === "opacity") draft.opacity = Number(v) / 100;
         else if (k === "pass") draft.passThrough = v === true;
+        else if (k.startsWith("ch:")) setChannel(Number(k.slice(3)), v === true);
         else if (k === "source") draft.source = String(v);
         else if (k === "filter") {
           const fid = String(v);
@@ -641,21 +647,27 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       else if (k === "blend") draft.blend = v as LayerMeta["blend"];
       else if (k === "opacity") draft.opacity = Number(v) / 100;
       else if (k === "pass") draft.passThrough = v === true;
+      else if (k.startsWith("ch:")) setChannel(Number(k.slice(3)), v === true);
       else if (k.startsWith("t:") && draft.transform) draft.transform[k.slice(2) as "dx"] = Number(v);
     };
+    function setChannel(i: number, on: boolean): void {
+      const c = [...(draft.channels ?? [true, true, true, true])];
+      c[i] = on;
+      draft.channels = c;
+    }
     rows.build();
     // (a filter layer's or mask's own settings: the filter window's, on the draft's filter)
     const fields = draft.filter && FILTERS[draft.filter.id] ? mountFilterFields(dlg.querySelector<HTMLElement>("[data-p-filter]")!, c.filterFields, () => ({ filter: draft.filter!.id, values: draft.filter!.values }), () => preview()) : null;
     fields?.build();
     // (the painting shows the draft: its pixels are not changed until OK)
     const preview = (): void => {
-      Object.assign(n, { fill: draft.fill, filter: draft.filter, transform: draft.transform, opacity: draft.opacity, blend: draft.blend, source: draft.source });
-      for (const k of ["fill", "filter", "transform", "source"] as const) if (n[k] === undefined) delete n[k];
+      Object.assign(n, { fill: draft.fill, filter: draft.filter, transform: draft.transform, opacity: draft.opacity, blend: draft.blend, source: draft.source, channels: draft.channels });
+      for (const k of ["fill", "filter", "transform", "source", "channels"] as const) if (n[k] === undefined) delete n[k];
       p.recompose(null);
     };
     const restore = (): void => {
       const w = JSON.parse(was) as Partial<LayerMeta>;
-      for (const k of ["fill", "filter", "transform", "source"] as const) {
+      for (const k of ["fill", "filter", "transform", "source", "channels"] as const) {
         if (w[k] === undefined) delete n[k];
         else (n as unknown as Record<string, unknown>)[k] = w[k];
       }
@@ -689,6 +701,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       if (draft.file && draft.file !== n.file) set["file"] = draft.file;
       if (!!draft.passThrough !== !!n.passThrough) set["passThrough"] = !!draft.passThrough;
       if (draft.transform && JSON.stringify(draft.transform) !== JSON.stringify(n.transform)) set["transform"] = draft.transform;
+      if (JSON.stringify(draft.channels ?? [true, true, true, true]) !== JSON.stringify(n.channels ?? [true, true, true, true])) set["channels"] = draft.channels;
       if (Object.keys(set).length > 1) c.run("layerSet", set);
     };
     // commands: painting.layerSet (OK keeps the draft as one step), painting.undo (Cancel on a layer just made takes it away)

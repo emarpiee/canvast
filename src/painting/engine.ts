@@ -82,6 +82,8 @@ export interface LayerMeta {
   source?: string;
   /** Its metadata, as the original's Dublin Core page: creator, publisher, rights, date, title, description (Edit metadata). */
   info?: Partial<Record<(typeof LAYER_INFO)[number], string>>;
+  /** Its active channels, red, green, blue and alpha (the original's Active Channels); missing: all on. */
+  channels?: readonly boolean[];
   /** Where a clone layer shows it, px from where it is (a Clones Array's clones). */
   cloneAt?: { x: number; y: number };
   /** A file layer's library item. */
@@ -964,6 +966,8 @@ export class Painting {
       }
       const made: Canvas[] = [];
       const img = this.layerImage(n, b, x, made);
+      const flags = img && n.channels?.some((on) => !on) ? n.channels : null;
+      const under = flags && w > 0 && h > 0 ? x.getImageData(b.x0, b.y0, w, h) : null;
       // (a layer with effects: its style draws it, as the original's)
       if (img && hasEffects(n.style) && img instanceof HTMLCanvasElement && !n.inherit) {
         drawStyled(x, img, n.style!, { opacity: n.opacity, blend: n.blend }, gco, (to) => {
@@ -973,6 +977,7 @@ export class Painting {
           to.drawImage(img, 0, 0);
           to.restore();
         });
+        if (under) keepChannels(x, under, flags!, b);
         for (const c of made) this.give(c);
         continue;
       }
@@ -996,6 +1001,7 @@ export class Painting {
             x.drawImage(g, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
           }
         } else x.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        if (under) keepChannels(x, under, flags!, b);
       }
       for (const c of made) this.give(c);
       x.globalAlpha = 1;
@@ -1232,6 +1238,28 @@ const clampBox = (b: Box, w: number, h: number): Box | null => {
 
 let blurWorks: boolean | null = null;
 /** Whether the 2D canvas blurs with `filter` here (else blur is made by scaling down and up). */
+/**
+ * The original's channel flags in compositing: a channel that is off keeps what was under the layer; with alpha off, the alpha stays and the
+ * layer shows only where there was paint (KoCompositeOpBase, alpha locked). shortcut: the colour where alpha is locked over half-clear
+ * paint is the canvas's source-over, not the original's plain mix by the layer's alpha (the same over opaque paint); exact would need the
+ * blend before it is drawn.
+ */
+export function keepChannels(x: Ctx, under: ImageData, on: readonly boolean[], b: Box): void {
+  const now = x.getImageData(b.x0, b.y0, under.width, under.height), d = now.data, u = under.data;
+  const alphaOn = on[3] !== false;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!alphaOn) {
+      if (u[i + 3] === 0) {
+        d[i] = u[i]!, d[i + 1] = u[i + 1]!, d[i + 2] = u[i + 2]!, d[i + 3] = 0;
+        continue;
+      }
+      d[i + 3] = u[i + 3]!;
+    }
+    for (let c = 0; c < 3; c++) if (on[c] === false) d[i + c] = u[i + c]!;
+  }
+  x.putImageData(now, b.x0, b.y0);
+}
+
 function canBlur(): boolean {
   if (blurWorks !== null) return blurWorks;
   const c = makeCanvas(8, 1), x = c.getContext("2d", { willReadFrequently: true })!;
