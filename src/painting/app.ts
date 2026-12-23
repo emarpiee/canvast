@@ -182,6 +182,8 @@ export interface PaintingHost {
   gradientFiles(): Promise<Array<{ id: string; name: string; file: string; bytes: () => Promise<Uint8Array | null> }>>;
   /** The patterns of the resource folder (and its bundles): each one's id, file name, and its bytes when wanted. */
   patternFiles(): Promise<Array<{ id: string; name: string; bytes: () => Promise<Uint8Array | null> }>>;
+  /** The app's theme (Settings › Themes). */
+  theme(): string;
   /** File › Open Recent: the paintings opened or saved lately, newest first, with their names now. */
   recentPaintings(): Promise<Array<{ hash: string; name: string }>>;
   /** The resource folder's tip pictures (brush tip files and pictures), by name, each read when asked. */
@@ -2507,6 +2509,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       { name: "Manage Resources…", icon: "library", hint: "List, delete and bring in resources", does: ["resources", {}] },
       { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
       { name: "Tablet Tester…", icon: "tabletTest", hint: "What the pen and mouse report", does: ["tabletTester", {}] },
+      { name: "Themes", icon: "tabAppearance", hint: "The app's colours", sub: ([["system", "System", "As your computer"], ["light", "Light", "Light colours"], ["dark", "Dark", "Dark colours"]] as const).map(([v, name, hint]): PaintMenuRow => ({ name, icon: "tabAppearance", hint, checked: host.theme() === v, does: ["theme", { theme: v }] })) },
       {
         name: "Active Author Profile", icon: "userPen", hint: "Saved into paintings",
         sub: [

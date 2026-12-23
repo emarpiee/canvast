@@ -3771,6 +3771,12 @@ test.describe("the Painting view", () => {
     await command(p, "painting.fit");
     expect((await state(p)).pose.zoom).toBeLessThan(fit24);
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.zoomMargin", 24));
+    // Settings › Themes: the app's theme
+    await p.getByRole("toolbar", { name: "Painting" }).getByRole("button", { name: "Settings", exact: true }).click();
+    await p.getByRole("menuitem", { name: /Themes/ }).click();
+    await p.getByRole("menuitemradio", { name: /Dark/ }).click();
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.getSetting("ui.theme"))).toBe("dark");
+    await command(p, "painting.theme", { theme: "system" });
     // Canvas-only settings: with the panels kept, Tab hides the bars only
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.canvasOnlyDockers", false));
     await command(p, "painting.canvasOnly", { on: true });

@@ -194,6 +194,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         panelShown: (id) => panelShown(id),
         setting: (n) => settings.get(`painting.${n}` as never),
         recentPaintings: () => recentPaintings(),
+        theme: () => settings.get("ui.theme"),
         onSetting: (fn) => void settings.subscribe((k) => String(k).startsWith("painting.") && fn(String(k).slice(9))),
         keysChanged: () => listKeys(),
         keepQuick: (json) => setSetting("painting.quick", json),
@@ -1063,6 +1064,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
         d.say(`“${record.name}” saved to ${where}`);
         return { ok: true, made: [record.hash], what: record.name };
+      }
+      case "theme": {
+        // (as the original's Settings › Themes: here the app's own themes, the same as Settings › Appearance)
+        const t = o["theme"];
+        if (t !== "system" && t !== "light" && t !== "dark") return { ok: false, error: '"theme" is system, light or dark.' };
+        setSetting("ui.theme", t);
+        return { ok: true, what: t };
       }
       case "settingsOpen":
         // (the original's Configure: here the Painting page of Settings)
