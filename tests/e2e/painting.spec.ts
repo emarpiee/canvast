@@ -125,7 +125,8 @@ function paintingLook(p: Page): () => Promise<string> {
   return async (): Promise<string> => {
     const s = await state(p);
     const px: Array<number[] | null> = [];
-    for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [460, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!), s.active ? await pixel(p, x!, y!, s.active) : null);
+    // (407, 310: just beside the blue line the undo test draws, where its blur shows)
+    for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [407, 310], [460, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!), s.active ? await pixel(p, x!, y!, s.active) : null);
     return JSON.stringify({ layers: s.layers, active: s.active, sel: s.selection ? Math.round((await selected(p)) * 1000) : -1, px });
   };
 }
@@ -252,12 +253,17 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     const panel = p.getByTestId("painting-layers");
     // the action bar, as the original's bottom row: Add (with its menu), Duplicate, Down, Up, Properties (with its menu) and Delete, its
-    // names the original's tooltips, then the list's filter and the panel's settings (moved here from beside the blending mode and the
-    // opacity, the owner's ask: those rows each fit on one line); it stays at the panel's bottom, under the list, the whole width of it
+    // names the original's tooltips; it stays at the panel's bottom, under the list, the whole width of it, on one line; the list's filter
+    // and the panel's settings are in its title bar (moved from beside the blending mode and the opacity, the owner's ask: those rows each
+    // fit on one line)
     const bar = p.getByTestId("painting-layers-bar");
     await expect(bar).toHaveAttribute("aria-label", "Layer actions");
-    await expect.poll(() => namesOf(bar.getByRole("button"))).toEqual(["Add new layer or mask", "Add a layer or mask of a kind", "Duplicate layer or mask", "Move layer or mask down", "Move layer or mask up", "View or change the layer properties", "What can be done to the layer", "Filter the layers", "Panel settings", "Delete the layer or mask"]);
-    await expect(panel.getByRole("button", { name: "Panel settings" })).toBeVisible();
+    await expect.poll(() => namesOf(bar.getByRole("button"))).toEqual(["Add new layer or mask", "Add a layer or mask of a kind", "Duplicate layer or mask", "Move layer or mask down", "Move layer or mask up", "View or change the layer properties", "What can be done to the layer", "Delete the layer or mask"]);
+    const head = p.getByTestId("painting-title-layers");
+    await expect(head.getByRole("button", { name: "Panel settings" })).toBeVisible();
+    await expect(head.getByRole("button", { name: "Filter the layers" })).toBeVisible();
+    // (one line: every button of the bar at the same height)
+    await expect.poll(() => bar.getByRole("button").evaluateAll((bs) => new Set(bs.map((b) => Math.round(b.getBoundingClientRect().top))).size)).toBe(1);
     const shape = await p.evaluate(() => {
       const b = document.querySelector<HTMLElement>('[data-testid="painting-layers-bar"]')!, body = document.querySelector<HTMLElement>('[data-testid="painting-panel-layers"]')!;
       const g = b.parentElement!, group = g.getBoundingClientRect(), edge = g.clientLeft, br = b.getBoundingClientRect(), dr = body.getBoundingClientRect();
@@ -391,10 +397,10 @@ test.describe("the Painting view", () => {
     await command(p, "painting.isolate", { on: false });
     expect((await pixel(p, 600, 400))![3]).toBe(255);
     // find layers by name
-    await panel.getByRole("button", { name: "Filter the layers" }).click();
+    await p.getByTestId("painting-title-layers").getByRole("button", { name: "Filter the layers" }).click();
     await panel.getByRole("searchbox", { name: "Find layers by name" }).fill("pap");
     await expect(panel.locator(".pt-layer .pt-layer-name")).toHaveText(["Paper"]);
-    await panel.getByRole("button", { name: "Filter the layers" }).click();
+    await p.getByTestId("painting-title-layers").getByRole("button", { name: "Filter the layers" }).click();
     // F3: the active layer's properties; a new name kept with OK
     await p.locator(".pt-stage").hover();
     await p.keyboard.press("F3");
@@ -2556,6 +2562,8 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     await p.getByRole("button", { name: /^Edit brush settings/ }).click();
     const ed = p.getByTestId("painting-brush-editor");
+    // (the brush's picture in the editor's head is a copy: the Brushes panel's tile of it keeps its own, it went blank before)
+    await expect(p.locator('[data-brush-grid] [aria-selected="true"] .pt-brush-pic > *')).toHaveCount(1);
     await expect(ed).toBeVisible();
     await expect(ed.getByText("Pixel Engine")).toBeVisible();
     await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Ratio", "Spacing", "Mirror", "Softness", "Rotation", "Sharpness", "Scatter", "Source", "Darken", "Mix", "Hue", "Saturation", "Value", "Airbrush", "Rate", "Painting Mode", "Pattern", "Strength", "Brush Tip", "Opacity", "Flow", "Size", "Ratio", "Rotation", "Mirror", "Scatter"]);
@@ -2631,6 +2639,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushSettings", { set: { "Filter/id": "invert" } });
     await stroke(p, [[300, 480, 1], [400, 480, 1], [500, 480, 1]], { size: 30 });
     expect((await pixel(p, 400, 480, fl))!.slice(0, 4)).toEqual([255, 255, 255, 255]);
+    await command(p, "painting.layerDelete", {}); // (its black block would darken the colour sampler's wide pick further down)
     await ed.locator('button[data-b-page="filter"]').click();
     await expect(ed.getByRole("combobox", { name: "Filter", exact: true })).toHaveValue("invert");
     await command(p, "painting.brushSettings", { set: { "Filter/id": "gaussian blur" } });
@@ -2828,7 +2837,7 @@ test.describe("the Painting view", () => {
     await p.getByRole("button", { name: /^Edit brush settings/ }).click();
     const ed = p.getByTestId("painting-brush-editor");
     await expect(ed.getByText("Colour Smudge Engine")).toBeVisible();
-    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Size", "Ratio", "Spacing", "Mirror", "Smudge Length", "Smudge Radius", "Colour Rate", "Rotation", "Scatter", "Overlay Mode", "Hue", "Saturation", "Value", "Airbrush", "Rate", "Pattern", "Strength"]);
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Size", "Ratio", "Spacing", "Mirror", "Smudge Length", "Smudge Radius", "Colour Rate", "Paint Thickness", "Rotation", "Scatter", "Overlay Mode", "Gradient", "Hue", "Saturation", "Value", "Airbrush", "Rate", "Pattern", "Strength"]);
     await ed.getByRole("button", { name: "Smudge Length", exact: true }).click();
     await expect(ed.getByRole("checkbox", { name: "Smear alpha" })).toBeChecked();
     await expect(ed.getByRole("checkbox", { name: "Use new smudge algorithm" })).not.toBeChecked();
@@ -3038,8 +3047,10 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 330, 200, layer))![3]).toBeGreaterThan(0);
     const edge = (await pixel(p, 296, 120, layer))![3]!;
     await stroke(p, [[300, 100, 1], [300, 150, 1], [300, 190, 1]], { brush: "blur", size: 60 });
-    expect((await pixel(p, 296, 120, layer))![3]).toBeLessThan(edge);
-    expect((await pixel(p, 304, 120, layer))![3]).toBeGreaterThan(0);
+    // (as the original's filter brush: the blurred dab is laid over the layer, so the edge softens outward and the solid inside stays)
+    const out = (await pixel(p, 302, 120, layer))![3]!;
+    expect(out).toBeGreaterThan(0);
+    expect(out).toBeLessThan(edge);
   });
 
   test("saved in the library as OpenRaster, opened again as it was, placed on a canvas", async ({ app }) => {
@@ -4846,7 +4857,7 @@ test.describe("the Painting view", () => {
     const look = async (): Promise<Lk["layersView"]> => ((await p.evaluate(() => window.__canvastDebug.painting())) as unknown as Lk).layersView;
     expect(await look()).toEqual({ thumb: 20, indent: 50, info: "none", infoOpacity: 55, inline: false, checkboxes: true });
     const panel = p.getByTestId("painting-layers");
-    await panel.getByRole("button", { name: "Panel settings" }).click();
+    await p.getByTestId("painting-title-layers").getByRole("button", { name: "Panel settings" }).click();
     const menu = p.getByRole("menu", { name: "Panel settings" });
     // the size: a slider, not a list of sizes; the picture follows it
     await menu.getByRole("slider", { name: "Thumbnail size" }).fill("60");

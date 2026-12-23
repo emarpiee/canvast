@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ExactPixels, Halton, copyOp, dabRect, overOp, sampleColour, smudgeDab, sourceRect, type SmudgeEngine } from "../../src/painting/colour-smudge";
+import { withImageData } from "./image-data";
 
 /** A picture of `w` × `h` 8-bit pixels made by `f` (r, g, b, a). */
 function picture(w: number, h: number, f: (x: number, y: number) => [number, number, number, number]): ExactPixels {
@@ -117,13 +118,7 @@ describe("pixel brush dabs with their own colours, as the original lays them", (
   it("mixes each dab's colour in by its coverage times its opacity when washing (alpha darken)", async () => {
     const { Coverage, plainLook } = await import("../../src/painting/raster");
     const { autoShape, autoTip } = await import("../../src/painting/tip");
-    const g = globalThis as unknown as { ImageData?: unknown };
-    g.ImageData ??= class {
-      data: Uint8ClampedArray;
-      constructor(readonly width: number, readonly height: number) {
-        this.data = new Uint8ClampedArray(width * height * 4);
-      }
-    };
+    withImageData();
     const c = new Coverage(8, 8), shape = autoShape(autoTip(), 8, 1);
     c.stamp(4, 4, shape, { ...plainLook(1, 1), colour: [255, 0, 0] });
     c.stamp(4, 4, shape, { ...plainLook(1, 0.5), colour: [0, 0, 255] });

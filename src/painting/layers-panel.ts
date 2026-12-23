@@ -69,6 +69,8 @@ export interface LayersCtx {
   el: HTMLElement;
   /** Its action bar, fixed under the list: the buttons of the original's bottom row. */
   bar: HTMLElement;
+  /** Its buttons in its title bar: the list's filter and the panel's settings. */
+  tools: HTMLElement;
   /** Where its windows (the properties) open. */
   root: HTMLElement;
   painting(): Painting | null;
@@ -140,7 +142,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     return `${pct}% ${blend}`;
   };
   // (over the list: the blending mode, then the opacity, on the app's own rows, each on one line; the filter and the panel's settings are
-  // on the bar under the list with its other buttons; the rows stay while the list is drawn again, so a slider being dragged keeps its place)
+  // in its title bar; the rows stay while the list is drawn again, so a slider being dragged keeps its place)
   const propsEl = document.createElement("div"), restEl = document.createElement("div");
   propsEl.className = "pt-layer-props";
   restEl.className = "pt-layer-rest";
@@ -242,9 +244,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       <button type="button" class="pt-btn" data-run="layerDown" aria-label="Move layer or mask down" title="Move layer or mask down (Ctrl+PgDown)">${I("arrowDown")}</button>
       <button type="button" class="pt-btn" data-run="layerUp" aria-label="Move layer or mask up" title="Move layer or mask up (Ctrl+PgUp)">${I("arrowUp")}</button>
       <button type="button" class="pt-btn" data-run="layerProperties" aria-label="View or change the layer properties" title="View or change the layer properties (F3)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-op-menu aria-label="What can be done to the layer" title="What can be done to the layer">${I("chevronDown")}</button>
-      <button type="button" class="pt-btn" data-layer-filter aria-pressed="${filtering}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button>
-      <button type="button" class="pt-btn" data-config-menu aria-haspopup="menu" aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>
       <button type="button" class="pt-btn pt-push" data-run="layerDelete" aria-label="Delete the layer or mask" title="Delete the layer or mask (Shift+Delete)">${I("trash")}</button>`;
+    c.tools.innerHTML = `<button type="button" class="layer-btn" data-layer-filter aria-pressed="${filtering}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button><button type="button" class="layer-btn" data-config-menu aria-haspopup="menu" aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>`;
     thumbs();
     el.querySelector<HTMLInputElement>("[data-rename]")?.focus();
     el.querySelector<HTMLInputElement>("[data-rename]")?.select();
@@ -471,6 +472,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   c.el.addEventListener("click", onClick);
   // commands: (as above: the action bar's buttons)
   c.bar.addEventListener("click", onClick);
+  // commands: painting.layersView (the title bar's filter and settings: the list's own)
+  c.tools.addEventListener("click", onClick);
   // view-state: (a right-click on a layer: the menu of what can be done to it, the layer picked first)
   c.el.addEventListener("contextmenu", (e) => {
     const t = e.target as HTMLElement, id = layerOf(t), p = c.painting();

@@ -280,7 +280,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       work.after(bottom);
       dock = new pkg.Dock({
         root: made.root, left, right, bottom,
-        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(p.strip ? { strip: true, min: (across: boolean) => made.toolbox.min(across), fit: (across: boolean) => made.toolbox.fit(across) } : {}) })),
+        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(made.tools[p.id] ? { tools: made.tools[p.id]! } : {}), ...(p.strip ? { strip: true, min: (across: boolean) => made.toolbox.min(across), fit: (across: boolean) => made.toolbox.fit(across) } : {}) })),
         defaults: DEFAULT_LAYOUT,
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         narrow: () => matchMedia("(max-width: 640px)").matches,

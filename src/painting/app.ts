@@ -570,6 +570,8 @@ export interface PaintingApp {
   readonly panels: Readonly<Record<PanelId, HTMLElement>>;
   /** The panels' action bars, for those that have one. */
   readonly bars: Readonly<Partial<Record<PanelId, HTMLElement>>>;
+  /** The panels' own buttons for their title bars, for those that have them. */
+  readonly tools: Readonly<Partial<Record<PanelId, HTMLElement>>>;
   /** The toolbox's smallest size and the width it takes at first (two columns, as the original's), px. */
   toolbox: { min(across: boolean): { w: number; h: number }; fit(across: boolean): number };
   readonly painting: Painting | null;
@@ -1135,6 +1137,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions"), taskSets: actionBar("taskSets", "Task set actions"), artistic: actionBar("artistic", "Selector settings"), gamut: actionBar("gamut", "Mask actions"), brushHud: actionBar("brushHud", "Brush preset") };
   bars.toolOptions!.hidden = true;
+  /** Panels' own buttons in their title bars (the Layers panel's filter and settings). */
+  const tools: Partial<Record<PanelId, HTMLElement>> = { layers: Object.assign(document.createElement("span"), { className: "pt-title-tools" }) };
+  for (const t of Object.values(tools)) t.dataset["titleTools"] = "";
 
   // brushes
   const previews = new Map<string, Canvas>();
@@ -1151,10 +1156,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
       else redraw();
     });
   });
+  /** A brush's picture, painted once and kept; each caller gets its own copy (a canvas put in one place leaves the last one it was in). */
   function brushPreview(b: Brush, w: number, h: number): Canvas {
+    const had = previews.get(`${b.id}|${w}|${h}|${prefs.colour}`) ?? paintPreview(b, w, h), out = makeCanvas(w, h);
+    ctxOf(out).drawImage(had, 0, 0);
+    return out;
+  }
+  function paintPreview(b: Brush, w: number, h: number): Canvas {
     const key = `${b.id}|${w}|${h}|${prefs.colour}`;
-    const had = previews.get(key);
-    if (had) return had;
     const p = Painting.blank(w, h, "#00000000");
     // (a smudge or blur brush needs paint to push: two strokes of colour under it; a sketch brush paints its own)
     if (b.kind === "smudge" || b.kind === "blur") {
@@ -1498,6 +1507,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const layersPanel = createLayersPanel({
     el: panels.layers,
     bar: bars.layers!,
+    tools: tools.layers!,
     root,
     painting: () => painting,
     run: (a, o) => host.runCommand(a, o),
@@ -9238,6 +9248,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     root,
     panels,
     bars,
+    tools,
     toolbox: {
       // (laid across, its strip is at its left: it takes width, not height)
       min: (across) => {

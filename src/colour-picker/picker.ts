@@ -186,6 +186,7 @@ const css = (rgb: readonly number[]): string => `rgb(${rgb[0]},${rgb[1]},${rgb[2
 const HUE_REF: Record<Model, readonly [number, number]> = { okhsl: [0.9, 0.65], okhsv: [0.85, 0.95], oklch: [0.3, 0.72] };
 const RING = 0.1; // the ring's thickness, as a fraction of the size
 const MIN_SIZE = 120; // the smallest ring, CSS px
+const FIT_MIN = 80; // the smallest ring when it fits a box (a short panel), CSS px
 const SIDE = 168; // with `fit`, the least width of the parts beside the ring, CSS px
 const GAP = 0.025; // between the ring and the box
 const BOX_PX = 80; // the ring's box is painted at this many pixels a side and stretched
@@ -977,6 +978,15 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   show();
   emitted = committed = hex;
 
+  const resize = (px: number, least: number): void => {
+    const n = Math.max(least, Math.round(px));
+    if (n === size || !Number.isFinite(n)) return;
+    size = n;
+    root.style.setProperty("--cp-size", `${size}px`);
+    place();
+    boxKey = "";
+    show();
+  };
   // ---- fit: the box's room decides the ring's size and whether the other parts are under it or beside it
   let fitBox: HTMLElement | null = null, fitSeen: ResizeObserver | null = null;
   const fitNow = (): void => {
@@ -995,11 +1005,13 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const others = Math.max(0, held - root.getBoundingClientRect().height), room = h - others;
     const rest = [...root.children].filter((k) => k !== ring && k instanceof HTMLElement && k.offsetHeight > 0).map((k) => (k as HTMLElement).offsetHeight);
     const tall = ring.offsetHeight / ring.offsetWidth || 1, under = rest.reduce((a, b) => a + b + gap, 0);
+    // (beside the ring, the parts take at least their bar's own width: its model names never cut)
+    const bar = root.querySelector<HTMLElement>(".cp-bar"), side = Math.max(SIDE, bar ? bar.scrollWidth : 0);
     const col = Math.min(w, (room - under) / tall);
-    const row = Math.min(w - SIDE - gap, room / tall);
+    const row = Math.min(w - side - gap, room / tall);
     const beside = col < SIDE && row > col;
     root.dataset["flow"] = beside ? "row" : "column";
-    api.setSize(Math.floor(beside ? row : col));
+    resize(Math.floor(beside ? row : col), FIT_MIN);
   };
   if (options.fit) {
     root.dataset["fit"] = "";
@@ -1038,15 +1050,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       renderGroups();
       show();
     },
-    setSize(px) {
-      const n = Math.max(MIN_SIZE, Math.round(px));
-      if (n === size || !Number.isFinite(n)) return;
-      size = n;
-      root.style.setProperty("--cp-size", `${size}px`);
-      place();
-      boxKey = "";
-      show();
-    },
+    setSize: (px) => resize(px, MIN_SIZE),
     destroy() {
       if (destroyed) return;
       destroyed = true;

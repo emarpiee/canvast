@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.339 — Painting: panel fixes, Blur tests (2026-12-23)
+
+- **Fixed:** the Layers panel's Filter and Panel settings buttons sit in its title bar, so its bottom bar stays on one line ([Painting](MANUAL.md#painting))
+- **Fixed:** brush pictures no longer go blank after a click or while the brush editor is open ([Painting](MANUAL.md#painting))
+- **Fixed:** the Brushes list keeps at least two rows when its panel is short ([Painting](MANUAL.md#painting))
+- **Fixed:** the Colour panel's side-by-side layout: the wheel at the top, its other parts fully shown ([Painting](MANUAL.md#painting))
+- **Fixed:** the brush editor scrolls its middle, so its options and page always show ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The two Blur tests expect the original's filter brush (the blurred dab laid over the layer); the colour smudge test expects its Paint Thickness and Gradient pages; the brush editor test deletes its black block before the colour sampler's wide pick; a shared `ImageData` stand-in for unit tests (`tests/unit/image-data.ts`).
+
 ## 1.4.338 — Painting: windows that move (2026-12-23)
 
 - **Changed:** Painting: the brush editor and the painting's other windows move by their title and size from every edge; the brush editor fits the window, its option list, page and side columns each scrolling on their own ([Painting](MANUAL.md#painting))

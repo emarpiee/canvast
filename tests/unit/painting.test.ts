@@ -12,6 +12,7 @@ import { PAINTING_ACTIONS, ACTION_IDS } from "../../src/painting/actions";
 import { ICONS } from "../../src/ui/icons";
 import type { LayerMeta } from "../../src/painting/engine";
 import { Coverage, outline, plainLook } from "../../src/painting/raster";
+import { withImageData } from "./image-data";
 
 describe("pressure curves", () => {
   test("the default curve starts at 0, ends at 1 and grows", () => {
@@ -412,6 +413,7 @@ describe("brush tips, as brush files describe them", () => {
     expect([...adjustedGreys(pic, { type: "image", file: "", scale: 1, angle: 0, contrast: 1 })]).toEqual([0, 0]);
   });
   test("a dab coloured pixel by pixel (a random or pattern colour source) keeps each pixel's colour", () => {
+    withImageData();
     const c = new Coverage(32, 32);
     c.stamp(10.5, 10.5, autoShape(autoTip(), 10, 1), { ...plainLook(), colour: [0, 0, 0], pixelColour: (x) => (x < 10 ? [255, 0, 0] : [0, 0, 255]) });
     const d = c.pixels({ x0: 0, y0: 0, x1: 32, y1: 32 }, [0, 0, 0], null, null).data, at = (x: number, y: number) => [...d.slice((y * 32 + x) * 4, (y * 32 + x) * 4 + 3)];

@@ -2067,6 +2067,7 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .layer-count { flex: none; min-width: 18px; padding: 0 var(--s-4); font-size: var(--text-xs); font-weight: 500; line-height: 16px; text-align: center; border-radius: var(--r-pill); background: color-mix(in oklch, var(--hud-fg) 12%, transparent); }
 .layer.is-selected .layer-count { background: color-mix(in oklch, var(--hud-accent-fg) 22%, transparent); }
 .layers-tools { display: inline-flex; gap: var(--s-1); }
+.layers-tools > .pt-title-tools { display: contents; } /* (a panel's own title buttons sit in the row with float and close) */
 .layers-sort { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-4) var(--s-6); border-bottom: var(--line-w) solid var(--hud-border); font-size: var(--text-sm); }
 .layers-sort span { color: var(--hud-muted); }
 .layers-sort button { font: inherit; padding: var(--s-2) var(--s-6); color: inherit; background: var(--hud-hover); border: 0; border-radius: var(--ctl-r); cursor: pointer; }
@@ -4424,6 +4425,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-brush-head { display: flex; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
 .pt-brush-head select { flex: 1; min-width: 0; }
 .pt-brush-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); max-height: 280px; overflow-y: auto; }
+/* (a short panel scrolls rather than squeeze the list away: about two rows of brushes always show) */
+.pt-panel-brushes > .pt-brush-grid { min-height: calc(var(--ctl) * 4); }
 .pt-brush-grid > .op-note { grid-column: 1 / -1; }
 .pt-brush { display: grid; gap: var(--s-1); padding: var(--s-2); border: var(--line-w) solid transparent; border-radius: var(--r-sm); background: var(--white); color: var(--ink-on-light); cursor: pointer; text-align: left; }
 .pt-brush:hover { border-color: var(--hud-border); }
@@ -4605,11 +4608,8 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: 180px; }
 .pt-brush-pad { display: block; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); touch-action: none; cursor: crosshair; }
 .pt-brush-pad-btns { display: flex; gap: var(--s-2); }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
-/* (a window of the page's height at most; its option list, its page and its side columns each scroll on their own, the head and buttons stay) */
-dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-dialog.pt-brush-dlg .pt-brush-main > * { min-height: 0; overflow-y: auto; align-content: start; }
-dialog.pt-brush-dlg .pt-brush-body { grid-template-rows: minmax(0, 1fr); align-items: stretch; }
-dialog.pt-brush-dlg .pt-brush-body > * { min-height: 0; overflow-y: auto; }
+/* (a window of the page's height at most: its title, head and buttons stay, what is between them scrolls) */
+dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; overflow-y: auto; }
 dialog.pt-brush-dlg:not(:modal) { height: min(var(--dlg-l), calc(100dvh - 2 * var(--edge))); }
 dialog.pt-brush-dlg > :is(h2, .pt-brush-head, .confirm-actions) { flex: none; }
 /* a window moved by its title */

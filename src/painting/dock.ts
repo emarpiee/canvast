@@ -24,6 +24,8 @@ export interface DockPanel {
   el: HTMLElement;
   /** Its action bar: fixed under the content, the whole width of the panel (its important buttons); a panel may have none. */
   bar?: HTMLElement;
+  /** Its own buttons in its title bar, before float and close (the panel's settings): kept, put back each time the title is drawn. */
+  tools?: HTMLElement;
 }
 
 interface Group {
@@ -467,6 +469,7 @@ export class Dock {
     const float = narrow || fixed ? "" : btn(`data-dock-float="${id}"`, "pictureInPicture", floating ? `Dock ${p.title}` : `Float ${p.title}`, "Float Docker");
     h.innerHTML = `${lock ? `<span class="panel-lead">${lock}</span>` : ""}<h2></h2><span class="layers-tools">${float}${btn(`data-close-tab="${id}"`, "x", `Close ${p.title}`, "Close Docker", fixed)}</span>`;
     h.querySelector("h2")!.textContent = p.title;
+    if (p.tools) h.querySelector(".layers-tools")!.prepend(p.tools);
     return h;
   }
 
@@ -502,7 +505,7 @@ export class Dock {
     const t = e.target as HTMLElement;
     if (e.button !== 0) return false;
     this.before = structuredClone(this.layout);
-    if (t.closest("[data-close-tab], [data-dock-float], [data-dock-lock]")) return false;
+    if (t.closest("[data-close-tab], [data-dock-float], [data-dock-lock], [data-title-tools]")) return false;
     const split = t.closest<HTMLElement>("[data-split]");
     if (split) {
       const [a, above, below] = split.dataset["split"]!.split(":") as [Area, string, string];
