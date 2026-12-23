@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.349 — Painting: a pinned panel returns exactly (2026-12-24)
+
+- **Fixed:** a panel pinned at a place and brought to the pointer by its key goes back exactly where it was pinned, not a pixel off ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The pin keeps the panel's placed left and top (`placedAt`), not its measured box, which can be a fraction off.
+
 ## 1.4.348 — Colour picker: tints and shades square (2026-12-24)
 
 - **Added:** the colour picker's settings have Square kind: Tints and shades, the original's second saturation-value square (white to the colour along the top, black to it along the bottom), for OKHSV and HSV ([The colour picker](MANUAL.md#the-colour-picker))

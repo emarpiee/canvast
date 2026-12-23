@@ -833,6 +833,11 @@ export function createQuick(h: QuickHost): Quick {
     f.el.style.left = `${Math.round(left)}px`;
     f.el.style.top = `${Math.round(top)}px`;
   };
+  /** Where a panel was placed (its left and top as set, not as measured: a measure can be a fraction off). */
+  const placedAt = (f: Floating): { x: number; y: number } => {
+    const r = f.el.getBoundingClientRect(), x = parseFloat(f.el.style.left), y = parseFloat(f.el.style.top);
+    return { x: Number.isFinite(x) ? x : r.left, y: Number.isFinite(y) ? y : r.top };
+  };
   const toPointer = (f: Floating, x: number, y: number): void => {
     // (a place remembered is used only while Remember pointer place is on)
     const off = on("panelRemember") ? offsets.get(f.id) : undefined;
@@ -862,8 +867,7 @@ export function createQuick(h: QuickHost): Quick {
       if (f.pinAt) place(f, f.pinAt.x, f.pinAt.y);
       f.away = false;
     } else {
-      const r = f.el.getBoundingClientRect();
-      f.pinAt = { x: r.left, y: r.top };
+      f.pinAt = placedAt(f);
       f.away = true;
       toPointer(f, x, y);
     }
@@ -900,8 +904,7 @@ export function createQuick(h: QuickHost): Quick {
       if (!f || !inside(f, x, y)) continue;
       if (f.pinned) Object.assign(f, { pinned: false, away: false, pinAt: null });
       else {
-        const r = f.el.getBoundingClientRect();
-        Object.assign(f, { pinned: true, away: false, pinAt: { x: r.left, y: r.top } });
+        Object.assign(f, { pinned: true, away: false, pinAt: placedAt(f) });
       }
       marks(f);
       return;
