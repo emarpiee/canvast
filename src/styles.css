@@ -4633,7 +4633,10 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5);
 dialog.pt-image-dlg.is-wide { max-width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
 /* (a window of the page's height at most: its title, head and buttons stay, what is between them scrolls) */
-dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; overflow-y: auto; }
+dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; overflow: hidden; align-items: stretch; }
+/* (the presets, the option list, the page and the scratchpad each scroll on their own, as the original's: scrolling the list never moves the page) */
+dialog.pt-brush-dlg .pt-brush-main > .pt-brush-side, dialog.pt-brush-dlg .pt-brush-body > * { min-height: 0; overflow-y: auto; }
+dialog.pt-brush-dlg .pt-brush-body { min-height: 0; align-items: stretch; }
 dialog.pt-brush-dlg:not(:modal) { height: min(var(--dlg-l), calc(100dvh - 2 * var(--edge))); }
 dialog.pt-brush-dlg > :is(h2, .pt-brush-head, .confirm-actions) { flex: none; }
 /* a window moved by its title */
