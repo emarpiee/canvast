@@ -20,6 +20,8 @@ export interface ResourceItem {
   about?: string;
   /** Its picture drawn into an element (none: its name only). */
   thumb?(el: HTMLElement): void;
+  /** Its tags can be changed here (a brush preset's). */
+  tagsEditable?: boolean;
 }
 
 /** The resource types, as the original names them (the ones this app reads). */
@@ -35,6 +37,8 @@ export type ResourceType = (typeof RESOURCE_TYPES)[number][0];
 export interface ResourceManagerDeps {
   list(type: ResourceType): Promise<ResourceItem[]>;
   run(a: PaintingAction, o?: Record<string, unknown>): void;
+  /** Every tag a resource can be given (the brushes' tags). */
+  tagChoices(): string[];
 }
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -56,7 +60,7 @@ export function openResourceManager(ctx: ImageWindowCtx, d: ResourceManagerDeps,
         </section>
         <section class="pt-resman-info">
           <fieldset class="pt-mask-edit"><legend class="confirm-sub">Thumbnail</legend><div class="pt-resman-thumb" data-res-thumb></div></fieldset>
-          <fieldset class="pt-mask-edit"><legend class="confirm-sub">Details</legend><dl class="pt-resman-facts" data-res-facts></dl></fieldset>
+          <fieldset class="pt-mask-edit"><legend class="confirm-sub">Details</legend><dl class="pt-resman-facts" data-res-facts></dl><div class="tag-chips" data-res-tags hidden></div></fieldset>
           <button type="button" data-res-delete disabled>Delete Resources</button>
         </section>
       </div>
@@ -73,7 +77,16 @@ export function openResourceManager(ctx: ImageWindowCtx, d: ResourceManagerDeps,
     const it = items.find((i) => i.id === picked && shown().includes(i)), none = "(None selected)";
     const typeName = RESOURCE_TYPES.find(([k]) => k === type())![1];
     const facts: Array<[string, string]> = [["ID", it?.id ?? none], ["Type", typeName], ["Filename", it?.file ?? none], ["Name", it?.name ?? none], ["Location", it?.location ?? none], ["Tags", it ? it.tags.join(", ") : none]];
-    $("[data-res-facts]").innerHTML = facts.map(([k, v]) => `<dt>${k}:</dt><dd${it ? "" : ' class="is-off"'}>${esc(v)}</dd>`).join("") + (it?.about ? `<dd class="pt-resman-about">${esc(it.about)}</dd>` : "");
+    // (a brush preset's tags, as the original's: each with its remove button, and Add tag: one of the tags, or a new one)
+    const edit = !!it?.tagsEditable;
+    $("[data-res-facts]").innerHTML = facts.filter(([k]) => !(edit && k === "Tags")).map(([k, v]) => `<dt>${k}:</dt><dd${it ? "" : ' class="is-off"'}>${esc(v)}</dd>`).join("") + (it?.about ? `<dd class="pt-resman-about">${esc(it.about)}</dd>` : "");
+    const tags = $("[data-res-tags]");
+    tags.hidden = !edit;
+    if (it && edit) {
+      const more = d.tagChoices().filter((t) => !it.tags.includes(t));
+      tags.innerHTML = it.tags.map((t) => `<span class="tag-chip">${esc(t)}<button type="button" data-res-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}" title="Remove">×</button></span>`).join("") +
+        `<select class="tag-input" data-res-addtag aria-label="Add tag"><option value="">Add tag…</option>${more.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}<option value="\u0000new">New tag…</option></select>`;
+    }
     const th = $("[data-res-thumb]");
     th.innerHTML = it ? "" : `<span class="is-off">${none}</span>`;
     if (it?.thumb) it.thumb(th);
@@ -99,15 +112,19 @@ export function openResourceManager(ctx: ImageWindowCtx, d: ResourceManagerDeps,
     items = got;
     grid();
   }
-  // view-state: (the type, search and Show deleted change only what the window lists)
+  // commands: painting.brushTagAssign, painting.brushTagNew (Add tag; the type, search and Show deleted change only what the window lists)
   dlg.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
-    if (t.matches("[data-res-type]")) {
+    if (t.matches("[data-res-addtag]")) {
+      const v = (t as HTMLSelectElement).value;
+      if (v === "\u0000new") d.run("brushTagNew", { ask: true, brush: picked });
+      else if (v) d.run("brushTagAssign", { tag: v, brush: picked });
+    } else if (t.matches("[data-res-type]")) {
       picked = "";
       void load();
     } else if (t.matches("[data-res-find], [data-res-deleted]")) grid();
   });
-  // commands: painting.resourceActive, painting.brushesImport, painting.resourceFolder (Delete or Undelete, Import Resources, Open Resource Folder; a tile picked and Close only change the window)
+  // commands: painting.resourceActive, painting.brushesImport, painting.resourceFolder, painting.brushTagAssign (Delete or Undelete, Import Resources, Open Resource Folder; a tile picked and Close only change the window)
   dlg.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, tile = t.closest<HTMLElement>("[data-res]");
     if (tile) {
@@ -119,6 +136,8 @@ export function openResourceManager(ctx: ImageWindowCtx, d: ResourceManagerDeps,
       const it = items.find((i) => i.id === picked);
       if (it) d.run("resourceActive", { type: type(), id: it.id, active: it.removed });
     }
+    const untag = t.closest<HTMLElement>("[data-res-untag]");
+    if (untag) d.run("brushTagAssign", { tag: untag.dataset["resUntag"], brush: picked, remove: true });
     if (t.closest("[data-res-import]")) d.run("brushesImport");
     if (t.closest("[data-res-folder]")) d.run("resourceFolder", { type: type() });
     if (t.closest("[data-res-close]")) dlg.close();

@@ -2186,7 +2186,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (t === "presets")
       return allBrushes()
         .filter((b) => !isEngineDefault(b.id))
-        .map((b) => ({ id: b.id, name: b.name, ...fileParts(b.from), tags: b.tags, removed: prefs.removed.includes(b.id), about: ENGINE_NAMES[settingsOf(b).engine] ?? settingsOf(b).engine, thumb: (el: HTMLElement) => ((el.dataset["pic"] = b.id), drawPic(el)) }));
+        .map((b) => ({ id: b.id, name: b.name, ...fileParts(b.from), tags: tagsOf(b), tagsEditable: true, removed: prefs.removed.includes(b.id), about: ENGINE_NAMES[settingsOf(b).engine] ?? settingsOf(b).engine, thumb: (el: HTMLElement) => ((el.dataset["pic"] = b.id), drawPic(el)) }));
     if (t === "patterns")
       return (await host.patternFiles().catch(() => [])).filter((f, k, all) => all.findIndex((j) => j.name === f.name) === k).map((f) => ({
         id: f.name, name: f.name, file: f.name, location: "Resource folder", tags: [], removed: prefs.resRemoved.patterns.includes(f.name),
@@ -8282,7 +8282,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
       case "resources": {
         const t = str(o["type"]) as ResourceType | undefined;
-        resMan = openResourceManager(imageCtx, { list: resourceList, run: (a, x) => host.runCommand(a, x) }, t ?? "presets");
+        resMan = openResourceManager(imageCtx, { list: resourceList, run: (a, x) => host.runCommand(a, x), tagChoices: brushTags }, t ?? "presets");
         return ok;
       }
       case "toolbars": {
@@ -9551,7 +9551,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (o["ask"] === true && o["name"] === undefined) {
           const id = str(o["brush"]);
           void host.askText("New tag", "Its name:", "New tag").then((v) => v?.trim() && host.runCommand("brushTagNew", { name: v.trim(), ...(id ? { brush: id } : {}) }));
-          return { ok: true, what: "New tag" };
+        return { ok: true, what: "New tag" };
         }
         const name = str(o["name"])?.trim();
         if (!name) return fail('"name" is the tag\'s name.');
@@ -9565,6 +9565,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawBrushes();
         refreshEditor();
+        resMan?.again();
         return { ok: true, what: name };
       }
       case "brushTagRename": {
@@ -9572,7 +9573,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (!tag || !brushTags().includes(tag)) return fail("Choose a tag first.");
         if (o["ask"] === true && o["to"] === undefined) {
           void host.askText("Rename tag", "Its new name:", tag).then((v) => v?.trim() && host.runCommand("brushTagRename", { tag, to: v.trim() }));
-          return { ok: true, what: "Rename tag" };
+        return { ok: true, what: "Rename tag" };
         }
         const to = str(o["to"])?.trim();
         if (!to) return fail('"to" is the new name.');
@@ -9585,6 +9586,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawBrushes();
         refreshEditor();
+        resMan?.again();
         return { ok: true, what: to };
       }
       case "brushTagDelete": {
@@ -9598,6 +9600,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawBrushes();
         refreshEditor();
+        resMan?.again();
         return { ok: true, what: tag };
       }
       case "brushTagUndo": {
@@ -9610,6 +9613,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawBrushes();
         refreshEditor();
+        resMan?.again();
         return { ok: true, what: t.name };
       }
       case "brushTagAssign": {
@@ -9622,6 +9626,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawBrushGrid();
         refreshEditor();
+        resMan?.again();
         return { ok: true, what: tag };
       }
       case "brushTag": {

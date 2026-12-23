@@ -25,6 +25,7 @@
 - **Added:** Colorize mask: `Ctrl`+`Shift` paints with Edit key strokes turned the other way, `Alt`+`Shift` with Show output, until let go, as the original's ([Painting](MANUAL.md#painting))
 - **Added:** Brush tags of your own, as the original's: New, Rename, Delete with Undo deletion, and a brush's Assign to tag and Remove from this tag ([Painting](MANUAL.md#painting))
 - **Added:** The Touch panel, as the original's touch docker: big buttons for files, undo, view turning and zoom, opacity, colour, brush size, the previous brush and Clear ([Painting](MANUAL.md#painting))
+- **Added:** Manage Resources edits a brush preset's tags: Add tag and a remove button on each, as the original's ([Painting](MANUAL.md#painting))
 
 ### For developers
 

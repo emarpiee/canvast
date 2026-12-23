@@ -1764,6 +1764,13 @@ test.describe("the Painting view", () => {
     await rm.getByRole("button", { name: "Undelete Resources" }).click();
     await expect.poll(async () => (await gm()).masks.sort()).toEqual(["Left_Half.kgm", "Right_Half.kgm"]);
     await expect(rm.getByRole("button", { name: "Delete Resources" })).toBeVisible();
+    // a brush preset's tags: Add tag gives it one of the tags, its remove button takes it away
+    await rm.getByRole("combobox", { name: "Resource type" }).selectOption("presets");
+    await rm.locator('[data-res="round-hard"]').click();
+    await rm.getByRole("combobox", { name: "Add tag" }).selectOption("sketch");
+    await expect(rm.locator("[data-res-tags] .tag-chip", { hasText: "sketch" })).toBeVisible();
+    await rm.getByRole("button", { name: "Remove tag sketch" }).click();
+    await expect(rm.locator("[data-res-tags] .tag-chip", { hasText: "sketch" })).toHaveCount(0);
     await rm.getByRole("button", { name: "Close" }).click();
   });
   test("the Channels panel, as the original's: Blue, Green, Red and Alpha with their pictures; a tick hides one on the view, a double-click keeps one colour alone; the painting keeps them all", async ({ app }) => {
