@@ -3529,6 +3529,8 @@ test.describe("the Painting view", () => {
     const q = (id: string, down?: boolean): Promise<void> => command(p, "painting.quick", down === undefined ? { id } : { id, down });
     const pop = p.locator('[data-testid="painting-under"][data-panel="layers"]');
     const box = async (): Promise<{ x: number; y: number; w: number; h: number }> => {
+      // (once it has risen in: its opening animation moves it a few pixels)
+      await pop.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
       const b = (await pop.boundingBox())!;
       return { x: Math.round(b.x), y: Math.round(b.y), w: b.width, h: b.height };
     };
@@ -3558,8 +3560,7 @@ test.describe("the Painting view", () => {
     await expect(p.getByTestId("painting-under")).toHaveCount(2);
     await q("dock.colour");
     await expect(p.getByTestId("painting-under")).toHaveCount(1);
-    // pinned: the pointer over it and Ctrl+` (its default key); measured once it has risen in (its opening animation)
-    await pop.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+    // pinned: the pointer over it and Ctrl+` (its default key)
     b = await box();
     await p.mouse.move(b.x + b.w / 2, b.y + 12);
     await p.keyboard.press("Control+Backquote");
