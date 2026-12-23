@@ -3337,14 +3337,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return Math.round((a > 180 ? a - 360 : a) * 100) / 100;
   };
   let statusAt = "";
+  /** Bytes as the app writes them (the app's fmtBytes: this folder imports only itself). */
+  const bytes = (n: number): string => (n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(1)} GiB` : n >= 2 ** 20 ? `${(n / 2 ** 20).toFixed(1)} MiB` : n >= 1024 ? `${Math.round(n / 1024)} KiB` : `${n} B`);
   function drawStatus(): void {
     const p = painting, a = viewAngle(), z = (pose.zoom / zoomUnit()) * 100;
     const named = (edited.get(prefs.brush)?.brush ?? brushById(prefs.brush) ?? STARTER_BRUSHES[0]!).name;
-    const key = `${p?.width}|${p?.height}|${a}|${z}|${named}`;
+    const key = `${p?.width}|${p?.height}|${p?.canvases.size}|${a}|${z}|${named}`;
     if (key === statusAt) return;
     statusAt = key;
     status.querySelector<HTMLElement>("[data-status-brush]")!.textContent = p ? named : "";
-    status.querySelector<HTMLElement>("[data-status-size]")!.textContent = p ? `${p.width} × ${p.height} px` : "";
+    // (and its memory, as the original's: the layers' pixels and the picture put together, four bytes a pixel)
+    const sizeEl = status.querySelector<HTMLElement>("[data-status-size]")!, px = p ? p.width * p.height * 4 : 0;
+    sizeEl.textContent = p ? `${p.width} × ${p.height} px (${bytes(px * (p.canvases.size + 1))})` : "";
+    sizeEl.title = p ? `Image size: ${bytes(px * (p.canvases.size + 1))}\n  layers: ${bytes(px * p.canvases.size)}\n  projection: ${bytes(px)}` : "";
     if (document.activeElement !== angleIn) angleIn.value = String(a);
     gauge.setAttribute("aria-valuenow", String(a));
     if (document.activeElement !== zoomIn) zoomIn.value = pct(z);

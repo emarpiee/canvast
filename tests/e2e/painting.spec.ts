@@ -4115,7 +4115,13 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const status = p.locator("[data-status]");
-    await expect(status).toContainText("800 × 600 px");
+    // (with its memory: each layer and the picture put together, 800 × 600 × 4 bytes each, 1.8 MiB)
+    const mem = async (): Promise<number> => Number(/^800 × 600 px \((\d+\.\d) MiB\)$/.exec((await status.locator("[data-status-size]").textContent()) ?? "")?.[1] ?? NaN);
+    const was = await mem();
+    expect(was).toBeGreaterThanOrEqual(3.6);
+    await command(p, "painting.layerNew");
+    await expect.poll(async () => Math.abs((await mem()) - was - 1.8)).toBeLessThanOrEqual(0.1);
+    await command(p, "painting.undo");
     // (the brush now, by name, before the size; another brush picked: its name)
     const now = await state(p), named = now.brushes.find((b) => b.id === now.brush)!.name;
     await expect(status.locator("[data-status-brush]")).toHaveText(named);

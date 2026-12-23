@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.354 — Painting: memory in the status bar (2026-12-24)
+
+- **Added:** the painting's status bar shows the memory the painting takes beside its size, with the layers and the picture put together in its tooltip ([Painting](MANUAL.md#painting))
+
 ## 1.4.353 — Painting: scratchpad at the painting's zoom (2026-12-24)
 
 - **Changed:** the brush editor's scratchpad shows at the painting's zoom, so a brush tried there looks as large as it will paint ([Painting](MANUAL.md#painting))
