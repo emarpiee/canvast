@@ -147,6 +147,8 @@ export const PAINTING_ACTIONS = {
   resetColours: { title: "Reset colours", hint: "Black, and white behind it", kind: "view", icon: "palette", keys: "D" },
   swap: { title: "Swap colours", hint: "The paint colour and the second one", kind: "view", icon: "arrowLeftRight", keys: "X" },
   pickColour: { title: "Pick colour", hint: "From the painting, at a point", kind: "view", icon: "pipette", keys: "Alt+click", options: [{ name: "x", type: "number", doc: "px", required: true }, { name: "y", type: "number", doc: "px", required: true }] },
+  canvasOnly: { title: "Show Canvas Only", hint: "Bars and panels hidden, full screen", kind: "view", icon: "canvasOnly", keys: "Tab", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
+  fullScreen: { title: "Full Screen Mode", hint: "The window over the whole screen", kind: "view", icon: "maximize", keys: "Ctrl+Shift+F", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
   wrapAround: {
     title: "Wrap Around Mode", hint: "The painting repeats round itself", kind: "view", icon: "wrapAround", keys: "Shift+W", words: "wrap around tile seamless pattern repeat",
     options: [{ name: "on", type: "boolean", doc: "on or off (default: the other, when no direction is given)" }, { name: "direction", type: "choice", doc: "both, horizontal or vertical (Wrap Around Mode Direction)", choices: ["both", "horizontal", "vertical"] }],

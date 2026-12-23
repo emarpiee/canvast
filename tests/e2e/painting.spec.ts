@@ -2828,6 +2828,14 @@ test.describe("the Painting view", () => {
     const after = await screenOf(p, 150, 120);
     expect(Math.abs(after.x - under.x) + Math.abs(after.y - under.y)).toBeLessThan(1.5);
     await p.keyboard.press("Alt+M");
+    // Tab: the painting alone, its bars and panels hidden; Tab again brings them back
+    await p.keyboard.press("Tab");
+    await expect(p.getByTestId("painting-area-right")).toBeHidden();
+    await expect(p.getByRole("toolbar", { name: "Painting" })).toBeHidden();
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("Tab");
+    await expect(p.getByTestId("painting-area-right")).toBeVisible();
+    expect(((await state(p)) as unknown as { canvasOnly: boolean }).canvasOnly).toBe(false);
     const s0 = (await state(p)).size;
     await p.keyboard.press("]");
     expect((await state(p)).size).toBeGreaterThan(s0);

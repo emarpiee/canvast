@@ -247,6 +247,7 @@ One icon per function: two buttons that do different things never share an icon,
 | `image-up` | Export… (Actions bar, command palette) |
 | `separator-vertical`, `separator-horizontal` | Mirror painting: the Horizontal and Vertical Mirror Tools on the painting's bar |
 | `gallery-horizontal-end` | The painting's Snapshot panel: copies of the whole painting |
+| `app-window` | Show Canvas Only: the painting alone, its bars and panels hidden (the painting's View menu) |
 | `wallpaper` | Wrap Around Mode: the painting repeated round itself (the painting's bar, View menu) |
 | `undo-dot` | Switch to snapshot: the painting made as a kept copy was (Snapshot panel) |
 | `clipboard-list` | Copy the adjustments of a picture |

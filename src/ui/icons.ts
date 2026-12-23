@@ -403,6 +403,7 @@ import separatorVertical from "lucide-static/icons/separator-vertical.svg";
 import galleryHorizontalEnd from "lucide-static/icons/gallery-horizontal-end.svg";
 import undoDot from "lucide-static/icons/undo-dot.svg";
 import wallpaperIcon from "lucide-static/icons/wallpaper.svg";
+import appWindowIcon from "lucide-static/icons/app-window.svg";
 import separatorHorizontal from "lucide-static/icons/separator-horizontal.svg";
 import rows2 from "lucide-static/icons/rows-2.svg";
 import starIcon from "lucide-static/icons/star.svg";
@@ -774,6 +775,7 @@ export const ICONS = {
   snapshot: clean(galleryHorizontalEnd),
   snapshotSwitch: clean(undoDot),
   wrapAround: clean(wallpaperIcon),
+  canvasOnly: clean(appWindowIcon),
   mirrorPaintY: clean(separatorHorizontal),
   rows2: clean(rows2),
   maximize: clean(maximize),

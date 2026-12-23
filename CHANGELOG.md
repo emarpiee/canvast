@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.248 — Painting: Show Canvas Only and Full Screen Mode (2026-12-23)
+
+- **Added:** in the painting, Show Canvas Only (`Tab`) hides the bars and panels and takes the window full screen; Full Screen Mode (`Ctrl`+`Shift`+`F`) ([Painting](MANUAL.md#painting))
+
 ## 1.4.247 — Painting: mirror the view round the cursor or the canvas (2026-12-23)
 
 - **Added:** in the painting, Mirror View Around Cursor (`Alt`+`M`) and Mirror View Around Canvas (View › Zoom, Rotate, and Mirror) keep the point under the pointer, or the painting's middle, where it was ([Painting](MANUAL.md#painting))

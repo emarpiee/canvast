@@ -915,6 +915,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     placeCursor: () => placeCursor(),
     say: (t) => host.say(t),
   });
+  /** Show Canvas Only: the bars and panels hidden, the window full screen (as the original's Canvas-only settings start); `full`: it made the window full screen. */
+  const canvasOnly = { on: false, full: false };
+  const fullScreen = (on: boolean): Promise<void> => {
+    // (the browser allows it only from a key or a press; when it refuses, the rest still happens)
+    const d = document;
+    if (on === !!d.fullscreenElement) return Promise.resolve();
+    return (on ? d.documentElement.requestFullscreen() : d.exitFullscreen()).catch(() => undefined);
+  };
   /** Wrap Around Mode and its direction (the view's, as the original's). */
   const wrap: { on: boolean; dir: WrapDirection } = { on: false, dir: "both" };
   /** A stroke's copies: a Multibrush's (`base`), each mirrored by the mirror lines, each wrapped round the painting's edges. */
@@ -1898,6 +1906,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         name: "Wrap Around Mode Direction", icon: "wrapAround", hint: "",
         sub: ([["both", "Wrap Around Both Directions"], ["horizontal", "Wrap Around Horizontally"], ["vertical", "Wrap Around Vertically"]] as const).map(([d, name]) => ({ name, icon: "wrapAround", hint: "", checked: wrap.dir === d, does: ["wrapAround", { direction: d }] }) as PaintMenuRow),
       },
+      { name: "Show Canvas Only", icon: "canvasOnly", hint: "Tab", checked: canvasOnly.on, does: ["canvasOnly", { on: !canvasOnly.on }] },
+      { name: "Full Screen Mode", icon: "maximize", hint: "Ctrl+Shift+F", checked: !!document.fullscreenElement, does: ["fullScreen", {}] },
       {
         name: "Zoom, Rotate, and Mirror", icon: "mirrorView", hint: "",
         sub: [
@@ -5440,6 +5450,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
         drawColours();
         return { ok: true, what: hex };
       }
+      case "canvasOnly": {
+        canvasOnly.on = typeof o["on"] === "boolean" ? o["on"] : !canvasOnly.on;
+        root.classList.toggle("is-canvas-only", canvasOnly.on);
+        let wait: Promise<void>;
+        if (canvasOnly.on && !document.fullscreenElement) {
+          canvasOnly.full = true;
+          wait = fullScreen(true);
+        } else {
+          wait = canvasOnly.full && !canvasOnly.on ? fullScreen(false) : Promise.resolve();
+          if (!canvasOnly.on) canvasOnly.full = false;
+        }
+        refresh();
+        redraw();
+        const what = `Canvas only ${canvasOnly.on ? "on" : "off"}`;
+        return { ok: true, what, wait: wait.then(() => ({ ok: true as const, what })) };
+      }
+      case "fullScreen": {
+        const on = typeof o["on"] === "boolean" ? o["on"] : !document.fullscreenElement, what = `Full screen ${on ? "on" : "off"}`;
+        return { ok: true, what, wait: fullScreen(on).then(() => ({ ok: true as const, what })) };
+      }
       case "wrapAround": {
         const d = str(o["direction"]);
         if (d) wrap.dir = d as WrapDirection;
@@ -7720,6 +7750,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         guides: painting ? { ...painting.guides, look: prefs.guidesLook } : null,
         mirror: { ...mirrorCfg, at: painting ? mirrorAxes.at(painting) : null },
         wrap: { ...wrap },
+        canvasOnly: canvasOnly.on,
         snap: { ...prefs.snap },
         rulers: { ...prefs.rulers },
         references: painting ? { list: painting.refImages.map((r) => ({ ...r, m: [...r.m] })), picked: [...refTool.picked()], selT: [...refTool.selT()], pictures: [...painting.refPictures.keys()].filter((k) => painting!.refImages.some((r) => r.key === k)), view: assistView.references } : null,
