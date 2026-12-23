@@ -1130,7 +1130,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
             const rows = all.map((s) => `<li class="tree-row choice-row" role="option" tabindex="0" aria-selected="${s.name === picked}" data-session="${esc(s.name)}" data-view-state><span class="choice-name"><span>${esc(s.name)}</span></span><span class="choice-hint">${plural(s.items.length, "painting")}</span></li>`).join("");
             const none = picked ? "" : " disabled";
             return `<ul class="choice-list choice-tree" role="listbox" aria-label="Sessions">${rows || `<li class="choice-empty">No session yet: New keeps the open paintings as one.</li>`}</ul>
-              <div class="confirm-actions"><button type="button" data-ses="new">New…</button><button type="button" data-ses="rename"${none}>Rename…</button><button type="button" data-ses="delete"${none}>Delete…</button><button type="button" class="is-primary" data-ses="open"${none}>Switch To</button></div>`;
+              <div class="confirm-actions"><button type="button" data-ses="new">New…</button><button type="button" data-ses="rename"${none}>Rename…</button><button type="button" data-ses="delete"${none}>Delete…</button><button type="button" data-ses="open"${none}>Switch To</button></div>`;
           },
           // commands: painting.sessionSave, painting.sessionOpen, painting.sessionRename, painting.sessionDelete (picking a row is only shown)
           onClick: (t, refresh, close) => {
