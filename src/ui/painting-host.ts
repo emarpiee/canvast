@@ -244,6 +244,17 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           if (app) await readResources(app);
           return null;
         },
+        bundleFiles: async () => {
+          const where = await resourceFolders(false), folder = where?.get("bundles");
+          if (!folder) return [];
+          const pkg = await import("../painting");
+          return ((await session.catalog?.list().catch(() => undefined))?.entries ?? [])
+            .filter((e) => e.present && !e.deletedAt && !meta(e).hidden && (e.folderIds ?? []).includes(folder) && /\.bundle$/i.test(e.name))
+            .map((e) => ({ file: e.name, info: async () => { const b = await bytesOf(e.hash); return b ? pkg.bundleInfo(b, openBundle) : null; } }));
+        },
+        rereadResources: async () => {
+          if (app) await readResources(app);
+        },
         showResources: async (kind) => {
           // (as the original's Open Resource Folder: the kind's subfolder of the resource folder, its files shown in the Library)
           const where = await resourceFolders(true);
@@ -760,7 +771,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       if (!e.present || meta(e).hidden || e.deletedAt) continue;
       if (e.name === INDEX_FILE && (e.folderIds ?? []).includes(where.get("")!)) kept = e;
       const kind = (e.folderIds ?? []).map((id) => kindOf.get(id)).find((k) => !!k);
-      if (kind) files.push({ hash: e.hash, name: e.name, kind, tags: e.tags ?? [], bytes: () => bytesOf(e.hash) });
+      // (a bundle turned off in Manage Resource Libraries is not read, as the original's deactivated storage)
+      if (kind && !(kind === "bundles" && a.bundlesOff().includes(e.name))) files.push({ hash: e.hash, name: e.name, kind, tags: e.tags ?? [], bytes: () => bytesOf(e.hash) });
     }
     if (!index && kept) {
       const raw = await bytesOf(kept.hash);

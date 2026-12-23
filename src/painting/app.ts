@@ -75,6 +75,8 @@ import { applyVisibility, createCompositionsPanel, differs, nextName, storeCompo
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
 import { cleanMixer, createMixer, mixerStart, mixesOf, type MixerState } from "./mixer-panel";
 import { cleanHud, createBrushHud, hudShown } from "./brush-hud";
+import { openBundleManager } from "./bundle-manager";
+import type { BundleInfo } from "./brush-file";
 import { openResourceManager, type ResourceItem, type ResourceType } from "./resource-manager";
 import { artHex, artisticStart, cleanArtistic, createArtistic, type ArtisticState } from "./artistic-panel";
 import { cleanGamut, createGamutPanel, maskThumb, gamutStart, type GamutState, type MaskItem } from "./gamut-panel";
@@ -155,6 +157,10 @@ export interface PaintingHost {
   saveGamutMask(file: string, parts: ReadonlyArray<readonly [string, Blob]>): Promise<string | null>;
   /** The resource folder's files of a kind (its subfolder) shown in the Library; an error, or null. */
   showResources(kind: string): Promise<string | null>;
+  /** The bundles of the resource folder, off ones too: each one's file name and its facts when wanted. */
+  bundleFiles(): Promise<Array<{ file: string; info: () => Promise<BundleInfo | null> }>>;
+  /** The resource folder read again (after a bundle is turned on or off). */
+  rereadResources(): Promise<void>;
   /** One of these chosen in the app's picker of library items, by its picture and name; null when it is closed. */
   pickResource(anchor: HTMLElement, items: ReadonlyArray<{ id: string; name: string; thumb: () => Promise<Blob | undefined> }>, noun: [string, string]): Promise<string | null>;
   /** A whole number asked for in a small window (`title`, the line `label`), from `min` to `max`; null when it is closed. */
@@ -289,6 +295,8 @@ interface Prefs {
   gamut: GamutState;
   /** The On-Canvas Brush Editor's properties chosen per engine (an engine left out: the original's choice). */
   hud: Record<string, string[]>;
+  /** Bundles turned off (by file name): their resources are not read. */
+  bundlesOff: string[];
   /** Patterns (by name) and gradients (by id) deleted in Manage Resources: out of the lists, their files kept. */
   resRemoved: { patterns: string[]; gradients: string[] };
 }
@@ -300,7 +308,7 @@ const CURVES: Record<string, Curve> = {
 };
 /** Strings of a kept list (anything else dropped). */
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -371,6 +379,7 @@ function readPrefs(raw: string): Prefs {
       artistic: cleanArtistic(o.artistic),
       gamut: cleanGamut(o.gamut),
       hud: cleanHud(o.hud),
+      bundlesOff: strList(o.bundlesOff),
       resRemoved: { patterns: strList((o.resRemoved as { patterns?: unknown } | undefined)?.patterns), gradients: strList((o.resRemoved as { gradients?: unknown } | undefined)?.gradients) },
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
@@ -570,6 +579,8 @@ export interface PaintingApp {
   renamed(from: string, to: string, name: string): void;
   /** Brushes were brought in or taken away: the panels list them again. */
   brushesChanged(): void;
+  /** Bundles turned off in Manage Resource Libraries (by file name): their resources are not read. */
+  bundlesOff(): readonly string[];
   readonly name: string;
   /** For tests: the RGBA of a pixel of a layer (or of the whole picture), and how much of the painting is selected (0 to 1). */
   pixel(x: number, y: number, layer?: string): number[] | null;
@@ -2175,6 +2186,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const stm = t.closest<HTMLElement>("[data-settings-menu]");
     // (the original's Settings menu rows this app has; its dockers are the Panels menu, Show Dockers is in View)
     if (stm) host.menu(stm, "Settings", [
+      { name: "Manage Resource Libraries…", icon: "library", hint: "Bundles: their facts, on or off", does: ["bundles", {}] },
       { name: "Manage Resources…", icon: "library", hint: "List, delete and bring in resources", does: ["resources", {}] },
       { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
       {
@@ -7289,6 +7301,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
         resMan = openResourceManager(imageCtx, { list: resourceList, run: (a, x) => host.runCommand(a, x) }, t ?? "presets");
         return ok;
       }
+      case "bundles": {
+        resMan = openBundleManager(imageCtx, { list: () => host.bundleFiles(), off: () => prefs.bundlesOff, run: (a, x) => host.runCommand(a, x) });
+        return ok;
+      }
+      case "bundleActive": {
+        // (as the original's Deactivate and Activate: a bundle off is not read, its resources leave the lists; its file is kept)
+        const file = str(o["file"]), on = o["active"] === true;
+        if (!file) return fail('"file" is the bundle\'s file name.');
+        prefs.bundlesOff = on ? prefs.bundlesOff.filter((x) => x !== file) : prefs.bundlesOff.includes(file) ? prefs.bundlesOff : [...prefs.bundlesOff, file];
+        keep();
+        const wait = host.rereadResources().then((): Done => {
+          resMan?.again();
+          return { ok: true, what: on ? "Activated" : "Deactivated" };
+        });
+        return { ok: true, what: file, wait };
+      }
       case "resourceActive": {
         // (as the original's Delete and Undelete Resources: out of the lists or back, the file kept)
         const t = str(o["type"]), id = str(o["id"]), on = o["active"] === true;
@@ -8421,6 +8449,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
 
   const self: PaintingApp = {
+    bundlesOff: () => prefs.bundlesOff,
     root,
     panels,
     bars,

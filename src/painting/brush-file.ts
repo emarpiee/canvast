@@ -778,6 +778,40 @@ export async function maskSvgOf(bytes: Uint8Array, openBundle: (bytes: Uint8Arra
   const z = await openBundle(bytes), d = z?.names.includes("gamutmask.svg") ? await z.read("gamutmask.svg") : null;
   return d ? new TextDecoder().decode(d) : null;
 }
+/** A bundle's facts, as the original's bundle manager shows them (from its meta.xml), and its preview picture. */
+export interface BundleInfo {
+  title: string;
+  author: string;
+  license: string;
+  website: string;
+  email: string;
+  created: string;
+  updated: string;
+  description: string;
+  preview: Uint8Array | null;
+}
+/** Reads a bundle's meta.xml as the original does: its elements by name, a user-defined one (email, license, website) by its meta:name. */
+export function bundleMeta(xml: string): Map<string, string> {
+  const m = new Map<string, string>(), inner = /<meta:meta\b[^>]*>([\s\S]*)<\/meta:meta>/.exec(xml)?.[1] ?? "";
+  for (const e of inner.matchAll(/<([a-z]+:[a-z-]+)\b([^>]*?)(?:\/>|>([\s\S]*?)<\/\1>)/gi)) {
+    let name = e[1]!, value = unesc((e[3] ?? "").trim());
+    if (name === "meta:meta-userdefined") {
+      const n = /meta:name="([^"]*)"/.exec(e[2]!)?.[1] ?? "", v = /meta:value="([^"]*)"/.exec(e[2]!)?.[1] ?? "";
+      if (n === "tag") continue;
+      name = `meta:${n}`;
+      value = unesc(v);
+    } else if (name === "cd:creator") name = "dc:creator";
+    if (!m.has(name)) m.set(name, value);
+  }
+  return m;
+}
+export async function bundleInfo(bytes: Uint8Array, openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>): Promise<BundleInfo | null> {
+  const z = await openBundle(bytes);
+  if (!z) return null;
+  const raw = z.names.includes("meta.xml") ? await z.read("meta.xml") : null, m = bundleMeta(raw ? new TextDecoder().decode(raw) : "");
+  const g = (k: string): string => m.get(k) ?? "";
+  return { title: g("dc:title"), author: g("dc:author"), license: g("meta:license"), website: g("meta:website"), email: g("meta:email"), created: g("meta:creation-date"), updated: g("meta:dc-date"), description: g("dc:description"), preview: z.names.includes("preview.png") ? await z.read("preview.png") : null };
+}
 /** A gamut mask file's title ("" when it has none; null: not a mask). */
 async function maskTitle(bytes: Uint8Array, openBundle: (bytes: Uint8Array) => Promise<BundleReader | null>): Promise<string | null> {
   const svg = await maskSvgOf(bytes, openBundle);

@@ -311,3 +311,11 @@ describe("the MyPaint engine's brushes", () => {
     expect(cssFont("Serif,12,-1,5,75,1,0,0,0,0")).toBe('italic 700 16px "Serif", sans-serif');
   });
 });
+
+describe("a bundle's meta.xml", () => {
+  it("is read as the original reads it: elements by name, user-defined ones by meta:name, tags left out, the first of a name kept", async () => {
+    const { bundleMeta } = await import("../../src/painting/brush-file");
+    const m = bundleMeta('<meta:meta><dc:title>A &amp; B</dc:title><cd:creator>Old</cd:creator><meta:meta-userdefined meta:name="email" meta:value="a@b.c"/><meta:meta-userdefined meta:name="tag" meta:value="x"/><dc:title>Second</dc:title></meta:meta>');
+    expect([m.get("dc:title"), m.get("dc:creator"), m.get("meta:email"), m.has("meta:tag")]).toEqual(["A & B", "Old", "a@b.c", false]);
+  });
+});

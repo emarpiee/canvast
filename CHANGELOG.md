@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.308 — Painting: Manage Resource Libraries (2026-12-28)
+
+- **Added:** Manage Resource Libraries (Settings menu of the painting): each bundle's preview and facts, Import, and Deactivate or Activate to take its resources out of the lists or put them back ([Painting](MANUAL.md#painting))
+
 ## 1.4.307 — Painting: Manage Resources (2026-12-28)
 
 - **Added:** Manage Resources (Settings menu of the painting): every brush preset, pattern, gradient, palette and gamut mask with its details; Delete and Undelete Resources, Import Resources, Open Resource Folder ([Painting](MANUAL.md#painting))

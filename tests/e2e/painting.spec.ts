@@ -3618,7 +3618,7 @@ test.describe("the Painting view", () => {
     const dot = presetXml("Dot_Stamp", "paintbrush", '<Brush type="gbr_brush" filename="dot.gbr" scale="1" spacing="0.5" useAutoSpacing="0" angle="0"/>');
     const other = presetXml("Other", "otherenginebrush", '<Brush type="auto_brush" spacing="0.1"><MaskGenerator type="circle" id="default" diameter="10" ratio="1" hfade="1" vfade="1" spikes="2"/></Brush>');
     const manifest = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:media-type="paintoppresets" manifest:full-path="paintoppresets/Dot_Stamp.kpp"><manifest:tags><manifest:tag>Stamps</manifest:tag></manifest:tags></manifest:file-entry><manifest:file-entry manifest:media-type="brushes" manifest:full-path="brushes/dot.gbr"/></manifest:manifest>`;
-    const bundle = zipOf([["mimetype", Buffer.from("application/zip")], ["META-INF/manifest.xml", Buffer.from(manifest)], ["brushes/dot.gbr", gbrFile(12, 12)], ["paintoppresets/Dot_Stamp.kpp", presetFile(dot)]]);
+    const bundle = zipOf([["mimetype", Buffer.from("application/zip")], ["META-INF/manifest.xml", Buffer.from(manifest)], ["meta.xml", Buffer.from('<meta:meta><dc:title>Mine</dc:title><dc:author>Test Author</dc:author><meta:meta-userdefined meta:name="license" meta:value="CC-BY"/></meta:meta>')], ["brushes/dot.gbr", gbrFile(12, 12)], ["paintoppresets/Dot_Stamp.kpp", presetFile(dot)]]);
     const panel = p.getByTestId("painting-brushes");
     const [chooser] = await Promise.all([p.waitForEvent("filechooser"), panel.getByRole("button", { name: /Import brushes/ }).click()]);
     await chooser.setFiles([
@@ -3673,6 +3673,17 @@ test.describe("the Painting view", () => {
     await panel.getByRole("button", { name: "Brush list settings" }).click();
     await p.getByRole("menu", { name: "Brush list" }).getByRole("menuitemradio", { name: "Details" }).click();
     expect((await state(p)).brushView).toBe("details");
+    // Manage Resource Libraries: the bundle's facts from its meta.xml; Deactivate takes its brushes out of the lists, Activate puts them back
+    await command(p, "painting.bundles");
+    const bm = p.getByTestId("painting-bundles");
+    await bm.locator('[data-bun="Mine.bundle"]').click();
+    await expect(bm.locator("[data-bun-facts]")).toContainText("Test Author");
+    await expect(bm.locator("[data-bun-facts]")).toContainText("CC-BY");
+    await bm.getByRole("button", { name: "Deactivate" }).click();
+    await expect.poll(async () => (await state(p)).brushes.some((b) => b.id === "file:Dot_Stamp.kpp")).toBe(false);
+    await bm.getByRole("button", { name: "Activate" }).click();
+    await expect.poll(async () => (await state(p)).brushes.some((b) => b.id === "file:Dot_Stamp.kpp")).toBe(true);
+    await bm.getByRole("button", { name: "Close" }).click();
   });
   test("the selection bar, as the original's: shown only with a selection, below it; its buttons; pinned at the bottom; moved by its grip; Crop to selection with undo and redo", async ({ app }) => {
     const p = app.page;
