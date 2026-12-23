@@ -117,7 +117,7 @@ export function createPalettePanel(ctx: PalettePanelCtx): { draw(): void } {
     ctx.run("paletteSwatch", { ...at, pick: false });
     ctx.menu(c, "Swatch", [
       { name: "Edit swatch or group", icon: "pencil", hint: "Its name, id and colour", does: ["paletteModify", at] },
-      { name: "Remove swatch or group", icon: "trash", hint: "Out of the palette", does: ["paletteRemove", at] },
+      { name: "Remove swatch or group", icon: "x", hint: "Out of the palette", does: ["paletteRemove", at] },
     ]);
   });
   // commands: painting.paletteSwatch (a name chosen in the list)

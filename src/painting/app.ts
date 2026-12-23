@@ -71,6 +71,7 @@ import { createPalettePanel, openNewPalette, openPaletteEditor, openRemoveGroup,
 import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, removeGroup, removeSwatch, setColumns, setSwatch, swatchAt, swatchesOf, type PaletteDoc } from "./palette-file";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
+import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, type MirrorConfig } from "./mirror-axes";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
@@ -829,6 +830,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
         <label class="pt-value"><span>Blending</span><select data-brush-blend aria-label="Blending mode of the brush">${BLEND_MODES.map((m) => `<option value="${m}">${BLEND_NAMES[m]}</option>`).join("")}</select></label>
         ${actBtn("eraser", 'data-eraser aria-pressed="false"')}
       </div>
+      <div class="pt-group" role="group" aria-label="Mirror painting">
+        ${actBtn("mirrorX", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="x" aria-label="Horizontal mirror options" title="Hide, lock or center the line">${I("chevronDown")}</button>
+        ${actBtn("mirrorY", 'aria-pressed="false"')}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-mirror-menu="y" aria-label="Vertical mirror options" title="Hide, lock or center the line">${I("chevronDown")}</button>
+      </div>
       <div class="pt-group pt-values">
         <label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
         <label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
@@ -897,6 +902,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
     say: (t) => host.say(t),
     placeCursor: () => placeCursor(),
   });
+  /** Mirror painting: what is on, locked and hidden (the brush's, as the original's canvas resources); where the lines are, each painting's. */
+  const mirrorCfg: MirrorConfig = { ...MIRROR_DEFAULTS };
+  const mirrorAxes = createMirrorAxes({
+    stage,
+    painting: () => painting,
+    matrix: () => matrix(),
+    config: () => mirrorCfg,
+    commit: (axis, at) => host.runCommand(axis === "x" ? "mirrorX" : "mirrorY", { at }),
+    redrawOver: () => redrawOver(),
+    placeCursor: () => placeCursor(),
+    say: (t) => host.say(t),
+  });
+  /** A stroke's copies as the mirror lines make them, for what paints with the brush. */
+  const mirrorPart = (): { hands?: Hand[] } => {
+    const h = mirrorAxes.hands();
+    return h ? { hands: h } : {};
+  };
   /** The painting shown through the graphics card when it can (WebGL2): the 2D sheet under the pointer then stays clear. */
   const glCanvas = document.createElement("canvas");
   glCanvas.className = "pt-gl";
@@ -1834,9 +1856,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
 
   // ---- the bar and the touch bar
-  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.image… (the Image menu), painting.edit… (the Edit menu), painting.assistantView (the View menu), painting.gradientPick
+  // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.image… (the Image menu), painting.edit… (the Edit menu), painting.assistantView (the View menu), painting.gradientPick, painting.mirrorX, painting.mirrorY (their menus)
   root.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
+    const mm = t.closest<HTMLElement>("[data-mirror-menu]");
+    if (mm) {
+      // (the original's menu on each mirror button: hide its line, lock it, move it to the canvas center)
+      const ax = mm.dataset["mirrorMenu"] === "y" ? "Y" : "X", cmd = ax === "X" ? "mirrorX" : "mirrorY", lock = mirrorCfg[`lock${ax}`], hide = mirrorCfg[`hide${ax}`];
+      host.menu(mm, `${ax === "X" ? "Horizontal" : "Vertical"} mirror`, [
+        { name: `Hide Mirror ${ax} Line`, icon: "eyeOff", hint: "It still mirrors", checked: hide, does: [cmd, { hide: !hide }] },
+        { name: `Lock ${ax} Line`, icon: "lock", hint: "Its handle hidden", checked: lock, does: [cmd, { lock: !lock }] },
+        { name: `Move to Canvas Center ${ax}`, icon: "locateFixed", hint: "", does: [cmd, { center: true }], ...(painting ? {} : { off: "Open a painting first" }) },
+      ]);
+    }
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
     const em = t.closest<HTMLElement>("[data-edit-menu]");
@@ -2003,6 +2035,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const bb = root.querySelector<HTMLSelectElement>("[data-brush-blend]");
     if (bb) bb.value = blendOf(b);
     root.querySelector("[data-eraser]")?.setAttribute("aria-pressed", String(eraser));
+    root.querySelector('[data-act="mirrorX"]')?.setAttribute("aria-pressed", String(mirrorCfg.x));
+    root.querySelector('[data-act="mirrorY"]')?.setAttribute("aria-pressed", String(mirrorCfg.y));
     root.querySelector('[data-act="mirror"]')?.setAttribute("aria-pressed", String(pose.mirror));
     for (const x of panels.brushes.querySelectorAll<HTMLElement>("[data-brush]")) x.setAttribute("aria-selected", String(x.dataset["brush"] === b.id));
     const p = painting;
@@ -2966,6 +3000,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ox.setTransform(new DOMMatrix().scale(dpr, dpr).multiply(matrix()));
     drawRefs();
     guidesView.draw(ox, dpr);
+    mirrorAxes.draw(ox, dpr);
     guidesView.rulers(cursor);
     // (the Overview's outline, when the view moved)
     const ovAt = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${over.width},${over.height}`;
@@ -3094,7 +3129,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || mirrorAxes.cursor() || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -3261,7 +3296,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       f.preview?.cancel();
       f.preview = null;
       if (f.pts.length < 2 || (f.start[0] === f.end[0] && f.start[1] === f.end[1])) return redraw();
-      const s = painting?.begin({ ...styleNow(), colour: prefs.colour });
+      const s = painting?.begin({ ...styleNow(), colour: prefs.colour, ...mirrorPart() });
       if (!s || typeof s === "string") return;
       s.add(f.pts.map((q) => [q[0], q[1], q[2]] as StrokePoint));
       f.preview = s;
@@ -3885,7 +3920,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       lifted = null;
     }
     const [hx, hy] = toPainting(e.clientX, e.clientY);
-    const hands = tool === "multibrush" ? handsFor(prefs.multibrush, multiOrigin(), { subs: multi.subs, box: multiBox(), start: [hx, hy], rand: Math.random }) : undefined;
+    const multiHands = tool === "multibrush" ? handsFor(prefs.multibrush, multiOrigin(), { subs: multi.subs, box: multiBox(), start: [hx, hy], rand: Math.random }) : undefined;
+    // (the mirror lines mirror each of the Multibrush's copies too)
+    const mirrored = mirrorAxes.hands(), hands = multiHands && mirrored ? combineHands(multiHands, mirrored) : (multiHands ?? mirrored);
     const s = p.begin({ ...styleNow(), ...(hands ? { hands } : {}) });
     if (typeof s === "string") {
       host.say(s);
@@ -4058,6 +4095,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (e.button !== 0) return;
     capture(e.pointerId);
     // (a guide within reach is taken hold of, whatever the tool, as the original's)
+    // (a mirror line's handle first, whatever the tool, as the original's decoration takes the press before the tool)
+    if (mirrorAxes.press(e)) return;
     if (guidesView.press(e)) return;
     if (tool === "assistant") return assistTool.press(e);
     if (tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize") {
@@ -4191,6 +4230,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!sizing) cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
     cursorTilt = e.pointerType === "pen" ? [e.tiltX || 0, e.tiltY || 0] : [0, 0];
     ctrlHeld = e.ctrlKey || e.metaKey;
+    if (!pan && mirrorAxes.move(e)) return;
     if (!pan && guidesView.move(e)) return;
     if (e.pointerType === "touch" && touches.has(e.pointerId)) {
       touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -4305,6 +4345,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
+    if (mirrorAxes.up(e)) return;
     if (guidesView.up(e)) return;
     if (e.button === 2 && figure?.kind === "zoom") return upFigure(e);
     if (e.button === 2 && refMenuPress) {
@@ -4410,6 +4451,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   surface.addEventListener("pointerup", up);
   // view-state: (a stroke the system took away, a palm or a gesture of its own, is thrown away)
   surface.addEventListener("pointercancel", (e) => {
+    mirrorAxes.cancel();
     guidesView.cancel();
     touches.delete(e.pointerId);
     pinch = null;
@@ -4985,7 +5027,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...files.map((f): PaintMenuRow => ({ name: f.name, icon: "palette", hint: f.file, does: ["paletteLoad", { name: f.name }], checked: f.name === cur })),
             { name: "Add new palette", icon: "squarePlus", hint: "An empty palette", does: ["paletteNew"], sep: files.length > 0 },
             { name: "Import palette", icon: "arrowDownToLine", hint: "Palette files into resources", does: ["palettesImport"] },
-            ...(cur ? [{ name: "Remove palette", icon: "trash", hint: "Out of the lists (its file is kept)", does: ["paletteDelete", { name: cur }] } as PaintMenuRow, { name: "Export palette", icon: "download", hint: "Its file, downloaded", does: ["paletteExport", { name: cur }] } as PaintMenuRow] : []),
+            ...(cur ? [{ name: "Remove palette", icon: "x", hint: "Out of the lists (its file is kept)", does: ["paletteDelete", { name: cur }] } as PaintMenuRow, { name: "Export palette", icon: "download", hint: "Its file, downloaded", does: ["paletteExport", { name: cur }] } as PaintMenuRow] : []),
           ]);
         });
         return { ok: true, what: "Palettes" };
@@ -5356,6 +5398,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawColours();
         return { ok: true, what: hex };
+      }
+      case "mirrorX":
+      case "mirrorY": {
+        const ax = a === "mirrorX" ? "x" : "y", up = ax === "x" ? "X" : "Y", lock = `lock${up}` as const, hide = `hide${up}` as const;
+        const set = ["at", "center", "lock", "hide"].some((k) => o[k] !== undefined);
+        if (typeof o["on"] === "boolean" || !set) mirrorCfg[ax] = typeof o["on"] === "boolean" ? o["on"] : !mirrorCfg[ax];
+        if (typeof o["lock"] === "boolean") mirrorCfg[lock] = o["lock"];
+        if (typeof o["hide"] === "boolean") mirrorCfg[hide] = o["hide"];
+        if (o["center"] === true || o["at"] !== undefined) {
+          const n = needs();
+          if (n) return n;
+          const [x, y] = mirrorAxes.at(p!), v = o["center"] === true ? (ax === "x" ? p!.width : p!.height) / 2 : num(o["at"])!;
+          if (!Number.isFinite(v) || Math.abs(v) > 1e6) return fail('"at" is a place in painting px.');
+          mirrorAxes.setAt(p!, ax === "x" ? v : x, ax === "y" ? v : y);
+        }
+        refresh();
+        redrawOver();
+        return { ok: true, what: `${ax === "x" ? "Horizontal" : "Vertical"} mirror ${mirrorCfg[ax] ? "on" : "off"}` };
       }
       case "eraser": {
         const was = eraser;
@@ -6754,7 +6814,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const closed = curve ? o["closed"] === true : kind !== "line" && kind !== "polyline";
         const swap = kind !== "line" && so.outline === "bg", fg = swap ? prefs.second : prefs.colour, bg = swap ? prefs.colour : prefs.second;
         const fillWith = (closed || curve) && so.fill !== "none" ? (so.fill === "fg" ? fg : bg) : null;
-        const style = kind === "line" || so.outline !== "none" ? { ...styleNow(), colour: fg } : null;
+        const style = kind === "line" || so.outline !== "none" ? { ...styleNow(), colour: fg, ...mirrorPart() } : null;
         const title = { line: "Draw line", rectangle: "Draw rectangle", oval: "Draw ellipse", polygon: "Draw polygon", polyline: "Draw polyline", bezier: "Draw Bezier Curve", path: "Draw Freehand Path" }[kind];
         const r = ops.drawFigure(p!, title, pts, closed, fillWith ? { colour: fillWith, opacity: opacityOf(brush()), blend: eraser ? "erase" : blendOf(brush()) } : null, style);
         if (!r.ok) return r;
@@ -7598,6 +7658,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         channels: [...channelsOf(p ?? null)],
         grid: painting ? { ...painting.grid, look: prefs.gridLook } : null,
         guides: painting ? { ...painting.guides, look: prefs.guidesLook } : null,
+        mirror: { ...mirrorCfg, at: painting ? mirrorAxes.at(painting) : null },
         snap: { ...prefs.snap },
         rulers: { ...prefs.rulers },
         references: painting ? { list: painting.refImages.map((r) => ({ ...r, m: [...r.m] })), picked: [...refTool.picked()], selT: [...refTool.selT()], pictures: [...painting.refPictures.keys()].filter((k) => painting!.refImages.some((r) => r.key === k)), view: assistView.references } : null,

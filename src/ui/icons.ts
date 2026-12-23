@@ -399,6 +399,10 @@ import maximize from "lucide-static/icons/maximize.svg";
 import imageUpscale from "lucide-static/icons/image-upscale.svg";
 import panelRight from "lucide-static/icons/panel-right.svg";
 import columns2 from "lucide-static/icons/columns-2.svg";
+import separatorVertical from "lucide-static/icons/separator-vertical.svg";
+import galleryHorizontalEnd from "lucide-static/icons/gallery-horizontal-end.svg";
+import undoDot from "lucide-static/icons/undo-dot.svg";
+import separatorHorizontal from "lucide-static/icons/separator-horizontal.svg";
 import rows2 from "lucide-static/icons/rows-2.svg";
 import starIcon from "lucide-static/icons/star.svg";
 import trash2 from "lucide-static/icons/trash-2.svg";
@@ -765,6 +769,10 @@ export const ICONS = {
   chevronUp: clean(chevronUp),
   panelRight: clean(panelRight),
   columns2: clean(columns2),
+  mirrorPaintX: clean(separatorVertical),
+  snapshot: clean(galleryHorizontalEnd),
+  snapshotSwitch: clean(undoDot),
+  mirrorPaintY: clean(separatorHorizontal),
   rows2: clean(rows2),
   maximize: clean(maximize),
   imageUpscale: clean(imageUpscale),

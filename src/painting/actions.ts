@@ -51,11 +51,11 @@ export const PAINTING_ACTIONS = {
   palettesImport: { title: "Import palettes", hint: "Palette files into resources", kind: "file", icon: "arrowDownToLine", words: "kpl gpl palette colours swatches resources load" },
   paletteLoad: { title: "Load palette", hint: "The palette the Palette panel shows", kind: "view", icon: "palette", words: "palette swatches colours choose", options: [{ name: "name", type: "text", doc: "the palette's name (default: choose one)" }] },
   paletteNew: { title: "New palette", hint: "An empty palette in the resource folder", kind: "file", icon: "squarePlus", options: [{ name: "name", type: "text", doc: "its name (default: asked)" }, { name: "type", type: "choice", doc: "kpl or gpl (a GIMP palette)", choices: ["kpl", "gpl"] }] },
-  paletteDelete: { title: "Remove palette", hint: "Out of the lists (its file is kept)", kind: "edit", icon: "trash", options: [{ name: "name", type: "text", doc: "the palette's name (default: the one shown)" }] },
+  paletteDelete: { title: "Remove palette", hint: "Out of the lists (its file is kept)", kind: "edit", icon: "x", options: [{ name: "name", type: "text", doc: "the palette's name (default: the one shown)" }] },
   paletteExport: { title: "Export palette", hint: "Its file, downloaded", kind: "file", icon: "download", options: [{ name: "name", type: "text", doc: "the palette's name (default: the one shown)" }] },
   paletteSwatch: { title: "Pick swatch", hint: "Its colour as the foreground; empty: filled", kind: "edit", icon: "pipette", options: [{ name: "group", type: "text", doc: "the group's name (\"\": the palette's own)" }, { name: "column", type: "number", doc: "its column, from 0 (-1 with row -1: the group itself)", min: -1, max: 4095 }, { name: "row", type: "number", doc: "its row, from 0", min: -1, max: 100000 }, { name: "pick", type: "boolean", doc: "false: only picked, no colour taken or put" }] },
   paletteAdd: { title: "Add swatch", hint: "The foreground colour, as a new swatch", kind: "edit", icon: "plus", options: [{ name: "group", type: "text", doc: "the group it goes in (default: asked)" }, { name: "colour", type: "colour", doc: "#rrggbb (default: the foreground)" }, { name: "name", type: "text", doc: "its name" }, { name: "id", type: "text", doc: "its id" }, { name: "spot", type: "boolean", doc: "a spot colour" }] },
-  paletteRemove: { title: "Remove swatch", hint: "The swatch or group picked", kind: "edit", icon: "trash", options: [{ name: "group", type: "text", doc: "the group's name (\"\": the palette's own)" }, { name: "column", type: "number", doc: "its column, from 0 (-1 with row -1: the group itself)", min: -1, max: 4095 }, { name: "row", type: "number", doc: "its row, from 0", min: -1, max: 100000 }, { name: "keep", type: "boolean", doc: "a group's colours kept in the palette's own (default: asked)" }] },
+  paletteRemove: { title: "Remove swatch", hint: "The swatch or group picked", kind: "edit", icon: "x", options: [{ name: "group", type: "text", doc: "the group's name (\"\": the palette's own)" }, { name: "column", type: "number", doc: "its column, from 0 (-1 with row -1: the group itself)", min: -1, max: 4095 }, { name: "row", type: "number", doc: "its row, from 0", min: -1, max: 100000 }, { name: "keep", type: "boolean", doc: "a group's colours kept in the palette's own (default: asked)" }] },
   paletteModify: { title: "Edit swatch", hint: "A swatch's name and colour, or a group's", kind: "edit", icon: "pencil", options: [{ name: "group", type: "text", doc: "the group's name (\"\": the palette's own)" }, { name: "column", type: "number", doc: "its column, from 0 (-1 with row -1: the group itself)", min: -1, max: 4095 }, { name: "row", type: "number", doc: "its row, from 0", min: -1, max: 100000 }, { name: "colour", type: "colour", doc: "#rrggbb" }, { name: "name", type: "text", doc: "its name (a group's new name)" }, { name: "id", type: "text", doc: "its id" }, { name: "spot", type: "boolean", doc: "a spot colour" }] },
   paletteUndo: { title: "Undo palette", hint: "The palette's last change taken back", kind: "edit", icon: "undo" },
   paletteRedo: { title: "Redo palette", hint: "The palette's change taken back made again", kind: "edit", icon: "redo" },
@@ -147,6 +147,20 @@ export const PAINTING_ACTIONS = {
   resetColours: { title: "Reset colours", hint: "Black, and white behind it", kind: "view", icon: "palette", keys: "D" },
   swap: { title: "Swap colours", hint: "The paint colour and the second one", kind: "view", icon: "arrowLeftRight", keys: "X" },
   pickColour: { title: "Pick colour", hint: "From the painting, at a point", kind: "view", icon: "pipette", keys: "Alt+click", options: [{ name: "x", type: "number", doc: "px", required: true }, { name: "y", type: "number", doc: "px", required: true }] },
+  mirrorX: {
+    title: "Horizontal Mirror Tool", hint: "Strokes mirrored across a line down", kind: "view", icon: "mirrorPaintX", words: "mirror painting symmetry horizontal",
+    options: [
+      { name: "on", type: "boolean", doc: "on or off (default: the other, when nothing else is given)" }, { name: "lock", type: "boolean", doc: "Lock X Line: its handle hidden, it stays" },
+      { name: "hide", type: "boolean", doc: "Hide Mirror X Line: it still mirrors" }, { name: "center", type: "boolean", doc: "Move to Canvas Center X" }, { name: "at", type: "number", doc: "the line's place across, in painting px", min: -1e6, max: 1e6 },
+    ],
+  },
+  mirrorY: {
+    title: "Vertical Mirror Tool", hint: "Strokes mirrored across a line across", kind: "view", icon: "mirrorPaintY", words: "mirror painting symmetry vertical",
+    options: [
+      { name: "on", type: "boolean", doc: "on or off (default: the other, when nothing else is given)" }, { name: "lock", type: "boolean", doc: "Lock Y Line: its handle hidden, it stays" },
+      { name: "hide", type: "boolean", doc: "Hide Mirror Y Line: it still mirrors" }, { name: "center", type: "boolean", doc: "Move to Canvas Center Y" }, { name: "at", type: "number", doc: "the line's place down, in painting px", min: -1e6, max: 1e6 },
+    ],
+  },
   eraser: { title: "Eraser mode", hint: "Any brush erases with its tip", kind: "view", icon: "eraser", keys: "E (held: while held)", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
   curve: { title: "Pressure curve", hint: "How pressure becomes size and paint", kind: "view", icon: "chartSpline", options: [{ name: "points", type: "json", doc: "[[pressure, value], …], 2 to 8 points, 0 to 1 (empty: the default)" }] },
   brushPressure: { title: "Brush pressure", hint: "Pressure for size or opacity, per brush", kind: "view", icon: "chartSpline", options: [{ name: "what", type: "choice", doc: "size or opacity", choices: ["size", "opacity"], required: true }, { name: "on", type: "boolean", doc: "on or off (default: the other)" }, { name: "min", type: "number", doc: "at the lightest pressure, this part of it (0 to 1)", min: 0, max: 1 }] },
@@ -218,7 +232,7 @@ export const PAINTING_ACTIONS = {
     ],
   },
   snapshot: {
-    title: "Snapshot", hint: "Copies of the painting to go back to", kind: "edit", icon: "history", words: "snapshots copy state switch back",
+    title: "Snapshot", hint: "Copies of the painting to go back to", kind: "edit", icon: "snapshot", words: "snapshots copy state switch back",
     options: [
       { name: "do", type: "choice", doc: "create (a copy of the painting as it is now), switch (the painting made as it was, one undo step), remove, rename", choices: ["create", "switch", "remove", "rename"], required: true },
       { name: "index", type: "number", doc: "which, 0 for the first (default: the one selected in the panel)", min: 0, max: 9999 }, { name: "name", type: "text", doc: "rename: its new name" },

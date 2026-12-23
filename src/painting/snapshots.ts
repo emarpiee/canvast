@@ -36,8 +36,8 @@ export function createSnapshotsPanel(c: SnapshotsCtx): { draw(): void; picked():
   let picked = -1;
   c.el.innerHTML = `<ul class="pt-comps" data-snaps role="listbox" aria-label="Snapshots"></ul>`;
   c.bar.innerHTML = `<button type="button" class="pt-btn" data-snap="create" aria-label="Create snapshot" title="Create snapshot">${c.icon("plus")}</button>
-    <button type="button" class="pt-btn" data-snap="switch" aria-label="Switch to snapshot" title="Switch to selected snapshot">${c.icon("history")}</button>
-    <button type="button" class="pt-btn" data-snap="remove" aria-label="Remove snapshot" title="Remove selected snapshot">${c.icon("trash2")}</button>`;
+    <button type="button" class="pt-btn" data-snap="switch" aria-label="Switch to snapshot" title="Switch to selected snapshot">${c.icon("snapshotSwitch")}</button>
+    <button type="button" class="pt-btn" data-snap="remove" aria-label="Remove snapshot" title="Remove selected snapshot">${c.icon("x")}</button>`;
   const list = c.el.querySelector<HTMLElement>("[data-snaps]")!;
 
   function draw(): void {

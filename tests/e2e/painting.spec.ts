@@ -2962,6 +2962,39 @@ test.describe("the Painting view", () => {
     await expect(sheet.getByTestId("painting-layers")).toBeVisible();
   });
 
+  test("mirror painting, as the original's two mirror tools: a stroke painted again across the line; the line moved by its handle to the half pixel, locked, centered", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const mirror = async (): Promise<{ x: boolean; y: boolean; lockX: boolean; at: [number, number] }> => ((await state(p)) as unknown as { mirror: { x: boolean; y: boolean; lockX: boolean; at: [number, number] } }).mirror;
+    const { width, height } = await state(p);
+    await p.getByRole("button", { name: "Horizontal Mirror Tool" }).click();
+    await expect(p.getByRole("button", { name: "Horizontal Mirror Tool" })).toHaveAttribute("aria-pressed", "true");
+    expect(await mirror()).toMatchObject({ x: true, y: false, at: [width / 2, height / 2] });
+    // a stroke left of the line, painted again as far right of it
+    await app.drag(await screenOf(p, width / 2 - 150, 200), await screenOf(p, width / 2 - 100, 260));
+    await expect.poll(async () => (await pixel(p, width / 2 + 125, 230))?.[3] ?? 0).toBeGreaterThan(0);
+    expect((await pixel(p, width / 2 + 125, 100))?.[3] ?? 0).toBe(0);
+    // its handle, 64 px down the line from the view's top edge, moves it
+    const stage = (await p.locator("[data-stage]").boundingBox())!, line = await screenOf(p, width / 2, 0);
+    await p.mouse.move(line.x, stage.y + 64);
+    await p.mouse.down();
+    await p.mouse.move(line.x + 40, stage.y + 64, { steps: 4 });
+    await p.mouse.up();
+    await expect.poll(async () => (await mirror()).at[0]).not.toBe(width / 2);
+    expect((await mirror()).at[0] * 2 % 1).toBe(0);
+    // locked: no handle to take hold of; Move to Canvas Center X puts it back
+    await command(p, "painting.mirrorX", { lock: true });
+    const was = (await mirror()).at[0];
+    await p.mouse.move(line.x + 40, stage.y + 64);
+    await p.mouse.down();
+    await p.mouse.move(line.x + 90, stage.y + 64, { steps: 4 });
+    await p.mouse.up();
+    expect((await mirror()).at[0]).toBe(was);
+    await p.locator('[data-mirror-menu="x"]').click();
+    await p.getByRole("menuitem", { name: /Move to Canvas Center X/ }).click();
+    await expect.poll(async () => (await mirror()).at[0]).toBe(width / 2);
+  });
+
   test("the Snapshot panel, as the original's: a copy of the painting kept, switched back to (one undo step here), renamed and removed", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

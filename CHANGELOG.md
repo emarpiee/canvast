@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.245 — Painting: mirror painting (2026-12-23)
+
+- **Added:** mirror painting in the painting: the Horizontal and Vertical Mirror Tools paint each stroke again across a line, with a handle to move it and a menu to hide, lock or center it ([Painting](MANUAL.md#painting))
+- **Fixed before release:** the Snapshot panel has icons of its own, and the Remove buttons of the Snapshot and Palette panels show the app's Remove icon
+
 ## 1.4.244 — Painting: the Snapshot panel (2026-12-23)
 
 - **Added:** the painting's **Snapshot** panel: copies of the whole painting kept while it is open, switched back to (one undo step), renamed and removed ([Painting](MANUAL.md#painting))
