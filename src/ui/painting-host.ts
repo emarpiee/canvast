@@ -762,6 +762,17 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
     // (Save Group Layers' window is the painting's own; it then comes back here without "ask")
     if (a === "groupsSave" && o["ask"] !== true) return saveGroups(ap, o);
+    if (a === "layerToFile" && typeof o["file"] !== "string") {
+      // (as the original's Convert to File Layer: the layer saved as "<painting>_<layer>.png", here into the library, then shown by a file layer)
+      const p = ap.painting, node = p?.find(typeof o["layer"] === "string" ? o["layer"] : p.active)?.node;
+      if (!p || !node || node.kind === "mask") return { ok: false, error: "Pick a layer to convert." };
+      const pic = p.layerPicture(node.id);
+      const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
+      if (!blob) return { ok: false, error: "The picture could not be made here." };
+      const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(`${splitName(ap.name).stem}_${node.name}`, "kept", "layer")}.png`, { type: "image/png" }), true);
+      await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
+      return ap.act("layerToFile", { layer: node.id, file: record.hash }, allowPaint);
+    }
     if (a === "layerInfo" && o["ask"] === true) {
       // (the original's Dublin Core page; its Exif and List pages left out: a layer made here has nothing else)
       const p = ap.painting, node = p?.find(typeof o["layer"] === "string" ? o["layer"] : p.active)?.node;

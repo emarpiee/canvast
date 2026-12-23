@@ -354,6 +354,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
           { name: "To transparency mask", icon: "droplets", hint: "A mask of the layer under it", does: ["layerConvert", { to: "transparency" }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
           { name: "To filter mask", icon: "slidersHorizontal", hint: "A filter mask of the layer under it", does: ["layerConvert", { to: "filter", filter: filt("levels") }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
           { name: "To selection mask", icon: "boxSelect", hint: "A selection of the layer under it", does: ["layerConvert", { to: "selection" }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
+          { name: "To file layer", icon: "fileImage", hint: "Saved as a picture it then shows", does: ["layerToFile"], ...(!n || isMask ? { off: "Pick a layer" } : n.kind === "file" ? { off: "It is a file layer already" } : {}) },
         ],
       },
       {

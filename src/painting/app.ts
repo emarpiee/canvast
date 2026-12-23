@@ -5502,6 +5502,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
         })();
         return { ok: true, wait };
       }
+      case "layerToFile": {
+        // (the picture saved by the host first, which gives its library item here)
+        const n = needs();
+        if (n) return n;
+        const r = ops.toFileLayer(p!, str(o["layer"]) ?? p!.active, str(o["file"]) ?? "");
+        if (!r.ok) return fail(r.error);
+        loadFiles();
+        changed();
+        return { ok: true, what: "Convert to a file layer" };
+      }
       case "layerInfo": {
         // (as the original's Edit metadata: the layer's Dublin Core fields; an empty one is taken away)
         const n = needs();

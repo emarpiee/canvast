@@ -1371,6 +1371,21 @@ export function toPaintLayer(p: Painting, id = p.active): Done {
   return { ok: true, id: out };
 }
 
+/** Convert to File Layer, as the original's: the layer taken away and a file layer of its name, showing the picture saved from it, put where it was. */
+export function toFileLayer(p: Painting, id: string, file: string): Done {
+  const f = p.find(id);
+  if (!f || f.node.kind === "mask") return no("Pick a layer to convert.");
+  if (!file) return no("A file layer needs its picture.");
+  const out = p.change("Convert to a file layer", () => {
+    const n: LayerMeta = { ...base(newId("l"), f.node.name, "file"), file };
+    p.remove(id);
+    f.list.splice(f.index, 0, n);
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id: out };
+}
+
 /** A paint layer turned into a mask of the layer under it: its brightness (a transparency mask) or its paint (a local selection, or where a filter mask works). */
 export function toMask(p: Painting, kind: "transparency" | "filter" | "selection", id = p.active, filter?: LayerMeta["filter"]): Done {
   const f = p.find(id);

@@ -1626,6 +1626,14 @@ test.describe("the Painting view", () => {
     const vid = (await layers()).at(-1)!.id;
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 4)).toEqual([0, 0, 255, 255]);
     await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([0, 0, 255]);
+    // Convert to File Layer: saved as a PNG in the library, a file layer of its name in its place, which shows it; one undo step
+    const before = (await layers()).length;
+    await command(p, "painting.layerToFile", { layer: vid });
+    await expect.poll(async () => (await layers()).at(-1)?.kind).toBe("file");
+    expect([(await layers()).length, (await state(p)).undo]).toEqual([before, "Convert to a file layer"]);
+    await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([0, 0, 255]);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await layers()).at(-1)?.kind).toBe("vector");
     // Edit metadata: the layer's fields, one undo step, kept in the file; an empty one taken away
     await command(p, "painting.layerInfo", { layer: vid, creator: "Ana", rights: "CC BY" });
     expect(((await layers()).at(-1) as unknown as { info: Record<string, string> }).info).toEqual({ creator: "Ana", rights: "CC BY" });

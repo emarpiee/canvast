@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.264 — Painting: Convert to File Layer (2026-12-23)
+
+- **Added:** the Layers panel's menu › Convert › To file layer: the layer saved as a PNG in the Library and shown by a file layer in its place, as the original's ([Painting](MANUAL.md#painting))
+
 ## 1.4.263 — Painting: Edit metadata (2026-12-23)
 
 - **Added:** the Layers panel's menu › Edit metadata…: a layer's creator, publisher, rights, date, title and description, kept in the file, as the original's Dublin Core page ([Painting](MANUAL.md#painting))
