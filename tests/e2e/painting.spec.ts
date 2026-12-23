@@ -2160,6 +2160,11 @@ test.describe("the Painting view", () => {
     await command(p, "painting.measure", { x0: 0, y0: 0, x1: 30, y1: 40, base: [0, 1] });
     await expect(opts.getByLabel("Distance")).toHaveText("50.0 px");
     await expect(opts.getByLabel("Angle")).toHaveText("36.9°");
+    // in millimetres, at the painting's 72 px an inch (a pixel is a point)
+    await command(p, "painting.measureUnit", { unit: "mm" });
+    await expect(opts.getByLabel("Distance")).toHaveText("17.6 mm");
+    await expect(opts.getByRole("combobox", { name: "Unit" })).toHaveValue("mm");
+    await command(p, "painting.measureUnit", { unit: "px" });
     await command(p, "painting.tool", { tool: "brush" });
   });
 

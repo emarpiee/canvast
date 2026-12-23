@@ -73,8 +73,8 @@ export interface ToolOptionsCtx {
   sampler(): SamplerOptions;
   /** The Multibrush tool's options. */
   multibrush(): MultiOptions;
-  /** The Measure tool's line: its length (painting px) and its angle from the base line. */
-  measure(): { distance: number; angle: number };
+  /** The Measure tool's line: its length (painting px) and its angle from the base line; the unit chosen and the painting's ppi. */
+  measure(): { distance: number; angle: number; unit: MeasureUnit; ppi: number };
   /** The Crop tool's options, its rectangle and locks, and whether what it applies to cannot be chosen (the image only). */
   crop(): { options: CropOptions; rect: IRect; ratio: number; locks: { width: boolean; height: boolean; ratio: boolean }; typeOff: boolean };
   /** The Assistant tool's: the kind a click adds, Limit assistant to area, the assistants' colour (#rrggbbaa), the assistant picked
@@ -193,6 +193,14 @@ const REF_ROWS = (linkable: boolean): PaintSetting[] => [
   { k: "keepAspect", t: "toggle", label: "Keep aspect ratio", def: true },
   { k: "location", t: "choice", label: "Save Location", opts: linkable ? [["embed", "Embed in File"], ["link", "Link to Image"]] : [["embed", "Embed in File"]], def: "embed", dropdown: true },
 ];
+/** The Measure tool's units, as the original's list (in its order) and names. */
+export const MEASURE_UNITS = [["mm", "Millimeters (mm)"], ["cm", "Centimeters (cm)"], ["dm", "Decimeters (dm)"], ["in", "Inches (in)"], ["pi", "Pica (pi)"], ["cc", "Cicero (cc)"], ["pt", "Points (pt)"], ["px", "Pixels (px)"]] as const;
+export type MeasureUnit = (typeof MEASURE_UNITS)[number][0];
+/** One point in each unit, the original's factors. */
+const PER_POINT: Readonly<Record<Exclude<MeasureUnit, "px">, number>> = { mm: 0.352777167, cm: 0.0352777167, dm: 0.00352777167, in: 0.01388888888889, pi: 0.083333333, cc: 0.077880997, pt: 1 };
+/** A length of `px` pixels in a unit, at the painting's resolution (pixels an inch; a point is 1/72 inch). */
+export const lengthIn = (px: number, unit: MeasureUnit, ppi: number): number => (unit === "px" ? px : (px / (ppi / 72)) * PER_POINT[unit]);
+
 /** The Color Sampler's options, as the original's: where it samples, the area mixed, how much of the sample is taken, and where it goes. */
 export interface SamplerOptions {
   from: "merged" | "layer";
@@ -451,15 +459,19 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const t = c.tool(), list = sections();
     if (t.id === "measure") {
       // (the original's: the length and the angle, read only)
-      const m = c.measure(), dist = `${m.distance.toFixed(1)} px`, ang = `${m.angle.toFixed(1)}°`;
+      const m = c.measure(), dist = `${lengthIn(m.distance, m.unit, m.ppi).toFixed(1)} ${m.unit}`, ang = `${m.angle.toFixed(1)}°`;
       const box = c.el.querySelector<HTMLElement>("[data-measure]");
       if (box) {
         box.querySelector("[data-distance]")!.textContent = dist;
         box.querySelector("[data-angle]")!.textContent = ang;
+        box.querySelector<HTMLSelectElement>("[data-measure-unit]")!.value = m.unit;
         return;
       }
       showing = "";
-      c.el.innerHTML = `<div class="pt-rows" role="group" aria-label="Measure options" data-measure><div class="adj-group is-names-over"><div class="adj-row pg-line"><span class="adj-label">Distance</span><output data-distance aria-label="Distance">${dist}</output></div><div class="adj-row pg-line"><span class="adj-label">Angle</span><output data-angle aria-label="Angle">${ang}</output></div></div></div>`;
+      // (the unit list beside the distance, as the original's)
+      c.el.innerHTML = `<div class="pt-rows" role="group" aria-label="Measure options" data-measure><div class="adj-group is-names-over"><div class="adj-row pg-line"><span class="adj-label">Distance</span><output data-distance aria-label="Distance">${dist}</output></div><div class="adj-row pg-line"><span class="adj-label">Unit</span><select data-measure-unit aria-label="Unit">${MEASURE_UNITS.map(([u, n]) => `<option value="${u}"${u === m.unit ? " selected" : ""}>${n}</option>`).join("")}</select></div><div class="adj-row pg-line"><span class="adj-label">Angle</span><output data-angle aria-label="Angle">${ang}</output></div></div></div>`;
+      // commands: painting.measureUnit
+      c.el.querySelector("[data-measure-unit]")!.addEventListener("change", (e) => c.run("measureUnit", { unit: (e.target as HTMLSelectElement).value }));
       return;
     }
     if (!list.length) {

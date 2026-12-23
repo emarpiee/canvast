@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.313 — Painting: Measure units (2026-12-28)
+
+- **Added:** the Measure tool's unit list, as the original's: lengths in mm, cm, dm, in, pica, cicero, points or px, by the painting's resolution ([Painting](MANUAL.md#painting)).
+
 ## 1.4.312 — Painting: fill with a pattern (2026-12-28)
 
 - **Added:** Pattern as a Fill with choice of the Fill and Enclose and fill tools, as the original's: the Patterns panel's pattern, with its scale and rotation ([Painting](MANUAL.md#painting)).

@@ -9,7 +9,7 @@ import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
-import { cleanSampler, createToolOptions, SAMPLER_DEFAULTS, type PaintSetting, type SamplerOptions, type SettingRowsOptions } from "./tool-options";
+import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAULTS, type MeasureUnit, type PaintSetting, type SamplerOptions, type SettingRowsOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
@@ -300,6 +300,8 @@ interface Prefs {
   bundlesOff: string[];
   /** The Color Sampler's options. */
   sampler: SamplerOptions;
+  /** The Measure tool's unit. */
+  measureUnit: MeasureUnit;
   /** The painting bar's items in order, as Configure Toolbars leaves them (null: as it comes). */
   toolbar: string[] | null;
   /** Patterns (by name) and gradients (by id) deleted in Manage Resources: out of the lists, their files kept. */
@@ -313,7 +315,7 @@ const CURVES: Record<string, Curve> = {
 };
 /** Strings of a kept list (anything else dropped). */
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -386,6 +388,7 @@ function readPrefs(raw: string): Prefs {
       hud: cleanHud(o.hud),
       bundlesOff: strList(o.bundlesOff),
       sampler: cleanSampler(o.sampler),
+      measureUnit: MEASURE_UNITS.some(([k]) => k === o.measureUnit) ? (o.measureUnit as MeasureUnit) : "px",
       toolbar: cleanBar(o.toolbar),
       resRemoved: { patterns: strList((o.resRemoved as { patterns?: unknown } | undefined)?.patterns), gradients: strList((o.resRemoved as { gradients?: unknown } | undefined)?.gradients) },
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
@@ -1492,7 +1495,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     dyna: () => prefs.dyna,
     sampler: () => prefs.sampler,
     magnetic: () => prefs.magnetic,
-    measure: () => measured(),
+    measure: () => ({ ...measured(), unit: prefs.measureUnit, ppi: painting?.resolution ?? 72 }),
     transform: () => {
       const t = tf, tt = prefs.transformTool;
       if (!t) return { values: null, keepAspect: tt.keepAspect, aroundPivot: tt.aroundPivot, pivot: 8 };
@@ -2913,13 +2916,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const dot = (dx / d) * mline.base[0] + (dy / d) * mline.base[1];
     return { distance: d, angle: (Math.acos(Math.min(1, Math.abs(dot))) * 180) / Math.PI };
   };
+  /** A length in the Measure tool's unit, as the original shows it: one decimal, then the unit. */
+  const measuredText = (px: number): string => `${lengthIn(px, prefs.measureUnit, painting?.resolution ?? 72).toFixed(1)} ${prefs.measureUnit}`;
   /** Its length and angle shown as the original's message on the painting does: "123.4 px", then the angle. */
   let sayFrame = 0;
   function sayMeasure(): void {
     cancelAnimationFrame(sayFrame);
     sayFrame = requestAnimationFrame(() => {
       const m = measured();
-      host.say(`${m.distance.toFixed(1)} px, ${m.angle.toFixed(1)}°`);
+      host.say(`${measuredText(m.distance)}, ${m.angle.toFixed(1)}°`);
     });
   }
   /** The Zoom tool's mode (in at first each time, as the original's), and whether Ctrl was held at the last move (it swaps the cursor). */
@@ -6837,7 +6842,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
         toolOptions.draw();
         redrawOver();
         const m = measured();
-        return { ok: true, what: `${m.distance.toFixed(1)} px, ${m.angle.toFixed(1)}°` };
+        return { ok: true, what: `${measuredText(m.distance)}, ${m.angle.toFixed(1)}°` };
+      }
+      case "measureUnit": {
+        const u = str(o["unit"]);
+        if (!MEASURE_UNITS.some(([k]) => k === u)) return fail(`"unit" is one of ${MEASURE_UNITS.map(([k]) => k).join(", ")}.`);
+        prefs.measureUnit = u as MeasureUnit;
+        keep();
+        toolOptions.draw();
+        sayMeasure();
+        return ok;
       }
       case "zoomTool": {
         // (as the original's: out a level at the box's middle; in on the box when it is over 5 screen px each way; else in a level there)
