@@ -1,7 +1,7 @@
 import { commands } from "../commands/registry";
 import type { Command, OptionSpec, Result, RunContext } from "../commands/types";
-import { setSetting } from "../commands/settings-commands";
-import type { SettingsStore } from "../settings/settings";
+import { resetSetting, setSetting } from "../commands/settings-commands";
+import { SETTINGS, type SettingsStore } from "../settings/settings";
 import { packageOn } from "../app/packages";
 import type { Session } from "../app/session";
 import type { AssetLibrary } from "../assets/asset-library";
@@ -77,6 +77,8 @@ export interface PaintingHostApi {
 }
 
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
+/** What Reset All Settings keeps: where paintings and resources are, the shortcuts (the original keeps those in a file of their own), the workspaces and the panels' places, the painting last open. Its own settings (painting.prefs) are reset by the package. */
+const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.dock", "painting.last", "painting.quick"]);
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
 const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "taskSets"];
@@ -875,6 +877,17 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
         d.say(`“${record.name}” saved to ${where}`);
         return { ok: true, made: [record.hash], what: record.name };
+      }
+      case "settingsOpen":
+        // (the original's Configure: here the Painting page of Settings)
+        return commands.press("settings.tab:painting", {}, ctx.caller) ? { ok: true } : { ok: false, error: "Settings cannot open now." };
+      case "prefsReset": {
+        // (the original's Reset All Settings: asked, then its settings file cleared; here the painting's own settings, and its page of Settings)
+        if (ctx.caller !== "agent" && o["sure"] !== true && !(await confirmDialog({ title: "Reset all settings?", lines: ["The painting's settings go back to how they were at first: tools, brushes' sizes, panels' choices, the mixer, task sets, and its page of Settings. Paintings and resources stay."], confirmLabel: "Reset" }))) return { ok: true, unseen: true };
+        const r = ap.act("prefsReset", { sure: true }, allowPaint);
+        if (!r.ok) return { ok: false, error: r.error };
+        for (const k of Object.keys(SETTINGS)) if (k.startsWith("painting.") && !KEPT_BY_RESET.has(k)) resetSetting(k);
+        return { ok: true, what: "Reset" };
       }
       case "helpAbout":
         // (the original's Help menu: About, and the system's information for a bug report, are the app's About and diagnostics page)

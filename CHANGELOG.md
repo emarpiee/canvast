@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.274 — Painting: Settings menu (2026-12-23)
+
+- **Added:** the painting's Settings menu: Configure opens its page of Settings, Reset All Settings puts the painting's settings back after asking ([Painting](MANUAL.md#painting))
+
 ## 1.4.273 — Painting: Help menu (2026-12-23)
 
 - **Added:** the painting's Help menu: system information and About open the About and diagnostics page ([Painting](MANUAL.md#painting))

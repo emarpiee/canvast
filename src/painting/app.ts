@@ -838,7 +838,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     <div class="pt-bar" role="toolbar" aria-label="Painting">
       <div class="pt-group pt-file">${actBtn("new")}${actBtn("open")}${actBtn("save")}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-save-menu aria-label="File options" title="Save As, versions, a copy, Close All">${I("chevronDown")}</button>${actBtn("place")}<span class="pt-name" data-name></span></div>
       <div class="pt-group" role="group" aria-label="History">${actBtn("undo")}${actBtn("redo")}</div>
-      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button><button type="button" class="pt-btn" data-help-menu aria-haspopup="menu" aria-label="Help" title="Help: about canvast, system information">${I("tabAbout")}</button></div>
+      <div class="pt-group" role="group" aria-label="Menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button><button type="button" class="pt-btn" data-settings-menu aria-haspopup="menu" aria-label="Settings" title="Settings: configure, reset">${I("settings")}</button><button type="button" class="pt-btn" data-help-menu aria-haspopup="menu" aria-label="Help" title="Help: about canvast, system information">${I("tabAbout")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush">
         ${actBtn("brushEditor", 'data-brush-editor aria-pressed="false"')}
         <button type="button" class="pg-swatch" data-gradient-btn aria-label="Gradient" title="Gradient: the one the Gradient tool paints"></button>
@@ -2007,6 +2007,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       { name: "Show Reference Images", icon: "images", hint: "", checked: assistView.references, does: ["assistantView", { references: !assistView.references }] },
     ];
     if (vm) host.menu(vm, "View", viewRows(), viewRows);
+    const stm = t.closest<HTMLElement>("[data-settings-menu]");
+    // (the original's Settings menu rows this app has; its dockers are the Panels menu, Show Dockers is in View)
+    if (stm) host.menu(stm, "Settings", [
+      { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
+      { name: "Reset All Settings", icon: "settingReset", hint: "Asked first", does: ["prefsReset", {}], sep: true },
+    ]);
     const hm = t.closest<HTMLElement>("[data-help-menu]");
     // (the original's Help menu rows this app has: both open its About and diagnostics page, which saves the report)
     if (hm) host.menu(hm, "Help", [
@@ -6882,6 +6888,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
         unsaved = true;
         compositionsPanel.draw();
         return { ok: true, what: what === "new" ? list.at(-1)!.name : (c?.name ?? "") };
+      }
+      case "prefsReset": {
+        if (o["sure"] !== true) return fail('Reset all settings asks first: run it with "sure".');
+        Object.assign(prefs, readPrefs(""));
+        tasks.list = [];
+        keep();
+        refresh();
+        return { ok: true, what: "Reset" };
       }
       case "taskRecord":
         tasks.on = typeof o["on"] === "boolean" ? o["on"] : !tasks.on;
