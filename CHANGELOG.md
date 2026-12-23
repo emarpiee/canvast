@@ -6,6 +6,7 @@
 
 ### For developers
 
+- Tests: the vector layer spec picks a colour with nothing selected before selecting the shapes (a made shape is selected, so its fill already shows).
 - Picker options `square` and `onSquare` (`SquareKind`), labels `square`, `squares`, `squareOff`; setting `colour.square`.
 
 ## 1.4.347 — Painting: sizes follow Density (2026-12-24)

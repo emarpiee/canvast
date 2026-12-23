@@ -1868,10 +1868,11 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await own()).items).toBe(2);
     // (the Colour panel and the selected shapes in step: selected, their fill shows there; a colour picked there fills them, by the
     // canvas's own fill, one step)
-    const was = (await state(p)).colour;
+    // (a colour picked with nothing selected fills nothing)
     await command(p, "select.none");
+    await command(p, "painting.colour", { hex: "#123456" });
     await command(p, "edit.selectAll");
-    await expect.poll(async () => (await state(p)).colour).not.toBe(was);
+    await expect.poll(async () => (await state(p)).colour).not.toBe("#123456");
     await command(p, "painting.colour", { hex: "#0000ff" });
     // another layer picked: the canvas's tools go, the toolbar goes back, and the painting shows the layer as the canvas draws it
     await command(p, "painting.layerPick", { layer: paper });
