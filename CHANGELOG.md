@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.306 — Painting: On-Canvas Brush Editor (2026-12-28)
+
+- **Added:** the On-Canvas Brush Editor panel: the brush preset's picture and name, Reload Original Preset, and each engine's main properties as sliders, switches and lists, chosen per engine ([Painting](MANUAL.md#painting))
+- **Fixed before release:** two painting tests read the Artistic Color Selector's strip and the text tip's stroke at the wrong place
+
 ## 1.4.305 — Painting: gamut mask editor (2026-12-23)
 
 - **Added:** make, edit and copy gamut masks: Create new mask, Edit selected mask and Duplicate selected mask open the mask in a painting of its own (the wheel and its vector layer of shapes), with Title, Description, Cancel, Preview and Save in the Gamut Masks panel ([Painting](MANUAL.md#painting))

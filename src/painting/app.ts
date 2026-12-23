@@ -74,6 +74,7 @@ import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, remo
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
 import { cleanMixer, createMixer, mixerStart, mixesOf, type MixerState } from "./mixer-panel";
+import { cleanHud, createBrushHud, hudShown } from "./brush-hud";
 import { artHex, artisticStart, cleanArtistic, createArtistic, type ArtisticState } from "./artistic-panel";
 import { cleanGamut, createGamutPanel, gamutStart, type GamutState, type MaskItem } from "./gamut-panel";
 import { type GamutMask, maskShapesOf, maskSvg, readMaskSvg } from "./gamut-mask";
@@ -283,6 +284,8 @@ interface Prefs {
   taskSets: TaskSet[];
   artistic: ArtisticState;
   gamut: GamutState;
+  /** The On-Canvas Brush Editor's properties chosen per engine (an engine left out: the original's choice). */
+  hud: Record<string, string[]>;
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -290,7 +293,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart() };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {} };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -360,6 +363,7 @@ function readPrefs(raw: string): Prefs {
       taskSets: cleanTaskSets(o.taskSets, (a) => a in PAINTING_ACTIONS),
       artistic: cleanArtistic(o.artistic),
       gamut: cleanGamut(o.gamut),
+      hud: cleanHud(o.hud),
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -1035,7 +1039,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer"), artistic: panel("artistic"), gamut: panel("gamut"), taskSets: panel("taskSets") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer"), artistic: panel("artistic"), gamut: panel("gamut"), brushHud: panel("brushHud"), taskSets: panel("taskSets") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -1045,7 +1049,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions"), taskSets: actionBar("taskSets", "Task set actions"), artistic: actionBar("artistic", "Selector settings"), gamut: actionBar("gamut", "Mask actions") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions"), taskSets: actionBar("taskSets", "Task set actions"), artistic: actionBar("artistic", "Selector settings"), gamut: actionBar("gamut", "Mask actions"), brushHud: actionBar("brushHud", "Brush preset") };
   bars.toolOptions!.hidden = true;
 
   // brushes
@@ -1264,6 +1268,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
     gamutMask = f ? await gamutPanel.mask(f) : null;
     artisticPanel.draw();
   };
+  const brushHud = createBrushHud({
+    el: panels.brushHud,
+    bar: bars.brushHud!,
+    brush: () => {
+      const b = brush(), st = settingsOf(b);
+      return { id: b.id, name: b.name, engine: st.engine, params: st.params, size: sizeOf(b), opacity: opacityOf(b), angle: prefs.angles[prefs.brush] ?? 0, edited: edited.has(b.id) };
+    },
+    chosen: () => prefs.hud,
+    rows: (el, o) => host.settingRows(el, o),
+    run: (a, o) => host.runCommand(a, o),
+    menu: (at, t, rows) => host.menu(at, t, rows(), rows),
+    pic: (el) => drawPic(el),
+    icon: (n) => I(n),
+  });
   const artisticPanel = createArtistic({ el: panels.artistic, bar: bars.artistic!, state: () => prefs.artistic, colours: () => ({ fg: prefs.colour, bg: prefs.second }), run: (a, o) => host.runCommand(a, o), menu: (at, t, rows) => host.menu(at, t, rows(), rows), icon: (n) => I(n), gamut: () => (maskEdit?.preview ? { mask: maskEdit.preview, on: true, rotation: prefs.gamut.rotation } : { mask: gamutMask, on: prefs.gamut.on, rotation: prefs.gamut.rotation }) });
   /** The mask's page in the editor, in px (its SVG's units). */
   const MASK_PAGE = 600;
@@ -2246,6 +2264,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   function syncValues(): void {
     showGradient();
+    brushHud.draw();
     refreshEditor();
     const b = brush();
     const own = brushById(b.id) ?? b;
@@ -7219,6 +7238,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
         taskPanel.draw();
         return { ok: true, what: nm };
       }
+      case "brushHud": {
+        // (as the original's Brush HUD configuration: the properties shown for an engine, in their order)
+        const eng = str(o["engine"]) ?? settingsOf(brush()).engine, ids = o["props"];
+        if (!Array.isArray(ids)) return fail('"props" is the list of property ids to show.');
+        const next = cleanHud({ ...prefs.hud, [eng]: ids });
+        if (!next[eng]) return fail(`"engine" is one of the brush engines.`);
+        prefs.hud = next;
+        keep();
+        brushHud.draw();
+        return ok;
+      }
       case "artistic": {
         const a0 = prefs.artistic, nx: Record<string, unknown> = { ...a0, luma: [...a0.luma], defaults: [...a0.defaults] };
         for (const k of ["model", "pieces", "rings", "lights", "inverse", "showBg", "numbers", "enforce"] as const) if (o[k] !== undefined) nx[k] = o[k];
@@ -8523,6 +8553,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },
         measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,
         brushTip: brush().tip,
+        hud: hudShown(settingsOf(brush()).engine, prefs.hud).map((h) => h.id),
         brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),
         brushSmudge: brush().smudge ?? null,
         palette: palDoc ? { name: palDoc.name, file: palFile, modified: palModified.has(palFile), locked: palLocked.has(palFile), columns: palDoc.columns, groups: palDoc.groups.map((g) => g.name), swatches: swatchesOf(palDoc).map(({ group, col, row, s }) => ({ group, col, row, hex: s.hex, name: s.name })), selected: palSel } : null,

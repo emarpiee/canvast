@@ -4465,6 +4465,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-swatch { aspect-ratio: 1; min-width: 0; padding: 0; border: var(--ring-w) solid var(--hud-border); border-radius: var(--r-sm); background: var(--pt-sw, transparent); cursor: pointer; }
 .pt-swatch.is-empty { border-style: dashed; }
 /* the Artistic Color Selector: one canvas, square, as wide as its panel (right button: the background colour) */
+.pt-hud-pic { flex: none; width: var(--chip-btn); height: var(--chip-btn); overflow: hidden; }
+.pt-hud-pic canvas { width: 100%; height: 100%; }
+.pt-hud-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
 .pt-mask-edit { display: grid; gap: var(--s-2); margin: 0 0 var(--s-4); padding: 0; border: 0; min-width: 0; }
 .pt-mask-edit textarea { resize: vertical; }
 .pt-art-mask-note { color: var(--hud-muted); font-size: var(--text-sm); white-space: nowrap; }
