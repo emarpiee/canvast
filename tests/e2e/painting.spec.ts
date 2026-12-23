@@ -2307,8 +2307,8 @@ test.describe("the Painting view", () => {
     // its fields show it: width and height 200 %
     await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
     const opts = p.getByTestId("painting-toolOptions");
-    await expect(opts.getByRole("spinbutton", { name: "Width value" })).toHaveValue("200");
-    await expect(opts.getByRole("spinbutton", { name: "Height value" })).toHaveValue("200");
+    await expect(opts.getByRole("spinbutton", { name: "Width value", exact: true })).toHaveValue("200");
+    await expect(opts.getByRole("spinbutton", { name: "Height value", exact: true })).toHaveValue("200");
     // Enter keeps it: one step; the paint now reaches (450, 280)
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("Enter");
@@ -2337,8 +2337,8 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Transform");
     // Perspective mode, as the original's: the top right corner dragged in, so the top side is shorter; its X vanishing point shows;
     // Enter keeps it as one step (the paint now 100 to 500 across, 100 to 300 down)
-    await opts.getByRole("combobox", { name: "Mode" }).selectOption("perspective");
-    await expect(opts.getByRole("combobox", { name: "Mode" })).toHaveValue("perspective");
+    await opts.getByRole("combobox", { name: "Mode", exact: true }).selectOption("perspective");
+    await expect(opts.getByRole("combobox", { name: "Mode", exact: true })).toHaveValue("perspective");
     const c0 = await screenOf(p, 500, 100), c1 = await screenOf(p, 440, 160);
     await p.mouse.move(c0.x, c0.y);
     await p.mouse.down();
@@ -2355,7 +2355,7 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 490, 110, layer))![3]).toBe(0);
     expect((await pixel(p, 300, 250, layer))![1]).toBeGreaterThan(200);
     // Warp mode, as the original's: a grid of 3 by 3 points over the paint; the top middle one dragged up pulls the paint's top edge up
-    await opts.getByRole("combobox", { name: "Mode" }).selectOption("warp");
+    await opts.getByRole("combobox", { name: "Mode", exact: true }).selectOption("warp");
     await expect(opts.getByRole("group", { name: "Anchor Points" })).toBeVisible();
     await command(p, "painting.tool", { tool: "brush" });
     await command(p, "painting.tool", { tool: "transform" });
@@ -2376,7 +2376,7 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, tx, ty + 10, layer))![3]).toBeGreaterThan(200);
     // Cage mode, as the original's: four points clicked round part of the paint, a click on the first closes the cage; a corner pulled in
     // bends only the inside, so the corner it left is empty
-    await opts.getByRole("combobox", { name: "Mode" }).selectOption("cage");
+    await opts.getByRole("combobox", { name: "Mode", exact: true }).selectOption("cage");
     expect((await pixel(p, 340, 270, layer))![3]).toBeGreaterThan(200);
     for (const [x, y] of [[250, 200], [350, 200], [350, 280], [250, 280], [250, 200]] as const) {
       const c = await screenOf(p, x, y);
@@ -2399,7 +2399,7 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 400, 270, layer))![3]).toBeGreaterThan(200);
     // Liquify mode, as the original's: a stroke of the Move brush across the paint's left edge pushes it along, away from where it was;
     // paint further than three times a third of the brush's size from the stroke stays
-    await opts.getByRole("combobox", { name: "Mode" }).selectOption("liquify");
+    await opts.getByRole("combobox", { name: "Mode", exact: true }).selectOption("liquify");
     await expect(opts.getByRole("combobox", { name: "Brush mode" })).toHaveValue("move");
     await command(p, "painting.transformOptions", { size: 200, amount: 1 });
     expect((await pixel(p, 104, 250, layer))![3]).toBeGreaterThan(200);
@@ -2416,7 +2416,7 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 104, 250, layer))![3]).toBe(0);
     expect((await pixel(p, 420, 250, layer))![3]).toBeGreaterThan(200);
     // Mesh mode, as the original's: two columns of patches over the paint; the top middle node dragged up bends the top edge up with it
-    await opts.getByRole("combobox", { name: "Mode" }).selectOption("mesh");
+    await opts.getByRole("combobox", { name: "Mode", exact: true }).selectOption("mesh");
     await command(p, "painting.transformOptions", { meshColumns: 2 });
     type Ms = { mesh?: { w: number; h: number; nodes: { n: [number, number] }[] } };
     await expect.poll(async () => ((await tf()) as unknown as Ms | null)?.mesh?.w).toBe(3);
