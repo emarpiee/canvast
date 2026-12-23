@@ -4162,6 +4162,19 @@ test.describe("the Painting view", () => {
     await stroke(p, [[400, 200, 1]], { size: 12 });
     expect((await pixel(p, 404, 204))![1]).toBeLessThan(50); // (red: little green)
     expect((await pixel(p, 420, 200))![1]).toBe(255); // (paper)
+    // the brush editor's Predefined page, as the original's: the tip picture chosen among those brought in; a grey picture has no
+    // Brush mode (only a colour picture paints as itself or by its greys); Auto, then Predefined again, takes the first picture
+    await command(p, "painting.brushEditor", { open: true });
+    const ted = p.getByTestId("painting-brush-editor");
+    await ted.getByRole("button", { name: "Brush Tip" }).first().click();
+    await expect(ted.getByRole("combobox", { name: "Tip picture" })).toHaveValue("dot.gbr");
+    await expect(ted.getByRole("combobox", { name: "Brush mode" })).toHaveCount(0);
+    await ted.getByRole("group", { name: "Brush Tip" }).getByRole("button", { name: "Auto" }).click();
+    await expect(ted.getByRole("combobox", { name: "Tip picture" })).toHaveCount(0);
+    await ted.getByRole("group", { name: "Brush Tip" }).getByRole("button", { name: "Predefined" }).click();
+    await expect.poll(async () => (await state(p)).brushTip).toMatchObject({ type: "image", file: "dot.gbr" });
+    await command(p, "painting.brushReload");
+    await command(p, "painting.brushEditor", { open: false });
     // read again: the same brushes, from the index kept in the resource folder (the files are not read again)
     await command(p, "painting.brushesReload");
     expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).length).toBe(2);

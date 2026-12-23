@@ -169,7 +169,7 @@ function tipOf(def: string): { tip: AutoTip | ImageTip | TextTip; size: number; 
 }
 
 /** How a colour picture tip paints, from its settings (the original's, older files' ways too). */
-function colourWays(a: Record<string, string>): Partial<ImageTip> {
+export function colourWays(a: Record<string, string>): Partial<ImageTip> {
   const out: Partial<ImageTip> = {};
   if (a["preserveLightness"] !== undefined && yes(a["preserveLightness"])) out.application = "lightness";
   else if (a["brushApplication"] !== undefined) out.application = TIP_APPLICATIONS[Math.round(num(a["brushApplication"], 0))] ?? "mask";

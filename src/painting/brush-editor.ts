@@ -11,7 +11,8 @@ import { type Curve, parseCurve } from "./curve";
 import { drawCurve } from "./curve-view";
 import { editCurve } from "./curve-view";
 import type { Canvas } from "./engine";
-import { TEXT_TIP_FONT, TEXT_TIP_TEXT, autoTip } from "./tip";
+import { TEXT_TIP_FONT, TEXT_TIP_TEXT, TIP_APPLICATIONS, autoTip, tipPicture, tipPictureNames } from "./tip";
+import { colourWays } from "./brush-file";
 import { CURVE_PRESETS, ENGINE_NAMES, ENGINE_PAGES, SENSOR_LENGTH, SENSOR_RANGE, TICK_CHOICES, type BrushPage } from "./brush-pages";
 import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, writeTip, yes, type CurveOption, type PresetSettings, type SensorState } from "./preset";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
@@ -300,6 +301,13 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       case "scale": return num(brush["scale"], 1);
       case "rotation": return Math.round(num(brush["angle"], 0) * (180 / Math.PI));
       case "kind": return tipKind();
+      case "file": return brush["filename"] ?? "";
+      // (a picture's way of painting and its adjustments, as the original reads them, older files' too)
+      case "application": return colourWays(brush).application ?? (tipPicture(brush["filename"] ?? "")?.rgba ? "stamp" : "mask");
+      case "brightness": return Math.round((colourWays(brush).brightness ?? 0) * 100);
+      case "contrast": return Math.round((colourWays(brush).contrast ?? 0) * 100);
+      case "mid": return Math.round(colourWays(brush).midPoint ?? 127);
+      case "autoMid": return colourWays(brush).autoMid === true;
       case "text": return brush["text"] ?? "";
       case "font": return fontParts()[0] ?? "";
       case "fontSize": return Math.max(1, num(fontParts()[1], 10));
@@ -313,9 +321,13 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     const n = Number(v);
     // (another kind: its own tip as the original starts it, keeping the spacing)
     if (k === "kind") {
-      if (v === tipKind() || v === "predefined") return;
+      if (v === tipKind()) return;
+      const first = tipPictureNames()[0];
+      if (v === "predefined" && !first) return;
       const keep = `spacing="${esc(brush["spacing"] ?? "0.1")}" useAutoSpacing="${esc(brush["useAutoSpacing"] ?? "0")}" autoSpacingCoeff="${esc(brush["autoSpacingCoeff"] ?? "1")}" BrushVersion="2"`;
-      return put({ [tipKey()]: v === "text"
+      return put({ [tipKey()]: v === "predefined"
+        ? `<Brush type="png_brush" ${keep} filename="${esc(first!)}" scale="1" angle="0"/>`
+        : v === "text"
         ? `<Brush type="kis_text_brush" ${keep} text="${esc(TEXT_TIP_TEXT)}" font="${esc(TEXT_TIP_FONT)}" pipe="false" scale="1" angle="0"/>`
         : `<Brush type="auto_brush" ${keep} angle="0" randomness="0" density="1"><MaskGenerator diameter="${Math.round(ctx.size())}" ratio="1" hfade="1" vfade="1" spikes="2" type="circle" id="default" antialiasEdges="1"/></Brush>` });
     }
@@ -340,17 +352,47 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     else if (k === "mask") mask["id"] = String(v);
     else if (k === "shape") mask["type"] = String(v);
     else if (k === "scale") brush["scale"] = String(n);
+    else if (k === "file") brush["filename"] = String(v);
+    else if (k === "application" || k === "brightness" || k === "contrast" || k === "mid" || k === "autoMid") {
+      // (written in the original's current form, the others kept at what they mean now)
+      const w = colourWays(brush), app = k === "application" ? String(v) : String(tipValue("application"));
+      brush["brushApplication"] = String(Math.max(0, TIP_APPLICATIONS.indexOf(app as (typeof TIP_APPLICATIONS)[number])));
+      brush["ColorAsMask"] = app === "stamp" ? "0" : "1";
+      delete brush["preserveLightness"];
+      brush["BrightnessAdjustment"] = String(k === "brightness" ? n / 100 : (w.brightness ?? 0));
+      brush["ContrastAdjustment"] = String(k === "contrast" ? n / 100 : (w.contrast ?? 0));
+      brush["AdjustmentMidPoint"] = String(Math.round(k === "mid" ? n : (w.midPoint ?? 127)));
+      brush["AutoAdjustMidPoint"] = (k === "autoMid" ? v === true : w.autoMid === true) ? "1" : "0";
+      brush["AdjustmentVersion"] = "2";
+    }
     const tag = (name: string, a: Record<string, string>, inner = ""): string => `<${name}${Object.entries(a).map(([kk, vv]) => ` ${kk}="${esc(vv)}"`).join("")}${inner ? `>${inner}</${name}>` : "/>"}`;
     put({ [tipKey()]: isAuto() ? tag("Brush", brush, tag("MaskGenerator", mask)) : tag("Brush", brush) });
   };
   const tipRows = (): PaintSetting[] => {
     const range = (k: string, label: string, min: number, max: number, step: number, def: number, exp?: number): PaintSetting => ({ k: `#tip.${k}`, t: "range", label, min, max, step, def, usual: [min, max], ...(exp ? { exp } : {}) });
-    const kind: PaintSetting = { k: "#tip.kind", t: "choice", label: "Brush Tip", def: "auto", opts: [["auto", "Auto"], ...(tipKind() === "predefined" ? [["predefined", "Predefined"] as const] : []), ["text", "Text"]] };
+    const pics = tipPictureNames();
+    const kind: PaintSetting = { k: "#tip.kind", t: "choice", label: "Brush Tip", def: "auto", opts: [["auto", "Auto"], ...(tipKind() === "predefined" || pics.length ? [["predefined", "Predefined"] as const] : []), ["text", "Text"]] };
     if (tipKind() === "text")
       return [kind, range("diameter", "Brush Size", 1, 1000, 1, 40, 3), { k: "#tip.font", t: "text", label: "Font", def: "Sans Serif", max: 100 }, range("fontSize", "Font size", 1, 500, 1, 10, 3),
         { k: "#tip.text", t: "text", label: "Text", def: TEXT_TIP_TEXT, max: 500 }, range("spacing", "Spacing", 0, 10, 0.01, 0.1, 3), { k: "#tip.pipe", t: "toggle", label: "Pipe mode", def: false, tip: "use only one letter at a time" }];
-    if (!isAuto())
-      return [kind, range("diameter", "Brush Size", 1, 1000, 1, 40, 3), range("rotation", "Rotation", 0, 360, 1, 0), range("spacing", "Spacing", 0.02, 10, 0.01, 0.1, 3), { k: "#tip.auto", t: "toggle", label: "Auto", def: false }];
+    if (!isAuto()) {
+      // (the original's Predefined page: the picture, its size, turn and spacing, and for a colour picture how it paints, with the
+      // brightness, contrast and neutral point of the Lightness and Gradient Map ways)
+      const file = String(tipValue("file")), colour = !!tipPicture(file)?.rgba, app = String(tipValue("application"));
+      const mapped = colour && (app === "lightness" || app === "gradient");
+      return [
+        kind,
+        { k: "#tip.file", t: "choice", label: "Tip picture", def: file, opts: (pics.includes(file) ? pics : [file, ...pics]).map((n) => [n, n.replace(/\.[^.]+$/, "")] as const), dropdown: true },
+        range("diameter", "Brush Size", 1, 1000, 1, 40, 3),
+        range("rotation", "Rotation", 0, 360, 1, 0),
+        range("spacing", "Spacing", 0.02, 10, 0.01, 0.1, 3),
+        { k: "#tip.auto", t: "toggle", label: "Auto", def: false },
+        ...(colour ? [{ k: "#tip.application", t: "choice", label: "Brush mode", def: "stamp", opts: [["mask", "Alpha Mask"], ["stamp", "Color Image"], ["lightness", "Lightness Map"], ["gradient", "Gradient Map"]], dropdown: true } as PaintSetting] : []),
+        ...(mapped
+          ? [range("brightness", "Brightness", -100, 100, 1, 0), range("contrast", "Contrast", -100, 100, 1, 0), range("mid", "Neutral Point", 0, 255, 1, 127), { k: "#tip.autoMid", t: "toggle", label: "Auto neutral point", def: false, tip: "The picture's own average grey as the neutral point" } as PaintSetting]
+          : []),
+      ];
+    }
     return [
       kind,
       { k: "#tip.mask", t: "choice", label: "Mask Type", def: "default", opts: [["default", "Default"], ["soft", "Soft"], ["gauss", "Gaussian"]], dropdown: true },

@@ -17,6 +17,7 @@
 - **Added:** Settings › Painting › Brush flow mode: Creamy, or Hard as the original's older versions lay flow and opacity ([Painting](MANUAL.md#painting))
 - **Added:** Settings › Painting › Tool options location: in a panel, or in the toolbar as a button that opens them under it, as the original's ([Painting](MANUAL.md#painting))
 - **Added:** Settings › Painting › Show root layer, as the original's: the group every layer is in, shown at the top of the Layers panel ([Painting](MANUAL.md#painting))
+- **Added:** the brush editor's Predefined tip page, as the original's: choose a tip picture, and for a colour picture its brush mode (Alpha Mask, Color Image, Lightness Map, Gradient Map) with brightness, contrast and neutral point ([Painting](MANUAL.md#painting))
 
 ### For developers
 

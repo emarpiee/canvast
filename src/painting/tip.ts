@@ -205,6 +205,8 @@ export function colourTip(pic: TipPicture, tip: ImageTip, paint: readonly [numbe
 }
 export const tipPicture = (name: string): TipPicture | undefined => pictures.get(name);
 export const hasTipPicture = (name: string): boolean => pictures.has(name);
+/** Every tip picture made known (the resource folder's and its bundles'), by name. */
+export const tipPictureNames = (): string[] => [...pictures.keys()].sort((a, b) => a.localeCompare(b));
 function withSmaller(p: TipPicture): TipPicture {
   if (p.w < 4 || p.h < 4) return p;
   const w = Math.max(1, p.w >> 1), h = Math.max(1, p.h >> 1), a = new Float32Array(w * h), rgb = p.rgb ? new Float32Array(w * h * 3) : undefined;
