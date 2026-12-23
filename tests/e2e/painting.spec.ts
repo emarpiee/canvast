@@ -2287,7 +2287,7 @@ test.describe("the Painting view", () => {
     const m = await screenOf(p, 600, 500);
     await p.mouse.click(m.x, m.y, { button: "right" });
     const menu = p.getByRole("menu", { name: "Transform Tool Actions" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Perspective", "Warp", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Free", "Perspective", "Warp", "Cage", "Mirror Horizontal", "Mirror Vertical", "Rotate 90 degrees Clockwise", "Rotate 90 degrees CounterClockwise", "Keep Aspect Ratio", "Apply", "Reset"]);
     await expect(p.getByTestId("painting-pie")).toBeHidden();
     await menu.getByRole("menuitem", { name: "Mirror Horizontal" }).click();
     await expect.poll(async () => (await tf())?.args.sx).toBe(-1);
@@ -2300,8 +2300,8 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Transform");
     // Perspective mode, as the original's: the top right corner dragged in, so the top side is shorter; its X vanishing point shows;
     // Enter keeps it as one step (the paint now 100 to 500 across, 100 to 300 down)
-    await opts.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Perspective" }).click();
-    await expect(opts.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Perspective" })).toHaveAttribute("aria-pressed", "true");
+    await opts.getByRole("combobox", { name: "Mode" }).selectOption("perspective");
+    await expect(opts.getByRole("combobox", { name: "Mode" })).toHaveValue("perspective");
     const c0 = await screenOf(p, 500, 100), c1 = await screenOf(p, 440, 160);
     await p.mouse.move(c0.x, c0.y);
     await p.mouse.down();
@@ -2318,7 +2318,7 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 490, 110, layer))![3]).toBe(0);
     expect((await pixel(p, 300, 250, layer))![1]).toBeGreaterThan(200);
     // Warp mode, as the original's: a grid of 3 by 3 points over the paint; the top middle one dragged up pulls the paint's top edge up
-    await opts.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Warp" }).click();
+    await opts.getByRole("combobox", { name: "Mode" }).selectOption("warp");
     await expect(opts.getByRole("group", { name: "Anchor Points" })).toBeVisible();
     await command(p, "painting.tool", { tool: "brush" });
     await command(p, "painting.tool", { tool: "transform" });
@@ -2337,6 +2337,29 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Enter");
     await expect.poll(async () => await tf()).toBeNull();
     expect((await pixel(p, tx, ty + 10, layer))![3]).toBeGreaterThan(200);
+    // Cage mode, as the original's: four points clicked round part of the paint, a click on the first closes the cage; a corner pulled in
+    // bends only the inside, so the corner it left is empty
+    await opts.getByRole("combobox", { name: "Mode" }).selectOption("cage");
+    expect((await pixel(p, 340, 270, layer))![3]).toBeGreaterThan(200);
+    for (const [x, y] of [[250, 200], [350, 200], [350, 280], [250, 280], [250, 200]] as const) {
+      const c = await screenOf(p, x, y);
+      await p.mouse.click(c.x, c.y);
+    }
+    type Cg = { warp?: { orig: unknown[]; editing: boolean } };
+    await expect.poll(async () => ((await tf()) as unknown as Cg | null)?.warp?.editing).toBe(false);
+    expect(((await tf()) as unknown as Cg).warp!.orig).toHaveLength(4);
+    await expect(opts.getByRole("combobox", { name: "Cage" })).toHaveValue("deform");
+    const g0 = await screenOf(p, 350, 280), g1 = await screenOf(p, 300, 240);
+    await p.mouse.move(g0.x, g0.y);
+    await p.mouse.down();
+    await p.mouse.move(g1.x, g1.y, { steps: 6 });
+    await p.mouse.up();
+    await p.getByTestId("painting-view").locator("[data-surface]").focus();
+    await p.keyboard.press("Enter");
+    await expect.poll(async () => await tf()).toBeNull();
+    expect((await state(p)).undo).toBe("Transform");
+    expect((await pixel(p, 340, 270, layer))![3]).toBe(0);
+    expect((await pixel(p, 400, 270, layer))![3]).toBeGreaterThan(200);
     await command(p, "painting.transformOptions", { mode: "free" });
     await command(p, "painting.tool", { tool: "brush" });
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { gridCoords, gridWarp, warpFnAt, warpGrid, warpPoint, warpStep, type Pt } from "../../src/painting/grid-warp";
+import { cageMap, gridCoords, gridWarp, insidePoly, warpFnAt, warpGrid, warpPoint, warpStep, type Pt } from "../../src/painting/grid-warp";
 
 describe("the shared grid warp", () => {
   it("lays its places as the original's: the start, each multiple of the step, the end", () => {
@@ -56,5 +56,31 @@ describe("the Warp mode's maths", () => {
     const moved = warpStep("move", grid, [0, 1], [0, 0], [5, 0], 100);
     expect(moved[0]).toEqual([5, 0]);
     expect(moved[8]).toEqual([100, 100]);
+  });
+});
+
+describe("the Cage mode's maths", () => {
+  const cage: Pt[] = [[10, 10], [90, 10], [90, 90], [10, 90]];
+  it("keeps every place inside an unchanged cage, either way round", () => {
+    for (const c of [cage, [...cage].reverse()]) {
+      const m = cageMap(c, c)(30, 70);
+      expect(m[0]).toBeCloseTo(30, 6);
+      expect(m[1]).toBeCloseTo(70, 6);
+    }
+  });
+  it("moves and scales the inside with the cage", () => {
+    const moved = cageMap(cage, cage.map(([x, y]): Pt => [x + 5, y - 3]))(50, 50);
+    expect(moved[0]).toBeCloseTo(55, 6);
+    expect(moved[1]).toBeCloseTo(47, 6);
+    const big = cageMap(cage, cage.map(([x, y]): Pt => [50 + (x - 50) * 2, 50 + (y - 50) * 2]))(70, 50);
+    expect(big[0]).toBeCloseTo(90, 6);
+  });
+  it("bends only inside: a grid limited to the cage leaves a moved cage's old corner clear and the inside painted", () => {
+    const w = 100, h = 100, src = new Uint8ClampedArray(w * h * 4).fill(255);
+    const to: Pt[] = cage.map(([x, y], i): Pt => (i === 2 ? [50, 50] : [x, y]));
+    const out = new Uint8ClampedArray(src.length);
+    gridWarp(src, w, h, { x0: 10, y0: 10, x1: 90, y1: 90 }, cageMap(cage, to), 8, out, (x, y) => insidePoly(cage, x, y));
+    expect(out[(80 * w + 80) * 4 + 3]).toBe(0);
+    expect(out[(20 * w + 20) * 4 + 3]).toBe(255);
   });
 });

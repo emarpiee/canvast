@@ -384,6 +384,7 @@ One icon per function: two buttons that do different things never share an icon,
 | `tangent` | The Reshape tool |
 | `move-3d` | Push shapes (the Reshape tool) |
 | `brush` | Smudge colours (the Reshape tool) |
+| `cage` (own) | A cage of points round part of a picture (the painting Transform tool's Cage mode) |
 | `warpGrid` (own) | The warp grid (the Reshape tool) |
 | `move-diagonal-2` | Perspective (the Reshape tool; Actions bar, Path tools) |
 | `bendUp`, `bendDown` (own) | Bend the selected up or down (Actions bar, Path tools) |

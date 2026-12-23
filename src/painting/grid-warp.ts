@@ -70,7 +70,7 @@ function backward(src: readonly Pt[], dst: readonly Pt[]): ((x: number, y: numbe
 }
 
 /** Whether a point is inside a polygon (even-odd). */
-function inside(poly: readonly Pt[], x: number, y: number): boolean {
+export function insidePoly(poly: readonly Pt[], x: number, y: number): boolean {
   let on = false;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const a = poly[i]!, b = poly[j]!;
@@ -79,13 +79,41 @@ function inside(poly: readonly Pt[], x: number, y: number): boolean {
   return on;
 }
 
+/** `pt` turned and scaled as `base1` turns and scales into `base2` (the original's transformAsBase). */
+function asBase(pt: Pt, b1: Pt, b2: Pt): Pt {
+  const l1 = b1[0] ** 2 + b1[1] ** 2;
+  if (Math.sqrt(l1) < 1e-5) return pt;
+  if (Math.hypot(b2[0], b2[1]) < 1e-5) return [0, 0];
+  const rx = (b2[0] * b1[0] + b2[1] * b1[1]) / l1, ry = (b2[1] * b1[0] - b2[0] * b1[1]) / l1;
+  return [pt[0] * rx - pt[1] * ry, pt[0] * ry + pt[1] * rx];
+}
+
 /**
  * Bend `src` (RGBA, `w` by `h`) through `fn` into `out` (RGBA, the same size, written where the bent picture lands): the box's pixels
- * (x0..x1, y0..y1 inclusive) are what is bent. A place outside the picture reads as clear.
+ * (x0..x1, y0..y1 inclusive) are what is bent. A place outside the picture reads as clear. With `inside`, only grid places inside count
+ * (the Cage mode's): a place outside next to the inside is carried on from the two inside places beyond it, as the original's.
  */
-export function gridWarp(src: Uint8ClampedArray, w: number, h: number, box: { x0: number; y0: number; x1: number; y1: number }, fn: (x: number, y: number) => Pt, step: number, out: Uint8ClampedArray): void {
-  const cols = gridCoords(box.x0, box.x1, step), rows = gridCoords(box.y0, box.y1, step);
-  let prev: Pt[] = [];
+export function gridWarp(src: Uint8ClampedArray, w: number, h: number, box: { x0: number; y0: number; x1: number; y1: number }, fn: (x: number, y: number) => Pt, step: number, out: Uint8ClampedArray, inside?: (x: number, y: number) => boolean): void {
+  const cols = gridCoords(box.x0, box.x1, step), rows = gridCoords(box.y0, box.y1, step), nc = cols.length;
+  const valid = rows.flatMap((y) => cols.map((x) => !inside || inside(x, y)));
+  const dst: (Pt | null)[] = rows.flatMap((y, r) => cols.map((x, c) => (valid[r * nc + c] ? fn(x, y) : null)));
+  const ok = (c: number, r: number): boolean => c >= 0 && r >= 0 && c < nc && r < rows.length && valid[r * nc + c]!;
+  /** A place outside: carried on from its inside neighbours, straight across first, then on the diagonals. */
+  const carried = (c: number, r: number): Pt | null => {
+    const sp: Pt = [cols[c]!, rows[r]!];
+    const ways = (dirs: readonly (readonly [number, number])[]): Pt[] =>
+      dirs.flatMap(([dc, dr]) => {
+        const n = [c + dc, r + dr] as const, f = [c + 2 * dc, r + 2 * dr] as const;
+        if (!ok(...n) || !ok(...f)) return [];
+        const nd = dst[n[1] * nc + n[0]]!, fd = dst[f[1] * nc + f[0]]!, ns: Pt = [cols[n[0]]!, rows[n[1]]!], fs: Pt = [cols[f[0]]!, rows[f[1]]!];
+        const d = asBase([sp[0] - ns[0], sp[1] - ns[1]], [ns[0] - fs[0], ns[1] - fs[1]], [nd[0] - fd[0], nd[1] - fd[1]]);
+        return [[nd[0] + d[0], nd[1] + d[1]] as Pt];
+      });
+    let got = ways([[-1, 0], [0, -1], [1, 0], [0, 1]]);
+    if (!got.length) got = ways([[-1, -1], [1, -1], [1, 1], [-1, 1]]);
+    return got.length ? [got.reduce((a, q) => a + q[0], 0) / got.length, got.reduce((a, q) => a + q[1], 0) / got.length] : null;
+  };
+  const at = (c: number, r: number): Pt | null => dst[r * nc + c] ?? carried(c, r);
   const read = (u: number, v: number, o: number): void => {
     const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
     let r = 0, g = 0, b = 0, a = 0;
@@ -104,32 +132,31 @@ export function gridWarp(src: Uint8ClampedArray, w: number, h: number, box: { x0
     out[o + 2] = b / a;
     out[o + 3] = a;
   };
-  rows.forEach((row, ri) => {
-    const cur = cols.map((col) => fn(col, row));
-    if (ri > 0)
-      for (let ci = 1; ci < cols.length; ci++) {
-        const pc = cols[ci - 1]!, c = cols[ci]!, pr = rows[ri - 1]!;
-        const s: Pt[] = [[pc, pr], [c, pr], [c, row], [pc, row]], d: Pt[] = [prev[ci - 1]!, prev[ci]!, cur[ci]!, cur[ci - 1]!];
-        const xs = d.map((p) => p[0]), ys = d.map((p) => p[1]);
-        const bx0 = Math.max(0, Math.floor(Math.min(...xs))), by0 = Math.max(0, Math.floor(Math.min(...ys)));
-        const bx1 = Math.min(w - 1, Math.ceil(Math.max(...xs))), by1 = Math.min(h - 1, Math.ceil(Math.max(...ys)));
-        if (bx1 < bx0 || by1 < by0) continue;
-        const same = s.every((p, i) => Math.abs(p[0] - d[i]![0]) < 1e-3 && Math.abs(p[1] - d[i]![1]) < 1e-3);
-        const back = same ? null : backward(s, d);
-        if (!same && !back) continue;
-        for (let y = by0; y <= by1; y++)
-          for (let x = bx0; x <= bx1; x++) {
-            if (!inside(d, x, y)) continue;
-            const o = (y * w + x) * 4;
-            if (same) for (let k = 0; k < 4; k++) out[o + k] = src[o + k]!;
-            else {
-              const [u, v] = back!(x, y);
-              read(u, v, o);
-            }
+  for (let ri = 1; ri < rows.length; ri++)
+    for (let ci = 1; ci < nc; ci++) {
+      if (inside && !ok(ci - 1, ri - 1) && !ok(ci, ri - 1) && !ok(ci, ri) && !ok(ci - 1, ri)) continue;
+      const d0 = at(ci - 1, ri - 1), d1 = at(ci, ri - 1), d2 = at(ci, ri), d3 = at(ci - 1, ri);
+      if (!d0 || !d1 || !d2 || !d3) continue;
+      const pc = cols[ci - 1]!, c = cols[ci]!, pr = rows[ri - 1]!, row = rows[ri]!;
+      const s: Pt[] = [[pc, pr], [c, pr], [c, row], [pc, row]], d: Pt[] = [d0, d1, d2, d3];
+      const xs = d.map((p) => p[0]), ys = d.map((p) => p[1]);
+      const bx0 = Math.max(0, Math.floor(Math.min(...xs))), by0 = Math.max(0, Math.floor(Math.min(...ys)));
+      const bx1 = Math.min(w - 1, Math.ceil(Math.max(...xs))), by1 = Math.min(h - 1, Math.ceil(Math.max(...ys)));
+      if (bx1 < bx0 || by1 < by0) continue;
+      const same = s.every((p, i) => Math.abs(p[0] - d[i]![0]) < 1e-3 && Math.abs(p[1] - d[i]![1]) < 1e-3);
+      const back = same ? null : backward(s, d);
+      if (!same && !back) continue;
+      for (let y = by0; y <= by1; y++)
+        for (let x = bx0; x <= bx1; x++) {
+          if (!insidePoly(d, x, y)) continue;
+          const o = (y * w + x) * 4;
+          if (same) for (let k = 0; k < 4; k++) out[o + k] = src[o + k]!;
+          else {
+            const [u, v] = back!(x, y);
+            read(u, v, o);
           }
-      }
-    prev = cur;
-  });
+        }
+    }
 }
 
 // ---- the Warp mode's maths, as the original's three kinds (moving least squares: each place follows its nearby points the most)
@@ -251,3 +278,59 @@ export function warpStep(kind: "move" | "rotate" | "scale", pts: readonly Pt[], 
 }
 /** The picked points (shown filled: red when more than one). */
 export const warpPicked = (pts: readonly Pt[], sel: readonly number[]): number[] => picked(pts, sel, true).ids;
+
+// ---- the Cage mode's maths, as the original's: Green coordinates (each place inside the cage made from its corners and its sides' normals)
+
+/** 1 or -1: which way round a polygon goes (the original's). */
+function turnOf(poly: readonly Pt[]): number {
+  let sum = 0;
+  for (let i = 1; i <= poly.length; i++) {
+    const a = poly[i - 1]!, b = poly[i === poly.length ? 0 : i]!;
+    sum += (b[0] - a[0]) * (b[1] + a[1]);
+  }
+  return sum >= 0 ? 1 : -1;
+}
+/** The unit normal of a side pointing into the polygon (the original's left normal by its turn). */
+function inward(a: Pt, turn: number): Pt {
+  let r: Pt = a[0] !== 0 ? [-a[1] / a[0], 1] : [-1, 0];
+  const len = Math.hypot(r[0], r[1]), k = (a[0] * r[1] - a[1] * r[0] >= 0 ? 1 : -1) / len;
+  r = [-r[0] * k, -r[1] * k];
+  return [turn * r[0], turn * r[1]];
+}
+/** Where each place inside the cage `orig` goes when its corners move to `transf` (three corners at least). */
+export function cageMap(orig: readonly Pt[], transf: readonly Pt[]): (x: number, y: number) => Pt {
+  const n = orig.length, dir = turnOf(orig), tdir = turnOf(transf);
+  const normals = orig.map((v1, i) => {
+    const v2 = orig[(i + 1) % n]!, t1 = transf[i]!, t2 = transf[(i + 1) % n]!, e: Pt = [t2[0] - t1[0], t2[1] - t1[1]];
+    const k = Math.hypot(e[0], e[1]) / Math.hypot(v2[0] - v1[0], v2[1] - v1[1]), u = inward(e, tdir);
+    return [k * u[0], k * u[1]] as Pt;
+  });
+  const at = (x: number, y: number): Pt => {
+    const phi = new Array<number>(n).fill(0), psi = new Array<number>(n).fill(0);
+    for (let i = 0; i < n; i++) {
+      const v1 = orig[i]!, v2 = orig[(i + 1) % n]!, a: Pt = [v2[0] - v1[0], v2[1] - v1[1]], b: Pt = [v1[0] - x, v1[1] - y];
+      const Q = a[0] * a[0] + a[1] * a[1], S = b[0] * b[0] + b[1] * b[1], R = 2 * (a[0] * b[0] + a[1] * b[1]), na = Math.sqrt(Q), un = inward(a, dir);
+      const BA = b[0] * na * un[0] + b[1] * na * un[1], SRT = Math.sqrt(4 * S * Q - R * R);
+      const L0 = Math.log(S), L1 = Math.log(S + Q + R), A0 = Math.atan(R / SRT) / SRT, A1 = Math.atan((2 * Q + R) / SRT) / SRT, A10 = A1 - A0, L10 = L1 - L0;
+      psi[i] = (na / (4 * Math.PI)) * ((4 * S - (R * R) / Q) * A10 + (R / (2 * Q)) * L10 + L1 - 2);
+      phi[(i + 1) % n]! += (-BA / (2 * Math.PI)) * (L10 / (2 * Q) - (A10 * R) / Q);
+      phi[i]! += (BA / (2 * Math.PI)) * (L10 / (2 * Q) - A10 * (2 + R / Q));
+    }
+    let rx = 0, ry = 0;
+    for (let i = 0; i < n; i++) {
+      rx += phi[i]! * transf[i]![0] + psi[i]! * normals[i]![0];
+      ry += phi[i]! * transf[i]![1] + psi[i]! * normals[i]![1];
+    }
+    return [rx, ry];
+  };
+  return (x, y) => {
+    // (on a side the sums have no value: a hair inside instead, as the original nudges such places)
+    const r = at(x, y);
+    if (Number.isFinite(r[0]) && Number.isFinite(r[1])) return r;
+    for (const [dx, dy] of [[1e-3, 1e-3], [-1e-3, 1e-3], [1e-3, -1e-3], [-1e-3, -1e-3]] as const) {
+      const q = at(x + dx, y + dy);
+      if (insidePoly(orig, x + dx, y + dy) && Number.isFinite(q[0]) && Number.isFinite(q[1])) return q;
+    }
+    return [x, y];
+  };
+}

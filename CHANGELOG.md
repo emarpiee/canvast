@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.321 — Painting: Transform tool's Cage mode (2026-12-23)
+
+- **Added:** the Transform tool's Cage mode, as the original's: a cage of points clicked round part of the paint and closed on its first point, then dragged (picked with `Ctrl`, moved, turned and scaled together) to bend only what is inside; Add/Edit Anchor Points or Deform Selection, and the preview and real granularity ([Painting](MANUAL.md#painting)).
+- **Changed:** the Transform tool's Mode in Tool Options is a list, as it now has four modes ([Painting](MANUAL.md#painting)).
+
+### For developers
+
+- `src/painting/grid-warp.ts`: Green coordinates for the cage, and grid places limited to an inside, the outer ones carried on from their neighbours; new `cage` icon.
+
 ## 1.4.320 — Painting: Transform tool's Warp mode (2026-12-23)
 
 - **Added:** the Transform tool's Warp mode, as the original's: a grid of points (Subdivide) or points placed by hand (Draw, Lock and Clear Points), dragged, picked with `Ctrl`, moved, turned and scaled together; its three warp types and Anchor Strength ([Painting](MANUAL.md#painting)).

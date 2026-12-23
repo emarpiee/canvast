@@ -414,7 +414,9 @@ export const PAINTING_ACTIONS = {
   transformOptions: {
     title: "Transform tool options", hint: "Mode, place, turn, scale, shear, flips", kind: "view", icon: "scaling",
     options: [
-      { name: "mode", type: "choice", doc: "free, perspective (the free transform so far becomes its start) or warp (starts again)", choices: ["free", "perspective", "warp"] },
+      { name: "mode", type: "choice", doc: "free, perspective (the free transform so far becomes its start), warp or cage (both start again)", choices: ["free", "perspective", "warp", "cage"] },
+      { name: "cageEdit", type: "boolean", doc: "true: place the cage's points; false: bend with them (three points first)" },
+      { name: "granularity", type: "number", doc: "the cage's grid step when kept: 4, 8, 16 or 32 px" }, { name: "previewGranularity", type: "number", doc: "the cage's grid step while dragging: 4, 8, 16 or 32 px" },
       { name: "warpType", type: "choice", doc: "how warp points pull", choices: ["affine", "rigid", "similitude"] }, { name: "alpha", type: "number", doc: "Anchor Strength", min: 0, max: 10 },
       { name: "custom", type: "boolean", doc: "warp points placed by clicking, not a grid" }, { name: "density", type: "number", doc: "warp grid points per side", min: 2, max: 30 },
       { name: "x", type: "number", doc: "the pivot's place across, px" }, { name: "y", type: "number", doc: "the pivot's place down, px" },

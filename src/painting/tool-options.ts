@@ -86,7 +86,7 @@ export interface ToolOptionsCtx {
   /** The Freehand Brush's or the Multibrush's Snap to Assistants. */
   assistSnap(): { on: boolean; magnetism: number; singleLine: boolean; eraser: boolean };
   /** The Transform tool's values as its fields show them (null: no box yet), and its switches. */
-  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number; mode: TransformMode; warp: { warpType: string; alpha: number; density: number; custom: boolean } };
+  transform(): { values: Record<string, number> | null; keepAspect: boolean; aroundPivot: boolean; pivot: number; mode: TransformMode; warp: { warpType: string; alpha: number; density: number; custom: boolean; granularity: number; previewGranularity: number }; cage: { ready: boolean; editing: boolean } };
   blendNames: Readonly<Record<BlendMode, string>>;
   labelColours: readonly string[];
   /** The app's colour popover, for the boundary colour. */
@@ -97,10 +97,19 @@ export interface ToolOptionsCtx {
 }
 
 /** The Transform tool's modes, as the original's buttons (the others come later). */
-export const TRANSFORM_MODES = ["free", "perspective", "warp"] as const;
+export const TRANSFORM_MODES = ["free", "perspective", "warp", "cage"] as const;
+/** The Cage mode's grid steps, px (the original's granularity). */
+export const GRANULARITIES: readonly number[] = [4, 8, 16, 32];
 export const WARP_TYPES = ["affine", "rigid", "similitude"] as const;
 export type TransformMode = (typeof TRANSFORM_MODES)[number];
-const MODE_ROW: PaintSetting = { k: "mode", t: "choice", label: "Mode", def: "free", opts: [["free", "Free"], ["perspective", "Perspective"], ["warp", "Warp"]], tip: "Free, Perspective or Warp (bend by points)" };
+const MODE_ROW: PaintSetting = { k: "mode", t: "choice", label: "Mode", def: "free", opts: [["free", "Free"], ["perspective", "Perspective"], ["warp", "Warp"], ["cage", "Cage"]], dropdown: true, tip: "How the box changes the paint" };
+const GRAIN_OPTS = GRANULARITIES.map((g) => [String(g), String(g)] as const);
+/** The Cage mode's rows, as the original's: placing the cage or bending with it (once it has three points), and its grid steps. */
+const CAGE_ROWS: readonly PaintSetting[] = [
+  { k: "cageEdit", t: "choice", label: "Cage", def: "edit", dropdown: true, opts: [["edit", "Add/Edit Anchor Points"], ["deform", "Deform Selection"]], when: ["cageReady", "yes"], tip: "Switch between editing and deforming cage" },
+  { k: "previewGranularity", t: "choice", label: "Preview granularity", def: "16", dropdown: true, opts: GRAIN_OPTS, tip: "Grid step while dragging, px" },
+  { k: "granularity", t: "choice", label: "Real granularity", def: "8", dropdown: true, opts: GRAIN_OPTS, tip: "Grid step when kept, px" },
+];
 /** The Warp mode's rows, as the original's: how the points pull, how strongly, and a grid of points or points placed by hand. */
 const WARP_ROWS: readonly PaintSetting[] = [
   { k: "warpType", t: "choice", label: "Warp type", def: "rigid", dropdown: true, opts: [["affine", "Default (Affine)"], ["rigid", "Strong (Rigid)"], ["similitude", "Strongest (Similitude)"]] },
@@ -292,7 +301,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "crop") return [{ title: t.name, items: CROP_ROWS }];
     if (t.id === "transform") {
       const m = c.transform().mode;
-      return m === "perspective" ? [{ title: "Perspective", items: [MODE_ROW] }] : m === "warp" ? [{ title: "Warp", items: [MODE_ROW, ...WARP_ROWS] }] : [{ title: "Free Transform", items: [MODE_ROW, ...TRANSFORM_ROWS] }];
+      return m === "perspective" ? [{ title: "Perspective", items: [MODE_ROW] }] : m === "warp" ? [{ title: "Warp", items: [MODE_ROW, ...WARP_ROWS] }] : m === "cage" ? [{ title: "Cage", items: [MODE_ROW, ...CAGE_ROWS] }] : [{ title: "Free Transform", items: [MODE_ROW, ...TRANSFORM_ROWS] }];
     }
     if (t.id === "zoom") return [{ title: t.name, items: [{ k: "zoomMode", t: "choice", label: "Zoom", opts: [["in", "Zoom in"], ["out", "Zoom out"]], def: "in" }] }];
     if (isSelectTool(t.id)) return [{ title: "Action", items: [{ k: "selectAction", t: "choice", label: "Action", opts: ACTION_NAMES, def: "replace" }] }, ...selectSections(t.id), ...(isShapeTool(t.id) ? shapeSections(t.id) : []), ...(t.id === "magnetic" ? [{ title: "Path options", items: MAGNETIC_ROWS }] : [])];
@@ -339,6 +348,9 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       const tr = c.transform();
       if (k === "mode") return tr.mode;
       if (k === "custom") return tr.warp.custom ? "draw" : "grid";
+      if (k === "cageReady") return tr.cage.ready ? "yes" : "no";
+      if (k === "cageEdit") return tr.cage.editing ? "edit" : "deform";
+      if (k === "granularity" || k === "previewGranularity") return String(tr.warp[k]);
       if (k === "warpType" || k === "alpha" || k === "density") return tr.warp[k];
       if (k === "keepAspect") return tr.keepAspect;
       if (k === "aroundPivot") return tr.aroundPivot;
@@ -390,7 +402,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t === "fill") c.run("fillOptions", rest);
     else if (t === "enclose") c.run("encloseOptions", rest);
     else if (t === "gradient") c.run("gradientOptions", rest);
-    else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : k === "custom" ? v === "draw" : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
+    else if (t === "transform") c.run("transformOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, k === "pivot" ? Number(v) : k === "custom" ? v === "draw" : k === "cageEdit" ? v === "edit" : k === "granularity" || k === "previewGranularity" ? Number(v) : v]).filter(([k, v]) => !(k === "pivot" && Number(v) < 0))));
     else if (t === "crop") c.run("cropOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => [CROP_NAMES[k] ?? k, v])));
     else if (isSelectTool(t)) c.run("selectOptions", { tool: t, ...rest });
     else c.run("smoothing", rest);

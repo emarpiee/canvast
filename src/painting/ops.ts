@@ -1207,7 +1207,15 @@ export function pasteInto(p: Painting, id: string, paste: Canvas, m: AnyMatrix):
 }
 
 /** A bend: where each place of the box goes (the Warp mode's, drawn by the shared grid). */
-export type Bend = { readonly fn: (x: number, y: number) => readonly [number, number]; readonly box: Box };
+export type Bend = {
+  readonly fn: (x: number, y: number) => readonly [number, number];
+  readonly box: Box;
+  /** The Cage mode's: only the inside of this polygon is bent (the rest stays), its grid places counted only inside. */
+  readonly clip?: readonly (readonly [number, number])[];
+  readonly inside?: (x: number, y: number) => boolean;
+  /** The grid's step, px (8 by default). */
+  readonly step?: number;
+};
 /** An affine matrix (a, b, c, d, e, f, as the canvas's), a projective one (nine numbers, row by row: the Perspective mode's) or a bend. */
 export type AnyMatrix = tfm.Matrix | tfm.Projective | Bend;
 const flat = (m: AnyMatrix): boolean => !("fn" in m) && (!m.every(Number.isFinite) || (m.length === 6 ? Math.abs(m[0] * m[3] - m[1] * m[2]) < 1e-9 : !tfm.invertP(m)));
@@ -1218,7 +1226,24 @@ function drawBend(x: CanvasRenderingContext2D, from: Canvas, b: Bend): void {
   // (the box's far edge is one past its last pixel, so every pixel of the box is inside a cell)
   const box = { x0: Math.max(0, Math.floor(b.box.x0)), y0: Math.max(0, Math.floor(b.box.y0)), x1: Math.min(w, Math.ceil(b.box.x1)), y1: Math.min(h, Math.ceil(b.box.y1)) };
   if (box.x1 <= box.x0 || box.y1 <= box.y0) return;
-  gridWarp(ctxOf(from).getImageData(0, 0, w, h).data, w, h, box, b.fn, 8, out.data);
+  let src = from;
+  if (b.clip) {
+    // (the cage's inside taken out of what stays, and only it bent: as the original's cage worker)
+    const cage = new Path2D();
+    b.clip.forEach(([px, py], i) => (i ? cage.lineTo(px, py) : cage.moveTo(px, py)));
+    cage.closePath();
+    x.drawImage(from, 0, 0);
+    x.save();
+    x.globalCompositeOperation = "destination-out";
+    x.fill(cage);
+    x.restore();
+    src = makeCanvas(w, h);
+    const sx = ctxOf(src);
+    sx.fill(cage);
+    sx.globalCompositeOperation = "source-in";
+    sx.drawImage(from, 0, 0);
+  }
+  gridWarp(ctxOf(src).getImageData(0, 0, w, h).data, w, h, box, b.fn, b.step ?? 8, out.data, b.inside);
   const sheet = makeCanvas(w, h);
   ctxOf(sheet).putImageData(out, 0, 0);
   x.drawImage(sheet, 0, 0);

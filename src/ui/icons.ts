@@ -573,6 +573,7 @@ export const ICONS = {
   iterationCcw: clean(iterationCcwSvg),
   mirrorView: clean(mirrorViewSvg),
   straighten: clean(turnViewSvg),
+  cage: clean('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l12-2 3 11-9 6-7-6z" stroke-dasharray="3 3"/><circle cx="5" cy="6" r="1.6"/><circle cx="17" cy="4" r="1.6"/><circle cx="20" cy="15" r="1.6"/><circle cx="11" cy="21" r="1.6"/><circle cx="4" cy="15" r="1.6"/></svg>'),
   warpGrid: clean('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5c6 3 12-3 18 0"/><path d="M3 12c6 3 12-3 18 0"/><path d="M3 19c6 3 12-3 18 0"/><path d="M3 5c2 5-2 9 0 14"/><path d="M12 5c2 5-2 9 0 14"/><path d="M21 5c2 5-2 9 0 14"/></svg>'),
   bendUp: clean('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6c5 8 15 8 20 0l-3 6c-4 6-10 6-14 0z"/></svg>'),
   bendDown: clean('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 18c5-8 15-8 20 0l-3-6c-4-6-10-6-14 0z"/></svg>'),
