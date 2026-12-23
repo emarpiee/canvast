@@ -2332,9 +2332,9 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).brushTip).toMatchObject({ type: "text", text: "IO", pipe: true });
     // (letters have gaps: some point along the line is painted)
     await stroke(p, [[600, 560, 1], [760, 560, 1]], { size: 30 });
-    const along: number[] = [];
-    for (let x = 600; x <= 760; x += 4) along.push((await pixel(p, x, 560, (await state(p)).active))?.[3] ?? 0);
-    expect(Math.max(...along)).toBeGreaterThan(100);
+    const letters: number[] = [];
+    for (let x = 600; x <= 760; x += 4) letters.push((await pixel(p, x, 560, (await state(p)).active))?.[3] ?? 0);
+    expect(Math.max(...letters)).toBeGreaterThan(100);
     await command(p, "painting.brushReload");
     // a colour option: Darken at full paints each dab black, whatever the paint colour
     await command(p, "painting.colour", { hex: "#ff0000" });
