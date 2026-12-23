@@ -19,6 +19,7 @@ import { mountSettings } from "./setting-rows";
 import { makeModal } from "./modal";
 import { treeGuides, treeSlot } from "./tree";
 import { chooseDialog, promptDialog } from "./confirm";
+import { downloadOriginal } from "./file-actions";
 import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
 import { openMoreMenu, type MenuItem } from "./more-menu";
@@ -77,18 +78,18 @@ export interface PaintingHostApi {
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
-const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels"];
-const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels" };
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette" };
 /** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
     left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
-    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels"], active: "layers", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette"], active: "layers", size: 0 }] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
-  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels"],
+  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette"],
   sized: true,
 };
 
@@ -193,7 +194,46 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         paletteFiles: async () => {
           const pkg = await import("../painting");
-          return index ? pkg.indexedPalettes(index).map((g) => ({ id: g.id, name: g.name, file: g.file, read: async () => { const b = await readSource(g.src); return b ? pkg.readPaletteFile(g.file, b, openBundle) : null; } })) : [];
+          return index
+            ? pkg.indexedPalettes(index).map((g) => ({
+                id: g.id,
+                name: g.name,
+                file: g.file,
+                own: !g.src.path,
+                read: async () => { const b = await readSource(g.src); return b ? pkg.readPaletteFile(g.file, b, openBundle) : null; },
+                doc: async () => { const b = await readSource(g.src); return b ? pkg.readPaletteDoc(g.file, b, openBundle) : null; },
+              }))
+            : [];
+        },
+        savePalette: async (file, parts) => {
+          // (as the original's new palette version: its own file in the palettes folder saved again; one from a bundle gets one there)
+          const where = await resourceFolders(true);
+          const folder = where?.get("palettes");
+          if (!folder) return "Settings > Painting > Resource folder is empty: give it a folder name first.";
+          const ext = /\.gpl$/i.test(file) ? ".gpl" : ".kpl", name = `${cleanName(file.replace(/\.(kpl|gpl)$/i, ""), "kept", "palette").replace(/\s+/g, "_")}${ext}`;
+          const blob = ext === ".gpl" ? new File([parts[0]![1]], name, { type: "text/plain" }) : new File([await writeZip(parts.map(([n, t]) => ({ name: n, data: new Blob([t]) })))], name, { type: "application/zip" });
+          const own = ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).find((e) => e.present && !e.deletedAt && e.name === name && (e.folderIds ?? []).includes(folder));
+          if (own) await session.saveVersion(own.hash, blob);
+          else {
+            const { record } = await assets.importFileDetailed(blob, false);
+            await session.organize((c) => c.updateMeta(record.hash, { addFolders: [folder] }), "Save palette");
+          }
+          if (app) await readResources(app);
+          return null;
+        },
+        exportPalette: async (file) => {
+          const pkg = await import("../painting");
+          const g = index ? pkg.indexedPalettes(index).find((x) => x.file === file) : undefined;
+          if (!g) return false;
+          if (!g.src.path) return downloadOriginal(assets, g.src.hash);
+          const b = await readSource(g.src);
+          if (!b) return false;
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([b as BlobPart]));
+          a.download = file;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          return true;
         },
         pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
         say: d.say,
@@ -707,12 +747,14 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         return { ok: true };
       }
       case "patternsImport":
+      case "palettesImport":
       case "brushesImport": {
         const pkg = await import("../painting");
         const patternsOnly = a === "patternsImport";
         if (ctx.caller === "agent") return { ok: false, error: "Resource files are chosen on the device in the Painting view; or put them in the resource folder in the library and reload." };
         // (the Patterns panel's Import takes the original's pattern files: its own .pat and pictures)
-        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : ".kpp,.bundle,.gbr,.gih,.png,.pat");
+        // (and the Palette panel's Import its palettes: the original's .kpl and GIMP's .gpl)
+        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : a === "palettesImport" ? ".kpl,.gpl" : ".kpp,.bundle,.gbr,.gih,.png,.pat");
         if (!files.length) return { ok: true, unseen: true };
         const where = await resourceFolders(true);
         if (!where) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
@@ -917,7 +959,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
       }
       default: {
-        const r = ap.act(a, o, allowPaint);
+        let r = ap.act(a, o, allowPaint);
+        if (r.ok && r.wait) r = await r.wait;
         // (a cut or copy also goes on the system clipboard, as a picture, for other programs)
         if (r.ok && (a === "editCut" || a === "editCopy" || a === "editCopyMerged" || a === "layerClipCut" || a === "layerClipCopy")) copying = copyToSystem(ap).catch(() => undefined);
         return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}), ...(r.id ? { made: [r.id] } : {}) } : { ok: false, error: r.error };
@@ -928,7 +971,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!on()) return [];
     return ACTION_IDS.filter((a) => a !== "photocraft" || !!d.photoCraft).map((a): Command => {
       const s = PAINTING_ACTIONS[a];
-      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" ? "confirm" : RISK[s.kind];
+      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" ? "confirm" : RISK[s.kind];
       return {
         id: `painting.${a}`, title: s.title, group: "Painting", kind: "painting", hint: s.hint, icon: (ICONS as Record<string, string>)[s.icon] ?? ICONS.painting, risk,
         ...("keys" in s && s.keys ? { keys: s.keys } : {}),

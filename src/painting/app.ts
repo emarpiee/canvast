@@ -67,6 +67,8 @@ import { createGuidesView } from "./guides-view";
 import { createOverview } from "./overview-panel";
 import { createHistogram } from "./histogram-panel";
 import { ALL_CHANNELS, CHANNEL_NAMES, channelView, createChannels, showChannels, type ChannelFlags } from "./channels-panel";
+import { createPalettePanel, openNewPalette, openPaletteEditor, openRemoveGroup, openSwatchWindow, type PalettePlace } from "./palette-panel";
+import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, removeGroup, removeSwatch, setColumns, setSwatch, swatchAt, swatchesOf, type PaletteDoc } from "./palette-file";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
@@ -131,7 +133,11 @@ export interface PaintingHost {
   /** The patterns of the resource folder (and its bundles): each one's id, file name, and its bytes when wanted. */
   patternFiles(): Promise<Array<{ id: string; name: string; bytes: () => Promise<Uint8Array | null> }>>;
   /** The palettes of the resource folder (and its bundles): each one's id, name, file name, and its colours when wanted. */
-  paletteFiles(): Promise<Array<{ id: string; name: string; file: string; read: () => Promise<FilterPalette | null> }>>;
+  paletteFiles(): Promise<Array<{ id: string; name: string; file: string; read: () => Promise<FilterPalette | null>; doc: () => Promise<PaletteDoc | null>; own: boolean }>>;
+  /** A palette's files saved into the resource folder's palettes (a new version of its own file there when it has one); an error, or null. */
+  savePalette(file: string, parts: ReadonlyArray<readonly [string, string]>): Promise<string | null>;
+  /** A palette's file downloaded to the device; whether it was. */
+  exportPalette(file: string): Promise<boolean>;
   /** One of these chosen in the app's picker of library items, by its picture and name; null when it is closed. */
   pickResource(anchor: HTMLElement, items: ReadonlyArray<{ id: string; name: string; thumb: () => Promise<Blob | undefined> }>, noun: [string, string]): Promise<string | null>;
   /** A whole number asked for in a small window (`title`, the line `label`), from `min` to `max`; null when it is closed. */
@@ -251,6 +257,9 @@ interface Prefs {
   overviewPin: boolean;
   /** The Layer Styles window's page shown last (kept for next time, as the original's). */
   stylePage: string;
+  /** The palette the Palette panel shows, by its name (as the original keeps its default palette), and the palettes taken out of the lists. */
+  palette: string;
+  palettesRemoved: string[];
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -258,7 +267,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow" };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [] };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -322,6 +331,8 @@ function readPrefs(raw: string): Prefs {
       rulers: { show: o.rulers?.show === true, track: o.rulers?.track !== false, pixelGrid: o.rulers?.pixelGrid !== false },
       overviewPin: o.overviewPin !== false,
       stylePage: typeof o.stylePage === "string" && o.stylePage.length < 40 ? o.stylePage : "dropShadow",
+      palette: typeof o.palette === "string" ? o.palette.slice(0, 200) : "",
+      palettesRemoved: Array.isArray(o.palettesRemoved) ? o.palettesRemoved.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -926,7 +937,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -936,7 +947,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions") };
   bars.toolOptions!.hidden = true;
 
   // brushes
@@ -1405,6 +1416,82 @@ export function createPainting(host: PaintingHost): PaintingApp {
     channelPic = { of: p, key, pic };
     return pic;
   };
+  // ---- the Palette panel (src/painting/palette-panel.ts): the palette shown is the workspace's (by its name); its changes are kept in
+  // memory, each palette with its own undo, until saved into its file (Save, or another palette loaded, as the original)
+  type PalFile = Awaited<ReturnType<PaintingHost["paletteFiles"]>>[number];
+  let palFiles: PalFile[] = [], palDoc: PaletteDoc | null = null, palFile = "", palSel: PalettePlace | null = null;
+  const palHistory = new Map<string, { undo: string[]; redo: string[] }>(), palModified = new Set<string>(), palLocked = new Set<string>();
+  const palHist = (): { undo: string[]; redo: string[] } => {
+    let h = palHistory.get(palFile);
+    if (!h) palHistory.set(palFile, (h = { undo: [], redo: [] }));
+    return h;
+  };
+  const palettePanel = createPalettePanel({
+    el: panels.palette,
+    bar: bars.palette!,
+    state: () => ({ doc: palDoc, selected: palSel, modified: palModified.has(palFile), locked: palLocked.has(palFile), canUndo: !!palDoc && palHist().undo.length > 0, canRedo: !!palDoc && palHist().redo.length > 0 }),
+    actBtn: (a, extra) => actBtn(a, extra),
+    run: (a, o) => host.runCommand(a, o),
+    menu: (at, title, rows) => host.menu(at, title, rows),
+    dialog: (o) => host.dialog(o),
+    rows: (el, o) => host.settingRows(el, o),
+  });
+  palettePanel.draw();
+  const palWindows = { dialog: (o: Parameters<PaintingHost["dialog"]>[0]) => host.dialog(o), rows: (el: HTMLElement, o: SettingRowsOptions) => host.settingRows(el, o) };
+  /** The palettes of the lists (those taken out left out), read again. */
+  const listPalettes = async (): Promise<PalFile[]> => (palFiles = (await host.paletteFiles().catch(() => [])).filter((f) => !prefs.palettesRemoved.includes(f.name)));
+  /** A change of the palette shown, as one step of its own undo; `f` says why it cannot be made, or nothing. */
+  const palChange = (f: (d: PaletteDoc) => string | void): Done => {
+    if (!palDoc) return fail("Load a palette first.");
+    if (palLocked.has(palFile)) return fail(`“${palDoc.name}” is locked.`);
+    const was = JSON.stringify(palDoc), next = JSON.parse(was) as PaletteDoc, why = f(next);
+    if (why) return fail(why);
+    if (JSON.stringify(next) === was) return ok;
+    const h = palHist();
+    h.undo.push(was);
+    if (h.undo.length > 200) h.undo.shift();
+    h.redo = [];
+    palDoc = next;
+    palModified.add(palFile);
+    palettePanel.draw();
+    return ok;
+  };
+  /** The palette shown saved into its file when it has changes. */
+  const palSave = async (): Promise<Done> => {
+    if (!palDoc || !palModified.has(palFile)) return { ok: true, what: "Not changed" };
+    const err = await host.savePalette(palFile, paletteParts(palDoc));
+    if (err) return fail(err);
+    palModified.delete(palFile);
+    await listPalettes();
+    palettePanel.draw();
+    return { ok: true, what: palDoc.name };
+  };
+  /** A palette shown, by its name (the one before saved first when it has changes, as the original). */
+  let palSeq = 0;
+  const palLoad = async (name: string): Promise<Done> => {
+    // (only the last load asked for is shown, when two overlap)
+    const me = ++palSeq;
+    const saved = await palSave();
+    if (!saved.ok) return saved;
+    const f = (await listPalettes()).find((x) => x.name === name);
+    const d = f ? await f.doc().catch(() => null) : null;
+    if (me !== palSeq) return { ok: true, what: name };
+    if (!f || !d) return fail(`There is no palette “${name}” in the resource folder.`);
+    palDoc = d;
+    palFile = f.file;
+    palSel = null;
+    if (prefs.palette !== name) {
+      prefs.palette = name;
+      keep();
+    }
+    palettePanel.draw();
+    return { ok: true, what: name };
+  };
+  if (prefs.palette) void palLoad(prefs.palette);
+  const palGroup = (d: PaletteDoc, o: { group?: unknown }): PaletteDoc["groups"][number] | undefined => d.groups.find((g) => g.name === (typeof o.group === "string" ? o.group : (palSel?.group ?? "")));
+  const palPlace = (o: Record<string, unknown>): PalettePlace | null =>
+    o["column"] !== undefined || o["row"] !== undefined ? { group: str(o["group"]) ?? "", col: Math.trunc(num(o["column"]) ?? -1), row: Math.trunc(num(o["row"]) ?? -1) } : palSel;
+
   // ---- the Compositions panel (src/painting/compositions.ts)
   const compositionsPanel = createCompositionsPanel({
     el: panels.compositions,
@@ -4881,6 +4968,201 @@ export function createPainting(host: PaintingHost): PaintingApp {
         lift = { stroke: Math.round(t1 - t0), prefs: Math.round(t2 - t1), panels: Math.round(performance.now() - t2), sent: Math.round(t0 - liftAt) };
         return ok;
       }
+      case "palettesImport":
+        return fail("Palette files are brought in by the app's Import.");
+      case "paletteLoad": {
+        const name = str(o["name"]);
+        if (name) return { ok: true, what: name, wait: palLoad(name) };
+        // (as the original's palette chooser: the palettes, then add, import, remove and export)
+        const at = bars.palette!.querySelector<HTMLElement>('[data-act="paletteLoad"]') ?? panels.palette;
+        void listPalettes().then((files) => {
+          const cur = palDoc?.name;
+          host.menu(at, "Palettes", [
+            ...files.map((f): PaintMenuRow => ({ name: f.name, icon: "palette", hint: f.file, does: ["paletteLoad", { name: f.name }], checked: f.name === cur })),
+            { name: "Add new palette", icon: "squarePlus", hint: "An empty palette", does: ["paletteNew"], sep: files.length > 0 },
+            { name: "Import palette", icon: "arrowDownToLine", hint: "Palette files into resources", does: ["palettesImport"] },
+            ...(cur ? [{ name: "Remove palette", icon: "trash", hint: "Out of the lists (its file is kept)", does: ["paletteDelete", { name: cur }] } as PaintMenuRow, { name: "Export palette", icon: "download", hint: "Its file, downloaded", does: ["paletteExport", { name: cur }] } as PaintMenuRow] : []),
+          ]);
+        });
+        return { ok: true, what: "Palettes" };
+      }
+      case "paletteNew": {
+        const name = str(o["name"])?.trim();
+        if (!name) {
+          openNewPalette(palWindows, (n, gpl) => host.runCommand("paletteNew", { name: n, type: gpl ? "gpl" : "kpl" }));
+          return { ok: true, what: "New Palette" };
+        }
+        const d = newPalette(name.slice(0, 200), o["type"] === "gpl");
+        const file = `${d.name.split(" ").join("_")}${d.gpl ? ".gpl" : ".kpl"}`;
+        if (palFiles.some((f) => f.name === d.name)) return fail(`There is a palette “${d.name}” already.`);
+        return {
+          ok: true,
+          what: d.name,
+          wait: (async (): Promise<Done> => {
+            const err = await host.savePalette(file, paletteParts(d));
+            if (err) return fail(err);
+            prefs.palettesRemoved = prefs.palettesRemoved.filter((x) => x !== d.name);
+            return palLoad(d.name);
+          })(),
+        };
+      }
+      case "paletteDelete": {
+        const name = str(o["name"]) ?? palDoc?.name;
+        if (!name) return fail("Load a palette first.");
+        if (!prefs.palettesRemoved.includes(name)) prefs.palettesRemoved = [...prefs.palettesRemoved, name];
+        keep();
+        if (palDoc?.name === name) {
+          palDoc = null;
+          palFile = "";
+          palSel = null;
+          prefs.palette = "";
+        }
+        palettePanel.draw();
+        return { ok: true, what: name, wait: listPalettes().then(() => ({ ok: true, what: name }) as Done) };
+      }
+      case "paletteExport": {
+        const name = str(o["name"]) ?? palDoc?.name;
+        const f = palFiles.find((x) => x.name === name);
+        if (!f) return fail("Load a palette first.");
+        return { ok: true, what: f.file, wait: host.exportPalette(f.file).then((done): Done => (done ? { ok: true, what: f.file } : fail("The palette's file could not be read."))) };
+      }
+      case "paletteSave":
+        if (palDoc && palLocked.has(palFile)) return fail(`“${palDoc.name}” is locked.`);
+        return { ok: true, wait: palSave() };
+      case "paletteLock": {
+        if (!palDoc) return fail("Load a palette first.");
+        const on = typeof o["on"] === "boolean" ? o["on"] : !palLocked.has(palFile);
+        if (on) palLocked.add(palFile);
+        else palLocked.delete(palFile);
+        palettePanel.draw();
+        return { ok: true, what: on ? "Locked" : "Unlocked" };
+      }
+      case "paletteUndo":
+      case "paletteRedo": {
+        if (!palDoc) return fail("Load a palette first.");
+        if (palLocked.has(palFile)) return fail(`“${palDoc.name}” is locked.`);
+        const h = palHist(), [from, to] = a === "paletteUndo" ? [h.undo, h.redo] : [h.redo, h.undo];
+        const back = from.pop();
+        if (!back) return { ok: true, what: "Nothing to undo" };
+        to.push(JSON.stringify(palDoc));
+        palDoc = JSON.parse(back) as PaletteDoc;
+        palModified.add(palFile);
+        palettePanel.draw();
+        return ok;
+      }
+      case "paletteSwatch": {
+        if (!palDoc) return fail("Load a palette first.");
+        const at = palPlace(o), g = at && palDoc.groups.find((x) => x.name === at.group);
+        if (!at || !g) return fail("There is no such group.");
+        if (at.col === -1 && at.row === -1) {
+          palSel = at;
+          palettePanel.draw();
+          return { ok: true, what: g.name };
+        }
+        if (at.col < 0 || at.col >= palDoc.columns || at.row < 0) return fail("That place is outside the palette.");
+        const s = swatchAt(g, at.col, at.row);
+        palSel = at;
+        if (o["pick"] === false) return palettePanel.draw(), ok;
+        // (a swatch: the foreground colour; an empty place: the foreground colour put there, as the original's)
+        if (s) {
+          palettePanel.draw();
+          return act("colour", { hex: s.hex }, allowPaint);
+        }
+        const n = colourCount(palDoc) + 1;
+        const r = palChange((d) => setSwatch(palGroup(d, at)!, at.col, at.row, { hex: prefs.colour, name: `Color ${n}`, id: String(n), spot: false }));
+        if (!r.ok) palettePanel.draw();
+        return r;
+      }
+      case "paletteAdd": {
+        if (!palDoc) return fail("Load a palette first.");
+        const n = colourCount(palDoc) + 1, hex = (str(o["colour"]) ?? prefs.colour).toLowerCase();
+        if (!HEX.test(hex)) return fail('"colour" is #rrggbb.');
+        if (str(o["group"]) === undefined) {
+          if (palLocked.has(palFile)) return fail(`“${palDoc.name}” is locked.`);
+          openSwatchWindow(palWindows, palDoc.groups.map((g) => g.name), { hex, name: `Color ${n}`, id: String(n), spot: false }, (s, group) => host.runCommand("paletteAdd", { group, colour: s.hex, name: s.name, id: s.id, spot: s.spot }));
+          return { ok: true, what: "Add a new Color Swatch" };
+        }
+        return palChange((d) => {
+          const g = palGroup(d, o);
+          if (!g) return "There is no such group.";
+          const [col, row] = addSwatch(d, g, { hex, name: str(o["name"]) ?? `Color ${n}`, id: str(o["id"]) ?? String(n), spot: o["spot"] === true });
+          palSel = { group: g.name, col, row };
+        });
+      }
+      case "paletteModify": {
+        if (!palDoc) return fail("Load a palette first.");
+        const at = palPlace(o), g = at && palDoc.groups.find((x) => x.name === at.group);
+        if (!at || !g) return fail("Pick a swatch or a group first.");
+        if (palLocked.has(palFile)) return fail(`“${palDoc.name}” is locked.`);
+        const asked = o["colour"] === undefined && o["name"] === undefined && o["id"] === undefined && o["spot"] === undefined;
+        if (at.col === -1 && at.row === -1) {
+          // (a group: its name, as the original's rename)
+          if (!g.name) return fail("The palette's own group has no name.");
+          if (asked) {
+            void host.askText("Rename swatch group", "New swatch group name:", g.name).then((v) => v?.trim() && host.runCommand("paletteModify", { group: g.name, column: -1, row: -1, name: v.trim() }));
+            return { ok: true, what: "Rename" };
+          }
+          const name = str(o["name"])?.trim();
+          if (!name) return fail('"name" is the group\'s new name.');
+          return palChange((d) => {
+            if (d.groups.some((x) => x.name === name && x.name !== g.name)) return `There is a group “${name}” already.`;
+            palGroup(d, at)!.name = name;
+            palSel = { ...at, group: name };
+          });
+        }
+        const s = swatchAt(g, at.col, at.row);
+        if (!s) return fail("There is no swatch there.");
+        if (asked) {
+          openSwatchWindow(palWindows, null, s, (x) => host.runCommand("paletteModify", { group: at.group, column: at.col, row: at.row, colour: x.hex, name: x.name, id: x.id, spot: x.spot }));
+          return { ok: true, what: "Edit swatch" };
+        }
+        const hex = (str(o["colour"]) ?? s.hex).toLowerCase();
+        if (!HEX.test(hex)) return fail('"colour" is #rrggbb.');
+        return palChange((d) => setSwatch(palGroup(d, at)!, at.col, at.row, { hex, name: str(o["name"]) ?? s.name, id: str(o["id"]) ?? s.id, spot: typeof o["spot"] === "boolean" ? o["spot"] : s.spot }));
+      }
+      case "paletteRemove": {
+        if (!palDoc) return fail("Load a palette first.");
+        const at = palPlace(o), g = at && palDoc.groups.find((x) => x.name === at.group);
+        if (!at || !g) return fail("Pick a swatch or a group first.");
+        if (at.col === -1 && at.row === -1) {
+          if (!g.name) return fail("The palette's own group cannot be removed.");
+          if (palLocked.has(palFile)) return fail(`“${palDoc.name}” is locked.`);
+          if (typeof o["keep"] !== "boolean") {
+            openRemoveGroup(palWindows, (k) => host.runCommand("paletteRemove", { group: g.name, column: -1, row: -1, keep: k }));
+            return { ok: true, what: "Removing Swatch Group" };
+          }
+          const r = palChange((d) => void removeGroup(d, g.name, o["keep"] === true));
+          if (r.ok) palSel = null;
+          return r;
+        }
+        if (!swatchAt(g, at.col, at.row)) return fail("There is no swatch there.");
+        const r = palChange((d) => void removeSwatch(palGroup(d, at)!, at.col, at.row));
+        if (r.ok) (palSel = null), palettePanel.draw();
+        return r;
+      }
+      case "paletteEdit": {
+        if (!palDoc) return fail("Load a palette first.");
+        if (palLocked.has(palFile)) return fail(`“${palDoc.name}” is locked.`);
+        if (o["doc"] !== undefined) {
+          const clean = cleanPaletteDoc(o["doc"], palDoc.gpl);
+          if (!clean) return fail('"doc" is a whole palette: {"name","columns","groups":[…]}, its first group named "".');
+          return palChange((d) => void Object.assign(d, clean));
+        }
+        if (o["name"] === undefined && o["columns"] === undefined && o["group"] === undefined) {
+          openPaletteEditor({ ...palWindows, askText: (t, l, v) => host.askText(t, l, v) }, palDoc, (d) => host.runCommand("paletteEdit", { doc: d }));
+          return { ok: true, what: "Palette Editor" };
+        }
+        return palChange((d) => {
+          const name = str(o["name"])?.trim(), cols = num(o["columns"]), group = str(o["group"])?.trim();
+          if (name) d.name = name.slice(0, 200);
+          if (cols !== undefined) setColumns(d, cols);
+          if (group) {
+            if (d.gpl) return "A GIMP palette keeps no groups.";
+            if (d.groups.some((g) => g.name === group)) return `There is a group “${group}” already.`;
+            d.groups.push({ name: group, rows: Math.trunc(num(o["rows"]) ?? 20), cells: {} });
+          }
+        });
+      }
       case "pattern": {
         const name = str(o["name"]);
         if (!name) return fail('"name" is the pattern\'s file name.');
@@ -7183,6 +7465,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (brushById(prefs.brush)?.stub) readBrush(prefs.brush);
       drawBrushes();
       void patternsPanel.draw();
+      // (the workspace's palette, once the resource folder is read)
+      if (prefs.palette && !palDoc) void palLoad(prefs.palette);
       syncValues();
     },
     gpuStrokesOnAnyCard(on) {
@@ -7281,6 +7565,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,
         brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),
         brushSmudge: brush().smudge ?? null,
+        palette: palDoc ? { name: palDoc.name, file: palFile, modified: palModified.has(palFile), locked: palLocked.has(palFile), columns: palDoc.columns, groups: palDoc.groups.map((g) => g.name), swatches: swatchesOf(palDoc).map(({ group, col, row, s }) => ({ group, col, row, hex: s.hex, name: s.name })), selected: palSel } : null,
         brushTag: prefs.tag,
         size: sizeOf(brush()),
         opacity: opacityOf(brush()),

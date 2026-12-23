@@ -4455,6 +4455,18 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-comp, .pt-channel { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); cursor: default; }
 .pt-comp:hover, .pt-channel:hover { background: var(--hud-hover); }
 .pt-channels[hidden] { display: none; }
+/* the Palette panel: each group's swatches in its columns, a group's heading folds it */
+.pt-pal-view { display: grid; gap: var(--s-2); align-content: start; }
+.pt-pal-grid { display: grid; grid-template-columns: repeat(var(--pt-pal-cols, 16), minmax(0, 1fr)); gap: var(--s-1); }
+.pt-swatch { aspect-ratio: 1; min-width: 0; padding: 0; border: var(--ring-w) solid var(--hud-border); border-radius: var(--r-sm); background: var(--pt-sw, transparent); cursor: pointer; }
+.pt-swatch.is-empty { border-style: dashed; }
+.pt-swatch[aria-selected="true"], .pt-pal-head[aria-selected="true"] { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--ring-w) var(--hud-accent); }
+.pt-pal-head { display: flex; align-items: center; gap: var(--s-2); padding: var(--s-1) var(--s-2); border: var(--ring-w) solid transparent; border-radius: var(--r-sm); background: none; color: var(--hud-fg); font: inherit; text-align: start; cursor: pointer; }
+.pt-pal-head::before { content: ""; width: var(--icon-sm); height: var(--icon-sm); background: currentColor; -webkit-mask: var(--chevron-mask) center / contain no-repeat; mask: var(--chevron-mask) center / contain no-repeat; transition: transform var(--dur-fast, 0s); }
+.pt-pal-head[aria-expanded="false"]::before { transform: rotate(-90deg); }
+.pt-pal-name { margin: 0; color: var(--hud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: start; }
+.pt-pal-name.is-modified { font-style: italic; }
+.pt-pal-gap { flex: 1; }
 .pt-channel-pic { flex: none; max-width: var(--pt-channel-thumb); max-height: var(--pt-channel-thumb); border-radius: var(--r-xs); background: var(--pt-histogram-ground); }
 .pt-channel-name { flex: 1; min-width: 0; }
 .pt-comp.is-picked { background: var(--hud-accent); color: var(--hud-accent-fg); }

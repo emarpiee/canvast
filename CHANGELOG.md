@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.242 — Painting: the Palette panel (2026-12-23)
+
+- **Added:** the painting's **Palette** panel: a palette's swatches in their groups; a swatch pressed is the colour, an empty place takes the foreground colour; find by name; add, edit and remove swatches and groups; the palette's own undo; lock; save into its file; new, import, remove and export palettes; the Palette Editor for its name, columns and groups ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- A painting command can hand back the file work it still does (`wait` on its result), which its command waits for.
+
 ## 1.4.241 — Painting: guides follow the painting (2026-12-23)
 
 - **Changed:** a painting's guides go with it when it is scaled, mirrored or turned, as they already did for a crop and Resize Canvas: a quarter turn makes a horizontal guide vertical, any other turn only moves them, and a shear leaves them ([Painting](MANUAL.md#painting))

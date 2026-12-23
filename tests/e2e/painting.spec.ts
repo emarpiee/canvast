@@ -9,7 +9,7 @@ import type { App } from "./harness";
  */
 
 type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
-type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; opacity: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]>; brushSmudge: { dulling: boolean; smearAlpha: boolean; newEngine: boolean; overlay: boolean } | null };
+type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; opacity: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]>; brushSmudge: { dulling: boolean; smearAlpha: boolean; newEngine: boolean; overlay: boolean } | null; palette: { name: string; file: string; modified: boolean; locked: boolean; groups: string[]; swatches: Array<{ group: string; col: number; row: number; hex: string; name: string }> } | null };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -2959,6 +2959,39 @@ test.describe("the Painting view", () => {
     await expect(sheet.getByTestId("painting-layers")).toBeVisible();
   });
 
+  test("the Palette panel, as the original's: a new palette; an empty place takes the foreground colour, a swatch gives it; its own undo; a group; saved into its file and read back; locked", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    await command(p, "painting.showPanel", { panel: "palette", on: true });
+    const pal = p.getByTestId("painting-palette"), bar = p.getByTestId("painting-palette-bar");
+    await expect(bar.getByRole("button", { name: "Add swatch" })).toBeDisabled();
+    await command(p, "painting.paletteNew", { name: "Study Colours" });
+    await expect.poll(async () => (await state(p)).palette?.name).toBe("Study Colours");
+    await command(p, "painting.colour", { hex: "#336699" });
+    await pal.locator('[data-pal-cell="|2|0"]').click();
+    await expect(pal.locator("[data-pal-name]")).toHaveText("* Study Colours");
+    await command(p, "painting.paletteAdd", { group: "", colour: "#ff0000", name: "Red" });
+    expect((await state(p)).palette!.swatches.map((s) => [s.col, s.row, s.hex, s.name])).toEqual([[0, 0, "#ff0000", "Red"], [2, 0, "#336699", "Color 1"]]);
+    await pal.getByRole("gridcell", { name: "Red" }).click();
+    await expect.poll(async () => (await state(p)).colour).toBe("#ff0000");
+    // the palette's own undo, apart from the painting's
+    await bar.getByRole("button", { name: "Undo palette" }).click();
+    expect((await state(p)).palette!.swatches).toHaveLength(1);
+    await bar.getByRole("button", { name: "Redo palette" }).click();
+    expect((await state(p)).palette!.swatches).toHaveLength(2);
+    await command(p, "painting.paletteEdit", { group: "Skin", rows: 2 });
+    await expect(pal.getByRole("button", { name: "Skin" })).toBeVisible();
+    // saved into its .kpl in the resource folder, and read back from it
+    await bar.getByRole("button", { name: "Save palette" }).click();
+    await expect(pal.locator("[data-pal-name]")).toHaveText("Study Colours");
+    await command(p, "painting.paletteLoad", { name: "Study Colours" });
+    expect((await state(p)).palette).toMatchObject({ file: "Study_Colours.kpl", modified: false, groups: ["", "Skin"], swatches: [{ hex: "#ff0000", name: "Red" }, { hex: "#336699", name: "Color 1" }] });
+    // locked, nothing changes it
+    await bar.getByRole("button", { name: "Lock palette" }).click();
+    await expect(bar.getByRole("button", { name: "Add swatch" })).toBeDisabled();
+    expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.paletteAdd", { group: "" }, "test"))).ok).toBe(false);
+  });
+
   test("brush files: presets and a bundle brought in from the Brushes panel go into the resource folder's own folders; their brushes paint as their settings say, by tag and by name", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
@@ -3635,7 +3668,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own

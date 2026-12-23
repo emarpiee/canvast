@@ -13,7 +13,8 @@ import { maskRings, paintGradient, splitDisjoint, type Gradient, type GradientPa
  * What can be done to a painting besides painting strokes: layers, the selection, fill and clear. Each is one undo step and answers
  * with what it did, or why it could not, in plain words (the commands pass that on as it is).
  */
-export type Done = { ok: true; id?: string; what?: string } | { ok: false; error: string };
+/** What an action did; `wait`: the work it still does (files read or written), which the command waits for. */
+export type Done = { ok: true; id?: string; what?: string; wait?: Promise<Done> } | { ok: false; error: string };
 const no = (error: string): Done => ({ ok: false, error });
 
 const nameTaken = (p: Painting, name: string): boolean => p.all().some((n) => n.name === name);

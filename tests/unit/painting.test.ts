@@ -504,4 +504,36 @@ describe("the Filter menu", () => {
     // (0.5 × 255 = 127.5 and 0.25 × 255 = 63.75 round as the original's: a half up to 128, and 64)
     expect(readColorsetXml(xml)).toEqual({ name: "Set", colours: [[255, 128, 0], [64, 64, 64]] });
   });
+  test("a palette as the Palette panel edits it: places, groups, the first empty place, rows and columns, written and read back", async () => {
+    const f = await import("../../src/painting/palette-file");
+    const d = f.newPalette("My Palette");
+    const own = d.groups[0]!;
+    f.setSwatch(own, 0, 0, { hex: "#ff0000", name: "Red", id: "1", spot: false });
+    // (the first empty place, row by row; past the last column, the next row)
+    f.setColumns(d, 2);
+    expect(f.addSwatch(d, own, { hex: "#00ff00", name: "Green", id: "2", spot: true })).toEqual([1, 0]);
+    expect(f.addSwatch(d, own, { hex: "#0000ff", name: "", id: "3", spot: false })).toEqual([0, 1]);
+    d.groups.push({ name: "Skin", rows: 3, cells: {} });
+    f.setSwatch(d.groups[1]!, 1, 2, { hex: "#c08060", name: "Tan", id: "4", spot: false });
+    expect(f.colourCount(d)).toBe(4);
+    expect(f.newGroupName(d)).toBe("New Group 1");
+    // (written as the original's colorset.xml and read back the same; a GIMP palette keeps the own group's colours in order)
+    const back = f.readPaletteXml(f.writePaletteXml(d))!;
+    expect({ ...back, gpl: false }).toEqual(d);
+    const gpl = f.readGplDoc(f.writeGpl({ ...d, gpl: true }), "x.gpl")!;
+    expect(f.swatchesOf(gpl).map(({ s }) => [s.hex, s.name])).toEqual([["#ff0000", "Red"], ["#00ff00", "Green"], ["#0000ff", "Untitled"]]);
+    // (a group taken away with its colours kept: they go in the own group's first empty places; fewer rows drop what is past them)
+    const k = JSON.parse(JSON.stringify(d)) as typeof d;
+    expect(f.removeGroup(k, "Skin", true)).toBe(true);
+    expect(f.swatchAt(k.groups[0]!, 1, 1)?.name).toBe("Tan");
+    expect(f.removeGroup(k, "", true)).toBe(false);
+    f.setRows(k.groups[0]!, 1);
+    expect(f.colourCount(k)).toBe(2);
+    // (a palette from outside is checked: a bad colour, a place past the columns or a first group with a name are refused)
+    expect(f.cleanPaletteDoc(JSON.parse(JSON.stringify(d)), false)).toEqual(d);
+    expect(f.cleanPaletteDoc({ ...d, groups: [{ name: "", rows: 1, cells: { "5,0": { hex: "#ffffff" } } }] }, false)).toBeNull();
+    expect(f.cleanPaletteDoc({ ...d, groups: [{ name: "", rows: 1, cells: { "0,0": { hex: "red" } } }] }, false)).toBeNull();
+    expect(f.cleanPaletteDoc({ ...d, groups: [{ name: "A", rows: 1, cells: {} }] }, false)).toBeNull();
+    expect(f.cleanPaletteDoc(d, true)).toBeNull(); // (a GIMP palette keeps no groups)
+  });
 });
