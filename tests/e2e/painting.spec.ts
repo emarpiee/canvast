@@ -1540,7 +1540,7 @@ test.describe("the Painting view", () => {
     await expect(cv).toBeVisible();
     expect([(await art()).model, (await art()).pieces, (await art()).rings]).toEqual(["hsy", 12, 7]);
     // (the wheel is the square right of the strip: a point at the left edge of the outer ring is the first hue, red, fully saturated)
-    const box = (await cv.boundingBox())!, strip = Math.trunc(box.width * 0.075), size = Math.min(box.width - strip, box.height);
+    const box = (await cv.boundingBox())!, strip = Math.trunc(Math.min(box.width, box.height) * 0.075), size = Math.min(box.width - strip, box.height);
     const cx = box.x + strip + Math.trunc((box.width - strip - size) / 2) + size / 2, cy = box.y + Math.trunc((box.height - size) / 2) + size / 2, r = size / 2;
     // the strip's middle step (of 11) first: a middle value, then the outer ring's first piece, red at full saturation
     await p.mouse.click(box.x + strip / 2, box.y + (box.height * 5.5) / 11);
@@ -1576,7 +1576,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.showPanel", { panel: "artistic", on: true });
     await command(p, "painting.artistic", { enforce: true });
     await expect(p.getByRole("button", { name: "Gamut mask" })).toHaveAttribute("aria-pressed", "true");
-    const b2 = (await cv.boundingBox())!, s2 = Math.min(b2.width - Math.trunc(b2.width * 0.075), b2.height), x2 = b2.x + Math.trunc(b2.width * 0.075) + Math.trunc((b2.width - Math.trunc(b2.width * 0.075) - s2) / 2) + s2 / 2, y2 = b2.y + Math.trunc((b2.height - s2) / 2) + s2 / 2;
+    const b2 = (await cv.boundingBox())!, t2 = Math.trunc(Math.min(b2.width, b2.height) * 0.075), s2 = Math.min(b2.width - t2, b2.height), x2 = b2.x + t2 + Math.trunc((b2.width - t2 - s2) / 2) + s2 / 2, y2 = b2.y + Math.trunc((b2.height - s2) / 2) + s2 / 2;
     const fg = (await state(p)).colour, pc = (await art()).piece;
     await p.mouse.click(x2 + (s2 / 2) * 0.93, y2);
     expect([(await art()).piece, (await state(p)).colour]).toEqual([pc, fg]);
@@ -2330,8 +2330,11 @@ test.describe("the Painting view", () => {
     await words.press("Enter");
     await ed.getByRole("checkbox", { name: "Pipe mode" }).check();
     await expect.poll(async () => (await state(p)).brushTip).toMatchObject({ type: "text", text: "IO", pipe: true });
-    await stroke(p, [[600, 620, 1], [760, 620, 1]], { size: 30 });
-    expect((await pixel(p, 680, 620, (await state(p)).active))![3]).toBeGreaterThan(100);
+    // (letters have gaps: some point along the line is painted)
+    await stroke(p, [[600, 560, 1], [760, 560, 1]], { size: 30 });
+    const along: number[] = [];
+    for (let x = 600; x <= 760; x += 4) along.push((await pixel(p, x, 560, (await state(p)).active))?.[3] ?? 0);
+    expect(Math.max(...along)).toBeGreaterThan(100);
     await command(p, "painting.brushReload");
     // a colour option: Darken at full paints each dab black, whatever the paint colour
     await command(p, "painting.colour", { hex: "#ff0000" });
