@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.315 — Painting: load and save reference images (2026-12-28)
+
+- **Added:** Load and Save at the bottom of the Reference Images tool's options, as the original's: the reference images as its reference images file in the Library, and a file's images added to the painting's ([Painting](MANUAL.md#painting)).
+- **Changed:** Load assistants chooses its file in the Library, as Load references does ([Painting](MANUAL.md#painting)).
+
 ## 1.4.314 — Painting: load and save assistants (2026-12-28)
 
 - **Added:** Load and Save at the bottom of the Assistant tool's options, as the original's: the assistants as its assistants file, saved into the Library, and a file's assistants added to the painting's ([Painting](MANUAL.md#painting)).

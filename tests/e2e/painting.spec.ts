@@ -1870,6 +1870,15 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await refs()).list.length).toBe(0);
     await command(p, "painting.undo");
     await expect.poll(async () => (await refs()).list.length).toBe(1);
+    // Save: a reference images file in the Library; Load: its images added again, as they were (size, turn, options)
+    await expect(p.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Save references" })).toBeVisible();
+    const saved = (await p.evaluate(() => window.__canvastDebug.runCommand("painting.referencesSave", {}, "test"))) as { ok: boolean; made?: string[] };
+    expect(saved.ok).toBe(true);
+    await command(p, "painting.referencesLoad", { file: saved.made![0] });
+    await expect.poll(async () => (await refs()).list.length).toBe(2);
+    const [r0, r1] = (await refs()).list;
+    expect([r1!.w, r1!.h, r1!.m.map((v) => Math.round(v * 1000) / 1000), r1!.opacity, r1!.saturation]).toEqual([r0!.w, r0!.h, r0!.m.map((v) => Math.round(v * 1000) / 1000), r0!.opacity, r0!.saturation]);
+    expect((await state(p)).undo).toBe("Add reference image");
   });
   test("the Enclose and Fill tool, as the original's: an area drawn round line art fills the regions inside it that its target picks; its methods and options", async ({ app }) => {
     const p = app.page;

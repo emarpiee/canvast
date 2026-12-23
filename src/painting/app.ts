@@ -63,6 +63,8 @@ import { cleanDyna, Dyna, DYNA_DEFAULTS, type DynaOptions } from "./dyna";
 import { cleanMulti, handsFor, intervalPlaces, MULTI_DEFAULTS, type Hand, type MultiOptions } from "./hands";
 import { hasPattern, patternNames, patternPicture } from "./resources";
 import { assistantsXml, readAssistantsXml } from "./assistant-file";
+import { picturePng } from "./file";
+import { readReferencesXml, referencesXml } from "./ref-file";
 import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
 import { createAssistantTool } from "./assistant-tool";
 import { createRefTool } from "./ref-tool";
@@ -592,6 +594,8 @@ export interface PaintingApp {
   brushesChanged(): void;
   /** Bundles turned off in Manage Resource Libraries (by file name): their resources are not read. */
   bundlesOff(): readonly string[];
+  /** The painting's reference images as the original's reference images file's parts (its xml, then each picture); null when none. */
+  referencesFile(): Promise<{ xml: string; parts: Array<[string, Blob]> } | null>;
   /** The painting's assistants as the original's assistants file; null when it has none. */
   assistantsXml(): string | null;
   readonly name: string;
@@ -6330,7 +6334,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
           // (the Assistant tool's: delete them all, as the original's All button)
           const refBtn = (attr: string, icon: string, tip: string): string => `<button type="button" class="pt-btn" ${attr} aria-label="${tip}" title="${tip}">${I(icon)}</button>`;
-          bars.toolOptions!.innerHTML = barFor === "refImages" ? [refBtn('data-ref-add="file"', "imagePlus", "Add Reference Image From File"), refBtn('data-ref-add="clipboard"', "clipboardPaste", "Paste Reference Image From System Clipboard"), refBtn('data-ref-add="layer"', "layers", "Create Reference Image from Active Layer"), refBtn('data-ref-add="visible"', "image", "Create Reference Image from Visible Canvas"), refBtn('data-ref-remove="selected"', "trash", "Delete Selected Reference Images"), refBtn('data-ref-remove="all"', "trash2", "Delete all Reference Images")].join("") : barFor === "crop" ? actBtn("crop") : barFor === "assistant" ? actBtn("assistantsLoad") + actBtn("assistantsSave") + `<button type="button" class="pt-btn" data-assist-clear aria-label="Delete all assistants" title="Delete all assistants">${I("trash")}</button>` : actBtn("transformApply") + actBtn("transformReset");
+          bars.toolOptions!.innerHTML = barFor === "refImages" ? [refBtn('data-ref-add="file"', "imagePlus", "Add Reference Image From File"), refBtn('data-ref-add="clipboard"', "clipboardPaste", "Paste Reference Image From System Clipboard"), refBtn('data-ref-add="layer"', "layers", "Create Reference Image from Active Layer"), refBtn('data-ref-add="visible"', "image", "Create Reference Image from Visible Canvas"), refBtn('data-ref-remove="selected"', "trash", "Delete Selected Reference Images"), refBtn('data-ref-remove="all"', "trash2", "Delete all Reference Images"), actBtn("referencesLoad"), actBtn("referencesSave")].join("") : barFor === "crop" ? actBtn("crop") : barFor === "assistant" ? actBtn("assistantsLoad") + actBtn("assistantsSave") + `<button type="button" class="pt-btn" data-assist-clear aria-label="Delete all assistants" title="Delete all assistants">${I("trash")}</button>` : actBtn("transformApply") + actBtn("transformReset");
           bars.toolOptions!.dataset["for"] = barFor;
         }
         toolOptions.draw();
@@ -7087,6 +7091,30 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         return fail('"from" is file, clipboard, layer or visible.');
       }
+      case "referencesLoad": {
+        // (the original's Load: a reference images file's images added over the painting's, one undo step; the host reads the file)
+        const n = needs();
+        if (n) return n;
+        const xml = str(o["xml"]), pics = o["pictures"] as Record<string, { pic: ImageBitmap; png: Blob } | undefined> | undefined;
+        if (xml === undefined || !pics || typeof pics !== "object") return fail('"xml" is the file\'s reference_images.xml; "pictures" its pictures by name.');
+        const got = readReferencesXml(xml, p!.resolution);
+        if (typeof got === "string") return fail(got);
+        const added: RefImage[] = [], failed: string[] = [];
+        for (const r of got) {
+          const pic = r.embedded ? pics[r.src] : undefined;
+          if (!pic) {
+            failed.push(r.src);
+            continue;
+          }
+          const key = `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+          p!.refPictures.set(key, pic);
+          added.push({ ...newRef(`ref${Date.now().toString(36)}${p!.refImages.length + added.length}`, key, r.w, r.h, null), m: r.m, opacity: r.opacity, saturation: r.saturation, keepAspect: r.keepAspect });
+        }
+        if (failed.length) host.say(`The following reference images could not be loaded: ${failed.join(", ")}`);
+        if (!added.length) return failed.length ? fail("No reference image could be loaded.") : ok;
+        const r = act("references", { references: [...p!.refImages, ...added], title: "Add reference image" }, allowPaint);
+        return r.ok ? { ok: true, what: `${added.length} loaded` } : r;
+      }
       case "referenceRemove": {
         const n = needs();
         if (n) return n;
@@ -7179,15 +7207,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         const xml = str(o["xml"]);
-        if (xml === undefined) {
-          const input = document.createElement("input");
-          input.type = "file";
-          input.accept = ".paintingassistant";
-          // commands: painting.assistantsLoad (the file chosen, read as its text)
-          input.addEventListener("change", () => void input.files?.[0]?.text().then((text) => host.runCommand("assistantsLoad", { xml: text })));
-          input.click();
-          return ok;
-        }
+        if (xml === undefined) return fail('"xml" is the assistants file\'s text.');
         const got = readAssistantsXml(xml);
         if (typeof got === "string") return fail(got);
         const now = writeAssistants(p!.assists, p!.assistShared), k = now.points.length;
@@ -8607,6 +8627,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   const self: PaintingApp = {
     bundlesOff: () => prefs.bundlesOff,
+    referencesFile: async () => {
+      const p = painting;
+      if (!p?.refImages.length) return null;
+      const { xml, parts } = referencesXml(p.refImages, p.resolution), out: Array<[string, Blob]> = [];
+      for (const [name, key] of parts) {
+        const got = p.refPictures.get(key);
+        if (got) out.push([name, await picturePng(got)]);
+      }
+      return { xml, parts: out };
+    },
     assistantsXml: () => (painting ? assistantsXml(painting.assists, painting.assistShared, painting.assistColour) : null),
     root,
     panels,

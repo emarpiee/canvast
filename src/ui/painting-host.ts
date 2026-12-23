@@ -930,6 +930,51 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         d.say(`“${kept.name}” saved to ${kept.where}`);
         return { ok: true, made: [kept.hash], what: kept.name };
       }
+      case "assistantsLoad":
+      case "referencesLoad": {
+        // (as the original's Load of the Assistant and Reference Images tools: a file of theirs, here from the library)
+        if (!ap.painting) return { ok: false, error: "Open a painting first." };
+        const ext = a === "assistantsLoad" ? /\.paintingassistant$/i : /\.krf$/i, noun: [string, string] = a === "assistantsLoad" ? ["assistants file", "assistants files"] : ["reference images file", "reference images files"];
+        let h = typeof o["file"] === "string" ? o["file"] : null;
+        if (!h && a === "assistantsLoad" && typeof o["xml"] === "string") {
+          const r = ap.act("assistantsLoad", { xml: o["xml"] }, allowPaint);
+          return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+        }
+        if (!h) {
+          if (ctx.caller === "agent") return { ok: false, error: '"file" names the library item to load.' };
+          const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+          const items = list.filter((e) => e.present && !meta(e).hidden && ext.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          h = await openLibraryPicker(null, items, { noun });
+          if (!h) return { ok: true, unseen: true };
+        }
+        const rec = await assets.record(h).catch(() => undefined);
+        if (!rec) return { ok: false, error: "There is no such library item." };
+        if (a === "assistantsLoad") {
+          const r = ap.act("assistantsLoad", { xml: await rec.blob.text() }, allowPaint);
+          return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+        }
+        const xml = await zipEntry(rec.blob, ["reference_images.xml"]);
+        if (!xml) return { ok: false, error: `“${rec.name}” is not a reference images file.` };
+        const text = await xml.text(), pictures: Record<string, { pic: ImageBitmap; png: Blob }> = {};
+        for (const src of new Set(Array.from(text.matchAll(/src="([^"]+)"/g), (m) => m[1]!))) {
+          const png = await zipEntry(rec.blob, [src]);
+          const pic = png ? await createImageBitmap(png).catch(() => null) : null;
+          if (png && pic) pictures[src] = { pic, png };
+        }
+        const r = ap.act("referencesLoad", { xml: text, pictures }, allowPaint);
+        return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+      }
+      case "referencesSave": {
+        // (as the original's Save of the Reference Images tool: a zip of reference_images.xml and the pictures; here into the library)
+        if (!ap.painting) return { ok: false, error: "Open a painting first." };
+        const got = await ap.referencesFile();
+        if (!got) return { ok: false, error: "There are no reference images to save." };
+        const zip = await writeZip([{ name: "reference_images.xml", data: new Blob([got.xml]) }, ...got.parts.map(([name, data]) => ({ name, data }))]);
+        const { record } = await assets.importFileDetailed(new File([zip], `${cleanName(ap.name, "kept", "references")}.krf`, { type: "application/zip" }), true);
+        const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["references"]);
+        d.say(`“${record.name}” saved to ${where}`);
+        return { ok: true, made: [record.hash], what: record.name };
+      }
       case "assistantsSave": {
         // (as the original's Save of the Assistant tool: the assistants as its file; here into the library, named after the painting)
         if (!ap.painting) return { ok: false, error: "Open a painting first." };

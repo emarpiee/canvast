@@ -66,7 +66,7 @@ async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
     for (const k of keys) {
       const got = p.refPictures.get(k);
       if (!got) continue;
-      parts.push({ name: refPicturePart(k), data: got.png ?? (await png(toCanvas(got.pic))) });
+      parts.push({ name: refPicturePart(k), data: await picturePng(got) });
     }
   }
   parts.push({ name: "mergedimage.png", data: await png(p.comp) });
@@ -195,6 +195,8 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
 }
 
 /** A picture as a canvas (an ImageBitmap is drawn onto one). */
+/** A reference image's picture as a PNG: the one it came with, or made from its pixels. */
+export const picturePng = async (got: { pic: Canvas | ImageBitmap; png: Blob | null }): Promise<Blob> => got.png ?? png(toCanvas(got.pic));
 function toCanvas(pic: Canvas | ImageBitmap): Canvas {
   if (!(pic instanceof ImageBitmap)) return pic;
   const c = makeCanvas(pic.width, pic.height);
