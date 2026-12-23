@@ -713,6 +713,7 @@ export const ADJUST_FILTERS: readonly FilterDef[] = [
   },
   {
     id: "threshold", name: "Threshold", menu: "Threshold", group: "adjust",
+    widgets: [{ kind: "threshold", key: "threshold" }],
     rows: [{ k: "threshold", t: "range", label: "Threshold level", min: 0, max: 255, step: 1, def: 128, usual: [0, 255] }], run: threshold,
   },
 ];

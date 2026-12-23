@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.236 — Painting: Threshold's histogram (2026-12-23)
+
+- **Added:** the painting's **Threshold** window as the original's: the lightness histogram (**Logarithmic** or not) and a slider for the level beside its number ([Painting filters](MANUAL.md#painting-filters))
+
 ## 1.4.235 — Painting: curves with numbers (2026-12-23)
 
 - **Fixed before release:** *Name from title* kept a lone `*` or `_` of a heading out of the file name instead of turning it into `-`; only bold, italic, struck and code marks around words are left out now ([Saving notes](MANUAL.md#saving-notes))

@@ -133,7 +133,7 @@ export function positionToGamma(t: number): number {
 const mix = (a: number[], b: number[], t: number): string => `rgb(${a.map((v, i) => Math.round(v * t + b[i]! * (1 - t))).join(",")})`;
 const RGB_OF: Record<string, number[]> = { black: [0, 0, 0], white: [255, 255, 255], red: [255, 0, 0], green: [0, 255, 0], blue: [0, 0, 255] };
 
-interface SliderState { pos: number[]; colours: number[][]; gamma?: number; selected: number; hovered: number }
+interface SliderState { pos: number[]; colours: number[][]; gamma?: number; selected: number; hovered: number; /** One handle for both points (Threshold's). */ single?: boolean }
 function drawSlider(c: HTMLCanvasElement, s: SliderState, focused: boolean): void {
   const dpr = window.devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight;
   if (!w || !h) return;
@@ -150,7 +150,7 @@ function drawSlider(c: HTMLCanvasElement, s: SliderState, focused: boolean): voi
     x.fillRect(gx + i, 0, 1, gh - half);
     const a = Math.round(first * (gw - 1)), b = Math.round(last * (gw - 1)) + 1;
     const u = i < a ? 0 : i >= b ? 1 : (i - a) / (b - a);
-    x.fillStyle = mix(right, left, s.gamma === undefined ? u : Math.pow(u, 1 / s.gamma));
+    x.fillStyle = s.single ? `rgb(${(i < a + 1 ? left : right).join(",")})` : mix(right, left, s.gamma === undefined ? u : Math.pow(u, 1 / s.gamma));
     x.fillRect(gx + i, gh - half, 1, half);
   }
   x.strokeStyle = css.getPropertyValue("--pt-grid");
@@ -158,6 +158,7 @@ function drawSlider(c: HTMLCanvasElement, s: SliderState, focused: boolean): voi
   x.strokeRect(gx + 0.5, 0.5, gw - 1, gh - 1);
   const order = s.pos.map((p, i) => ({ p, i })).sort((u, v) => (Math.abs(u.p - v.p) < 1e-12 ? u.i - v.i : u.p - v.p));
   for (const { p, i } of order) {
+    if (s.single && i) continue;
     const hx = Math.round(p * (gw - 1)), top = gh, hw = Math.floor(HANDLE / 2);
     const path = new Path2D();
     path.moveTo(hx + hw + 0.5, top + 0.5), path.lineTo(hx + HANDLE - 0.5, top + hw + 0.5), path.lineTo(hx + HANDLE - 0.5, top + HANDLE - 0.5);
@@ -579,4 +580,69 @@ export function mountLevels(box: HTMLElement, ctx: LevelsCtx, values: () => Filt
       close(false);
     });
   };
+}
+
+/**
+ * Threshold's part of its window, as the original's: Logarithmic, the lightness histogram (grey lines, to 80% of its height), and the
+ * slider whose one handle is the level (black below it, white above). `changed` after the level moves; the returned function draws it
+ * again after the level was typed.
+ */
+export function mountThreshold(box: HTMLElement, ctx: Pick<LevelsCtx, "source">, values: () => FilterValues, changed: () => void): () => void {
+  box.innerHTML = `<div class="pt-levels">
+    <label><input type="checkbox" data-t-log>Logarithmic</label>
+    <canvas class="pt-levels-hist" data-t-hist role="img" aria-label="Histogram of the lightness"></canvas>
+    <canvas class="pt-levels-slider" data-t-slider tabindex="0" role="slider" aria-label="Threshold" aria-valuemin="0" aria-valuemax="255"></canvas>
+  </div>`;
+  const hist = box.querySelector<HTMLCanvasElement>("[data-t-hist]")!, sl = box.querySelector<HTMLCanvasElement>("[data-t-slider]")!;
+  const logBox = box.querySelector<HTMLInputElement>("[data-t-log]")!;
+  const src = ctx.source(), bins = src ? levelsBins(src.data, "lightness")[0]! : null;
+  const st: SliderState = { pos: [0.5, 0.5], colours: [RGB_OF["black"]!, RGB_OF["white"]!], selected: 0, hovered: -1, single: true };
+  const level = (): number => Number(values()["threshold"] ?? 128);
+  const paint = (): void => {
+    st.pos = [level() / 255, level() / 255];
+    sl.setAttribute("aria-valuenow", String(level()));
+    drawSlider(sl, st, document.activeElement === sl);
+    const dpr = window.devicePixelRatio || 1, w = hist.clientWidth, h = hist.clientHeight;
+    if (!w || !h || !bins) return;
+    (hist.width = Math.round(w * dpr)), (hist.height = Math.round(h * dpr));
+    const x = hist.getContext("2d")!;
+    x.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // (nearest bin per column, as the original)
+    const top = Math.max(...bins), log = logBox.checked, f = (h - h / 5) / (log ? Math.log(top) : top);
+    x.fillStyle = "#808080";
+    for (let i = 0; i < w; i++) {
+      const v = bins[Math.round((i / w) * 255)]!;
+      if (v) x.fillRect(i, h - 1 - (log ? Math.log(v) : v) * f, 1, (log ? Math.log(v) : v) * f + 1);
+    }
+  };
+  const set = (p: number): void => {
+    const n = Math.round(Math.max(0, Math.min(1, p)) * 255);
+    if (n === level()) return;
+    values()["threshold"] = n;
+    paint();
+    changed();
+  };
+  const at = (e: PointerEvent): number => (e.clientX - sl.getBoundingClientRect().left - Math.floor(HANDLE / 2)) / (sl.clientWidth - HANDLE + 1);
+  // view-state: (the level dragged: the run's value only; the window's OK runs the filter's command)
+  sl.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    sl.setPointerCapture(e.pointerId);
+    set(at(e));
+  });
+  // view-state: (as pointerdown)
+  sl.addEventListener("pointermove", (e) => {
+    if (sl.hasPointerCapture(e.pointerId)) set(at(e));
+  });
+  // view-state: (the arrows move the level, Shift finely: the run's value only)
+  sl.addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    e.preventDefault();
+    const d = (e.key === "ArrowLeft" ? -1 : 1) * (e.shiftKey ? SLOW_STEP : STEP);
+    set(level() / 255 + d);
+  });
+  // view-state: (the histogram linear or logarithmic: the view only)
+  logBox.addEventListener("change", paint);
+  new ResizeObserver(() => paint()).observe(hist);
+  paint();
+  return paint;
 }

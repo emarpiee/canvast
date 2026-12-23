@@ -3313,6 +3313,13 @@ test.describe("the Painting view", () => {
     await opens("palettize", '[data-f-kind="palette"]');
     await opens("indexcolors", "[data-f-grid]");
     await opens("colortransfer", '[data-f-kind="image"]');
+    // Threshold: its histogram and its slider, whose arrows move the level the number shows
+    await command(p, "painting.filter", { filter: "threshold", ask: true });
+    await expect(win.locator("[data-t-hist]")).toBeVisible();
+    await win.getByRole("slider", { name: "Threshold" }).focus();
+    await p.keyboard.press("ArrowRight");
+    await expect(win.getByRole("spinbutton", { name: "Threshold level value" })).toHaveValue("131");
+    await win.getByRole("button", { name: "Cancel" }).click();
     // a command with its values: at once; inside a selection only
     await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 200, h: 600 } });
     await command(p, "painting.filter", { filter: "threshold", values: { threshold: 128 } });

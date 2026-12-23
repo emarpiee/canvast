@@ -6,7 +6,7 @@
  */
 import { type Curve, movePoint } from "./curve";
 import { drawCurve, editCurve } from "./curve-view";
-import { levelsBins, mountLevels } from "./levels-widget";
+import { levelsBins, mountLevels, mountThreshold } from "./levels-widget";
 import type { Painting } from "./engine";
 import { curveText, curveValue, parseCurve } from "./filter-adjust";
 import type { FilterValue, FilterWidget } from "./filter-kit";
@@ -72,6 +72,8 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
   /** Whether the histogram behind the curve is logarithmic (the view only, as the original's). */
   let curveLog = false;
   const pickedPoint = (): readonly [number, number] | undefined => curveNow()[picked];
+  /** Draws a widget again after its row changed (Threshold's slider), or null. */
+  let repaintWidget: (() => void) | null = null;
   /** Levels' view (its histogram's look, the channel last shown), kept while the window is open. */
   const levelsView = { log: false, scale: 1, lastCh: 0 };
   const isNum = (k: string): boolean => typeof defaultValues(run().filter)[k] === "number";
@@ -158,6 +160,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
           vals[other] = w;
         }
       rows().sync();
+      repaintWidget?.();
       // (a widget shown only while a row has a value follows that row)
       if (def().widgets?.some((w) => w.when) && def().rows?.find((x) => x.k === k)?.t !== "range") widgets();
       changed();
@@ -209,6 +212,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
   const widgetHtml = (w: FilterWidget): string => {
     if (w.kind === "curves" || w.kind === "crossCurves") return curveCanvas();
     if (w.kind === "levels") return `<div data-f-levels></div>`;
+    if (w.kind === "threshold") return `<div data-f-threshold></div>`;
     const v = String(run().values[w.key] ?? "");
     if (w.kind === "colours" && w.grid) {
       // (a row a shade, each cell its tick and its colour, the colour off while not ticked, as the original's)
@@ -247,6 +251,8 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     drawShownCurve();
     const lv = box.querySelector<HTMLElement>("[data-f-levels]");
     if (lv) mountLevels(lv, ctx, () => run().values, changed, levelsView);
+    const th = box.querySelector<HTMLElement>("[data-f-threshold]");
+    repaintWidget = th ? mountThreshold(th, ctx, () => run().values, () => (rows().sync(), changed())) : null;
   };
   const build = (): void => {
     ratios.clear();
