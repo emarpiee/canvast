@@ -6,6 +6,7 @@
 
 ### For developers
 
+- Tests: the colour picker package spec sets the disc's brightness by its number in the row of numbers.
 - The vector editor takes `picked(hex)` and gives `fill(hex)` (`paint.set`, skipped when the shapes already have that colour).
 
 ## 1.4.343 — Painting: Export Advanced as the original (2026-12-24)
