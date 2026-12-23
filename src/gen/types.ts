@@ -25,6 +25,8 @@ export type Setting = Base &
     | { readonly t: "toggle"; readonly def: boolean }
     /** A colour "#rrggbb"; with `hide`, "" means none (the eye of the panel). */
     | { readonly t: "colour"; readonly def: string; readonly hide?: true; /** The colour it takes when a hidden default is shown. */ readonly shown?: string }
+    /** A line of text (kept when the field is left or Enter pressed). */
+    | { readonly t: "text"; readonly def: string; readonly max?: number }
   );
 
 export interface Section {

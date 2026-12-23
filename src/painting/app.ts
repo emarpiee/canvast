@@ -8356,6 +8356,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         assistants: painting ? { ...writeAssistants(painting.assists, painting.assistShared), colour: painting.assistColour, selected: assistTool.selected(), making: assistTool.making, type: prefs.assistTool.type, local: prefs.assistTool.local, view: { ...assistView }, buttons: { ...assistButtons }, snap: { brush: { ...assistSnap.brush }, multibrush: { ...assistSnap.multibrush } } } : null,
         multibrush: { ...prefs.multibrush, origin: multiOrigin(), subs: multi.subs, picking: multi.picking, adding: multi.adding },
         measure: mline ? { start: mline.start, end: mline.end, base: mline.base, ...measured() } : null,
+        brushTip: brush().tip,
         brushSensors: Object.fromEntries(Object.entries(brush().options).map(([k, v]) => [k, v.sensors.map((x) => x.id)])),
         brushSmudge: brush().smudge ?? null,
         palette: palDoc ? { name: palDoc.name, file: palFile, modified: palModified.has(palFile), locked: palLocked.has(palFile), columns: palDoc.columns, groups: palDoc.groups.map((g) => g.name), swatches: swatchesOf(palDoc).map(({ group, col, row, s }) => ({ group, col, row, hex: s.hex, name: s.name })), selected: palSel } : null,

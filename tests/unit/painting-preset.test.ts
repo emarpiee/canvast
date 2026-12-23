@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STARTER_BRUSHES } from "../../src/painting/brushes";
 import { brushFromPreset } from "../../src/painting/brush-file";
+import { cssFont } from "../../src/painting/tip";
 import { presetOf, readCurveOption, writeCurveOption, DEFAULT_CURVE_TEXT } from "../../src/painting/preset";
 
 describe("brush settings as brush files keep them", () => {
@@ -299,5 +300,14 @@ describe("the MyPaint engine's brushes", () => {
     const back = presetOf(b).params, j = JSON.parse(back.get("MyPaint/json")!);
     expect([+j.settings.radius_logarithmic.base_value.toFixed(3), j.settings.hardness.inputs.pressure, back.get("MyPaint/opcity")]).toEqual([3, [[0, 0], [1, 0.3]], "1"]);
     expect(brushFromPreset({ name: "m", engine: "mypaintbrush", params: back }, "m2.kpp").brush!.size).toBeCloseTo(b.size, 6);
+  });
+  it("reads and writes a text tip as the original keeps it (its text, font, pipe mode and scale)", () => {
+    const def = '<Brush type="kis_text_brush" spacing="0.2" text="A &quot;b&quot;" font="Serif,12,-1,5,75,1,0,0,0,0" pipe="true" scale="0.5" angle="0" BrushVersion="2"/>';
+    const b = brushFromPreset({ name: "t", engine: "paintbrush", params: new Map([["paintop", "paintbrush"], ["brush_definition", def]]) }, "t.kpp").brush!;
+    expect(b.tip).toMatchObject({ type: "text", text: 'A "b"', font: "Serif,12,-1,5,75,1,0,0,0,0", pipe: true, scale: 0.5 });
+    const back = presetOf(b).params.get("brush_definition")!;
+    expect(back).toContain('type="kis_text_brush"');
+    expect(brushFromPreset({ name: "t", engine: "paintbrush", params: new Map([["paintop", "paintbrush"], ["brush_definition", back]]) }, "t.kpp").brush!.tip).toEqual(b.tip);
+    expect(cssFont("Serif,12,-1,5,75,1,0,0,0,0")).toBe('italic 700 16px "Serif", sans-serif');
   });
 });

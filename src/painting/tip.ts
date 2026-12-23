@@ -39,7 +39,52 @@ export interface ImageTip {
   scale: number;
   angle: number;
 }
-export type Tip = AutoTip | ImageTip;
+/** Letters as a tip: the text drawn in its font, dark where it paints; `pipe` paints one letter a dab, in turn, from the stroke's start. */
+export interface TextTip {
+  type: "text";
+  text: string;
+  /** The font as brush files keep it: "family,point size,pixel size,…,weight,italic,…". */
+  font: string;
+  pipe: boolean;
+  scale: number;
+  angle: number;
+}
+export type Tip = AutoTip | ImageTip | TextTip;
+
+/** The text tip's font when none is given: the interface's sans serif at 10 points. */
+export const TEXT_TIP_FONT = "Sans Serif,10,-1,5,400,0,0,0,0,0";
+export const TEXT_TIP_TEXT = "The quick brown fox ate your text";
+
+/** A brush file's font as a canvas font. */
+export function cssFont(f: string): string {
+  const p = f.split(","), pt = Number(p[1]), px = pt > 0 ? (pt * 4) / 3 : Number(p[2]) > 0 ? Number(p[2]) : 13;
+  // (older files weigh 0 to 99, 50 normal and 75 bold; newer ones as CSS does)
+  const w = Number(p[4]), weight = !Number.isFinite(w) || w <= 0 ? 400 : w < 100 ? ({ 12: 200, 25: 300, 50: 400, 57: 500, 63: 600, 75: 700, 81: 800, 87: 900 } as Record<number, number>)[w] ?? 400 : w;
+  return `${p[5] === "1" ? "italic " : ""}${weight} ${+px.toFixed(2)}px "${(p[0] || "sans-serif").replace(/["\\]/g, "")}", sans-serif`;
+}
+
+/** The picture a tip paints at its `dab`-th dab of a stroke: a picture tip's own, a text tip's text or (pipe) its letter in turn. */
+export function tipPictureOf(tip: Tip, dab = 0): TipPicture | undefined {
+  if (tip.type === "image") return tipPicture(tip.file);
+  if (tip.type !== "text") return undefined;
+  const letters = [...tip.text], text = tip.pipe && letters.length ? letters[dab % letters.length]! : tip.text;
+  const name = `\u0000text\u0000${tip.font}\u0000${text}`;
+  const had = pictures.get(name);
+  if (had || typeof OffscreenCanvas === "undefined") return had;
+  // (drawn as the original draws it: the ink's width, the font's height, at least a pixel)
+  const font = cssFont(tip.font), g0 = new OffscreenCanvas(1, 1).getContext("2d")!;
+  g0.font = font;
+  const m = g0.measureText(text), left = Math.ceil(m.actualBoundingBoxLeft || 0), asc = Math.ceil(m.fontBoundingBoxAscent ?? m.actualBoundingBoxAscent ?? 0);
+  const w = Math.max(1, left + Math.ceil(m.actualBoundingBoxRight || 0)), h = Math.max(1, asc + Math.ceil(m.fontBoundingBoxDescent ?? m.actualBoundingBoxDescent ?? 0));
+  const g = new OffscreenCanvas(w, h).getContext("2d", { willReadFrequently: true })!;
+  g.font = font;
+  g.fillStyle = "#000";
+  if (text) g.fillText(text, left, asc);
+  const px = g.getImageData(0, 0, w, h).data, a = new Float32Array(w * h);
+  for (let i = 0; i < a.length; i++) a[i] = px[i * 4 + 3]! / 255;
+  addTipPicture(name, w, h, a);
+  return pictures.get(name);
+}
 
 export const autoTip = (t: Partial<AutoTip> = {}): AutoTip => ({ type: "auto", shape: "circle", edge: "default", ratio: 1, hfade: 1, vfade: 1, spikes: 2, angle: 0, antialias: true, density: 1, randomness: 0, ...t });
 

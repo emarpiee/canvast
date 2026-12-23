@@ -9,7 +9,7 @@ import type { App } from "./harness";
  */
 
 type Layer = { id: string; name: string; kind: string; visible: boolean; locked: boolean; opacity: number; blend: string; alphaLock: boolean; inherit: boolean; label: number; fill?: string; source?: string; passThrough?: boolean; masks?: Array<{ id: string; name: string; mask: string; visible: boolean }>; parent: string | null };
-type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; docs: string[]; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; opacity: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]>; brushSmudge: { dulling: boolean; smearAlpha: boolean; newEngine: boolean; overlay: boolean } | null; palette: { name: string; file: string; modified: boolean; locked: boolean; groups: string[]; swatches: Array<{ group: string; col: number; row: number; hex: string; name: string }> } | null };
+type State = { brushes: Array<{ id: string; name: string; tags: string[]; read?: boolean; picture?: boolean }>; brushView: string; brushTag: string; open: boolean; name: string; docs: string[]; unsaved: boolean; width: number; height: number; layers: Layer[]; picked: string[]; isolated: boolean; active: string; selection: boolean; undo: string | null; redo: string | null; strokes: number; brush: string; size: number; opacity: number; colour: string; eraser: boolean; tool: string; pose: { cx: number; cy: number; zoom: number; angle: number; mirror: boolean }; recording: boolean; frames: number; checkpoints: Array<{ id: string; name: string }>; hash: string | null; panels: Record<string, boolean>; crop: { have: boolean; rect: { x: number; y: number; w: number; h: number }; options: { center: boolean; grow: boolean; decoration: string; type: string } }; brushEdited: boolean; brushSensors: Record<string, string[]>; brushTip: Record<string, unknown>; brushSmudge: { dulling: boolean; smearAlpha: boolean; newEngine: boolean; overlay: boolean } | null; palette: { name: string; file: string; modified: boolean; locked: boolean; groups: string[]; swatches: Array<{ group: string; col: number; row: number; hex: string; name: string }> } | null };
 
 const state = (p: Page): Promise<State> => p.evaluate(() => window.__canvastDebug.painting() as unknown as State);
 const pixel = (p: Page, x: number, y: number, layer?: string): Promise<number[] | null> => p.evaluate(([a, b, l]) => window.__canvastDebug.paintingPixel(a as number, b as number, l as string | undefined), [x, y, layer] as const);
@@ -2282,6 +2282,16 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).brushEdited).toBe(true);
     await ed.getByRole("button", { name: "Brush Tip" }).first().click();
     await expect(ed.getByRole("slider", { name: "Ratio" })).toBeVisible();
+    // the Text tip: letters as the tip, one a dab in pipe mode, and they paint
+    await ed.getByRole("group", { name: "Brush Tip" }).getByRole("button", { name: "Text" }).click();
+    const words = ed.getByRole("textbox", { name: "Text" });
+    await expect(words).toHaveValue("The quick brown fox ate your text");
+    await words.fill("IO");
+    await words.press("Enter");
+    await ed.getByRole("checkbox", { name: "Pipe mode" }).check();
+    await expect.poll(async () => (await state(p)).brushTip).toMatchObject({ type: "text", text: "IO", pipe: true });
+    await stroke(p, [[600, 620, 1], [760, 620, 1]], { size: 30 });
+    expect((await pixel(p, 680, 620, (await state(p)).active))![3]).toBeGreaterThan(100);
     await command(p, "painting.brushReload");
     // a colour option: Darken at full paints each dab black, whatever the paint colour
     await command(p, "painting.colour", { hex: "#ff0000" });

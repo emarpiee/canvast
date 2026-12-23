@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.303 — Painting: text brush tip (2026-12-23)
+
+- **Added:** the text brush tip for paintings: letters as the tip, the whole text or one letter a dab in pipe mode, with its font, size, text and spacing on the brush editor's Brush Tip page, which now switches between Auto and Text; presets with a text tip are read and saved ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The shared settings rows (`src/ui/setting-rows.ts`) have a text row (`t: "text"`).
+
 ## 1.4.302 — Painting: Artistic Color Selector (2026-12-23)
 
 - **Added:** the Artistic Color Selector panel for paintings, as the original's: rings of hues and saturations and a value strip, in HSY, HSV, HSL or HSI, with its wheel preferences and docker settings ([Painting](MANUAL.md#painting))

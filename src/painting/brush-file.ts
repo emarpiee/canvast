@@ -9,7 +9,7 @@ import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
 import { readPaletteFile } from "./palette-file";
-import { type AutoTip, type ImageTip, addTipPicture, autoTip, hasTipPicture, pictureCoverage, tipPicture } from "./tip";
+import { type AutoTip, type ImageTip, type TextTip, TEXT_TIP_FONT, addTipPicture, autoTip, hasTipPicture, pictureCoverage, tipPicture, tipPictureOf } from "./tip";
 
 // ---- the PNG's text
 
@@ -134,7 +134,7 @@ function optionOf(p: Map<string, string>, id: string, alwaysOn: boolean, prefix 
 }
 
 /** The tip a preset's brush definition describes; picture tips by their file's name. */
-function tipOf(def: string): { tip: AutoTip | ImageTip; size: number; spacing: number; auto: number | null } | null {
+function tipOf(def: string): { tip: AutoTip | ImageTip | TextTip; size: number; spacing: number; auto: number | null } | null {
   const b = /<Brush\b([^>]*)>/.exec(def);
   if (!b) return null;
   const a = attrsOf(b[1]!);
@@ -154,6 +154,10 @@ function tipOf(def: string): { tip: AutoTip | ImageTip; size: number; spacing: n
   }
   if (a["type"] === "png_brush" || a["type"] === "gbr_brush" || a["type"] === "abr_brush" || a["type"] === "svg_brush") {
     const tip: ImageTip = { type: "image", file: a["filename"] ?? "", scale: num(a["scale"], 1), angle: num(a["angle"], 0) };
+    return { tip, size: 0, spacing, auto };
+  }
+  if (a["type"] === "kis_text_brush") {
+    const tip: TextTip = { type: "text", text: a["text"] ?? "", font: a["font"] || TEXT_TIP_FONT, pipe: yes(a["pipe"]), scale: num(a["scale"], 1), angle: num(a["angle"], 0) };
     return { tip, size: 0, spacing, auto };
   }
   return null;
@@ -187,6 +191,8 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     const pic = tipPicture(def.tip.file);
     size = Math.max(1, Math.round((pic?.w ?? 64) * def.tip.scale));
   }
+  // (a text tip's size: its text's width, or its first letter's in pipe mode, at its scale)
+  if (def.tip.type === "text") size = Math.max(1, Math.round((tipPictureOf(def.tip)?.w ?? 64) * def.tip.scale));
   const options: Partial<Record<OptionId, BrushOption>> = {};
   const put = (id: OptionId, o: BrushOption | null): void => void (o && (options[id] = o));
   put("size", optionOf(p, "Size", false));

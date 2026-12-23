@@ -11,7 +11,7 @@ import { type Curve, parseCurve } from "./curve";
 import { drawCurve } from "./curve-view";
 import { editCurve } from "./curve-view";
 import type { Canvas } from "./engine";
-import { autoTip } from "./tip";
+import { TEXT_TIP_FONT, TEXT_TIP_TEXT, autoTip } from "./tip";
 import { CURVE_PRESETS, ENGINE_NAMES, ENGINE_PAGES, SENSOR_LENGTH, SENSOR_RANGE, TICK_CHOICES, type BrushPage } from "./brush-pages";
 import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, writeTip, yes, type CurveOption, type PresetSettings, type SensorState } from "./preset";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
@@ -261,10 +261,13 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   const tipKey = (): string => page().tipKey ?? "brush_definition";
   const tipAttrs = (): { brush: Record<string, string>; mask: Record<string, string> } => {
     const def = params().get(tipKey()) ?? "";
-    const attrs = (tag: string): Record<string, string> => Object.fromEntries([...tag.matchAll(/([\w:.-]+)\s*=\s*"([^"]*)"/g)].map((m) => [m[1]!, m[2]!]));
+    const attrs = (tag: string): Record<string, string> => Object.fromEntries([...tag.matchAll(/([\w:.-]+)\s*=\s*"([^"]*)"/g)].map((m) => [m[1]!, m[2]!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&")]));
     return { brush: attrs(/<Brush\b([^>]*)>/.exec(def)?.[1] ?? ""), mask: attrs(/<MaskGenerator\b([^>]*)\/?>/.exec(def)?.[1] ?? "") };
   };
   const isAuto = (): boolean => tipAttrs().brush["type"] === "auto_brush";
+  /** The tip's kind, as the original's tabs: Auto, Predefined (a picture) or Text. */
+  const tipKind = (): "auto" | "predefined" | "text" => (isAuto() ? "auto" : tipAttrs().brush["type"] === "kis_text_brush" ? "text" : "predefined");
+  const fontParts = (): string[] => (tipAttrs().brush["font"] || TEXT_TIP_FONT).split(",");
   const tipValue = (k: string): number | string | boolean => {
     const { brush, mask } = tipAttrs();
     switch (k) {
@@ -283,6 +286,11 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       case "shape": return mask["type"] ?? "circle";
       case "scale": return num(brush["scale"], 1);
       case "rotation": return Math.round(num(brush["angle"], 0) * (180 / Math.PI));
+      case "kind": return tipKind();
+      case "text": return brush["text"] ?? "";
+      case "font": return fontParts()[0] ?? "";
+      case "fontSize": return Math.max(1, num(fontParts()[1], 10));
+      case "pipe": return yes(brush["pipe"]);
       default: return 0;
     }
   };
@@ -290,6 +298,21 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     if (k === "diameter" && tipKey() === "brush_definition") return ctx.run("size", { px: Math.max(1, Math.min(1000, Number(v))) });
     const { brush, mask } = tipAttrs();
     const n = Number(v);
+    // (another kind: its own tip as the original starts it, keeping the spacing)
+    if (k === "kind") {
+      if (v === tipKind() || v === "predefined") return;
+      const keep = `spacing="${esc(brush["spacing"] ?? "0.1")}" useAutoSpacing="${esc(brush["useAutoSpacing"] ?? "0")}" autoSpacingCoeff="${esc(brush["autoSpacingCoeff"] ?? "1")}" BrushVersion="2"`;
+      return put({ [tipKey()]: v === "text"
+        ? `<Brush type="kis_text_brush" ${keep} text="${esc(TEXT_TIP_TEXT)}" font="${esc(TEXT_TIP_FONT)}" pipe="false" scale="1" angle="0"/>`
+        : `<Brush type="auto_brush" ${keep} angle="0" randomness="0" density="1"><MaskGenerator diameter="${Math.round(ctx.size())}" ratio="1" hfade="1" vfade="1" spikes="2" type="circle" id="default" antialiasEdges="1"/></Brush>` });
+    }
+    if (k === "font" || k === "fontSize") {
+      const f = fontParts();
+      if (k === "font") f[0] = String(v).replace(/,/g, " ").trim() || "Sans Serif";
+      else f[1] = String(Math.max(1, Math.min(500, Math.round(n))));
+      brush["font"] = f.join(",");
+    } else if (k === "text") brush["text"] = String(v);
+    else if (k === "pipe") brush["pipe"] = v === true ? "true" : "false";
     if (k === "diameter") mask["diameter"] = String(Math.max(1, Math.min(1000, n)));
     else if (k === "ratio") mask["ratio"] = String(n);
     else if (k === "hfade") mask["hfade"] = String(n);
@@ -309,9 +332,14 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   };
   const tipRows = (): PaintSetting[] => {
     const range = (k: string, label: string, min: number, max: number, step: number, def: number, exp?: number): PaintSetting => ({ k: `#tip.${k}`, t: "range", label, min, max, step, def, usual: [min, max], ...(exp ? { exp } : {}) });
+    const kind: PaintSetting = { k: "#tip.kind", t: "choice", label: "Brush Tip", def: "auto", opts: [["auto", "Auto"], ...(tipKind() === "predefined" ? [["predefined", "Predefined"] as const] : []), ["text", "Text"]] };
+    if (tipKind() === "text")
+      return [kind, range("diameter", "Brush Size", 1, 1000, 1, 40, 3), { k: "#tip.font", t: "text", label: "Font", def: "Sans Serif", max: 100 }, range("fontSize", "Font size", 1, 500, 1, 10, 3),
+        { k: "#tip.text", t: "text", label: "Text", def: TEXT_TIP_TEXT, max: 500 }, range("spacing", "Spacing", 0, 10, 0.01, 0.1, 3), { k: "#tip.pipe", t: "toggle", label: "Pipe mode", def: false, tip: "use only one letter at a time" }];
     if (!isAuto())
-      return [range("diameter", "Brush Size", 1, 1000, 1, 40, 3), range("rotation", "Rotation", 0, 360, 1, 0), range("spacing", "Spacing", 0.02, 10, 0.01, 0.1, 3), { k: "#tip.auto", t: "toggle", label: "Auto", def: false }];
+      return [kind, range("diameter", "Brush Size", 1, 1000, 1, 40, 3), range("rotation", "Rotation", 0, 360, 1, 0), range("spacing", "Spacing", 0.02, 10, 0.01, 0.1, 3), { k: "#tip.auto", t: "toggle", label: "Auto", def: false }];
     return [
+      kind,
       { k: "#tip.mask", t: "choice", label: "Mask Type", def: "default", opts: [["default", "Default"], ["soft", "Soft"], ["gauss", "Gaussian"]], dropdown: true },
       { k: "#tip.shape", t: "choice", label: "Shape", def: "circle", opts: [["circle", "Circle"], ["rect", "Square"]] },
       { k: "#tip.aa", t: "toggle", label: "Anti-alias", def: true, tip: "The border of the brush will be smoothed to avoid aliasing" },
@@ -353,7 +381,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
 
   /** A page's sections for the app's rows. */
   const sectionsOf = (pg: BrushPage): PaintSection[] => {
-    if (pg.kind === "tip") return [{ title: isAuto() ? "Auto" : "Predefined", items: tipRows() }];
+    if (pg.kind === "tip") return [{ title: tipKind() === "auto" ? "Auto" : tipKind() === "text" ? "Text" : "Predefined", items: tipRows() }];
     if (pg.kind === "blend") {
       const opts = Object.entries(ctx.blendNames).map(([k, n]) => [k, n] as const);
       return [{ title: pg.label, items: [{ k: "#blend", t: "choice", label: "Selected", def: "normal", opts, dropdown: true }, { k: "EraserMode", t: "toggle", label: "Eraser", def: false, tip: "Turn the preset into an Eraser preset (overrides the blending mode)" }] }];
@@ -413,7 +441,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   let shapeNow = "";
   const shapeOf = (): string => {
     const pg = page(), o = pg.curve ? optionOf(pg) : null;
-    return JSON.stringify([ctx.brush().id, ctx.settings().engine, pg.id, onOf(pg), isAuto(), o?.useCurve, o ? sensorNow(pg).id : "", o?.sensors.map((x) => x.active), ctx.patterns().length]);
+    return JSON.stringify([ctx.brush().id, ctx.settings().engine, pg.id, onOf(pg), tipKind(), o?.useCurve, o ? sensorNow(pg).id : "", o?.sensors.map((x) => x.active), ctx.patterns().length]);
   };
   const render = (): void => {
     const b = ctx.brush(), s = ctx.settings(), pg = page();

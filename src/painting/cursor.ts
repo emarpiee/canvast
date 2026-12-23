@@ -3,7 +3,7 @@
  * view draws itself. The same for the mouse and the pen: both are told the same CSS cursor, and the outline follows whichever moved.
  */
 import { edgePath, outline } from "./raster";
-import { autoShape, autoTip, tipPicture, type Tip } from "./tip";
+import { autoShape, autoTip, tipPictureOf, type Tip } from "./tip";
 
 /** The cursor icons (their names are Settings' own: No cursor, Tool icon, Arrow … and, for the eraser alone, Eraser). */
 export type CursorIcon = "none" | "tool" | "arrow" | "circle" | "crosshair" | "triangleRight" | "triangleLeft" | "blackPixel" | "whitePixel" | "eraser";
@@ -70,7 +70,7 @@ const MAX_MASK = 256;
  * or any tip zoomed in to 200 % or more is the line round every pixel it paints.
  */
 export function tipEdge(tip: Tip, size: number, precise: boolean): TipEdge {
-  const pic = tip.type === "image" ? tipPicture(tip.file) : undefined;
+  const pic = tipPictureOf(tip);
   const t = tip.type === "auto" ? tip : autoTip();
   const w = size, h = pic ? (size * pic.h) / Math.max(1, pic.w) : size * t.ratio;
   if (!pic && t.spikes <= 2 && !precise) {
@@ -81,7 +81,7 @@ export function tipEdge(tip: Tip, size: number, precise: boolean): TipEdge {
   }
   // the line round what paints at all, read from a mask no bigger than MAX_MASK and drawn at the tip's size
   const k = Math.min(1, MAX_MASK / Math.max(w, h, 1)), mw = Math.max(1, Math.ceil(w * k)), mh = Math.max(1, Math.ceil(h * k));
-  const key = `${pic ? `p${tip.type === "image" ? tip.file : ""}` : JSON.stringify(t)}|${mw}x${mh}`;
+  const key = `${pic ? `p${tip.type === "image" ? tip.file : JSON.stringify(tip)}` : JSON.stringify(t)}|${mw}x${mh}`;
   let e = edges.get(key);
   if (!e) {
     const a = new Uint8Array(mw * mh);

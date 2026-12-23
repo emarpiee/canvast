@@ -11,7 +11,7 @@
 import { type Curve, LINEAR } from "./curve";
 import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type GridSettings, type ParticleColour, type SpraySettings, CURVE_DEFAULTS, BRISTLE_DEFAULTS, CLONE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES } from "./brushes";
 import { MYPAINT_DEFAULT_JSON, myPaintBase, myPaintSetBase } from "./mypaint";
-import type { AutoTip, ImageTip } from "./tip";
+import type { AutoTip, ImageTip, TextTip } from "./tip";
 
 export type Params = Map<string, string>;
 /** A brush's settings: its engine (paintbrush, colorsmudge, filter) and its keys. */
@@ -190,7 +190,7 @@ export function writeCurveOption(p: Params, def: CurveOptionDef, o: CurveOption)
 
 /** The brush's tip as its settings describe it (`brush_definition`): the auto tip's shape, or a picture's file, and the spacing. */
 export interface TipDef {
-  tip: AutoTip | ImageTip;
+  tip: AutoTip | ImageTip | TextTip;
   /** The auto tip's diameter, px. */
   diameter: number;
   spacing: number;
@@ -206,6 +206,10 @@ export function writeTip(t: TipDef): string {
   const tag = (name: string, a: Record<string, string>, inner = ""): string => `<${name}${Object.entries(a).map(([k, v]) => ` ${k}="${esc(v)}"`).join("")}${inner ? `>${inner}</${name}>` : "/>"}`;
   if (t.tip.type === "image") {
     Object.assign(b, { type: b["type"] ?? "png_brush", filename: t.tip.file, scale: n6(t.tip.scale), angle: n6(t.tip.angle) });
+    return tag("Brush", b);
+  }
+  if (t.tip.type === "text") {
+    Object.assign(b, { type: "kis_text_brush", text: t.tip.text, font: t.tip.font, pipe: t.tip.pipe ? "true" : "false", scale: n6(t.tip.scale), angle: n6(t.tip.angle), BrushVersion: b["BrushVersion"] ?? "2" });
     return tag("Brush", b);
   }
   const a = t.tip;

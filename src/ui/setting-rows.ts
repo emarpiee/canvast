@@ -31,6 +31,7 @@ export function settingRowHtml(s: Setting, v: SettingValue, extra = "", /** Uniq
   // (more than a few: a dropdown, one line, however many there are)
   if (s.t === "choice" && (s.opts.length > MOST_BUTTONS || s.dropdown)) return `<div class="adj-row has-select" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><select data-choice aria-label="${esc(s.label)}">${s.opts.map(([o, l]) => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></div>`;
   if (s.t === "choice") return `<div class="adj-row pg-line" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><div class="adj-layers pg-seg" role="group" aria-label="${esc(s.label)}">${s.opts.map(([o, l]) => `<button type="button" data-v="${esc(o)}" aria-pressed="${o === v}">${esc(l)}</button>`).join("")}</div></div>`;
+  if (s.t === "text") return `<div class="adj-row has-select" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label><input type="text" class="prompt-input" id="${idPrefix}${s.k}" maxlength="${s.max ?? 200}" value="${esc(String(v))}" autocomplete="off" spellcheck="false"></div>`;
   const none = v === "";
   return `<div class="adj-row pg-line" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><div class="pg-colour"><button type="button" class="pg-swatch" data-swatch aria-label="${esc(s.label)} colour"></button><code>${none ? "none" : String(v).toUpperCase()}</code>${s.hide ? `<button type="button" class="pg-eye" data-eye aria-pressed="${!none}" aria-label="Show ${esc(s.label)}" title="${none ? "Show" : "Hide"} ${esc(s.label.toLowerCase())}">${none ? ICONS.eyeOff : ICONS.eye}</button>` : ""}</div></div>`;
 }
@@ -54,6 +55,9 @@ export function bindSettingRow(r: HTMLElement, s: Setting, get: (k: string) => S
   } else if (s.t === "toggle") r.querySelector("input")!.addEventListener("change", (e) => set(s.k, (e.target as HTMLInputElement).checked));
   // commands: (set and reset run the owner's command)
   else if (s.t === "choice" && r.querySelector("select")) r.querySelector("select")!.addEventListener("change", (e) => set(s.k, (e.target as HTMLSelectElement).value));
+  // commands: (set and reset run the owner's command)
+  // commands: (set and reset run the owner's command; the text is kept when the field is left or Enter is pressed)
+  else if (s.t === "text") r.querySelector("input")!.addEventListener("change", (e) => set(s.k, (e.target as HTMLInputElement).value));
   // commands: (set and reset run the owner's command)
   else if (s.t === "choice") r.addEventListener("click", (e) => {
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-v]");
@@ -107,7 +111,7 @@ export function mountSettings(host: HTMLElement, o: {
   command?: { id: string; title: string; group: string };
 }): { build(): void; sync(): void; syncResets(): void } {
   const all = (): Setting[] => o.sections().flatMap((x) => x.items);
-  const fits = (st: Setting, v: unknown): boolean => (st.t === "range" ? typeof v === "number" && v >= st.min && v <= st.max : st.t === "toggle" ? typeof v === "boolean" : st.t === "choice" ? typeof v === "string" : typeof v === "string" && (v === "" || /^#[0-9a-f]{6}$/i.test(v)));
+  const fits = (st: Setting, v: unknown): boolean => (st.t === "range" ? typeof v === "number" && v >= st.min && v <= st.max : st.t === "toggle" ? typeof v === "boolean" : st.t === "choice" || st.t === "text" ? typeof v === "string" : typeof v === "string" && (v === "" || /^#[0-9a-f]{6}$/i.test(v)));
   const setNow = (k: string, v: SettingValue): void => {
     o.set(k, v);
     syncResets();
@@ -175,6 +179,8 @@ export function mountSettings(host: HTMLElement, o: {
       const sel = r.querySelector<HTMLSelectElement>("select");
       if (sel && sel !== document.activeElement) sel.value = String(v);
       for (const b of r.querySelectorAll<HTMLElement>("[data-v]")) b.setAttribute("aria-pressed", String(b.dataset["v"] === String(v)));
+      const line = r.querySelector<HTMLInputElement>("input[type=text]");
+      if (line && line !== document.activeElement) line.value = String(v);
       const tick = r.querySelector<HTMLInputElement>("input[type=checkbox]");
       if (tick) tick.checked = !!v;
     }

@@ -53,6 +53,7 @@ export function cleanValues(g: Generator, v: Values): Values {
       s.t === "range" ? (typeof x === "number" && Number.isFinite(x) ? Math.min(s.max, Math.max(s.min, x)) : s.def)
       : s.t === "toggle" ? (typeof x === "boolean" ? x : s.def)
       : s.t === "choice" ? (typeof x === "string" && s.opts.some((o) => o[0] === x) ? x : s.def)
+      : s.t === "text" ? (typeof x === "string" ? x.slice(0, s.max ?? 200) : s.def)
       : typeof x === "string" && (/^#[0-9a-f]{6}$/i.test(x) || (s.hide && x === "")) ? x : s.def;
   }
   return out;
@@ -69,6 +70,7 @@ export function randomValues(g: Generator, rng: Rng, current?: Values): Values {
       : s.t === "range" ? Math.min(s.usual[1], Math.max(s.usual[0], s.usual[0] + Math.round(((0.15 + 0.7 * ((rng() + rng()) / 2)) * (s.usual[1] - s.usual[0])) / s.step) * s.step))
       : s.t === "toggle" ? rng.chance(0.5)
       : s.t === "choice" ? rng.pick(s.opts)[0]
+      : s.t === "text" ? (current?.[s.k] ?? s.def)
       : cols[ci++]!;
   }
   return out;

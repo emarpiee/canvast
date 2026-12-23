@@ -17,7 +17,7 @@ import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
 import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
 import type { Composition } from "./compositions";
-import { type Shape, autoShape, autoTip, pictureShape, tipPicture } from "./tip";
+import { type Shape, autoShape, autoTip, pictureShape, tipPicture, tipPictureOf } from "./tip";
 import type { ColorizeMeta } from "./colorize";
 
 /**
@@ -1596,7 +1596,7 @@ export class StrokeSession {
     this.tmp = makeCanvas(4, 4);
     const tip = style.brush.tip;
     // (a brush whose dabs each have their own colour is painted on the processor, which keeps each pixel's colour)
-    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || tipPicture(tip.file)) && !dabsHaveColour(style.brush) && (!style.brush.texture || gpuTexture(style.brush.texture)) && !style.brush.masking) {
+    if (!this.onLayer && p.gpu && style.size >= GPU_FROM_PX && (tip.type === "auto" || (tip.type === "image" && tipPicture(tip.file))) && !dabsHaveColour(style.brush) && (!style.brush.texture || gpuTexture(style.brush.texture)) && !style.brush.masking) {
       const blend = this.erase ? 0 : Math.max(0, BLEND_MODES.indexOf(style.blend ?? "normal"));
       this.gpu = p.gpu.begin(p, layer.id, { colour: rgbOf(this.erase ? "#000000" : style.colour), erase: this.erase, blend, alphaLock: layer.alphaLock, opacity: style.brush.wash ? style.opacity : 1, selection: p.selectionAlpha() });
     }
@@ -1634,10 +1634,11 @@ export class StrokeSession {
     const tip = b.tip, size = Math.max(0, base * look.scale);
     // (the brush file's angle turns counter-clockwise; the view's turn and the tip's own add to it)
     const theta = tip.angle + look.rotation + ((this.style.angle ?? 0) * Math.PI) / 180;
-    const pic = tip.type === "image" ? tipPicture(tip.file) : undefined;
+    // (a text tip in pipe mode: this dab's letter, all of them at the first one's scale, as the original's)
+    const pic = tipPictureOf(tip, this.inputNow?.index ?? 0);
     let shape: Shape, w: number, h: number;
     if (pic) {
-      const k = size / Math.max(1, pic.w);
+      const k = size / Math.max(1, (tip.type === "text" ? tipPictureOf(tip, 0) ?? pic : pic).w);
       shape = pictureShape(pic, k);
       w = pic.w * k;
       h = pic.h * k;
