@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.289 — Painting: the Tangent Normal brush engine (2026-12-23)
+
+- **Added:** the Tangent Normal brush engine, as the original's: each dab's colour the pen's direction for normal maps (from tilt, the stroke's direction, the pen's rotation or a mix), with its axes per channel and elevation sensitivity on its Tangent Tilt page; its presets brought in from brush files ([Painting](MANUAL.md#painting))
+
 ## 1.4.288 — Painting: the Clone brush engine (2026-12-23)
 
 - **Added:** the Clone brush engine, as the original's: Ctrl+click picks where it copies from (Ctrl+Alt+click keeps the layer picked before), with Source point move, Source point reset, Clone From All Visible Layers and Healing; clone presets brought in from brush files ([Painting](MANUAL.md#painting))

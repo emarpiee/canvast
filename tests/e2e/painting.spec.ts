@@ -2383,6 +2383,13 @@ test.describe("the Painting view", () => {
     const cp = (await pixel(p, 405, 400, cl))!;
     expect([cp[0], cp[1], cp[3]! > 200]).toEqual([255, 0, true]);
     expect((await pixel(p, 405, 440, cl))![3]).toBe(0);
+    // the Tangent Normal engine: its pages; a pen held straight (a mouse) paints the flat normal, whatever the colour
+    await command(p, "painting.brushNew", { engine: "tangentnormal" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Tangent Tilt", "Spacing", "Mirror", "Softness", "Sharpness", "Scatter", "Rotation", "Airbrush", "Rate", "Painting Mode"]);
+    await command(p, "painting.layerNew", {});
+    const tn = (await state(p)).active;
+    await stroke(p, [[300, 750, 1], [400, 750, 1]], { size: 30, opacity: 1, colour: "#ff0000" });
+    expect(await pixel(p, 350, 750, tn)).toEqual([128, 128, 255, 255]);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

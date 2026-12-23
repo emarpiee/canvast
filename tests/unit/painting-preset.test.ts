@@ -242,3 +242,20 @@ describe("the clone engine's brushes", () => {
     expect(brushFromPreset({ name: "c", engine: "duplicate", params: presetOf(b).params }, "c2.kpp").brush!.clone).toEqual(b.clone);
   });
 });
+
+describe("the tangent normal engine's brushes", () => {
+  it("make a dab's colour from the pen: straight up the flat normal, by direction only across", async () => {
+    const { tangentColour, TANGENT_DEFAULTS } = await import("../../src/painting/brushes");
+    const pen = { pressure: 1, maxPressure: 1, speed: 0, angle: 0, startAngle: 0, twist: 0, tiltX: 0, tiltY: 0, tangential: 0, distance: 0, time: 0, index: 0, random: Math.random, strokeRandom: Math.random, viewAngle: 0 };
+    expect(tangentColour(TANGENT_DEFAULTS, pen, 0)).toEqual([128, 128, 255]);
+    expect(tangentColour({ ...TANGENT_DEFAULTS, direction: 1 }, pen, 0)).toEqual([0, 128, 0]);
+    expect(tangentColour({ ...TANGENT_DEFAULTS, red: 1 }, pen, 0)[0]).toBe(128);
+  });
+  it("are read from a preset and written back the same", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const b = brushFromPreset({ name: "t", engine: "tangentnormal", params: new Map([["paintop", "tangentnormal"], ...Object.entries(ENGINE_DEFAULTS["tangentnormal"]!.params), ["Tangent/swizzleRed", "1"], ["Tangent/directionType", "3"]]) }, "t.kpp").brush!;
+    expect(b.kind).toBe("tangent");
+    expect(b.tangent).toEqual({ red: 1, green: 2, blue: 4, direction: 3, elevation: 100, mix: 50 });
+    expect(brushFromPreset({ name: "t", engine: "tangentnormal", params: presetOf(b).params }, "t2.kpp").brush!.tangent).toEqual(b.tangent);
+  });
+});

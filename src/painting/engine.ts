@@ -1,7 +1,7 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileKey, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
-import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CLONE_DEFAULTS, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, SHAPE_DEFAULTS, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CLONE_DEFAULTS, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, tangentColour, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
@@ -1507,7 +1507,7 @@ export class StrokeSession {
     }
     this.erase = style.erase || style.brush.blend === "erase";
     // (the sketch, spray and curve engines draw on the layer itself, erasing too)
-    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || style.brush.kind === "hatching" || style.brush.kind === "deform" || (style.brush.kind !== "paint" && style.brush.kind !== "quick" && !this.erase);
+    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || style.brush.kind === "hatching" || style.brush.kind === "deform" || (style.brush.kind !== "paint" && style.brush.kind !== "quick" && style.brush.kind !== "tangent" && !this.erase);
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1538,7 +1538,7 @@ export class StrokeSession {
     }
     this.lastDab = { x: d.x, y: d.y, time: d.time };
     const rand = this.rand;
-    return {
+    return (this.inputNow = {
       pressure, maxPressure: this.maxPressure, speed: Math.min(1, this.speed / 30), angle: d.angle, startAngle: this.startAngle ?? d.angle,
       twist: d.twist, tiltX: d.tiltX, tiltY: d.tiltY, tangential: d.tangential, distance: d.distance, time: d.time, index: this.index++, random: rand,
       strokeRandom: (k) => {
@@ -1547,8 +1547,10 @@ export class StrokeSession {
         return v;
       },
       viewAngle: this.hand ? this.hand.view : (this.style.view ?? 0),
-    };
+    });
   }
+  /** The last dab's input (the tangent normal engine's colour reads the pen). */
+  private inputNow: DabInput | null = null;
 
   /** A dab's shape from the brush's tip at this dab's size, ratio, softness, turn and flips. */
   private shapeOf(look: DabLook, b: Brush = this.style.brush, base = this.style.size): DabShape {
@@ -2427,6 +2429,8 @@ export class StrokeSession {
   /** A dab's colour, as the original's pixel brush picks it: from its source (mixed with the second colour), darkened, then turned. */
   private dabColour(look: DabLook): [number, number, number] {
     const b = this.style.brush, fg = rgbOf(this.style.colour);
+    // (the tangent normal engine: its colour from the pen alone, as the original's)
+    if (b.kind === "tangent") return this.inputNow ? tangentColour(b.tangent ?? TANGENT_DEFAULTS, this.inputNow, this.inputNow.viewAngle) : [128, 128, 255];
     let c: number[];
     if (b.colourSource === "uniform_random") c = [0, 1, 2].map(() => Math.floor(this.rand() * 256));
     else if (b.colourSource === "gradient" && this.style.gradient) {

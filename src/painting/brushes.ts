@@ -14,7 +14,37 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape" | "clone";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape" | "clone" | "tangent";
+/** The tangent normal engine's own settings (the original's defaults): which way each channel reads the normal, and where it comes from. */
+export interface TangentSettings {
+  /** Each channel: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z. */
+  red: number;
+  green: number;
+  blue: number;
+  /** 0 the pen's tilt, 1 the stroke's direction, 2 the pen's twist, 3 tilt and direction mixed. */
+  direction: number;
+  /** 0 to 100 (%). */
+  elevation: number;
+  mix: number;
+}
+export const TANGENT_DEFAULTS: TangentSettings = { red: 0, green: 2, blue: 4, direction: 0, elevation: 100, mix: 50 };
+
+/** A dab's colour (0 to 255) as the tangent normal engine makes it from the pen, the view turned by `view` degrees, as the original's. */
+export function tangentColour(t: TangentSettings, d: DabInput, view: number): [number, number, number] {
+  const tx = d.tiltX, ty = d.tiltY, sign = (v: number): number => (v >= 0 ? 1 : -1);
+  // (straight up: the original's neutral, a 3 o'clock tilt)
+  const tiltDir = ((tx === 0 && ty === 0 ? -sign(tx) * sign(ty) * Math.PI * 0.5 : Math.atan2(-tx, ty)) / (2 * Math.PI) + 0.5) * 360;
+  const bx = Math.max(-1, Math.min(1, tx / 60)), by = Math.max(-1, Math.min(1, ty / 60)), e = Math.sqrt(1 + (Math.abs(bx) > Math.abs(by) ? by * by : bx * bx));
+  const tiltElev = (Math.acos(Math.min(1, Math.hypot(bx, by) / e)) / (Math.PI * 0.5)) * 90, drawn = (0.75 + d.angle / (2 * Math.PI)) * 360;
+  let direction = t.direction === 1 ? drawn : t.direction === 2 ? d.twist : t.direction === 3 ? tiltDir * (1 - t.mix / 100) + drawn * (t.mix / 100) : tiltDir;
+  let elevation = t.direction === 1 ? 0 : tiltElev;
+  if (t.direction !== 1) direction = ((((direction - view) % 360) + 360) % 360);
+  elevation = Math.trunc(elevation * (t.elevation / 100) + (90 - (t.elevation * 90) / 100));
+  const dr = (direction * Math.PI) / 180, er = (elevation * Math.PI) / 180;
+  const h = 0.5 + Math.cos(er) * Math.sin(dr) * 0.5, v = 0.5 + Math.cos(er) * Math.cos(dr) * 0.5, z = Math.sin(er);
+  const pick = (i: number): number => [h, 1 - h, v, 1 - v, z, 1 - z][i] ?? 0;
+  return [pick(t.red), pick(t.green), pick(t.blue)].map((c) => Math.round(Math.max(0, Math.min(1, c)) * 255)) as [number, number, number];
+}
 /** The clone engine's own settings (the original's defaults); where it copies from is Ctrl+click on the painting, not kept here. */
 export interface CloneSettings {
   healing: boolean;
@@ -255,6 +285,7 @@ export interface Brush {
   deform?: DeformSettings;
   shape?: ShapeSettings;
   clone?: CloneSettings;
+  tangent?: TangentSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;
@@ -640,7 +671,7 @@ export function airbrushInterval(b: Brush, d: DabInput): number {
 
 /** Whether the brush gives each dab a colour of its own (its colour options), not one colour for the whole stroke. */
 export const dabsHaveColour = (b: Brush): boolean =>
-  b.kind === "paint" && (!!(b.options.darken || b.options.mix || b.options.hue || b.options.saturation || b.options.value) || (b.colourSource ?? "plain") !== "plain");
+  b.kind === "tangent" || (b.kind === "paint" && (!!(b.options.darken || b.options.mix || b.options.hue || b.options.saturation || b.options.value) || (b.colourSource ?? "plain") !== "plain"));
 
 /** A dab's width and height at `scale`, for spacing: the tip's own size (a picture's), times the brush size's part of it. */
 export function spacingOf(b: Brush, w: number, h: number, extra: number): readonly [number, number] {

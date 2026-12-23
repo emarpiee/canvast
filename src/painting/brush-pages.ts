@@ -245,6 +245,19 @@ const DEFORM_OPTIONS: BrushPage = {
   ],
 };
 
+// (the tangent normal brush's page, named Tangent Tilt as the original's: each channel's axis, and where the normal comes from)
+const AXES: [string, string][] = [["0", "+ X"], ["1", "- X"], ["2", "+ Y"], ["3", "- Y"], ["4", "+ Z"], ["5", "- Z"]];
+const TANGENT: BrushPage = {
+  id: "tangent", label: "Tangent Tilt", category: "General", kind: "mode",
+  rows: [
+    { k: "Tangent/swizzleRed", t: "choice", label: "Red", def: "0", opts: AXES, dropdown: true },
+    { k: "Tangent/swizzleGreen", t: "choice", label: "Green", def: "2", opts: AXES, dropdown: true },
+    { k: "Tangent/swizzleBlue", t: "choice", label: "Blue", def: "4", opts: AXES, dropdown: true },
+    { k: "Tangent/directionType", t: "choice", label: "Tilt Options", def: "0", opts: [["0", "Tilt"], ["1", "Direction"], ["2", "Rotation"], ["3", "Direction/Tilt Mix"]], dropdown: true },
+    range("Tangent/elevationSensitivity", "Elevation Sensitivity", 0, 100, 1, 100), range("Tangent/mixValue", "Direction/Tilt Mix Value", 0, 100, 1, 50),
+  ],
+};
+
 // (the clone brush's page, named Painting Mode as the original's; its Correct the perspective is left out)
 const CLONE: BrushPage = {
   id: "cloneMode", label: "Painting Mode", category: "Colour", kind: "mode",
@@ -304,6 +317,7 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
   experimentbrush: [SHAPE, BLEND],
+  tangentnormal: [TIP, BLEND, OPACITY, FLOW, SIZE, TANGENT, SPACING, MIRROR, SOFTNESS, SHARPNESS, SCATTER, ROTATION, AIRBRUSH, RATE, MODE],
   duplicate: [TIP, BLEND, OPACITY, SIZE, ROTATION, MIRROR, CLONE],
   roundmarker: [QUICK, BLEND, SIZE, SPACING],
   deformbrush: [DEFORM_SIZE, DEFORM_OPTIONS, BLEND, OPACITY, SIZE, ROTATION, AIRBRUSH, RATE],
@@ -314,7 +328,7 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   sketchbrush: [TIP, SKETCH, BLEND, OPACITY, SIZE, ROTATION, LINE_WIDTH, OFFSET_SCALE, DENSITY, AIRBRUSH, RATE, SKETCH_MODE],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */
-export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle", hatchingbrush: "Hatching", deformbrush: "Deform", roundmarker: "Quick", experimentbrush: "Shape", duplicate: "Clone" };
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle", hatchingbrush: "Hatching", deformbrush: "Deform", roundmarker: "Quick", experimentbrush: "Shape", duplicate: "Clone", tangentnormal: "Tangent Normal" };
 
 /** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
  * it turns on; every other setting at the option's default). */
@@ -322,6 +336,7 @@ export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Re
   paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
   colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
   spraybrush: { name: "Spray", params: { CompositeOp: "normal", PressureOpacity: "true", ShapeDynamicsVersion: "2.3", "SprayShape/enabled": "true", "SprayShape/width": "6", "SprayShape/height": "6", "Spray/diameter": "100", "Spray/particleCount": "12", "Spray/spacing": "0.5", "Spray/radialDistributionCenterBiased": "false", brush_definition: autoTipXml(5, 0.5) } },
+  tangentnormal: { name: "Tangent Normal", params: { CompositeOp: "normal", "Tangent/swizzleRed": "0", "Tangent/swizzleGreen": "2", "Tangent/swizzleBlue": "4", "Tangent/directionType": "0", "Tangent/elevationSensitivity": "100", "Tangent/mixValue": "50", brush_definition: autoTipXml(20, 0.5) } },
   duplicate: { name: "Clone", params: { CompositeOp: "normal", "Duplicateop/MoveSourcePoint": "true", brush_definition: autoTipXml(40, 0.5) } },
   experimentbrush: { name: "Shape", params: { CompositeOp: "normal", "Experiment/smoothing": "true", "Experiment/smoothingValue": "20", "Experiment/windingFill": "true", "Experiment/fillType": "0" } },
   roundmarker: { name: "Quick", params: { CompositeOp: "normal", diameter: "30", spacing: "0.02", useAutoSpacing: "false", autoSpacingCoeff: "1" } },
