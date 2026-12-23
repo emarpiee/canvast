@@ -1726,7 +1726,11 @@ export class StrokeSession {
     const it = style.brush.tip, ip = it.type === "image" ? tipPicture(it.file) : undefined, g = style.gradient;
     // (a colour smudge brush's lightness tip keeps its greys, the paint's height: middle grey paint gives them back as they are)
     this.lightSmudge = style.brush.kind === "smudge" && it.type === "image" && !!ip?.rgba && tipApplication(it, ip) === "lightness";
-    this.ctip = it.type === "image" && ip?.rgba ? colourTip(ip, it, this.lightSmudge ? [127.5, 127.5, 127.5] : rgbOf(style.colour), g ? (t) => { const c = colourAt(g, t); return c && [c[0] * 255, c[1] * 255, c[2] * 255, c[3] * 255]; } : null) : null;
+    const grad = g ? (t: number): [number, number, number, number] | null => { const c = colourAt(g, t); return c && [c[0] * 255, c[1] * 255, c[2] * 255, c[3] * 255]; } : null;
+    this.ctip = it.type === "image" && ip?.rgba ? colourTip(ip, it, this.lightSmudge ? [127.5, 127.5, 127.5] : rgbOf(style.colour), grad) : null;
+    // (a pixel brush's lightness tip at a weaker Lightness Strength: made again for each strength, in 64 steps, and kept)
+    this.ctipAt = it.type === "image" && ip?.rgba && style.brush.kind === "paint" && tipApplication(it, ip) === "lightness"
+      ? (s: number) => colourTip(ip, it, rgbOf(style.colour), grad, s) : null;
     // (a pixel brush's texture in Lightness or Gradient mode colours each pixel, as the original's)
     const tm = style.brush.kind === "paint" ? style.brush.texture?.mode : undefined;
     this.dabColours = !this.erase && (dabsHaveColour(style.brush) || !!this.ctip?.rgb || tm === "lightness" || (tm === "gradient" && !!style.gradient));
@@ -1783,7 +1787,7 @@ export class StrokeSession {
     // (the brush file's angle turns counter-clockwise; the view's turn and the tip's own add to it)
     const theta = tip.angle + look.rotation + ((this.style.angle ?? 0) * Math.PI) / 180;
     // (a text tip in pipe mode: this dab's letter, all of them at the first one's scale, as the original's)
-    const pic = this.ctip && b === this.style.brush ? this.ctip : tipPictureOf(tip, this.inputNow?.index ?? 0);
+    const pic = this.ctip && b === this.style.brush ? this.ctipFor(look.lightness) : tipPictureOf(tip, this.inputNow?.index ?? 0);
     let shape: Shape, w: number, h: number;
     if (pic) {
       const k = size / Math.max(1, (tip.type === "text" ? tipPictureOf(tip, 0) ?? pic : pic).w);
@@ -2951,6 +2955,16 @@ export class StrokeSession {
   }
   private readonly dabColours: boolean;
   private readonly ctip: TipPicture | null;
+  private readonly ctipAt: ((strength: number) => TipPicture) | null;
+  private readonly ctips = new Map<number, TipPicture>();
+  /** The coloured tip at a dab's Lightness Strength (the stroke's own at full strength). */
+  private ctipFor(strength: number): TipPicture | null {
+    if (!this.ctipAt || strength >= 1) return this.ctip;
+    const q = Math.max(0, Math.round(strength * 64));
+    let t = this.ctips.get(q);
+    if (!t) this.ctips.set(q, (t = this.ctipAt(q / 64)));
+    return t;
+  }
   /** The current pattern, for a brush that takes its colours from it. */
   private readonly pattern: { w: number; h: number; px: Uint8ClampedArray } | null;
   private readonly lightSmudge: boolean;

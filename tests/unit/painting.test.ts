@@ -431,6 +431,9 @@ describe("brush tips, as brush files describe them", () => {
     const light = colourTip(pic, { type: "image", file: "", scale: 1, angle: 0, application: "lightness" }, [0, 0, 255], null);
     expect(light.rgb![2]!).toBeLessThan(255);
     expect(light.rgb![0]!).toBeCloseTo(0, 5);
+    // (Lightness Strength 0: every grey taken as middle grey, which gives the paint colour back as it is)
+    const flat = colourTip(pic, { type: "image", file: "", scale: 1, angle: 0, application: "lightness" }, [40, 90, 200], null, 0);
+    expect([...flat.rgb!.slice(0, 3)].map(Math.round)).toEqual([40, 90, 200]);
     const mask = colourTip(pic, { type: "image", file: "", scale: 1, angle: 0, application: "mask" }, [0, 0, 255], null);
     expect(mask.rgb).toBeUndefined();
     expect(mask.a[0]!).toBeCloseTo(1 - 87 / 255, 5);

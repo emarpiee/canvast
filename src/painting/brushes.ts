@@ -290,7 +290,7 @@ export interface BrushOption {
  *  colour a pixel, or the current pattern (lined up with the painting, or the same piece in every dab). */
 export const COLOUR_SOURCES = ["plain", "gradient", "uniform_random", "total_random", "pattern", "lockedpattern"] as const;
 export type ColourSource = (typeof COLOUR_SOURCES)[number];
-export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density" | "curvesOpacity" | "hatchAngle" | "crosshatching" | "separation" | "thickness" | "gradient" | "paintThickness";
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density" | "curvesOpacity" | "hatchAngle" | "crosshatching" | "separation" | "thickness" | "gradient" | "paintThickness" | "lightnessStrength";
 
 /** The masked brush's modes by the names brush files keep them by. */
 export const MASKING_OPS: Readonly<Record<string, TextureMode>> = {
@@ -668,6 +668,8 @@ export interface DabLook {
    *  off). */
   gradient: number | null;
   thickness: number;
+  /** A pixel brush's lightness tip: how strongly its greys make the paint lighter and darker (1 when off), as the original's. */
+  lightness: number;
   /** Hue, Saturation and Value: how far the paint colour is turned, each -1 to 1 (null when none of them is on). */
   hsv: readonly [h: number, s: number, v: number] | null;
   /** Darken: how dark the colour is made (null: off). Mix: the part of the paint colour against the second colour (1 when off). */
@@ -708,6 +710,7 @@ export function dabLook(b: Brush, d: DabInput): DabLook {
     radius: o.radius ? sizeLike(o.radius, d, "radius", true, 0, b.smudge?.newEngine ? 1 : 3) : 0,
     gradient: o.gradient ? sizeLike(o.gradient, d, "gradient") : null,
     thickness: o.paintThickness ? sizeLike(o.paintThickness, d, "paintThickness") : 1,
+    lightness: o.lightnessStrength ? sizeLike(o.lightnessStrength, d, "lightnessStrength") : 1,
     darken: o.darken ? sizeLike(o.darken, d, "darken") : null,
     mix: o.mix ? sizeLike(o.mix, d, "mix") : 1,
     hsv: o.hue || o.saturation || o.value ? [o.hue ? hueAt(o.hue, d) : 0, o.saturation ? shiftAt(o.saturation, d, "saturation") : 0, o.value ? shiftAt(o.value, d, "value") : 0] : null,

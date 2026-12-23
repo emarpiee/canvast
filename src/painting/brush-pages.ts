@@ -104,6 +104,11 @@ const PAINT_THICKNESS: BrushPage = {
   rows: [{ k: "PaintThicknessThicknessMode", t: "choice", label: "Thickness mode", def: "2", opts: [["1", "Overwrite existing thickness"], ["2", "Paint over thickness"]], dropdown: true }],
   note: "Describes how the brush's paint thickness interacts with existing thick paint, especially at low values. Works only with a brush tip in Lightness mode.",
 };
+// (a lightness tip's greys made weaker, toward middle grey, where the pen says: the pixel brush's, as the original's)
+const LIGHTNESS_STRENGTH: BrushPage = {
+  id: "lightnessStrength", label: "Lightness Strength", category: "General", kind: "curve", curve: curve("LightnessStrength"),
+  note: "How strongly a brush tip in Lightness mode makes the paint lighter and darker. Works only with a brush tip in Lightness mode.",
+};
 // (the paint colour taken from the gradient, where the pen says)
 const GRADIENT: BrushPage = { id: "gradient", label: "Gradient", category: "Colour", kind: "curve", curve: curve("Gradient") };
 // (Hue, Saturation and Value: the paint colour turned at each dab, with the original's labels under their curves)
@@ -385,7 +390,7 @@ const MP_CUSTOM: BrushPage = { id: "mpCustom", label: "Custom", category: "Gener
 
 /** Each engine's pages, in the original's order. */
 export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
-  paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH, ...MASK_PAGES],
+  paintbrush: [TIP, BLEND, OPACITY, FLOW, SIZE, RATIO, SPACING, MIRROR, SOFTNESS, ROTATION, SHARPNESS, LIGHTNESS_STRENGTH, SCATTER, SOURCE, DARKEN, MIX, HUE, SATURATION, VALUE, AIRBRUSH, RATE, MODE, PATTERN, STRENGTH, ...MASK_PAGES],
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, PAINT_THICKNESS, ROTATION, SCATTER, OVERLAY, GRADIENT, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER, FILTER],
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],

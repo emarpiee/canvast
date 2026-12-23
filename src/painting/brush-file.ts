@@ -275,6 +275,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   let colourSource: Brush["colourSource"];
   if (engine === "paintbrush") {
     // (its colour options: the colour of each dab from its source, mixed, darkened and turned, as the original's)
+    put("lightnessStrength", optionOf(p, "LightnessStrength", false));
     put("darken", optionOf(p, "Darken", false));
     put("mix", optionOf(p, "Mix", false));
     put("hue", optionOf(p, "h", false));

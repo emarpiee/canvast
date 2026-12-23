@@ -177,7 +177,7 @@ export function lightnessBy(c: [number, number, number], m: number): void {
  * A colour picture tip made ready for a stroke: how much each pixel paints and its colour, by the tip's way of painting (the picture
  * itself; the paint colour at the lightness of its greys; or its greys through the gradient). A mask tip is its greys as coverage.
  */
-export function colourTip(pic: TipPicture, tip: ImageTip, paint: readonly [number, number, number], gradient: ((t: number) => readonly [number, number, number, number] | null) | null): TipPicture {
+export function colourTip(pic: TipPicture, tip: ImageTip, paint: readonly [number, number, number], gradient: ((t: number) => readonly [number, number, number, number] | null) | null, strength = 1): TipPicture {
   const mode = tipApplication(tip, pic), px = pic.rgba!, n = pic.w * pic.h, a = new Float32Array(n);
   const g = mode === "stamp" ? null : adjustedGreys(pic, tip);
   if (mode === "mask") {
@@ -191,7 +191,8 @@ export function colourTip(pic: TipPicture, tip: ImageTip, paint: readonly [numbe
       c[0] = px[i * 4]!; c[1] = px[i * 4 + 1]!; c[2] = px[i * 4 + 2]!;
     } else if (mode === "lightness") {
       c[0] = paint[0] / 255; c[1] = paint[1] / 255; c[2] = paint[2] / 255;
-      lightnessBy(c, g![i]! / 255);
+      // (Lightness Strength, as the original's: the grey pulled toward the middle before it lights or darkens the paint)
+      lightnessBy(c, (g![i]! / 255 - 0.5) * strength + 0.5);
       c[0] *= 255; c[1] *= 255; c[2] *= 255;
     } else {
       const gc = gradient?.(g![i]! / 255) ?? [255, 0, 0, 255];
