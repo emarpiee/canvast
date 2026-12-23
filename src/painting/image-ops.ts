@@ -333,6 +333,23 @@ export function scaleLayers(p: Painting, ids: LayerTarget, w: number, h: number,
   return eachLayer(p, title, list, (v) => transformDev(v, { sx, sy, tx: ox - sx * ox, ty: oy - sy * oy, filter }));
 }
 
+/** Scale Selection (Select › Scale…): the selection to w × h px round its box's middle, with the filter, as the original scales its mask. */
+export function scaleSelection(p: Painting, w: number, h: number, filter: FilterStrategy): ImageChange {
+  const box = selectedRect(p), sel = p.selection;
+  if (!box || !sel) return no("Nothing is selected.");
+  const sx = Math.max(1, Math.round(w)) / box.w, sy = Math.max(1, Math.round(h)) / box.h;
+  if (sx === 1 && sy === 1) return { ok: true, title: "Scale Selection", what: "No change" };
+  const ox = box.x + box.w / 2, oy = box.y + box.h / 2;
+  p.change("Scale Selection", () => {
+    putDev(sel, transformDev(devOfCanvas(sel), { sx, sy, tx: ox - sx * ox, ty: oy - sy * oy, filter }));
+    if (!p.selectionAlpha()?.some((v) => v)) p.selection = null;
+    p.keepSelection();
+  });
+  return { ok: true, title: "Scale Selection" };
+}
+/** The selection's box size (Scale Selection opens at it), or null. */
+export const selectionSize = (p: Painting): { w: number; h: number } | null => selectedRect(p);
+
 /** The size Resize Layer opens at: what the layers hold, or the selection's box. */
 export const layersSize = (p: Painting, ids: LayerTarget): { w: number; h: number } => layersBox(p, canvasesOf(p, ids)) ?? { w: p.width, h: p.height };
 

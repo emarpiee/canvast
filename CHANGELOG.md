@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.250 — Painting: Scale Selection and Display Selection (2026-12-23)
+
+- **Added:** the painting's Select menu has Scale… (the selection's box to a new size) and Display Selection (`Ctrl`+`H`, its outline hidden or shown) ([Painting](MANUAL.md#painting))
+
 ## 1.4.249 — Painting: Transform layers and Transform All Layers (2026-12-23)
 
 - **Added:** the Layers panel's menu has the original's Transform and Transform All Layers: mirror, scale, rotate, shear and offset the picked layers or every layer, the painting's size kept ([Painting](MANUAL.md#painting))

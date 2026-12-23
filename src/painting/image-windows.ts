@@ -142,10 +142,13 @@ export interface LayerWindow {
   target: string;
   all: boolean;
   count: number;
+  /** Its own title and command (Scale Selection), in place of the layer ones. */
+  caption?: string;
+  command?: PaintingAction;
 }
 /** The original's title for a layer window: "Rotate Layer", "Rotate 2 Layers" (all of them: the painting's root, one). */
-const layerCaption = (verb: string, l: LayerWindow): string => (!l.all && l.count > 1 ? `${verb} ${l.count} Layers` : `${verb} Layer`);
-const targetOf = (l?: LayerWindow): Record<string, unknown> => (l ? { target: l.target } : {});
+const layerCaption = (verb: string, l: LayerWindow): string => l.caption ?? (!l.all && l.count > 1 ? `${verb} ${l.count} Layers` : `${verb} Layer`);
+const targetOf = (l?: LayerWindow): Record<string, unknown> => (l && !l.command ? { target: l.target } : {});
 
 // ---- Rotate Image
 
@@ -450,7 +453,7 @@ export function openScaleImage(ctx: ImageWindowCtx, f: ImageFacts, layer?: Layer
       const w = Math.round(st.w), h = Math.round(st.h);
       const filter = vv["filter"] === "auto" ? autoFilter({ w: f.w, h: f.h }, { w, h }).id : String(vv["filter"]);
       // (a layer's size has no print size: its resolution is the painting's)
-      ctx.run("imageScale", layer ? { width: w, height: h, filter, ...targetOf(layer) } : { width: w, height: h, resolution: st.res, filter });
+      ctx.run(layer?.command ?? "imageScale", layer ? { width: w, height: h, filter, ...targetOf(layer) } : { width: w, height: h, resolution: st.res, filter });
     },
   });
 }

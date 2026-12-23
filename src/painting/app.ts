@@ -923,6 +923,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (on === !!d.fullscreenElement) return Promise.resolve();
     return (on ? d.documentElement.requestFullscreen() : d.exitFullscreen()).catch(() => undefined);
   };
+  /** Display Selection: the selection's outline shown (the view's, as the original's). */
+  let selShown = true;
   /** Wrap Around Mode and its direction (the view's, as the original's). */
   const wrap: { on: boolean; dir: WrapDirection } = { on: false, dir: "both" };
   /** A stroke's copies: a Multibrush's (`base`), each mirrored by the mirror lines, each wrapped round the painting's edges. */
@@ -1599,6 +1601,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       row("selectShrink", "Shrink selection…", { ask: true }, none),
       row("selectBorder", "Border selection…", { ask: true }, none),
       row("selectSmooth", "Smooth", undefined, none),
+      row("selectDisplay", "Display Selection", { on: !selShown }, { sep: true, checked: selShown }),
+      row("selectScale", "Scale…", { ask: true }, none),
       row("selectionBar", "Enable selection actions bar", { on: host.setting("selectionBar") === false }, { sep: true, checked: host.setting("selectionBar") !== false }),
     ];
   };
@@ -3056,7 +3060,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (the Overview's outline, when the view moved)
     const ovAt = `${pose.cx},${pose.cy},${pose.zoom},${pose.angle},${pose.mirror},${over.width},${over.height}`;
     if (ovAt !== overviewAt) (overviewAt = ovAt), overview.draw();
-    if (p.selection) {
+    if (p.selection && selShown) {
       // the edge as marching ants, a screen pixel wide at any zoom, made again when the selection changes
       const a = p.selectionAlpha()!;
       if (!ants || ants.of !== a) ants = { of: a, path: edgePath(outline(a, p.width, p.height)) };
@@ -5449,6 +5453,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
         keep();
         drawColours();
         return { ok: true, what: hex };
+      }
+      case "selectDisplay": {
+        selShown = typeof o["on"] === "boolean" ? o["on"] : !selShown;
+        redrawOver();
+        return { ok: true, what: `Selection ${selShown ? "shown" : "hidden"}` };
+      }
+      case "selectScale": {
+        const n = needs();
+        if (n) return n;
+        if (live) return fail("Lift the pen first.");
+        const s = imageOps.selectionSize(p!);
+        if (!s) return fail("Nothing is selected.");
+        if (o["ask"] === true) {
+          openScaleImage(imageCtx, { w: s.w, h: s.h, res: p!.resolution }, { target: "selection", all: false, count: 1, caption: "Scale Selection", command: "selectScale" });
+          return { ok: true, what: "Asked" };
+        }
+        const fid = str(o["filter"]), r = imageOps.scaleSelection(p!, num(o["width"]) ?? s.w, num(o["height"]) ?? s.h, filterById(fid ?? "Bicubic"));
+        if (!r.ok) return fail(r.error);
+        changed();
+        return { ok: true, what: r.what ?? r.title };
       }
       case "canvasOnly": {
         canvasOnly.on = typeof o["on"] === "boolean" ? o["on"] : !canvasOnly.on;

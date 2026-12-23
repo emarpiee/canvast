@@ -141,6 +141,7 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("wrapAround", "Wrap Around Mode", G.view, "Shift+W", "wrapAround"),
   k("canvasOnly", "Show Canvas Only", G.view, "Tab", "canvasOnly"),
   k("fullScreen", "Full Screen Mode", G.view, "Ctrl+Shift+F", "fullScreen"),
+  k("selectDisplay", "Display Selection", G.view, "Ctrl+H", "selectDisplay"),
   k("assistantSnap", "Toggle Snap To Assistants", G.brush, "Ctrl+Shift+L", "assistantSnap"),
   k("fit", "Fit to window", G.view, "0", "fit"),
   k("actualSize", "Zoom to 100%", G.view, "1", "actualSize"),
