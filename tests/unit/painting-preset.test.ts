@@ -195,3 +195,13 @@ describe("the deform engine's brushes", () => {
     expect(back.deform).toEqual(b.deform);
   });
 });
+
+describe("the quick engine's brushes", () => {
+  it("are read from a preset with no tip of their own (a hard round one, at its diameter), and written back the same", async () => {
+    const b = brushFromPreset({ name: "q", engine: "roundmarker", params: new Map([["paintop", "roundmarker"], ["diameter", "12"], ["spacing", "0.05"], ["useAutoSpacing", "true"], ["autoSpacingCoeff", "0.8"]]) }, "q.kpp").brush!;
+    expect(b.kind).toBe("quick");
+    expect([b.size, b.spacing, b.autoSpacing, b.wash, b.tip.type]).toEqual([12, 0.05, 0.8, true, "auto"]);
+    const back = brushFromPreset({ name: "q", engine: "roundmarker", params: presetOf(b).params }, "q2.kpp").brush!;
+    expect([back.size, back.spacing, back.autoSpacing, back.kind]).toEqual([12, 0.05, 0.8, "quick"]);
+  });
+});

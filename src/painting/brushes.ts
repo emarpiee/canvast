@@ -14,7 +14,7 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick";
 /** The deform engine's own settings (the original's defaults): its brush's shape and spacing, and how it moves the paint under it. */
 export interface DeformSettings {
   diameter: number;

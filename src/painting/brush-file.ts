@@ -172,7 +172,10 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   const p = t.params, notes: string[] = [], missing: string[] = [];
   const engine = t.engine || p.get("paintop") || "";
   if (!ENGINES.has(engine)) return { brush: null, notes: [`its ${engine || "unknown"} engine is not in this app yet`], missing };
-  const def = tipOf(p.get("brush_definition") ?? "");
+  // (the quick brush keeps no tip: always a hard round one, its diameter and spacing its own keys, as the original's)
+  const def = engine === "roundmarker"
+    ? { tip: autoTip(), size: Math.max(0.01, Math.min(1000, num(p.get("diameter"), 30))), spacing: Math.max(0.01, num(p.get("spacing"), 0.02)), auto: yes(p.get("useAutoSpacing")) ? num(p.get("autoSpacingCoeff"), 1) : null }
+    : tipOf(p.get("brush_definition") ?? "");
   if (!def) return { brush: null, notes: ["its tip could not be read"], missing };
   let size = def.size;
   if (def.tip.type === "image") {
@@ -323,6 +326,8 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     spray = { ...sprayOf(p), tip: size };
     size = spray.diameter;
     if (spray.shape.enabled && spray.shape.kind === 4) notes.push("its particles are a picture file, which this app does not read: ellipses stand in");
+  } else if (engine === "roundmarker") {
+    kind = "quick";
   } else if (engine === "filter") {
     if (!/blur/i.test(p.get("Filter/id") ?? "")) return { brush: null, notes: [`its ${p.get("Filter/id") ?? "filter"} filter is not a brush in this app yet`], missing };
     kind = "blur";
@@ -330,7 +335,8 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   const id = `file:${file}`;
   const brush = makeBrush({
     id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), ...(curve ? { curve } : {}), ...(grid ? { grid } : {}), ...(particle ? { particle } : {}), ...(hatching ? { hatching } : {}), ...(deform ? { deform } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
-    isotropic: yes(p.get("Spacing/Isotropic")), wash: num(p.get("PaintOpAction"), 2) !== 1, opacity, flow, options,
+    // (the quick brush's stroke is one even shape, as washing makes it, at full flow)
+    isotropic: yes(p.get("Spacing/Isotropic")), wash: kind === "quick" || num(p.get("PaintOpAction"), 2) !== 1, opacity, flow: kind === "quick" ? 1 : flow, options,
     scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
     // (Eraser on its blending page makes it an eraser, whatever its mode, as the original's)
     blend: blend === "erase" || yes(p.get("EraserMode")) ? "erase" : blend, ...(texture ? { texture } : {}), strength: num(p.get("SmudgeRateValue"), engine === "colorsmudge" ? 1 : 0.6), tags: tags.length ? tags : ["brought in"], from: file,
@@ -563,7 +569,7 @@ export interface ResourceIndex {
   files: Record<string, IndexedFile>;
 }
 export const emptyIndex = (): ResourceIndex => ({ v: 3, files: {} });
-const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush"]);
+const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
 export async function presetIcon(bytes: Uint8Array): Promise<string | null> {

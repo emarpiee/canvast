@@ -2351,6 +2351,14 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 203, 150, df))![3]).toBe(0);
     await stroke(p, [[195, 150, 1]], { size: 40 });
     expect((await pixel(p, 203, 150, df))![3]).toBeGreaterThan(200);
+    // the Quick engine: its pages; a stroke is one solid shape of hard circles, nothing beside it
+    await command(p, "painting.brushNew", { engine: "roundmarker" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush", "Blending Mode", "Size", "Spacing"]);
+    await command(p, "painting.layerNew", {});
+    const qk = (await state(p)).active;
+    await stroke(p, [[300, 650, 1], [400, 650, 1], [500, 650, 1]], { size: 30, opacity: 1, colour: "#000000" });
+    expect((await pixel(p, 450, 650, qk))![3]).toBe(255);
+    expect((await pixel(p, 450, 675, qk))![3]).toBe(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

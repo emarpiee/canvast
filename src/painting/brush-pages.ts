@@ -245,6 +245,15 @@ const DEFORM_OPTIONS: BrushPage = {
   ],
 };
 
+// (the quick brush's page, named Brush as the original's: its diameter and spacing, kept as its own keys)
+const QUICK: BrushPage = {
+  id: "quick", label: "Brush", category: "General", kind: "mode",
+  rows: [
+    range("diameter", "Diameter", 0.01, 1000, 0.01, 30), range("spacing", "Spacing", 0.01, 10, 0.01, 0.02),
+    tick("useAutoSpacing", "Auto spacing"), range("autoSpacingCoeff", "Auto spacing factor", 0.1, 10, 0.01, 1),
+  ],
+};
+
 // (the masked brush: a pixel brush of its own under its prefix, its tip with the mode it masks the stroke by, and its own options)
 const MP = "MaskingBrush/Preset/";
 const MASK_TIP: BrushPage = {
@@ -274,6 +283,7 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
+  roundmarker: [QUICK, BLEND, SIZE, SPACING],
   deformbrush: [DEFORM_SIZE, DEFORM_OPTIONS, BLEND, OPACITY, SIZE, ROTATION, AIRBRUSH, RATE],
   hatchingbrush: [TIP, HATCHING_OPTIONS, HATCHING_PREFERENCES, BLEND, SEPARATION, THICKNESS, HATCH_ANGLE, CROSSHATCHING, OPACITY, SIZE, MIRROR, SKETCH_MODE],
   particlebrush: [PARTICLE, BLEND, AIRBRUSH, RATE, SKETCH_MODE],
@@ -282,7 +292,7 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   sketchbrush: [TIP, SKETCH, BLEND, OPACITY, SIZE, ROTATION, LINE_WIDTH, OFFSET_SCALE, DENSITY, AIRBRUSH, RATE, SKETCH_MODE],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */
-export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle", hatchingbrush: "Hatching", deformbrush: "Deform" };
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle", hatchingbrush: "Hatching", deformbrush: "Deform", roundmarker: "Quick" };
 
 /** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
  * it turns on; every other setting at the option's default). */
@@ -290,6 +300,7 @@ export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Re
   paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
   colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
   spraybrush: { name: "Spray", params: { CompositeOp: "normal", PressureOpacity: "true", ShapeDynamicsVersion: "2.3", "SprayShape/enabled": "true", "SprayShape/width": "6", "SprayShape/height": "6", "Spray/diameter": "100", "Spray/particleCount": "12", "Spray/spacing": "0.5", "Spray/radialDistributionCenterBiased": "false", brush_definition: autoTipXml(5, 0.5) } },
+  roundmarker: { name: "Quick", params: { CompositeOp: "normal", diameter: "30", spacing: "0.02", useAutoSpacing: "false", autoSpacingCoeff: "1" } },
   deformbrush: { name: "Deform", params: { CompositeOp: "normal", "Brush/diameter": "20", "Brush/spacing": "0.3", "Brush/density": "1", "Deform/deformAction": "1", "Deform/deformAmount": "0.2", brush_definition: autoTipXml(5, 0.5) } },
   hatchingbrush: { name: "Hatching", params: { CompositeOp: "normal", PressureOpacity: "true", PaintOpAction: "1", PressureSeparation: "true", "Hatching/angle": "-60", "Hatching/separation": "6", "Hatching/thickness": "1", "Hatching/origin_x": "50", "Hatching/origin_y": "50", "Hatching/bool_nocrosshatching": "true", "Hatching/separationintervals": "2", brush_definition: autoTipXml(40, 0.5) } },
   particlebrush: { name: "Particle", params: { CompositeOp: "normal", PaintOpAction: "1", "Particle/count": "50", "Particle/iterations": "10", "Particle/gravity": "0.989", "Particle/weight": "0.2", "Particle/scaleX": "0.3", "Particle/scaleY": "0.3", brush_definition: autoTipXml(5, 0.5) } },

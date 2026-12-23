@@ -250,7 +250,7 @@ function optionToState(o: BrushOption | undefined, key: string, strength: number
 /** A brush's settings as the original would keep them (for a brush of the app's own, or to save one changed in the editor). */
 export function presetOf(b: Brush): PresetSettings {
   const p: Params = new Map();
-  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : b.kind === "spray" ? "spraybrush" : b.kind === "curve" ? "curvebrush" : b.kind === "grid" ? "gridbrush" : b.kind === "particle" ? "particlebrush" : b.kind === "hatching" ? "hatchingbrush" : b.kind === "deform" ? "deformbrush" : "paintbrush";
+  const engine = b.kind === "smudge" ? "colorsmudge" : b.kind === "blur" ? "filter" : b.kind === "sketch" ? "sketchbrush" : b.kind === "spray" ? "spraybrush" : b.kind === "curve" ? "curvebrush" : b.kind === "grid" ? "gridbrush" : b.kind === "particle" ? "particlebrush" : b.kind === "hatching" ? "hatchingbrush" : b.kind === "deform" ? "deformbrush" : b.kind === "quick" ? "roundmarker" : "paintbrush";
   p.set("paintop", engine);
   const tip: TipDef = {
     tip: b.tip, diameter: b.tip.type !== "auto" ? 0 : b.kind === "spray" ? (b.spray?.tip ?? b.size) : b.size, spacing: b.spacing, autoSpacing: b.autoSpacing !== null, autoSpacingCoeff: b.autoSpacing ?? 1,
@@ -304,6 +304,12 @@ export function presetOf(b: Brush): PresetSettings {
     p.set("Curve/strokeHistorySize", String(c.history));
     p.set("Curve/lineWidth", String(c.lineWidth));
     p.set("Curve/curvesOpacity", String(c.opacity));
+  }
+  if (engine === "roundmarker") {
+    p.set("diameter", String(b.size));
+    p.set("spacing", String(b.spacing));
+    p.set("useAutoSpacing", bool(b.autoSpacing !== null));
+    p.set("autoSpacingCoeff", String(b.autoSpacing ?? 1));
   }
   if (engine === "deformbrush") {
     const k = b.deform ?? DEFORM_DEFAULTS;
