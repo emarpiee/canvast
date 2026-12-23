@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.353 — Painting: scratchpad at the painting's zoom (2026-12-24)
+
+- **Changed:** the brush editor's scratchpad shows at the painting's zoom, so a brush tried there looks as large as it will paint ([Painting](MANUAL.md#painting))
+
 ## 1.4.352 — Painting: brush name in the status bar (2026-12-24)
 
 - **Added:** the painting's status bar shows the brush in use by name, before the painting's size ([Painting](MANUAL.md#painting))

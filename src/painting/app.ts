@@ -2528,7 +2528,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The brush in use as the editor shows it: as changed, without the Brushes panel's pen switches. */
   /** The brush editor's scratchpad, made when first shown and kept while the app runs. */
   let pad: Scratchpad | null = null;
-  const scratchpad = (): Scratchpad => (pad ??= new Scratchpad());
+  const scratchpad = (): Scratchpad => {
+    pad ??= new Scratchpad();
+    // (at the painting's zoom, as the original links it)
+    pad.scale = painting ? pose.zoom / zoomUnit() : 1;
+    return pad;
+  };
   const baseBrush = (): Brush => edited.get(prefs.brush)?.brush ?? brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
   /** The editor shows the brush as it is now (once a frame). */
   function refreshEditor(): void {

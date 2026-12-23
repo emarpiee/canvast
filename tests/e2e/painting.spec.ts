@@ -2983,6 +2983,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brush", { id: "round-hard" });
     await command(p, "painting.colour", { hex: "#0000ff" });
     await command(p, "painting.size", { px: 20 });
+    // (at the painting's zoom, as the original links it: at 200% the 20 px brush is 40 px wide there)
+    await command(p, "painting.viewZoom", { percent: 200 });
     const box = (await pad.boundingBox())!;
     await p.mouse.move(box.x + 40, box.y + 260);
     await p.mouse.down();
@@ -2990,6 +2992,8 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await expect.poll(async () => (await padPx(80, 260))[2]).toBeGreaterThan(200);
     expect((await padPx(80, 260))[0]).toBeLessThan(60);
+    expect((await padPx(80, 275))[2], "15 px from the stroke's middle: inside at 200%").toBeGreaterThan(200);
+    expect((await padPx(80, 285))[0], "25 px from it: outside").toBeGreaterThan(200);
     await command(p, "painting.colour", { hex: "#ff0000" });
     await pad.click({ button: "right", position: { x: 80, y: 260 } });
     await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
