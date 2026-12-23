@@ -373,6 +373,8 @@ function cleanCumulative(o: unknown): Prefs["cumulative"] {
   const n = (v: unknown, lo: number, hi: number, def: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
   return { on: c["on"] === true, timeout: n(c["timeout"], 3000, 600000, d.timeout), exclude: Math.round(n(c["exclude"], 1, 1000, d.exclude)), separation: n(c["separation"], 300, 60000, d.separation), duration: n(c["duration"], 300, 600000, d.duration) };
 }
+/** The largest Maximum brush size can be set to (the original's). */
+const MAX_BRUSH_SIZE = 10000;
 const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
@@ -392,7 +394,7 @@ function readPrefs(raw: string): Prefs {
     return {
       v: 2,
       brush: typeof o.brush === "string" && knownBrush(o.brush) ? o.brush : DEFAULT_PREFS.brush,
-      sizes: nums(o.sizes, 1, 1000),
+      sizes: nums(o.sizes, 1, MAX_BRUSH_SIZE),
       opacities: nums(o.opacities, 0.01, 1),
       colour: typeof o.colour === "string" && HEX.test(o.colour) ? o.colour : DEFAULT_PREFS.colour,
       second: typeof o.second === "string" && HEX.test(o.second) ? o.second : DEFAULT_PREFS.second,
@@ -944,7 +946,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const pr = prefs.pressure[b.id];
     return pr ? withPressure(b, pr.size, pr.opacity) : b;
   };
-  const sizeOf = (b: Brush): number => prefs.sizes[b.id] ?? b.size;
+  /** The largest brush, as Settings › Painting's Maximum brush size says (the original's, 1000 px at first). */
+  const maxSize = (): number => Math.min(MAX_BRUSH_SIZE, Math.max(100, Number(host.setting("maxBrushSize")) || 1000));
+  const sizeOf = (b: Brush): number => Math.min(maxSize(), prefs.sizes[b.id] ?? b.size);
   const opacityOf = (b: Brush): number => prefs.opacities[b.id] ?? b.opacity;
 
   // ---- the view's parts
@@ -1164,9 +1168,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let drawnAt = "";
   glOn();
 
-  // ---- the size slider: even steps to the eye (1 px to 1000 px on a curve)
-  const toSlider = (px: number): number => Math.round((Math.log(px) / Math.log(1000)) * 1000);
-  const fromSlider = (v: number): number => Math.max(1, Math.round(1000 ** (v / 1000) * 10) / 10);
+  // ---- the size slider: even steps to the eye (1 px to the largest brush on a curve)
+  const toSlider = (px: number): number => Math.round((Math.log(px) / Math.log(maxSize())) * 1000);
+  const fromSlider = (v: number): number => Math.max(1, Math.round(maxSize() ** (v / 1000) * 10) / 10);
 
   // ---- panels
   const panel = (id: PanelId): HTMLElement => {
@@ -1315,7 +1319,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const BRUSH_ROWS = (): PaintSetting[] => {
     const own = brushById(brush().id) ?? brush();
     return [
-      { k: "size", t: "range", label: "Size", min: 1, max: 1000, step: 0.1, def: own.size, usual: [1, 1000], exp: 3, tip: "Brush size ([ and ], or Shift and drag)" },
+      { k: "size", t: "range", label: "Size", min: 1, max: maxSize(), step: 0.1, def: own.size, usual: [1, maxSize()], exp: 3, tip: "Brush size ([ and ], or Shift and drag)" },
       { k: "opacity", t: "range", label: "Opacity", min: 1, max: 100, step: 1, def: Math.round(own.opacity * 100), usual: [1, 100], tip: "Brush opacity (O and I)" },
       { k: "sizePressure", t: "toggle", label: "Pressure for size", def: own.sizePressure !== null, tip: "Pen pressure changes the size" },
       { k: "sizeMin", t: "range", label: "Smallest size", min: 0, max: 100, step: 1, def: Math.round((own.sizePressure ?? 0) * 100), usual: [0, 100], tip: "The part of the size left at the lightest pressure, %", when: ["sizePressure", "true"] },
@@ -5400,7 +5404,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (sampling) return sampleAt(e);
     if (sizing) {
-      const px = clamp(Math.round((sizing.size + (e.clientX - sizing.x) / Math.max(0.05, pose.zoom)) * 10) / 10, 1, 1000);
+      const px = clamp(Math.round((sizing.size + (e.clientX - sizing.x) / Math.max(0.05, pose.zoom)) * 10) / 10, 1, maxSize());
       prefs.sizes[prefs.brush] = px; // (shown as it is dragged; kept by painting.size when let go)
       syncValues();
       return redrawOver();
@@ -5682,7 +5686,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         case "opacity":
           return [100, 90, 80, 70, 60, 50, 40, 30, 20, 10, 5].map((v) => ({ value: String(v), label: `${v}%`, text: `${v}%` }));
         case "size":
-          return [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 120, 160, 200, 300, 500, 1000].map((v) => ({ value: String(v), label: `${v} px`, text: String(v) }));
+          return [1, 2, 3, 5, 8, 10, 15, 20, 30, 40, 60, 80, 120, 160, 200, 300, 500, 1000, 2000, 5000, 10000].filter((v) => v <= maxSize()).map((v) => ({ value: String(v), label: `${v} px`, text: String(v) }));
       }
     },
     current: (kind) => {
@@ -5727,7 +5731,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (n === "size") {
         if (done) host.runCommand("size", { px: v });
         else {
-          prefs.sizes[prefs.brush] = clamp(Math.round(v * 10) / 10, 1, 1000);
+          prefs.sizes[prefs.brush] = clamp(Math.round(v * 10) / 10, 1, maxSize());
           syncValues();
           redrawOver();
         }
@@ -5805,6 +5809,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const tableKeys = (): void => void (keyTable = new Map(allKeys().map((k) => [k.key, k] as const)));
   tableKeys();
   host.onSetting((n) => n === "quick" && tableKeys());
+  host.onSetting((n) => n === "maxBrushSize" && (syncValues(), toolOptions.draw()));
   host.onSetting((n) => n.startsWith("canvasOnly") && (canvasOnlyParts(), redraw()));
   host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());
   host.onSetting((n) => n === "gpuCanvas" && (glOn(), redraw()));
@@ -6131,7 +6136,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (colour !== undefined && !HEX.test(colour)) return fail('"colour" is #rrggbb.');
           const cloneFrom = pts.length ? cloneFor(b, pts[0]![0], pts[0]![1]) : undefined;
           if (typeof cloneFrom === "string") return fail(cloneFrom);
-          const s = p!.begin({ ...(cloneFrom ? { clone: cloneFrom } : {}), brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, 1000), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow(), ...(hands ? { hands } : {}) });
+          const s = p!.begin({ ...(cloneFrom ? { clone: cloneFrom } : {}), brush: b, size: clamp(num(o["size"]) ?? sizeOf(b), 1, maxSize()), opacity: clamp(num(o["opacity"]) ?? opacityOf(b), 0, 1), colour: colour ?? prefs.colour, second: prefs.second, gradient: brushGradient(b), erase: o["erase"] === undefined ? eraser : o["erase"] === true, curve: curveNow(), ...(hands ? { hands } : {}) });
           if (typeof s === "string") return fail(s);
           p!.change(label, () => (s.add(pts), s.end(), keyed(colour ?? prefs.colour, o["erase"] === undefined ? eraser : o["erase"] === true)), 1);
         }
@@ -6423,7 +6428,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "size": {
         const px = num(o["px"]);
         if (px === undefined) return fail('"px" is a number.');
-        prefs.sizes[prefs.brush] = clamp(Math.round(px * 10) / 10, 1, 1000);
+        prefs.sizes[prefs.brush] = clamp(Math.round(px * 10) / 10, 1, maxSize());
         keep();
         syncValues();
         redraw();
@@ -6441,7 +6446,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const by = num(o["by"]) ?? 1, now = sizeOf(brush());
         // (steps that suit the size: about 10 % at a time, at least a pixel)
         const next = by > 0 ? Math.max(now + 1, now * 1.1) : Math.min(now - 1, now / 1.1);
-        prefs.sizes[prefs.brush] = clamp(Math.round(next * 10) / 10, 1, 1000);
+        prefs.sizes[prefs.brush] = clamp(Math.round(next * 10) / 10, 1, maxSize());
         keep();
         syncValues();
         redrawOver();

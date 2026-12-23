@@ -6,6 +6,7 @@
 
 - **Added:** View › Show Status Bar hides the bar under the painting or shows it again, kept as set ([Painting](MANUAL.md#painting))
 - **Changed:** a duplicated layer is named “Copy of …”, as the original's; Settings › Painting has its automatic layer naming switches: “Merged”, “(pasted)” and “Copy of” names ([Painting](MANUAL.md#painting))
+- **Added:** Settings › Painting › Maximum brush size, as the original's: 1000 px at first, up to 10000 ([Painting](MANUAL.md#painting))
 
 ### For developers
 

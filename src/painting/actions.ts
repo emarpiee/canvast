@@ -94,7 +94,7 @@ export const PAINTING_ACTIONS = {
     options: [
       { name: "points", type: "json", doc: "[[x, y, pressure], …] in the painting's px, pressure 0 to 1", required: true },
       { name: "brush", type: "text", doc: "a brush's id (default: the current one)" },
-      { name: "size", type: "number", doc: "px", min: 1, max: 1000 },
+      { name: "size", type: "number", doc: "px (at most Settings › Painting's Maximum brush size)", min: 1, max: 10000 },
       { name: "opacity", type: "number", doc: "0 to 1", min: 0, max: 1 },
       { name: "colour", type: "colour", doc: "#rrggbb" },
       { name: "erase", type: "boolean", doc: "erase with the brush's tip" },
@@ -143,7 +143,7 @@ export const PAINTING_ACTIONS = {
   redo: { title: "Redo", hint: "What was undone", kind: "edit", icon: "redo", keys: "Ctrl+Shift+Z" },
   // the brush
   brush: { title: "Choose brush", hint: "One of the brushes", kind: "view", icon: "penBrush", options: [{ name: "id", type: "text", doc: "the brush's id", required: true }] },
-  size: { title: "Brush size", hint: "In the painting's px", kind: "view", icon: "rulerDimension", keys: "[ and ]", options: [{ name: "px", type: "number", doc: "1 to 1000", min: 1, max: 1000, required: true }] },
+  size: { title: "Brush size", hint: "In the painting's px", kind: "view", icon: "rulerDimension", keys: "[ and ]", options: [{ name: "px", type: "number", doc: "1 to Settings › Painting's Maximum brush size (1000 at first)", min: 1, max: 10000, required: true }] },
   opacity: { title: "Brush opacity", hint: "How much a stroke covers", kind: "view", icon: "windowOpacity", options: [{ name: "value", type: "number", doc: "0 to 1", min: 0.01, max: 1, required: true }] },
   sizeStep: { title: "Size step", hint: "A step bigger or smaller", kind: "view", icon: "rulerDimension", keys: "[ and ]", options: [{ name: "by", type: "number", doc: "1: bigger, -1: smaller", required: true }] },
   opacityStep: { title: "Opacity step", hint: "10 % more or less", kind: "view", icon: "windowOpacity", keys: "O and I", options: [{ name: "by", type: "number", doc: "1: more, -1: less", required: true }] },

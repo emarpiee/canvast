@@ -2960,6 +2960,15 @@ test.describe("the Painting view", () => {
     expect((await state(p)).opacity).toBeCloseTo(0.8);
     await command(p, "painting.eraser", { on: true });
     expect((await state(p)).size).toBe(60);
+    // Settings › Painting's Maximum brush size, as the original's: 1000 px at first; raised, a larger brush; lowered, the brush no larger than it
+    await command(p, "painting.size", { px: 1800 });
+    expect((await state(p)).size).toBe(1000);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.maxBrushSize", 2000));
+    await command(p, "painting.size", { px: 1800 });
+    expect((await state(p)).size).toBe(1800);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.maxBrushSize", 1000));
+    expect((await state(p)).size).toBe(1000);
+    await command(p, "painting.size", { px: 60 });
     expect((await state(p)).opacity).toBeCloseTo(0.4);
     await command(p, "painting.eraser", { on: false });
     // Temporarily Save Tweaks To Presets off: a brush's changes go when another brush is picked

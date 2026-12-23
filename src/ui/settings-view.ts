@@ -260,6 +260,7 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.paper", label: "Paper colour", help: "The bottom layer of a new painting.", control: { kind: "colour" } },
       { key: "painting.autosave", label: "Save every", help: "Minutes between saves while a painting has changes. 0: when you save, leave or close.", control: { kind: "range", min: 0, max: 60, step: 1, unit: "min" } },
       { key: "painting.undoSteps", label: "Undo steps", help: "How many steps back Ctrl+Z can go.", control: { kind: "range", min: 10, max: 1000, step: 10 } },
+      { key: "painting.maxBrushSize", label: "Maximum brush size", help: "The largest brush, in px.", control: { kind: "range", min: 100, max: 10000, step: 100, unit: "px" } },
       { key: "painting.renameMerged", label: "“Merged” names", help: "Merged layers get “Merged” after the name.", control: { kind: "toggle" } },
       { key: "painting.renamePasted", label: "“(pasted)” names", help: "Pasted layers get “(pasted)” after the name.", control: { kind: "toggle" } },
       { key: "painting.renameDuplicated", label: "“Copy of” names", help: "Duplicated layers get “Copy of” before the name.", control: { kind: "toggle" } },

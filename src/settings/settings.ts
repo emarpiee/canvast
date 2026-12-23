@@ -224,6 +224,7 @@ export const SETTINGS = {
   "painting.zoomSteps": { scope: "workspace", default: 2, validate: range(1, 32), effect: "immediate" } as Def<number>,
   "painting.zoomHorizontal": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.pasteTransform": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.maxBrushSize": { scope: "workspace", default: 1000, validate: range(100, 10000), effect: "immediate" } as Def<number>,
   "painting.renameMerged": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.renamePasted": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.renameDuplicated": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
