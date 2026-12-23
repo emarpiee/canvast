@@ -1311,7 +1311,8 @@ test.describe("the Painting view", () => {
     // a rectangle selection snaps to the grid and the guide (Snap to guides on)
     await command(p, "painting.guides", { snap: true });
     await command(p, "painting.tool", { tool: "rect" });
-    const a = await screenOf(p, 104, 196), b = await screenOf(p, 396, 304);
+    // (pressed away from the guide, which a press within its reach takes, as the original's; let go near it, it snaps there: 100,100 to 400,200)
+    const a = await screenOf(p, 104, 104), b = await screenOf(p, 396, 196);
     await p.mouse.move(a.x, a.y);
     await p.mouse.down();
     await p.mouse.move(b.x, b.y, { steps: 6 });
@@ -3282,7 +3283,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2" });
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);
@@ -3514,7 +3515,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own
