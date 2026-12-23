@@ -20,6 +20,8 @@ export function addPattern(name: string, w: number, h: number, px: Uint8ClampedA
 export const hasPattern = (name: string): boolean => name === "grain" || patterns.has(name);
 export const patternNames = (): string[] => ["grain", ...patterns.keys()];
 /** A pattern as a picture of its own size (null: not known yet). */
+/** A pattern's pixels by its name (the grain made when asked), or null. */
+export const patternData = (name: string): Pattern | null => (name === "grain" ? grainPattern() : (patterns.get(name) ?? null));
 export function patternPicture(name: string): HTMLCanvasElement | null {
   const pt = name === "grain" ? grainPattern() : patterns.get(name);
   if (!pt) return null;

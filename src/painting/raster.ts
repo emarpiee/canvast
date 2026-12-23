@@ -31,6 +31,8 @@ export interface StampLook {
   random: () => number;
   /** The dab's own colour (0 to 255), when the brush changes it dab by dab (its colour options); left out, the stroke's colour. */
   colour?: readonly [number, number, number];
+  /** Each pixel's own colour (0 to 255) by its place in the painting, for a source that colours a dab pixel by pixel (random, a pattern). */
+  pixelColour?: (x: number, y: number) => readonly [number, number, number];
 }
 /**
  * A pixel's coverage through Sharpness, as the original's: above the threshold it is full, below the soft range under it none, and in
@@ -105,9 +107,9 @@ export class Coverage {
       for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x1 - 1) / TILE); tx++) {
         const t = this.tile(tx, ty), bx = tx * TILE, by = ty * TILE;
         const ya = Math.max(y0, by), yb = Math.min(y1, by + TILE), xa = Math.max(x0, bx), xb = Math.min(x1, bx + TILE);
-        const ck = ty * this.cols + tx, own = shape.colourAt, col = look.colour;
-        let ct = col || own ? this.colours.get(ck) : undefined;
-        if ((col || own) && !ct) this.colours.set(ck, (ct = new Float32Array(TILE * TILE * 3)));
+        const ck = ty * this.cols + tx, own = shape.colourAt, col = look.colour, each = look.pixelColour;
+        let ct = col || own || each ? this.colours.get(ck) : undefined;
+        if ((col || own || each) && !ct) this.colours.set(ck, (ct = new Float32Array(TILE * TILE * 3)));
         for (let y = ya; y < yb; y++) {
           const row = (y - by) * TILE - bx;
           for (let x = xa; x < xb; x++) {
@@ -133,7 +135,7 @@ export class Coverage {
               // (its colour: the original's alpha darken when washing (mixed in by the dab's coverage times its opacity), over when building up;
               // a colour picture's own colour at this pixel's middle)
               const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
-              const pc = own ? own((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy) : col!;
+              const pc = own ? own((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy) : each ? each(x, y) : col!;
               const c = k * 3, f = dst <= 0 ? 1 : wash ? a * cap : (a * cap * flow) / (dst + (1 - dst) * a * cap * flow);
               ct[c] = ct[c]! + (pc[0] - ct[c]!) * f;
               ct[c + 1] = ct[c + 1]! + (pc[1] - ct[c + 1]!) * f;

@@ -3791,7 +3791,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const g = gradientNow();
     return g ? gradientBaked(g) : null;
   };
-  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, second: prefs.second, gradient: brushGradient(brush()), erase: eraser, curve: curveNow(), blend: blendOf(brush()), angle: angleOf(brush()), zoom: pose.zoom, view: pose.angle });
+  const styleNow = (): Parameters<Painting["begin"]>[0] => ({ brush: brush(), size: sizeOf(brush()), opacity: opacityOf(brush()), colour: prefs.colour, second: prefs.second, pattern: prefs.pattern, gradient: brushGradient(brush()), erase: eraser, curve: curveNow(), blend: blendOf(brush()), angle: angleOf(brush()), zoom: pose.zoom, view: pose.angle });
   /** What a pen says besides its place and pressure: ms since the stroke began, its tilt, twist and wheel (a mouse: the time alone). */
   let strokeT0 = 0;
   const penRest = (e: PointerEvent): number[] => {

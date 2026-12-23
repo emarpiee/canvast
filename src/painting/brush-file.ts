@@ -3,7 +3,7 @@
  * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, BRISTLE_DEFAULTS, CLONE_DEFAULTS, FILTER_BRUSH_DEFAULTS, FILTER_BRUSH_IDS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, BRISTLE_DEFAULTS, CLONE_DEFAULTS, COLOUR_SOURCES, FILTER_BRUSH_DEFAULTS, FILTER_BRUSH_IDS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { myPaintBase, myPaintMappings } from "./mypaint";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
@@ -277,8 +277,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     put("saturation", optionOf(p, "s", false));
     put("value", optionOf(p, "v", false));
     const src = p.get("ColorSource/Type") ?? "plain";
-    if (src === "gradient" || src === "uniform_random") colourSource = src;
-    else if (src !== "plain") notes.push(`its ${src === "total_random" ? "Total random" : "pattern"} colour source is painted as the plain colour`);
+    if (src !== "plain" && (COLOUR_SOURCES as readonly string[]).includes(src)) colourSource = src as Brush["colourSource"];
   }
   const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
   let kind: Brush["kind"] = "paint", filter: Brush["filter"], smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"], grid: Brush["grid"], particle: Brush["particle"], hatching: Brush["hatching"], deform: Brush["deform"], shape: Brush["shape"], clone: Brush["clone"], tangent: Brush["tangent"], bristle: Brush["bristle"], mypaint: Brush["mypaint"];

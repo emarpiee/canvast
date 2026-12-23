@@ -71,7 +71,7 @@ const MODE: BrushPage = {
 // (the pixel brush's colour options: where each dab's colour comes from, then mixed, darkened and turned)
 const SOURCE: BrushPage = {
   id: "source", label: "Source", category: "Colour", kind: "mode",
-  rows: [{ k: "ColorSource/Type", t: "choice", label: "Source", def: "plain", opts: [["plain", "Plain colour"], ["gradient", "Gradient"], ["uniform_random", "Uniform random"]] }],
+  rows: [{ k: "ColorSource/Type", t: "choice", label: "Source", def: "plain", opts: [["plain", "Plain colour"], ["gradient", "Gradient"], ["uniform_random", "Uniform random"], ["total_random", "Total random"], ["pattern", "Pattern"], ["lockedpattern", "Locked pattern"]] }],
 };
 const DARKEN: BrushPage = { id: "darken", label: "Darken", category: "Colour", kind: "curve", curve: curve("Darken", { lo: "0.0", hi: "1.0" }) };
 const MIX: BrushPage = { id: "mix", label: "Mix", category: "Colour", kind: "curve", curve: curve("Mix", { lo: "Background", hi: "Foreground" }) };

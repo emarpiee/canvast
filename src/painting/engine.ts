@@ -12,7 +12,7 @@ import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslT
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
-import { type Mask, gpuTexture, maskOf, textureFn, textureMode } from "./resources";
+import { type Mask, gpuTexture, maskOf, patternData, textureFn, textureMode } from "./resources";
 import { handLook, mapPoint, type Hand } from "./hands";
 import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
@@ -211,6 +211,8 @@ export interface StrokeStyle {
   /** The second colour (for the brush's Mix) and the gradient in use with its colours put in (for its Source). */
   second?: string;
   gradient?: Gradient | null;
+  /** The current pattern's name (for a brush whose colours come from it). */
+  pattern?: string;
   /** The clone brush's source: how far the paint it copies is from where it lays it, the source point, and the layer it was picked on. */
   clone?: { offset: readonly [number, number]; at: readonly [number, number]; layer: string };
   /** The Multibrush tool's transforms: each point of the stroke painted once through each (left out: once, as it is). */
@@ -1652,6 +1654,7 @@ export class StrokeSession {
     this.lightSmudge = style.brush.kind === "smudge" && it.type === "image" && !!ip?.rgba && tipApplication(it, ip) === "lightness";
     this.ctip = it.type === "image" && ip?.rgba ? colourTip(ip, it, this.lightSmudge ? [127.5, 127.5, 127.5] : rgbOf(style.colour), g ? (t) => { const c = colourAt(g, t); return c && [c[0] * 255, c[1] * 255, c[2] * 255, c[3] * 255]; } : null) : null;
     this.dabColours = !this.erase && (dabsHaveColour(style.brush) || !!this.ctip?.rgb);
+    this.pattern = style.pattern && (style.brush.colourSource === "pattern" || style.brush.colourSource === "lockedpattern") ? patternData(style.pattern) : null;
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
     const bt = style.brush.texture;
@@ -2799,7 +2802,21 @@ export class StrokeSession {
       threshold: look.sharpness, soften: b.sharpSoftness, texture: this.tex && look.texture > 0 ? textureFn(this.tex, look.texture, this.texOffset[0], this.texOffset[1]) : null,
       density: tip?.density ?? 1, randomness: tip?.randomness ?? 0, random: this.rand,
     };
-    if (this.dabColours) stamp.colour = this.dabColour(look);
+    if (this.dabColours) {
+      stamp.colour = this.dabColour(look);
+      // (sources that colour each pixel, as the original's: a random colour a pixel, or the current pattern; with no pattern, the plain colour)
+      const src = b.colourSource, pat = src === "pattern" || src === "lockedpattern" ? this.pattern : null, out: [number, number, number] = [0, 0, 0];
+      if (src === "total_random") stamp.pixelColour = () => ((out[0] = Math.floor(Math.random() * 256)), (out[1] = Math.floor(Math.random() * 256)), (out[2] = Math.floor(Math.random() * 256)), out);
+      else if (pat) {
+        // (lined up with the painting, or the same piece from each dab's corner)
+        const ox = src === "lockedpattern" ? Math.floor(x - ds.shape.hw) : 0, oy = src === "lockedpattern" ? Math.floor(y - ds.shape.hh) : 0;
+        stamp.pixelColour = (px, py) => {
+          const i = ((((py - oy) % pat.h) + pat.h) % pat.h) * pat.w + ((((px - ox) % pat.w) + pat.w) % pat.w);
+          out[0] = pat.px[i * 4]!; out[1] = pat.px[i * 4 + 1]!; out[2] = pat.px[i * 4 + 2]!;
+          return out;
+        };
+      }
+    }
     if (this.gpu && ds.shape.gpu) {
       const t = this.tex && look.texture > 0 ? maskOf(this.tex) : null;
       const rough = stamp.randomness > 0 || stamp.density < 1;
@@ -2845,6 +2862,8 @@ export class StrokeSession {
   }
   private readonly dabColours: boolean;
   private readonly ctip: TipPicture | null;
+  /** The current pattern, for a brush that takes its colours from it. */
+  private readonly pattern: { w: number; h: number; px: Uint8ClampedArray } | null;
   private readonly lightSmudge: boolean;
   /** The brush's texture as this stroke uses it (inverted while erasing when it says so). */
   private readonly tex: Texture | undefined;

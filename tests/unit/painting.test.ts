@@ -411,6 +411,13 @@ describe("brush tips, as brush files describe them", () => {
     // (contrast 1 turns the greys to black or white round the middle)
     expect([...adjustedGreys(pic, { type: "image", file: "", scale: 1, angle: 0, contrast: 1 })]).toEqual([0, 0]);
   });
+  test("a dab coloured pixel by pixel (a random or pattern colour source) keeps each pixel's colour", () => {
+    const c = new Coverage(32, 32);
+    c.stamp(10.5, 10.5, autoShape(autoTip(), 10, 1), { ...plainLook(), colour: [0, 0, 0], pixelColour: (x) => (x < 10 ? [255, 0, 0] : [0, 0, 255]) });
+    const d = c.pixels({ x0: 0, y0: 0, x1: 32, y1: 32 }, [0, 0, 0], null, null).data, at = (x: number, y: number) => [...d.slice((y * 32 + x) * 4, (y * 32 + x) * 4 + 3)];
+    expect(at(8, 10)).toEqual([255, 0, 0]);
+    expect(at(12, 10)).toEqual([0, 0, 255]);
+  });
   test("a dab lands where it is put, to the part of a pixel, and a small one keeps a little coverage", () => {
     const c = new Coverage(64, 64);
     c.stamp(20.5, 20.5, autoShape(autoTip({ hfade: 0.9, vfade: 0.9 }), 6, 1), plainLook());

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.335 — Painting: random and pattern colour sources (2026-12-23)
+
+- **Added:** Painting: a pixel brush's Source can be Total random, Pattern or Locked pattern, as the original's ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `StampLook.pixelColour`, `COLOUR_SOURCES`, `patternData`; the stroke gets the current pattern (`StrokeStyle.pattern`). Unit: a dab coloured pixel by pixel.
+
 ## 1.4.334 — Painting: Transform with a selection (2026-12-23)
 
 - **Changed:** Painting: with a selection, the Transform tool's box goes round the selection itself, as the original's, and the marching ants hide while transforming ([Transform tool](MANUAL.md#painting))

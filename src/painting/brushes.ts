@@ -285,6 +285,10 @@ export interface BrushOption {
   sensors: readonly Sensor[];
   mix: SensorMix;
 }
+/** Where a pixel brush's colour comes from, as the original's sources: the paint colour, the gradient, a random colour a dab, a random
+ *  colour a pixel, or the current pattern (lined up with the painting, or the same piece in every dab). */
+export const COLOUR_SOURCES = ["plain", "gradient", "uniform_random", "total_random", "pattern", "lockedpattern"] as const;
+export type ColourSource = (typeof COLOUR_SOURCES)[number];
 export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density" | "curvesOpacity" | "hatchAngle" | "crosshatching" | "separation" | "thickness" | "gradient" | "paintThickness";
 
 /** The masked brush's modes by the names brush files keep them by. */
@@ -376,7 +380,7 @@ export interface Brush {
   stub?: boolean;
   /** Where a pixel brush's colour comes from (Source): the paint colour (mixed with the second colour by Mix), the gradient, or a
    * colour chosen at random for each dab. Left out: the paint colour. */
-  colourSource?: "plain" | "gradient" | "uniform_random";
+  colourSource?: ColourSource;
   /** Masked brush: a second tip painted along the same stroke, whose coverage changes the stroke's by its mode (as a texture's), its
    * size the brush's times `coeff` when it follows the brush's size. */
   masking?: { brush: Brush; op: TextureMode; useMasterSize: boolean; coeff: number };
