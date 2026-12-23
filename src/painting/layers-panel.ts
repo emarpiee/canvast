@@ -51,6 +51,8 @@ export interface LayersLook {
   checkboxes: boolean;
 }
 export const INFO_STYLES = ["none", "simple", "balanced", "detailed"] as const;
+/** Two clicks on one layer within this many milliseconds are a double-click (the usual system default). */
+const DOUBLE_MS = 500;
 export const DEFAULT_LOOK: LayersLook = { thumb: 20, indent: 50, info: "none", infoOpacity: 55, inline: false, checkboxes: true };
 /** A look read back from what was kept, each value in its range. */
 export function cleanLook(o: Partial<Record<keyof LayersLook, unknown>> | undefined): LayersLook {
@@ -122,7 +124,8 @@ export interface LayersPanel {
 
 export function createLayersPanel(c: LayersCtx): LayersPanel {
   const I = c.icon;
-  const open = new Set<string>();
+  /** The groups folded (as the original's, a group stays as it was left: open until folded). */
+  const shut = new Set<string>();
   const picked = new Set<string>();
   let anchor = "";
   let renaming: string | null = null;
@@ -167,7 +170,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       for (const n of [...list].reverse()) {
         if (!any(n)) continue;
         out.push({ n, depth });
-        const unfolded = n.kind !== "group" || open.has(n.id) || n.children?.some((x) => x.id === p.active || !!x.children) || !!find || labels.size > 0;
+        const unfolded = n.kind !== "group" || !shut.has(n.id) || !!find || labels.size > 0;
         if (n.masks) for (const m of [...n.masks].reverse()) out.push({ n: m, depth: depth + 1, owner: n });
         if (n.children && unfolded) go(n.children, depth + 1);
       }
@@ -192,15 +195,15 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     const act = p.find(p.active)?.node;
     const row = ({ n, depth, owner }: { n: LayerMeta; depth: number; owner?: LayerMeta }): string => {
       const isGroup = n.kind === "group", isMask = n.kind === "mask";
-      const folded = isGroup && !open.has(n.id) && !n.children?.some((x) => x.id === p.active) && !find && !labels.size;
+      const folded = isGroup && shut.has(n.id) && !find && !labels.size;
       const kindIcon = isMask ? MASK_ICON[n.mask ?? "transparency"] : KIND_ICON[n.kind];
-      const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask) && !!n.tiles) || n.kind === "fill" || n.kind === "clone" || n.kind === "file" || n.kind === "vector";
+      const pic = n.kind === "paint" || (isMask && maskHasPixels(n.mask) && !!n.tiles) || n.kind === "fill" || n.kind === "clone" || n.kind === "file" || n.kind === "vector" || n.kind === "group";
       const label = n.label ? `;--pt-label:${LABEL_COLOURS[n.label]}` : "";
       const info = infoText(n);
       return `<li class="pt-layer${n.id === p.active && !p.onSelection ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth}${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
         ${look.checkboxes ? `<button type="button" class="pt-btn pt-tick" data-tick role="checkbox" aria-checked="${picked.has(n.id)}" aria-label="Pick ${esc(n.name)} with the others" title="Pick it with the others">${I(picked.has(n.id) ? "squareCheckBig" : "squareIcon")}</button>` : ""}
         <button type="button" class="pt-btn pt-eye" data-vis aria-pressed="${n.visible}" aria-label="${n.visible ? "Hide" : "Show"} ${esc(n.name)}" title="${n.visible ? "Hide" : "Show"}">${I(n.visible ? "eye" : "eyeOff")}</button>
-        ${isGroup ? `<button type="button" class="pt-btn pt-fold" data-fold aria-label="${folded ? "Open" : "Fold"} ${esc(n.name)}" title="${folded ? "Open" : "Fold"}">${I(folded ? "chevronRight" : "chevronDown")}</button>` : pic ? `<span class="pt-thumb" data-thumb="${n.id}" title="Ctrl+click: select opaque (Shift adds, Alt takes away)"></span>` : `<span class="pt-kind" aria-hidden="true">${I(kindIcon)}</span>`}
+        ${isGroup ? `<button type="button" class="pt-btn pt-fold" data-fold aria-label="${folded ? "Open" : "Fold"} ${esc(n.name)}" title="${folded ? "Open" : "Fold"}">${I(folded ? "chevronRight" : "chevronDown")}</button>` : ""}${pic ? `<span class="pt-thumb" data-thumb="${n.id}" title="Ctrl+click: select opaque (Shift adds, Alt takes away)"></span>` : `<span class="pt-kind" aria-hidden="true">${I(kindIcon)}</span>`}
         <span class="pt-layer-text">${renaming === n.id ? `<input class="pt-rename" data-rename value="${esc(n.name)}" maxlength="120" aria-label="Layer name">` : `<span class="pt-layer-name" data-name-of="${n.id}" title="Double-click to rename">${esc(n.name)}</span>`}${info ? `<span class="pt-layer-info">${esc(info)}</span>` : ""}</span>
         <span class="pt-layer-marks">${!isGroup && n.kind !== "paint" ? `<span class="pt-mark pt-kind-mark" title="${esc(kindTitle(n))}">${I(kindIcon)}</span>` : ""}</span>
         ${isMask ? "" : `<button type="button" class="pt-btn" data-lock aria-pressed="${n.locked}" aria-label="${n.locked ? "Unlock" : "Lock"} ${esc(n.name)}" title="${n.locked ? "Unlock" : "Lock"}">${I(n.locked ? "lockKeyhole" : "lockKeyholeOpen")}</button>`}
@@ -432,8 +435,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     if (t.closest("[data-gsel]")) return p.onSelection ? undefined : c.run("selectMaskEdit");
     const id = layerOf(t);
     if (t.closest("[data-fold]") && id) {
-      if (open.has(id)) open.delete(id);
-      else open.add(id);
+      if (shut.has(id)) shut.delete(id);
+      else shut.add(id);
       return draw();
     }
     if (!id) return;
@@ -487,10 +490,16 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     const rowEl = c.el.querySelector<HTMLElement>(`[data-layer="${CSS.escape(id)}"]`) ?? t;
     c.menu(rowEl, "Layer", opRows());
   });
-  // view-state: (a double-click on a layer's name opens its name for typing; elsewhere on it, its properties)
-  c.el.addEventListener("dblclick", (e) => {
+  // (a double-click on a layer's name opens its name for typing; elsewhere on it, its properties. Counted here by layer, as the first click
+  // picks the layer and draws its row again, so the browser sees the second land on another element and sends no dblclick)
+  let lastClick = { id: "", at: -Infinity };
+  // commands: painting.layerProperties (the name's field is typing, kept with painting.layerSet)
+  c.el.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, id = layerOf(t);
-    if (!id || t.closest("button, input")) return;
+    if (!id || t.closest("button, input")) return void (lastClick = { id: "", at: -Infinity });
+    const two = lastClick.id === id && e.timeStamp - lastClick.at < DOUBLE_MS;
+    lastClick = two ? { id: "", at: -Infinity } : { id, at: e.timeStamp };
+    if (!two) return;
     if (t.closest(".pt-layer-name")) {
       renaming = id;
       return draw();
@@ -788,10 +797,10 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     properties,
     opRows,
     addRows,
-    isOpen: (id) => open.has(id),
+    isOpen: (id) => !shut.has(id),
     setOpen(id, on) {
-      if (on) open.add(id);
-      else open.delete(id);
+      if (on) shut.delete(id);
+      else shut.add(id);
     },
     setLook(l) {
       look = { ...l };

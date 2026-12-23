@@ -250,6 +250,8 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
   };
   render();
   popHost().appendChild(menu);
+  // (rows that do not fit: one line each, hint beside the name, as tall as the window allows, so none is hidden below a scroll)
+  if (menu.scrollHeight > menu.clientHeight) menu.classList.add("is-compact", "is-long");
   placeMenu(menu, anchor);
   anchor.setAttribute("aria-expanded", "true");
   anchor.parentElement?.classList.add("has-open-menu"); // (what holds the button shows it open: a class for its look)

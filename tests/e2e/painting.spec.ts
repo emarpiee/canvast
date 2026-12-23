@@ -270,6 +270,12 @@ test.describe("the Painting view", () => {
       return { under: Math.round(br.top - dr.bottom), bottom: Math.round(group.bottom - edge - br.bottom), left: Math.round(br.left - group.left - edge), right: Math.round(group.right - edge - br.right), inside: body.contains(b) };
     });
     expect(shape).toEqual({ under: 0, bottom: 0, left: 0, right: 0, inside: false });
+    // a double-click on a layer that is not the active one opens its name for typing (its first click picks it and draws the row again)
+    await panel.locator(".pt-layer-name", { hasText: "Paper" }).dblclick();
+    await panel.locator("[data-rename]").fill("Ground");
+    await panel.locator("[data-rename]").press("Enter");
+    await expect.poll(async () => (await state(p)).layers.map((l) => l.name)).toContain("Ground");
+    await command(p, "painting.undo");
     // over the list, the app's own rows: the blending mode and the opacity; the opacity moved again and again is one undo step, as the
     // original's
     const activeLayer = async (): Promise<Layer> => { const s = await state(p); return s.layers.find((l) => l.id === s.active)!; };
@@ -4452,6 +4458,9 @@ test.describe("the Painting view", () => {
     for (const panel of others) await command(p, "painting.showPanel", { panel, on: false });
     await p.setViewportSize({ width: 1280, height: 1000 });
     await p.getByTestId("painting-tab-colour").click();
+    // its two squares show the paint colour and the second one
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await expect(p.locator('.pt-panel-colour [data-swatch="main"]')).toHaveCSS("background-color", "rgb(255, 0, 0)");
     // (`full`: as wide as the panel lets it be, or as tall: the smaller of the two, as the original's)
     const wheelFits = (): Promise<{ inside: boolean; size: number; full: boolean; at: number[] }> =>
       p.locator(".pt-panel-colour").evaluate((panel) => {

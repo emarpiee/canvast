@@ -27,7 +27,7 @@ import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
 import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
-import { openColourPopover, pickerPrefs } from "./colour-popover";
+import { openColourPopover, pickerPrefs, windowPicture } from "./colour-popover";
 import { createColourPicker } from "../colour-picker";
 import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
 import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor } from "../painting";
@@ -156,7 +156,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         chooseColour: (anchor, name, value, pick) => openColourPopover(anchor, { name, value, onInput: pick }),
         colourPicker: (el, value, pick) => {
           // (as the original's colour selector, the wheel takes the panel's room, laid out again as the panel is sized)
-          const p = createColourPicker({ ...pickerPrefs(() => undefined), value, alpha: false, onChange: pick, sliders: false, fit: () => el.closest<HTMLElement>(".pt-panel") ?? el });
+          const p = createColourPicker({ ...pickerPrefs(() => undefined), screen: windowPicture, value, alpha: false, onChange: pick, sliders: false, fit: () => el.closest<HTMLElement>(".pt-panel") ?? el });
           el.append(p.el);
           return (hex) => p.setValue(hex);
         },

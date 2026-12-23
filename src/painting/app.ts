@@ -1433,8 +1433,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function drawColours(): void {
     const m = panels.colour.querySelector<HTMLElement>('[data-swatch="main"]')!, s = panels.colour.querySelector<HTMLElement>('[data-swatch="second"]')!;
     artisticPanel.draw();
-    m.style.setProperty("--pt-swatch", prefs.colour);
-    s.style.setProperty("--pt-swatch", prefs.second);
+    m.style.setProperty("--pt-sw", prefs.colour);
+    s.style.setProperty("--pt-sw", prefs.second);
     panels.colour.querySelector<HTMLElement>("[data-recent]")!.innerHTML = prefs.recent.map((c) => `<button type="button" class="pt-chip" data-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("");
   }
   const used = (hex: string): void => {

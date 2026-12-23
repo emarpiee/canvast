@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.340 — Painting: layers, menus and colours (2026-12-24)
+
+- **Fixed:** a double-click on a layer's name renames it again (the first click redrew the row, so the second was not counted) ([Painting](MANUAL.md#painting))
+- **Fixed:** a layer's right-click menu shows every row (Group and Quick ungroup were hidden below a scroll): a menu of actions too long for its box shows its rows on one line, as tall as the window ([Painting](MANUAL.md#painting))
+- **Changed:** a group's row shows its picture beside its arrow, and a group stays open or folded as you left it, as in the original ([Painting](MANUAL.md#painting))
+- **Fixed:** the Colour panel's two squares show the paint colour and the second colour again ([Painting](MANUAL.md#painting))
+- **Fixed:** in the desktop app the Colour panel's eyedropper sees the whole window, the painting too; in the browser it cannot see the painting yet (Limitations) ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The Layers test renames a layer by double-click; the Colour panel test checks its paint colour square; one `.pt-swatch` rule and one `--pt-sw` variable for every painting swatch; `windowPicture` shared from `colour-popover.ts`.
+
 ## 1.4.339 — Painting: panel fixes, Blur tests (2026-12-23)
 
 - **Fixed:** the Layers panel's Filter and Panel settings buttons sit in its title bar, so its bottom bar stays on one line ([Painting](MANUAL.md#painting))

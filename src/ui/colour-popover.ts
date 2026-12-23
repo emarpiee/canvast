@@ -242,7 +242,7 @@ function gradientStyles(now: () => Gradient, use: (g: Gradient) => void, stop: (
 
 /** Open the picker under `anchor`; a second press on the same button closes it. */
 /** The eyedropper's picture: on the desktop build the whole window (its bars and panels too), else the page's canvases and pictures. */
-const windowPicture = async (): Promise<ScreenPicture> => {
+export const windowPicture = async (): Promise<ScreenPicture> => {
   const take = desktopBridge()?.windowPicture;
   return take ? createImageBitmap(new Blob([await take()], { type: "image/png" })) : pagePicture();
 };

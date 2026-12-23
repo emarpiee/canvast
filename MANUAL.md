@@ -1189,7 +1189,7 @@ Keep the sketch, the colours and the light apart, and change one without spoilin
 
 | | |
 | --- | --- |
-| The list | The top layer first, each with a small picture. A press picks the layer to paint on (`Ctrl` and `Shift` pick more); a double-click on its name renames it; drag to move into or out of a group |
+| The list | The top layer first, each with a small picture (a group's shows all its layers together). A press picks the layer to paint on (`Ctrl` and `Shift` pick more); a double-click on its name renames it; drag to move into or out of a group; a group stays open or folded as you left it (its arrow) |
 | Its buttons | Over the list, each on one line: the blending mode, then the opacity (a slider and its number; moved again and again it is one undo step). The action bar under the list: **Add** (its arrow lists every kind), **Duplicate**, **Move down**, **Move up**, **Properties** (its arrow lists what can be done to the layer) and, at the far end, **Delete**. **Filter the layers** and **Panel settings** are in the panel's title bar |
 | Blending modes | A layer's **Blending Mode** list has every mode of the 8-bit colour space, 134 of them, under their groups (Arithmetic, Binary, Darken, HSI, HSL, HSV, HSY, Lighten, Misc, Mix, Modulo, Negative, Quadratic): from Normal, Multiply and Screen to Behind, Grain Merge, Divide, Hard Mix and Luminosity/Shine. It is kept in the painting's file and read from files of other programs that name the same modes |
 | Its settings | The cog in the panel's title bar: **Thumbnail size** and **Tree indentation** as sliders; **Blending info** (none, simple: only an opacity or mode that changed, balanced: both when either changed, detailed: both always), its opacity and **Inline** (beside the name or under it); **Checkbox for selecting layers**, a box on each row that picks it with the others. Kept with the workspace |
@@ -3373,7 +3373,7 @@ Reach what fits the object under the pointer with a right click.
 | In every menu | |
 | --- | --- |
 | Colours by family | An action's words and icon say what it does: green what makes (Add, New, Insert, Duplicate, Restore), blue what goes through the clipboard (Copy, Cut, Paste), amber what moves (Move, Send, Bring, Organize), violet what hides (Hide, Lock, Encrypt, Conceal), red what takes away (Delete, Remove, Empty) |
-| Long lists | A menu is at most about sixteen rows tall, and scrolls past them (the many colours of a selection, any long list); a list of many short choices (a note's task states) opens in two columns |
+| Long lists | A menu is at most about sixteen rows tall, and scrolls past them (the many colours of a selection, any long list); a menu of actions too long for that (a layer's right-click menu) shows each row on one line, as tall as the window; a list of many short choices (a note's task states) opens in two columns |
 
 ### The info bar
 
@@ -3775,6 +3775,7 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | Browsers | Tested in Chromium and Firefox on Linux; Safari is untested; touch by emulation |
 | canvast Lite | Carries no [integration](#integration): for PhotoCraft, use the full `canvast.html` or the desktop app |
 | Eyedropper | Picks only from what is drawn (the canvas, pictures, videos): not the bars, panels or text; pictures fitted inside their box are read stretched |
+| Eyedropper | In the browser it cannot see the Painting view's picture: there, use the Painting's own colour sampler (the desktop app's eyedropper sees it) |
 | ⚠️ Passwords | Gates, not encryption: they do not stop someone with access to the storage or an export, and cannot be recovered |
 
 #### Browser limits, in full

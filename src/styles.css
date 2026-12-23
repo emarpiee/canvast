@@ -2446,6 +2446,7 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .pop-menu button:hover:not(:disabled), .pop-menu button:focus-visible { background: var(--hud-hover); outline: 0; }
 /* A menu never grows past the window: it scrolls. A compact one has closer rows (a long list to choose from). */
 .pop-menu { max-height: min(var(--menu-max), calc(100dvh - 2 * var(--edge))); overflow-y: auto; } /* (a long list, as a selection's many colours, scrolls in a menu of its size, never the window's height) */
+.pop-menu.is-long { max-height: calc(100dvh - 2 * var(--edge)); max-width: calc(100vw - 2 * var(--edge)); } /* (one line a row: as wide as its rows need) */
 .pop-menu.is-compact button { min-height: var(--field-h); gap: var(--s-4); font: var(--font-value); }
 .pop-menu.is-compact .menu-hint { display: inline; margin-left: var(--s-4); }
 .pop-menu.is-compact .menu-text { display: flex; align-items: baseline; gap: var(--s-4); }
@@ -4449,8 +4450,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-curve { width: 100%; height: auto; aspect-ratio: 5 / 3; border-radius: var(--r-sm); background: var(--hud-hover); color: var(--hud-accent); cursor: pointer; touch-action: none; --pt-grid: var(--hud-border); }
 /* colours */
 .pt-colours { display: flex; align-items: center; gap: var(--s-4); }
-.pt-swatch { width: var(--ctl); height: var(--ctl); padding: 0; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); background: var(--pt-swatch, transparent); cursor: pointer; }
-.pt-swatch.is-main { width: calc(var(--ctl) * 1.4); height: calc(var(--ctl) * 1.4); box-shadow: var(--hud-lift); }
+/* (the Colour panel's two squares: the one swatch rule, below with the Palette's, sized here) */
+.pt-colours > .pt-swatch { width: var(--ctl); }
+.pt-colours > .pt-swatch.is-main { width: calc(var(--ctl) * 1.4); box-shadow: var(--hud-lift); }
 .pt-recent { display: flex; flex-wrap: wrap; gap: var(--s-2); }
 .pt-chip { width: var(--chip-btn, var(--row-btn)); height: var(--chip-btn, var(--row-btn)); padding: 0; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-xs); background: var(--pt-swatch, transparent); cursor: pointer; }
 /* layers */
