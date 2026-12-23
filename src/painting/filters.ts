@@ -3,6 +3,7 @@
  * the selection (its soft edge blends the change in) or on the whole layer, shows a preview as its settings change, and is one undo step
  * when applied. Filter layers and filter masks run the same filters.
  */
+import type { PaintSetting } from "./tool-options";
 import { type Box, type Canvas, type Painting, ctxOf, makeCanvas, setFilterReach, setFilterRunner } from "./engine";
 import { selectionBox, type Done } from "./ops";
 import { FILTER_GROUP_IDS, FILTER_GROUP_NAMES, type FilterDef, type FilterGroup, type FilterIO, type FilterValues, type FilterWidget } from "./filter-kit";
@@ -63,7 +64,9 @@ export function cleanValues(id: string, raw: unknown): FilterValues {
     const row = d.rows?.find((r) => r.k === k);
     if (typeof v === "number") {
       if (!Number.isFinite(v)) continue;
-      out[k] = row?.t === "range" ? Math.min(row.max, Math.max(row.min, v)) : v;
+      // (a value some rows show with different ranges, as HSV Adjustment's with Colorize and without: kept within the widest)
+      const ranges = (d.rows ?? []).filter((r): r is Extract<PaintSetting, { t: "range" }> => r.k === k && r.t === "range");
+      out[k] = ranges.length ? Math.min(Math.max(...ranges.map((r) => r.max)), Math.max(Math.min(...ranges.map((r) => r.min)), v)) : v;
     } else if (typeof v === "string") {
       if (row?.t === "choice" && !row.opts.some((o) => o[0] === v)) continue;
       if (row?.t === "colour" && !/^#[0-9a-f]{6}$/i.test(v)) continue;

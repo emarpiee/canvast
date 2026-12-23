@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.237 — Painting: HSV Adjustment's sliders (2026-12-23)
+
+- **Changed:** the painting's **HSV Adjustment** window as the original's: with **Colorize** the hue runs 0 to 360 and the saturation 0 to 100 (kept so in the filter's settings), switching it moves each slider to the same place along its new range, and every slider's bar shows its colours ([Painting filters](MANUAL.md#painting-filters))
+
+### For developers
+
+- A filter can say what its rows' `when` reads beyond its values (`view`), what a change moves with it (`follow`) and its bars' colours (`track`); a value shown by rows of different ranges is kept within the widest.
+
 ## 1.4.236 — Painting: Threshold's histogram (2026-12-23)
 
 - **Added:** the painting's **Threshold** window as the original's: the lightness histogram (**Logarithmic** or not) and a slider for the level beside its number ([Painting filters](MANUAL.md#painting-filters))

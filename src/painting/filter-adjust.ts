@@ -4,7 +4,7 @@
  * 8-bit sRGB RGBA: its 32-bit float colour maths and its float-to-8-bit rounding (add a half, cut), its 16-bit transfer tables and the way
  * its colour engine applies them, its cubic curves. All of them change each pixel on its own, so none reads round the box.
  */
-import { type FilterDef, type FilterIO, type FilterValues, bool, num, rgbOf, str, u16To8 } from "./filter-kit";
+import { type FilterDef, type FilterIO, type FilterValue, type FilterValues, bool, num, rgbOf, str, u16To8 } from "./filter-kit";
 import type { Curve } from "./curve";
 import type { PaintSetting } from "./tool-options";
 import { RGB_XYZ, from16to8, labInto, lightnessOf, rgb8OfLabInto, satWord } from "./lab";
@@ -466,19 +466,78 @@ function desaturate(io: FilterIO): void {
 // HSV/HSL Adjustment: hue, saturation and value / lightness / intensity / luma (or YUV's chroma and luma) moved, or a colour laid over
 // the lightness (Colorize); the original's current maths and its legacy maths (compatibility mode).
 const HSV_TYPES: readonly (readonly [string, string])[] = [["0", "Hue/Saturation/Value"], ["1", "Hue/Saturation/Lightness"], ["2", "Hue/Saturation/Intensity"], ["3", "Hue/Saturation/Luma"], ["4", "Blue Chroma/Red Chroma/Luma"]];
+// The sliders of each type, as the original's slider sets, and each slider's range with Colorize and without (its slider table).
+type HsvSlider = "h" | "s" | "v" | "l" | "i" | "y" | "yb" | "gr" | "ly";
+const HSV_SETS: readonly (readonly [HsvSlider, HsvSlider, HsvSlider])[] = [["h", "s", "v"], ["h", "s", "l"], ["h", "s", "i"], ["h", "s", "y"], ["yb", "gr", "ly"]];
+const HSV_RANGE: Record<HsvSlider, { label: string; on: [number, number]; off: [number, number] }> = {
+  h: { label: "Hue", on: [0, 360], off: [-180, 180] }, s: { label: "Saturation", on: [0, 100], off: [-100, 100] },
+  v: { label: "Value", on: [-100, 100], off: [-100, 100] }, l: { label: "Lightness", on: [-100, 100], off: [-100, 100] },
+  i: { label: "Intensity", on: [-100, 100], off: [-100, 100] }, y: { label: "Luma", on: [-100, 100], off: [-100, 100] },
+  yb: { label: "Yellow-Blue", on: [0, 100], off: [-100, 100] }, gr: { label: "Green-Red", on: [0, 100], off: [-100, 100] }, ly: { label: "Luma", on: [-100, 100], off: [-100, 100] },
+};
+/** The key a slider keeps its value under (Yellow-Blue and Green-Red their own, every brightness `v`). */
+const hsvKey = (t: HsvSlider): string => (t === "h" || t === "s" || t === "yb" || t === "gr" ? t : "v");
+const hsvType = (v: FilterValues): number => Math.max(0, Math.min(4, Math.trunc(num(v, "type"))));
+const hsvRange = (t: HsvSlider, colorize: boolean): [number, number] => (colorize ? HSV_RANGE[t].on : HSV_RANGE[t].off);
 const HSV_ROWS: readonly PaintSetting[] = [
   { k: "type", t: "choice", label: "Type", opts: HSV_TYPES, def: "1", dropdown: true },
-  { k: "h", t: "range", label: "Hue", min: -180, max: 180, step: 1, def: 0, usual: [-180, 180], when: ["type", "0", "1", "2", "3"] },
-  { k: "yb", t: "range", label: "Yellow-Blue", min: -100, max: 100, step: 1, def: 0, usual: [-100, 100], when: ["type", "4"] },
-  { k: "s", t: "range", label: "Saturation", min: -100, max: 100, step: 1, def: 0, usual: [-100, 100], when: ["type", "0", "1", "2", "3"] },
-  { k: "gr", t: "range", label: "Green-Red", min: -100, max: 100, step: 1, def: 0, usual: [-100, 100], when: ["type", "4"] },
-  { k: "v", t: "range", label: "Value", min: -100, max: 100, step: 1, def: 0, usual: [-100, 100], when: ["type", "0"] },
-  { k: "v", t: "range", label: "Lightness", min: -100, max: 100, step: 1, def: 0, usual: [-100, 100], when: ["type", "1"] },
-  { k: "v", t: "range", label: "Intensity", min: -100, max: 100, step: 1, def: 0, usual: [-100, 100], when: ["type", "2"] },
-  { k: "v", t: "range", label: "Luma", min: -100, max: 100, step: 1, def: 0, usual: [-100, 100], when: ["type", "3", "4"] },
+  // (a row per slider, type and Colorize: each shown where its range is the one in use)
+  ...HSV_SETS.flatMap((set, type) => set.flatMap((t) => [false, true].map((c): PaintSetting => {
+    const [min, max] = hsvRange(t, c);
+    return { k: hsvKey(t), t: "range", label: HSV_RANGE[t].label, min, max, step: 1, def: 0, usual: [min, max], when: ["hsvView", `${type}${c ? "c" : "r"}`] };
+  }))),
   { k: "colorize", t: "toggle", label: "Colorize", def: false },
-  { k: "compatibilityMode", t: "toggle", label: "Legacy mode", def: false, when: ["type", "0", "1", "2", "3"] },
+  { k: "compatibilityMode", t: "toggle", label: "Legacy mode", def: false, when: ["hsvView", "0r", "1r", "2r", "3r"] },
 ];
+/** A slider's value as the original's filter reads it (scale): over its range's top. */
+const hsvScale = (t: HsvSlider, colorize: boolean, x: number): number => {
+  const [min, max] = hsvRange(t, colorize);
+  return Math.max(min, Math.min(max, x)) / max;
+};
+const hsvNorm = (t: HsvSlider, colorize: boolean, x: number): number => {
+  const [min, max] = hsvRange(t, colorize);
+  return (x - min) / (max - min);
+};
+/** Colorize switched: each slider's value moved into its new range at the same place along it, cut to a whole number, as the original. */
+function hsvFollow(k: string, v: FilterValues, before: FilterValue | undefined): void {
+  if (k !== "colorize" || Boolean(before) === bool(v, "colorize")) return;
+  const now = bool(v, "colorize");
+  for (const t of HSV_SETS[hsvType(v)]!) {
+    const key = hsvKey(t), [min, max] = hsvRange(t, now);
+    v[key] = Math.max(min, Math.min(max, Math.trunc(min + hsvNorm(t, !now, num(v, key)) * (max - min))));
+  }
+}
+const yuvRgb = (y: number, cb: number, cr: number): number[] => {
+  const R = 0.299, G = 0.587, B = 0.114, u = cb - 0.5, w = cr - 0.5;
+  return [y + w * ((1 - R) / 0.5), y - u * ((B * (1 - B)) / (0.5 * G)) - w * ((R * (1 - R)) / (0.5 * G)), y + u * ((1 - B) / 0.5)].map((c) => Math.max(0, Math.min(1, c)));
+};
+/** The colours along one of HSV Adjustment's sliders, as the original's coloured sliders: the slider's colours from the others' places. */
+function hsvTrack(k: string, v: FilterValues): string | undefined {
+  const type = hsvType(v), colorize = bool(v, "colorize"), set = HSV_SETS[type]!, at = set.findIndex((t) => hsvKey(t) === k);
+  if (at < 0) return undefined;
+  let [nh, ns, nv] = set.map((t) => hsvNorm(t, colorize, num(v, hsvKey(t)))) as [number, number, number];
+  let t: HsvSlider = set[at]!;
+  if (!colorize) {
+    if (t === "h") nh = (nh + 0.5) % 1;
+    else if (t === "gr" || t === "yb") nh = ns = nv = 0.5;
+    else (nh = 0), (ns = 0), (nv = 1), t === "ly" && (t = "y");
+  }
+  const css = (rgb: ArrayLike<number>): string => `rgb(${Math.round(rgb[0]! * 255)} ${Math.round(rgb[1]! * 255)} ${Math.round(rgb[2]! * 255)})`;
+  if (t === "gr" || t === "yb" || t === "ly") {
+    const [a, b] = t === "gr" ? [yuvRgb(nv, nh, 0), yuvRgb(nv, nh, 1)] : t === "yb" ? [yuvRgb(nv, 0, ns), yuvRgb(nv, 1, ns)] : [yuvRgb(0, nh, ns), yuvRgb(1, nh, ns)];
+    return `linear-gradient(to right, ${css(a)}, ${css(b)})`;
+  }
+  // (each mixed in its own model, as the original's slider: hue all the way round; Colorize's saturation in the type's model)
+  const mode = t === "h" || t === "v" ? "hsv" : t === "l" ? "hsl" : t === "y" ? "hsy" : t === "i" ? "hsi" : colorize ? ["hsv", "hsl", "hsi", "hsy"][type]! : "hsv";
+  if (t === "h" && colorize) nh = 0;
+  const [from, to] = t === "h" ? [[nh, 1, 1], [nh + 1, 1, 1]] : t === "s" ? [[nh, 0, nv], [nh, 1, nv]] : [[nh, ns, 0], [nh, ns, 1]];
+  const stops: string[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const f = i / 12, h = (from[0]! + f * (to[0]! - from[0]!)) % 1, sa = from[1]! + f * (to[1]! - from[1]!), va = from[2]! + f * (to[2]! - from[2]!);
+    stops.push(css(mode === "hsl" ? hslToRgb(h * 360, sa, va) : mode === "hsy" ? hcyToRgb(h, sa, va, 0.299, 0.587, 0.114) : mode === "hsi" ? hciToRgb(h, sa, va) : hsvToRgb(h * 360, sa, va)));
+  }
+  return `linear-gradient(to right, ${stops.join(", ")})`;
+}
 type Policy = { has(v: number): boolean; value(r: number, g: number, b: number, m: number, M: number): number; fix(c: number, v: number): number; write(s: number, x: number, c: number, v: number): void };
 function writeSimple(s: number, x: number, m: number, M: number): void {
   const rgb = [[M, x + m, m], [x + m, M, m], [m, M, x + m], [m, x + m, M], [x + m, m, M], [M, m, x + m]][s];
@@ -534,15 +593,9 @@ function hsvTransform(r: number, g: number, b: number, dh: number, ds: number, d
 }
 function hsvAdjust(io: FilterIO): void {
   const v = io.v, type = Math.trunc(num(v, "type")), colorize = bool(v, "colorize"), compat = bool(v, "compatibilityMode");
-  // (the rows keep each slider where the original's slider stands; switched to Colorize, the original rescales the value into its
-  // colorize range, so the value used here is that rescaled one: hue 0..360, saturation 0..100, value unchanged)
-  const hv = type === 4 ? num(v, "yb") : num(v, "h"), sv = type === 4 ? num(v, "gr") : num(v, "s"), vv = num(v, "v");
-  const hMax = type === 4 ? 100 : 180, sMax = 100;
-  const H = Math.max(-hMax, Math.min(hMax, hv)), S = Math.max(-sMax, Math.min(sMax, sv)), V = Math.max(-100, Math.min(100, vv));
-  // (its rescale keeps whole numbers, cut)
-  const dh = colorize ? (type === 4 ? Math.trunc((H + 100) / 2) / 100 : (H + 180) / 360) : H / hMax;
-  const ds = colorize ? Math.trunc((S + 100) / 2) / 100 : S / 100;
-  const dv = V / 100;
+  // (each slider over its range's top, as the original's filter reads them: Colorize keeps its own ranges)
+  const set = HSV_SETS[Math.max(0, Math.min(4, type))]!;
+  const dh = hsvScale(set[0], colorize, num(v, hsvKey(set[0]))), ds = hsvScale(set[1], colorize, num(v, hsvKey(set[1]))), dv = hsvScale(set[2], colorize, num(v, "v"));
   const [lR, lG, lB] = LUMA;
   const hcy = hcyPolicy(lR, lG, lB);
   eachPixel(io, (o, i) => {
@@ -698,7 +751,8 @@ export const ADJUST_FILTERS: readonly FilterDef[] = [
     run: desaturate,
   },
   { id: "dodge", name: "Dodge...", menu: "Dodge", group: "adjust", rows: DODGE_BURN_ROWS, run: dodgeBurn(true) },
-  { id: "hsvadjustment", name: "HSV/HSL Adjustment", menu: "HSV Adjustment", group: "adjust", keys: "Ctrl+U", rows: HSV_ROWS, run: hsvAdjust },
+  { id: "hsvadjustment", name: "HSV/HSL Adjustment", menu: "HSV Adjustment", group: "adjust", keys: "Ctrl+U", rows: HSV_ROWS, run: hsvAdjust,
+    view: (v) => ({ hsvView: `${hsvType(v)}${bool(v, "colorize") ? "c" : "r"}` }), follow: hsvFollow, track: hsvTrack },
   { id: "colorbalance", name: "Color Balance", menu: "Color Balance", group: "adjust", keys: "Ctrl+B", rows: BALANCE_ROWS, run: colorBalance },
   { id: "invert", name: "Invert", menu: "Invert", group: "adjust", keys: "Ctrl+I", run: (io) => applyTables(io, INVERT, INVERT, INVERT) },
   { id: "levels", name: "Levels", menu: "Levels", group: "adjust", keys: "Ctrl+L", widgets: [{ kind: "levels", key: "mode" }], hidden: LEVELS_HIDDEN, run: levels },

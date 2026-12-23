@@ -81,6 +81,13 @@ export interface FilterDef {
   links?: readonly { key: string; a: string; b: string; ratio?: true }[];
   /** Values kept that no row shows (seeds, an active channel). */
   hidden?: FilterValues;
+  /** Values the rows' `when` can name that no row keeps, worked out from the values (HSV Adjustment's ranges by type and Colorize). */
+  view?(v: FilterValues): Record<string, string>;
+  /** After a row changed `k` in the window (from `before`): what the filter's window changes with it (HSV Adjustment rescales its sliders
+   *  when Colorize is switched, as the original). */
+  follow?(k: string, v: FilterValues, before: FilterValue | undefined): void;
+  /** The colours along a range row's bar, as a CSS gradient (HSV Adjustment's coloured sliders); undefined: the usual bar. */
+  track?(k: string, v: FilterValues): string | undefined;
   /** It shows its window even with no settings (the original asks: "No configuration options"). */
   asks?: boolean;
   /** How many pixels round the box it reads (the original's neededRect). "all": the whole layer. */

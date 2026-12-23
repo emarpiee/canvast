@@ -72,6 +72,14 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
   /** Whether the histogram behind the curve is logarithmic (the view only, as the original's). */
   let curveLog = false;
   const pickedPoint = (): readonly [number, number] | undefined => curveNow()[picked];
+  /** A range row's bar in the filter's own colours (HSV Adjustment's coloured sliders), or the usual bar. */
+  const paintTrack = (r: HTMLElement, k: string): void => {
+    const bar = r.querySelector<HTMLInputElement>("input[type=range]"), g = def().track?.(k, run().values);
+    if (!bar) return;
+    bar.classList.toggle("pt-track", !!g);
+    if (g) bar.style.setProperty("--pt-track", g);
+    else bar.style.removeProperty("--pt-track");
+  };
   /** Draws a widget again after its row changed (Threshold's slider), or null. */
   let repaintWidget: (() => void) | null = null;
   /** Levels' view (its histogram's look, the channel last shown), kept while the window is open. */
@@ -137,7 +145,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
   const rowOptions = (noHeads: boolean): SettingRowsOptions => ({
     sections,
     noHeads,
-    get: (k) => run().values[k] ?? (def().rows?.find((r) => r.k === k)?.def as number | string | boolean) ?? 0,
+    get: (k) => def().view?.(run().values)[k] ?? run().values[k] ?? (def().rows?.find((r) => r.k === k)?.def as number | string | boolean) ?? 0,
     extra: (s) => {
       const l = links().find((x) => x.a === s.k);
       return l ? ` <button type="button" class="layer-btn" data-f-link="${esc(l.key)}" aria-pressed="${linked(l)}" aria-label="Keep aspect ratio" title="Keep aspect ratio">${ctx.icon(linked(l) ? "textLink" : "unlink")}</button>` : "";
@@ -145,12 +153,15 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
     // (the rows made again: a widget that follows one of them goes back under it)
     bound: (r, s) => {
       for (const w of [...(def().widgets ?? [])].reverse()) if (w.when?.[0] === s.k && shownWhen(w.when)) r.after(placed(w));
+      if (s.t === "range" && def().track) paintTrack(r, s.k);
     },
     set: (k, v) => {
       const vals = run().values;
       // (a ratio link keeps the ratio the two had when first moved while linked, as the original's locker takes it from the values it holds)
       for (const l of links()) if (l.ratio && linked(l) && !ratios.has(l.key)) ratios.set(l.key, Number(vals[l.b]) / (Number(vals[l.a]) || 1));
+      const before = vals[k];
       vals[k] = v;
+      def().follow?.(k, vals, before);
       // (a linked size moves the other with it)
       for (const l of links())
         if (linked(l) && (k === l.a || k === l.b)) {
@@ -161,6 +172,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
         }
       rows().sync();
       repaintWidget?.();
+      if (def().track) for (const r of el.querySelectorAll<HTMLElement>("[data-f-rows] [data-k], [data-f-rows-h] [data-k]")) paintTrack(r, r.dataset["k"]!);
       // (a widget shown only while a row has a value follows that row)
       if (def().widgets?.some((w) => w.when) && def().rows?.find((x) => x.k === k)?.t !== "range") widgets();
       changed();

@@ -103,11 +103,22 @@ describe("the per-pixel filters, against the original's maths", () => {
     expect(run("colorbalance", [[128, 128, 128, 200]], { cyan_red_midtones: 100, preserve_luminosity: false })).toEqual([[255, 128, 128, 200]]);
     expect(run("colorbalance", [[128, 128, 128, 200]])).toEqual([[128, 128, 128, 200]]);
   });
+  it("HSV/HSL Adjustment's window: Colorize switched moves each slider to the same place along its new range, cut; coloured sliders", () => {
+    const d = def("hsvadjustment"), v: FilterValues = { type: "1", colorize: true, h: 0, s: 50, v: 20 };
+    d.follow!("colorize", v, false);
+    expect([v["h"], v["s"], v["v"]]).toEqual([180, 75, 20]);
+    v["colorize"] = false;
+    d.follow!("colorize", v, true);
+    expect([v["h"], v["s"], v["v"]]).toEqual([0, 50, 20]);
+    expect(d.view!(v)).toEqual({ hsvView: "1r" });
+    expect(d.track!("h", v)).toMatch(/^linear-gradient\(to right, rgb\(255 0 0\)/); // (without Colorize the bar starts half round from the slider: at no turn, red)
+    expect(d.track!("colorize", v)).toBeUndefined();
+  });
   it("HSV/HSL Adjustment: hue turned half round in HSL, intensity to white, colorize, YUV", () => {
     expect(run("hsvadjustment", [[255, 0, 0, 255]], { h: 180 })).toEqual([[0, 255, 255, 255]]);
     expect(run("hsvadjustment", [[255, 0, 0, 255]], { type: "2", v: 100 })).toEqual([[255, 255, 255, 255]]);
-    // colorize with the sliders at the middle and saturation full: hue 180, saturation 1, lightness of grey 0.502
-    expect(run("hsvadjustment", [[128, 128, 128, 255]], { colorize: true, h: 0, s: 100 })).toEqual([[1, 255, 255, 255]]);
+    // colorize keeps its own ranges (hue 0 to 360, saturation 0 to 100): hue 180, saturation full, lightness of grey 0.502
+    expect(run("hsvadjustment", [[128, 128, 128, 255]], { colorize: true, h: 180, s: 100 })).toEqual([[1, 255, 255, 255]]);
     // the original's YUV keeps its chroma offset of 0.5 when it scales it, so even grey moves
     expect(run("hsvadjustment", [[128, 128, 128, 255]], { type: "4", yb: 100 })).toEqual([[128, 108, 255, 255]]);
     expect(run("hsvadjustment", [[12, 34, 56, 78]])).toEqual([[12, 34, 56, 78]]);
