@@ -8,6 +8,7 @@
 
 - The curve's shape buttons have their own class (`pt-brush-shapes`): they shared `pt-brush-presets` with the presets column, whose rule placed it.
 - Tests: the Reference Images resize allows a screen pixel of rounding (Firefox moves the pointer by whole pixels).
+- Tests: the panel under the pointer is measured once it is centred again (the frame after it grows); the smudge engine's two later states and the locked Layers title list follow 1.4.339–340.
 
 ## 1.4.345 — Painting: vector shapes snap to the painting (2026-12-24)
 

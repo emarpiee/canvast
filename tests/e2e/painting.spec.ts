@@ -2893,7 +2893,7 @@ test.describe("the Painting view", () => {
     expect(smeared[0]).toBeGreaterThan(40);
     // dulling, by its settings' keys (one command)
     await command(p, "painting.brushSettings", { set: { SmudgeRateMode: "1", SmudgeRateUseNewEngine: "true" } });
-    await expect.poll(async () => (await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: false });
+    await expect.poll(async () => (await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: false, thicknessMode: "overlay" });
     // the radius reaches 1 in the new way of mixing
     await ed.getByRole("button", { name: "Smudge Radius", exact: true }).click();
     await ed.getByRole("checkbox", { name: "Use Smudge Radius" }).check();
@@ -2915,7 +2915,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushSave", { name: "My smudge" });
     await expect.poll(async () => (await state(p)).brush).toBe("file:My_smudge.kpp");
     // (the saved preset is read back from its file)
-    await expect.poll(async () => (await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: true });
+    await expect.poll(async () => (await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: true, thicknessMode: "overlay" });
     // changed again and overwritten: the same preset, kept as it is now
     await expect(ed.getByRole("button", { name: "Overwrite brush preset" })).toBeDisabled();
     await command(p, "painting.brushSettings", { set: { SmudgeRateMode: "0" } });
@@ -3528,9 +3528,9 @@ test.describe("the Painting view", () => {
     await q("dock.layers");
     await expect(pop).toBeVisible();
     await expect(pop.getByTestId("painting-panel-layers")).toBeVisible();
+    // (centred again once its content has grown: the frame after it is shown)
+    await expect.poll(async () => { const c = await box(); return Math.max(Math.abs(c.x + c.w / 2 - mid.x), Math.abs(c.y + c.h / 2 - mid.y)); }).toBeLessThan(2);
     let b = await box();
-    expect(Math.abs(b.x + b.w / 2 - mid.x)).toBeLessThan(2);
-    expect(Math.abs(b.y + b.h / 2 - mid.y)).toBeLessThan(2);
     await p.keyboard.press("Escape"); // (only its key puts it back)
     await expect(pop).toBeVisible();
     await q("dock.layers");
@@ -4709,7 +4709,7 @@ test.describe("the Painting view", () => {
     await right.getByRole("tab", { name: "Layers" }).click();
     await layersTitle.getByRole("button", { name: "Lock Layers in place" }).click();
     await expect.poll(async () => (await dk()).fixed).toEqual(["layers"]);
-    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Unlock Layers", "Close Layers"]);
+    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Unlock Layers", "Filter the layers", "Panel settings", "Close Layers"]);
     await expect(layersTitle.getByRole("button", { name: "Close Layers" })).toBeDisabled();
     const moved = (await p.evaluate(() => window.__canvastDebug.runCommand("painting.dockPanel", { panel: "layers", area: "left" }, "test"))) as { ok: boolean; error?: string };
     expect(moved.ok).toBe(false);
