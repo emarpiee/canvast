@@ -77,18 +77,18 @@ export interface PaintingHostApi {
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
-const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions"];
-const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions" };
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram" };
 /** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
     left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
-    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions"], active: "layers", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram"], active: "layers", size: 0 }] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
-  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions"],
+  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram"],
   sized: true,
 };
 

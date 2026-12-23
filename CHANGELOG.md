@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.231 — Painting: the Histogram panel; vector layer tools (2026-12-23)
+
+- **Added:** the painting's **Histogram** panel, as the original's: blue, green and red counted over the whole painting, drawn in their colours over a dark ground with a grid, again a moment after the painting changes ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed before release:** on a painting's vector layer, a tool chosen in the floating toolbar (Shape, Pen, Text…) went back to Select at once, as the canvas behind gave it its own tool again ([Painting layers](MANUAL.md#painting-layers))
+
+### For developers
+
+- New Histogram unit and end-to-end tests; the panel lists in the painting tests have Histogram.
+
 ## 1.4.230 — Painting: layer styles (2026-12-23)
 
 - **Added:** the painting's **Layer Styles** window, as the original's: **Drop Shadow**, **Inner Shadow**, **Outer Glow**, **Inner Glow** and **Color Overlay** made from a layer's shape, shown on the painting as they change, kept as one undo step by OK, put back by Cancel, and saved in the painting's file ([Painting layers](MANUAL.md#painting-layers))

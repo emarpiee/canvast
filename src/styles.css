@@ -1,5 +1,7 @@
 :root {
   --disabled-opacity: 0.38;
+  --pt-histogram-ground: oklch(0.2 0 0); /* (the painting Histogram's dark ground, fixed: its colours are added onto it) */
+  --pt-histogram-grid: oklch(0.42 0 0);
   --dev-panel-max-h: 6.5rem;
   color-scheme: light dark;
   /* The two dials of the colour system (Settings > Appearance): the hue every tint is built on, and how much colour it carries.
@@ -4545,6 +4547,9 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 .pt-overview { position: relative; min-height: var(--s-15); }
 .pt-overview-pic { position: absolute; inset: 0; width: 100%; height: 100%; color: var(--hud-accent); touch-action: none; cursor: default; }
 .pt-overview-rows[hidden] { display: none; }
+/* the Histogram panel: its graph on the original's dark ground at any theme (its colours are added: they need the dark), the grid in grey */
+.pt-histogram { position: relative; min-height: var(--s-15); height: 100%; }
+.pt-histogram-pic { position: absolute; inset: 0; width: 100%; height: 100%; background: var(--pt-histogram-ground); color: var(--pt-histogram-grid); border-radius: var(--r-sm); }
 .pt-actionbar.is-tucked > * { visibility: hidden; }
 .pt-film-line { margin: 0; color: var(--hud-muted); }
 /* the pop-up palette and the pies: a ring at the pen */

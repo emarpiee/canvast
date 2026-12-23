@@ -65,6 +65,7 @@ import { createAssistantTool } from "./assistant-tool";
 import { createRefTool } from "./ref-tool";
 import { createGuidesView } from "./guides-view";
 import { createOverview } from "./overview-panel";
+import { createHistogram } from "./histogram-panel";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
@@ -913,7 +914,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -1375,6 +1376,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     zoomLimits: () => zoomLimits(),
   });
   let overviewAt = "";
+  // ---- the Histogram panel (src/painting/histogram-panel.ts)
+  const histogram = createHistogram({ el: panels.histogram, painting: () => painting });
   // ---- the Compositions panel (src/painting/compositions.ts)
   const compositionsPanel = createCompositionsPanel({
     el: panels.compositions,
@@ -4720,6 +4723,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     syncVectors();
     gridPanel.sync();
     overview.changed();
+    histogram.changed();
     compositionsPanel.draw();
     syncColorizeBar();
     colorizeSoon();
@@ -7208,6 +7212,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
         compositions: painting ? painting.compositions.map((c) => ({ ...c })) : [],
         vector: vectorEd?.ed.info?.() ?? null,
+        histogram: histogram.peaks(),
         grid: painting ? { ...painting.grid, look: prefs.gridLook } : null,
         guides: painting ? { ...painting.guides, look: prefs.guidesLook } : null,
         snap: { ...prefs.snap },

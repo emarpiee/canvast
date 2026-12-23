@@ -1303,7 +1303,7 @@ async function start(): Promise<void> {
    * on the canvas it shows now (`now`). Then, for each canvas it shows (`attach`): the tools and their keys, the wheel and the keys to zoom and
    * pan, the tool's cursor, and (a pinned view) the tools as the toolbar sets them.
    */
-  function wireCanvasView(el: HTMLCanvasElement, now: () => ViewParts | null, main: boolean, own: Partial<ToolHooks> = {}): (p: ViewParts) => () => void {
+  function wireCanvasView(el: HTMLCanvasElement, now: () => ViewParts | null, main: boolean, own: Partial<ToolHooks> = {}, ownTools = false): (p: ViewParts) => () => void {
     el.classList.add("canvas-surface");
     const only = main ? undefined : PINS_MENU_ROWS;
     const pickAt = (clientX: number, clientY: number): boolean => {
@@ -1353,8 +1353,9 @@ async function start(): Promise<void> {
       };
       off.push(p.editor.subscribe(showTool));
       showTool();
-      // a pinned view's tools are the ones the toolbar and the Properties bar set (the main view's editor holds them)
-      if (!main) {
+      // a pinned view's tools are the ones the toolbar and the Properties bar set (the main view's editor holds them); a painting's vector
+      // layer keeps its own: the toolbar is staged on it and sets them there, and the main view's would put its tool back over them
+      if (!main && !ownTools) {
         copyToolOptions(editor, p.editor);
         off.push(editor.subscribe(() => void (copyToolOptions(editor, p.editor) && p.editor.changed())));
       }
@@ -2619,7 +2620,7 @@ async function start(): Promise<void> {
         const ready = (): void => { e.picture.ready(); e.invalidate(); };
         return { ...e, follow: (ed: EditorState) => { const off = e.follow(ed); assetsReady.add(ready); return () => { off(); assetsReady.delete(ready); }; } };
       },
-      wire: (el, now, editText) => wireCanvasView(el, now, false, { editText, noDoubleClick: false, openSearch: () => undefined }),
+      wire: (el, now, editText) => wireCanvasView(el, now, false, { editText, noDoubleClick: false, openSearch: () => undefined }, true),
       textEditor: (host, v, dc, ed) => mountTextEditor(host, v, dc, ed, libraryFonts, () => "bar"),
       actionsFor: (...a) => canvasActionsFor(...a),
       barActionsFor,
