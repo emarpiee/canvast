@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.282 — Painting: the Particle brush engine (2026-12-23)
+
+- **Added:** the Particle brush engine, as the original's: particles pulled toward the pen by springs and slowed by gravity, drawing faint threads; its Brush size page (particles, opacity weight, dx and dy scale, gravity, iterations), Airbrush and Rate; particle presets brought in from brush files ([Painting](MANUAL.md#painting))
+- **Fixed before release:** a Curve brush painted with several multibrush hands drew one curve shared between them
+
 ## 1.4.281 — Painting: the Grid brush engine (2026-12-23)
 
 - **Added:** the Grid brush engine, as the original's: the cells of a canvas-fixed grid under the brush filled with a shape each, divided by level or pressure, with borders and their jitter, and the Spray engine's Color options; grid presets brought in from brush files ([Painting](MANUAL.md#painting))

@@ -195,6 +195,15 @@ const PARTICLE_TYPE: BrushPage = {
   rows: [{ k: "GridShape/shape", t: "choice", label: "Shape", def: "0", opts: [["0", "Ellipse"], ["1", "Rectangle"], ["2", "Line"], ["3", "Pixel"], ["4", "Anti-aliased pixel"]], dropdown: true }],
 };
 
+// (the particle engine's page, named Brush size as the original's)
+const PARTICLE: BrushPage = {
+  id: "particle", label: "Brush size", category: "General", kind: "mode",
+  rows: [
+    range("Particle/count", "Particles", 1, 500, 1, 50), range("Particle/weight", "Opacity weight", 0.01, 1, 0.01, 0.2), range("Particle/scaleX", "dx scale", -10, 10, 0.01, 0.3),
+    range("Particle/gravity", "Gravity", -1, 1, 0.001, 0.989), range("Particle/scaleY", "dy scale", -10, 10, 0.01, 0.3), range("Particle/iterations", "Iterations", 1, 200, 1, 10),
+  ],
+};
+
 // (the masked brush: a pixel brush of its own under its prefix, its tip with the mode it masks the stroke by, and its own options)
 const MP = "MaskingBrush/Preset/";
 const MASK_TIP: BrushPage = {
@@ -224,12 +233,13 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
+  particlebrush: [PARTICLE, BLEND, AIRBRUSH, RATE, SKETCH_MODE],
   gridbrush: [GRID_SIZE, PARTICLE_TYPE, BLEND, COLOR_OPTIONS, SKETCH_MODE],
   curvebrush: [CURVE_VALUE, OPACITY, LINE_WIDTH, CURVES_OPACITY, BLEND, SKETCH_MODE],
   sketchbrush: [TIP, SKETCH, BLEND, OPACITY, SIZE, ROTATION, LINE_WIDTH, OFFSET_SCALE, DENSITY, AIRBRUSH, RATE, SKETCH_MODE],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */
-export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid" };
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle" };
 
 /** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
  * it turns on; every other setting at the option's default). */
@@ -237,6 +247,7 @@ export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Re
   paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
   colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
   spraybrush: { name: "Spray", params: { CompositeOp: "normal", PressureOpacity: "true", ShapeDynamicsVersion: "2.3", "SprayShape/enabled": "true", "SprayShape/width": "6", "SprayShape/height": "6", "Spray/diameter": "100", "Spray/particleCount": "12", "Spray/spacing": "0.5", "Spray/radialDistributionCenterBiased": "false", brush_definition: autoTipXml(5, 0.5) } },
+  particlebrush: { name: "Particle", params: { CompositeOp: "normal", PaintOpAction: "1", "Particle/count": "50", "Particle/iterations": "10", "Particle/gravity": "0.989", "Particle/weight": "0.2", "Particle/scaleX": "0.3", "Particle/scaleY": "0.3", brush_definition: autoTipXml(5, 0.5) } },
   gridbrush: { name: "Grid", params: { CompositeOp: "normal", PaintOpAction: "1", "Grid/diameter": "25", "Grid/gridWidth": "25", "Grid/gridHeight": "25", "Grid/divisionLevel": "2", "Grid/scale": "1", brush_definition: autoTipXml(5, 0.5) } },
   curvebrush: { name: "Curve", params: { CompositeOp: "normal", PressureOpacity: "true", PaintOpAction: "1", "Curve/strokeHistorySize": "30", "Curve/lineWidth": "1", "Curve/curvesOpacity": "1", brush_definition: autoTipXml(5, 0.5) } },
   sketchbrush: { name: "Sketch", params: { CompositeOp: "normal", PressureOpacity: "true", PaintOpAction: "1", brush_definition: autoTipXml(40, 0.5) } },

@@ -1,7 +1,7 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
-import { type Brush, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { type Brush, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, GRID_BRUSH_DEFAULTS, PARTICLE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
@@ -1372,7 +1372,7 @@ interface DabShape {
  * layer itself, dab by dab, as wet paint is pushed.
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
-const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk"] as const;
+const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt"] as const;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -1422,7 +1422,7 @@ export class StrokeSession {
     }
     this.erase = style.erase || style.brush.blend === "erase";
     // (the sketch, spray and curve engines draw on the layer itself, erasing too)
-    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || (style.brush.kind !== "paint" && !this.erase);
+    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || style.brush.kind === "grid" || style.brush.kind === "particle" || (style.brush.kind !== "paint" && !this.erase);
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1543,6 +1543,7 @@ export class StrokeSession {
   private lay(points: readonly StrokePoint[]): void {
     if (this.style.brush.kind === "sketch") return this.sketchLay(points);
     if (this.style.brush.kind === "curve") return this.curveLay(points);
+    if (this.style.brush.kind === "particle") return this.particleLay(points);
     const going = this.last !== null;
     const from = going ? [this.last!, ...points] : points;
     this.last = points[points.length - 1]!;
@@ -1712,6 +1713,88 @@ export class StrokeSession {
       }
     lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
+  }
+
+  // ---- the particle engine (the original's): particles pulled toward the pen by springs, slowed by its gravity, each step leaving a
+  // faint anti-aliased point
+  /** Each particle's place, its speed (begun at its place, as the original's) and pull; when they last drew (ms of the stroke). */
+  private pt: { pos: Float64Array; next: Float64Array; acc: Float64Array; t: number } | null = null;
+
+  private particleLay(points: readonly StrokePoint[]): void {
+    const going = this.last !== null, b = this.style.brush;
+    const from = going ? [this.last!, ...points] : points;
+    this.last = points[points.length - 1]!;
+    // (the first point draws once, where the particles start; an airbrush draws while the pen rests, at its rate)
+    if (!going) this.particleMove(from[0]!, from[0]!);
+    for (let i = 1; i < from.length; i++) {
+      const a = from[i - 1]!, q = from[i]!;
+      this.gone += Math.hypot(q[0] - a[0], q[1] - a[1]);
+      if (q[0] !== a[0] || q[1] !== a[1]) this.particleMove(a, q);
+      else if (b.airbrush) {
+        const input = this.input({ x: q[0], y: q[1], p: q[2], angle: 0, time: q[3] ?? 0, tiltX: q[4] ?? 0, tiltY: q[5] ?? 0, twist: q[6] ?? 0, tangential: q[7] ?? 0, distance: this.gone });
+        if ((q[3] ?? 0) - (this.pt?.t ?? 0) >= airbrushInterval(b, input)) this.particleMove(q, q);
+      }
+    }
+  }
+
+  private particleMove(a: StrokePoint, q: StrokePoint): void {
+    const k = this.style.brush.particle ?? PARTICLE_DEFAULTS, n = k.count, W = this.p.width, H = this.p.height;
+    let s = this.pt;
+    if (!s) {
+      s = this.pt = { pos: new Float64Array(n * 2), next: new Float64Array(n * 2), acc: new Float64Array(n), t: 0 };
+      for (let j = 0; j < n; j++) {
+        s.pos[2 * j] = s.next[2 * j] = a[0];
+        s.pos[2 * j + 1] = s.next[2 * j + 1] = a[1];
+        s.acc[j] = (j + k.iterations) * 0.5;
+      }
+    }
+    s.t = q[3] ?? 0;
+    // (an unstable setting, a negative pull or gravity, keeps to the picture, as the original's)
+    const bounded = k.scaleX < 0 || k.scaleY < 0 || k.gravity < 0, TIME = 0.00003, hits: number[] = [];
+    for (let i = 0; i < k.iterations; i++)
+      for (let j = 0; j < n; j++) {
+        const x = 2 * j, y = x + 1;
+        s.next[x] = (s.next[x]! + (q[0] - s.pos[x]!) * k.scaleX * s.acc[j]!) * k.gravity;
+        s.next[y] = (s.next[y]! + (q[1] - s.pos[y]!) * k.scaleY * s.acc[j]!) * k.gravity;
+        s.pos[x] = s.pos[x]! + s.next[x]! * TIME;
+        s.pos[y] = s.pos[y]! + s.next[y]! * TIME;
+        const px = s.pos[x]!, py = s.pos[y]!;
+        if (!Number.isFinite(px) || !Number.isFinite(py) || Math.abs(px) > 2147483600 || Math.abs(py) > 2147483600) continue;
+        if (bounded && (Math.round(px) < 0 || Math.round(py) < 0 || Math.round(px) >= W || Math.round(py) >= H)) continue;
+        hits.push(px, py);
+      }
+    if (!hits.length) return;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (let i = 0; i < hits.length; i += 2) {
+      x0 = Math.min(x0, hits[i]!);
+      x1 = Math.max(x1, hits[i]!);
+      y0 = Math.min(y0, hits[i + 1]!);
+      y1 = Math.max(y1, hits[i + 1]!);
+    }
+    const box = clampBox({ x0: Math.floor(x0), y0: Math.floor(y0), x1: Math.floor(x1) + 2, y1: Math.floor(y1) + 2 }, W, H);
+    if (!box) return;
+    // (each point shared between four pixels, its share added to their alpha in whole steps, as the original's)
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, alpha = new Uint16Array(bw * bh), w = 255 * k.weight;
+    const add = (x: number, y: number, v: number): void => {
+      if (x >= 0 && y >= 0 && x < bw && y < bh) alpha[y * bw + x] = Math.min(255, alpha[y * bw + x]! + Math.round(v * w));
+    };
+    for (let i = 0; i < hits.length; i += 2) {
+      const ix = Math.floor(hits[i]!), iy = Math.floor(hits[i + 1]!), fx = hits[i]! - ix, fy = hits[i + 1]! - iy, lx = ix - box.x0, ly = iy - box.y0;
+      add(lx, ly, (1 - fx) * (1 - fy));
+      add(lx + 1, ly, fx * (1 - fy));
+      add(lx, ly + 1, (1 - fx) * fy);
+      add(lx + 1, ly + 1, fx * fy);
+    }
+    const [cr, cg, cb] = rgbOf(this.style.colour), dab = new Float32Array(bw * bh * 4);
+    for (let i = 0; i < alpha.length; i++) {
+      const v = alpha[i]! / 255;
+      dab[4 * i] = (cr / 255) * v;
+      dab[4 * i + 1] = (cg / 255) * v;
+      dab[4 * i + 2] = (cb / 255) * v;
+      dab[4 * i + 3] = v;
+    }
+    // (no opacity option of its own: the stroke's opacity alone, as the original's)
+    this.layDab(dab, box, this.style.opacity);
   }
 
   // ---- the curve engine (the original's): each move of the pen draws, if asked, a line along it, and a curve through the pen's last points

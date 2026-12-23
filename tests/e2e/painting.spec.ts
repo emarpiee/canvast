@@ -2316,6 +2316,14 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 406, 481, gd))![3]).toBeGreaterThan(200);
     expect((await pixel(p, 418, 493, gd))![3]).toBeGreaterThan(200);
     expect((await pixel(p, 396, 481, gd))![3]).toBe(0);
+    // the Particle engine: its pages; the particles start on the first point, drawing it, and nothing is drawn far from the pen
+    await command(p, "painting.brushNew", { engine: "particlebrush" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush size", "Blending Mode", "Airbrush", "Rate", "Painting Mode"]);
+    await command(p, "painting.layerNew", {});
+    const pa = (await state(p)).active;
+    await stroke(p, [[300, 560, 1], [320, 560, 1], [340, 560, 1]], { colour: "#000000" });
+    expect((await pixel(p, 300, 560, pa))![3]).toBeGreaterThan(0);
+    expect((await pixel(p, 300, 620, pa))![3]).toBe(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

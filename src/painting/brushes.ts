@@ -14,7 +14,17 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle";
+/** The particle engine's own settings (the original's defaults): its particles, the steps each move takes, their pull, gravity and weight. */
+export interface ParticleSettings {
+  count: number;
+  iterations: number;
+  gravity: number;
+  weight: number;
+  scaleX: number;
+  scaleY: number;
+}
+export const PARTICLE_DEFAULTS: ParticleSettings = { count: 50, iterations: 10, gravity: 0.989, weight: 0.2, scaleX: 0.3, scaleY: 0.3 };
 /** The curve engine's own settings (the original's defaults): its line width, how many of the pen's last points its curves pass, their opacity. */
 export interface CurveSettings {
   makeConnection: boolean;
@@ -181,6 +191,7 @@ export interface Brush {
   spray?: SpraySettings;
   curve?: CurveSettings;
   grid?: GridSettings;
+  particle?: ParticleSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;

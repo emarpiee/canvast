@@ -146,3 +146,15 @@ describe("the grid engine's brushes", () => {
     expect(back.grid).toEqual(b.grid);
   });
 });
+
+describe("the particle engine's brushes", () => {
+  it("are read from a preset with the original's defaults, and written back the same", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const d = ENGINE_DEFAULTS["particlebrush"]!;
+    const b = brushFromPreset({ name: d.name, engine: "particlebrush", params: new Map([["paintop", "particlebrush"], ["brush_definition", d.params["brush_definition"]!], ["Particle/gravity", "-0.5"]]) }, "p.kpp").brush!;
+    expect(b.kind).toBe("particle");
+    expect(b.particle).toEqual({ count: 50, iterations: 10, gravity: -0.5, weight: 0.2, scaleX: 0.3, scaleY: 0.3 });
+    const back = brushFromPreset({ name: "p", engine: "particlebrush", params: presetOf(b).params }, "p2.kpp").brush!;
+    expect(back.particle).toEqual(b.particle);
+  });
+});
