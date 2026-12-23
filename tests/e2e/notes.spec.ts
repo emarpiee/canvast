@@ -49,6 +49,7 @@ const shows = (p: Page) => page(p).locator(".me-media img").evaluateAll((l) => l
 
 test("a markdown note opens in live mode with its library links, saves exactly what was typed, takes templates and pictures, and asks before changes are lost", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
     { name: "cat.png", mimeType: "image/png", buffer: CAT },
@@ -309,6 +310,7 @@ test("a table cell is the note's own words: one selection, the note's keys, its 
 
 test("a note's properties (YAML, as notes apps write them) are its item's tags, note and fields, both ways", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   // (written into the file when asked for: Settings > Notes; off by default)
   await p.getByTestId("view-settings").click();
   await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
@@ -373,6 +375,7 @@ test("a note's properties (YAML, as notes apps write them) are its item's tags, 
 
 test("[[links]] between notes: shown by their words, Ctrl+click opens the note, [[ offers the library's notes and canvases, kept as written", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   const PLAN = "# Plan\n\nSee [[Brief|the brief]].\n\nNot links: [plain words], \\[[escaped]]; keys <kbd>Ctrl</kbd>.\n";
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
@@ -473,6 +476,7 @@ test("a note's preview shows the pictures it links to (and an ![[embed]]), on th
 
 test("a note on a canvas opens in the note panel (a double-click, or Edit note): the same editor, saved in place, the card follows, renamed, undo never returns an old version", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   const NOTE = `# On the canvas\n\nFirst words.\n\n## Part two\n\n${"More of the page.\n\n".repeat(30)}`; // (long enough to cover the middle of the view, where it is pressed)
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "pic.png", mimeType: "image/png", buffer: makePng(60, 40, () => [200, 60, 40, 255]) });
@@ -606,6 +610,7 @@ test("a note on a canvas opens in the note panel (a double-click, or Edit note):
 
 test("a note's card lays its page out at its own size: a side handle flows the words, an even corner zooms, Part keeps the height set, Whole note follows the note at once", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   type Card = { assetId: string; w: number; h: number; pixelW: number; pixelH: number; page?: true };
   const cardNow = () => p.evaluate(() => window.__canvastDebug.objects()[0] as unknown as Card);
   const NOTE = `# Flowing\n\n${"Words that wrap at the width of the page they are laid out on. ".repeat(30)}\n`;
@@ -677,6 +682,7 @@ test("a note's card lays its page out at its own size: a side handle flows the w
 
 test("the note keeps what is done at it: Undo and Redo with the focus off its words are the note's, not the canvas's; nothing typed while it saves is lost", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   const NOTE = `# Keys\n\n${"Words on the page.\n\n".repeat(25)}`;
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles({ name: "keys.md", mimeType: "text/markdown", buffer: Buffer.from(NOTE) });
@@ -729,6 +735,7 @@ test("the note keeps what is done at it: Undo and Redo with the focus off its wo
 
 test("live, source and preview: a file is kept exactly as written; source shows its marks, preview draws its page and ticks its tasks; Ctrl+4, 5 and 6 switch", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   const SAME = "# Same\n\nfirst line\nsecond line\n\n==marked== and <kbd>Ctrl</kbd>\n\n> [!note] Title\n> body\n\n```c++ x\nint a;\n\n  int b;\n```\n\n````md\n```x\ny\n```\n````\n\n| a | b |\n| :--- | ---: |\n| *i* **b** | 2 |\n\n[[Foo (bar)]] and [x](obsidian://open?f=1)\n\n- [ ] to do\n";
   const FIXED = "T\n===\n\n* star   list\n\n2 * 3 * 4 ![c](cat%20(2).png)\n\n![[cat (2).png]]\n\n1. a\n\n   para\n\n| a |\n|:--|\n| 1 | 2 |\n";
   await command(p, "go.library");
@@ -796,6 +803,7 @@ test("live, source and preview: a file is kept exactly as written; source shows 
 test("a note copied from another notes app: its source, or the page it drew, shows its pictures; its properties join the note's at the save", async ({ app }) => {
   test.skip(test.info().project.name === "firefox", "Firefox does not let a test make a paste with its data");
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   const SOURCE = "---\ntitle: Sample\nstatus: new\ntags:\n  - alpha\n---\n# Sample\n\n| One | Two |\n| --- | --- |\n| ![[Mix (RGB) One.png]] | text |\n";
   const DRAWN = '<pre class="frontmatter language-yaml"><code class="language-yaml"><span class="token key">kind</span>: drawn\n<span class="token key">tags</span>:\n  - beta\n</code></pre><h1>Sample</h1><table><tbody><tr><td><span alt="Mix (RGB) One.png" src="Mix (RGB) One.png" class="internal-embed">Mix (RGB) One.png</span></td><td><img src="app://0abc/some/where/Mix%20(RGB)%20One.png?123"></td></tr></tbody></table>';
   await command(p, "go.library");
@@ -1003,6 +1011,7 @@ test("Cards show properties: a card shows the note's chosen properties, at once"
 
 test("Settings > Notes: Save on close saves without asking; Notes open in sets the mode; the / menu offers blocks at a line's start, never inside a word", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   await p.getByTestId("view-settings").click();
   await p.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Notes", exact: true }).click();
   await p.locator('[data-set="notes.saveOnClose"]').click({ force: true });
@@ -1357,6 +1366,7 @@ test("in the library's viewer the arrows go to the next note unless the cursor i
 
 test("Escape closes a note open on a canvas, in the panel and in the window: the first one right after it opens, from its words, and from the canvas with nothing selected; the editor's open list closes first", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   await p.evaluate(() => window.__canvastDebug.setSetting("notes.saveOnClose", true)); // (a change is saved on close, not asked about)
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([
@@ -1745,6 +1755,7 @@ test("Vim and Helix keys: their mode under the note, Escape is the editor's (nev
 
 test("hiding the note open in the viewer leaves it first: its changes asked about and saved, the saved version hidden; Cancel keeps it open and shown", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   await command(p, "go.library");
   await p.getByTestId("assets-import-input").setInputFiles([{ name: "keep.md", mimeType: "text/markdown", buffer: Buffer.from("# Keep\n\nwords\n") }, { name: "hide.md", mimeType: "text/markdown", buffer: Buffer.from("# Hide\n\nwords\n") }]);
   const entries = () => p.evaluate(async () => (await window.__canvastDebug.catalogEntries()).map((e) => ({ name: e.name, hidden: !!(e as { hidden?: boolean }).hidden })));

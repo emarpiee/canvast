@@ -358,6 +358,7 @@ test("a calendar's first event, with no calendar yet: a double-click on a day ma
 
 test("hidden notes beside the others while the hidden items are open: a part of the sidebar for the other kind, gone once locked", async ({ app }) => {
   const p = app.page;
+  await p.evaluate(() => window.__canvastDebug.setSetting("notes.nameFromTitle", false)); // (a save keeps the note's name: Name from title is tested on its own)
   const notes = view(p).locator(".pl-note[data-note]");
   // Two notes, one of them hidden, and a password.
   await command(p, "go.library");
