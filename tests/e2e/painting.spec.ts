@@ -1620,12 +1620,16 @@ test.describe("the Painting view", () => {
     await command(p, "painting.artistic", { enforce: true });
     await expect(p.getByRole("button", { name: "Gamut mask" })).toHaveAttribute("aria-pressed", "true");
     const b2 = (await cv.boundingBox())!, t2 = Math.trunc(Math.min(b2.width, b2.height) * 0.075), s2 = Math.min(b2.width - t2, b2.height), x2 = b2.x + t2 + Math.trunc((b2.width - t2 - s2) / 2) + s2 / 2, y2 = b2.y + Math.trunc((b2.height - s2) / 2) + s2 / 2;
+    // (a middle value again: at the lightest step every hue is white)
+    await p.mouse.click(b2.x + t2 / 2, b2.y + (b2.height * 5.5) / 11);
+    await expect.poll(async () => (await art()).light).toBe(5);
     const fg = (await state(p)).colour, pc = (await art()).piece;
     await p.mouse.click(x2 + (s2 / 2) * 0.93, y2);
     expect([(await art()).piece, (await state(p)).colour]).toEqual([pc, fg]);
     await p.mouse.click(x2 - (s2 / 2) * 0.93, y2);
     await expect.poll(async () => (await art()).piece).toBe(0);
-    expect((await state(p)).colour).not.toBe(fg);
+    const taken = (await state(p)).colour;
+    expect(parseInt(taken.slice(1, 3), 16)).toBeGreaterThan(parseInt(taken.slice(3, 5), 16) + 100);
     // turned half round, the right half is the clear one
     await command(p, "painting.gamutMask", { rotation: 180 });
     await p.mouse.click(x2 + (s2 / 2) * 0.93, y2);

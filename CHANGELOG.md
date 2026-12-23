@@ -7,6 +7,7 @@
 ### For developers
 
 - `src/painting/grid-warp.ts`: the Liquify grid and its brush dab, drawn by the shared grid; unit tests.
+- The Artistic Color Selector test takes a middle value before its gamut mask clicks (at the lightest every hue is white).
 
 ## 1.4.321 — Painting: Transform tool's Cage mode (2026-12-23)
 
