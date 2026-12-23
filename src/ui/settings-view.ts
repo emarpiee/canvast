@@ -276,6 +276,8 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.authorPosition", label: "Author position", control: { kind: "text", max: 200 } },
       { key: "painting.authorCompany", label: "Author company", control: { kind: "text", max: 200 } },
       { key: "painting.authorContact", label: "Author contact", control: { kind: "text", max: 200 } },
+      { key: "painting.canvasMessages", label: "On-canvas messages", help: "The tools' short messages over the painting (a locked layer, a measure, the blending mode).", control: { kind: "toggle" } },
+      { key: "painting.zoomMargin", label: "Zoom margin size", help: "Room round the painting when it is zoomed to fit.", control: { kind: "range", min: 0, max: 200, step: 1, unit: "px" } },
       { key: "painting.zoomSteps", label: "Zoom steps", help: "Zoom levels between each doubling (keys and buttons).", control: { kind: "range", min: 1, max: 32, step: 1 } },
       { key: "painting.zoomHorizontal", label: "Zoom drag across", help: "Dragging to zoom reads left and right, not up and down.", control: { kind: "toggle" } },
       { key: "painting.pasteTransform", label: "Transform after paste", help: "Paste picks the Transform tool on what was pasted.", control: { kind: "toggle" } },

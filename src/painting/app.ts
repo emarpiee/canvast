@@ -3122,7 +3122,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The origin's place, as the original's message while it moves. */
   const sayOrigin = (): void => {
     const [x, y] = multiOrigin();
-    host.say(`X: ${x.toFixed(1)} px, Y: ${y.toFixed(1)} px`);
+    flash(`X: ${x.toFixed(1)} px, Y: ${y.toFixed(1)} px`);
   };
   /** The origin's lines (when Show Origin is on), the points added, and its dot, as the original draws them. */
   function drawMultibrush(): void {
@@ -3196,7 +3196,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     cancelAnimationFrame(sayFrame);
     sayFrame = requestAnimationFrame(() => {
       const m = measured();
-      host.say(`${measuredText(m.distance)}, ${m.angle.toFixed(1)}°`);
+      flash(`${measuredText(m.distance)}, ${m.angle.toFixed(1)}°`);
     });
   }
   /** The Zoom tool's mode (in at first each time, as the original's), and whether Ctrl was held at the last move (it swaps the cursor). */
@@ -3977,6 +3977,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     sx.closePath();
   }
   let fitted = false;
+  /** A tool's short message over the painting, as the original's floating messages (Show on-canvas popup messages turns them off). */
+  function flash(t: string): void {
+    if (host.setting("canvasMessages") !== false) host.say(t);
+  }
   function fit(how: "page" | "width" | "height" = "page"): void {
     const p = painting;
     if (!p) return;
@@ -3985,7 +3989,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     fitted = true;
     // (the panels are docked beside the stage, not over it: the painting is fitted to the stage)
     const left = r.left, right = r.right;
-    const kw = (right - left - 48) / p.width, kh = (r.height - 48) / p.height;
+    // (Zoom Margin Size, as the original's: the room on each side)
+    const m = 2 * Math.max(0, Number(host.setting("zoomMargin") ?? 24));
+    const kw = (right - left - m) / p.width, kh = (r.height - m) / p.height;
     const k = how === "width" ? kw : how === "height" ? kh : Math.min(kw, kh);
     pose = { ...pose, cx: p.width / 2, cy: p.height / 2, zoom: clamp(Number.isFinite(k) && k > 0 ? k : 1, 0.02, 32) };
     const d = (left + right) / 2 - (r.left + r.width / 2);
@@ -4081,7 +4087,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** A press of the Enclose and Fill tool: the area drawn as its Enclosing method says, as the original's. */
   function enclosePress(e: PointerEvent): void {
     const why = painting?.whyNotPaint();
-    if (why) return host.say(why);
+    if (why) return flash(why);
     const m = prefs.enclose.method, q = at(e);
     if (m === "path") return bezierPress(e);
     if (figure) return;
@@ -4114,7 +4120,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       figure = { kind: "gradient", start: q, end: q };
     } else if (tool === "line") {
       const why = painting?.whyNotPaint();
-      if (why) return host.say(why);
+      if (why) return flash(why);
       const pressure = prefs.shapes.line.sensors ? pressureOf(e) : 1;
       figure = { kind: "line", start: q, end: q, pts: [[q[0], q[1], pressure]], altHeld: e.altKey, preview: null, shownAt: q, frame: 0, origin: q };
       snapper.end();
@@ -4564,10 +4570,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!p || !f) return false;
     if (paste) {
       // (Paste into Active Layer, as the original's: the pasted picture, the painting's size, is what the tool takes, over the layer as it is)
-      if (f.node.kind !== "paint") return host.say("Paste into a paint layer."), false;
-      if (f.node.locked) return host.say(`“${f.node.name}” is locked.`), false;
+      if (f.node.kind !== "paint") return flash("Paste into a paint layer."), false;
+      if (f.node.locked) return flash(`“${f.node.name}” is locked.`), false;
       const box = exactBox({ w: p.width, h: p.height, a: Uint8Array.from(ctxOf(paste).getImageData(0, 0, p.width, p.height).data.filter((_, i) => i % 4 === 3)) });
-      if (!box) return host.say("There is nothing to paste."), false;
+      if (!box) return flash("There is nothing to paste."), false;
       const copy = makeCanvas(p.width, p.height);
       ctxOf(copy).drawImage(p.canvases.get(f.node.id)!, 0, 0);
       const args = tfm.freeArgs(box);
@@ -4577,7 +4583,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const ids: string[] = [];
     const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
     add(f.node);
-    if (!ids.length) return host.say(`“${f.node.name}” is locked.`), false;
+    if (!ids.length) return flash(`“${f.node.name}” is locked.`), false;
     const sel = p.selection;
     let box: Box | null = null;
     for (const id of ids) {
@@ -4587,7 +4593,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (b) box = box ? { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) } : b;
     }
     // (nothing there: the original says it cannot transform an empty layer)
-    if (!box) return host.say("Cannot transform empty layer "), false;
+    if (!box) return flash("Cannot transform empty layer "), false;
     // (with a selection, the box is the selection's own, as the original's: what is selected moves, painted or not)
     if (sel) {
       const box2 = exactBox({ w: p.width, h: p.height, a: p.selectionAlpha()! });
@@ -4985,10 +4991,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (the mirror lines mirror each of the Multibrush's copies too)
     const hands = copies([hx, hy], multiHands);
     const cloneFrom = cloneFor(brush(), hx, hy);
-    if (typeof cloneFrom === "string") return host.say(cloneFrom);
+    if (typeof cloneFrom === "string") return flash(cloneFrom);
     const s = p.begin({ ...styleNow(), ...(hands ? { hands } : {}), ...(cloneFrom ? { clone: cloneFrom } : {}) });
     if (typeof s === "string") {
-      host.say(s);
+      flash(s);
       return;
     }
     // (the line calmed as Tool Options say; the stabilizer samples on a clock while the pen is down, so the line catches up when it rests)
@@ -5293,7 +5299,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (tool === "enclose") return enclosePress(e);
     if (tool === "smartPatch") {
       const why = painting?.whyNotPaint();
-      if (why) return host.say(why);
+      if (why) return flash(why);
       patchPts = [at(e)];
       return redrawOver();
     }
@@ -5336,7 +5342,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const ids: string[] = [];
     const add = (n: LayerMeta): void => void (n.kind === "paint" ? !n.locked && ids.push(n.id) : n.children?.forEach(add));
     add(f.node);
-    if (!ids.length) return host.say(`“${f.node.name}” is locked.`);
+    if (!ids.length) return flash(`“${f.node.name}” is locked.`);
     const copies = new Map<string, Canvas>();
     for (const id of ids) {
       const c = makeCanvas(p.width, p.height);
@@ -6618,7 +6624,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else prefs.blends[prefs.brush] = m;
         keep();
         syncValues();
-        host.say(`Blending: ${BLEND_NAMES[m]}`);
+        flash(`Blending: ${BLEND_NAMES[m]}`);
         return ok;
       }
       case "blendStep": {
@@ -7724,7 +7730,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (!cp) return fail("The layer could not be kept.");
         if (had.includes(cp)) return { ok: true, id: cp.id, what: `Nothing changed since “${cp.name}”` };
         drawVersions();
-        host.say(`Checkpoint of “${node.name}” saved`);
+        flash(`Checkpoint of “${node.name}” saved`);
         return { ok: true, id: cp.id };
       }
       case "checkpointBack":
@@ -9393,7 +9399,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           tt.mode = mode as TransformMode;
           // (into or out of Warp or Cage the transform starts again, as the original's; into Perspective the whole free transform becomes its matrix)
           if (tf && (fromPoints || warping() || liquifying() || meshing())) (tf.args = tf.start), (tf.persp = tfm.P_IDENTITY), delete tf.warp, delete tf.liq, delete tf.mesh, (tf.msel = []);
-          if (mode === "cage") host.say("Create 3 points on the canvas to begin");
+          if (mode === "cage") flash("Create 3 points on the canvas to begin");
           else if (tf && mode === "perspective") (tf.persp = tfFinal(tf)), (tf.args = tfm.freeArgs(tf.bounds));
           if (tf) transformPreview();
         }

@@ -3764,6 +3764,13 @@ test.describe("the Painting view", () => {
     await command(p, "painting.zoomIn");
     expect((await state(p)).pose.zoom).toBeCloseTo(2, 6);
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.zoomSteps", 2));
+    // Zoom Margin Size: a wider margin fits the painting smaller
+    await command(p, "painting.fit");
+    const fit24 = (await state(p)).pose.zoom;
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.zoomMargin", 120));
+    await command(p, "painting.fit");
+    expect((await state(p)).pose.zoom).toBeLessThan(fit24);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.zoomMargin", 24));
     // Canvas-only settings: with the panels kept, Tab hides the bars only
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.canvasOnlyDockers", false));
     await command(p, "painting.canvasOnly", { on: true });

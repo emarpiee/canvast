@@ -26,6 +26,7 @@
 - **Added:** Brush tags of your own, as the original's: New, Rename, Delete with Undo deletion, and a brush's Assign to tag and Remove from this tag ([Painting](MANUAL.md#painting))
 - **Added:** The Touch panel, as the original's touch docker: big buttons for files, undo, view turning and zoom, opacity, colour, brush size, the previous brush and Clear ([Painting](MANUAL.md#painting))
 - **Added:** Manage Resources edits a brush preset's tags: Add tag and a remove button on each, as the original's ([Painting](MANUAL.md#painting))
+- **Added:** Painting settings from the original's General › Window: On-canvas messages and Zoom margin size ([Painting](MANUAL.md#painting))
 
 ### For developers
 
