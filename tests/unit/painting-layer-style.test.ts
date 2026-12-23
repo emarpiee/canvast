@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cleanStyle, defaultStyle, dilate, hasEffects, satinAlpha, shadowAlpha, strokeAlpha, styleReach } from "../../src/painting/layer-style";
+import { bevelAlphas, bumpmap, cleanStyle, defaultStyle, dilate, hasEffects, satinAlpha, shadowAlpha, strokeAlpha, styleReach } from "../../src/painting/layer-style";
 
 describe("painting layer styles", () => {
   test("a style read from a file or a command keeps what fits and puts defaults for the rest", () => {
@@ -53,5 +53,21 @@ describe("Satin and Stroke", () => {
     expect(s.gradientOverlay).toMatchObject({ style: "diamond", blend: "behind" });
     expect(hasEffects(s)).toBe(true);
     expect(styleReach(s)).toBe(127); // (half the 250 px stroke, across the edge)
+  });
+});
+
+describe("Bevel and Emboss", () => {
+  const W = 30, sq = Uint8Array.from({ length: W * W }, (_, i) => (i % W >= 10 && i % W < 20 && Math.floor(i / W) >= 10 && Math.floor(i / W) < 20 ? 255 : 0));
+  test("a flat height map is lit evenly (the original's compensation makes it full)", () => {
+    const b = bumpmap(new Uint8Array(W * W).fill(90), W, W, 120, 30, 100, false);
+    expect(b[15 * W + 15]).toBe(Math.min(255, Math.trunc(Math.trunc(Math.sin(Math.PI / 6) * 255) / Math.sin(Math.PI / 6))));
+  });
+  test("an inner bevel stays inside the shape, an outer one reaches past it, and light and shadow take opposite sides", () => {
+    const f = { ...defaultStyle().bevel, on: true, size: 4 };
+    const inner = bevelAlphas(f, 120, sq, W, W, null), outer = bevelAlphas({ ...f, style: "outer" }, 120, sq, W, W, null);
+    expect(inner.shadow[15 * W + 7]! + inner.highlight[15 * W + 7]!).toBe(0);
+    expect(outer.shadow[15 * W + 8]! + outer.highlight[15 * W + 8]! + outer.shadow[15 * W + 21]! + outer.highlight[15 * W + 21]!).toBeGreaterThan(0);
+    const left = inner.highlight[15 * W + 10]! - inner.shadow[15 * W + 10]!, right = inner.highlight[15 * W + 19]! - inner.shadow[15 * W + 19]!;
+    expect(Math.sign(left)).toBe(-Math.sign(right));
   });
 });

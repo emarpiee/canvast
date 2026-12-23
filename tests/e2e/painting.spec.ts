@@ -415,7 +415,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerStyle", { ask: true });
     await expect(win).toBeVisible();
     // (only the effects made so far can be ticked; the others say so)
-    await expect(win.getByRole("checkbox", { name: "Use Bevel and Emboss" })).toBeDisabled();
+    await expect(win.getByRole("radio", { name: "Styles" })).toBeDisabled(); // (saved styles: not yet)
     await win.getByRole("checkbox", { name: "Use Drop Shadow" }).check();
     await expect.poll(async () => (await layers()).find((l) => l.id === ink)!.styled).toBe(true); // (the preview)
     await win.getByRole("button", { name: "Cancel" }).click();
@@ -447,6 +447,10 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 195, 300))!.slice(0, 3)).toEqual([0, 0, 255]);
     expect((await pixel(p, 150, 300))!.slice(0, 3)).toEqual([255, 255, 255]);
     expect((await pixel(p, 300, 300))!.slice(0, 3)).not.toEqual([255, 0, 0]);
+    // Bevel and Emboss: the light side and the shadow side of the square's edge differ
+    await command(p, "painting.layerStyle", { layer: ink, style: { bevel: { on: true, size: 10 } } });
+    const lit = (await pixel(p, 203, 300))!, shaded = (await pixel(p, 397, 300))!;
+    expect(lit.slice(0, 3)).not.toEqual(shaded.slice(0, 3));
     // the window shows the gradient it fills with, as a button that opens the list
     await command(p, "painting.layerStyle", { ask: true });
     await win.getByRole("radio", { name: "Gradient Overlay" }).check();

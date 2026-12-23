@@ -22,16 +22,17 @@ export interface LayerStyleWindowCtx {
   nameOf(kind: "gradient" | "pattern", id: string): string;
 }
 
-/** The original's list, in its order; the pages without `fx` are not made yet. Contour and Texture are under Bevel and Emboss. */
-const PAGES: ReadonlyArray<{ id: string; name: string; fx?: FxKey; under?: true }> = [
+/** The original's list, in its order (the Styles page is not made yet). Contour and Texture are parts of Bevel and Emboss, ticked by their own key. */
+type PageId = FxKey | "contour" | "texture" | "styles";
+const PAGES: ReadonlyArray<{ id: PageId; name: string; fx?: FxKey; under?: true; tick?: "contourOn" | "textureOn" }> = [
   { id: "styles", name: "Styles" },
   { id: "dropShadow", name: "Drop Shadow", fx: "dropShadow" },
   { id: "innerShadow", name: "Inner Shadow", fx: "innerShadow" },
   { id: "outerGlow", name: "Outer Glow", fx: "outerGlow" },
   { id: "innerGlow", name: "Inner Glow", fx: "innerGlow" },
-  { id: "bevel", name: "Bevel and Emboss" },
-  { id: "contour", name: "Contour", under: true },
-  { id: "texture", name: "Texture", under: true },
+  { id: "bevel", name: "Bevel and Emboss", fx: "bevel" },
+  { id: "contour", name: "Contour", fx: "bevel", under: true, tick: "contourOn" },
+  { id: "texture", name: "Texture", fx: "bevel", under: true, tick: "textureOn" },
   { id: "satin", name: "Satin", fx: "satin" },
   { id: "colorOverlay", name: "Color Overlay", fx: "colorOverlay" },
   { id: "gradientOverlay", name: "Gradient Overlay", fx: "gradientOverlay" },
@@ -59,7 +60,24 @@ function fillRows(fill: string, o: LayerStyle["gradientOverlay"]): PaintSetting[
   return [{ k: "colour", t: "colour", label: "Color", def: o.colour }];
 }
 /** A page's rows, as the original's page shows them (its group boxes and labels); `now` is the effect as it is set. */
-function pageSections(fx: FxKey, d: LayerStyle, now: LayerStyle): PaintSection[] {
+function pageSections(page: PageId, d: LayerStyle, now: LayerStyle): PaintSection[] {
+  const b = d.bevel;
+  if (page === "contour") return [{ title: "Elements", items: [{ k: "contourAntiAliased", t: "toggle", label: "Anti-aliased", tip: "Smooth the contour", def: b.contourAntiAliased }, range("contourRange", "Range", 1, 100, b.contourRange)] }];
+  if (page === "texture") return [{ title: "Elements", items: [range("textureScale", "Scale", 0, 100, b.textureScale), range("textureDepth", "Depth", -1000, 1000, b.textureDepth), { k: "textureInvert", t: "toggle", label: "Invert", def: b.textureInvert }, { k: "textureAlign", t: "toggle", label: "Link with Layer", def: b.textureAlign }] }];
+  if (page === "bevel")
+    return [
+      { title: "Structure", items: [{ k: "style", t: "choice", label: "Style", opts: [["outer", "Outer Bevel"], ["inner", "Inner Bevel"], ["emboss", "Emboss"], ["pillow", "Pillow Emboss"]], def: b.style, dropdown: true }, range("depth", "Depth", 0, 100, b.depth), { k: "direction", t: "choice", label: "Direction", opts: [["up", "Up"], ["down", "Down"]], def: b.direction, dropdown: true }, range("size", "Size", 0, 250, b.size), range("soften", "Soften", 0, 18, b.soften)] },
+      {
+        title: "Shading",
+        items: [
+          range("angle", "Angle", -179, 180, b.angle), { k: "globalLight", t: "toggle", label: "Use global light", def: b.globalLight }, range("altitude", "Altitude", 0, 90, b.altitude), { k: "glossAntiAliased", t: "toggle", label: "Anti-aliased", tip: "Smooth the gloss contour", def: b.glossAntiAliased },
+          { k: "highlightBlend", t: "choice", label: "Highlight Mode", opts: BLEND_OPTS, def: b.highlightBlend, dropdown: true }, { k: "highlightColour", t: "colour", label: "Highlight Color", def: b.highlightColour }, range("highlightOpacity", "Highlight Opacity", 0, 100, b.highlightOpacity),
+          { k: "shadowBlend", t: "choice", label: "Shadow Mode", opts: BLEND_OPTS, def: b.shadowBlend, dropdown: true }, { k: "shadowColour", t: "colour", label: "Shadow Color", def: b.shadowColour }, range("shadowOpacity", "Shadow Opacity", 0, 100, b.shadowOpacity),
+        ],
+      },
+    ];
+  if (page === "styles") return [];
+  const fx: FxKey = page;
   if (fx === "satin") {
     const o = d.satin;
     return [{ title: "Structure", items: [{ k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: o.blend, dropdown: true }, { k: "colour", t: "colour", label: "Color", def: o.colour }, range("opacity", "Opacity", 0, 100, o.opacity), range("angle", "Angle", -179, 180, o.angle), range("distance", "Distance", 0, 250, o.distance), range("size", "Size", 0, 250, o.size), { k: "antiAliased", t: "toggle", label: "Anti-aliased", tip: "Smooth the contour", def: o.antiAliased }, { k: "invert", t: "toggle", label: "Invert", def: o.invert }] }];
@@ -110,7 +128,8 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
   document.querySelector<HTMLDialogElement>("dialog.pt-style-dlg")?.close();
   const s: LayerStyle = was ? structuredClone(was) : defaultStyle();
   const kept = PAGES.find((x) => x.id === ctx.page() && x.fx);
-  let page: FxKey = kept?.fx ?? "dropShadow";
+  let page: PageId = kept?.id ?? "dropShadow";
+  const fxOf = (id: PageId): FxKey => PAGES.find((x) => x.id === id)!.fx!;
   let done = false;
   const dlg = ctx.dialog({
     className: "confirm list-dialog pt-filter-dlg pt-style-dlg",
@@ -126,16 +145,18 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
       </div>`,
   });
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
-  const fx = (): LayerStyle[FxKey] => s[page];
+  const fx = (): LayerStyle[FxKey] => s[fxOf(page)];
   const defaults = defaultStyle();
   /** The gradient or pattern the page's effect fills with, as a button that opens its list (none for the others). */
   const resKind = (): "gradient" | "pattern" | null => {
     const f = fx() as unknown as Record<string, unknown>;
-    return page === "gradientOverlay" || (page === "stroke" && f["fill"] === "gradient") ? "gradient" : page === "patternOverlay" || (page === "stroke" && f["fill"] === "pattern") ? "pattern" : null;
+    return page === "gradientOverlay" || (page === "stroke" && f["fill"] === "gradient") ? "gradient" : page === "patternOverlay" || page === "texture" || (page === "stroke" && f["fill"] === "pattern") ? "pattern" : null;
   };
+  /** The key the page keeps its gradient or pattern under. */
+  const resKey = (kind: "gradient" | "pattern"): string => (page === "texture" ? "texturePattern" : kind);
   const drawRes = (): void => {
-    const kind = resKind(), f = fx() as unknown as Record<string, string>;
-    q("[data-ls-res]").innerHTML = kind ? resourceRowHtml(kind === "gradient" ? "Gradient" : "Pattern", kind, kind, ctx.nameOf(kind, f[kind]!) || f[kind]!) : "";
+    const kind = resKind(), f = fx() as unknown as Record<string, string>, id = kind ? f[resKey(kind)]! : "";
+    q("[data-ls-res]").innerHTML = kind ? resourceRowHtml(kind === "gradient" ? "Gradient" : "Pattern", kind, kind, ctx.nameOf(kind, id) || id) : "";
   };
   const build = (): void => {
     drawRes();
@@ -157,7 +178,7 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
       show();
     },
     reset: (keys) => {
-      const f = fx() as unknown as Record<string, unknown>, d = defaults[page] as unknown as Record<string, unknown>;
+      const f = fx() as unknown as Record<string, unknown>, d = defaults[fxOf(page)] as unknown as Record<string, unknown>;
       for (const r of keys) {
         if (r.k === "angle" && f["globalLight"]) s.globalAngle = defaults.globalAngle;
         else f[r.k] = d[r.k];
@@ -167,8 +188,8 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
   });
   const list = (): string =>
     `<ul class="choice-tree" role="tree" aria-label="Effects">${PAGES.map((x) => {
-      const on = x.fx ? s[x.fx].on : false, tick = x.id === "styles" ? "" : `<input type="checkbox" data-ls-on="${x.id}" aria-label="Use ${esc(x.name)}"${on ? " checked" : ""}${x.fx ? "" : ` disabled title="${NOT_YET}"`}>`;
-      return `<li class="tree-row choice-row pt-style-row" role="treeitem" style="--depth:${x.under ? 1 : 0}">${tick}<label class="choice-name"${x.fx ? "" : ` title="${NOT_YET}"`}><input type="radio" name="pt-style-page" data-ls-page="${x.id}"${x.fx === page && x.id === page ? " checked" : ""}${x.fx ? "" : " disabled"}><span>${esc(x.name)}</span></label></li>`;
+      const on = x.fx ? (s[x.fx] as unknown as Record<string, boolean>)[x.tick ?? "on"] : false, tick = x.id === "styles" ? "" : `<input type="checkbox" data-ls-on="${x.id}" aria-label="Use ${esc(x.name)}"${on ? " checked" : ""}${x.fx ? "" : ` disabled title="${NOT_YET}"`}>`;
+      return `<li class="tree-row choice-row pt-style-row" role="treeitem" style="--depth:${x.under ? 1 : 0}">${tick}<label class="choice-name"${x.fx ? "" : ` title="${NOT_YET}"`}><input type="radio" name="pt-style-page" data-ls-page="${x.id}"${x.id === page ? " checked" : ""}${x.fx ? "" : " disabled"}><span>${esc(x.name)}</span></label></li>`;
     }).join("")}</ul>`;
   const render = (): void => {
     q<HTMLInputElement>("[data-ls-master]").checked = s.on;
@@ -200,11 +221,11 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
     else if (el.matches("[data-ls-on]")) {
       const p = PAGES.find((x) => x.id === el.dataset["lsOn"]);
       if (!p?.fx) return;
-      s[p.fx].on = el.checked;
+      (s[p.fx] as unknown as Record<string, boolean>)[p.tick ?? "on"] = el.checked;
     } else if (el.matches("[data-ls-page]")) {
       const p = PAGES.find((x) => x.id === el.dataset["lsPage"]);
       if (!p?.fx) return;
-      page = p.fx;
+      page = p.id;
       ctx.keepPage(p.id);
       build();
       return;
@@ -219,7 +240,7 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
       const kind = res.dataset["fKind"] as "gradient" | "pattern", at = page;
       void ctx.pick(kind, res).then((id) => {
         if (!id || done || page !== at) return;
-        (s[page] as unknown as Record<string, string>)[kind] = id;
+        (fx() as unknown as Record<string, string>)[resKey(kind)] = id;
         drawRes();
         show();
       });

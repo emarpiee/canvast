@@ -8,6 +8,7 @@ import { LAYER_BLEND_NAMES } from "./composite-ops";
 import { gaussianBlur, gaussReach } from "./filter-convolve";
 import { resolveResource, type FilterIO, type FilterImage } from "./filter-kit";
 import { paintGradient, type Gradient, type GradientShape } from "./gradient";
+import { growMask, shrinkMask } from "./select-filters";
 
 /** An effect's blending mode: any mode a layer has, by its id. */
 type BlendMode = string;
@@ -89,6 +90,42 @@ export interface StrokeFx extends FillFx {
   size: number;
   position: (typeof STROKE_POSITIONS)[number];
 }
+export const BEVEL_STYLES = ["outer", "inner", "emboss", "pillow"] as const;
+/** Bevel and Emboss, with its Contour and Texture (the original's bevel and emboss settings). */
+export interface BevelFx {
+  on: boolean;
+  style: (typeof BEVEL_STYLES)[number];
+  /** %, 0 to 100 */
+  depth: number;
+  direction: "up" | "down";
+  /** px, 0 to 250 */
+  size: number;
+  /** px, 0 to 18 */
+  soften: number;
+  angle: number;
+  globalLight: boolean;
+  /** Degrees, 0 to 90 */
+  altitude: number;
+  glossAntiAliased: boolean;
+  highlightBlend: BlendMode;
+  highlightColour: string;
+  highlightOpacity: number;
+  shadowBlend: BlendMode;
+  shadowColour: string;
+  shadowOpacity: number;
+  contourOn: boolean;
+  contourAntiAliased: boolean;
+  /** %, 1 to 100 */
+  contourRange: number;
+  textureOn: boolean;
+  texturePattern: string;
+  /** %, 0 to 100 */
+  textureScale: number;
+  /** %, −1000 to 1000 */
+  textureDepth: number;
+  textureInvert: boolean;
+  textureAlign: boolean;
+}
 export interface LayerStyle {
   /** Enable Effects */
   on: boolean;
@@ -98,6 +135,7 @@ export interface LayerStyle {
   innerShadow: ShadowFx;
   outerGlow: ShadowFx;
   innerGlow: ShadowFx;
+  bevel: BevelFx;
   satin: SatinFx;
   colorOverlay: OverlayFx;
   gradientOverlay: FillFx;
@@ -116,6 +154,7 @@ export const defaultStyle = (): LayerStyle => ({
   innerShadow: { ...shadowBase },
   outerGlow: { ...shadowBase, ...glow },
   innerGlow: { ...shadowBase, ...glow, knocksOut: false },
+  bevel: { on: false, style: "inner", depth: 100, direction: "up", size: 21, soften: 0, angle: 120, globalLight: true, altitude: 30, glossAntiAliased: false, highlightBlend: "screen", highlightColour: "#ffffff", highlightOpacity: 75, shadowBlend: "multiply", shadowColour: "#000000", shadowOpacity: 75, contourOn: false, contourAntiAliased: false, contourRange: 100, textureOn: false, texturePattern: "grain", textureScale: 100, textureDepth: 100, textureInvert: false, textureAlign: true },
   satin: { on: false, blend: "linear_burn", colour: "#000000", opacity: 75, angle: 120, distance: 8, size: 7, antiAliased: false, invert: false },
   colorOverlay: { on: false, blend: "multiply", colour: "#ffffff", opacity: 75 },
   gradientOverlay: { ...fillBase, fill: "gradient", angle: 90 },
@@ -135,7 +174,7 @@ const KIND: Record<ShadowKind, { inverts: boolean; edgeHidden: boolean; knocksOu
 
 export const hasEffects = (s: LayerStyle | undefined): boolean => !!s?.on && FX_KEYS.some((k) => s[k].on);
 /** Every effect of a style, in the original's list order. */
-export const FX_KEYS = ["dropShadow", "innerShadow", "outerGlow", "innerGlow", "satin", "colorOverlay", "gradientOverlay", "patternOverlay", "stroke"] as const;
+export const FX_KEYS = ["dropShadow", "innerShadow", "outerGlow", "innerGlow", "bevel", "satin", "colorOverlay", "gradientOverlay", "patternOverlay", "stroke"] as const;
 export type FxKey = (typeof FX_KEYS)[number];
 const reachOf = (f: ShadowFx): number => {
   const sp = Math.trunc((f.spread * f.size + 50) / 100), bl = f.size - sp;
@@ -147,6 +186,7 @@ export const styleReach = (s: LayerStyle): number =>
     (["dropShadow", "innerShadow", "outerGlow", "innerGlow"] as const).reduce((m, k) => (s[k].on ? Math.max(m, reachOf(s[k])) : m), 0),
     s.satin.on ? s.satin.distance + (s.satin.size ? gaussReach(s.satin.size) : 0) + 1 : 0,
     s.stroke.on ? (s.stroke.position === "center" ? Math.ceil(s.stroke.size / 2) : s.stroke.size) + 2 : 0,
+    s.bevel.on ? s.bevel.size + (s.bevel.soften ? gaussReach(s.bevel.soften) : 0) + 2 : 0,
   );
 
 // ---- the selection's steps, on alpha (a byte a pixel)
@@ -324,6 +364,95 @@ export function strokeAlpha(f: StrokeFx, src: Uint8Array, w: number, h: number):
   return Uint8Array.from(grown, (v, i) => Math.round((v * (255 - shrunk[i]!)) / 255));
 }
 
+/** The original's bevel steps: `size` rings from the shape grown by `initial − 1` down to shrunk, each a step lighter (or darker, `invert`). */
+function bevelRamp(src: Uint8Array, dst: Uint8Array, w: number, h: number, size: number, initial: number, invert: boolean): void {
+  for (let i = 0; i < size; i++) {
+    const grow = initial - i - 1, v = Math.round(((invert ? size - i - 1 : i + 1) / size) * 255);
+    const m = { w, h, a: Uint8Array.from(src) };
+    if (grow > 0) growMask(m, grow);
+    else if (grow < 0) shrinkMask(m, -grow, true);
+    for (let k = 0; k < dst.length; k++) if (m.a[k]) dst[k] = Math.round(dst[k]! + ((v - dst[k]!) * m.a[k]!) / 255);
+  }
+}
+/** The original's bump map (LINEAR, no ambient, compensated): each pixel lit by a light at `azimuth` and `elevation` over the height map. */
+export function bumpmap(a: Uint8Array, w: number, h: number, azimuth: number, elevation: number, depth: number, invert: boolean): Uint8Array {
+  const az = (Math.PI * azimuth) / 180, el = (Math.PI * elevation) / 180;
+  const lx = Math.trunc(Math.cos(az) * Math.cos(el) * 255), ly = Math.trunc(Math.sin(az) * Math.cos(el) * 255), lz = Math.trunc(Math.sin(el) * 255);
+  const nz = Math.trunc((6 * 255) / Math.max(depth, 1)), nz2 = nz * nz, nzlz = nz * lz, comp = Math.sin(el), out = new Uint8Array(w * h);
+  const at = (x: number, y: number): number => {
+    const v = x < 0 || y < 0 || x >= w || y >= h ? 0 : a[y * w + x]!;
+    return invert ? 255 - v : v;
+  };
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const nx = at(x - 1, y - 1) + at(x - 1, y) + at(x - 1, y + 1) - at(x + 1, y - 1) - at(x + 1, y) - at(x + 1, y + 1);
+      const ny = at(x - 1, y + 1) + at(x, y + 1) + at(x + 1, y + 1) - at(x - 1, y - 1) - at(x, y - 1) - at(x + 1, y - 1);
+      let shade: number;
+      if (nx === 0 && ny === 0) shade = lz;
+      else {
+        const ndotl = nx * lx + ny * ly + nzlz;
+        shade = ndotl < 0 ? 0 : Math.trunc(ndotl / Math.sqrt(nx * nx + ny * ny + nz2));
+      }
+      out[y * w + x] = Math.min(255, Math.trunc(shade / comp));
+    }
+  return out;
+}
+/** The original's contrast of a texture's lightness, −1 to 1. */
+const contrastLut = (c: number): Uint8Array =>
+  Uint8Array.from({ length: 256 }, (_, i) => {
+    const slant = Math.tan((c + 1) * (Math.PI / 4));
+    return Math.min(255, Math.max(0, Math.round((((i - 127) / 127 - 0.5) * slant + 0.5) * 255)));
+  });
+/**
+ * Bevel and Emboss, as the original's: the shape's edge made into a height map (by its style), textured and contoured, lit from the angle
+ * and altitude, glossed and softened; its dark half the shadow's alpha and its light half the highlight's, each kept within the shape grown
+ * as far as its style reaches.
+ */
+export function bevelAlphas(f: BevelFx, globalAngle: number, src: Uint8Array, w: number, h: number, texture: FilterImage | null): { shadow: Uint8Array; highlight: Uint8Array } {
+  const bump = new Uint8Array(w * h), size = f.size;
+  let reach = 0;
+  if (f.style === "outer") bevelRamp(src, bump, w, h, size, size, false), (reach = size);
+  else if (f.style === "inner") bevelRamp(src, bump, w, h, size, 0, false);
+  else if (f.style === "emboss") bevelRamp(src, bump, w, h, size, (reach = Math.ceil(size / 2)), false);
+  else {
+    const hc = Math.ceil(size / 2), hf = Math.floor(size / 2);
+    bevelRamp(src, bump, w, h, hc, hc, false);
+    bevelRamp(src, bump, w, h, hf, 0, true);
+    reach = hc;
+  }
+  const limit = { w, h, a: Uint8Array.from(src) };
+  if (reach > 0) growMask(limit, reach);
+  let b: Uint8Array = bump;
+  if (f.textureOn && texture && f.textureScale > 0) {
+    // (the pattern's lightness repeated from the paint's corner, its contrast by the depth, then multiplied in)
+    const box = f.textureAlign ? paintBox(src, w, h) : { x0: 0, y0: 0 }, k = f.textureScale / 100, d = f.textureDepth;
+    const adj = Math.abs(d) <= 100 ? Math.round((1 - Math.abs(d) / 100) * -127) : Math.round(((Math.abs(d) - 100) / 900) * 127);
+    const lut = contrastLut(Math.max(-1, Math.min(1, adj / 127))), tw = texture.width, th = texture.height, td = texture.data;
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const tx = ((Math.floor((x - box.x0) / k) % tw) + tw) % tw, ty = ((Math.floor((y - box.y0) / k) % th) + th) % th, o = (ty * tw + tx) * 4;
+        let v = Math.round(((0.299 * td[o]! + 0.587 * td[o + 1]! + 0.114 * td[o + 2]!) * td[o + 3]!) / 255);
+        if (d < 0) v = 255 - v;
+        b[y * w + x] = Math.round((b[y * w + x]! * lut[v]!) / 255);
+      }
+  }
+  if (f.contourOn) {
+    if (f.contourRange !== 100) adjustRange(b, f.contourRange);
+    contour(b, f.contourAntiAliased, true);
+  }
+  b = bumpmap(b, w, h, f.globalLight ? globalAngle : f.angle, f.altitude, f.depth, f.direction === "down");
+  contour(b, f.glossAntiAliased, true);
+  if (f.soften) b = blur(b, w, h, f.soften);
+  if (f.textureOn && f.textureInvert) for (let i = 0; i < b.length; i++) b[i] = 255 - b[i]!;
+  const shadow = new Uint8Array(w * h), highlight = new Uint8Array(w * h);
+  for (let i = 0; i < b.length; i++) {
+    const v = b[i]!;
+    shadow[i] = Math.min(255 - Math.round(Math.min(v, 127) * (255 / 127)), limit.a[i]!);
+    highlight[i] = Math.min(Math.round(Math.max(0, v - 127) * (255 / 128)), limit.a[i]!);
+  }
+  return { shadow, highlight };
+}
+
 /** The box of a layer's paint (alpha above 0) in its `w` × `h` alpha; the whole when it has none. */
 function paintBox(a: Uint8Array, w: number, h: number): { x0: number; y0: number; x1: number; y1: number } {
   let x0 = w, y0 = h, x1 = 0, y1 = 0;
@@ -482,6 +611,12 @@ export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; hei
     }
   }
   put(x, "outerGlow");
+  if (s.bevel.on) {
+    const f = s.bevel, tex = f.textureOn ? (resolveResource("pattern", f.texturePattern) as FilterImage | null) : null;
+    const { shadow, highlight } = bevelAlphas(f, s.globalAngle, alpha, w, h, tex);
+    blend(x, plane(unpad(shadow, w, pad, W, H), W, H, f.shadowColour), f.shadowBlend, opacityOf(f.shadowOpacity, layer.opacity));
+    blend(x, plane(unpad(highlight, w, pad, W, H), W, H, f.highlightColour), f.highlightBlend, opacityOf(f.highlightOpacity, layer.opacity));
+  }
 }
 // ---- a style read from a file or a command: each value checked, anything else its default
 
@@ -537,6 +672,17 @@ export function cleanStyle(raw: unknown): LayerStyle | undefined {
     satin: (() => {
       const o = obj(r["satin"]), def = d.satin;
       return { on: o["on"] === true, blend: blendOf(o["blend"], def.blend), colour: hex(o["colour"], def.colour), opacity: num(o["opacity"], 0, 100, def.opacity), angle: num(o["angle"], -179, 180, def.angle), distance: num(o["distance"], 0, 250, def.distance), size: num(o["size"], 0, 250, def.size), antiAliased: o["antiAliased"] === true, invert: o["invert"] === true };
+    })(),
+    bevel: (() => {
+      const o = obj(r["bevel"]), def = d.bevel, flag = (k: string, v: boolean): boolean => (typeof o[k] === "boolean" ? (o[k] as boolean) : v);
+      return {
+        on: o["on"] === true, style: pick(o["style"], BEVEL_STYLES, def.style), depth: num(o["depth"], 0, 100, def.depth), direction: o["direction"] === "down" ? "down" : "up", size: num(o["size"], 0, 250, def.size), soften: num(o["soften"], 0, 18, def.soften),
+        angle: num(o["angle"], -179, 180, def.angle), globalLight: flag("globalLight", def.globalLight), altitude: num(o["altitude"], 0, 90, def.altitude), glossAntiAliased: o["glossAntiAliased"] === true,
+        highlightBlend: blendOf(o["highlightBlend"], def.highlightBlend), highlightColour: hex(o["highlightColour"], def.highlightColour), highlightOpacity: num(o["highlightOpacity"], 0, 100, def.highlightOpacity),
+        shadowBlend: blendOf(o["shadowBlend"], def.shadowBlend), shadowColour: hex(o["shadowColour"], def.shadowColour), shadowOpacity: num(o["shadowOpacity"], 0, 100, def.shadowOpacity),
+        contourOn: o["contourOn"] === true, contourAntiAliased: o["contourAntiAliased"] === true, contourRange: num(o["contourRange"], 1, 100, def.contourRange),
+        textureOn: o["textureOn"] === true, texturePattern: text(o["texturePattern"], def.texturePattern), textureScale: num(o["textureScale"], 0, 100, def.textureScale), textureDepth: num(o["textureDepth"], -1000, 1000, def.textureDepth), textureInvert: o["textureInvert"] === true, textureAlign: flag("textureAlign", def.textureAlign),
+      };
     })(),
     gradientOverlay: fillOf(r["gradientOverlay"], d.gradientOverlay),
     patternOverlay: fillOf(r["patternOverlay"], d.patternOverlay),

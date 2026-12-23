@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.327 — Painting: Bevel and Emboss (2026-12-23)
+
+- **Added:** Painting: the Bevel and Emboss layer style, with its Contour and Texture: outer and inner bevels, emboss and pillow emboss, lit from an angle and altitude ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `layer-style.ts`: `BevelFx`, `bevelAlphas` (the original's ramp of grown and shrunk shapes through `growMask`/`shrinkMask`, texture contrast, contour, `bumpmap` lighting, gloss contour and soften), drawn after Outer Glow, shadow then highlight. The Layer Styles window's pages can belong to an effect (Contour and Texture tick `contourOn`/`textureOn` of Bevel and Emboss).
+- Tests: unit (flat lighting, inner and outer reach, light and shadow sides); E2E: a bevelled square's two edges differ.
+
 ## 1.4.326 — Painting: Satin, Gradient and Pattern Overlay, Stroke (2026-12-23)
 
 - **Added:** Painting: layer styles gain Satin, Gradient Overlay, Pattern Overlay and Stroke (outside, inside or centred; filled with a colour, a gradient or a pattern), drawn in the original's order; every effect takes any of a layer's blending modes ([Painting](MANUAL.md#painting))
