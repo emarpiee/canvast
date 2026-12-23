@@ -1626,6 +1626,12 @@ test.describe("the Painting view", () => {
     const vid = (await layers()).at(-1)!.id;
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 4)).toEqual([0, 0, 255, 255]);
     await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([0, 0, 255]);
+    // Save Vector Layer as SVG: its shapes as an SVG in the library, by the layer's name; a paint layer has none
+    const svg = await p.evaluate((id) => window.__canvastDebug.runCommand("painting.vectorSaveSvg", { layer: id }, "test"), vid);
+    expect(svg.ok).toBe(true);
+    const vname = (await layers()).at(-1)!.name;
+    await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.map((e) => e.name)).toContain(`${vname}.svg`);
+    expect((await p.evaluate((id) => window.__canvastDebug.runCommand("painting.vectorSaveSvg", { layer: id }, "test"), paper)).ok).toBe(false);
     // each change was one step of the painting's history
     await command(p, "painting.undo");
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 3)).not.toEqual([0, 0, 255]);

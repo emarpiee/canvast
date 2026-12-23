@@ -375,6 +375,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         name: "Import/Export", icon: "imagePlus", hint: "Pictures of the Library, in or out",
         sub: [
           { name: "Save Layer/Mask…", icon: "save", hint: "As a PNG picture in the Library", does: ["layerSaveImage"] },
+          { name: "Save Vector Layer as SVG…", icon: "save", hint: "Its shapes as an SVG in the Library", does: ["vectorSaveSvg"], ...(n?.kind === "vector" ? {} : { off: "Pick a vector layer" }) },
           { name: "Save Group Layers…", icon: "save", hint: "Each group as a PNG in the Library", does: ["groupsSave", { ask: true }] },
           { name: "Import Layer…", icon: "imagePlus", hint: "A picture as a new paint layer", does: ["layerImport", { as: "paint" }], sep: true },
           { name: "as Transparency Mask…", icon: "droplets", hint: "Its lightness hides or shows", does: ["layerImport", { as: "transparency" }] },

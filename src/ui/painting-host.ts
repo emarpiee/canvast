@@ -57,7 +57,7 @@ export interface PaintingDeps {
   /** A library item opened in PhotoCraft (when it is in this build). */
   photoCraft?: (hash: string) => void;
   /** Vector layers: the canvas's own items, drawn and edited by the canvas's own renderer, tools and floating toolbar (app/vector-layer.ts). */
-  vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; edit(o: VectorEditOptions): VectorEditor | null };
+  vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; edit(o: VectorEditOptions): VectorEditor | null };
 }
 
 export interface PaintingHostApi {
@@ -813,6 +813,19 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
         if (!blob) return { ok: false, error: "The picture could not be made here." };
         const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(node.name, "kept", "layer")}.png`, { type: "image/png" }), true);
+        const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
+        d.say(`“${record.name}” saved to ${where}`);
+        return { ok: true, made: [record.hash], what: record.name };
+      }
+      case "vectorSaveSvg": {
+        // (as the original's Save Vector Layer as SVG: the layer's shapes on a page of the painting's size; here into the library)
+        const p = ap.painting;
+        if (!p) return { ok: false, error: "Open a painting first." };
+        const id = typeof o["layer"] === "string" ? o["layer"] : p.active, node = p.find(id)?.node;
+        if (node?.kind !== "vector") return { ok: false, error: "Pick a vector layer." };
+        const svg = d.vector?.svg(node.vector ?? "[]", p.width, p.height) ?? null;
+        if (!svg) return { ok: false, error: "The layer has no shapes to save as SVG." };
+        const { record } = await assets.importFileDetailed(new File([svg], `${cleanName(node.name, "kept", "layer")}.svg`, { type: "image/svg+xml" }), true);
         const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
         d.say(`“${record.name}” saved to ${where}`);
         return { ok: true, made: [record.hash], what: record.name };

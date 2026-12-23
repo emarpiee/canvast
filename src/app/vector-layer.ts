@@ -10,6 +10,7 @@ import type { ItemLabel } from "../render/item-label";
 import type { CanvasActions } from "./canvas-commands";
 import { EditorState } from "./editor-state";
 import { renderExport } from "./export-render";
+import { svgOfPage } from "./actions";
 import { ViewState } from "./view-state";
 import { addCanvasView, dropBarActions, focusCanvasView, focusedCanvasView, setBarActions } from "../canvas/focus";
 import { createFocusCycle } from "../interaction/item-navigation";
@@ -69,9 +70,10 @@ const docOf = (json: string): DocumentStore => {
  * painting's top left at the origin). Drawn by the canvas's renderer, and edited by the canvas's own view, tools, menu and floating toolbar,
  * laid over the painting and seen as it is; each change is one undo step of the painting.
  */
-export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; edit(o: VectorEditOptions): VectorEditor | null } {
+export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; edit(o: VectorEditOptions): VectorEditor | null } {
   let count = 0;
   return {
+    svg: (items, width, height) => svgOfPage(docOf(items), { w: width, h: height }),
     async picture(items, width, height) {
       const doc = docOf(items), index = new FrameIndex(() => doc.space), off = syncIndex(doc, index);
       try {

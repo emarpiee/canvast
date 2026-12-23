@@ -87,7 +87,7 @@ export interface PathLayout {
  * to draw or they are too far apart to be placed together. `evenPad`: every side gets half the widest outline (as Export… frames a pick),
  * else each path adds its own half.
  */
-export function layoutPaths(paths: readonly PathObject[], space: FrameSpace, evenPad = false, clipOf?: ClipOf): PathLayout | null {
+export function layoutPaths(paths: readonly PathObject[], space: FrameSpace, evenPad = false, clipOf?: ClipOf, area?: { w: number; h: number }): PathLayout | null {
   const objs = paths.filter((o) => !o.hidden && o.sub.length > 0);
   if (!objs.length) return null;
   const base = objs[0]!;
@@ -133,6 +133,11 @@ export function layoutPaths(paths: readonly PathObject[], space: FrameSpace, eve
     minY = Math.min(minY, y0);
     maxX = Math.max(maxX, x1);
     maxY = Math.max(maxY, y1);
+  }
+  if (area && placed.length) {
+    // (a fixed page instead of the paths' box: 0 to w and 0 to h of the first path's frame, as a painting's vector layer is saved)
+    const at = (v: number, a: D.Dyadic): number => D.toNumber(D.shift(D.sub(D.fromNumber(v), a), -base.unit));
+    [minX, minY, maxX, maxY] = [at(0, base.anchor.x), at(0, base.anchor.y), at(area.w, base.anchor.x), at(area.h, base.anchor.y)];
   }
   const span = Math.max(maxX - minX, maxY - minY);
   if (!placed.length || !(span > 0) || !Number.isFinite(span)) return null;
@@ -193,8 +198,10 @@ export function exportSvg(
   depth = 0,
   /** The sheets that cut each path: what lies outside them is cut in the SVG too, as on the canvas. */
   clipOf?: ClipOf,
+  /** A fixed page (see `layoutPaths`) instead of the paths' box. */
+  area?: { w: number; h: number },
 ): string | null {
-  const lay = layoutPaths(paths, space, evenPad, clipOf);
+  const lay = layoutPaths(paths, space, evenPad, clipOf, area);
   if (!lay) return null;
   const { placed, place, minX, minY, sc, w, h } = lay;
   const defs: string[] = [];

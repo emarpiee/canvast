@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.262 — Painting: Save Vector Layer as SVG (2026-12-23)
+
+- **Added:** the Layers panel's menu › Import/Export › Save Vector Layer as SVG…: a vector layer's shapes as an SVG of the painting's size in the Library ([Painting](MANUAL.md#painting))
+
 ## 1.4.261 — Painting: Save Group Layers (2026-12-23)
 
 - **Added:** the Layers panel's menu › Import/Export › Save Group Layers…: each group layer as a PNG in the Library, as the original's ([Painting](MANUAL.md#painting))

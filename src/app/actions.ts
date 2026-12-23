@@ -2346,6 +2346,9 @@ export function svgOfTarget(doc: DocumentStore, t: ExportTarget, size: { w: stri
 /** The picked vectors as a PDF page of this size in points (ADR 0153), or null when the target is not all plain vectors or needs a picture. */
 export const pdfVectorOfTarget = (doc: DocumentStore, t: ExportTarget, wPt: number, hPt: number): PdfVector | null => (t.vectors ? pdfVectorOf(t.vectors, doc.space, wPt, hPt, clipSheetsOf(doc)) : null);
 
+/** Every shape of a document as SVG on a page of 0 to w and 0 to h (a painting's vector layer), or null when it has none. */
+export const svgOfPage = (doc: DocumentStore, area: { w: number; h: number }): string | null => exportSvg([...doc.all()].filter((o): o is PathObject => o.kind === "path" && !isBoolMember(o) && !isMaskObject(o)), doc.space, (by) => maskMembers(doc.all(), by).filter((o): o is PathObject => o.kind === "path"), { w: String(area.w), h: String(area.h) }, sourceShapes(doc), false, 0, clipSheetsOf(doc), area);
+
 /** The paths Export as SVG takes: the picked paths, a boolean group by its result (its shapes are not drawn on their own). */
 const svgPaths = (doc: DocumentStore, editor: EditorState): PathObject[] => selected(doc, editor).filter((o): o is PathObject => o.kind === "path" && !isBoolMember(o) && !isMaskObject(o));
 

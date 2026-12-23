@@ -411,6 +411,7 @@ export const PAINTING_ACTIONS = {
       { name: "name", type: "text", doc: "the new layer's name (default: the file's name)" },
     ],
   },
+  vectorSaveSvg: { title: "Save as SVG", hint: "A vector layer's shapes as an SVG", kind: "file", icon: "save", options: [LAYER] },
   groupsSave: {
     title: "Save group layers", hint: "Each group as a picture file", kind: "file", icon: "save",
     options: [
