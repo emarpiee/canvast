@@ -772,14 +772,14 @@ export class Painting {
    * The painting at a new size, each of its pixel canvases (layers, masks and the selection) drawn into a clear one by `draw`, and a
    * transform mask's move changed by `retransform` when given. History starts again (the app keeps this one to go back to).
    */
-  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0]): Painting {
+  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0], /** The guides' new places, when the change moves them otherwise (a scale, a turn). */ guides?: { h: number[]; v: number[] }): Painting {
     const sel = this.selection;
     return new Painting(w, h, (p) => {
       p.resolution = this.resolution;
       p.background = [...this.background];
       const [sx, sy] = this.grid.spacing, wrap = (v: number, s: number): number => ((v % s) + s) % s;
       p.grid = { ...this.grid, spacing: [sx, sy], offset: [wrap(this.grid.offset[0] + shift[0], sx), wrap(this.grid.offset[1] + shift[1], sy)] };
-      p.guides = { ...this.guides, h: this.guides.h.map((y) => y + shift[1]), v: this.guides.v.map((x) => x + shift[0]) };
+      p.guides = guides ? { ...this.guides, ...guides } : { ...this.guides, h: this.guides.h.map((y) => y + shift[1]), v: this.guides.v.map((x) => x + shift[0]) };
       p.compositions = this.compositions.map((c) => ({ ...c, visible: { ...c.visible }, open: { ...c.open } }));
       p.nodes = this.nodes.map((n) => {
         const out = { ...cloneMeta(n) };

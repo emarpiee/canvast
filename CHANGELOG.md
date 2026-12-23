@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.241 — Painting: guides follow the painting (2026-12-23)
+
+- **Changed:** a painting's guides go with it when it is scaled, mirrored or turned, as they already did for a crop and Resize Canvas: a quarter turn makes a horizontal guide vertical, any other turn only moves them, and a shear leaves them ([Painting](MANUAL.md#painting))
+
 ## 1.4.240 — Painting: Image Split along the guides (2026-12-23)
 
 - **Added:** the painting's **Image Split** window has **Use horizontal guides** and **Use vertical guides**: the painting is cut along its guides instead of into even pieces, and the preview shows them ([Painting](MANUAL.md#painting))

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { splitRects } from "../../src/painting/image-ops";
+import { movedGuides, splitRects } from "../../src/painting/image-ops";
 import { devOf, exactBounds, FILTERS, filterById, mapRect, mirrored, offsetIn, quarterTurn, transformDev, workerMatrix, type Dev } from "../../src/painting/resample";
 
 /** A w × h picture whose pixel i has red i, alpha 255. */
@@ -74,6 +74,16 @@ describe("Image Split's pieces, as the original's", () => {
     ]);
     expect(splitRects(10, 7, 1, 2, true).map((r) => [r.x, r.y])).toEqual([[0, 0], [3, 0], [6, 0], [0, 3], [3, 3], [6, 3]]);
     expect(splitRects(5, 5, 0, 0, true)).toEqual([{ x: 0, y: 0, w: 5, h: 5 }]);
+    // the guides go with a scale, a mirror and a quarter turn (a turn of a horizontal guide makes it vertical); any other turn only
+    // moves them, and a shear leaves them
+    const g = { h: [10], v: [30] };
+    expect(movedGuides(g, [2, 0, 0, 0.5, 0, 0])).toEqual({ h: [5], v: [60] });
+    expect(movedGuides(g, [-1, 0, 0, 1, 100, 0])).toEqual({ h: [10], v: [70] });
+    const q = movedGuides(g, [0, 1, -1, 0, 50, 0]); // (a quarter turn clockwise, moved back into the painting 50 px high)
+    expect({ h: q.h.map(Math.round), v: q.v.map(Math.round) }).toEqual({ h: [30], v: [40] });
+    const t = Math.PI / 6, r = movedGuides(g, [Math.cos(t), Math.sin(t), -Math.sin(t), Math.cos(t), 7, 3]);
+    expect({ h: r.h.map((x) => +x.toFixed(6)), v: r.v.map((x) => +x.toFixed(6)) }).toEqual({ h: [13], v: [37] });
+    expect(movedGuides(g, [1, 0.2, 0.3, 1, 0, 0])).toBe(g);
     // Use guides: the guides cut it instead of the counts (in order, cut to whole pixels, those outside left out)
     expect(splitRects(10, 8, 5, 0, true, { h: [6.5, 2], v: [20] })).toEqual([{ x: 0, y: 0, w: 10, h: 2 }, { x: 0, y: 2, w: 10, h: 4 }, { x: 0, y: 6, w: 10, h: 2 }]);
   });

@@ -21,13 +21,43 @@ export function putDev(to: Canvas, v: Dev): void {
   if (v.w > 0 && v.h > 0) x.putImageData(new ImageData(v.d, v.w, v.h), v.x, v.y);
 }
 
+type Guides = { h: number[]; v: number[] };
+/**
+ * The guides moved with a change of the whole painting, as the original's: by a matrix [a, b, c, d, e, f] (x' = a·x + c·y + e,
+ * y' = b·x + d·y + f), its turn kept only when it is a quarter turn (a guide then may change direction), else only its scale and
+ * move; a shear leaves them where they are.
+ */
+export function movedGuides(g: Guides, m: readonly [number, number, number, number, number, number]): Guides {
+  const [a, b, c, d, e, f] = m, sx = Math.hypot(a, b), det = a * d - b * c;
+  // (a shear, as the original reads one: a matrix with a turn whose rows are not square to each other)
+  if (!sx || ((Math.abs(b) > 1e-12 || Math.abs(c) > 1e-12) && Math.abs(a * b + c * d) > 1e-12)) return g;
+  const angle = (Math.atan2(b, a) * 180) / Math.PI, wrapped = ((angle % 90) + 90) % 90, eps = 1e-3;
+  const quarter = wrapped <= eps || wrapped >= 90 - eps;
+  // (scale, then the turn when it is a quarter, then the move)
+  const sy = det / sx, wraps = quarter ? Math.round((((angle % 360) + 360) % 360) / 90) : 0;
+  const map = quarter ? (x: number, y: number): [number, number] => [a * x + c * y + e, b * x + d * y + f] : (x: number, y: number): [number, number] => [sx * x + e, sy * y + f];
+  const out: Guides = { h: [], v: [] };
+  for (const y of g.h) {
+    const [px, py] = map(0, y);
+    if (wraps & 1) out.v.push(px);
+    else out.h.push(py);
+  }
+  for (const x of g.v) {
+    const [px, py] = map(x, 0);
+    if (wraps & 1) out.h.push(py);
+    else out.v.push(px);
+  }
+  return out;
+}
+
 /** Every pixel canvas of the painting: its layers' and masks'. */
 const pixelCanvases = (p: Painting): Array<[string, Canvas]> => [...p.canvases].filter(([id]) => p.find(id));
 
 /** Each canvas and the selection changed where they are, as one undo step. */
-function inPlace(p: Painting, title: string, f: (v: Dev) => Dev, retransform?: (t: Transform) => Transform): ImageChange {
+function inPlace(p: Painting, title: string, f: (v: Dev) => Dev, retransform?: (t: Transform) => Transform, guides?: Guides): ImageChange {
   p.change(title, () => {
     if (retransform) for (const n of p.all()) for (const m of n.masks ?? []) if (m.transform) m.transform = retransform(m.transform);
+    if (guides) p.guides = { ...p.guides, ...guides };
     for (const [id, c] of pixelCanvases(p)) {
       putDev(c, f(devOfCanvas(c)));
       p.touched(id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
@@ -42,10 +72,10 @@ function inPlace(p: Painting, title: string, f: (v: Dev) => Dev, retransform?: (
 }
 
 /** A new painting of a new size, each canvas drawn by `f`. */
-function resized(p: Painting, title: string, w: number, h: number, f: (v: Dev) => Dev, retransform: (t: Transform) => Transform, shift?: readonly [number, number]): ImageChange {
+function resized(p: Painting, title: string, w: number, h: number, f: (v: Dev) => Dev, retransform: (t: Transform) => Transform, shift?: readonly [number, number], guides?: Guides): ImageChange {
   if (w < 1 || h < 1) return no("That would leave nothing of the painting.");
   if (w > MAX_SIDE || h > MAX_SIDE) return no(`That would be ${w} × ${h} px; paintings here are at most ${MAX_SIDE} px a side.`);
-  const next = p.remade(w, h, (from, to) => putDev(to, f(devOfCanvas(from))), retransform, shift);
+  const next = p.remade(w, h, (from, to) => putDev(to, f(devOfCanvas(from))), retransform, shift, guides);
   return { ok: true, title, next, what: `${w} × ${h} px` };
 }
 
@@ -64,7 +94,8 @@ export function rotateImage(p: Painting, radians: number): ImageChange {
   const f = (v: Dev): Dev => transformDev(v, { turn: radians, tx, ty, filter });
   const quarter = Math.round(((radians / (Math.PI / 2)) % 4 + 4) % 4);
   const retransform = linear([m[0], m[1], m[2], m[3]], quarter % 2 === 1 && Math.abs(radians - (quarter * Math.PI) / 2) < 1e-9);
-  return r.w === p.width && r.h === p.height ? inPlace(p, "Rotate Image", f, retransform) : resized(p, "Rotate Image", r.w, r.h, f, retransform);
+  const guides = movedGuides(p.guides, [m[0], m[1], m[2], m[3], tx, ty]);
+  return r.w === p.width && r.h === p.height ? inPlace(p, "Rotate Image", f, retransform, guides) : resized(p, "Rotate Image", r.w, r.h, f, retransform, undefined, guides);
 }
 
 /** Shear Image (whole degrees, −45 to 45 each): the painting grows to hold all of it; Bilinear. Nothing when the size would not change. */
@@ -79,7 +110,8 @@ export function shearImage(p: Painting, angleX: number, angleY: number): ImageCh
 /** Mirror Image Horizontally (across) or Vertically, about the painting's middle. */
 export function mirrorImage(p: Painting, across: boolean): ImageChange {
   const flip = (t: Transform): Transform => ({ ...t, angle: -t.angle, ...(across ? { dx: -t.dx } : { dy: -t.dy }) });
-  return inPlace(p, across ? "Mirror Image Horizontally" : "Mirror Image Vertically", (v) => mirrored(v, across ? p.width / 2 : p.height / 2, across), flip);
+  const guides = movedGuides(p.guides, across ? [-1, 0, 0, 1, p.width, 0] : [1, 0, 0, -1, 0, p.height]);
+  return inPlace(p, across ? "Mirror Image Horizontally" : "Mirror Image Vertically", (v) => mirrored(v, across ? p.width / 2 : p.height / 2, across), flip, guides);
 }
 
 /** The selection's exact box (any pixel selected at all), or null. */
@@ -114,7 +146,7 @@ export function scaleImage(p: Painting, w: number, h: number, resolution: number
   const sizeChanged = w !== p.width || h !== p.height, resChanged = Math.abs(resolution - p.resolution) > 1e-9;
   if (!sizeChanged && !resChanged) return { ok: true, title: "Scale Image", what: "No change" };
   const sx = w / p.width, sy = h / p.height;
-  const r = resized(p, sizeChanged ? "Scale Image" : "Change Image Resolution", w, h, sizeChanged ? (v) => transformDev(v, { sx, sy, filter }) : (v) => v, linear([sx, 0, 0, sy]));
+  const r = resized(p, sizeChanged ? "Scale Image" : "Change Image Resolution", w, h, sizeChanged ? (v) => transformDev(v, { sx, sy, filter }) : (v) => v, linear([sx, 0, 0, sy]), undefined, movedGuides(p.guides, [sx, 0, 0, sy, 0, 0]));
   if (r.ok && r.next) r.next.resolution = resolution;
   return r;
 }
