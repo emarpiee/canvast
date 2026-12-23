@@ -629,7 +629,8 @@ test.describe("the Painting view", () => {
     expect((await state(p)).width).toBe(800);
   });
 
-  test("the Edit menu, as the original's: copy and cut a selection (as one step), paste it back where it was, at the pointer, as a new painting, a picture from another program as a new layer, and the fills with the two colours", async ({ app }) => {
+  test("the Edit menu, as the original's: copy and cut a selection (as one step), paste it back where it was, at the pointer, as a new painting, a picture from another program as a new layer, and the fills with the two colours", async ({ app, browserName }) => {
+    test.skip(browserName === "firefox", "Firefox lets no test read the clipboard");
     const p = app.page;
     await p.context().grantPermissions(["clipboard-read", "clipboard-write"]);
     await openPainting(app);
@@ -2207,7 +2208,8 @@ test.describe("the Painting view", () => {
     // saved as a new preset: picked, by its name
     await command(p, "painting.brushSave", { name: "My smudge" });
     await expect.poll(async () => (await state(p)).brush).toBe("file:My_smudge.kpp");
-    expect((await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: true });
+    // (the saved preset is read back from its file)
+    await expect.poll(async () => (await state(p)).brushSmudge).toEqual({ dulling: true, smearAlpha: true, newEngine: true, overlay: true });
     // changed again and overwritten: the same preset, kept as it is now
     await expect(ed.getByRole("button", { name: "Overwrite brush preset" })).toBeDisabled();
     await command(p, "painting.brushSettings", { set: { SmudgeRateMode: "0" } });
@@ -2347,7 +2349,8 @@ test.describe("the Painting view", () => {
     await expect(tools.getByRole("slider", { name: "Lightest opacity" })).toHaveValue("20");
   });
 
-  test("sliders are the app's own: held with a pen they follow it outside the slider until it is lifted; a double-click puts back the brush's own value", async ({ app }) => {
+  test("sliders are the app's own: held with a pen they follow it outside the slider until it is lifted; a double-click puts back the brush's own value", async ({ app, browserName }) => {
+    test.skip(browserName === "firefox", "a pen's input is sent through Chromium's own protocol");
     const p = app.page;
     await openPainting(app);
     const op = p.getByTestId("painting-brushes").getByRole("slider", { name: "Opacity" });
@@ -3327,7 +3330,7 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await expect.poll(async () => (await rgb())[2]).toBeGreaterThan(0x99 + 20);
     // the point pressed in numbers (Input and Output, 0 to 255), typed to move it
-    await expect(win.getByRole("spinbutton", { name: "Input value" })).toHaveValue("128");
+    await expect(win.getByRole("spinbutton", { name: "Input value" })).toHaveValue(/^12[78]$/); // (the middle of the curve, rounded either way)
     await win.getByRole("spinbutton", { name: "Output value" }).fill("255");
     await expect.poll(async () => (await rgb())[2]).toBeGreaterThan(0xd0);
     await win.getByRole("button", { name: "OK" }).click();
@@ -3360,7 +3363,7 @@ test.describe("the Painting view", () => {
     // Threshold: its histogram and its slider, whose arrows move the level the number shows
     await command(p, "painting.filter", { filter: "threshold", ask: true });
     await expect(win.locator("[data-t-hist]")).toBeVisible();
-    await win.getByRole("slider", { name: "Threshold" }).focus();
+    await win.getByRole("slider", { name: "Threshold", exact: true }).focus();
     await p.keyboard.press("ArrowRight");
     await expect(win.getByRole("spinbutton", { name: "Threshold level value" })).toHaveValue("131");
     await win.getByRole("button", { name: "Cancel" }).click();

@@ -876,6 +876,12 @@ export function createQuick(h: QuickHost): Quick {
     const g: Floating = { id, el, pinned: false, away: false, pinAt: null };
     floats.set(id, g);
     toPointer(g, x, y);
+    // (placed again while its content settles, the first moments after it opens: a panel drawn as it is shown grows then)
+    if (typeof ResizeObserver === "function") {
+      const ro = new ResizeObserver(() => live(id)?.el === el && !g.pinned && toPointer(g, x, y));
+      ro.observe(el);
+      setTimeout(() => ro.disconnect(), 500);
+    }
     // view-state: (with the setting on, the panel goes back once the pointer leaves it, but not while a button is held: a drag)
     el.addEventListener("pointerleave", (e) => {
       const now = live(id);

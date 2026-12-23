@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.243 — Painting: fixes from the test run (2026-12-23)
+
+- **Fixed before release:** a brush's settings may again be changed by any setting name the original uses, not only those its file already lists; a panel shown at the pointer by its key stays centred on the pointer while its content is drawn ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The painting spec: the pen-slider test and the Edit menu test are skipped in Firefox (pen input through Chromium's protocol; no clipboard access for tests there); the curve's middle point may read 127 or 128; the colour smudge test waits for the saved preset to be read back; the Threshold slider is found by its exact name.
+
 ## 1.4.242 — Painting: the Palette panel (2026-12-23)
 
 - **Added:** the painting's **Palette** panel: a palette's swatches in their groups; a swatch pressed is the colour, an empty place takes the foreground colour; find by name; add, edit and remove swatches and groups; the palette's own undo; lock; save into its file; new, import, remove and export palettes; the Palette Editor for its name, columns and groups ([Painting](MANUAL.md#painting))

@@ -7157,7 +7157,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const now = settingsOf(base), params = new Map(now.params);
         for (const [k, v] of Object.entries(set as Record<string, unknown>)) {
           if (typeof v !== "string" && typeof v !== "number" && typeof v !== "boolean") return fail(`"${k}" is a string, a number or true or false.`);
-          if (!now.params.has(k)) return fail(`The brush has no setting "${k}".`);
+          // (a setting the brush has, or one named as the original names its options: a capital first, or a path of them)
+          if (!now.params.has(k) && !/^[A-Z][A-Za-z0-9_]*(\/[A-Za-z][A-Za-z0-9_]*)*$/.test(k)) return fail(`The brush has no setting "${k}".`);
           params.set(k, String(v));
         }
         const settings: PresetSettings = { name: now.name, engine: params.get("paintop") || now.engine, params };
