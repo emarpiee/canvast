@@ -306,7 +306,7 @@ test.describe("the Painting view", () => {
     // the right-click menu, as in the original
     await panel.locator(`[data-layer="${src}"] .pt-layer-name`).click({ button: "right" });
     const op = p.getByRole("menu", { name: "Layer" });
-    await expect.poll(() => namesOf(op.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Layer style…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Transform", "Transform All Layers", "Split alpha", "Isolate active layer", "Isolate active group", "Select opaque"]);
+    await expect.poll(() => namesOf(op.locator('[role^="menuitem"]'))).toEqual(["Properties…", "Edit metadata…", "Layer style…", "Cut layer", "Copy layer", "Paste layer", "Remove layer", "Duplicate layer or mask", "Merge with layer below", "New layer from visible", "Flatten image", "Select", "Group", "Toggle locks and visibility", "Add", "Convert", "Transform", "Transform All Layers", "Split alpha", "Import/Export", "Split layer…", "Clones array…", "Isolate active layer", "Isolate active group", "Select opaque"]);
     await p.keyboard.press("Escape");
     // several picked: Ctrl+click picks one more, the quick group holds both, Remove takes both away
     const names = (await state(p)).layers.map((l) => l.name);
@@ -1626,6 +1626,12 @@ test.describe("the Painting view", () => {
     const vid = (await layers()).at(-1)!.id;
     await expect.poll(async () => (await pixel(p, 300, 225, vid))?.slice(0, 4)).toEqual([0, 0, 255, 255]);
     await expect.poll(async () => (await pixel(p, 300, 225))?.slice(0, 3)).toEqual([0, 0, 255]);
+    // Edit metadata: the layer's fields, one undo step, kept in the file; an empty one taken away
+    await command(p, "painting.layerInfo", { layer: vid, creator: "Ana", rights: "CC BY" });
+    expect(((await layers()).at(-1) as unknown as { info: Record<string, string> }).info).toEqual({ creator: "Ana", rights: "CC BY" });
+    await command(p, "painting.layerInfo", { layer: vid, rights: "" });
+    expect(((await layers()).at(-1) as unknown as { info: Record<string, string> }).info).toEqual({ creator: "Ana" });
+    expect((await state(p)).undo).toBe("Edit metadata");
     // Save Vector Layer as SVG: its shapes as an SVG in the library, by the layer's name; a paint layer has none
     const svg = await p.evaluate((id) => window.__canvastDebug.runCommand("painting.vectorSaveSvg", { layer: id }, "test"), vid);
     expect(svg.ok).toBe(true);

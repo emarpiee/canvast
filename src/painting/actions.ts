@@ -411,6 +411,10 @@ export const PAINTING_ACTIONS = {
       { name: "name", type: "text", doc: "the new layer's name (default: the file's name)" },
     ],
   },
+  layerInfo: {
+    title: "Edit metadata", hint: "The layer's creator, rights, title and more", kind: "edit", icon: "info",
+    options: [LAYER, ...(["creator", "publisher", "rights", "date", "title", "description"] as const).map((name) => ({ name, type: "text" as const, doc: `its ${name} (empty: none)` })), ASK],
+  },
   vectorSaveSvg: { title: "Save as SVG", hint: "A vector layer's shapes as an SVG", kind: "file", icon: "save", options: [LAYER] },
   groupsSave: {
     title: "Save group layers", hint: "Each group as a picture file", kind: "file", icon: "save",

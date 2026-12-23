@@ -309,6 +309,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     const modes = (["replace", "add", "subtract", "intersect"] as const).map((m) => ({ name: { replace: "Replace", add: "Add", subtract: "Subtract", intersect: "Intersect" }[m], icon: "wandSparkles", hint: { replace: "The selection is where it has paint", add: "Added to the selection", subtract: "Taken from the selection", intersect: "Where both are" }[m], does: ["selectOpaque", { mode: m }] as const }));
     return [
       { name: "Properties…", icon: "slidersHorizontal", hint: "Its name, settings, opacity and blend (F3)", does: ["layerProperties"] },
+      { name: "Edit metadata…", icon: "info", hint: "Its creator, rights, title and more", does: ["layerInfo", { ask: true }] },
       // (as the original's: on a layer, Layer Style; Copy when it has one; Paste when one was copied)
       ...(isMask ? [] : [{ name: "Layer style…", icon: "sparkles", hint: "Shadows, glows and overlays from its shape", does: ["layerStyle", { ask: true }] } as PaintMenuRow]),
       ...(!isMask && n?.style ? [{ name: "Copy layer style", icon: "clipboardCopy", hint: "To paste on another layer", does: ["layerStyleCopy"] } as PaintMenuRow] : []),

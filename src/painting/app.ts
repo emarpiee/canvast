@@ -4,7 +4,7 @@ import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, wi
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
-import { BLEND_MODES, BLEND_NAMES, MAX_SIDE, Painting, filterSig, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
+import { BLEND_MODES, BLEND_NAMES, LAYER_INFO, MAX_SIDE, Painting, filterSig, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -5502,6 +5502,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
         })();
         return { ok: true, wait };
       }
+      case "layerInfo": {
+        // (as the original's Edit metadata: the layer's Dublin Core fields; an empty one is taken away)
+        const n = needs();
+        if (n) return n;
+        const f = p!.find(str(o["layer"]) ?? p!.active);
+        if (!f) return fail("There is no such layer.");
+        const info = { ...(f.node.info ?? {}) };
+        for (const k of LAYER_INFO) if (typeof o[k] === "string") (o[k] as string).trim() ? (info[k] = (o[k] as string).trim().slice(0, 2000)) : delete info[k];
+        p!.change("Edit metadata", () => {
+          if (Object.keys(info).length) f.node.info = info;
+          else delete f.node.info;
+        });
+        changed();
+        return { ok: true, what: "Edit metadata" };
+      }
       case "groupsSave": {
         // (only its window here: the files are saved by the host)
         const n = needs();
@@ -7877,7 +7892,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         localPies,
         width: p?.width ?? 0,
         height: p?.height ?? 0,
-        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(hasEffects(n.style) ? { styled: true } : {}), ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.kind === "vector" ? { items: (JSON.parse(n.vector ?? "[]") as unknown[]).length, editing: n.id === vectorEd?.id } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
+        layers: p?.all().map((n) => ({ id: n.id, name: n.name, kind: n.kind, visible: n.visible, locked: n.locked, alphaLock: n.alphaLock, opacity: n.opacity, blend: n.blend, inherit: !!n.inherit, label: n.label ?? 0, ...(hasEffects(n.style) ? { styled: true } : {}), ...(n.fill ? { fill: n.fill } : {}), ...(n.source ? { source: n.source } : {}), ...(n.info ? { info: n.info } : {}), ...(n.passThrough ? { passThrough: true } : {}), ...(n.kind === "vector" ? { items: (JSON.parse(n.vector ?? "[]") as unknown[]).length, editing: n.id === vectorEd?.id } : {}), ...(n.masks?.length ? { masks: n.masks.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible })) } : {}), parent: p.find(n.id)?.parent?.id ?? null })) ?? [],
         picked: layersPanel.picked(),
         isolated: !!isolated,
         active: p?.active ?? "",

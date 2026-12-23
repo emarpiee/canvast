@@ -19,7 +19,7 @@ import { toolCursor } from "./tool-cursor";
 import { mountSettings } from "./setting-rows";
 import { makeModal } from "./modal";
 import { treeGuides, treeSlot } from "./tree";
-import { chooseDialog, confirmDialog, promptDialog } from "./confirm";
+import { chooseDialog, confirmDialog, promptDialog, promptFields } from "./confirm";
 import { downloadOriginal } from "./file-actions";
 import { panelHtml } from "./panel";
 import { resizeEdges, resized } from "./resize-edges";
@@ -762,6 +762,16 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
     // (Save Group Layers' window is the painting's own; it then comes back here without "ask")
     if (a === "groupsSave" && o["ask"] !== true) return saveGroups(ap, o);
+    if (a === "layerInfo" && o["ask"] === true) {
+      // (the original's Dublin Core page; its Exif and List pages left out: a layer made here has nothing else)
+      const p = ap.painting, node = p?.find(typeof o["layer"] === "string" ? o["layer"] : p.active)?.node;
+      if (!p || !node) return { ok: false, error: "Pick a layer." };
+      const keys = ["creator", "publisher", "rights", "date", "title", "description"] as const;
+      const labels = { creator: "Creator name", publisher: "Publisher", rights: "Rights", date: "Date", title: "Title", description: "Description" };
+      const got = await promptFields({ title: `Metadata of “${node.name}”`, lines: [], fields: keys.map((k) => ({ label: labels[k], value: node.info?.[k] ?? "" })), confirmLabel: "Save" });
+      if (!got) return { ok: true, unseen: true };
+      return ap.act("layerInfo", { layer: node.id, ...Object.fromEntries(keys.map((k, i) => [k, got[i] ?? ""])) }, allowPaint);
+    }
     switch (a) {
       case "new": {
         // (a new painting opens in a tab of its own; the others stay open as they are)

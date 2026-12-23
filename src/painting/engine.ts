@@ -63,6 +63,9 @@ export interface ColorizeState {
 /** What the prefiltered source depends on among a colorize mask's options. */
 export const filterSig = (c: ColorizeMeta): string => `${c.edgeDetection}|${c.edgeSize}|${c.fuzzyRadius}|${c.limit}`;
 
+/** A layer's metadata fields, as the original's Edit metadata window's Dublin Core page has them. */
+export const LAYER_INFO = ["creator", "publisher", "rights", "date", "title", "description"] as const;
+
 export interface LayerMeta {
   id: string;
   name: string;
@@ -77,6 +80,8 @@ export interface LayerMeta {
   filter?: FilterSettings;
   /** The layer a clone layer shows. */
   source?: string;
+  /** Its metadata, as the original's Dublin Core page: creator, publisher, rights, date, title, description (Edit metadata). */
+  info?: Partial<Record<(typeof LAYER_INFO)[number], string>>;
   /** Where a clone layer shows it, px from where it is (a Clones Array's clones). */
   cloneAt?: { x: number; y: number };
   /** A file layer's library item. */

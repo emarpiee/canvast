@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.263 — Painting: Edit metadata (2026-12-23)
+
+- **Added:** the Layers panel's menu › Edit metadata…: a layer's creator, publisher, rights, date, title and description, kept in the file, as the original's Dublin Core page ([Painting](MANUAL.md#painting))
+
 ## 1.4.262 — Painting: Save Vector Layer as SVG (2026-12-23)
 
 - **Added:** the Layers panel's menu › Import/Export › Save Vector Layer as SVG…: a vector layer's shapes as an SVG of the painting's size in the Library ([Painting](MANUAL.md#painting))

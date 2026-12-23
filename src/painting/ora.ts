@@ -1,5 +1,5 @@
 import { cleanStyle } from "./layer-style";
-import { BLEND_MODES, type BlendMode, type LayerMeta, maskHasPixels } from "./engine";
+import { BLEND_MODES, type BlendMode, LAYER_INFO, type LayerMeta, maskHasPixels } from "./engine";
 import { cleanColorize, type ColorizeMeta } from "./colorize";
 import { cleanValues, defaultValues, filterIdOf } from "./filters";
 
@@ -32,6 +32,7 @@ const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
     ...(n.filter ? { filter: n.filter } : {}),
     ...(n.source ? { source: n.source } : {}),
     ...(n.cloneAt ? { cloneAt: n.cloneAt } : {}),
+    ...(n.info && Object.keys(n.info).length ? { info: n.info } : {}),
     ...(n.file ? { file: n.file } : {}),
     ...(n.vector ? { vector: n.vector } : {}),
     ...(n.passThrough ? { passThrough: true } : {}),
@@ -159,6 +160,8 @@ export function readStack(xml: string): OraStack | null {
       if (str(extra["source"], 40)) node.source = str(extra["source"], 40)!;
       const at = extra["cloneAt"] as { x?: unknown; y?: unknown } | undefined;
       if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) node.cloneAt = { x: Math.round(at.x as number), y: Math.round(at.y as number) };
+      const info = extra["info"] as Record<string, unknown> | undefined;
+      if (info && typeof info === "object") for (const k of LAYER_INFO) if (str(info[k], 2000)) (node.info ??= {})[k] = str(info[k], 2000)!;
       if (str(extra["file"], 100)) node.file = str(extra["file"], 100)!;
       if (kind === "vector") node.vector = typeof extra["vector"] === "string" && extra["vector"].length <= 32e6 ? extra["vector"] : "[]"; // (never cut: cut JSON reads as nothing)
     } else if (t.name === "layer" && a["src"]) {
