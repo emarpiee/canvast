@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.347 — Painting: sizes follow Density (2026-12-24)
+
+- **Changed:** the painting's selection bar, Undo History and Brush Preset History pictures, the turn gauge, the zoom slider and the brush editor's presets column take their sizes from Settings › Appearance › Density, as the rest of the app does ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- Tests (Firefox): the pie edit drag ends inside the window (no pointer events outside it) and waits for the change; the eraser outline's colour is compared within a step (a thin line has no solid pixel there).
+
 ## 1.4.346 — Painting: the brush editor's presets column (2026-12-24)
 
 - **Fixed:** the brush editor's presets stand in their own column again, whole, instead of under the scratchpad with only their top showing ([Painting](MANUAL.md#painting))

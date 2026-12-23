@@ -3361,9 +3361,10 @@ test.describe("the Painting view", () => {
     const ov = (await pie.locator('[data-pie-i][aria-label="Overlay"]').boundingBox())!;
     await p.mouse.move(ov.x + ov.width / 2, ov.y + ov.height / 2);
     await p.mouse.down();
-    await p.mouse.move(mid.x - 600, mid.y - 300, { steps: 8 });
+    // (to the window's corner, far from the pie and still inside the window: Firefox gives no pointer events outside it)
+    await p.mouse.move(4, 4, { steps: 8 });
     await p.mouse.up();
-    expect((await values()).length).toBe(before - 1);
+    await expect.poll(async () => (await values()).length).toBe(before - 1);
     // a value from the list dragged into the pie
     const add = p.getByTestId("painting-pie-settings").locator("[data-pie-add]:not(.is-used):not([data-pie-add=\"overlay\"])").first();
     const ab = (await add.boundingBox())!;
@@ -4605,7 +4606,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.eraser", { on: true });
     await expect.poll(cursor).toContain("url(");
     await p.mouse.move(at.x + 1, at.y);
-    await expect.poll(tint).toBe("136,255,136"); // (#80ff80)
+    // (#80ff80, within a step: Firefox's thin line has no solid pixel, and a part see-through pixel reads back a little off)
+    await expect.poll(async () => (await lines()).rgb.split(",").map(Number).every((v, i) => Math.abs(v - [128, 255, 128][i]!) <= 20)).toBe(true);
     await set("painting.eraserCursorShape", "none");
     await expect.poll(cursor).toBe("none");
     await command(p, "painting.eraser", { on: false });

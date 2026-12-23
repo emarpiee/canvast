@@ -4304,8 +4304,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-dial-value { fill: var(--hud-fg); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 .pt-selbar { position: absolute; z-index: 3; display: flex; align-items: center; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-sm); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); }
 .pt-selbar[hidden] { display: none; }
-.pt-selbar .pt-btn { width: 30px; height: 30px; }
-.pt-selbar-grip { display: grid; place-items: center; width: 18px; height: 30px; cursor: grab; touch-action: none; color: var(--hud-muted); }
+.pt-selbar .pt-btn { width: var(--ctl); height: var(--ctl); }
+.pt-selbar-grip { display: grid; place-items: center; width: var(--icon-lg); height: var(--ctl); cursor: grab; touch-action: none; color: var(--hud-muted); }
 .pt-selbar-grip:active { cursor: grabbing; }
 /* the Assistant tool's editors, one by each assistant (Move, Snapping, Lock, Duplicate, Delete, three to a row; a grip at the side) */
 .pt-assist-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
@@ -4412,16 +4412,16 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-history { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .pt-history-step { padding: var(--s-2) var(--s-4); border-radius: var(--r-sm); cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pt-history-step { display: flex; align-items: center; gap: var(--s-4); }
-.pt-history-pic { flex: none; display: grid; place-items: center; width: 32px; height: 32px; }
+.pt-history-pic { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); }
 /* Brush Preset History: each brush's picture (48 px, as the original's) and name */
 .pt-presets { list-style: none; margin: 0; padding: var(--s-1); display: grid; gap: var(--s-1); }
 .pt-preset-row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1); border-radius: var(--r-sm); cursor: pointer; }
 .pt-preset-row:hover { background: var(--hud-hover); }
 .pt-preset-row.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }
-.pt-preset-pic { width: 48px; height: 48px; flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-sm); }
-.pt-preset-pic canvas { width: 48px; height: 48px; }
+.pt-preset-pic { width: calc(var(--ctl) * 1.5); height: calc(var(--ctl) * 1.5); flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-sm); }
+.pt-preset-pic canvas { width: 100%; height: 100%; }
 .pt-preset-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pt-history-pic canvas { display: block; max-width: 32px; max-height: 32px; }
+.pt-history-pic canvas { display: block; max-width: var(--ctl); max-height: var(--ctl); }
 .pt-history-step:hover { background: var(--hud-hover); }
 .pt-history-step.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pt-history-step.is-undone { opacity: var(--disabled-opacity); }
@@ -4431,7 +4431,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-pat-name { margin: 0 0 var(--s-2); color: var(--hud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-brush-head { display: flex; gap: var(--s-2); align-items: center; margin-bottom: var(--s-2); }
 .pt-brush-head select { flex: 1; min-width: 0; }
-.pt-brush-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); max-height: 280px; overflow-y: auto; }
+.pt-brush-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s-2); max-height: calc(var(--ctl) * 8); overflow-y: auto; }
 /* (a short panel scrolls rather than squeeze the list away: about two rows of brushes always show) */
 .pt-panel-brushes > .pt-brush-grid { min-height: calc(var(--ctl) * 4); }
 .pt-brush-grid > .op-note { grid-column: 1 / -1; }
@@ -4613,8 +4613,8 @@ dialog.pt-filter-dlg:not(:modal), dialog.pt-brush-dlg:not(:modal) { position: fi
 /* (the scratchpad beside the options, as the original's; hidden, only its toggle stays) */
 .pt-brush-main { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--s-8); align-items: start; }
 .pt-brush-presets { align-content: start; justify-items: stretch; }
-dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: 180px; }
-.pt-brush-presets .pt-brush-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 360px; }
+dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5); }
+.pt-brush-presets .pt-brush-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: calc(var(--ctl) * 10); }
 .pt-brush-engine { display: flex; align-items: center; gap: var(--s-4); color: var(--hud-muted); }
 .pt-brush-engine select { flex: 1; min-width: 0; }
 .pt-brush-presets-foot { justify-content: space-between; }
@@ -4631,7 +4631,7 @@ dialog.pt-brush-dlg > :is(h2, .pt-brush-head, .confirm-actions) { flex: none; }
 /* a window moved by its title */
 dialog.is-movable > h2 { cursor: move; user-select: none; touch-action: none; }
 dialog.pt-brush-dlg.has-pad { --b-pad: calc(250px + var(--s-8)); }
-dialog.pt-brush-dlg.has-presets { --b-presets: calc(180px + var(--s-8)); }
+dialog.pt-brush-dlg.has-presets { --b-presets: calc(var(--ctl) * 5 + var(--s-8)); }
 dialog.pt-brush-dlg.has-pad, dialog.pt-brush-dlg.has-presets { width: min(calc(var(--dlg-l) + var(--b-pad) + var(--b-presets)), calc(100vw - 2 * var(--edge))); }
 /* (renaming: the name field with Save and Cancel where the name stands) */
 .pt-brush-rename { display: flex; align-items: center; gap: var(--s-4); min-width: 0; }
@@ -4679,10 +4679,10 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 .pt-status-fill { flex: 1; }
 .pt-status-size { color: var(--hud-muted); white-space: nowrap; }
 .pt-angle, .pt-zoom { display: inline-flex; align-items: center; gap: var(--s-2); }
-.pt-gauge { width: 22px; height: 22px; cursor: grab; touch-action: none; }
+.pt-gauge { width: var(--chip-btn); height: var(--chip-btn); cursor: grab; touch-action: none; }
 .pt-angle-in { width: 4.5em; }
 .pt-zoom-in { width: 7em; }
-.pt-zoom-slider { width: 120px; }
+.pt-zoom-slider { width: calc(var(--ctl) * 4); }
 .pt-touch { display: none; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); border-top: var(--line-w) solid var(--hud-border); background: var(--hud-bg); overflow-x: auto; }
 .pt-touch .pt-value input[type="range"] { width: calc(var(--size-slider-w) * 0.8); }
 @media (pointer: coarse) { .pt-touch { display: flex; } }
