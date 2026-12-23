@@ -22,6 +22,8 @@ export interface BrushPage {
   curve?: CurvePage;
   /** Its own rows (keys are the settings' keys: a tick is a true or false key, a choice a number). */
   rows?: readonly PaintSetting[];
+  /** A curve of its own, kept as text under `key` (the bristle brush's ink depletion), drawn under its rows. */
+  plainCurve?: { key: string; label: string };
   /** The key that turns a page that is not an option that follows the pen on or off. */
   enabledKey?: string;
   /** The original's words under its settings. */
@@ -245,6 +247,23 @@ const DEFORM_OPTIONS: BrushPage = {
   ],
 };
 
+// (the bristle brush's pages, named as the original's: its hairs, and their ink (a page turned on or off, with its own curve))
+const BRISTLES: BrushPage = {
+  id: "bristles", label: "Bristle options", category: "General", kind: "mode",
+  rows: [
+    tick("HairyBristle/useMousePressure", "Mouse pressure"), tick("HairyBristle/threshold", "Threshold"), tick("HairyBristle/isConnected", "Connect hairs"), tick("HairyBristle/antialias", "Anti-aliasing"), tick("HairyBristle/useCompositing", "Composite bristles"),
+    range("HairyBristle/density", "Density", 0, 100, 1, 100), range("HairyBristle/random", "Random offset", -10, 10, 0.01, 2), range("HairyBristle/shear", "Shear", -2, 2, 0.01, 0), range("HairyBristle/scale", "Scale", -10, 10, 0.01, 2),
+  ],
+};
+const INK: BrushPage = {
+  id: "ink", label: "Ink depletion", category: "Colour", kind: "mode", enabledKey: "HairyInk/enabled", plainCurve: { key: "HairyInk/inkDepletionCurve", label: "Ink Depletion Curve" },
+  rows: [
+    range("HairyInk/inkAmount", "Ink Amount", 1, 10000, 1, 1024), tick("HairyInk/useOpacity", "Opacity", true), tick("HairyInk/useSaturation", "Saturation"), tick("HairyInk/soak", "Soak ink"),
+    tick("HairyInk/useWeights", "weighted saturation"), range("HairyInk/pressureWeights", "Pressure Weight", 0, 100, 1, 50), range("HairyInk/bristleLengthWeights", "Bristle Length Weight", 0, 100, 1, 50),
+    range("HairyInk/bristleInkAmountWeight", "Bristle Ink Weight", 0, 100, 1, 50), range("HairyInk/inkDepletionWeight", "Ink Depletion Curve Weight", 0, 100, 1, 50),
+  ],
+};
+
 // (the tangent normal brush's page, named Tangent Tilt as the original's: each channel's axis, and where the normal comes from)
 const AXES: [string, string][] = [["0", "+ X"], ["1", "- X"], ["2", "+ Y"], ["3", "- Y"], ["4", "+ Z"], ["5", "- Z"]];
 const TANGENT: BrushPage = {
@@ -317,6 +336,7 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
   experimentbrush: [SHAPE, BLEND],
+  hairybrush: [TIP, BRISTLES, INK, BLEND, OPACITY, SIZE, ROTATION, MODE],
   tangentnormal: [TIP, BLEND, OPACITY, FLOW, SIZE, TANGENT, SPACING, MIRROR, SOFTNESS, SHARPNESS, SCATTER, ROTATION, AIRBRUSH, RATE, MODE],
   duplicate: [TIP, BLEND, OPACITY, SIZE, ROTATION, MIRROR, CLONE],
   roundmarker: [QUICK, BLEND, SIZE, SPACING],
@@ -328,7 +348,7 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   sketchbrush: [TIP, SKETCH, BLEND, OPACITY, SIZE, ROTATION, LINE_WIDTH, OFFSET_SCALE, DENSITY, AIRBRUSH, RATE, SKETCH_MODE],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */
-export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle", hatchingbrush: "Hatching", deformbrush: "Deform", roundmarker: "Quick", experimentbrush: "Shape", duplicate: "Clone", tangentnormal: "Tangent Normal" };
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve", gridbrush: "Grid", particlebrush: "Particle", hatchingbrush: "Hatching", deformbrush: "Deform", roundmarker: "Quick", experimentbrush: "Shape", duplicate: "Clone", tangentnormal: "Tangent Normal", hairybrush: "Bristle" };
 
 /** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
  * it turns on; every other setting at the option's default). */
@@ -336,6 +356,7 @@ export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Re
   paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
   colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
   spraybrush: { name: "Spray", params: { CompositeOp: "normal", PressureOpacity: "true", ShapeDynamicsVersion: "2.3", "SprayShape/enabled": "true", "SprayShape/width": "6", "SprayShape/height": "6", "Spray/diameter": "100", "Spray/particleCount": "12", "Spray/spacing": "0.5", "Spray/radialDistributionCenterBiased": "false", brush_definition: autoTipXml(5, 0.5) } },
+  hairybrush: { name: "Bristle", params: { CompositeOp: "normal", "HairyBristle/scale": "2", "HairyBristle/random": "2", "HairyBristle/density": "100", "HairyInk/useOpacity": "true", "HairyInk/inkAmount": "1024", "HairyInk/inkDepletionCurve": "0,0;1,1;", brush_definition: autoTipXml(20, 0.5) } },
   tangentnormal: { name: "Tangent Normal", params: { CompositeOp: "normal", "Tangent/swizzleRed": "0", "Tangent/swizzleGreen": "2", "Tangent/swizzleBlue": "4", "Tangent/directionType": "0", "Tangent/elevationSensitivity": "100", "Tangent/mixValue": "50", brush_definition: autoTipXml(20, 0.5) } },
   duplicate: { name: "Clone", params: { CompositeOp: "normal", "Duplicateop/MoveSourcePoint": "true", brush_definition: autoTipXml(40, 0.5) } },
   experimentbrush: { name: "Shape", params: { CompositeOp: "normal", "Experiment/smoothing": "true", "Experiment/smoothingValue": "20", "Experiment/windingFill": "true", "Experiment/fillType": "0" } },

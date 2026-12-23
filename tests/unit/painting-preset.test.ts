@@ -259,3 +259,19 @@ describe("the tangent normal engine's brushes", () => {
     expect(brushFromPreset({ name: "t", engine: "tangentnormal", params: presetOf(b).params }, "t2.kpp").brush!.tangent).toEqual(b.tangent);
   });
 });
+
+describe("the bristle engine's brushes", () => {
+  it("draw each hair's way a pixel apart along its longer side, as the original's", async () => {
+    const { hairWay } = await import("../../src/painting/engine");
+    expect(hairWay(0, 0, 3, 1).map(([x, y]) => [x, +y.toFixed(3)])).toEqual([[0, 0], [1, 0.333], [2, 0.667], [3, 1], [3, 1]]);
+    expect(hairWay(0, 0, 0, -2)).toEqual([[0, 0], [0, -1], [0, -2], [0, -2]]);
+    expect(hairWay(NaN, 0, 1, 1)).toEqual([]);
+  });
+  it("are read from a preset and written back the same", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const b = brushFromPreset({ name: "h", engine: "hairybrush", params: new Map([["paintop", "hairybrush"], ...Object.entries(ENGINE_DEFAULTS["hairybrush"]!.params), ["HairyInk/enabled", "true"], ["HairyBristle/shear", "0.5"], ["HairyInk/inkDepletionCurve", "0,0;0.5,0.2;1,1;"]]) }, "h.kpp").brush!;
+    expect(b.kind).toBe("bristle");
+    expect(b.bristle).toMatchObject({ depletion: true, shear: 0.5, scale: 2, random: 2, opacity: true, curve: "0,0;0.5,0.2;1,1;" });
+    expect(brushFromPreset({ name: "h", engine: "hairybrush", params: presetOf(b).params }, "h2.kpp").brush!.bristle).toEqual(b.bristle);
+  });
+});

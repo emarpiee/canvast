@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.290 — Painting: the Bristle brush engine (2026-12-23)
+
+- **Added:** the Bristle brush engine, as the original's: the tip made into hairs that paint along their own ways, with Bristle options (scale, random offset, shear, density, mouse pressure, threshold, connected hairs, anti-aliasing, compositing) and Ink depletion (ink amount, its own curve, opacity, saturation, weights, soak ink); its presets brought in from brush files ([Painting](MANUAL.md#painting))
+
 ## 1.4.289 — Painting: the Tangent Normal brush engine (2026-12-23)
 
 - **Added:** the Tangent Normal brush engine, as the original's: each dab's colour the pen's direction for normal maps (from tilt, the stroke's direction, the pen's rotation or a mix), with its axes per channel and elevation sensitivity on its Tangent Tilt page; its presets brought in from brush files ([Painting](MANUAL.md#painting))

@@ -14,7 +14,36 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape" | "clone" | "tangent";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape" | "clone" | "tangent" | "bristle";
+/** The bristle engine's own settings (the original's defaults): its hairs (made from the tip's picture) and their ink. */
+export interface BristleSettings {
+  mousePressure: boolean;
+  scale: number;
+  random: number;
+  shear: number;
+  /** 0 to 100 (%): a part of the tip's pixels that become hairs. */
+  density: number;
+  threshold: boolean;
+  antialias: boolean;
+  compositing: boolean;
+  connected: boolean;
+  depletion: boolean;
+  inkAmount: number;
+  saturation: boolean;
+  opacity: boolean;
+  weights: boolean;
+  pressureWeight: number;
+  lengthWeight: number;
+  inkWeight: number;
+  depletionWeight: number;
+  soak: boolean;
+  /** "x,y;x,y;": how much ink is gone along a hair's way. */
+  curve: string;
+}
+export const BRISTLE_DEFAULTS: BristleSettings = {
+  mousePressure: false, scale: 2, random: 2, shear: 0, density: 100, threshold: false, antialias: false, compositing: false, connected: false,
+  depletion: false, inkAmount: 1024, saturation: false, opacity: true, weights: false, pressureWeight: 50, lengthWeight: 50, inkWeight: 50, depletionWeight: 50, soak: false, curve: "0,0;1,1;",
+};
 /** The tangent normal engine's own settings (the original's defaults): which way each channel reads the normal, and where it comes from. */
 export interface TangentSettings {
   /** Each channel: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z. */
@@ -286,6 +315,7 @@ export interface Brush {
   shape?: ShapeSettings;
   clone?: CloneSettings;
   tangent?: TangentSettings;
+  bristle?: BristleSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;

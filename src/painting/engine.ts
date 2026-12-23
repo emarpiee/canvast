@@ -1,9 +1,9 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileKey, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
-import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, CLONE_DEFAULTS, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, tangentColour, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, BRISTLE_DEFAULTS, CLONE_DEFAULTS, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, tangentColour, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
-import { type Curve, curveAt } from "./curve";
+import { type Curve, curveAt, parseCurve } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
 import { fillOutline } from "./shape-fill";
 import { healPatch } from "./heal";
@@ -1457,7 +1457,7 @@ interface DabShape {
  * layer itself, dab by dab, as wet paint is pushed.
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
-const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh"] as const;
+const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh", "br"] as const;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -1636,6 +1636,7 @@ export class StrokeSession {
     if (this.style.brush.kind === "sketch") return this.sketchLay(points);
     if (this.style.brush.kind === "curve") return this.curveLay(points);
     if (this.style.brush.kind === "shape") return this.shapeLay(points);
+    if (this.style.brush.kind === "bristle") return this.bristleLay(points);
     if (this.style.brush.kind === "particle") return this.particleLay(points);
     const going = this.last !== null;
     const from = going ? [this.last!, ...points] : points;
@@ -1809,6 +1810,131 @@ export class StrokeSession {
       }
     lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
+  }
+
+  // ---- the bristle engine (the original's): the tip's picture made into hairs (each a pixel of it, its alpha the hair's length), each
+  // drawn along its own way from where it was to where the brush puts it now, carrying ink that can run out
+  private br: {
+    hairs: Array<{ x: number; y: number; len: number; c: [number, number, number, number]; px: number; py: number; ink: number; n: number }>;
+    count: number;
+    oldPressure: number;
+    gone: Float32Array;
+  } | null = null;
+
+  private bristleLay(points: readonly StrokePoint[]): void {
+    const going = this.last !== null, from = going ? [this.last!, ...points] : points;
+    this.last = points[points.length - 1]!;
+    for (let i = 1; i < from.length; i++) {
+      const a = from[i - 1]!, q = from[i]!;
+      this.gone += Math.hypot(q[0] - a[0], q[1] - a[1]);
+      this.bristleMove(a, q);
+    }
+  }
+
+  private bristleMove(a: StrokePoint, q: StrokePoint): void {
+    const b = this.style.brush, k = b.bristle ?? BRISTLE_DEFAULTS, rand = this.rand;
+    const input = this.input({ x: q[0], y: q[1], p: q[2], angle: Math.atan2(q[1] - a[1], q[0] - a[0]), time: q[3] ?? 0, tiltX: q[4] ?? 0, tiltY: q[5] ?? 0, twist: q[6] ?? 0, tangential: q[7] ?? 0, distance: this.gone });
+    const look = dabLook(b, input);
+    this.lastScale = look.scale;
+    let br = this.br;
+    if (!br) {
+      // (the hairs: the tip at the brush's size, each pixel with paint a hair at its place, a part of them by Density)
+      const ds = this.shapeOf({ ...look, scale: 1, ratio: 1, rotation: 0 }, b, this.style.size), w = Math.ceil(ds.shape.hw * 2), h = Math.ceil(ds.shape.hh * 2);
+      const [cr, cg, cb] = rgbOf(this.style.colour), hairs: NonNullable<typeof this.br>["hairs"] = [], cx = Math.trunc(w * 0.5), cy = Math.trunc(h * 0.5);
+      for (let y = 0; y < h; y++)
+        for (let x = 0; x < w; x++) {
+          const al = ds.shape.at(x + 0.5 - w * 0.5, y + 0.5 - h * 0.5);
+          if (al > 0 && (k.density >= 100 || rand() <= k.density * 0.01)) hairs.push({ x: x - cx, y: y - cy, len: al, c: [cr / 255, cg / 255, cb / 255, al], px: x - cx, py: y - cy, ink: 0, n: 0 });
+        }
+      const curve = parseCurve(k.curve) ?? [[0, 0], [1, 1]], n = Math.max(1, k.inkAmount), gone = new Float32Array(n);
+      for (let j = 0; j < n; j++) gone[j] = curveAt(curve, n > 1 ? j / (n - 1) : 0);
+      this.br = br = { hairs, count: 0, oldPressure: 1, gone };
+      // (Soak ink: each hair takes the colour under it where the stroke begins)
+      if (k.depletion && k.soak) {
+        const px = [0, 0, 0, 0];
+        for (const hr of hairs) {
+          this.p.keptPixel(this.layer, Math.round(hr.x + a[0]), Math.round(hr.y + a[1]), px);
+          hr.c = [px[0]! / 255, px[1]! / 255, px[2]! / 255, px[3]! / 255];
+        }
+      }
+    }
+    br.count++;
+    const first = br.count === 1, dx = q[0] - a[0], dy = q[1] - a[1];
+    let scale = look.scale * k.scale, mouse = 1;
+    if (k.mousePressure) {
+      const f = Math.max(0, 1 - Math.hypot(dx, dy) / 20), r = (4 * br.oldPressure + 0.02 + f) / 5;
+      br.oldPressure = r;
+      mouse = 1 - r;
+      scale *= mouse;
+    }
+    const pressure = mouse * input.pressure * 2, threshold = 1 - input.pressure, angle = -(look.rotation * Math.PI) / 180, cos = Math.cos(angle), sin = Math.sin(angle);
+    const shear = pressure * k.shear, gone = br.gone;
+    // (each hair's way, then the box they cover, then the ink laid along them)
+    const ways: Array<{ hr: (typeof br.hairs)[number]; pts: Array<[number, number]> }> = [];
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const hr of br.hairs) {
+      const rx = (rand() * 2 - 1) * k.random, ry = (rand() * 2 - 1) * k.random;
+      // (sheared, moved by chance, scaled, turned: the original's order)
+      const sx = hr.x + shear * hr.y + rx, sy = hr.y + shear * hr.x + ry, mx = sx * scale, my = sy * scale, fx2 = cos * mx - sin * my, fy2 = sin * mx + cos * my;
+      const fx1 = first || !k.connected ? fx2 : hr.px, fy1 = first || !k.connected ? fy2 : hr.py;
+      hr.px = fx2;
+      hr.py = fy2;
+      if (k.threshold && hr.len < threshold) continue;
+      const pts = hairWay(fx1 + a[0], fy1 + a[1], fx2 + q[0], fy2 + q[1]);
+      if (k.antialias) pts.pop();
+      if (!pts.length) continue;
+      ways.push({ hr, pts });
+      for (const [x, y] of pts) (x0 = Math.min(x0, x), y0 = Math.min(y0, y), x1 = Math.max(x1, x), y1 = Math.max(y1, y));
+    }
+    if (!ways.length) return;
+    const box = clampBox({ x0: Math.floor(x0) - 1, y0: Math.floor(y0) - 1, x1: Math.ceil(x1) + 2, y1: Math.ceil(y1) + 2 }, this.p.width, this.p.height);
+    if (!box) return;
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, dab = new Float32Array(bw * bh * 4);
+    // (one pixel's ink, as the original's: laid over (Composite bristles), else kept where it is the stronger; alpha in 255ths)
+    const plot = (x: number, y: number, c: readonly number[], a8: number, over: boolean, add = false): void => {
+      x -= box.x0;
+      y -= box.y0;
+      if (x < 0 || y < 0 || x >= bw || y >= bh || (a8 <= 0 && !add)) return;
+      const i = (y * bw + x) * 4, was = Math.round(dab[i + 3]! * 255);
+      if (add) {
+        const na = Math.min(255, a8 + was) / 255;
+        (dab[i] = c[0]! * na), (dab[i + 1] = c[1]! * na), (dab[i + 2] = c[2]! * na), (dab[i + 3] = na);
+      } else if (over) {
+        const sa = a8 / 255, k1 = 1 - sa;
+        (dab[i] = c[0]! * sa + dab[i]! * k1), (dab[i + 1] = c[1]! * sa + dab[i + 1]! * k1), (dab[i + 2] = c[2]! * sa + dab[i + 2]! * k1), (dab[i + 3] = sa + dab[i + 3]! * k1);
+      } else if (was < a8) {
+        const sa = a8 / 255;
+        (dab[i] = c[0]! * sa), (dab[i + 1] = c[1]! * sa), (dab[i + 2] = c[2]! * sa), (dab[i + 3] = sa);
+      }
+    };
+    const col = [0, 0, 0, 0];
+    for (const { hr, pts } of ways) {
+      col[0] = hr.c[0];
+      col[1] = hr.c[1];
+      col[2] = hr.c[2];
+      col[3] = hr.c[3];
+      for (const [px, py] of pts) {
+        let dep = 0;
+        if (k.depletion) {
+          dep = gone[Math.min(hr.n, gone.length - 1)]!;
+          const w = k.weights;
+          if (k.saturation) {
+            const s = w ? pressure * (k.pressureWeight / 100) + hr.len * (k.lengthWeight / 100) + hr.ink * (k.inkWeight / 100) + (1 - dep) * k.depletionWeight - 1 : pressure * hr.len * hr.ink * (1 - dep) - 1;
+            hsvAdjust(col, 0, s, 0);
+          }
+          if (k.opacity) col[3] = Math.max(0, Math.min(1, w ? pressure * (k.pressureWeight / 100) + hr.len * (k.lengthWeight / 100) + hr.ink * (k.inkWeight / 100) + (1 - dep) * k.depletionWeight : hr.len * hr.ink));
+        } else if (col[3]! > 0) col[3] = hr.len;
+        const a8 = Math.round(col[3]! * 255);
+        if (!k.antialias) plot(Math.round(px), Math.round(py), col, a8, k.compositing);
+        else {
+          const ix = Math.trunc(px), iy = Math.trunc(py), fx = Math.abs(px - ix), fy = Math.abs(py - iy);
+          for (const [ox, oy, wgt] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]] as const) plot(ix + ox, iy + oy, col, Math.round(wgt * a8), k.compositing, !k.compositing);
+        }
+        hr.ink = 1 - dep;
+        hr.n++;
+      }
+    }
+    this.layDab(dab, box, look.opacity * this.style.opacity);
   }
 
   // ---- the clone engine (the original's): each dab lays, through the tip, the paint from elsewhere (as it was before the stroke), from
@@ -2676,5 +2802,25 @@ function simplifyOutline(pts: Array<readonly [number, number]>): Array<readonly 
     const a = out[out.length - 1]!, p = pts[i]!;
     if (i === pts.length - 1 || Math.abs(p[0] - a[0]) + Math.abs(p[1] - a[1]) > near) out.push(p);
   }
+  return out;
+}
+
+/** A hair's way from one point to another, a point a pixel apart along its longer side, as the original's line of a hair. */
+export function hairWay(sx: number, sy: number, ex: number, ey: number): Array<[number, number]> {
+  // (a point not on the painting's numbers is no way at all: the loops below would never end)
+  if (!Number.isFinite(sx + sy + ex + ey)) return [];
+  const xd = ex - sx, yd = ey - sy, out: Array<[number, number]> = [[sx, sy]];
+  let x = Math.trunc(sx), y = Math.trunc(sy), fx = sx, fy = sy, m = yd / xd;
+  const x2 = Math.trunc(ex), y2 = Math.trunc(ey);
+  if (Math.abs(m) > 1) {
+    const inc = yd > 0 ? 1 : -1;
+    m = inc / m;
+    while (y !== y2) (fx += m), (fy += inc), (y += inc), out.push([fx, fy]);
+  } else {
+    const inc = xd > 0 ? 1 : -1;
+    if (inc < 0) m = -m;
+    while (x !== x2) (fy += m), (fx += inc), (x += inc), out.push([fx, fy]);
+  }
+  out.push([ex, ey]);
   return out;
 }

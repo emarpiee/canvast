@@ -2390,6 +2390,21 @@ test.describe("the Painting view", () => {
     const tn = (await state(p)).active;
     await stroke(p, [[300, 750, 1], [400, 750, 1]], { size: 30, opacity: 1, colour: "#ff0000" });
     expect(await pixel(p, 350, 750, tn)).toEqual([128, 128, 255, 255]);
+    // the Bristle engine: its pages (its ink curve drawn on its page); its hairs paint along the stroke, nothing far from it
+    await command(p, "painting.brushNew", { engine: "hairybrush" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Bristle options", "Blending Mode", "Opacity", "Size", "Rotation", "Ink depletion", "Painting Mode"]);
+    await ed.locator('button[data-b-page="ink"]').click();
+    await expect(ed.locator("canvas[data-b-plain]")).toBeVisible();
+    await command(p, "painting.layerNew", {});
+    const hb = (await state(p)).active;
+    await stroke(p, [[600, 300, 1], [650, 300, 1], [700, 300, 1], [750, 300, 1]], { size: 10, opacity: 1, colour: "#000000" });
+    const along = await p.evaluate((id) => {
+      let n = 0;
+      for (let x = 640; x < 710; x++) for (let y = 280; y < 320; y++) n += (window.__canvastDebug.paintingPixel(x, y, id)?.[3] ?? 0) > 0 ? 1 : 0;
+      return n;
+    }, hb);
+    expect(along).toBeGreaterThan(20);
+    expect((await pixel(p, 675, 360, hb))![3]).toBe(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

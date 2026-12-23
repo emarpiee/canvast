@@ -3,7 +3,7 @@
  * .gih, .png) and patterns, singly or in a bundle (a zip of them with a list of their tags). A preset's settings become a brush of this
  * app (`brushes.ts`), with its tip, curves, sensors and texture; what this app cannot paint yet is said, never guessed.
  */
-import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, CLONE_DEFAULTS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
+import { type Brush, type BrushOption, type OptionId, type Sensor, type SensorId, type SensorMix, type Texture, type GridSettings, type ParticleColour, type SprayRadial, type SpraySettings, BRISTLE_DEFAULTS, CLONE_DEFAULTS, DEFORM_DEFAULTS, HATCHING_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, MASKING_OPS, PARTICLE_DEFAULTS, SENSOR_IDS, CURVE_DEFAULTS, SKETCH_DEFAULTS, SPRAY_DEFAULTS, TEXTURE_MODES, makeBrush } from "./brushes";
 import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
@@ -248,7 +248,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     else if (src !== "plain") notes.push(`its ${src === "total_random" ? "Total random" : "pattern"} colour source is painted as the plain colour`);
   }
   const blend = (p.get("CompositeOp") ?? "normal").replace("_", "-");
-  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"], grid: Brush["grid"], particle: Brush["particle"], hatching: Brush["hatching"], deform: Brush["deform"], shape: Brush["shape"], clone: Brush["clone"], tangent: Brush["tangent"];
+  let kind: Brush["kind"] = "paint", smudge: Brush["smudge"], sketch: Brush["sketch"], spray: Brush["spray"], curve: Brush["curve"], grid: Brush["grid"], particle: Brush["particle"], hatching: Brush["hatching"], deform: Brush["deform"], shape: Brush["shape"], clone: Brush["clone"], tangent: Brush["tangent"], bristle: Brush["bristle"];
   if (engine === "colorsmudge") {
     kind = "smudge";
     // (as the original reads them: the smudge length's mode and two ticks, the overlay mode, and the radius kept in hundredths before)
@@ -328,6 +328,16 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     if (spray.shape.enabled && spray.shape.kind === 4) notes.push("its particles are a picture file, which this app does not read: ellipses stand in");
   } else if (engine === "roundmarker") {
     kind = "quick";
+  } else if (engine === "hairybrush") {
+    kind = "bristle";
+    const d = BRISTLE_DEFAULTS, on = (k: string, v: boolean): boolean => (p.has(k) ? yes(p.get(k)) : v), n = (k: string, v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, num(p.get(k), v)));
+    bristle = {
+      mousePressure: on("HairyBristle/useMousePressure", d.mousePressure), scale: n("HairyBristle/scale", d.scale, -10, 10), random: n("HairyBristle/random", d.random, -10, 10), shear: n("HairyBristle/shear", d.shear, -2, 2),
+      density: n("HairyBristle/density", d.density, 0, 100), threshold: on("HairyBristle/threshold", d.threshold), antialias: on("HairyBristle/antialias", d.antialias), compositing: on("HairyBristle/useCompositing", d.compositing),
+      connected: on("HairyBristle/isConnected", d.connected), depletion: on("HairyInk/enabled", d.depletion), inkAmount: Math.round(n("HairyInk/inkAmount", d.inkAmount, 1, 10000)), saturation: on("HairyInk/useSaturation", d.saturation),
+      opacity: on("HairyInk/useOpacity", d.opacity), weights: on("HairyInk/useWeights", d.weights), pressureWeight: n("HairyInk/pressureWeights", d.pressureWeight, 0, 100), lengthWeight: n("HairyInk/bristleLengthWeights", d.lengthWeight, 0, 100),
+      inkWeight: n("HairyInk/bristleInkAmountWeight", d.inkWeight, 0, 100), depletionWeight: n("HairyInk/inkDepletionWeight", d.depletionWeight, 0, 100), soak: on("HairyInk/soak", d.soak), curve: p.get("HairyInk/inkDepletionCurve") || d.curve,
+    };
   } else if (engine === "tangentnormal") {
     kind = "tangent";
     const d = TANGENT_DEFAULTS, ch = (k: string, v: number): number => Math.max(0, Math.min(5, Math.round(num(p.get(k), v))));
@@ -355,7 +365,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   }
   const id = `file:${file}`;
   const brush = makeBrush({
-    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), ...(curve ? { curve } : {}), ...(grid ? { grid } : {}), ...(particle ? { particle } : {}), ...(hatching ? { hatching } : {}), ...(deform ? { deform } : {}), ...(shape ? { shape } : {}), ...(clone ? { clone } : {}), ...(tangent ? { tangent } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
+    id, name: t.name.replace(/^[a-z]\)_/, "").replace(/_/g, " ") || file, kind, ...(smudge ? { smudge } : {}), ...(sketch ? { sketch } : {}), ...(spray ? { spray } : {}), ...(curve ? { curve } : {}), ...(grid ? { grid } : {}), ...(particle ? { particle } : {}), ...(hatching ? { hatching } : {}), ...(deform ? { deform } : {}), ...(shape ? { shape } : {}), ...(clone ? { clone } : {}), ...(tangent ? { tangent } : {}), ...(bristle ? { bristle } : {}), size, tip: def.tip, spacing: def.spacing, autoSpacing: def.auto,
     // (the quick brush's stroke is one even shape, as washing makes it, at full flow)
     isotropic: yes(p.get("Spacing/Isotropic")), wash: kind === "quick" || num(p.get("PaintOpAction"), 2) !== 1, opacity, flow: kind === "quick" ? 1 : flow, options,
     scatterAxes: [yes(p.get("Scattering/AxisX")), yes(p.get("Scattering/AxisY"))], mirror: [yes(p.get("HorizontalMirrorEnabled")), yes(p.get("VerticalMirrorEnabled"))],
@@ -590,7 +600,7 @@ export interface ResourceIndex {
   files: Record<string, IndexedFile>;
 }
 export const emptyIndex = (): ResourceIndex => ({ v: 3, files: {} });
-const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker", "experimentbrush", "duplicate", "tangentnormal"]);
+const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker", "experimentbrush", "duplicate", "tangentnormal", "hairybrush"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */
 export async function presetIcon(bytes: Uint8Array): Promise<string | null> {

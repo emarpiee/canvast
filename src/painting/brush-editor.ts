@@ -462,7 +462,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     q("[data-b-engine]").textContent = `${ENGINE_NAMES[s.engine] ?? s.engine} Engine`;
     q("[data-b-list]").innerHTML = list();
     const box = q("[data-b-body]");
-    box.innerHTML = `<div data-b-rows></div>${pg.note ? `<p class="adj-note">${esc(pg.note)}</p>` : ""}${pg.curve ? curveBox(pg) : ""}`;
+    box.innerHTML = `<div data-b-rows></div>${pg.note ? `<p class="adj-note">${esc(pg.note)}</p>` : ""}${pg.curve ? curveBox(pg) : ""}${pg.plainCurve ? `<div class="pt-brush-graph"><canvas class="pt-curve" data-b-plain width="200" height="200" aria-label="${esc(pg.plainCurve.label)}: drag a point"></canvas></div>` : ""}`;
     rows = ctx.rows(q("[data-b-rows]"), {
       sections: () => sectionsOf(page()),
       noHeads: true,
@@ -481,7 +481,11 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     box.inert = onOf(pg) === false || (pg.id === "mode" && yes(params().get("MaskingBrush/Enabled")));
     box.classList.toggle("is-off", box.inert);
     for (const cv of dlg.querySelectorAll<HTMLCanvasElement>("[data-b-curve]")) drawCurve(cv, JSON.parse(cv.dataset["points"] ?? "null") ?? [[0, 0], [1, 1]]);
+    for (const cv of dlg.querySelectorAll<HTMLCanvasElement>("[data-b-plain]")) drawCurve(cv, plainNow());
   };
+  /** A page's own curve (not one that follows the pen), as kept. */
+  const plainNow = (): Curve => parseCurve(params().get(page().plainCurve?.key ?? "") ?? "") ?? [[0, 0], [1, 1]];
+  editCurve(dlg, "[data-b-plain]", plainNow, (c, cur) => drawCurve(c, cur), (cur) => page().plainCurve && put({ [page().plainCurve!.key]: curveText(cur) }));
 
   /** A curve kept: the shared one, or the picked sensor's own. */
   const keepCurve = (cur: Curve): void => {
