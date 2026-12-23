@@ -20,6 +20,7 @@
 
 ### For developers
 
+- The guides test allows the one pixel Firefox's rounding of the mouse gives.
 - The cumulative undo test picks its menu row by the role the shared menu gives it.
 - `SpeedSmoother` (src/painting/smoothing.ts) is the one pen speed, for the stroke smoothing and the brush engine, with a unit test.
 - `textureColour` (src/painting/resources.ts) colours a dab in the two modes, with a unit test.

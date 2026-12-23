@@ -1566,7 +1566,9 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(to.x, to.y, { steps: 6 });
     await p.mouse.up();
-    await expect.poll(async () => (await guides()).h).toEqual([250]);
+    // (within a pixel: the mouse moves by whole screen pixels, and Firefox rounds the point between them)
+    await expect.poll(async () => { const h = (await guides()).h; return h.length === 1 && Math.abs(h[0]! - 250) <= 1; }).toBe(true);
+    const placed = (await guides()).h;
     expect((await state(p)).undo).toBe("Edit Guides");
     const out = await screenOf(p, 500, -40), back = await screenOf(p, 500, 250);
     await p.mouse.move(back.x, back.y);
@@ -1576,14 +1578,14 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await guides()).h).toEqual([]);
     expect((await state(p)).undo).toBe("Remove Guide");
     await command(p, "painting.undo");
-    await expect.poll(async () => (await guides()).h).toEqual([250]);
+    await expect.poll(async () => (await guides()).h).toEqual(placed);
     // kept with the painting
     await command(p, "painting.save");
     const hash = (await state(p)).hash as string;
     await command(p, "painting.new", { width: 64, height: 64 });
     expect((await guides()).h).toEqual([]);
     await command(p, "painting.open", { hash });
-    await expect.poll(async () => (await guides()).h).toEqual([250]);
+    await expect.poll(async () => (await guides()).h).toEqual(placed);
     expect(await grid()).toMatchObject({ show: true, snap: true, type: "rectangle", spacing: [100, 100] });
   });
   test("the Overview panel, as the original's: the whole painting small with the view's outline; a press outside the outline brings the view there, a drag moves it, the wheel zooms; its zoom, angle and Mirror; unpinned, its controls show on hover", async ({ app }) => {
