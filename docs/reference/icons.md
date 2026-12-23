@@ -396,6 +396,8 @@ One icon per function: two buttons that do different things never share an icon,
 | `move-diagonal-2` | Onto a wall, a floor or a ceiling (Actions bar, Path tools) |
 | `newspaper` | Print looks (Actions bar, Path tools) |
 | `printer` | Export for print (Actions bar, Export) |
+| `circle-dot` | Record: the Task Sets panel keeps the commands used (painting) |
+| `list-video` | A task set: the Task Sets panel's kept sets, its chooser and its commands (painting) |
 | `beaker` | The Digital Colors Mixer (painting panel and its command) |
 | `file-box` | A painting template: Create Template From Image, New From Template (painting File menu) |
 | `printer-check` | View Print Size: zoom 100% is the printed size (painting View menu) |

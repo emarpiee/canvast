@@ -73,7 +73,8 @@ import { createPalettePanel, openNewPalette, openPaletteEditor, openRemoveGroup,
 import { addSwatch, cleanPaletteDoc, colourCount, newPalette, paletteParts, removeGroup, removeSwatch, setColumns, setSwatch, swatchAt, swatchesOf, type PaletteDoc } from "./palette-file";
 import { applyVisibility, createCompositionsPanel, differs, nextName, storeComposition } from "./compositions";
 import { createSnapshotsPanel, snapshotsOf } from "./snapshots";
-import { createMixer, mixerStart, mixesOf } from "./mixer-panel";
+import { cleanMixer, createMixer, mixerStart, mixesOf, type MixerState } from "./mixer-panel";
+import { cleanTaskSets, createTaskSets, type TaskAction, type TaskSet } from "./task-sets";
 import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
 import { GRID_LOOK, GUIDES_LOOK, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
@@ -267,6 +268,10 @@ interface Prefs {
   /** The palette the Palette panel shows, by its name (as the original keeps its default palette), and the palettes taken out of the lists. */
   palette: string;
   palettesRemoved: string[];
+  /** The Digital Colors Mixer's colours and sliders (the original keeps them with the workspace). */
+  mixer: MixerState;
+  /** The Task Sets panel's kept sets. */
+  taskSets: TaskSet[];
 }
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
@@ -274,7 +279,7 @@ const CURVES: Record<string, Curve> = {
   soft: [[0, 0], [0.25, 0.45], [0.6, 0.82], [1, 1]],
   firm: [[0, 0], [0.4, 0.2], [0.75, 0.55], [1, 1]],
 };
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [] };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [] };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -340,6 +345,8 @@ function readPrefs(raw: string): Prefs {
       stylePage: typeof o.stylePage === "string" && o.stylePage.length < 40 ? o.stylePage : "dropShadow",
       palette: typeof o.palette === "string" ? o.palette.slice(0, 200) : "",
       palettesRemoved: Array.isArray(o.palettesRemoved) ? o.palettesRemoved.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
+      mixer: cleanMixer(o.mixer),
+      taskSets: cleanTaskSets(o.taskSets, (a) => a in PAINTING_ACTIONS),
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
       multibrush: cleanMulti(o.multibrush as Partial<Record<keyof MultiOptions, unknown>> | undefined),
       removed: Array.isArray(o.removed) ? o.removed.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -496,6 +503,8 @@ export interface ViewPose {
 
 export interface PaintingApp {
   readonly root: HTMLElement;
+  /** A command used from the interface (the host tells): the Task Sets panel keeps it while Record is on. */
+  taskSeen(a: PaintingAction, o: Record<string, unknown>): void;
   readonly panels: Readonly<Record<PanelId, HTMLElement>>;
   /** The panels' action bars, for those that have one. */
   readonly bars: Readonly<Partial<Record<PanelId, HTMLElement>>>;
@@ -994,7 +1003,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer"), taskSets: panel("taskSets") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -1004,7 +1013,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions") };
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions"), taskSets: actionBar("taskSets", "Task set actions") };
   bars.toolOptions!.hidden = true;
 
   // brushes
@@ -1559,10 +1568,29 @@ export function createPainting(host: PaintingHost): PaintingApp {
     menu: (at, title, rows) => host.menu(at, title, rows),
     icon: (n) => I(n),
   });
-  // ---- the Digital Colors Mixer panel (src/painting/mixer-panel.ts): its colours are the view's, for this session (shortcut: not kept
-  // with the workspace, as the original's are; keep them when the workspace keeps panels' own settings)
-  let mixer = mixerStart();
-  const mixerPanel = createMixer({ el: panels.mixer, state: () => mixer, colour: () => prefs.colour, run: (a, o) => host.runCommand(a, o), chooseColour: (at, n, v, pick) => host.chooseColour(at, n, v, pick) });
+  // ---- the Digital Colors Mixer panel (src/painting/mixer-panel.ts): its colours kept with the painting's preferences
+  const mixerPanel = createMixer({ el: panels.mixer, state: () => prefs.mixer, colour: () => prefs.colour, run: (a, o) => host.runCommand(a, o), chooseColour: (at, n, v, pick) => host.chooseColour(at, n, v, pick) });
+  // ---- the Task Sets panel (src/painting/task-sets.ts): what Record caught, run again by a press; sets kept with the preferences
+  const tasks: { on: boolean; list: TaskAction[]; skip: PaintingAction[] } = { on: false, list: [], skip: [] };
+  const taskPanel = createTaskSets({
+    el: panels.taskSets,
+    bar: bars.taskSets!,
+    list: () => tasks.list,
+    recording: () => tasks.on,
+    titleOf: (a) => PAINTING_ACTIONS[a].title,
+    iconOf: (a) => PAINTING_ACTIONS[a].icon,
+    icon: (n) => I(n),
+    actBtn: (a, extra) => actBtn(a, extra),
+    run: (a, o) => host.runCommand(a, o),
+  });
+  /** A command used from the interface (the host tells): kept while Record is on, as the original's (not its own, nor strokes or reading). */
+  const taskSeen = (a: PaintingAction, o: Record<string, unknown>): void => {
+    const k = tasks.skip.indexOf(a);
+    if (k >= 0) return void tasks.skip.splice(k, 1);
+    if (!tasks.on || a.startsWith("task") || PAINTING_ACTIONS[a].kind === "paint" || PAINTING_ACTIONS[a].kind === "read" || tasks.list.length >= 500) return;
+    tasks.list.push({ a, o: JSON.parse(JSON.stringify(o)) as Record<string, unknown> });
+    taskPanel.draw();
+  };
   // ---- the Snapshot panel (src/painting/snapshots.ts)
   const snapshotsPanel = createSnapshotsPanel({ el: panels.snapshot, bar: bars.snapshot!, painting: () => painting, run: (o) => host.runCommand("snapshot", o), icon: (n) => I(n) });
   const patternsPanel = createPatternsPanel({
@@ -4976,6 +5004,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function refresh(): void {
     syncVectors();
     mixerPanel.draw();
+    taskPanel.draw();
     gridPanel.sync();
     overview.changed();
     histogram.changed();
@@ -6848,27 +6877,70 @@ export function createPainting(host: PaintingHost): PaintingApp {
         compositionsPanel.draw();
         return { ok: true, what: what === "new" ? list.at(-1)!.name : (c?.name ?? "") };
       }
+      case "taskRecord":
+        tasks.on = typeof o["on"] === "boolean" ? o["on"] : !tasks.on;
+        taskPanel.draw();
+        return { ok: true, what: tasks.on ? "Recording" : "Not recording" };
+      case "taskClear":
+        tasks.list = [];
+        taskPanel.draw();
+        return ok;
+      case "taskRun": {
+        const t = tasks.list[Math.round(num(o["index"]) ?? -1)];
+        if (!t) return fail("There is no such command in the list.");
+        // (run as from its button, and not caught again by Record)
+        tasks.skip.push(t.a);
+        host.runCommand(t.a, t.o);
+        return { ok: true, what: PAINTING_ACTIONS[t.a].title };
+      }
+      case "taskSave": {
+        if (!tasks.list.length) return fail("The list is empty: record some commands first.");
+        const nm = str(o["name"])?.trim();
+        if (!nm) {
+          void host.askText("Taskset Name", "Name:", "").then((v) => v?.trim() && host.runCommand("taskSave", { name: v.trim() }));
+          return { ok: true, what: "Asked" };
+        }
+        // (a set of that name is replaced, as the original's after asking: Save names it again)
+        prefs.taskSets = [...prefs.taskSets.filter((s) => s.name !== nm), { name: nm.slice(0, 200), actions: tasks.list.map((x) => ({ a: x.a, o: { ...x.o } })) }];
+        keep();
+        return { ok: true, what: nm };
+      }
+      case "taskLoad": {
+        const nm = str(o["name"]);
+        if (nm === undefined) {
+          if (!prefs.taskSets.length) return fail("No task set is kept yet: record some commands and Save.");
+          const at = bars.taskSets!.querySelector<HTMLElement>('[data-act="taskLoad"]') ?? panels.taskSets;
+          host.menu(at, "Task sets", prefs.taskSets.map((s): PaintMenuRow => ({ name: s.name, icon: "taskSet", hint: s.actions.length === 1 ? "1 command" : `${s.actions.length} commands`, does: ["taskLoad", { name: s.name }] })));
+          return { ok: true, what: "Asked" };
+        }
+        const set = prefs.taskSets.find((s) => s.name === nm);
+        if (!set) return fail(`There is no task set “${nm}”.`);
+        tasks.list = set.actions.map((x) => ({ a: x.a, o: { ...x.o } }));
+        taskPanel.draw();
+        return { ok: true, what: nm };
+      }
       case "mixer": {
         // (as the original's Digital Colors Mixer: a mix pressed is the foreground colour; its sliders and colours, and Reset)
         const what = str(o["do"]), i = Math.round(num(o["index"]) ?? -1), hex = str(o["hex"]);
         const hexOk = !!hex && /^#[0-9a-f]{6}$/i.test(hex);
         if (what === "take") {
           if (!(i >= 0 && i <= 6)) return fail('"index" is 0 to 5 for a column, 6 for the gradient.');
-          const c = mixesOf(mixer, prefs.colour)[i]!;
+          const c = mixesOf(prefs.mixer, prefs.colour)[i]!;
           host.runCommand("colour", { hex: c });
           return { ok: true, what: c };
         }
         if (what === "value") {
           if (!(i >= 0 && i <= 6)) return fail('"index" is 0 to 5 for a column, 6 for the gradient.');
-          mixer.values[i] = Math.max(0, Math.min(255, Math.round(num(o["value"]) ?? 125)));
+          prefs.mixer.values[i] = Math.max(0, Math.min(255, Math.round(num(o["value"]) ?? 125)));
         } else if (what === "colour") {
           if (!(i >= 0 && i <= 5) || !hexOk) return fail('"index" is 0 to 5 and "hex" a colour (#rrggbb).');
-          mixer.colours[i] = hex!.toLowerCase();
+          prefs.mixer.colours[i] = hex!.toLowerCase();
         } else if (what === "from" || what === "to") {
           if (!hexOk) return fail('"hex" is a colour (#rrggbb).');
-          mixer[what] = hex!.toLowerCase();
-        } else if (what === "reset") mixer = mixerStart();
+          prefs.mixer[what] = hex!.toLowerCase();
+        } else if (what === "reset") prefs.mixer = mixerStart();
         else return fail('"do" is take, value, colour, from, to or reset.');
+        keep();
         mixerPanel.draw();
         return { ok: true, what: "Mixer" };
       }
@@ -7836,6 +7908,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     get name() {
       return name;
     },
+    taskSeen,
     act,
     show(p, n, changed) {
       stash();
@@ -8000,7 +8073,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         magnetic: { ...prefs.magnetic, anchors: mag?.anchors ?? [], complete: mag?.complete ?? false, points: mag ? magPoints().length : 0 },
         compositions: painting ? painting.compositions.map((c) => ({ ...c })) : [],
         snapshots: painting ? snapshotsOf(painting).list.map((x) => x.name) : [],
-        mixer: mixesOf(mixer, prefs.colour),
+        mixer: mixesOf(prefs.mixer, prefs.colour),
+        tasks: { recording: tasks.on, list: tasks.list.map((x) => x.a), sets: prefs.taskSets.map((s) => s.name) },
         vector: vectorEd?.ed.info?.() ?? null,
         histogram: histogram.peaks(),
         channels: [...channelsOf(p ?? null)],

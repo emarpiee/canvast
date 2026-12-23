@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.272 — Painting: Task Sets (2026-12-23)
+
+- **Added:** the Task Sets panel: Record keeps each command used as a button that runs it again; Clear, Save and a chooser of kept sets, as the original's ([Painting](MANUAL.md#painting))
+- **Changed:** the Digital Colors Mixer's colours are kept with the painting's settings ([Painting](MANUAL.md#painting))
+
 ## 1.4.271 — Painting: template hints (2026-12-23)
 
 ### For developers

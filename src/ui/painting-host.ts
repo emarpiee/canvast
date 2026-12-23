@@ -79,8 +79,8 @@ export interface PaintingHostApi {
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
-const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer"];
-const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colors Mixer" };
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "taskSets"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colors Mixer", taskSets: "Task Sets" };
 /** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
@@ -1220,7 +1220,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         ...(a === "stroke" ? { record: false, unlisted: true } : {}),
         ...(a === "layerPick" || a === "layerSet" || a === "checkpointBack" || a === "checkpointDelete" || a === "pickColour" ? { unlisted: true } : {}),
         why: () => null,
-        exec: (o, ctx) => exec(a, { ...o }, ctx),
+        // (a command used from the interface is told to the painting: its Task Sets panel keeps it while Record is on)
+        exec: async (o, ctx) => {
+          const r = await exec(a, { ...o }, ctx);
+          if (r.ok && ctx.caller === "ui") app?.taskSeen(a, o);
+          return r;
+        },
       };
     });
   });

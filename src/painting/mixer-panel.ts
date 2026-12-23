@@ -16,6 +16,16 @@ export interface MixerState {
   to: string;
 }
 
+/** Kept mixer settings as read back (the start's where one is missing or wrong). */
+export function cleanMixer(v: unknown): MixerState {
+  const s = mixerStart(), o = (v && typeof v === "object" ? v : {}) as Partial<Record<keyof MixerState, unknown>>, hex = (x: unknown): x is string => typeof x === "string" && /^#[0-9a-f]{6}$/i.test(x);
+  if (Array.isArray(o.colours)) o.colours.slice(0, 6).forEach((c, i) => hex(c) && (s.colours[i] = c.toLowerCase()));
+  if (Array.isArray(o.values)) o.values.slice(0, 7).forEach((n, i) => typeof n === "number" && n >= 0 && n <= 255 && (s.values[i] = Math.round(n)));
+  if (hex(o.from)) s.from = o.from.toLowerCase();
+  if (hex(o.to)) s.to = o.to.toLowerCase();
+  return s;
+}
+
 export const mixerStart = (): MixerState => ({ colours: [...MIXER_START], values: Array(7).fill(125), from: "#000000", to: "#ffffff" });
 
 const rgb = (h: string): number[] => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));

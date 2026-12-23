@@ -7,7 +7,7 @@ import type { PaintingAction } from "./actions";
 import { FIXED, defaultPies, readPies } from "./quick";
 import { FILTERS, FILTER_IDS, asks } from "./filters";
 
-export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides" | "overview" | "compositions" | "histogram" | "channels" | "palette" | "snapshot" | "mixer";
+export type PanelId = "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides" | "overview" | "compositions" | "histogram" | "channels" | "palette" | "snapshot" | "mixer" | "taskSets";
 export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; strip?: boolean }> = [
   { id: "tools", title: "Toolbox", side: "left", strip: true },
   { id: "brushes", title: "Brushes", side: "left" },
@@ -27,6 +27,7 @@ export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | 
   { id: "channels", title: "Channels", side: "right" },
   { id: "palette", title: "Palette", side: "right" },
   { id: "mixer", title: "Digital Colors Mixer", side: "right" },
+  { id: "taskSets", title: "Task Sets", side: "right" },
 ];
 
 export interface PaintKey {

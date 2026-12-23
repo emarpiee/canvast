@@ -245,6 +245,11 @@ export const PAINTING_ACTIONS = {
       { name: "on", type: "boolean", doc: "export: its tick" }, { name: "ask", type: "boolean", doc: "rename: ask for the name" },
     ],
   },
+  taskRecord: { title: "Record tasks", hint: "Keep each command used in the list", kind: "view", icon: "recordTasks", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }] },
+  taskClear: { title: "Clear tasks", hint: "The Task Sets list emptied", kind: "view", icon: "trash" },
+  taskRun: { title: "Run task", hint: "A command of the list, again", kind: "view", icon: "taskSet", options: [{ name: "index", type: "number", doc: "its place in the list, from 0", required: true, min: 0, max: 499 }] },
+  taskSave: { title: "Save task set", hint: "The list kept under a name", kind: "view", icon: "save", options: [{ name: "name", type: "text", doc: "its name (default: asked)" }] },
+  taskLoad: { title: "Task sets", hint: "A kept task set in the list", kind: "view", icon: "taskSet", options: [{ name: "name", type: "text", doc: "the set (default: chosen in a list)" }] },
   mixer: {
     title: "Colour mixer", hint: "The Digital Colors Mixer's mixes", kind: "view", icon: "colourMixer",
     options: [

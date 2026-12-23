@@ -3250,6 +3250,25 @@ test.describe("the Painting view", () => {
     await command(p, "painting.mixer", { do: "value", index: 0, value: 0 });
     await command(p, "painting.mixer", { do: "take", index: 0 });
     expect((await state(p)).colour).toBe("#000000");
+    // Task Sets: while Record is on, a command used from the interface (here the M key) is kept; Save, Clear and the chooser; a press runs it again, not kept twice
+    type Tasks = { tasks: { recording: boolean; list: string[]; sets: string[] } };
+    const tasks = async (): Promise<Tasks["tasks"]> => ((await state(p)) as unknown as Tasks).tasks;
+    await command(p, "painting.taskRecord", { on: true });
+    await p.locator(".pt-surface").focus();
+    await p.keyboard.press("m");
+    await expect.poll(async () => (await tasks()).list).toEqual(["mirror"]);
+    await command(p, "painting.taskRecord", { on: false });
+    await command(p, "painting.taskSave", { name: "Check" });
+    await command(p, "painting.taskClear");
+    expect((await tasks()).list).toEqual([]);
+    await command(p, "painting.taskLoad", { name: "Check" });
+    expect([(await tasks()).list, (await tasks()).sets]).toEqual([["mirror"], ["Check"]]);
+    const mirrored = (await state(p)).pose.mirror;
+    await command(p, "painting.taskRecord", { on: true });
+    await command(p, "painting.taskRun", { index: 0 });
+    await expect.poll(async () => (await state(p)).pose.mirror).toBe(!mirrored);
+    expect((await tasks()).list).toEqual(["mirror"]);
+    await command(p, "painting.taskRecord", { on: false });
   });
 
   test("brush files: presets and a bundle brought in from the Brushes panel go into the resource folder's own folders; their brushes paint as their settings say, by tag and by name", async ({ app }) => {
