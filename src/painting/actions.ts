@@ -336,6 +336,7 @@ export const PAINTING_ACTIONS = {
     title: "Snap to", hint: "What else a shape, line or gradient snaps to", kind: "view", icon: "magnet",
     options: [{ name: "flip", type: "choice", doc: "one turned the other way", choices: ["pixel", "imageBounds", "imageCenter"] }, { name: "pixel", type: "boolean", doc: "Snap Pixel" }, { name: "imageBounds", type: "boolean", doc: "Snap Image Bounds" }, { name: "imageCenter", type: "boolean", doc: "Snap Image Center" }],
   },
+  statusBar: { title: "Show Status Bar", hint: "The bar under the painting", kind: "view", icon: "info", options: [{ name: "on", type: "boolean", doc: "shown (default: the other way)" }] },
   rulers: {
     title: "Rulers", hint: "Rulers on the view, and the pixel grid", kind: "view", icon: "rulerDimension",
     options: [{ name: "flip", type: "choice", doc: "one turned the other way", choices: ["show", "track", "pixelGrid"] }, { name: "show", type: "boolean", doc: "Show Rulers" }, { name: "track", type: "boolean", doc: "Rulers Track Pointer" }, { name: "pixelGrid", type: "boolean", doc: "Show Pixel Grid (from 2400 %)" }],

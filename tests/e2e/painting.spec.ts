@@ -4169,6 +4169,13 @@ test.describe("the Painting view", () => {
     // (the brush now, by name, before the size; another brush picked: its name)
     const now = await state(p), named = now.brushes.find((b) => b.id === now.brush)!.name;
     await expect(status.locator("[data-status-brush]")).toHaveText(named);
+    // View › Show Status Bar hides it and shows it again (kept as set)
+    await p.getByTestId("painting-view").locator("[data-view-menu]").click();
+    await p.getByRole("menu", { name: "View" }).locator('[role^="menuitem"]', { hasText: "Show Status Bar" }).click();
+    await expect(status).toBeHidden();
+    await p.keyboard.press("Escape");
+    await command(p, "painting.statusBar", { on: true });
+    await expect(status).toBeVisible();
     const box = status.getByRole("spinbutton", { name: "View angle" }), dial = status.getByRole("slider", { name: /Turn the view/ });
     await command(p, "painting.viewAngle", { degrees: 30 });
     expect((await state(p)).pose.angle).toBe(30);

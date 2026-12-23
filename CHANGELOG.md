@@ -4,6 +4,8 @@
 
 - **Added:** Save new preset opens the original's Save window: the name, and the brush's thumbnail painted in its area with the brush in use, or loaded from its own picture, the scratchpad's dotted square or an image file, or cleared ([Painting](MANUAL.md#painting))
 
+- **Added:** View › Show Status Bar hides the bar under the painting or shows it again, kept as set ([Painting](MANUAL.md#painting))
+
 ### For developers
 
 - The cumulative undo test picks its menu row by the role the shared menu gives it.

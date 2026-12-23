@@ -333,6 +333,8 @@ interface Prefs {
   rulers: { show: boolean; track: boolean; pixelGrid: boolean };
   /** The Overview panel's Pin navigation controls (the original keeps it for the whole program). */
   overviewPin: boolean;
+  /** View › Show Status Bar (on at first, as the original's). */
+  statusBar: boolean;
   /** The Layer Styles window's page shown last (kept for next time, as the original's). */
   stylePage: string;
   /** The palette the Palette panel shows, by its name (as the original keeps its default palette), and the palettes taken out of the lists. */
@@ -371,7 +373,7 @@ function cleanCumulative(o: unknown): Prefs["cumulative"] {
   const n = (v: unknown, lo: number, hi: number, def: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
   return { on: c["on"] === true, timeout: n(c["timeout"], 3000, 600000, d.timeout), exclude: Math.round(n(c["exclude"], 1, 1000, d.exclude)), separation: n(c["separation"], 300, 60000, d.separation), duration: n(c["duration"], 300, 600000, d.duration) };
 }
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -435,6 +437,7 @@ function readPrefs(raw: string): Prefs {
       snap: { imageBounds: o.snap?.imageBounds === true, imageCenter: o.snap?.imageCenter === true, toPixel: o.snap?.toPixel === true },
       rulers: { show: o.rulers?.show === true, track: o.rulers?.track !== false, pixelGrid: o.rulers?.pixelGrid !== false },
       overviewPin: o.overviewPin !== false,
+      statusBar: o.statusBar !== false,
       stylePage: typeof o.stylePage === "string" && o.stylePage.length < 40 ? o.stylePage : "dropShadow",
       palette: typeof o.palette === "string" ? o.palette.slice(0, 200) : "",
       palettesRemoved: Array.isArray(o.palettesRemoved) ? o.palettesRemoved.filter((x): x is string => typeof x === "string").slice(0, 5000) : [],
@@ -1097,8 +1100,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** What Canvas only hides, as Settings › Painting says (the original's Canvas-only settings). */
   const canvasOnlyParts = (): void => {
     root.classList.toggle("is-canvas-only", canvasOnly.on);
+    root.classList.toggle("no-status", !prefs.statusBar);
     for (const [k, c] of [["canvasOnlyMenu", "co-menu"], ["canvasOnlyToolbar", "co-toolbar"], ["canvasOnlyDockers", "co-dockers"], ["canvasOnlyStatus", "co-status"]] as const) root.classList.toggle(c, canvasOnly.on && host.setting(k) !== false);
   };
+  canvasOnlyParts();
   /** Show Dockers (the original's Settings menu): off hides every panel, the toolbox too; on shows them again where they were. */
   let dockersShown = true;
   const fullScreen = (on: boolean): Promise<void> => {
@@ -2397,6 +2402,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           { name: "View Print Size", icon: "printSize", hint: "100% is its printed size", checked: printSize, does: ["printSize", { on: !printSize }] },
         ],
       },
+      { name: "Show Status Bar", icon: "info", hint: "The bar under the painting", checked: prefs.statusBar, does: ["statusBar", { on: !prefs.statusBar }] },
       { name: "Show Rulers", icon: "rulerDimension", hint: "", checked: prefs.rulers.show, does: ["rulers", { show: !prefs.rulers.show }] },
       { name: "Rulers Track Pointer", icon: "rulerDimension", hint: "", checked: prefs.rulers.track, does: ["rulers", { track: !prefs.rulers.track }] },
       { name: "Show Guides", icon: "rulerIcon", hint: "", checked: !!painting?.guides.show, does: ["guides", { show: !painting?.guides.show }], ...(painting ? {} : { off: "Open a painting first" }) },
@@ -8372,6 +8378,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (o["flip"] === "pixel" || o["flip"] === "imageBounds" || o["flip"] === "imageCenter") S[map[o["flip"]]] = !S[map[o["flip"]]];
         for (const k of ["pixel", "imageBounds", "imageCenter"] as const) if (typeof o[k] === "boolean") S[map[k]] = o[k] as boolean;
         keep();
+        return ok;
+      }
+      case "statusBar": {
+        prefs.statusBar = typeof o["on"] === "boolean" ? o["on"] : !prefs.statusBar;
+        keep();
+        canvasOnlyParts();
         return ok;
       }
       case "rulers": {
