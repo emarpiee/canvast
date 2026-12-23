@@ -14,7 +14,16 @@ import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 
-export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray";
+export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve";
+/** The curve engine's own settings (the original's defaults): its line width, how many of the pen's last points its curves pass, their opacity. */
+export interface CurveSettings {
+  makeConnection: boolean;
+  smoothing: boolean;
+  history: number;
+  lineWidth: number;
+  opacity: number;
+}
+export const CURVE_DEFAULTS: CurveSettings = { makeConnection: false, smoothing: false, history: 30, lineWidth: 1, opacity: 1 };
 /** How the spray engine spreads its particles: round the centre (angular) and out from it (radial), as the original's. */
 export type SprayRadial = "uniform" | "gaussian" | "cluster" | "curve";
 /** The spray engine's own settings, as brush files keep them (the original's defaults). */
@@ -109,7 +118,7 @@ export interface BrushOption {
   sensors: readonly Sensor[];
   mix: SensorMix;
 }
-export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density";
+export type OptionId = "size" | "opacity" | "flow" | "ratio" | "rotation" | "spacing" | "scatter" | "softness" | "mirror" | "sharpness" | "texture" | "smudge" | "colour" | "radius" | "hue" | "saturation" | "value" | "darken" | "mix" | "rate" | "lineWidth" | "offsetScale" | "density" | "curvesOpacity";
 
 /** The masked brush's modes by the names brush files keep them by. */
 export const MASKING_OPS: Readonly<Record<string, TextureMode>> = {
@@ -148,6 +157,7 @@ export interface Brush {
   smudge?: SmudgeSettings;
   sketch?: SketchSettings;
   spray?: SpraySettings;
+  curve?: CurveSettings;
   /** Its tip's width in px at full size. */
   size: number;
   tip: Tip;
@@ -517,6 +527,11 @@ export function dabLook(b: Brush, d: DabInput): DabLook {
 export function sketchLook(b: Brush, d: DabInput): { lineWidth: number; offsetScale: number; density: number } {
   const o = b.options;
   return { lineWidth: sizeLike(o.lineWidth, d, "lineWidth"), offsetScale: sizeLike(o.offsetScale, d, "offsetScale"), density: sizeLike(o.density, d, "density") };
+}
+
+/** The curve engine's two options that follow the pen: line width and curves opacity (1 when off). */
+export function curveLook(b: Brush, d: DabInput): { lineWidth: number; opacity: number } {
+  return { lineWidth: sizeLike(b.options.lineWidth, d, "lineWidth"), opacity: sizeLike(b.options.curvesOpacity, d, "curvesOpacity") };
 }
 
 /** An airbrush's time between dabs at a dab, ms, as the original's: its rate, scaled by the Rate option (none when that is 0). */

@@ -2294,6 +2294,18 @@ test.describe("the Painting view", () => {
     expect(lit.length).toBeGreaterThan(10);
     expect(lit.length).toBeLessThanOrEqual(50);
     expect(lit.every(([x, y]) => Math.hypot(x! - 400, y! - 480) <= 21.5)).toBe(true);
+    // the Curve engine: its pages; fewer moves than its History size draw nothing (no connection line by default); more draw the curve
+    // through the pen's last points, here along a straight line
+    await command(p, "painting.brushNew", { engine: "curvebrush" });
+    await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Value", "Opacity", "Line width", "Curves opacity", "Blending Mode", "Painting Mode"]);
+    await command(p, "painting.brushSettings", { set: { "Curve/strokeHistorySize": "10" } });
+    await command(p, "painting.layerNew", {});
+    const cv = (await state(p)).active;
+    const line = (n: number): number[][] => Array.from({ length: n }, (_, i) => [300 + i * 10, 420, 1]);
+    await stroke(p, line(8), { colour: "#000000" });
+    expect((await pixel(p, 330, 420, cv))![3]).toBe(0);
+    await stroke(p, line(14), { colour: "#000000" });
+    expect((await pixel(p, 350, 420, cv))![3]).toBeGreaterThan(0);
     // F5 closes it
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");

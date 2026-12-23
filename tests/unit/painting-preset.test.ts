@@ -120,3 +120,16 @@ describe("the spray engine's brushes", () => {
     expect(cluster.radial!(at(0.99))).toBeLessThanOrEqual(0.4);
   });
 });
+
+describe("the curve engine's brushes", () => {
+  it("are read from a preset as the original's, and written back the same", async () => {
+    const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
+    const d = ENGINE_DEFAULTS["curvebrush"]!;
+    const b = brushFromPreset({ name: d.name, engine: "curvebrush", params: new Map([["paintop", "curvebrush"], ...Object.entries(d.params), ["Curve/smoothing", "true"], ["Curve/curvesOpacity", "0.4"]]) }, "c.kpp").brush!;
+    expect(b.kind).toBe("curve");
+    expect(b.curve).toEqual({ makeConnection: false, smoothing: true, history: 30, lineWidth: 1, opacity: 0.4 });
+    const back = brushFromPreset({ name: "c", engine: "curvebrush", params: presetOf(b).params }, "c2.kpp").brush!;
+    expect(back.curve).toEqual(b.curve);
+    expect(presetOf(b).params.has("Curves opacityUseCurve")).toBe(true);
+  });
+});

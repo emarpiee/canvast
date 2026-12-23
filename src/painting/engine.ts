@@ -1,7 +1,7 @@
 import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
 import { TILE, TileBank, tileDiff, tileOf, tilesIn, type TileMap } from "./tiles";
 import { sprayDists, dabFill, dabPlot } from "./spray";
-import { type Brush, type DabInput, type DabLook, type Texture, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
+import { type Brush, type DabInput, type DabLook, type Texture, CURVE_DEFAULTS, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt } from "./curve";
 import { type Dab, type StrokePoint, placeDabs } from "./stroke";
@@ -1415,8 +1415,8 @@ export class StrokeSession {
       });
     }
     this.erase = style.erase || style.brush.blend === "erase";
-    // (the sketch and spray engines draw on the layer itself, erasing too)
-    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || (style.brush.kind !== "paint" && !this.erase);
+    // (the sketch, spray and curve engines draw on the layer itself, erasing too)
+    this.onLayer = style.brush.kind === "sketch" || style.brush.kind === "spray" || style.brush.kind === "curve" || (style.brush.kind !== "paint" && !this.erase);
     this.dabColours = !this.erase && dabsHaveColour(style.brush);
     const mk = style.brush.kind === "paint" ? style.brush.masking : undefined;
     this.masking = mk ? { brush: mk.brush, size: mk.useMasterSize ? mk.coeff * style.size : mk.brush.size, f: textureMode(mk.op, false, 1) } : null;
@@ -1534,6 +1534,7 @@ export class StrokeSession {
   /** Dabs along the points (and the masking brush's), from where the stroke had got to. */
   private lay(points: readonly StrokePoint[]): void {
     if (this.style.brush.kind === "sketch") return this.sketchLay(points);
+    if (this.style.brush.kind === "curve") return this.curveLay(points);
     const going = this.last !== null;
     const from = going ? [this.last!, ...points] : points;
     this.last = points[points.length - 1]!;
@@ -1702,6 +1703,62 @@ export class StrokeSession {
       }
     lx.putImageData(img, box.x0, box.y0);
     this.added = unite(this.added, box);
+  }
+
+  // ---- the curve engine (the original's): each move of the pen draws, if asked, a line along it, and a curve through the pen's last points
+  private cv: Array<readonly [number, number]> | null = null;
+
+  private curveLay(points: readonly StrokePoint[]): void {
+    const going = this.last !== null;
+    const from = going ? [this.last!, ...points] : points;
+    this.last = points[points.length - 1]!;
+    // (the first point alone draws nothing, as the original's)
+    for (let i = 1; i < from.length; i++) {
+      const a = from[i - 1]!, q = from[i]!;
+      this.gone += Math.hypot(q[0] - a[0], q[1] - a[1]);
+      this.curveMove(a, q);
+    }
+  }
+
+  private curveMove(a: StrokePoint, q: StrokePoint): void {
+    const b = this.style.brush, c = b.curve ?? CURVE_DEFAULTS;
+    const input = this.input({ x: q[0], y: q[1], p: q[2], angle: Math.atan2(q[1] - a[1], q[0] - a[0]), time: q[3] ?? 0, tiltX: q[4] ?? 0, tiltY: q[5] ?? 0, twist: q[6] ?? 0, tangential: q[7] ?? 0, distance: this.gone });
+    const look = dabLook(b, input), cl = curveLook(b, input), pts = (this.cv ??= []);
+    pts.push([q[0], q[1]]);
+    while (pts.length > c.history) pts.shift();
+    const width = Math.max(0.9, cl.lineWidth * c.lineWidth), segs: Array<[number, number, number, number, number]> = [];
+    if (c.makeConnection) segs.push([a[0], a[1], q[0], q[1], 1]);
+    if (pts.length >= c.history) {
+      // (from the first point to the last: a quadratic through the middle one with Smoothing, else a cubic through the thirds)
+      const n = c.history, p0 = pts[0]!, p3 = pts[n - 1]!, step = Math.floor(n / 3);
+      const ctl = c.smoothing ? [pts[Math.floor(n / 2)]!] : [pts[step]!, pts[step + step]!];
+      const at = (t: number): readonly [number, number] => {
+        const u = 1 - t;
+        if (ctl.length === 1) return [u * u * p0[0] + 2 * u * t * ctl[0]![0] + t * t * p3[0], u * u * p0[1] + 2 * u * t * ctl[0]![1] + t * t * p3[1]];
+        const [c1, c2] = ctl as [readonly [number, number], readonly [number, number]];
+        return [u * u * u * p0[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p3[0], u * u * u * p0[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p3[1]];
+      };
+      const hull = [p0, ...ctl, p3].reduce((s, p, i, all) => (i ? s + Math.hypot(p[0] - all[i - 1]![0], p[1] - all[i - 1]![1]) : 0), 0);
+      // shortcut: the curve is drawn as short lines, each laid over the last, so their joins are a little darker below full curves opacity
+      const steps = Math.max(4, Math.ceil(hull / 2)), o = Math.max(0, Math.min(1, cl.opacity * c.opacity));
+      let prev = at(0);
+      for (let i = 1; i <= steps; i++) {
+        const next = at(i / steps);
+        segs.push([prev[0], prev[1], next[0], next[1], o]);
+        prev = next;
+      }
+    }
+    if (!segs.length) return;
+    const pad = Math.ceil(width / 2) + 2;
+    const box = clampBox({
+      x0: Math.floor(Math.min(...segs.map((s) => Math.min(s[0], s[2]))) - pad), y0: Math.floor(Math.min(...segs.map((s) => Math.min(s[1], s[3]))) - pad),
+      x1: Math.ceil(Math.max(...segs.map((s) => Math.max(s[0], s[2]))) + pad), y1: Math.ceil(Math.max(...segs.map((s) => Math.max(s[1], s[3]))) + pad),
+    }, this.p.width, this.p.height);
+    if (!box) return;
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, dab = new Float32Array(bw * bh * 4), [cr, cg, cb] = rgbOf(this.style.colour), ink = [cr / 255, cg / 255, cb / 255] as const;
+    // (smoothed, as the original's painter draws its paths)
+    for (const s of segs) if (s[4] > 0) sketchLine(dab, bw, bh, s[0] - box.x0, s[1] - box.y0, s[2] - box.x0, s[3] - box.y0, width, true, ink, s[4]);
+    this.layDab(dab, box, look.opacity * this.style.opacity);
   }
 
   // ---- the spray engine (the original's): each dab scatters particles over the spray area, by its two distributions

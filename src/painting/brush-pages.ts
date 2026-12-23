@@ -124,6 +124,19 @@ const OFFSET_SCALE: BrushPage = { id: "offsetScale", label: "Offset scale", cate
 const DENSITY: BrushPage = { id: "density", label: "Density", category: "General", kind: "curve", curve: curve("Density") };
 const SKETCH_MODE: BrushPage = { ...MODE, rows: [{ k: "PaintOpAction", t: "choice", label: "Painting mode", def: "1", opts: [["1", "Build up"], ["2", "Wash"]] }] };
 
+// (the curve engine's page, named Value as the original's, and its two options that follow the pen)
+const CURVE_VALUE: BrushPage = {
+  id: "curveValue", label: "Value", category: "General", kind: "mode",
+  rows: [
+    { k: "Curve/lineWidth", t: "range", label: "Line width", min: 1, max: 100, step: 1, def: 1, usual: [1, 100] },
+    { k: "Curve/strokeHistorySize", t: "range", label: "History size", min: 2, max: 300, step: 1, def: 30, usual: [2, 300] },
+    { k: "Curve/curvesOpacity", t: "range", label: "Curves opacity", min: 0, max: 1, step: 0.01, def: 1, usual: [0, 1] },
+    { k: "Curve/makeConnection", t: "toggle", label: "Paint connection line", def: false },
+    { k: "Curve/smoothing", t: "toggle", label: "Smoothing", def: false },
+  ],
+};
+const CURVES_OPACITY: BrushPage = { id: "curvesOpacity", label: "Curves opacity", category: "General", kind: "curve", curve: curve("Curves opacity") };
+
 // (the spray engine's own pages, with the original's names, rows and ranges)
 const range = (k: string, label: string, min: number, max: number, step: number, def: number): PaintSetting => ({ k, t: "range", label, min, max, step, def, usual: [min, max] });
 const tick = (k: string, label: string, def = false): PaintSetting => ({ k, t: "toggle", label, def });
@@ -196,10 +209,11 @@ export const ENGINE_PAGES: Readonly<Record<string, readonly BrushPage[]>> = {
   colorsmudge: [TIP, BLEND, OPACITY, SIZE, RATIO, SPACING, MIRROR, SMUDGE_LENGTH, SMUDGE_RADIUS, COLOR_RATE, ROTATION, SCATTER, OVERLAY, HUE, SATURATION, VALUE, AIRBRUSH, RATE, PATTERN, STRENGTH],
   filter: [TIP, OPACITY, SIZE, RATIO, SPACING, MIRROR, ROTATION, SCATTER],
   spraybrush: [SPRAY_AREA, SPRAY_SHAPE, TIP, OPACITY, SIZE, BLEND, SHAPE_DYNAMICS, COLOR_OPTIONS, ROTATION, AIRBRUSH, RATE, MODE],
+  curvebrush: [CURVE_VALUE, OPACITY, LINE_WIDTH, CURVES_OPACITY, BLEND, SKETCH_MODE],
   sketchbrush: [TIP, SKETCH, BLEND, OPACITY, SIZE, ROTATION, LINE_WIDTH, OFFSET_SCALE, DENSITY, AIRBRUSH, RATE, SKETCH_MODE],
 };
 /** The engines' names, as the original shows them (with the app's spelling). */
-export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray" };
+export const ENGINE_NAMES: Readonly<Record<string, string>> = { paintbrush: "Pixel", colorsmudge: "Colour Smudge", filter: "Filter", sketchbrush: "Sketch", spraybrush: "Spray", curvebrush: "Curve" };
 
 /** The settings each engine's new preset starts from, as the original's own default presets have them (its name, its tip, the options
  * it turns on; every other setting at the option's default). */
@@ -207,6 +221,7 @@ export const ENGINE_DEFAULTS: Readonly<Record<string, { name: string; params: Re
   paintbrush: { name: "defaultPreset", params: { CompositeOp: "normal", PressureSize: "true", PressureOpacity: "true", brush_definition: autoTipXml(5, 0.5) } },
   colorsmudge: { name: "defaultSmudge", params: { CompositeOp: "normal", PressureOpacity: "true", PressureSmudgeRate: "true", PressureColorRate: "true", SmudgeRateMode: "0", SmudgeRateValue: "0.5", ColorRateValue: "0.5", brush_definition: autoTipXml(10, 0.9) } },
   spraybrush: { name: "Spray", params: { CompositeOp: "normal", PressureOpacity: "true", ShapeDynamicsVersion: "2.3", "SprayShape/enabled": "true", "SprayShape/width": "6", "SprayShape/height": "6", "Spray/diameter": "100", "Spray/particleCount": "12", "Spray/spacing": "0.5", "Spray/radialDistributionCenterBiased": "false", brush_definition: autoTipXml(5, 0.5) } },
+  curvebrush: { name: "Curve", params: { CompositeOp: "normal", PressureOpacity: "true", PaintOpAction: "1", "Curve/strokeHistorySize": "30", "Curve/lineWidth": "1", "Curve/curvesOpacity": "1", brush_definition: autoTipXml(5, 0.5) } },
   sketchbrush: { name: "Sketch", params: { CompositeOp: "normal", PressureOpacity: "true", PaintOpAction: "1", brush_definition: autoTipXml(40, 0.5) } },
   filter: { name: "DFP", params: { CompositeOp: "copy", PressureSize: "true", brush_definition: autoTipXml(5, 0.5) } },
 };
