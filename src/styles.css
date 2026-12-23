@@ -4626,9 +4626,9 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5);
 .pt-brush-pad { display: block; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); touch-action: none; cursor: crosshair; }
 .pt-brush-pad-btns { display: flex; gap: var(--s-2); }
 /* the Save New Brush Preset window: the thumbnail area to paint in, its buttons beside it */
-.pt-tablet-test { display: grid; gap: var(--s-6); }
-.pt-tablet-test canvas { inline-size: 100%; aspect-ratio: 5 / 2; touch-action: none; border-radius: var(--r-sm); }
-.pt-tablet-test textarea { inline-size: 100%; font: var(--text-xs)/1.4 var(--font-mono); resize: vertical; }
+.pt-tablet-test { display: grid; gap: var(--s-6); justify-items: start; }
+.pt-tablet-test canvas { justify-self: stretch; inline-size: 100%; aspect-ratio: 5 / 2; touch-action: none; border-radius: var(--r-sm); }
+.pt-tablet-test textarea { justify-self: stretch; inline-size: 100%; font: var(--text-xs)/1.4 var(--font-mono); resize: vertical; }
 .pt-thumb-edit { display: flex; gap: var(--s-6); align-items: flex-start; margin-top: var(--s-6); }
 .pt-thumb-edit canvas { flex: none; }
 .pt-thumb-btns { display: flex; flex-direction: column; gap: var(--s-2); }
