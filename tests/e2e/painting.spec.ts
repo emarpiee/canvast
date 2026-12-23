@@ -1535,6 +1535,8 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     type A = { pieces: number; rings: number; model: string; piece: number; ring: number; light: number; second: string };
     const art = async (): Promise<A> => ((await state(p)) as unknown as { artistic: A }).artistic;
+    // (the column's other panels hidden: the selector whole in the window)
+    for (const panel of ["colour", "brushes"]) await command(p, "painting.showPanel", { panel, on: false });
     await command(p, "painting.showPanel", { panel: "artistic", on: true });
     const cv = p.locator("[data-artistic]");
     await expect(cv).toBeVisible();
@@ -2349,8 +2351,8 @@ test.describe("the Painting view", () => {
     await words.press("Enter");
     await ed.getByRole("checkbox", { name: "Pipe mode" }).check();
     await expect.poll(async () => (await state(p)).brushTip).toMatchObject({ type: "text", text: "IO", pipe: true });
-    // (letters have gaps: some point along the line is painted)
-    await stroke(p, [[600, 560, 1], [760, 560, 1]], { size: 30 });
+    // (letters have gaps: some point along the line is painted; at half pressure, as the size curve was reversed above)
+    await stroke(p, [[600, 560, 0.5], [760, 560, 0.5]], { size: 30 });
     const letters: number[] = [];
     for (let x = 600; x <= 760; x += 4) letters.push((await pixel(p, x, 560, (await state(p)).active))?.[3] ?? 0);
     expect(Math.max(...letters)).toBeGreaterThan(100);
@@ -2543,6 +2545,15 @@ test.describe("the Painting view", () => {
     expect((await state(p)).colour).toBe("#ff0000");
     await p.mouse.up();
     await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
+    // its options, as the original's: Blend 50 mixes the sample half into red; a wide radius over the line and the empty paper
+    // around it is still the line's blue (pixels mixed by their opacity)
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await command(p, "painting.samplerOptions", { blend: 50 });
+    await command(p, "painting.pickColour", { x: 550, y: 450 });
+    expect((await state(p)).colour).toBe("#80007f");
+    await command(p, "painting.samplerOptions", { blend: 100, radius: 30 });
+    await command(p, "painting.pickColour", { x: 550, y: 450 });
+    expect((await state(p)).colour).toBe("#0000ff");
   });
 
   test("the colour smudge engine, as the original's: its pages; smearing and dulling, the colour rate, overlay mode; a new preset saved from the editor", async ({ app }) => {

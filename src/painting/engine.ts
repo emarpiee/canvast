@@ -1261,6 +1261,34 @@ export class Painting {
     return `#${[d[0]!, d[1]!, d[2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
   }
 
+  /**
+   * The colour sampled at a point, as the original's Color Sampler: from the picture or one layer, the pixels within `radius` (a radius
+   * of 1 is the pixel itself) mixed by their opacity, wrapping round at the edges; [r, g, b, a] or null outside the painting.
+   */
+  sampleAt(px: number, py: number, radius = 1, layer?: string): [number, number, number, number] | null {
+    const x = Math.floor(px), y = Math.floor(py), W = this.width, H = this.height;
+    if (x < 0 || y < 0 || x >= W || y >= H) return null;
+    const src = layer ? this.sourceOf(layer) : this.comp;
+    if (!src) return null;
+    const r = Math.max(0, Math.round(radius) - 1), g = src.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
+    // (only the square around the point is read, unless it reaches over an edge and wraps round)
+    const inside = x - r >= 0 && y - r >= 0 && x + r < W && y + r < H, ox = inside ? x - r : 0, oy = inside ? y - r : 0, bw = inside ? 2 * r + 1 : W;
+    const d = (inside ? g.getImageData(ox, oy, bw, bw) : g.getImageData(0, 0, W, H)).data, rr = r * r;
+    let sr = 0, sg = 0, sb = 0, sa = 0, n = 0;
+    for (let j = -r; j <= r; j++)
+      for (let i = -r; i <= r; i++) {
+        if (r > 0 && i * i + j * j >= rr) continue;
+        const k = (((((y + j) % H) + H) % H - oy) * bw + (((((x + i) % W) + W) % W) - ox)) * 4, a = d[k + 3]!;
+        sr += d[k]! * a;
+        sg += d[k + 1]! * a;
+        sb += d[k + 2]! * a;
+        sa += a;
+        n++;
+      }
+    if (!n || !sa) return [0, 0, 0, 0];
+    return [Math.round(sr / sa), Math.round(sg / sa), Math.round(sb / sa), Math.round(sa / n)];
+  }
+
   /** A small picture of the whole painting, `max` px on its long side. */
   picture(max: number): Canvas {
     const k = Math.min(1, max / Math.max(this.width, this.height));

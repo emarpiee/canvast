@@ -69,6 +69,8 @@ export interface ToolOptionsCtx {
   magnetic(): MagneticOptions;
   /** The Dynamic Brush tool's options. */
   dyna(): DynaOptions;
+  /** The Color Sampler's options. */
+  sampler(): SamplerOptions;
   /** The Multibrush tool's options. */
   multibrush(): MultiOptions;
   /** The Measure tool's line: its length (painting px) and its angle from the base line. */
@@ -191,6 +193,26 @@ const REF_ROWS = (linkable: boolean): PaintSetting[] => [
   { k: "keepAspect", t: "toggle", label: "Keep aspect ratio", def: true },
   { k: "location", t: "choice", label: "Save Location", opts: linkable ? [["embed", "Embed in File"], ["link", "Link to Image"]] : [["embed", "Embed in File"]], def: "embed", dropdown: true },
 ];
+/** The Color Sampler's options, as the original's: where it samples, the area mixed, how much of the sample is taken, and where it goes. */
+export interface SamplerOptions {
+  from: "merged" | "layer";
+  radius: number;
+  blend: number;
+  update: boolean;
+  palette: boolean;
+}
+export const SAMPLER_DEFAULTS: SamplerOptions = { from: "merged", radius: 1, blend: 100, update: true, palette: false };
+export function cleanSampler(v: unknown): SamplerOptions {
+  const o = (v && typeof v === "object" ? v : {}) as Partial<Record<keyof SamplerOptions, unknown>>, n = (x: unknown, lo: number, hi: number, d: number): number => (typeof x === "number" && Number.isFinite(x) ? Math.max(lo, Math.min(hi, Math.round(x))) : d);
+  return { from: o.from === "layer" ? "layer" : "merged", radius: n(o.radius, 1, 900, 1), blend: n(o.blend, 0, 100, 100), update: o.update !== false, palette: o.palette === true };
+}
+const SAMPLER_ROWS: readonly PaintSetting[] = [
+  { k: "from", t: "choice", label: "Sample", opts: [["merged", "Sample All Visible Layers"], ["layer", "Sample Current Layer"]], def: "merged", dropdown: true, tip: "Colors from all visible layers or only the currently selected layer" },
+  { k: "radius", t: "range", label: "Radius", min: 1, max: 900, step: 1, def: 1, usual: [1, 50], tip: "Pixel colors within this radius are mixed together, px" },
+  { k: "blend", t: "range", label: "Blend", min: 0, max: 100, step: 1, def: 100, usual: [0, 100], tip: "How much of the sampled color is mixed into the current one, %" },
+  { k: "update", t: "toggle", label: "Update color", def: true, tip: "Whether the sampler updates the current foreground" },
+  { k: "palette", t: "toggle", label: "Add to palette", def: false, tip: "Each sampled color added as a swatch to the Palette panel's palette" },
+];
 const DYNA_ROWS: readonly PaintSetting[] = [
   { k: "mass", t: "range", label: "Mass", min: 0, max: 1, step: 0.01, def: 0.01, usual: [0, 1] },
   { k: "drag", t: "range", label: "Drag", min: 0, max: 1, step: 0.01, def: 0.98, usual: [0, 1] },
@@ -240,6 +262,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (t.id === "assistant") return assistantSections(c.assistant());
     if (t.id === "refImages") return c.references() ? [{ title: t.name, items: REF_ROWS(c.references()!.linkable) }] : [];
     if (t.id === "dyna") return [{ title: t.name, items: DYNA_ROWS }];
+    if (t.id === "picker") return [{ title: "Color Sampler", items: SAMPLER_ROWS }];
     if (t.id === "smartPatch") return [{ title: t.name, items: SMART_PATCH_ROWS }];
     if (t.id === "colorize") return [{ title: t.name, items: COLORIZE_ROWS }];
     if (t.id === "multibrush") return [{ title: t.name, items: [...MULTI_ROWS, ...smoothingRows(c.smoothing()), ...SNAP_ROWS] }];
@@ -278,6 +301,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     }
     if (t === "dyna") return c.dyna()[k as keyof DynaOptions];
     if (t === "smartPatch") return c.smartPatch()[k as keyof SmartPatchOptions];
+    if (t === "picker") return c.sampler()[k as keyof SamplerOptions];
     if (t === "colorize") {
       const m = c.colorize().meta;
       if (!m) return COLORIZE_ROWS.find((s) => s.k === k)?.def ?? false;
@@ -329,6 +353,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     }
     if (t === "refImages") return c.run("referenceOptions", Object.fromEntries(Object.entries(rest).map(([k, v]) => (k === "location" ? ["link", v === "link"] : k === "keepAspect" ? [k, v] : [k, (v as number) / 100]))));
     if (t === "dyna") return c.run("dynaOptions", rest);
+    if (t === "picker") return c.run("samplerOptions", rest);
     if (t === "smartPatch") return c.run("smartPatchOptions", rest);
     if (t === "colorize") return c.run("colorizeOptions", rest);
     if (t === "magnetic" && Object.keys(rest).some((k) => MAGNETIC_KEYS.has(k))) {

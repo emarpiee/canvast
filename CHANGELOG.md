@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.311 — Painting: Color Sampler options (2026-12-28)
+
+- **Added:** the Colour sampler's options in Tool Options, as the original's: sample all visible layers or the current one, a radius whose pixels are mixed by their opacity, Blend into the current colour, Update color and Add to palette ([Painting](MANUAL.md#painting)).
+- **Fixed before release:** two painting tests: the Text tip stroke at half pressure (the size curve is reversed before it), and the Artistic selector with the column's other panels hidden.
+
 ## 1.4.310 — Painting: New View (2026-12-28)
 
 - **Added:** New View (View menu of the painting): another tab of the same painting with its own zoom, turn and place ([Painting](MANUAL.md#painting))

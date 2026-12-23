@@ -9,7 +9,7 @@ import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
-import { createToolOptions, type PaintSetting, type SettingRowsOptions } from "./tool-options";
+import { cleanSampler, createToolOptions, SAMPLER_DEFAULTS, type PaintSetting, type SamplerOptions, type SettingRowsOptions } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
@@ -298,6 +298,8 @@ interface Prefs {
   hud: Record<string, string[]>;
   /** Bundles turned off (by file name): their resources are not read. */
   bundlesOff: string[];
+  /** The Color Sampler's options. */
+  sampler: SamplerOptions;
   /** The painting bar's items in order, as Configure Toolbars leaves them (null: as it comes). */
   toolbar: string[] | null;
   /** Patterns (by name) and gradients (by id) deleted in Manage Resources: out of the lists, their files kept. */
@@ -311,7 +313,7 @@ const CURVES: Record<string, Curve> = {
 };
 /** Strings of a kept list (anything else dropped). */
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -383,6 +385,7 @@ function readPrefs(raw: string): Prefs {
       gamut: cleanGamut(o.gamut),
       hud: cleanHud(o.hud),
       bundlesOff: strList(o.bundlesOff),
+      sampler: cleanSampler(o.sampler),
       toolbar: cleanBar(o.toolbar),
       resRemoved: { patterns: strList((o.resRemoved as { patterns?: unknown } | undefined)?.patterns), gradients: strList((o.resRemoved as { gradients?: unknown } | undefined)?.gradients) },
       dyna: cleanDyna(o.dyna as Partial<Record<keyof DynaOptions, unknown>> | undefined),
@@ -1487,6 +1490,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     zoomMode: () => zoomMode,
     multibrush: () => prefs.multibrush,
     dyna: () => prefs.dyna,
+    sampler: () => prefs.sampler,
     magnetic: () => prefs.magnetic,
     measure: () => measured(),
     transform: () => {
@@ -1903,6 +1907,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ];
   };
   const autoFilterOf = (p: Painting, w: number, h: number) => autoFilter({ w: p.width, h: p.height }, { w, h });
+  /** A sample taken as the original's Color Sampler takes it: mixed into the foreground by Blend (100: the sample itself), each by its opacity. */
+  const sampledHex = (c: readonly [number, number, number, number], blend: number): string => {
+    const b = Math.trunc(blend * 2.55), fg = [1, 3, 5].map((i) => parseInt(prefs.colour.slice(i, i + 2), 16));
+    const wf = blend >= 100 ? 0 : 255 * (255 - b), ws = c[3] * (blend >= 100 ? 1 : b), w = wf + ws;
+    return `#${[0, 1, 2].map((i) => Math.round(w ? (fg[i]! * wf + c[i]! * ws) / w : c[i]!).toString(16).padStart(2, "0")).join("")}`;
+  };
   /** Manage Resources while open (drawn again after a change). */
   let resMan: { again(): void } | null = null;
   /** The resources of a type as Manage Resources lists them, deleted ones too. */
@@ -4456,7 +4466,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let sampling: { x: number; y: number; px: number; py: number; cur: string; base: string } | null = null;
   const sampleAt = (e: PointerEvent): void => {
     const r = stage.getBoundingClientRect(), [px, py] = toPainting(e.clientX, e.clientY);
-    const cur = painting?.colourAt(px, py) ?? sampling?.cur ?? prefs.colour;
+    const so = prefs.sampler, got = painting?.sampleAt(px, py, so.radius, so.from === "layer" ? painting.active ?? undefined : undefined);
+    const cur = got && got[3] ? sampledHex(got, so.blend) : sampling?.cur ?? prefs.colour;
     sampling = { x: e.clientX - r.left, y: e.clientY - r.top, px, py, cur, base: sampling?.base ?? prefs.colour };
     redrawOver();
   };
@@ -5893,12 +5904,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (n) return n;
         const x = num(o["x"]), y = num(o["y"]);
         if (x === undefined || y === undefined) return fail('"x" and "y" are numbers.');
-        const hex = p!.colourAt(x, y);
-        if (!hex) return fail("There is no colour there.");
-        prefs.colour = hex;
-        showPicked(hex);
-        keep();
-        drawColours();
+        // (the Color Sampler's own options, from its tool or held over another; given ones win)
+        const so = prefs.sampler, radius = num(o["radius"]) ?? so.radius, blend = num(o["blend"]) ?? so.blend, fromLayer = (str(o["from"]) ?? so.from) === "layer";
+        const got = p!.sampleAt(x, y, radius, fromLayer ? p!.active ?? undefined : undefined);
+        if (!got || got[3] === 0) return fail("There is no colour there.");
+        const hex = sampledHex(got, blend);
+        if (o["update"] ?? so.update) {
+          prefs.colour = hex;
+          showPicked(hex);
+          keep();
+          drawColours();
+        }
+        if ((o["palette"] ?? so.palette) && palDoc) act("paletteAdd", { group: palDoc.groups[0]?.name ?? "", colour: hex }, allowPaint);
         return { ok: true, what: hex };
       }
       case "layerImport": {
@@ -6740,6 +6757,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         toolOptions.draw();
         syncMultiBar();
         redrawOver();
+        return ok;
+      }
+      case "samplerOptions": {
+        prefs.sampler = cleanSampler({ ...prefs.sampler, ...Object.fromEntries(Object.entries(o).filter(([k]) => k in SAMPLER_DEFAULTS)) });
+        keep();
+        toolOptions.draw();
         return ok;
       }
       case "dynaOptions": {
