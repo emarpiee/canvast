@@ -792,6 +792,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The paintings open, each in a tab above the painting: the one shown is `painting`; the others wait as they were left. */
   interface Doc { p: Painting; name: string; unsaved: boolean; localPies: Record<string, string[]>; recorder: Recorder; pose: ViewPose; tag: string | null }
   const docs: Doc[] = [];
+  /** The tab shown (two tabs may show one painting: views of it, as the original's New View). */
+  let current: Doc | null = null;
+  /** The other tabs showing this tab's painting. */
+  const viewsOf = (d: Doc): Doc[] => docs.filter((x) => x !== d && x.p === d.p);
   let tag: string | null = null;
   let tool: Tool = "brush";
   let eraser = false;
@@ -2174,6 +2178,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const vm = t.closest<HTMLElement>("[data-view-menu]");
     // (the original's View menu rows this app has: the assistants and their previews, ticked; it stays open as they are ticked)
     const viewRows = (): PaintMenuRow[] => [
+      { name: "New View", icon: "newView", hint: "Another tab of this painting", does: ["docNewView", {}], sep: true },
       { name: "Wrap Around Mode", icon: "wrapAround", hint: "Shift+W", checked: wrap.on, does: ["wrapAround", { on: !wrap.on }] },
       {
         name: "Wrap Around Mode Direction", icon: "wrapAround", hint: "",
@@ -5378,17 +5383,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function stash(): void {
     // (a transform under way is kept before another painting is shown, as the original ends its stroke)
     if (tf) transformEnd();
-    const d = docs.find((x) => x.p === painting);
-    if (d) Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
+    const d = current;
+    if (!d) return;
+    Object.assign(d, { name, unsaved, localPies, recorder, pose: { ...pose }, tag });
+    // (what belongs to the painting, not the view, is the same in every tab of it)
+    for (const v of viewsOf(d)) Object.assign(v, { name, unsaved, localPies, recorder, tag });
   }
   /** Paintings a crop made, and the paintings before and after them (to undo and redo the crop). */
   const crops = new WeakMap<Painting, { before: Painting | null; after: Painting | null; rect?: IRect; title?: string }>();
   /** The painting shown, swapped for another in its tab (a crop, or a crop undone), seen whole. */
   function replacePainting(next: Painting): void {
     stash();
-    const d = docs.find((x) => x.p === painting);
+    const d = current;
     if (!d) return;
     d.p.onChange = () => undefined;
+    for (const v of viewsOf(d)) v.p = next;
     d.p = next;
     load(d);
     fit();
@@ -5396,6 +5405,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** Show an open painting as it was left. */
   function load(d: Doc): void {
     cancelStroke();
+    current = d;
     lifted = null;
     painting = d.p;
     name = d.name;
@@ -5420,7 +5430,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const el = root.querySelector<HTMLElement>("[data-docs]")!;
     el.hidden = docs.length < 2;
     el.innerHTML = docs.map((d, i) => {
-      const on = d.p === painting, n = on ? name : d.name, dirty = on ? unsaved : d.unsaved;
+      const on = d === current, n = on ? name : d.name, dirty = on ? unsaved : d.unsaved;
       return `<span class="pt-doc${on ? " is-on" : ""}"><button type="button" role="tab" class="pt-doc-tab" data-doc="${i}" aria-selected="${on}" title="${esc(n)}">${esc(n.replace(/\.ora$/i, ""))}${dirty ? " *" : ""}</button><button type="button" class="pt-btn pt-doc-x" data-doc-close="${i}" aria-label="Close ${esc(n)}" title="Close ${esc(n)}">${I("x")}</button></span>`;
     }).join("");
   }
@@ -6561,24 +6571,44 @@ export function createPainting(host: PaintingHost): PaintingApp {
         layersPanel.setLook(prefs.layers);
         return ok;
       }
+      case "docNewView": {
+        // (as the original's New View: another tab of the painting shown, with its own zoom, turn and place; what is painted is the same)
+        if (!current || !painting) return fail("Open a painting first.");
+        stash();
+        const v: Doc = { ...current, pose: { ...pose } };
+        docs.splice(docs.indexOf(current) + 1, 0, v);
+        load(v);
+        requestAnimationFrame(() => redraw());
+        return { ok: true, what: name };
+      }
       case "docPick": {
         const i = num(o["index"]);
         const d = i === undefined ? undefined : docs[Math.round(i)];
         if (!d) return fail(`"index" is 0 to ${docs.length - 1}: the open paintings, left to right.`);
-        if (d.p === painting) return ok;
+        if (d === current) return ok;
         stash();
         load(d);
         requestAnimationFrame(() => (fitted ? redraw() : fit()));
         return { ok: true, what: d.name };
       }
       case "docClose": {
-        const i = num(o["index"]) ?? docs.findIndex((d) => d.p === painting);
+        const i = num(o["index"]) ?? (current ? docs.indexOf(current) : -1);
         const d = docs[Math.round(i)];
         if (!d) return fail(`"index" is 0 to ${docs.length - 1}: the open paintings, left to right.`);
         stash();
-        if ((d.p === painting ? unsaved : d.unsaved) && o["discard"] !== true) return fail(`“${d.name}” has changes not saved: save it first, or close it with "discard".`);
-        const was = d.p === painting;
+        // (another view of the painting stays open: only this view closes, nothing asked, as the original's)
+        const others = viewsOf(d).length > 0;
+        if (!others && (d === current ? unsaved : d.unsaved) && o["discard"] !== true) return fail(`“${d.name}” has changes not saved: save it first, or close it with "discard".`);
+        const was = d === current;
         docs.splice(docs.indexOf(d), 1);
+        if (others) {
+          if (was) {
+            current = null;
+            painting = null;
+            load(docs[Math.min(Math.round(i), docs.length - 1)]!);
+          } else drawDocs();
+          return { ok: true, what: `Closed a view of “${d.name}”` };
+        }
         d.p.dispose();
         // (the mask editor's painting closed: its edit is over, as the original's)
         if (maskEdit?.p === d.p) {
@@ -6587,6 +6617,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         if (was) {
           painting = null;
+          current = null;
           const next = docs[Math.min(Math.round(i), docs.length - 1)];
           if (next) load(next);
           else {
@@ -7444,7 +7475,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           return { ok: true, what: "Preview" };
         }
         if (what === "cancel") {
-          const d = docs.find((x) => x.p === maskEdit!.p), changed = d ? (d.p === painting ? unsaved : d.unsaved) : false;
+          const d = docs.find((x) => x.p === maskEdit!.p), changed = d ? (d === current ? unsaved : d.unsaved) : false;
           if (changed && o["discard"] !== true) {
             openAsk(imageCtx, "Cancel editing", `Gamut mask \u201c${maskEdit.title}\u201d has been modified. Close it without saving?`, () => host.runCommand("gamutMaskEdit", { do: "cancel", discard: true }));
             return { ok: true, what: "Asked" };
@@ -8531,8 +8562,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     show(p, n, changed) {
       stash();
       // (an empty painting not changed, as the view starts with, gives its tab to the one opened)
-      const blank = docs.find((d) => d.p === painting && !unsaved && d.p.strokes === 0 && !tag);
+      const blank = current && !unsaved && current.p.strokes === 0 && !tag && !viewsOf(current).length ? current : undefined;
       if (blank) {
+        current = null;
         docs.splice(docs.indexOf(blank), 1);
         blank.p.dispose();
       }
@@ -8556,7 +8588,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null;
     },
     showTag(t) {
-      const i = docs.findIndex((d) => (d.p === painting ? tag : d.tag) === t);
+      const i = docs.findIndex((d) => (d === current ? tag : d.tag) === t);
       if (i < 0) return false;
       act("docPick", { index: i }, false);
       return true;
@@ -8564,6 +8596,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     saved(n) {
       name = n;
       unsaved = false;
+      for (const v of current ? viewsOf(current) : []) Object.assign(v, { name: n, unsaved: false });
       localPies = {};
       syncValues();
       drawDocs();

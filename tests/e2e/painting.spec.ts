@@ -2885,6 +2885,18 @@ test.describe("the Painting view", () => {
     expect((await state(p)).strokes).toBe(first.strokes);
     expect((await state(p)).undo).toBe("Stroke");
     await expect(tabs.first()).toHaveText(/\*$/); // (changes not saved)
+    // New View: a second tab of the same painting, with its own zoom; a stroke in one is in the other; closing a view asks nothing
+    await command(p, "painting.docNewView");
+    await expect(tabs).toHaveCount(3);
+    await command(p, "painting.viewZoom", { percent: 200 });
+    await stroke(p, [[100, 160, 1], [300, 160, 1]]);
+    await tabs.first().click();
+    await expect.poll(async () => (await state(p)).pose.zoom).not.toBe(2);
+    expect((await state(p)).strokes).toBe(first.strokes + 1);
+    await expect(tabs.nth(1)).toHaveText(/\*$/);
+    await p.locator(".pt-docs [data-doc-close]").nth(1).click();
+    await expect(tabs).toHaveCount(2);
+    expect((await state(p)).strokes).toBe(first.strokes + 1);
     // closing it asks: Discard closes it without its changes, and the other painting shows
     await p.locator(".pt-docs [data-doc-close]").first().click();
     const ask = p.getByTestId("choose-dialog");

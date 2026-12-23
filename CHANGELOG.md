@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.310 — Painting: New View (2026-12-28)
+
+- **Added:** New View (View menu of the painting): another tab of the same painting with its own zoom, turn and place ([Painting](MANUAL.md#painting))
+
 ## 1.4.309 — Painting: Configure Toolbars (2026-12-28)
 
 - **Added:** Configure Toolbars (Settings menu of the painting): add any action to the painting's bar, take groups off, put them in order; Defaults brings the bar back ([Painting](MANUAL.md#painting))
