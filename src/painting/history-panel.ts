@@ -1,9 +1,11 @@
 import type { PaintingAction } from "./actions";
+import type { PaintMenuRow } from "./layers-panel";
 
 /**
  * The Undo History panel, as the original's: every step that can be undone or redone, oldest first, under the painting as it was opened
  * ("<empty>"); the step the painting is at is picked, the ones after it (that redo brings back) are faint. Each step shows the painting as
- * it was just after it, 32 px (taken when the step was the newest). A press on a step undoes or redoes to it.
+ * it was just after it, 32 px (taken when the step was the newest). A press on a step undoes or redoes to it. Its right-click menu turns
+ * cumulative undo on (older strokes merged into fewer steps) and opens its settings.
  */
 export interface HistoryCtx {
   el: HTMLElement;
@@ -12,6 +14,9 @@ export interface HistoryCtx {
   /** The painting as it is now, 32 px at most a side. */
   picture(): HTMLCanvasElement | null;
   run(action: PaintingAction, options?: Record<string, unknown>): void;
+  /** Whether cumulative undo is on. */
+  cumulative(): boolean;
+  menu(anchor: HTMLElement, rows: readonly PaintMenuRow[]): void;
 }
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -55,6 +60,14 @@ export function createHistoryPanel(c: HistoryCtx): { draw(): void; capture(): vo
   c.el.addEventListener("click", (e) => {
     const li = (e.target as HTMLElement).closest<HTMLElement>("[data-step]");
     if (li) c.run("historyStep", { step: Number(li.dataset["step"]) });
+  });
+  // commands: painting.cumulativeUndo (the right-click menu, as the original's: cumulative undo on or off, and its settings)
+  c.el.addEventListener("contextmenu", (e) => {
+    e.preventDefault();
+    c.menu(c.el, [
+      { name: "Use Cumulative Undo", icon: "", hint: "Merge older strokes into fewer steps", does: ["cumulativeUndo", { on: !c.cumulative() }], checked: c.cumulative() },
+      { name: "Configure Cumulative Undo...", icon: "", hint: "When strokes are merged", does: ["cumulativeUndo", { ask: true }] },
+    ]);
   });
   return { draw, capture };
 }

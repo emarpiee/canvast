@@ -5,6 +5,7 @@ import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
 import { LAYER_BLEND_OPTS } from "./composite-ops";
+import { CUMULATIVE_DEFAULTS, type CumulativeUndo } from "./engine";
 import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendName, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
@@ -42,7 +43,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openAsk, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openAsk, openCumulativeUndo, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, exactBounds, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -288,6 +289,8 @@ interface Prefs {
   brushView: "thumbnails" | "details";
   /** Brush Preset History: the brushes used last, how they move, how many are kept. */
   presetHistory: PresetHistory;
+  /** Cumulative undo (the Undo History panel's menu), off as the original starts. */
+  cumulative: CumulativeUndo & { on: boolean };
   /** How the Layers panel shows its rows (its settings menu). */
   layers: LayersLook;
   /** The filter window: its list of filters shown, and the painting previewing the filter. */
@@ -362,7 +365,13 @@ const CURVES: Record<string, Curve> = {
 };
 /** Strings of a kept list (anything else dropped). */
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string").slice(0, 5000) : []);
-const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+/** Kept cumulative undo settings, each within the original's limits (ms, and a count). */
+function cleanCumulative(o: unknown): Prefs["cumulative"] {
+  const c = (o ?? {}) as Record<string, unknown>, d = CUMULATIVE_DEFAULTS;
+  const n = (v: unknown, lo: number, hi: number, def: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : def);
+  return { on: c["on"] === true, timeout: n(c["timeout"], 3000, 600000, d.timeout), exclude: Math.round(n(c["exclude"], 1, 1000, d.exclude)), separation: n(c["separation"], 300, 60000, d.separation), duration: n(c["duration"], 300, 600000, d.duration) };
+}
+const DEFAULT_PREFS: Prefs = { v: 2, brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -398,6 +407,7 @@ function readPrefs(raw: string): Prefs {
       filterList: o.filterList === true,
       brushView: o.brushView === "details" ? "details" : "thumbnails",
       presetHistory: cleanPresetHistory(o.presetHistory, knownBrush),
+      cumulative: cleanCumulative(o.cumulative),
       layers: cleanLook(o.layers as Partial<Record<keyof LayersLook, unknown>> | undefined),
       filterPreview: o.filterPreview !== false,
       toolbox: { icon: (TOOL_ICON_SIZES as readonly unknown[]).includes(o.toolbox?.icon) ? o.toolbox!.icon : 0, dir: o.toolbox?.dir === "ltr" || o.toolbox?.dir === "rtl" ? o.toolbox.dir : "auto" },
@@ -1670,8 +1680,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     icon: (n) => I(n),
     rows: (el, o) => host.settingRows(el, o),
   });
+  /** Cumulative undo as set, for a painting (null: off). */
+  const cumulativeNow = (): CumulativeUndo | null => {
+    const { on, ...c } = prefs.cumulative;
+    return on ? c : null;
+  };
   const history = createHistoryPanel({
     el: panels.history,
+    cumulative: () => prefs.cumulative.on,
+    menu: (at, rows) => host.menu(at, "Undo History", rows),
     steps: () => painting?.history ?? null,
     run: (a, o) => host.runCommand(a, o),
     picture: () => {
@@ -6880,6 +6897,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
         presetHistory.draw();
         return ok;
       }
+      case "cumulativeUndo": {
+        if (o["ask"] === true) {
+          openCumulativeUndo(imageCtx, prefs.cumulative);
+          return ok;
+        }
+        const c = prefs.cumulative, sec = (k: string, lo: number, hi: number, was: number): number => (num(o[k]) === undefined ? was : Math.round(Math.min(hi, Math.max(lo, num(o[k])!)) * 1000));
+        prefs.cumulative = { on: typeof o["on"] === "boolean" ? (o["on"] as boolean) : c.on, timeout: sec("wait", 3, 600, c.timeout), exclude: num(o["exclude"]) === undefined ? c.exclude : Math.round(Math.min(1000, Math.max(1, num(o["exclude"])!))), separation: sec("interval", 0.3, 60, c.separation), duration: sec("duration", 0.3, 600, c.duration) };
+        keep();
+        for (const d of docs) d.p.cumulative = cumulativeNow();
+        return ok;
+      }
       case "historyStep": {
         const n = needs();
         if (n) return n;
@@ -9407,6 +9435,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         blank.p.dispose();
       }
       p.undoKept = Number(host.setting("undoSteps") ?? 200) || 200;
+      p.cumulative = cumulativeNow();
       loadRefPictures(p);
       const d: Doc = { p, name: n, unsaved: changed === true, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };
       d.recorder.reset(p);

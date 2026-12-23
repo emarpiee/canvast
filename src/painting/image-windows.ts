@@ -251,6 +251,29 @@ export function openSaveGroups(ctx: ImageWindowCtx, name: string): void {
   });
 }
 
+// ---- Configure Cumulative Undo
+
+/** The Undo History panel's Configure Cumulative Undo, as the original's: when older strokes are merged (times in seconds here, ms kept). */
+export function openCumulativeUndo(ctx: ImageWindowCtx, now: { timeout: number; exclude: number; separation: number; duration: number }): void {
+  openForm(ctx, {
+    title: "Configure Cumulative Undo",
+    testid: "painting-cumulative-undo",
+    values: { wait: now.timeout / 1000, exclude: now.exclude, interval: now.separation / 1000, duration: now.duration / 1000 },
+    sections: () => [
+      {
+        title: "",
+        items: [
+          { k: "wait", t: "range", label: "Wait before merging strokes", tip: "Strokes older than this may be merged (seconds)", min: 3, max: 600, step: 0.1, def: 5, usual: [3, 60] },
+          { k: "exclude", t: "range", label: "Exclude last strokes from merge", tip: "The newest strokes always stay steps of their own", min: 1, max: 1000, step: 1, def: 10, usual: [1, 100] },
+          { k: "interval", t: "range", label: "Max interval of grouped strokes", tip: "Strokes further apart than this are never merged (seconds)", min: 0.3, max: 60, step: 0.1, def: 1, usual: [0.3, 10] },
+          { k: "duration", t: "range", label: "Max group duration", tip: "A merged step lasts no longer than this (seconds)", min: 0.3, max: 600, step: 0.1, def: 5, usual: [0.3, 60] },
+        ],
+      },
+    ],
+    ok: (v) => ctx.run("cumulativeUndo", { wait: v["wait"], exclude: v["exclude"], interval: v["interval"], duration: v["duration"] }),
+  });
+}
+
 // ---- Create Clones Array
 
 /**

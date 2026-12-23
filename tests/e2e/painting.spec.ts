@@ -3789,6 +3789,36 @@ test.describe("the Painting view", () => {
     expect(await look()).toBe(start);
   });
 
+  test("cumulative undo, as the original's: from the Undo History panel's menu; quick strokes older than its wait merge into one step, the newest kept apart", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const layer = (await state(p)).active;
+    const at = async (y: number): Promise<number> => (await pixel(p, 120, y, layer))![3]!;
+    await command(p, "painting.showPanel", { panel: "history", on: true });
+    const hist = p.getByTestId("painting-history");
+    await hist.click({ button: "right" });
+    await p.getByRole("menuitemcheckbox", { name: /Use Cumulative Undo/ }).or(p.getByRole("menuitem", { name: /Use Cumulative Undo/ })).click();
+    await hist.click({ button: "right" });
+    await p.getByRole("menuitem", { name: /Configure Cumulative Undo/ }).click();
+    const dlg = p.getByTestId("painting-cumulative-undo");
+    await expect(dlg).toContainText("Wait before merging strokes");
+    await expect(dlg).toContainText("Max group duration");
+    await p.keyboard.press("Escape");
+    // (the shortest wait the original allows, and only the newest stroke kept apart)
+    await command(p, "painting.cumulativeUndo", { wait: 3, exclude: 1 });
+    for (const y of [100, 200, 300]) await stroke(p, [[100, y, 1], [140, y, 1]]);
+    await expect(hist.getByRole("option")).toHaveCount(4);
+    await p.waitForTimeout(3200); // (the wait is the feature)
+    await stroke(p, [[100, 400, 1], [140, 400, 1]]);
+    await expect(hist.getByRole("option")).toHaveCount(3);
+    await command(p, "painting.undo");
+    expect(await at(400)).toBe(0);
+    expect(await at(300)).toBe(255);
+    await command(p, "painting.undo");
+    expect([await at(100), await at(200), await at(300)]).toEqual([0, 0, 0]);
+    await command(p, "painting.redo");
+    expect([await at(100), await at(200), await at(300)]).toEqual([255, 255, 255]);
+  });
   test("undo keeps every step's squares: after an undo and a new change, undoing again shows the painting as it was; the oldest steps let go keep what the next ones need", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

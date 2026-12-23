@@ -177,7 +177,23 @@ interface Step {
   strokes: number;
   /** The next change with this key is merged into it. */
   merge?: string;
+  /** When it began and ended (ms; a stroke begins when it is first painted): cumulative undo groups steps by them. */
+  time: number;
+  end: number;
 }
+
+/** Cumulative undo, as the original's: older strokes merged into fewer steps (times in ms). */
+export interface CumulativeUndo {
+  /** Strokes older than this are merged. */
+  timeout: number;
+  /** The newest strokes never merged. */
+  exclude: number;
+  /** The most time between two strokes of one group. */
+  separation: number;
+  /** The longest a group lasts. */
+  duration: number;
+}
+export const CUMULATIVE_DEFAULTS: CumulativeUndo = { timeout: 5000, exclude: 10, separation: 1000, duration: 5000 };
 
 export interface Checkpoint {
   id: string;
@@ -430,6 +446,10 @@ export class Painting {
   onChange: (box: Box | null) => void = () => undefined;
   /** How many undo steps are kept (Settings > Painting). */
   undoKept = UNDO_KEPT;
+  /** Cumulative undo, when on (the Undo History panel's menu). */
+  cumulative: CumulativeUndo | null = null;
+  /** When the stroke now painted began (its step's time). */
+  private strokeAt: number | null = null;
   /** Strokes painted on the graphics card, where the view can (null: on the processor). */
   gpu: GpuStrokes | null = null;
   /** A layer shown in place of a layer's own pixels while a stroke is painted. */
@@ -741,11 +761,14 @@ export class Painting {
       this.drop(last.after);
       last.after = after;
     } else {
-      this.undoSteps.push({ title, before: this.head, after, strokes, ...(merge ? { merge } : {}) });
+      const now = Date.now();
+      this.undoSteps.push({ title, before: this.head, after, strokes, ...(merge ? { merge } : {}), time: strokes ? (this.strokeAt ?? now) : now, end: now });
       after.refs++;
     }
+    if (strokes) this.strokeAt = null;
     this.head = after;
     for (const s of this.redoSteps.splice(0)) this.dropStep(s);
+    if (strokes && this.cumulative) this.mergeOld(this.cumulative);
     while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
     this.strokes += strokes;
     // (only pixels changed: only their squares are composed again; a layer's look or the selection changed: all of it)
@@ -767,6 +790,26 @@ export class Painting {
         b = b ? { x0: Math.min(b.x0, t.x0), y0: Math.min(b.y0, t.y0), x1: Math.max(b.x1, t.x1), y1: Math.max(b.y1, t.y1) } : t;
       }
     return b;
+  }
+  /** Cumulative undo: the strokes older than its wait, past the newest ones it keeps, merged with the stroke before them when both are
+   * strokes of one kind, close enough in time and short enough together (the original's KUndo2Stack::push). */
+  private mergeOld(c: CumulativeUndo): void {
+    const st = this.undoSteps, now = st.at(-1)!.end;
+    for (let i = st.length - 1 - c.exclude; i > 0; ) {
+      const dst = st[i]!, src = st[i - 1]!;
+      if (now - dst.end < c.timeout) {
+        i--;
+        continue;
+      }
+      if (dst.strokes && src.strokes && dst.title === src.title && src.after === dst.before && dst.end - src.time <= c.duration && dst.time - src.end <= c.separation) {
+        // (one step from before the first to after the second: the state between them is let go of, by both steps that held it)
+        this.drop(src.after);
+        this.drop(dst.before);
+        st.splice(i - 1, 1, { ...dst, before: src.before, time: src.time, strokes: src.strokes + dst.strokes });
+        st.splice(i, 1);
+      }
+      i--;
+    }
   }
   private dropStep(s: Step): void {
     this.drop(s.before);
@@ -790,7 +833,7 @@ export class Painting {
     before.refs++;
     this.restore(s);
     s.refs++;
-    this.undoSteps.push({ title, before, after: s, strokes: 0 });
+    this.undoSteps.push({ title, before, after: s, strokes: 0, time: Date.now(), end: Date.now() });
     for (const r of this.redoSteps.splice(0)) this.dropStep(r);
     while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
   }
@@ -1379,6 +1422,7 @@ export class Painting {
 
   /** Start a stroke on the active layer (null and why when it cannot). */
   begin(style: StrokeStyle): StrokeSession | string {
+    this.strokeAt = Date.now();
     if (this.onSelection) {
       // (on the selection: a selection mask, as the original's global one; an empty one to paint on when nothing is selected)
       this.selection ??= makeCanvas(this.width, this.height);

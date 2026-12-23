@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.355 — Painting: cumulative undo (2026-12-24)
+
+- **Added:** cumulative undo, from the Undo History panel's right-click menu: quick strokes merge into one undo step once they are a few seconds old, the newest ones kept apart; its settings window sets when ([Painting](MANUAL.md#painting))
+
 ## 1.4.354 — Painting: memory in the status bar (2026-12-24)
 
 - **Added:** the painting's status bar shows the memory the painting takes beside its size, with the layers and the picture put together in its tooltip ([Painting](MANUAL.md#painting))
