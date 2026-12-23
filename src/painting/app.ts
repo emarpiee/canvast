@@ -3869,8 +3869,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** What a held Space or middle button does with these keys (Pan with neither, as the Pan tool). */
   const viewMode = (e: { ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey?: boolean }, held: boolean): ViewMode => {
     if (!held) return "pan";
+    // (as the original's Canvas Input Settings: each held key's drag chosen in Settings › Painting)
     const ctrl = e.ctrlKey || !!e.metaKey;
-    return ctrl ? (e.altKey ? "zoomStep" : "zoom") : e.shiftKey ? (e.altKey ? "turnStep" : "turn") : "pan";
+    const which = ctrl ? (e.altKey ? "inputCtrlAlt" : "inputCtrl") : e.shiftKey ? (e.altKey ? "inputShiftAlt" : "inputShift") : "inputPlain";
+    const m = host.setting(which);
+    return m === "pan" || m === "zoom" || m === "zoomStep" || m === "turn" || m === "turnStep" ? m : "pan";
   };
   /** Space held now, with the keys held with it: the view's mode, shown by the cursor before the drag begins. */
   let spaceMode: ViewMode | null = null;

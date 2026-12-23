@@ -3771,6 +3771,16 @@ test.describe("the Painting view", () => {
     await command(p, "painting.fit");
     expect((await state(p)).pose.zoom).toBeLessThan(fit24);
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.zoomMargin", 24));
+    // Canvas input: the middle button's drag set to Rotate turns the view instead of moving it
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.inputPlain", "turn"));
+    const c0 = await screenOf(p, 400, 300);
+    await p.mouse.move(c0.x + 120, c0.y);
+    await p.mouse.down({ button: "middle" });
+    await p.mouse.move(c0.x, c0.y + 120, { steps: 6 });
+    await p.mouse.up({ button: "middle" });
+    expect((await state(p)).pose.angle).not.toBe(0);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.inputPlain", "pan"));
+    await command(p, "painting.viewReset");
     // Settings › Themes: the app's theme
     await p.getByRole("toolbar", { name: "Painting" }).getByRole("button", { name: "Settings", exact: true }).click();
     await p.getByRole("menuitem", { name: /Themes/ }).click();

@@ -135,6 +135,8 @@ const LAST_CARDS = new Set(["Note styles"]);
 const CURSOR_ICONS: [string, string][] = [["none", "No cursor"], ["tool", "Tool icon"], ["arrow", "Arrow"], ["circle", "Small circle"], ["crosshair", "Crosshair"], ["triangleRight", "Triangle righthanded"], ["triangleLeft", "Triangle lefthanded"], ["blackPixel", "Black pixel"], ["whitePixel", "White pixel"]];
 const ERASER_ICONS: [string, string][] = [...CURSOR_ICONS, ["eraser", "Eraser"]];
 const OUTLINE_SHAPES: [string, string][] = [["none", "No outline"], ["circle", "Circle outline"], ["preview", "Preview outline"], ["tilt", "Tilt outline"]];
+/** What a view drag can do in the painting (Settings › Painting, as the original's Canvas Input Settings). */
+const VIEW_DRAGS: ReadonlyArray<[string, string]> = [["pan", "Pan"], ["zoom", "Zoom"], ["zoomStep", "Zoom in steps"], ["turn", "Rotate"], ["turnStep", "Rotate in steps"]];
 const SAMPLER_NOT_CIRCLE = { key: "painting.samplerShape", is: ["none", "left", "right", "above"], why: "Only for the Circle sampler shape." } as const;
 const EFFECTIVE_SIZE = "Dynamically adjust outline to match the effective size of the brush. (For example, as brush size changes due to pen pressure.)";
 const ERASER_OFF = { key: "painting.eraserSeparate", is: false, why: "Use separate settings for eraser is off" } as const;
@@ -282,6 +284,11 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.zoomHorizontal", label: "Zoom drag across", help: "Dragging to zoom reads left and right, not up and down.", control: { kind: "toggle" } },
       { key: "painting.pasteTransform", label: "Transform after paste", help: "Paste picks the Transform tool on what was pasted.", control: { kind: "toggle" } },
       { key: "painting.switchSelectionCtrlAlt", label: "Swap Ctrl, Alt", help: "Selection tools: Alt starts a new selection, Ctrl takes away.", control: { kind: "toggle" } },
+      { key: "painting.inputPlain", label: "View drag", help: "What Space or the middle button does while dragged on the painting.", control: { kind: "select", options: VIEW_DRAGS } },
+      { key: "painting.inputCtrl", label: "View drag, Ctrl", help: "The same with Ctrl held.", control: { kind: "select", options: VIEW_DRAGS } },
+      { key: "painting.inputShift", label: "View drag, Shift", help: "The same with Shift held.", control: { kind: "select", options: VIEW_DRAGS } },
+      { key: "painting.inputCtrlAlt", label: "View drag, Ctrl+Alt", help: "The same with Ctrl and Alt held.", control: { kind: "select", options: VIEW_DRAGS } },
+      { key: "painting.inputShiftAlt", label: "View drag, Shift+Alt", help: "The same with Shift and Alt held.", control: { kind: "select", options: VIEW_DRAGS } },
       { key: "painting.touchPainting", label: "Touch painting", help: "Auto: a finger paints until a pen is used, then it moves the view.", control: { kind: "select", options: [["auto", "Auto"], ["on", "Enabled"], ["off", "Disabled"]] } },
       { key: "painting.toolOptionsPlace", label: "Tool options location", help: "In a panel, or in the toolbar: a button at its end opens the tool's options under it.", control: { kind: "select", options: [["docker", "In a panel"], ["toolbar", "In the toolbar"]] } },
       { key: "painting.flowMode", label: "Brush flow mode", help: "Creamy: flow thins each dab and the opacity caps the stroke. Hard: the older way, flow also lowers the opacity and thin dabs still build up.", control: { kind: "select", options: [["creamy", "Creamy"], ["hard", "Hard"]] } },

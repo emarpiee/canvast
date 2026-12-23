@@ -28,6 +28,7 @@
 - **Added:** Manage Resources edits a brush preset's tags: Add tag and a remove button on each, as the original's ([Painting](MANUAL.md#painting))
 - **Added:** Painting settings from the original's General › Window: On-canvas messages and Zoom margin size ([Painting](MANUAL.md#painting))
 - **Added:** Settings › Themes in the painting's Settings menu: the app's System, Light and Dark themes ([Painting](MANUAL.md#painting))
+- **Added:** Canvas input settings for the painting: what `Space` or the middle button does while dragged, alone and with `Ctrl`, `Shift`, `Ctrl`+`Alt` or `Shift`+`Alt` ([Painting](MANUAL.md#painting))
 
 ### For developers
 
