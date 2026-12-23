@@ -2599,7 +2599,6 @@ test.describe("the Painting view", () => {
     expect(tpl.tags).toContain("template");
     await command(p, "painting.docOpenCopy", { hash: tpl.hash, templates: true });
     await expect.poll(async () => (await state(p)).hash).toBeNull();
-    await command(p, "painting.undo");
     await command(p, "painting.new", { width: 64, height: 64 });
     expect((await state(p)).width).toBe(64);
     await command(p, "painting.open", { hash: s.hash });

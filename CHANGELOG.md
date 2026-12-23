@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.279 — Painting: test fix (2026-12-23)
+
+### For developers
+
+- The file-commands test no longer undoes after opening a template copy (a fresh picture has nothing to undo).
+
 ## 1.4.278 — Painting: the Spray brush engine (2026-12-23)
 
 - **Added:** the Spray brush engine, as the original's: particles scattered over the brush's area at each step, by count or density, spread by its angular and radial distributions; its Spray Area, Spray Shape, Shape dynamics and Color options pages; spray presets brought in from brush files ([Painting](MANUAL.md#painting))
