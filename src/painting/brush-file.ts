@@ -806,6 +806,14 @@ export function indexedPatterns(index: ResourceIndex): Array<{ id: string; name:
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** Every tip picture the index lists (brush tip files and pictures), by name, and where to read it. */
+export function indexedTips(index: ResourceIndex): Array<{ name: string; src: ResourceSource }> {
+  const out: Array<{ name: string; src: ResourceSource }> = [];
+  for (const [hash, f] of Object.entries(index.files))
+    for (const [name, path] of Object.entries(f.tips ?? {})) if (!out.some((t) => t.name === name)) out.push({ name, src: path ? { hash, path } : { hash } });
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Every palette the index lists: an id for it, its name, and where to read it. */
 export function indexedPalettes(index: ResourceIndex): Array<{ id: string; name: string; file: string; src: ResourceSource }> {
   const out: Array<{ id: string; name: string; file: string; src: ResourceSource }> = [];

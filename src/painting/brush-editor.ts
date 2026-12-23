@@ -11,7 +11,7 @@ import { type Curve, parseCurve } from "./curve";
 import { drawCurve } from "./curve-view";
 import { editCurve } from "./curve-view";
 import type { Canvas } from "./engine";
-import { TEXT_TIP_FONT, TEXT_TIP_TEXT, TIP_APPLICATIONS, autoTip, tipPicture, tipPictureNames } from "./tip";
+import { TEXT_TIP_FONT, TEXT_TIP_TEXT, TIP_APPLICATIONS, autoTip, hasTipPicture, tipPicture, tipPictureNames } from "./tip";
 import { colourWays } from "./brush-file";
 import { CURVE_PRESETS, ENGINE_NAMES, ENGINE_PAGES, SENSOR_LENGTH, SENSOR_RANGE, TICK_CHOICES, type BrushPage } from "./brush-pages";
 import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, writeTip, yes, type CurveOption, type PresetSettings, type SensorState } from "./preset";
@@ -52,6 +52,9 @@ export interface BrushEditorCtx {
   listMenu(anchor: HTMLElement): void;
   /** Patterns a texture can use. */
   patterns(): readonly string[];
+  /** The tip pictures of the resource folder, by name (read when one is chosen: `loadTip`, false when it cannot be). */
+  tips(): readonly string[];
+  loadTip(name: string): Promise<boolean>;
   preview(b: Brush, w: number, h: number): Canvas;
   run(action: PaintingAction, options?: Record<string, unknown>): void;
   icon(name: string): string;
@@ -273,6 +276,8 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   // ---- the brush tip (the auto tip's shape, or a picture's scale and turn), from its brush definition
   /** The tip page's brush definition key: the brush's own, or the masked brush's under its prefix. */
   const tipKey = (): string => page().tipKey ?? "brush_definition";
+  /** Every tip picture to choose from: the resource folder's and any read already, by name. */
+  const pictureNames = (): string[] => [...new Set([...ctx.tips(), ...tipPictureNames()])].sort((a, b) => a.localeCompare(b));
   const tipAttrs = (): { brush: Record<string, string>; mask: Record<string, string> } => {
     const def = params().get(tipKey()) ?? "";
     const attrs = (tag: string): Record<string, string> => Object.fromEntries([...tag.matchAll(/([\w:.-]+)\s*=\s*"([^"]*)"/g)].map((m) => [m[1]!, m[2]!.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&")]));
@@ -320,9 +325,12 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     const { brush, mask } = tipAttrs();
     const n = Number(v);
     // (another kind: its own tip as the original starts it, keeping the spacing)
+    // (a picture not read yet is read first, then chosen)
+    const pic = k === "file" ? String(v) : k === "kind" && v === "predefined" ? pictureNames()[0] : undefined;
+    if (pic && !hasTipPicture(pic)) return void ctx.loadTip(pic).then((ok) => (ok ? setTip(k, v) : undefined));
     if (k === "kind") {
       if (v === tipKind()) return;
-      const first = tipPictureNames()[0];
+      const first = pictureNames()[0];
       if (v === "predefined" && !first) return;
       const keep = `spacing="${esc(brush["spacing"] ?? "0.1")}" useAutoSpacing="${esc(brush["useAutoSpacing"] ?? "0")}" autoSpacingCoeff="${esc(brush["autoSpacingCoeff"] ?? "1")}" BrushVersion="2"`;
       return put({ [tipKey()]: v === "predefined"
@@ -370,7 +378,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   };
   const tipRows = (): PaintSetting[] => {
     const range = (k: string, label: string, min: number, max: number, step: number, def: number, exp?: number): PaintSetting => ({ k: `#tip.${k}`, t: "range", label, min, max, step, def, usual: [min, max], ...(exp ? { exp } : {}) });
-    const pics = tipPictureNames();
+    const pics = pictureNames();
     const kind: PaintSetting = { k: "#tip.kind", t: "choice", label: "Brush Tip", def: "auto", opts: [["auto", "Auto"], ...(tipKind() === "predefined" || pics.length ? [["predefined", "Predefined"] as const] : []), ["text", "Text"]] };
     if (tipKind() === "text")
       return [kind, range("diameter", "Brush Size", 1, 1000, 1, 40, 3), { k: "#tip.font", t: "text", label: "Font", def: "Sans Serif", max: 100 }, range("fontSize", "Font size", 1, 500, 1, 10, 3),
@@ -502,7 +510,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
   let shapeNow = "";
   const shapeOf = (): string => {
     const pg = page(), o = pg.curve ? optionOf(pg) : null;
-    return JSON.stringify([ctx.brush().id, ctx.settings().engine, pg.id, onOf(pg), tipKind(), o?.useCurve, o ? sensorNow(pg).id : "", o?.sensors.map((x) => x.active), ctx.patterns().length]);
+    return JSON.stringify([ctx.brush().id, ctx.settings().engine, pg.id, onOf(pg), tipKind(), o?.useCurve, o ? sensorNow(pg).id : "", o?.sensors.map((x) => x.active), ctx.patterns().length, ...(pg.kind === "tip" ? [tipValue("file"), tipValue("application"), ctx.tips().length] : [])]);
   };
   const render = (): void => {
     const b = ctx.brush(), s = ctx.settings(), pg = page();

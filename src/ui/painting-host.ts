@@ -204,6 +204,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const pkg = await import("../painting");
           return index ? pkg.indexedGradients(index).map((g) => ({ id: g.id, name: g.name, file: g.file, bytes: () => readSource(g.src) })) : [];
         },
+        tipFiles: async () => {
+          const pkg = await import("../painting");
+          return index ? pkg.indexedTips(index).map((t) => ({ name: t.name, bytes: () => readSource(t.src) })) : [];
+        },
         patternFiles: async () => {
           const pkg = await import("../painting");
           return index ? pkg.indexedPatterns(index).map((g) => ({ id: g.id, name: g.name, bytes: () => readSource(g.src) })) : [];

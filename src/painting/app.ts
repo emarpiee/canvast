@@ -58,7 +58,8 @@ import { type LayerClip } from "./ops";
 import { PANELS, keyList, type PaintKey, type PanelId } from "./keys";
 import { ConstrainedRect, CROP_DEFAULTS, cleanCrop, decorationLines, handleAt, handleCentres, qRound, type CropOptions, type Handle, type IRect } from "./crop";
 import { exactBox } from "./select-filters";
-import { addPatternFile, brushFromPreset } from "./brush-file";
+import { addPatternFile, addTipFile, brushFromPreset } from "./brush-file";
+import { hasTipPicture } from "./tip";
 import { presetOf, type PresetSettings } from "./preset";
 import { openBrushEditor } from "./brush-editor";
 import { Scratchpad } from "./scratchpad";
@@ -180,6 +181,8 @@ export interface PaintingHost {
   gradientFiles(): Promise<Array<{ id: string; name: string; file: string; bytes: () => Promise<Uint8Array | null> }>>;
   /** The patterns of the resource folder (and its bundles): each one's id, file name, and its bytes when wanted. */
   patternFiles(): Promise<Array<{ id: string; name: string; bytes: () => Promise<Uint8Array | null> }>>;
+  /** The resource folder's tip pictures (brush tip files and pictures), by name, each read when asked. */
+  tipFiles(): Promise<Array<{ name: string; bytes: () => Promise<Uint8Array | null> }>>;
   /** The palettes of the resource folder (and its bundles): each one's id, name, file name, and its colours when wanted. */
   paletteFiles(): Promise<Array<{ id: string; name: string; file: string; read: () => Promise<FilterPalette | null>; doc: () => Promise<PaletteDoc | null>; own: boolean }>>;
   /** A palette's files saved into the resource folder's palettes (a new version of its own file there when it has one); an error, or null. */
@@ -2144,6 +2147,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const imageCtx: ImageWindowCtx = { dialog: (o) => host.dialog(o), rows: (el, o) => host.settingRows(el, o), run: (a, o) => host.runCommand(a, o), icon: I };
   const selectCtx = { dialog: (o: Parameters<PaintingHost["dialog"]>[0]) => host.dialog(o), rows: (el: HTMLElement, o: SettingRowsOptions) => host.settingRows(el, o), run: (a: PaintingAction, o?: Record<string, unknown>) => host.runCommand(a, o) };
   /** The last filter run (Apply filter again), and what the filter window needs. */
+  /** The resource folder's tip pictures, by name (the brush editor's Predefined list), listed again when the brushes are. */
+  let tipNames: string[] = [];
   let lastFilter: FilterRun | null = null;
   const filterCtx: FilterWindowCtx = {
     ...filterFields,
@@ -9142,6 +9147,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
               watchPics(grid);
             },
             patterns: patternNames,
+            tips: () => tipNames,
+            loadTip: async (name) => {
+              if (hasTipPicture(name)) return true;
+              const bytes = await (await host.tipFiles().catch(() => [])).find((t) => t.name === name)?.bytes();
+              return !!bytes && (await addTipFile(name, bytes));
+            },
             preview: (b, w, h) => brushPreview(b, w, h),
             run: (a, x) => host.runCommand(a, x),
             icon: I,
@@ -9595,6 +9606,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     brushesChanged() {
       // (a brush kept as chosen that has just been listed is read; previews of brushes gone are dropped)
       previews.clear();
+      void host.tipFiles().then((l) => void (tipNames = l.map((t) => t.name))).catch(() => undefined);
       if (brushById(prefs.brush)?.stub) readBrush(prefs.brush);
       for (const fn of styleWatch) fn();
       drawBrushes();
