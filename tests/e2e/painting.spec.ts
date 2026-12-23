@@ -150,6 +150,17 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await pixel(p, 400, 300, s0.active))![3]).toBe(255);
     // the paper under it, and the whole picture shows the stroke
     expect((await pixel(p, 400, 200))!.slice(0, 3)).toEqual([255, 255, 255]);
+    // while another stroke is painted, the picture drawn again whole (a layer style elsewhere: every change redraws all of it) still
+    // shows the layer's paint away from that stroke (it vanished before)
+    await command(p, "painting.layerNew");
+    await command(p, "painting.layerStyle", { layer: (await state(p)).active, style: { colorOverlay: { on: true } } });
+    await command(p, "painting.layerPick", { layer: s0.active });
+    const c = await screenOf(p, 200, 500), d = await screenOf(p, 600, 500);
+    await p.mouse.move(c.x, c.y);
+    await p.mouse.down();
+    await p.mouse.move(d.x, d.y, { steps: 6 });
+    expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([255, 0, 0]);
+    await p.mouse.up();
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {

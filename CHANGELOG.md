@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.336 — Painting: no gaps while painting (2026-12-23)
+
+- **Fixed before release:** Painting: while a stroke was painted, a part of the layer away from it could vanish from view (back after an undo or redo); the stroke's sheet now starts as the whole layer ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `StrokeSession`: the stand-in sheet is filled with the layer at the start. Tests: the first stroke test holds a second stroke while a layer style makes each redraw whole.
+
 ## 1.4.335 — Painting: random and pattern colour sources (2026-12-23)
 
 - **Added:** Painting: a pixel brush's Source can be Total random, Pattern or Locked pattern, as the original's ([Painting](MANUAL.md#painting))

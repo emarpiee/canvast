@@ -1668,7 +1668,13 @@ export class StrokeSession {
       const blend = this.erase ? 0 : Math.max(0, BLEND_MODES.indexOf(style.blend ?? "normal"));
       this.gpu = p.gpu.begin(p, layer.id, { colour: rgbOf(this.erase ? "#000000" : style.colour), erase: this.erase, blend, alphaLock: layer.alphaLock, opacity: style.brush.wash ? style.opacity : 1, selection: p.selectionAlpha() });
     }
-    if (this.shown && !this.gpu) p.standIn({ id: layer.id, canvas: this.shown });
+    if (this.shown && !this.gpu) {
+      // (the sheet starts as the whole layer, so a picture drawn again past where the stroke went still shows the layer, not a gap)
+      const sx = ctxOf(this.shown);
+      sx.clearRect(0, 0, p.width, p.height);
+      sx.drawImage(this.canvas, 0, 0);
+      p.standIn({ id: layer.id, canvas: this.shown });
+    }
   }
 
   /** What the pen does at this dab, for the brush's sensors. */
