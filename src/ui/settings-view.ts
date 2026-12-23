@@ -69,6 +69,7 @@ interface Row {
   readonly more?: string;
   readonly control: Control;
   /** Greyed out, saying why, while another setting makes it do nothing (Fixed quality while Adaptive quality is on). */
+  /** Greyed out while another setting has this value (or one of these values). */
   readonly offWhen?: { readonly key: SettingKey; readonly is: unknown; readonly why: string };
 }
 
@@ -134,6 +135,7 @@ const LAST_CARDS = new Set(["Note styles"]);
 const CURSOR_ICONS: [string, string][] = [["none", "No cursor"], ["tool", "Tool icon"], ["arrow", "Arrow"], ["circle", "Small circle"], ["crosshair", "Crosshair"], ["triangleRight", "Triangle righthanded"], ["triangleLeft", "Triangle lefthanded"], ["blackPixel", "Black pixel"], ["whitePixel", "White pixel"]];
 const ERASER_ICONS: [string, string][] = [...CURSOR_ICONS, ["eraser", "Eraser"]];
 const OUTLINE_SHAPES: [string, string][] = [["none", "No outline"], ["circle", "Circle outline"], ["preview", "Preview outline"], ["tilt", "Tilt outline"]];
+const SAMPLER_NOT_CIRCLE = { key: "painting.samplerShape", is: ["none", "left", "right", "above"], why: "Only for the Circle sampler shape." } as const;
 const EFFECTIVE_SIZE = "Dynamically adjust outline to match the effective size of the brush. (For example, as brush size changes due to pen pressure.)";
 const ERASER_OFF = { key: "painting.eraserSeparate", is: false, why: "Use separate settings for eraser is off" } as const;
 
@@ -264,6 +266,11 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.zoomHorizontal", label: "Zoom drag across", help: "Dragging to zoom reads left and right, not up and down.", control: { kind: "toggle" } },
       { key: "painting.pasteTransform", label: "Transform after paste", help: "Paste picks the Transform tool on what was pasted.", control: { kind: "toggle" } },
       { key: "painting.switchSelectionCtrlAlt", label: "Swap Ctrl, Alt", help: "Selection tools: Alt starts a new selection, Ctrl takes away.", control: { kind: "toggle" } },
+      { key: "painting.samplerShape", label: "Sampler shape", help: "What the colour sampler shows while held: the new colour beside the old one.", control: { kind: "select", options: [["none", "None"], ["circle", "Circle"], ["left", "Rectangle left"], ["right", "Rectangle right"], ["above", "Rectangle above"]] } },
+      { key: "painting.samplerDiameter", offWhen: SAMPLER_NOT_CIRCLE, label: "Sampler diameter", help: "The circle's size across.", control: { kind: "range", min: 1, max: 400, step: 1, unit: "px" } },
+      { key: "painting.samplerThickness", offWhen: SAMPLER_NOT_CIRCLE, label: "Sampler thickness", help: "The ring's width, a share of its size.", control: { kind: "range", min: 1, max: 50, step: 1, unit: "%" } },
+      { key: "painting.samplerOutline", offWhen: SAMPLER_NOT_CIRCLE, label: "Sampler outline", help: "A thin line round the ring.", control: { kind: "toggle" } },
+      { key: "painting.samplerExtra", offWhen: SAMPLER_NOT_CIRCLE, label: "Extra comparison space", help: "Two bumps inside the ring, for more of each colour.", control: { kind: "toggle" } },
       { key: "painting.canvasOnlyMenu", label: "Canvas only: menus", help: "Show Canvas Only (Tab) hides the menus.", control: { kind: "toggle" } },
       { key: "painting.canvasOnlyToolbar", label: "Canvas only: toolbar", help: "It hides the toolbar and the paintings' tabs.", control: { kind: "toggle" } },
       { key: "painting.canvasOnlyDockers", label: "Canvas only: panels", help: "It hides the toolbox and the panels.", control: { kind: "toggle" } },
@@ -1168,7 +1175,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
         (el as HTMLInputElement).disabled = on;
       }
       if (r.offWhen) {
-        const off = settings.get(r.offWhen.key) === r.offWhen.is;
+        const v = settings.get(r.offWhen.key), is = r.offWhen.is, off = Array.isArray(is) ? is.includes(v) : v === is;
         el.disabled = off;
         el.title = off ? r.offWhen.why : "";
       }

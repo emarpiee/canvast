@@ -218,6 +218,13 @@ export const SETTINGS = {
   "painting.zoomHorizontal": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.pasteTransform": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.switchSelectionCtrlAlt": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  /** The colour sampler's preview while it is held, as the original's Color Sampler Shape: none, a ring (its diameter in screen px, its
+   *  thickness a share of it, an outline, two bumps inside for more room to compare), or a box left, right or above the pointer. */
+  "painting.samplerShape": { scope: "workspace", default: "circle", validate: oneOf("none", "circle", "left", "right", "above"), effect: "immediate" } as Def<string>,
+  "painting.samplerDiameter": { scope: "workspace", default: 180, validate: range(1, 400), effect: "immediate" } as Def<number>,
+  "painting.samplerThickness": { scope: "workspace", default: 12, validate: range(1, 50), effect: "immediate" } as Def<number>,
+  "painting.samplerOutline": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.samplerExtra": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.canvasOnlyMenu": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.canvasOnlyToolbar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.canvasOnlyDockers": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,

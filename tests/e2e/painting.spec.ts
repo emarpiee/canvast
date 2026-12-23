@@ -2428,6 +2428,16 @@ test.describe("the Painting view", () => {
     await p.getByTestId("painting-view").locator("[data-surface]").focus();
     await p.keyboard.press("F5");
     await expect(ed).toBeHidden();
+    // the colour sampler held down samples where it goes and takes the colour when let go (its ring shown meanwhile)
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await command(p, "painting.tool", { tool: "picker" });
+    const off = await screenOf(p, 550, 600), on = await screenOf(p, 550, 450);
+    await p.mouse.move(off.x, off.y);
+    await p.mouse.down();
+    await p.mouse.move(on.x, on.y, { steps: 4 });
+    expect((await state(p)).colour).toBe("#ff0000");
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
   });
 
   test("the colour smudge engine, as the original's: its pages; smearing and dulling, the colour rate, overlay mode; a new preset saved from the editor", async ({ app }) => {

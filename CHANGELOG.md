@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.300 — Painting: colour sampler preview (2026-12-23)
+
+- **Added:** the painting's colour sampler, held down, samples where it goes and shows the new colour beside the old one in a ring (or a box), as the original's Color Sampler Shape settings in Settings › Painting; the colour is taken when let go ([Painting](MANUAL.md#painting))
+
 ## 1.4.299 — Painting: tool settings (2026-12-23)
 
 - **Added:** in Settings › Painting, as the original's General › Tools: Zoom steps, Zoom drag across, Transform after paste, and Swap Ctrl, Alt for the selection tools ([Painting](MANUAL.md#painting))

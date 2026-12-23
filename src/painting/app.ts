@@ -3227,7 +3227,85 @@ export function createPainting(host: PaintingHost): PaintingApp {
     drawMeasure();
     drawMultibrush();
     drawMagnetic();
+    drawSampler();
     drawOutline();
+  }
+  /** The colour sampler's preview while held, as the original's Color Sampler Shape: a ring by the pointer, the new colour on its top
+   *  half and the one before below (two bumps inside for more room, a thin outline), or a box of the two left, right or above it. */
+  function drawSampler(): void {
+    const sh = String(host.setting("samplerShape") ?? "circle");
+    if (!sampling || sh === "none") return;
+    const { x, y, cur, base } = sampling, dpr = window.devicePixelRatio || 1;
+    ox.save();
+    ox.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (sh !== "circle") {
+      const S = 48, O = 32, w = S * 2;
+      const [bx, by] = sh === "left" ? [-(O + w), O] : sh === "right" ? [O, O] : [-w / 2, -(O * 1.5 + S)];
+      // (the new colour first, on the side the painting's left is: swapped when the view is mirrored)
+      const [l, r] = pose.mirror ? [base, cur] : [cur, base];
+      ox.fillStyle = l;
+      ox.fillRect(x + bx, y + by, S + 1, S);
+      ox.fillStyle = r;
+      ox.fillRect(x + bx + S, y + by, S, S);
+      return ox.restore();
+    }
+    const d = Number(host.setting("samplerDiameter")) || 180, t = (Number(host.setting("samplerThickness")) || 12) / 100;
+    const outline = host.setting("samplerOutline") !== false, pen = d > 100 ? 2 : 1, R = d / 2 - pen;
+    const ring = makeCanvas(Math.ceil(d * dpr), Math.ceil(d * dpr)), g = ctxOf(ring);
+    g.scale(dpr, dpr);
+    const outer = new Path2D();
+    outer.ellipse(d / 2, d / 2, R, R, 0, 0, Math.PI * 2);
+    g.save();
+    g.beginPath();
+    g.rect(0, 0, d, d / 2 + 1);
+    g.clip();
+    g.fillStyle = cur;
+    g.fill(outer);
+    g.restore();
+    if (cur !== base) {
+      g.save();
+      g.beginPath();
+      g.rect(0, d / 2, d, d / 2);
+      g.clip();
+      g.fillStyle = base;
+      g.fill(outer);
+      g.restore();
+    }
+    // (the hole: an ellipse inset by the thickness on each side; with the bumps, two circles at its sides stay coloured)
+    const ri = (d * (1 - 2 * t)) / 2, inner = new Path2D(), bumps = new Path2D(), hole = new Path2D();
+    inner.ellipse(d / 2, d / 2, Math.max(0, ri), Math.max(0, ri), 0, 0, Math.PI * 2);
+    if (t < 0.5 && host.setting("samplerExtra") !== false) {
+      const m = 0.1 * t * ri * 2, rc = t * d;
+      bumps.ellipse(d / 2 - ri - m, d / 2, rc, rc, 0, 0, Math.PI * 2);
+      bumps.moveTo(d / 2 + ri + m + rc, d / 2);
+      bumps.ellipse(d / 2 + ri + m, d / 2, rc, rc, 0, 0, Math.PI * 2);
+    }
+    hole.addPath(inner);
+    hole.addPath(bumps);
+    g.save();
+    g.clip(inner);
+    g.globalCompositeOperation = "destination-out";
+    g.fill(hole, "evenodd");
+    g.restore();
+    if (outline) {
+      // (the hole's own edge: the inner ellipse where no bump is, the bumps' arcs inside it)
+      g.lineWidth = pen;
+      g.strokeStyle = "rgba(128, 128, 128, 0.5)";
+      g.stroke(outer);
+      const notBumps = new Path2D();
+      notBumps.rect(0, 0, d, d);
+      notBumps.addPath(bumps);
+      g.save();
+      g.clip(notBumps, "evenodd");
+      g.stroke(inner);
+      g.restore();
+      g.save();
+      g.clip(inner);
+      g.stroke(bumps);
+      g.restore();
+    }
+    ox.drawImage(ring, x - d / 2, y - d / 2, d, d);
+    ox.restore();
   }
   /** The Measure tool's line, its elbow along the base line and the arc between them, as the original draws them. */
   function drawMeasure(): void {
@@ -4173,6 +4251,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // ---- pointers
   let sizing: { x: number; size: number } | null = null;
+  /** The colour sampler held down: where (the stage's px, and the painting's), the colour there and the one before (shown side by side). */
+  let sampling: { x: number; y: number; px: number; py: number; cur: string; base: string } | null = null;
+  const sampleAt = (e: PointerEvent): void => {
+    const r = stage.getBoundingClientRect(), [px, py] = toPainting(e.clientX, e.clientY);
+    const cur = painting?.colourAt(px, py) ?? sampling?.cur ?? prefs.colour;
+    sampling = { x: e.clientX - r.left, y: e.clientY - r.top, px, py, cur, base: sampling?.base ?? prefs.colour };
+    redrawOver();
+  };
   let space = false;
   const touches = new Map<number, { x: number; y: number }>();
   let pinch: { d: number; a: number; mx: number; my: number; zoom: number; angle: number; cx: number; cy: number; at: number; moved: boolean } | null = null;
@@ -4283,8 +4369,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (tool === "picker" || (freehand(tool) && e.altKey && !e.shiftKey)) {
-      const [x, y] = toPainting(e.clientX, e.clientY);
-      host.runCommand("pickColour", { x, y });
+      // (as the original's: held down it samples where it goes, its preview by the pointer; the colour is taken when let go)
+      capture(e.pointerId);
+      sampleAt(e);
       return;
     }
     if (tool === "multibrush" && multiPress(e)) return;
@@ -4487,6 +4574,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand("floodFill", { x, y, mode: fillPress.mode, drag: true });
       return;
     }
+    if (sampling) return sampleAt(e);
     if (sizing) {
       const px = clamp(Math.round((sizing.size + (e.clientX - sizing.x) / Math.max(0.05, pose.zoom)) * 10) / 10, 1, 1000);
       prefs.sizes[prefs.brush] = px; // (shown as it is dragged; kept by painting.size when let go)
@@ -4590,6 +4678,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand("size", { px: sizeOf(brush()) });
       return;
     }
+    if (sampling) {
+      const { px, py } = sampling;
+      sampling = null;
+      redrawOver();
+      host.runCommand("pickColour", { x: px, y: py });
+      return;
+    }
     if (figure) return upFigure(e);
     if (cropDrag) return cropUp(e);
     if (patchPts) {
@@ -4635,6 +4730,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pinch = null;
     pan = null;
     sizing = null;
+    sampling = null;
     surface.classList.remove("is-sizing");
     shape = null;
     encBrush = null;
