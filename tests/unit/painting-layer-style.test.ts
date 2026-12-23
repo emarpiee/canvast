@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { cleanStyle, defaultStyle, hasEffects, shadowAlpha, styleReach } from "../../src/painting/layer-style";
+import { cleanStyle, defaultStyle, dilate, hasEffects, satinAlpha, shadowAlpha, strokeAlpha, styleReach } from "../../src/painting/layer-style";
 
 describe("painting layer styles", () => {
   test("a style read from a file or a command keeps what fits and puts defaults for the rest", () => {
@@ -20,5 +20,38 @@ describe("painting layer styles", () => {
     expect(a[4 * w + 4]).toBe(0);
     // (its reach pads the layer so a big shadow is not cut at the painting's edge)
     expect(styleReach({ ...defaultStyle(), dropShadow: { ...f, size: 10 } })).toBeGreaterThanOrEqual(12);
+  });
+});
+
+describe("Satin and Stroke", () => {
+  // a 20 × 20 alpha with an opaque square from 5 to 14
+  const W = 20, sq = Uint8Array.from({ length: W * W }, (_, i) => (i % W >= 5 && i % W < 15 && Math.floor(i / W) >= 5 && Math.floor(i / W) < 15 ? 255 : 0));
+  test("the original's dilate grows the shape by its radius, the last px fading to nothing", () => {
+    const d = dilate(sq, W, W, 3);
+    expect([d[10 * W + 4], d[10 * W + 3], d[10 * W + 2]]).toEqual([255, 255, 0]);
+    expect(d[10 * W + 10]).toBe(255);
+  });
+  test("a stroke is a ring outside, inside or across the edge", () => {
+    const st = (position: "outside" | "inside" | "center"): Uint8Array => strokeAlpha({ ...defaultStyle().stroke, size: 2, position }, sq, W, W);
+    const out = st("outside"), inn = st("inside"), mid = st("center");
+    expect([out[10 * W + 4], out[10 * W + 6], out[10 * W + 10]]).toEqual([255, 0, 0]);
+    expect([inn[10 * W + 4], inn[10 * W + 5], inn[10 * W + 10]]).toEqual([0, 255, 0]);
+    expect(mid[10 * W + 4]! > 0 && mid[10 * W + 5]! > 0 && mid[10 * W + 10] === 0).toBe(true);
+  });
+  test("Satin is the difference of the blurred shape moved both ways, or its inverse", () => {
+    const f = { ...defaultStyle().satin, size: 0, distance: 2, angle: 0 };
+    const a = satinAlpha(f, sq, W, W), inv = satinAlpha({ ...f, invert: true }, sq, W, W);
+    // (moved 2 px left and right: the middle of the square sees paint both ways, its sides only one)
+    expect(a[10 * W + 10]).toBe(0);
+    expect(a[10 * W + 5]).toBe(255);
+    expect(inv[10 * W + 10]).toBe(255);
+  });
+  test("new effects are read back from a file", () => {
+    const s = cleanStyle({ stroke: { on: true, position: "center", fill: "pattern", size: 999 }, satin: { on: true, invert: true }, gradientOverlay: { on: true, style: "diamond", blend: "behind" } })!;
+    expect(s.stroke).toMatchObject({ on: true, position: "center", fill: "pattern", size: 250 });
+    expect(s.satin).toMatchObject({ on: true, invert: true, blend: "linear_burn" });
+    expect(s.gradientOverlay).toMatchObject({ style: "diamond", blend: "behind" });
+    expect(hasEffects(s)).toBe(true);
+    expect(styleReach(s)).toBe(127); // (half the 250 px stroke, across the edge)
   });
 });

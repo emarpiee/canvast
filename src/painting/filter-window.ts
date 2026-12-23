@@ -241,7 +241,7 @@ export function mountFilterFields(el: HTMLElement, ctx: FilterFieldsCtx, run: ()
       return `<div class="adj-row pg-line" data-f-colours="${esc(w.key)}"><span class="adj-label">${WIDGET_LABEL.colours}</span><div class="pg-colour">${list.map((c, i) => `<button type="button" class="pg-swatch" data-f-swatch="${i}" aria-label="Color ${i + 1}" title="${esc(c.toUpperCase())}" style="background:${esc(c)}"></button>`).join("")}<button type="button" class="layer-btn" data-f-add aria-label="Add color" title="Add color">${ctx.icon("plus")}</button><button type="button" class="layer-btn" data-f-remove aria-label="Remove color" title="Remove the last color"${list.length ? "" : " disabled"}>${ctx.icon("minus")}</button></div></div>`;
     }
     const name = v ? ctx.nameOf(w.kind, v) : "";
-    return `<div class="adj-row pg-line"><span class="adj-label">${WIDGET_LABEL[w.kind]}</span><button type="button" data-f-res="${esc(w.key)}" data-f-kind="${w.kind}">${esc(name || "Choose…")}</button></div>`;
+    return resourceRowHtml(WIDGET_LABEL[w.kind], w.key, w.kind, name);
   };
   /** A widget that follows a row, as an element to put under it. */
   const placed = (w: FilterWidget): HTMLElement => {
@@ -556,3 +556,7 @@ export function openFilterWindow(ctx: FilterWindowCtx, start: FilterRun, on?: st
   });
   q<HTMLElement>("[data-f-ok]").focus();
 }
+
+/** A row naming a resource (a gradient, a pattern…) with the button that opens its list. */
+export const resourceRowHtml = (label: string, key: string, kind: string, name: string): string =>
+  `<div class="adj-row pg-line"><span class="adj-label">${esc(label)}</span><button type="button" data-f-res="${esc(key)}" data-f-kind="${kind}">${esc(name || "Choose…")}</button></div>`;

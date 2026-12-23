@@ -415,7 +415,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerStyle", { ask: true });
     await expect(win).toBeVisible();
     // (only the effects made so far can be ticked; the others say so)
-    await expect(win.getByRole("checkbox", { name: "Use Satin" })).toBeDisabled();
+    await expect(win.getByRole("checkbox", { name: "Use Bevel and Emboss" })).toBeDisabled();
     await win.getByRole("checkbox", { name: "Use Drop Shadow" }).check();
     await expect.poll(async () => (await layers()).find((l) => l.id === ink)!.styled).toBe(true); // (the preview)
     await win.getByRole("button", { name: "Cancel" }).click();
@@ -439,6 +439,19 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     expect((await layers()).find((l) => l.id === ink)!.styled).toBeUndefined();
     expect((await state(p)).undo).toBe(before);
+    // the Stroke round the paint, outside it, in its colour; a Gradient Overlay over the paint only
+    await command(p, "painting.select", { shape: { kind: "rect", x: 200, y: 200, w: 200, h: 200 } });
+    await command(p, "painting.fill", { colour: "#ff0000" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.layerStyle", { layer: ink, style: { stroke: { on: true, size: 10, colour: "#0000ff", opacity: 100, blend: "normal" }, gradientOverlay: { on: true, opacity: 100, blend: "normal" } } });
+    expect((await pixel(p, 195, 300))!.slice(0, 3)).toEqual([0, 0, 255]);
+    expect((await pixel(p, 150, 300))!.slice(0, 3)).toEqual([255, 255, 255]);
+    expect((await pixel(p, 300, 300))!.slice(0, 3)).not.toEqual([255, 0, 0]);
+    // the window shows the gradient it fills with, as a button that opens the list
+    await command(p, "painting.layerStyle", { ask: true });
+    await win.getByRole("radio", { name: "Gradient Overlay" }).check();
+    await expect(win.locator("[data-f-res]")).toBeVisible();
+    await win.getByRole("button", { name: "Cancel" }).click();
   });
   test("selections: painting stays inside; Select opaque replaces, adds, subtracts and intersects", async ({ app }) => {
     const p = app.page;

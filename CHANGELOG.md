@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.326 — Painting: Satin, Gradient and Pattern Overlay, Stroke (2026-12-23)
+
+- **Added:** Painting: layer styles gain Satin, Gradient Overlay, Pattern Overlay and Stroke (outside, inside or centred; filled with a colour, a gradient or a pattern), drawn in the original's order; every effect takes any of a layer's blending modes ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- `layer-style.ts`: `SatinFx`, `FillFx`, `StrokeFx`, `satinAlpha`, `dilate` (the original's dilate kernel from running row sums), `strokeAlpha`, `fillPicture` (colour, gradient by the original's overlay geometry through `paintGradient`, or pattern); `drawStyled` takes a `blend` callback (the engine's `drawBlended`) instead of a canvas mode.
+- The resource lookup moved to `filter-kit.ts` (`resolveResource`, `setFilterResources` re-exported by `filters.ts`) so styles read gradients and patterns without an import loop; `resourceRowHtml` is shared by the filter window and the Layer Styles window.
+- Tests: unit (dilate, the three stroke positions, Satin, reading new effects); E2E: a Stroke and a Gradient Overlay on painted pixels, the gradient button.
+
 ## 1.4.325 — Painting: every layer blending mode (2026-12-23)
 
 - **Added:** Painting: a layer's Blending Mode list has every mode of the 8-bit colour space (134, under their groups), as the original's: Behind, Greater, Grain Merge and Extract, Divide, Hard Mix, the HSI, HSL, HSV and HSY modes, Modulo, Quadratic and the rest; kept in the painting's file and read from other programs' files ([Painting](MANUAL.md#painting))

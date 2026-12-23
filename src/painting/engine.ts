@@ -1118,7 +1118,10 @@ export class Painting {
       const under = flags && w > 0 && h > 0 ? x.getImageData(b.x0, b.y0, w, h) : null;
       // (a layer with effects: its style draws it, as the original's)
       if (img && hasEffects(n.style) && img instanceof HTMLCanvasElement && !n.inherit) {
-        drawStyled(x, img, n.style!, { opacity: n.opacity }, gco, (to, pic) => drawBlended(to, pic, n.blend, n.opacity, { x0: 0, y0: 0, x1: img.width, y1: img.height }));
+        {
+          const full: Box = { x0: 0, y0: 0, x1: img.width, y1: img.height };
+          drawStyled(x, img, n.style!, { opacity: n.opacity }, (to, pic, mode, op) => drawBlended(to, pic, mode, op, full), (to, pic) => drawBlended(to, pic, n.blend, n.opacity, full));
+        }
         if (under) keepChannels(x, under, flags!, b);
         for (const c of made) this.give(c);
         continue;

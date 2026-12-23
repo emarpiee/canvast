@@ -2,9 +2,10 @@
  * The Layer Styles window, as the original's: Enable Effects, the list of effects (each with its tick, the page shown picked), the picked
  * effect's settings, and OK and Cancel. The painting shows the style as it changes; OK keeps it as one undo step, Cancel puts back the one before.
  */
-import { BLEND_MODES, BLEND_NAMES } from "./engine";
-import { cleanStyle, defaultStyle, type LayerStyle, type OverlayFx, type ShadowFx } from "./layer-style";
+import { LAYER_BLEND_OPTS } from "./composite-ops";
+import { cleanStyle, defaultStyle, FILL_TYPES, GRADIENT_STYLES, STROKE_POSITIONS, type FxKey, type LayerStyle } from "./layer-style";
 import type { PaintingAction } from "./actions";
+import { resourceRowHtml } from "./filter-window";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 
 export interface LayerStyleWindowCtx {
@@ -16,9 +17,11 @@ export interface LayerStyleWindowCtx {
   /** The page shown last time (kept for next time). */
   page(): string;
   keepPage(id: string): void;
+  /** A gradient or a pattern chosen from its list (null: none chosen), and the name shown for one. */
+  pick(kind: "gradient" | "pattern", anchor: HTMLElement): Promise<string | null>;
+  nameOf(kind: "gradient" | "pattern", id: string): string;
 }
 
-type FxKey = "dropShadow" | "innerShadow" | "outerGlow" | "innerGlow" | "colorOverlay";
 /** The original's list, in its order; the pages without `fx` are not made yet. Contour and Texture are under Bevel and Emboss. */
 const PAGES: ReadonlyArray<{ id: string; name: string; fx?: FxKey; under?: true }> = [
   { id: "styles", name: "Styles" },
@@ -29,19 +32,49 @@ const PAGES: ReadonlyArray<{ id: string; name: string; fx?: FxKey; under?: true 
   { id: "bevel", name: "Bevel and Emboss" },
   { id: "contour", name: "Contour", under: true },
   { id: "texture", name: "Texture", under: true },
-  { id: "satin", name: "Satin" },
+  { id: "satin", name: "Satin", fx: "satin" },
   { id: "colorOverlay", name: "Color Overlay", fx: "colorOverlay" },
-  { id: "gradientOverlay", name: "Gradient Overlay" },
-  { id: "patternOverlay", name: "Pattern Overlay" },
-  { id: "stroke", name: "Stroke" },
+  { id: "gradientOverlay", name: "Gradient Overlay", fx: "gradientOverlay" },
+  { id: "patternOverlay", name: "Pattern Overlay", fx: "patternOverlay" },
+  { id: "stroke", name: "Stroke", fx: "stroke" },
 ];
 const NOT_YET = "Not in this version yet";
 const esc = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const BLEND_OPTS = BLEND_MODES.filter((b) => b !== "erase").map((b) => [b, BLEND_NAMES[b]] as const);
+const BLEND_OPTS = LAYER_BLEND_OPTS;
+const cap = (t: string): string => t[0]!.toUpperCase() + t.slice(1);
+const STYLE_OPTS = GRADIENT_STYLES.map((v) => [v, cap(v)] as const);
 
 const range = (k: string, label: string, min: number, max: number, def: number): PaintSetting => ({ k, t: "range", label, min, max, step: 1, def, usual: [min, max] });
-/** A page's rows, as the original's page shows them (its group boxes and labels). */
-function pageSections(fx: FxKey, d: LayerStyle): PaintSection[] {
+/** The rows of what fills an overlay or a stroke (its gradient or pattern itself is the button over the rows). */
+function fillRows(fill: string, o: LayerStyle["gradientOverlay"]): PaintSetting[] {
+  if (fill === "gradient")
+    return [
+      { k: "reverse", t: "toggle", label: "Reverse", def: o.reverse },
+      { k: "style", t: "choice", label: "Style", opts: STYLE_OPTS, def: o.style, dropdown: true },
+      { k: "align", t: "toggle", label: "Align with Layer", def: o.align },
+      range("angle", "Angle", -179, 180, o.angle),
+      { ...range("scale", "Scale", 0, 100, o.scale), tip: "Set size of gradation" },
+    ];
+  if (fill === "pattern") return [range("scale", "Scale", 0, 100, o.scale), { k: "align", t: "toggle", label: "Link with Layer", def: o.align }];
+  return [{ k: "colour", t: "colour", label: "Color", def: o.colour }];
+}
+/** A page's rows, as the original's page shows them (its group boxes and labels); `now` is the effect as it is set. */
+function pageSections(fx: FxKey, d: LayerStyle, now: LayerStyle): PaintSection[] {
+  if (fx === "satin") {
+    const o = d.satin;
+    return [{ title: "Structure", items: [{ k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: o.blend, dropdown: true }, { k: "colour", t: "colour", label: "Color", def: o.colour }, range("opacity", "Opacity", 0, 100, o.opacity), range("angle", "Angle", -179, 180, o.angle), range("distance", "Distance", 0, 250, o.distance), range("size", "Size", 0, 250, o.size), { k: "antiAliased", t: "toggle", label: "Anti-aliased", tip: "Smooth the contour", def: o.antiAliased }, { k: "invert", t: "toggle", label: "Invert", def: o.invert }] }];
+  }
+  if (fx === "gradientOverlay" || fx === "patternOverlay") {
+    const o = d[fx], kind = fx === "gradientOverlay" ? "gradient" : "pattern";
+    return [{ title: kind === "gradient" ? "Gradient" : "Pattern Overlay", items: [{ k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: o.blend, dropdown: true }, range("opacity", "Opacity", 0, 100, o.opacity), ...fillRows(kind, o), ...(kind === "gradient" ? [{ k: "dither", t: "toggle" as const, label: "Dither", def: o.dither }] : [])] }];
+  }
+  if (fx === "stroke") {
+    const o = d.stroke;
+    return [
+      { title: "Structure", items: [range("size", "Size", 0, 250, o.size), { k: "position", t: "choice", label: "Position", opts: STROKE_POSITIONS.map((v) => [v, cap(v)] as const), def: o.position, dropdown: true }, { k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: o.blend, dropdown: true }, range("opacity", "Opacity", 0, 100, o.opacity)] },
+      { title: "Fill", items: [{ k: "fill", t: "choice", label: "Fill Type", opts: FILL_TYPES.map((v) => [v, cap(v)] as const), def: o.fill, dropdown: true }, ...fillRows(now.stroke.fill, o)] },
+    ];
+  }
   if (fx === "colorOverlay") {
     const o = d.colorOverlay;
     return [{ title: "Color", items: [{ k: "blend", t: "choice", label: "Blend Mode", opts: BLEND_OPTS, def: o.blend, dropdown: true }, { k: "colour", t: "colour", label: "Color", def: o.colour }, range("opacity", "Opacity", 0, 100, o.opacity)] }];
@@ -85,7 +118,7 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
     titleId: "pt-style-title",
     html: `<h2 id="pt-style-title">Layer Styles</h2>
       <label class="pg-check pt-style-master"><input type="checkbox" data-ls-master> <span>Enable Effects</span></label>
-      <div class="pt-filter-body"><div class="choice-list pt-filter-list" data-ls-list></div><div class="pt-filter-fields" data-ls-fields></div></div>
+      <div class="pt-filter-body"><div class="choice-list pt-filter-list" data-ls-list></div><div class="pt-filter-fields"><div data-ls-res></div><div data-ls-fields></div></div></div>
       <div class="confirm-actions">
         <div class="confirm-start"><button type="button" disabled title="${NOT_YET}">Save as…</button><button type="button" disabled title="${NOT_YET}">Import…</button><button type="button" disabled title="${NOT_YET}">Export…</button></div>
         <button type="button" data-ls-cancel>Cancel</button>
@@ -93,10 +126,23 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
       </div>`,
   });
   const q = <T extends HTMLElement>(sel: string): T => dlg.querySelector<T>(sel)!;
-  const fx = (): ShadowFx | OverlayFx => s[page];
+  const fx = (): LayerStyle[FxKey] => s[page];
   const defaults = defaultStyle();
+  /** The gradient or pattern the page's effect fills with, as a button that opens its list (none for the others). */
+  const resKind = (): "gradient" | "pattern" | null => {
+    const f = fx() as unknown as Record<string, unknown>;
+    return page === "gradientOverlay" || (page === "stroke" && f["fill"] === "gradient") ? "gradient" : page === "patternOverlay" || (page === "stroke" && f["fill"] === "pattern") ? "pattern" : null;
+  };
+  const drawRes = (): void => {
+    const kind = resKind(), f = fx() as unknown as Record<string, string>;
+    q("[data-ls-res]").innerHTML = kind ? resourceRowHtml(kind === "gradient" ? "Gradient" : "Pattern", kind, kind, ctx.nameOf(kind, f[kind]!) || f[kind]!) : "";
+  };
+  const build = (): void => {
+    drawRes();
+    rows.build();
+  };
   const rows = ctx.rows(q("[data-ls-fields]"), {
-    sections: () => pageSections(page, defaults),
+    sections: () => pageSections(page, defaults, s),
     get: (k) => {
       const f = fx() as unknown as Record<string, number | string | boolean>;
       // (with the global light, the angle shown is the style's own: changing it turns every effect that uses it)
@@ -107,6 +153,7 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
       if (k === "angle" && f["globalLight"]) s.globalAngle = Number(v);
       else f[k] = v;
       if (k === "globalLight") rows.sync();
+      if (k === "fill") build();
       show();
     },
     reset: (keys) => {
@@ -126,7 +173,7 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
   const render = (): void => {
     q<HTMLInputElement>("[data-ls-master]").checked = s.on;
     q("[data-ls-list]").innerHTML = list();
-    rows.build();
+    build();
   };
   let frame = 0;
   /** The painting shows the style as it is now (once a frame). */
@@ -159,7 +206,7 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
       if (!p?.fx) return;
       page = p.fx;
       ctx.keepPage(p.id);
-      rows.build();
+      build();
       return;
     } else return;
     show();
@@ -167,7 +214,16 @@ export function openLayerStyle(ctx: LayerStyleWindowCtx, layer: string, was: Lay
   // commands: painting.layerStyle (OK); Cancel puts back the style before
   dlg.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
-    if (t.closest("[data-ls-cancel]")) finish(false);
+    const res = t.closest<HTMLElement>("[data-f-res]");
+    if (res) {
+      const kind = res.dataset["fKind"] as "gradient" | "pattern", at = page;
+      void ctx.pick(kind, res).then((id) => {
+        if (!id || done || page !== at) return;
+        (s[page] as unknown as Record<string, string>)[kind] = id;
+        drawRes();
+        show();
+      });
+    } else if (t.closest("[data-ls-cancel]")) finish(false);
     else if (t.closest("[data-ls-ok]")) finish(true);
   });
   // typing: (Escape is Cancel, Enter is OK)

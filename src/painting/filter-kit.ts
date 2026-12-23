@@ -131,3 +131,11 @@ export interface FilterImage {
   width: number;
   height: number;
 }
+
+/**
+ * The resources a widget or a layer style names, read for the work (a gradient baked with the colours, a palette, an image's or a pattern's
+ * pixels): null while one is still being read (the app draws again once it is) or when it cannot be. Set by the app.
+ */
+let resolver: (kind: "gradient" | "palette" | "image" | "pattern", id: string) => unknown = () => null;
+export const setFilterResources = (f: typeof resolver): void => void (resolver = f);
+export const resolveResource = (kind: "gradient" | "palette" | "image" | "pattern", id: string): unknown => resolver(kind, id);

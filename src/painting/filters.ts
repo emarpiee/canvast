@@ -6,7 +6,8 @@
 import type { PaintSetting } from "./tool-options";
 import { type Box, type Canvas, type Painting, ctxOf, makeCanvas, setFilterReach, setFilterRunner } from "./engine";
 import { selectionBox, type Done } from "./ops";
-import { FILTER_GROUP_IDS, FILTER_GROUP_NAMES, type FilterDef, type FilterGroup, type FilterIO, type FilterValues, type FilterWidget } from "./filter-kit";
+export { setFilterResources } from "./filter-kit";
+import { resolveResource as resolve, FILTER_GROUP_IDS, FILTER_GROUP_NAMES, type FilterDef, type FilterGroup, type FilterIO, type FilterValues, type FilterWidget } from "./filter-kit";
 import { ADJUST_FILTERS } from "./filter-adjust";
 import { CONVOLVE_FILTERS } from "./filter-convolve";
 import { ART_FILTERS } from "./filter-art";
@@ -104,12 +105,6 @@ export interface FilterRun {
   values: FilterValues;
 }
 
-/**
- * The resources a widget names, read for the work (a gradient baked with the colours, a palette, an image's or a pattern's pixels): null while one is
- * still being read (the app draws again once it is) or when it cannot be. Set by the app.
- */
-let resolve: (kind: "gradient" | "palette" | "image" | "pattern", id: string) => unknown = () => null;
-export const setFilterResources = (f: typeof resolve): void => void (resolve = f);
 
 /** Where a filter works: the selection's box, or the whole painting. */
 export function filterBox(p: Painting): Box {

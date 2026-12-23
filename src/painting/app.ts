@@ -1450,6 +1450,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     dialog: (o) => host.dialog(o),
     rows: (el, o) => host.settingRows(el, o),
     run: (a, o) => host.runCommand(a, o),
+    pick: (kind, anchor) => filterFields.pick(kind, anchor),
+    nameOf: (kind, id) => filterFields.nameOf(kind, id),
     // (shown as it changes, kept by nothing: OK keeps it as one undo step, Cancel puts back the style before)
     preview: (layer, style) => {
       const n = painting?.find(layer)?.node;
