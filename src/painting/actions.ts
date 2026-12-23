@@ -401,6 +401,15 @@ export const PAINTING_ACTIONS = {
     title: "Selection tool options", hint: "Adjustments, reference, threshold", kind: "view", icon: "slidersHorizontal",
     options: [{ name: "tool", type: "choice", doc: "the selection tool", choices: ["rect", "ellipse", "polygonal", "lasso", "contiguous", "similar", "bezierSelect", "magnetic"], required: true }, { name: "antiAlias", type: "boolean", doc: "smooth edges" }, { name: "grow", type: "number", doc: "grow (or shrink, below 0) px", min: -400, max: 400 }, { name: "stopAtDarkest", type: "boolean", doc: "grow only to the darkest and most opaque pixels" }, { name: "feather", type: "number", doc: "px", min: 0, max: 400 }, { name: "reference", type: "choice", doc: "regions from the active layer, all layers or colour-labeled layers", choices: ["current", "all", "labeled"] }, { name: "labels", type: "json", doc: "colour labels 1 to 8: [1,3]" }, { name: "region", type: "choice", doc: "contiguous: like the clicked pixel, or up to a boundary colour", choices: ["flood", "boundary"] }, { name: "boundary", type: "colour", doc: "the boundary colour" }, { name: "threshold", type: "number", doc: "1 to 100", min: 1, max: 100 }, { name: "spread", type: "number", doc: "0 to 100", min: 0, max: 100 }, { name: "closeGap", type: "number", doc: "px, 0 to 32", min: 0, max: 32 }, { name: "selectionBoundary", type: "boolean", doc: "the selection there as a boundary" }],
   },
+  layerSaveImage: { title: "Save layer", hint: "As a PNG picture in the Library", kind: "file", icon: "save", options: [LAYER] },
+  layerImport: {
+    title: "Import layer", hint: "A library picture as a layer or mask", kind: "edit", icon: "imagePlus",
+    options: [
+      { name: "as", type: "choice", doc: "paint (default), transparency, filter or selection: a paint layer or a mask of the active layer", choices: ["paint", "transparency", "filter", "selection"] },
+      { name: "file", type: "text", doc: "the library picture's hash (default: chosen in a list)" },
+      { name: "name", type: "text", doc: "the new layer's name (default: the file's name)" },
+    ],
+  },
   layerSplit: {
     title: "Split layer", hint: "A layer or mask for each colour", kind: "edit", icon: "layers",
     options: [

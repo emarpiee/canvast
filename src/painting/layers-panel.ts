@@ -370,6 +370,16 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
           { name: "Write as alpha", icon: "droplet", hint: "The mask into the layer's transparency", does: ["splitAlpha", { how: "write" }], ...(n?.mask !== "transparency" ? { off: "Pick a transparency mask" } : {}) },
         ],
       },
+      {
+        name: "Import/Export", icon: "imagePlus", hint: "Pictures of the Library, in or out",
+        sub: [
+          { name: "Save Layer/Mask…", icon: "save", hint: "As a PNG picture in the Library", does: ["layerSaveImage"] },
+          { name: "Import Layer…", icon: "imagePlus", hint: "A picture as a new paint layer", does: ["layerImport", { as: "paint" }], sep: true },
+          { name: "as Transparency Mask…", icon: "droplets", hint: "Its lightness hides or shows", does: ["layerImport", { as: "transparency" }] },
+          { name: "as Filter Mask…", icon: "slidersHorizontal", hint: "Where Levels works", does: ["layerImport", { as: "filter" }] },
+          { name: "as Selection Mask…", icon: "boxSelect", hint: "Its lightness as a selection", does: ["layerImport", { as: "selection" }] },
+        ],
+      },
       { name: "Split layer…", icon: "layers", hint: "A layer or mask for each colour", does: ["layerSplit", { ask: true }], ...(isMask ? { off: "Pick a layer" } : {}) },
       { name: "Isolate active layer", icon: "scanEye", hint: "Only it shows, until turned off", does: ["isolate", { group: false }], checked: c.isolated(), sep: true },
       { name: "Isolate active group", icon: "scanEye", hint: "Only its group shows, until turned off", does: ["isolate", { group: true }] },

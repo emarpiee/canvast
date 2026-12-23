@@ -2470,6 +2470,14 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).name).toBe("Night study (Copy).ora");
     expect([(await state(p)).unsaved, (await state(p)).layers.length, (await state(p)).docs.length]).toEqual([true, 3, 2]);
     await command(p, "painting.docClose", { discard: true });
+    // Save Layer/Mask: the active layer as a PNG in the library; Import Layer brings it back as a new paint layer by its name
+    await command(p, "painting.layerSaveImage");
+    await expect.poll(names).toContain("Ink.png");
+    const ink = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Ink.png")!;
+    await command(p, "painting.layerImport", { file: ink.hash, name: ink.name });
+    await expect.poll(async () => (await state(p)).layers.at(-1)?.name).toBe("Ink");
+    expect((await state(p)).undo).toBe("Import layer");
+    await command(p, "painting.undo");
     await command(p, "painting.new", { width: 64, height: 64 });
     expect((await state(p)).width).toBe(64);
     await command(p, "painting.open", { hash: s.hash });

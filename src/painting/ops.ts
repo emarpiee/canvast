@@ -166,6 +166,20 @@ export function mergeLayers(p: Painting, ids: readonly string[]): Done {
   return { ok: true, id: out };
 }
 
+/** Import Layer as a paint layer: the picture at the painting's top left, at its own size, above the active layer, named after its file. */
+export function importLayer(p: Painting, pic: Canvas, name: string): Done {
+  const id = p.change("Import layer", () => {
+    const { list, index } = slot(p);
+    const n = p.addPaintNode(name.trim().slice(0, 120) || nextName(p, "Layer"), []);
+    list.splice(index, 0, n);
+    ctxOf(p.canvases.get(n.id)!).drawImage(pic, 0, 0);
+    p.touched(n.id, FULL(p));
+    p.active = n.id;
+    return n.id;
+  });
+  return { ok: true, id };
+}
+
 export interface SplitOptions {
   masks: boolean;
   fuzziness: number;
@@ -1249,12 +1263,12 @@ export const MASK_NAMES: Record<NewMask, string> = { transparency: "Transparency
  * A mask on the active layer (on the layer of an active mask). A transparency mask starts from the selection (all of it shows when
  * nothing is selected); a local selection keeps the selection.
  */
-export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMeta, "fill" | "filter" | "transform" | "name">> = {}, on = p.active): Done {
+export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMeta, "fill" | "filter" | "transform" | "name">> & { from?: Canvas } = {}, on = p.active): Done {
   const layer = layerOfNode(p, on);
   if (!layer) return no("Pick a layer to put a mask on.");
   if (kind === "filter" && !props.filter) return no("A filter mask needs a filter.");
-  if (kind === "selection" && !p.selection) return no("Select something first: a local selection keeps the selection.");
-  const id = p.change(`New ${MASK_NAMES[kind].toLowerCase()}`, () => {
+  if (kind === "selection" && !p.selection && !props.from) return no("Select something first: a local selection keeps the selection.");
+  const id = p.change(props.from ? "Import layer" : `New ${MASK_NAMES[kind].toLowerCase()}`, () => {
     const m: LayerMeta = { ...base(newId("m"), props.name?.trim().slice(0, 120) || MASK_NAMES[kind], "mask"), mask: kind };
     if (kind === "overlay") m.fill = props.fill ?? "#ff0000";
     if (kind === "filter") m.filter = props.filter!;
@@ -1268,7 +1282,17 @@ export function addMask(p: Painting, kind: NewMask, props: Partial<Pick<LayerMet
       m.colorize = { ...COLORIZE_DEFAULTS, strokes: [], op: n && clear / n > 0.3 ? "behind" : "multiply" };
       p.givePixels(m);
     }
-    if (kind === "transparency" || kind === "selection" || kind === "filter") {
+    if (props.from && (kind === "transparency" || kind === "selection" || kind === "filter")) {
+      // (a picture brought in as a mask, as the original turns its pixels into a mask's: each one's grey times its opacity)
+      const src = ctxOf(props.from).getImageData(0, 0, p.width, p.height), d = src.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const v = Math.round((((d[i]! * 11 + d[i + 1]! * 16 + d[i + 2]! * 5) >> 5) * d[i + 3]!) / 255);
+        if (kind === "selection") (d[i] = d[i + 1] = d[i + 2] = 255), (d[i + 3] = v);
+        else (d[i] = d[i + 1] = d[i + 2] = v), (d[i + 3] = 255);
+      }
+      ctxOf(p.givePixels(m)).putImageData(src, 0, 0);
+      p.touched(m.id, FULL(p));
+    } else if (kind === "transparency" || kind === "selection" || kind === "filter") {
       const c = p.givePixels(m, p.selection ? undefined : "#ffffff");
       if (p.selection) {
         const x = ctxOf(c);

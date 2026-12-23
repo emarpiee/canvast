@@ -758,6 +758,20 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (r.ok && !ap.painting) await blank(ap);
         return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
       }
+      case "layerSaveImage": {
+        // (as the original's Save Layer/Mask: the layer as it shows, the painting's size, as a picture file: here into the library)
+        const p = ap.painting;
+        if (!p) return { ok: false, error: "Open a painting first." };
+        const id = typeof o["layer"] === "string" ? o["layer"] : p.active, node = p.find(id)?.node;
+        if (!node) return { ok: false, error: "There is no such layer." };
+        const pic = p.layerPicture(id);
+        const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
+        if (!blob) return { ok: false, error: "The picture could not be made here." };
+        const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(node.name, "kept", "layer")}.png`, { type: "image/png" }), true);
+        const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["layer"]);
+        d.say(`“${record.name}” saved to ${where}`);
+        return { ok: true, made: [record.hash], what: record.name };
+      }
       case "docCloseAll": {
         // (as the original's Close All: each painting closed in turn, its changes asked about; Cancel keeps the rest open)
         // (as many as were open: closing the last opens a blank one, which stays)

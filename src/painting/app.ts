@@ -5472,6 +5472,30 @@ export function createPainting(host: PaintingHost): PaintingApp {
         drawColours();
         return { ok: true, what: hex };
       }
+      case "layerImport": {
+        const n = needs();
+        if (n) return n;
+        const as = str(o["as"]) ?? "paint", file = str(o["file"]);
+        if (!file) {
+          void host.pickPicture(panels.layers).then((got) => {
+            if (got) host.runCommand("layerImport", { as, file: got.hash, name: got.name });
+          });
+          return { ok: true, what: "Choose the picture" };
+        }
+        const p0 = p!;
+        const wait = (async (): Promise<Done> => {
+          const bm = await host.loadPicture(file);
+          if (!bm) return { ok: false, error: "That picture could not be read." };
+          if (painting !== p0) return { ok: false, error: "The painting changed before the picture was read." };
+          const pic = makeCanvas(p0.width, p0.height);
+          ctxOf(pic).drawImage(bm, 0, 0);
+          const stem = (str(o["name"]) ?? "").replace(/\.[^.]+$/, "");
+          const r = as === "paint" ? ops.importLayer(p0, pic, stem) : ops.addMask(p0, as as ops.NewMask, { from: pic, ...(as === "filter" ? { filter: { id: "levels", values: cleanValues("levels", undefined) } } : {}) });
+          if (r.ok) changed();
+          return r;
+        })();
+        return { ok: true, wait };
+      }
       case "layerSplit": {
         const n = needs();
         if (n) return n;

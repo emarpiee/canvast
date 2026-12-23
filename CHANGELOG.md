@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.256 — Painting: Save Layer and Import Layer (2026-12-23)
+
+- **Added:** the Layers panel's menu has Import/Export: Save Layer/Mask (a PNG in the Library) and Import Layer as a paint layer or a transparency, filter or selection mask ([Painting](MANUAL.md#painting))
+
 ## 1.4.255 — Painting: Split Layer (2026-12-23)
 
 - **Added:** the Layers panel's menu has Split layer…: a layer (or a local selection mask) for every colour of the layer, with the original's options ([Painting](MANUAL.md#painting))
