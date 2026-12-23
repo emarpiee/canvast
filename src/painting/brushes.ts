@@ -13,6 +13,7 @@
 import { type Curve, LINEAR, curveAt } from "./curve";
 import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
+import { penSettings } from "./smoothing";
 
 export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape" | "clone" | "tangent" | "bristle" | "mypaint";
 /** The bristle engine's own settings (the original's defaults): its hairs (made from the tip's picture) and their ink. */
@@ -62,7 +63,7 @@ export const TANGENT_DEFAULTS: TangentSettings = { red: 0, green: 2, blue: 4, di
 export function tangentColour(t: TangentSettings, d: DabInput, view: number): [number, number, number] {
   const tx = d.tiltX, ty = d.tiltY, sign = (v: number): number => (v >= 0 ? 1 : -1);
   // (straight up: the original's neutral, a 3 o'clock tilt)
-  const tiltDir = ((tx === 0 && ty === 0 ? -sign(tx) * sign(ty) * Math.PI * 0.5 : Math.atan2(-tx, ty)) / (2 * Math.PI) + 0.5) * 360;
+  const tiltDir = ((((tx === 0 && ty === 0 ? -sign(tx) * sign(ty) * Math.PI * 0.5 : Math.atan2(-tx, ty)) / (2 * Math.PI) + 0.5) * 360 + penSettings.tiltOffset) % 360 + 360) % 360;
   const bx = Math.max(-1, Math.min(1, tx / 60)), by = Math.max(-1, Math.min(1, ty / 60)), e = Math.sqrt(1 + (Math.abs(bx) > Math.abs(by) ? by * by : bx * bx));
   const tiltElev = (Math.acos(Math.min(1, Math.hypot(bx, by) / e)) / (Math.PI * 0.5)) * 90, drawn = (0.75 + d.angle / (2 * Math.PI)) * 360;
   let direction = t.direction === 1 ? drawn : t.direction === 2 ? d.twist : t.direction === 3 ? tiltDir * (1 - t.mix / 100) + drawn * (t.mix / 100) : tiltDir;
@@ -561,7 +562,7 @@ function reading(s: Sensor, d: DabInput, key: string): number {
     case "rotation": return d.twist / 180;
     case "xtilt": return 1 - Math.abs(d.tiltX) / 60;
     case "ytilt": return 1 - Math.abs(d.tiltY) / 60;
-    case "tiltdirection": return scalingToAdditive(wrap(Math.atan2(-d.tiltX, d.tiltY) / (2 * Math.PI) + 0.5, 0, 1));
+    case "tiltdirection": return scalingToAdditive(wrap(Math.atan2(-d.tiltX, d.tiltY) / (2 * Math.PI) + 0.5 + penSettings.tiltOffset / 360, 0, 1));
     case "tiltelevation": return Math.max(0, 1 - Math.hypot(d.tiltX, d.tiltY) / 60);
     case "perspective": return 1;
     case "tangentialpressure": return d.tangential;

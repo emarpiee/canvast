@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import { DEFAULT_CURVE, cleanCurve, curveAt, movePoint } from "../../src/painting/curve";
 import { cleanPoints, dabBox, placeDabs, type StrokePoint } from "../../src/painting/stroke";
-import { DEFAULT_SMOOTHING, Smoother, cleanSmoothing } from "../../src/painting/smoothing";
+import { DEFAULT_SMOOTHING, Smoother, SpeedSmoother, cleanSmoothing, penSettings } from "../../src/painting/smoothing";
 import { TileBank, tileDiff, tilesIn, TILE } from "../../src/painting/tiles";
 import { encodeGif, makePalette } from "../../src/painting/gif";
 import { readStack, stackXml, parseXml } from "../../src/painting/ora";
@@ -115,6 +115,20 @@ describe("brush smoothing (Tool Options)", () => {
     f.start(P(0, 0, 0), 0);
     f.push(P(100, 0, 5), 5);
     expect(f.finish(null, 6).at(-1)![0]).toBeCloseTo(100, 0);
+  });
+  test("the pen's speed, as the original's speed smoother: over the last few moves at the pen's steady time between them, over the fastest set", () => {
+    const v = new SpeedSmoother();
+    expect(v.next(0, 0, 0)).toBe(0);
+    // (10 px every 10 ms: 1 px per ms; a late, bunched move does not make it jump)
+    for (let i = 1; i <= 20; i++) v.next(i * 10, 0, i * 10);
+    expect(v.next(210, 0, 210)).toBeCloseTo(1, 5);
+    expect(v.next(220, 0, 290)).toBeCloseTo(1, 5);
+    expect(v.normalized).toBeCloseTo(1 / 30, 5);
+    penSettings.max = 10;
+    expect(v.normalized).toBeCloseTo(0.1, 5);
+    penSettings.max = 30;
+    // (the same place again: skipped)
+    expect(v.next(220, 0, 300)).toBeCloseTo(1, 5);
   });
   test("pixel: one-pixel lines with no L corners; a pixel beside the last one waits, and the one the pen reaches from it in a step takes its place", () => {
     const s = new Smoother(cleanSmoothing({ type: "pixel" }), 1);

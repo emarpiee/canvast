@@ -12,6 +12,7 @@ import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslT
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
+import { SpeedSmoother } from "./smoothing";
 import { type Mask, gpuTexture, maskOf, patternData, textureColour, textureFn, textureMode } from "./resources";
 import { handLook, mapPoint, type Hand } from "./hands";
 import { cloneRef, type RefImage } from "./ref-images";
@@ -1697,7 +1698,7 @@ export class StrokeSession {
   private average = 0;
   private startAngle: number | null = null;
   private lastDab: { x: number; y: number; time: number } | null = null;
-  private speed = 0;
+  private speed = new SpeedSmoother();
   private texOffset: [number, number] = [0, 0];
   /** The last dab's spacing across and along its own axes, and its turn. */
   private space: readonly [number, number, number] | null = null;
@@ -1714,7 +1715,8 @@ export class StrokeSession {
       this.hands = style.hands.map((m) => {
         // (the view's turn less the hand's, and its flips, as the original's: a mirrored hand turns the other way)
         const l = handLook(m), turn = l.flipX !== l.flipY ? 360 - l.turn : l.turn, v = (((style.view ?? 0) - turn) % 360 + 540) % 360 - 180;
-        return { m, look: { view: v, flipX: l.flipX, flipY: l.flipY }, state: { ...start } };
+        // (each hand reads its own pen speed)
+        return { m, look: { view: v, flipX: l.flipX, flipY: l.flipY }, state: { ...start, speed: new SpeedSmoother() } };
       });
     }
     this.erase = style.erase || style.brush.blend === "erase";
@@ -1756,15 +1758,13 @@ export class StrokeSession {
     const pressure = curveAt(this.style.curve, d.p);
     this.maxPressure = Math.max(this.maxPressure, pressure);
     if (this.startAngle === null && d.distance > 0) this.startAngle = d.angle;
-    // (the pen's speed on the screen, px per ms, smoothed over a few dabs; 30 px per ms is the fastest)
-    if (this.lastDab && d.time > this.lastDab.time) {
-      const v = (Math.hypot(d.x - this.lastDab.x, d.y - this.lastDab.y) * (this.style.zoom ?? 1)) / (d.time - this.lastDab.time);
-      this.speed += (v - this.speed) * 0.35;
-    }
+    // (the pen's speed on the screen, as the original's speed smoother reads it: Settings › Painting › Tablet's fastest and samples)
+    const z = this.style.zoom ?? 1;
+    this.speed.next(d.x * z, d.y * z, d.time);
     this.lastDab = { x: d.x, y: d.y, time: d.time };
     const rand = this.rand;
     return (this.inputNow = {
-      pressure, maxPressure: this.maxPressure, speed: Math.min(1, this.speed / 30), angle: d.angle, startAngle: this.startAngle ?? d.angle,
+      pressure, maxPressure: this.maxPressure, speed: this.speed.normalized, angle: d.angle, startAngle: this.startAngle ?? d.angle,
       twist: d.twist, tiltX: d.tiltX, tiltY: d.tiltY, tangential: d.tangential, distance: d.distance, time: d.time, index: this.index++, random: rand,
       strokeRandom: (k) => {
         let v = this.strokeRands.get(k);
@@ -2918,7 +2918,7 @@ export class StrokeSession {
   private maskCarry = 0;
   private maskGone = 0;
   private maskSpace: readonly [number, number, number] | null = null;
-  private maskPen: [number, { x: number; y: number; time: number } | null, number, number, number | null] = [0, null, 0, 0, null];
+  private maskPen: [number, { x: number; y: number; time: number } | null, SpeedSmoother, number, number | null] = [0, null, new SpeedSmoother(), 0, null];
   private readonly masking: { brush: Brush; size: number; f: (m: number, a: number) => number } | null;
   /** A dab of the masked brush: white coverage piled up as a washing brush piles it, at its own opacity and flow. */
   private maskDab(d: Dab): void {

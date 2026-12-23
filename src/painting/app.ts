@@ -10,7 +10,7 @@ import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendNa
 import * as ops from "./ops";
 import { Recorder } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
-import { SMOOTHING_TYPES, Smoother, cleanSmoothing, type SmoothingOptions } from "./smoothing";
+import { SMOOTHING_TYPES, Smoother, cleanSmoothing, penSettings, type SmoothingOptions } from "./smoothing";
 import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAULTS, type MeasureUnit, type PaintSetting, type SamplerOptions, type SettingRowsOptions, cleanLiquify, GRANULARITIES, type LiquifyOptions, TRANSFORM_MODES, type TransformMode, WARP_TYPES } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
@@ -5833,6 +5833,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   tableKeys();
   host.onSetting((n) => n === "quick" && tableKeys());
   host.onSetting((n) => /^(checker|borderColour)/.test(n) && (displayLook(), redraw()));
+  // (the pen's speed and tilt, as Settings › Painting › Tablet says)
+  const penLook = (): void => void Object.assign(penSettings, { max: Number(host.setting("maxBrushSpeed")) || 30, samples: Number(host.setting("speedSmoothing")) || 3, tiltOffset: Number(host.setting("tiltOffset")) || 0 });
+  penLook();
+  host.onSetting((n) => (n === "maxBrushSpeed" || n === "speedSmoothing" || n === "tiltOffset") && penLook());
   host.onSetting((n) => n === "maxBrushSize" && (syncValues(), toolOptions.draw()));
   host.onSetting((n) => n.startsWith("canvasOnly") && (canvasOnlyParts(), redraw()));
   host.onSetting((n) => (n === "selectionBar" || n === "selectionBarPin") && placeSelBar());

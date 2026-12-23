@@ -10,10 +10,13 @@
 - **Added:** Settings › Painting › Display, as the original's: the checkers' two colours and Move checkers; the pixel grid's colour ([Painting](MANUAL.md#painting))
 - **Fixed:** Checkers size, Canvas border and Pixel grid from in Settings › Painting › Display changed nothing; they now set the painting's view. The Pixel grid switch there is gone: View › Show Pixel Grid turns it on or off ([Painting](MANUAL.md#painting))
 - **Added:** the pixel brush's texture paints in Lightness Map and Gradient Map modes, and the Texture page has Neutral Point, as the original's; brush files with those modes keep them ([Painting](MANUAL.md#painting))
+- **Added:** Settings › Painting › Tablet: Maximum brush speed, Brush speed smoothing and Tilt direction offset, as the original's ([Painting](MANUAL.md#painting))
+- **Changed:** the pen's speed (the Speed sensor and the stabilizer) is read as the original reads it: over the last few moves at the pen's steady time between them, so it no longer jumps on an uneven move ([Painting](MANUAL.md#painting))
 
 ### For developers
 
 - The cumulative undo test picks its menu row by the role the shared menu gives it.
+- `SpeedSmoother` (src/painting/smoothing.ts) is the one pen speed, for the stroke smoothing and the brush engine, with a unit test.
 - `textureColour` (src/painting/resources.ts) colours a dab in the two modes, with a unit test.
 - `attachPad` (src/painting/scratchpad.ts) is the one pointer handling of a scratchpad view, for the brush editor and the Save window; `painting.brushSave` takes `icon` (a PNG data URL).
 

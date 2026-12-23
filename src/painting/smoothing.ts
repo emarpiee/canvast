@@ -63,8 +63,57 @@ const timeOf = (q: P): number => q[3] ?? 0;
 const centre = (p: P, at: readonly [number, number]): P => [at[0] + 0.5, at[1] + 0.5, ...p.slice(2)];
 const mix = (a: P, b: P, k: number): P => a.map((v, i) => v + ((b[i] ?? v) - v) * k);
 
-/** The pen's speed, normalized as the speed sensor reads it (px per ms over 30, at most 1), from the last few points. */
-const MAX_SPEED = 30;
+/** Settings › Painting › Tablet, as the original's: the speed read as the fastest (px per ms), how many points it is averaged over, and
+ *  degrees added to the pen's tilt direction. */
+export const penSettings = { max: 30, samples: 3, tiltOffset: 0 };
+
+/**
+ * The pen's speed, as the original's speed smoother: the distance of the last few moves (at least `samples` of them and 5 px) over the
+ * time they took, that time counted from a steady estimate of the pen's time between moves (the middle 80 % of the last 200), since the
+ * moves' own times are not reliable. `next` gives px per ms; `normalized` that over the fastest, at most 1.
+ */
+export class SpeedSmoother {
+  private readonly dist: number[] = [];
+  private readonly gaps: number[] = [];
+  private last: { x: number; y: number; t: number } | null = null;
+  private speed = 0;
+  clear(): void {
+    this.dist.length = this.gaps.length = 0;
+    this.last = null;
+    this.speed = 0;
+  }
+  next(x: number, y: number, t: number): number {
+    const l = this.last;
+    if (!l) {
+      this.last = { x, y, t };
+      return (this.speed = 0);
+    }
+    const d = Math.hypot(x - l.x, y - l.y);
+    // (the same place again is a move reported twice: skipped)
+    if (d < 1e-9) return this.speed;
+    this.gaps.push(t - l.t);
+    if (this.gaps.length > 200) this.gaps.shift();
+    this.dist.push(d);
+    if (this.dist.length > 512) this.dist.shift();
+    this.last = { x, y, t };
+    const sorted = [...this.gaps].sort((a, b) => a - b), keep = Math.max(1, Math.round(0.8 * sorted.length)), cut = Math.round(0.5 * (sorted.length - keep));
+    let sum = 0;
+    for (let i = cut; i < cut + keep; i++) sum += sorted[i]!;
+    const gap = sum / keep;
+    let total = 0, time = 0, n = 0;
+    for (let i = this.dist.length - 1; i >= 0; i--) {
+      n++;
+      total += this.dist[i]!;
+      time += gap;
+      if (n > penSettings.samples && total > 5) break;
+    }
+    if (time > 0) this.speed = total / time;
+    return this.speed;
+  }
+  get normalized(): number {
+    return Math.min(1, this.speed / Math.max(1, penSettings.max));
+  }
+}
 
 export class Smoother {
   private readonly o: SmoothingOptions;
@@ -75,7 +124,10 @@ export class Smoother {
   private prevTangent: [number, number] | null = null;
   private readonly history: P[] = [];
   private readonly distances: number[] = [];
-  private speed = 0;
+  private readonly speeds = new SpeedSmoother();
+  private get speed(): number {
+    return this.speeds.normalized;
+  }
   // pixel: the last pixel drawn, and the one held back while the next could make it a corner
   private drawn: [number, number] | null = null;
   private tentative: P | null = null;
@@ -99,6 +151,8 @@ export class Smoother {
     const p = [...q] as P;
     this.previous = p;
     this.older = p;
+    this.speeds.clear();
+    this.speeds.next(p[0]! / this.per, p[1]! / this.per, timeOf(p));
     if (this.o.type === "stabilizer") {
       // (as many samples as the two distances say, read as counts at the pen's speed now; the scalable box works the other way round
       // for them, as in the original)
@@ -142,9 +196,8 @@ export class Smoother {
   /** The pen moved to `q`: the points to paint now (few, many or none). */
   push(q: StrokePoint, now: number): StrokePoint[] {
     let p = [...q] as P;
-    const prev = this.previous ?? p;
-    const dt = Math.max(1, timeOf(p) - timeOf(prev)), d = Math.hypot(p[0]! - prev[0]!, p[1]! - prev[1]!);
-    this.speed = Math.min(1, (d / this.per / dt) / MAX_SPEED);
+    // (on the screen: painting px over painting px per screen px)
+    this.speeds.next(p[0]! / this.per, p[1]! / this.per, timeOf(p));
     switch (this.o.type) {
       case "none":
         this.previous = p;
