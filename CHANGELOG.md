@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.257 — Painting: Split Alpha › Save Merged (2026-12-23)
+
+- **Added:** Split alpha › Save merged… on a transparency mask saves its layer with the mask as alpha, as a PNG in the Library ([Painting](MANUAL.md#painting))
+
 ## 1.4.256 — Painting: Save Layer and Import Layer (2026-12-23)
 
 - **Added:** the Layers panel's menu has Import/Export: Save Layer/Mask (a PNG in the Library) and Import Layer as a paint layer or a transparency, filter or selection mask ([Painting](MANUAL.md#painting))

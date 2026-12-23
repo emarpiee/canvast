@@ -2478,6 +2478,14 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).layers.at(-1)?.name).toBe("Ink");
     expect((await state(p)).undo).toBe("Import layer");
     await command(p, "painting.undo");
+    // Split Alpha › Save Merged: the layer with its transparency mask as alpha, a PNG by the layer's name; the layer stays as it is
+    await command(p, "painting.splitAlpha", { how: "intoMask" });
+    const inks = (await names()).filter((n) => n.startsWith("Ink")).length;
+    const mask = (await state(p)).layers.at(-1)!.masks![0]!.id;
+    await command(p, "painting.splitAlphaSave", { layer: mask });
+    await expect.poll(async () => (await names()).filter((n) => n.startsWith("Ink")).length).toBe(inks + 1);
+    expect((await state(p)).undo).toBe("Split alpha into a mask");
+    await command(p, "painting.undo");
     await command(p, "painting.new", { width: 64, height: 64 });
     expect((await state(p)).width).toBe(64);
     await command(p, "painting.open", { hash: s.hash });

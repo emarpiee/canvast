@@ -758,13 +758,18 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (r.ok && !ap.painting) await blank(ap);
         return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
       }
+      case "splitAlphaSave":
       case "layerSaveImage": {
-        // (as the original's Save Layer/Mask: the layer as it shows, the painting's size, as a picture file: here into the library)
+        // (as the original's Save Layer/Mask: the layer as it shows, the painting's size, as a picture file: here into the library;
+        // and its Split Alpha › Save Merged: the mask's layer with the mask as its opacity, named after the layer)
         const p = ap.painting;
         if (!p) return { ok: false, error: "Open a painting first." };
-        const id = typeof o["layer"] === "string" ? o["layer"] : p.active, node = p.find(id)?.node;
-        if (!node) return { ok: false, error: "There is no such layer." };
-        const pic = p.layerPicture(id);
+        const id = typeof o["layer"] === "string" ? o["layer"] : p.active, found = p.find(id)?.node;
+        if (!found) return { ok: false, error: "There is no such layer." };
+        const pkg = await import("../painting");
+        const merged = a === "splitAlphaSave" ? pkg.alphaMerged(p, id) : null;
+        if (typeof merged === "string") return { ok: false, error: merged };
+        const pic = merged?.pic ?? p.layerPicture(id), node = { name: merged?.name ?? found.name };
         const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, "image/png")) : await (pic as OffscreenCanvas).convertToBlob({ type: "image/png" });
         if (!blob) return { ok: false, error: "The picture could not be made here." };
         const { record } = await assets.importFileDetailed(new File([blob], `${cleanName(node.name, "kept", "layer")}.png`, { type: "image/png" }), true);

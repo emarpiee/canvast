@@ -4,6 +4,7 @@ export type { ActionKind, ActionOption, ActionSpec, PaintingAction } from "./act
 export { createPainting, PANELS } from "./app";
 export { keyList } from "./keys";
 export { versionName, backupName } from "./versions";
+export { alphaMerged } from "./ops";
 export type { PaintKey } from "./keys";
 export type { PaintingApp, PaintingHost, PanelId, Tool, VectorEditOptions, VectorEditor, ViewPose } from "./app";
 export { Painting, BLEND_MODES, MAX_SIDE } from "./engine";

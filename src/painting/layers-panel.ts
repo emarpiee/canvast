@@ -368,6 +368,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         sub: [
           { name: "Alpha into mask", icon: "droplets", hint: "Transparency moved into a mask", does: ["splitAlpha", { how: "intoMask" }], ...(n?.kind !== "paint" ? { off: "Pick a paint layer" } : {}) },
           { name: "Write as alpha", icon: "droplet", hint: "The mask into the layer's transparency", does: ["splitAlpha", { how: "write" }], ...(n?.mask !== "transparency" ? { off: "Pick a transparency mask" } : {}) },
+          { name: "Save merged…", icon: "save", hint: "The layer with the mask as alpha, a PNG", does: ["splitAlphaSave"], ...(n?.mask !== "transparency" ? { off: "Pick a transparency mask" } : {}) },
         ],
       },
       {

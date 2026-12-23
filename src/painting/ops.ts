@@ -1420,6 +1420,21 @@ export function splitAlpha(p: Painting, how: "intoMask" | "write", id = p.active
   return { ok: true };
 }
 
+/** Split Alpha › Save Merged, as the original's: a copy of the mask's layer, each pixel's opacity the mask's value there (the layer left as it is); or why not. */
+export function alphaMerged(p: Painting, id = p.active): { pic: Canvas; name: string } | string {
+  const f = p.find(id);
+  if (!f || f.node.kind !== "mask" || f.node.mask !== "transparency" || !f.parent) return "Pick a transparency mask.";
+  const src = p.canvases.get(f.parent.id) ?? p.layerPicture(f.parent.id), mc = p.canvases.get(id);
+  if (!mc) return "The mask has no pixels.";
+  const out = makeCanvas(p.width, p.height), x = ctxOf(out);
+  x.drawImage(src, 0, 0);
+  const img = x.getImageData(0, 0, p.width, p.height), px = img.data, mp = ctxOf(mc).getImageData(0, 0, p.width, p.height).data;
+  // (the mask's grey, its opacity counted, is the new opacity: set, not multiplied, as the original sets it)
+  for (let i = 0; i < px.length; i += 4) px[i + 3] = Math.round((mp[i]! * 0.299 + mp[i + 1]! * 0.587 + mp[i + 2]! * 0.114) * (mp[i + 3]! / 255));
+  x.putImageData(img, 0, 0);
+  return { pic: out, name: f.parent.name };
+}
+
 /** Group the layer with a new layer above it that shows only on it (inherit alpha): a clipping group (Ctrl+Shift+G). */
 export function clippingGroup(p: Painting, id = p.active): Done {
   const layer = layerOfNode(p, id);
