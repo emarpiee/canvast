@@ -1123,15 +1123,58 @@ export class Painting {
     }
     const n = this.find(id)?.node;
     if (!n?.tiles) return false;
-    const t = (this.tileSheet ??= makeCanvas(TILE, TILE)), tx = ctxOf(t);
+    // (made from the squares in one pass, each small pixel the mean of samples of the part it stands for, about eight across, and put at
+    // once: a canvas put for each square was the slow part of a big file's thumbnails)
+    if (k > 0.25) {
+      // (a small painting: its squares drawn scaled, few and cheap)
+      const t = (this.tileSheet ??= makeCanvas(TILE, TILE)), tx = ctxOf(t);
+      for (const [key, v] of n.tiles) {
+        const img = this.bank.get(v);
+        if (!img) continue;
+        const [cx, cy] = tileOf(key);
+        tx.clearRect(0, 0, TILE, TILE);
+        tx.putImageData(img, 0, 0);
+        x.drawImage(t, 0, 0, img.width, img.height, cx * TILE * k, cy * TILE * k, img.width * k, img.height * k);
+      }
+      return true;
+    }
+    const tw = Math.max(1, x.canvas.width), th = Math.max(1, x.canvas.height);
+    const sum = new Float64Array(tw * th * 4);
+    const step = Math.max(1, Math.floor(1 / (k * 8)));
+    // (how many samples fall in each small column and row, over the whole painting: an empty square counts as clear)
+    const along = (len: number, out: number): Uint32Array => {
+      const c = new Uint32Array(out);
+      for (let o0 = 0; o0 < len; o0 += TILE) for (let v = 0; v < Math.min(TILE, len - o0); v += step) c[Math.min(out - 1, Math.floor((o0 + v) * k))]!++;
+      return c;
+    };
+    const cols = along(this.width, tw), rows = along(this.height, th);
     for (const [key, v] of n.tiles) {
       const img = this.bank.get(v);
       if (!img) continue;
-      const [cx, cy] = tileOf(key);
-      tx.clearRect(0, 0, TILE, TILE);
-      tx.putImageData(img, 0, 0);
-      x.drawImage(t, 0, 0, img.width, img.height, cx * TILE * k, cy * TILE * k, img.width * k, img.height * k);
+      const [cx, cy] = tileOf(key), ox = cx * TILE, oy = cy * TILE, d = img.data;
+      for (let y = 0; y < img.height; y += step) {
+        const row = Math.min(th - 1, Math.floor((oy + y) * k)) * tw;
+        for (let xx = 0; xx < img.width; xx += step) {
+          const i = (y * img.width + xx) * 4, a8 = d[i + 3]!;
+          if (!a8) continue;
+          const q = (row + Math.min(tw - 1, Math.floor((ox + xx) * k))) * 4;
+          sum[q] = sum[q]! + d[i]! * a8;
+          sum[q + 1] = sum[q + 1]! + d[i + 1]! * a8;
+          sum[q + 2] = sum[q + 2]! + d[i + 2]! * a8;
+          sum[q + 3] = sum[q + 3]! + a8;
+        }
+      }
     }
+    const out = new ImageData(tw, th), od = out.data;
+    for (let o = 0; o < tw * th; o++) {
+      const q = o * 4, a = sum[q + 3]!, n = rows[Math.floor(o / tw)]! * cols[o % tw]!;
+      if (!a || !n) continue;
+      od[q] = sum[q]! / a;
+      od[q + 1] = sum[q + 1]! / a;
+      od[q + 2] = sum[q + 2]! / a;
+      od[q + 3] = a / n;
+    }
+    x.putImageData(out, 0, 0);
     return true;
   }
   private tileSheet: Canvas | null = null;
