@@ -124,6 +124,35 @@ const rgbaTiles = (c: Canvas): Tile[] =>
 const maskTiles = (c: Canvas): Tile[] =>
   tilesOf(c, 1, (d, i, o, k) => (o[k] = Math.round((d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114) * (d[i + 3]! / 255))), (d, i) => d[i + 3] === 0 || d[i]! + d[i + 1]! + d[i + 2]! === 0);
 
+type Move = NonNullable<LayerMeta["transform"]>;
+/**
+ * A transform mask's settings as the original's free transform: canvast's move, scale and turn about the painting's centre are its
+ * original centre there, its transformed centre moved, its scale and its turn about the screen's axis (radians).
+ */
+export function transformConfig(t: Move, w: number, h: number): string {
+  const v = (k: string, x: number | string): string => `   <${k} type="value" value="${x}"/>\n`, pt = (k: string, x: number, y: number): string => `   <${k} type="pointf" x="${x}" y="${y}"/>\n`;
+  const turn = ((((t.angle % 360) + 360) % 360) * Math.PI) / 180;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE transform_params>\n<transform_params>\n <main id="tooltransformparams"/>\n <data mode="0">\n  <free_transform>\n${pt("transformedCenter", w / 2 + t.dx, h / 2 + t.dy)}${pt("originalCenter", w / 2, h / 2)}${pt("rotationCenterOffset", 0, 0)}${v("transformAroundRotationCenter", 0)}${v("aX", 0)}${v("aY", 0)}${v("aZ", turn)}   <cameraPos type="vector3d" x="0" y="0" z="1024"/>\n${v("scaleX", t.sx)}${v("scaleY", t.sy)}${v("shearX", 0)}${v("shearY", 0)}${v("boundsRotation", 0)}${v("keepAspectRatio", 0)}   <flattenedPerspectiveTransform type="transform" m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>\n${v("filterId", "Bicubic")}  </free_transform>\n </data>\n</transform_params>\n`;
+}
+/**
+ * The original's transform mask read back: a free transform with no tilt, shear or perspective (what canvast's mask does), its centres
+ * wherever they are; null for any other.
+ */
+export function readTransformConfig(xml: string | null, w: number, h: number): Move | null {
+  const data = (xml ? parseXml(xml) : null)?.children.find((c) => c.name === "data");
+  const f = data?.attrs["mode"] === "0" ? data.children.find((c) => c.name === "free_transform") : undefined;
+  if (!f) return null;
+  const at = (k: string, a = "value"): number => Number(f.children.find((c) => c.name === k)?.attrs[a] ?? NaN);
+  const flat = (a: number): boolean => !Number.isFinite(a) || (Math.abs(Math.sin(a)) < 1e-6 && Math.cos(a) > 0);
+  if (!flat(at("aX")) || !flat(at("aY")) || Math.abs(at("shearX") || 0) > 1e-6 || Math.abs(at("shearY") || 0) > 1e-6) return null;
+  const sx = at("scaleX"), sy = at("scaleY"), turn = at("aZ") || 0, tx = at("transformedCenter", "x"), ty = at("transformedCenter", "y"), ox = at("originalCenter", "x"), oy = at("originalCenter", "y");
+  if (![sx, sy, tx, ty, ox, oy].every(Number.isFinite) || !sx || !sy) return null;
+  // (p' = T + R·S·(p − O), as canvast's C + d + R·S·(p − C): d = T − C − R·S·(O − C))
+  const qx = (ox - w / 2) * sx, qy = (oy - h / 2) * sy, c = Math.cos(turn), s = Math.sin(turn);
+  const deg = (((turn * 180) / Math.PI + 180) % 360 + 360) % 360 - 180;
+  return { dx: tx - w / 2 - (qx * c - qy * s), dy: ty - h / 2 - (qx * s + qy * c), sx, sy, angle: Math.round(deg * 1e6) / 1e6 };
+}
+
 /**
  * A colorize mask as the original keeps it: its folder holds its key strokes listed in content.xml (each one's colour as its bytes, blue
  * first), a one-byte picture of each key stroke and its colouring; its options are its element's attributes, which this gives.
@@ -168,12 +197,17 @@ async function partsOf(p: Painting): Promise<Part[]> {
     const type = n.kind === "group" ? "grouplayer" : n.kind === "filter" && n.filter ? "adjustmentlayer" : n.kind === "fill" ? "generatorlayer" : n.kind === "clone" && n.source ? "clonelayer" : "paintlayer";
     const attrs = `${common(n, file, type)} opacity="${Math.round(n.opacity * 255)}" compositeop="${esc(compositeId(n.blend))}" collapsed="0" channelflags="${flags([...(n.channels ?? [true, true, true, true]).slice(0, 3), (n.channels?.[3] ?? true) && !n.inherit])}" colorspacename="RGBA"`;
     // (its transparency and selection masks are the original's own too: the others only canvast's)
-    const own = (n.masks ?? []).filter((m) => (m.mask === "transparency" || m.mask === "selection" || (m.mask === "filter" && m.filter) || (m.mask === "colorize" && m.colorize)) && p.canvases.get(m.id));
+    const own = (n.masks ?? []).filter((m) => (m.mask === "transform" && m.transform) || ((m.mask === "transparency" || m.mask === "selection" || (m.mask === "filter" && m.filter) || (m.mask === "colorize" && m.colorize)) && p.canvases.get(m.id)));
     let masks = "";
     if (own.length) {
       const rows: string[] = [];
       for (const m of [...own].reverse()) {
         const mf = `mask${++count}`;
+        if (m.mask === "transform") {
+          pixels.push({ name: path(`${mf}.transformconfig`), data: new Blob([transformConfig(m.transform!, p.width, p.height)], { type: "text/xml" }) });
+          rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="transformmask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"/>\n`);
+          continue;
+        }
         if (m.mask === "colorize") {
           rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="colorizemask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}" ${colorizeMask(m, p.canvases.get(m.id)!, p.colorizing.get(m.id)?.coloring ?? null, (f, bytes, def) => device(`${mf}.colorizemask/${f}`, bytes, def), (f, text) => pixels.push({ name: path(`${mf}.colorizemask/${f}`), data: new Blob([text], { type: "text/xml" }) }))}/>\n`);
           continue;
@@ -463,6 +497,11 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
       for (const m of list) {
         const mt = m.attrs["nodetype"];
         const fid = mt === "filtermask" ? filterIdOf(m.attrs["filtername"]) : null;
+        if (mt === "transformmask") {
+          const t = readTransformConfig((await (await get(`${name}/layers/${m.attrs["filename"] ?? ""}.transformconfig`))?.text()) ?? null, W, H);
+          if (t) masks.push({ id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Transform Mask", kind: "mask", mask: "transform", visible: m.attrs["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", transform: t });
+          continue;
+        }
         if (mt === "colorizemask") {
           const cz = await readColorize(m);
           if (cz) masks.push(cz);

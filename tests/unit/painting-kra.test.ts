@@ -53,3 +53,28 @@ describe("the original's own file: grid and guides", () => {
     expect({ ...back.guides, h: guides.h }).toEqual(guides);
   });
 });
+
+describe("the original's own file: transform masks", () => {
+  it("canvast's move, scale and turn go out as a free transform and come back the same, also from other centres", async () => {
+    const { transformConfig, readTransformConfig } = await import("../../src/painting/kra");
+    const t = { dx: 30, dy: -12.5, sx: 1.5, sy: 0.75, angle: -30 };
+    const xml = transformConfig(t, 800, 600);
+    expect(xml).toContain('<transformedCenter type="pointf" x="430" y="287.5"/>');
+    const back = readTransformConfig(xml, 800, 600)!;
+    for (const k of ["dx", "dy", "sx", "sy", "angle"] as const) expect(back[k]).toBeCloseTo(t[k], 6);
+    // (the same transform about another original centre: a point maps where canvast's does)
+    const map = (m: typeof t, x: number, y: number): [number, number] => {
+      const a = (m.angle * Math.PI) / 180, qx = (x - 400) * m.sx, qy = (y - 300) * m.sy;
+      return [400 + m.dx + qx * Math.cos(a) - qy * Math.sin(a), 300 + m.dy + qx * Math.sin(a) + qy * Math.cos(a)];
+    };
+    const [tx, ty] = map(t, 100, 50), other = xml.replace('x="430" y="287.5"', `x="${tx}" y="${ty}"`).replace('<originalCenter type="pointf" x="400" y="300"/>', '<originalCenter type="pointf" x="100" y="50"/>');
+    const moved = readTransformConfig(other, 800, 600)!;
+    for (const [x, y] of [[0, 0], [700, 500]]) {
+      const [a, b] = map(t, x!, y!), [c, d] = map(moved, x!, y!);
+      expect(c).toBeCloseTo(a, 6);
+      expect(d).toBeCloseTo(b, 6);
+    }
+    // (a tilt is not canvast's: not read)
+    expect(readTransformConfig(xml.replace('<aX type="value" value="0"/>', '<aX type="value" value="0.5"/>'), 800, 600)).toBeNull();
+  });
+});
