@@ -1,0 +1,183 @@
+/**
+ * The original's own file's pixels: each layer's paint device as 64 × 64 tiles, each tile's bytes split by channel (all the first bytes,
+ * then the second…) and packed with LZF, behind a short text header. Read and written as its tiled data manager and tile compressor 2 do.
+ */
+
+export const TILE = 64;
+
+/** LZF unpacked, as the original's `lzff_decompress` (null: broken data). */
+export function lzfDecompress(input: Uint8Array, outLen: number): Uint8Array | null {
+  const out = new Uint8Array(outLen);
+  let ip = 0, op = 0;
+  // (as the original's loop: its last byte is never a control byte)
+  const limit = input.length - 1;
+  while (ip < limit) {
+    const c = input[ip++]!;
+    if (c < 32) {
+      const n = c + 1;
+      if (op + n > outLen || ip + n > input.length) return null;
+      out.set(input.subarray(ip, ip + n), op);
+      ip += n;
+      op += n;
+    } else {
+      let len = (c >> 5) - 1;
+      let ref = op - ((c & 31) << 8) - 1;
+      if (len === 6) len += input[ip++]!;
+      ref -= input[ip++]!;
+      if (op + len + 3 > outLen || ref < 0) return null;
+      for (let k = 0; k < len + 3; k++) out[op++] = out[ref++]!;
+    }
+  }
+  return op === outLen ? out : null;
+}
+
+/** LZF packed: the format the original reads (3-byte matches up to 8 KiB back, literals in runs of 32). */
+export function lzfCompress(input: Uint8Array): Uint8Array {
+  const n = input.length, out = new Uint8Array(n + Math.ceil(n / 32) + 16), table = new Int32Array(1 << 14).fill(-1);
+  let ip = 0, op = 0, lit = 0, litAt = op++;
+  const flush = (): void => {
+    if (lit) out[litAt] = lit - 1;
+    else op--;
+  };
+  while (ip < n) {
+    if (ip + 2 < n) {
+      const h = (((input[ip]! << 16) | (input[ip + 1]! << 8) | input[ip + 2]!) * 2654435761) >>> 18;
+      const ref = table[h]!;
+      table[h] = ip;
+      const dist = ip - ref - 1;
+      if (ref >= 0 && dist < 8192 && input[ref] === input[ip] && input[ref + 1] === input[ip + 1] && input[ref + 2] === input[ip + 2]) {
+        let len = 3;
+        while (ip + len < n && len < 264 && input[ref + len] === input[ip + len]) len++;
+        flush();
+        const l = len - 2;
+        if (l < 7) out[op++] = (l << 5) | (dist >> 8);
+        else {
+          out[op++] = (7 << 5) | (dist >> 8);
+          out[op++] = l - 7;
+        }
+        out[op++] = dist & 255;
+        ip += len;
+        lit = 0;
+        litAt = op++;
+        continue;
+      }
+    }
+    out[op++] = input[ip++]!;
+    if (++lit === 32) {
+      out[litAt] = 31;
+      lit = 0;
+      litAt = op++;
+    }
+  }
+  flush();
+  return out.slice(0, op);
+}
+
+/** One tile as stored: where it is (device pixels) and its pixels, pixel after pixel (not split by channel). */
+export interface Tile {
+  x: number;
+  y: number;
+  data: Uint8Array;
+}
+
+const enc = new TextEncoder();
+const dec = new TextDecoder("latin1");
+
+/** A paint device's file read: its pixel size and tiles (null: not one). */
+export function readTiles(bytes: Uint8Array): { pixelSize: number; tiles: Tile[] } | null {
+  let at = 0;
+  const line = (): string | null => {
+    const end = bytes.indexOf(10, at);
+    if (end < 0) return null;
+    const s = dec.decode(bytes.subarray(at, end)).trim();
+    at = end + 1;
+    return s;
+  };
+  const first = line();
+  if (!first?.startsWith("VERSION 2")) return null;
+  let pixelSize = 4, count = -1;
+  for (let k = 0; k < 8 && count < 0; k++) {
+    const [key, value] = (line() ?? "").split(" ");
+    const v = Number(value);
+    if ((key === "TILEWIDTH" || key === "TILEHEIGHT") && v !== TILE) return null;
+    if (key === "PIXELSIZE") pixelSize = v;
+    if (key === "DATA") count = v;
+  }
+  if (!(pixelSize >= 1 && pixelSize <= 32) || count < 0) return null;
+  const size = TILE * TILE * pixelSize, tiles: Tile[] = [];
+  for (let k = 0; k < count; k++) {
+    const head = line()?.split(",");
+    if (!head || head.length !== 4 || head[2] !== "LZF") return null;
+    const len = Number(head[3]), body = bytes.subarray(at, at + len);
+    at += len;
+    if (body.length !== len || !len) return null;
+    let data: Uint8Array | null;
+    if (body[0] === 1) {
+      const planar = lzfDecompress(body.subarray(1), size);
+      if (!planar) return null;
+      // (the bytes come by channel: put each pixel back together)
+      data = new Uint8Array(size);
+      const stride = TILE * TILE;
+      for (let c = 0; c < pixelSize; c++) for (let i = 0; i < stride; i++) data[i * pixelSize + c] = planar[c * stride + i]!;
+    } else data = body.slice(1, 1 + size);
+    if (data.length !== size) return null;
+    tiles.push({ x: Number(head[0]), y: Number(head[1]), data });
+  }
+  return { pixelSize, tiles };
+}
+
+/** A paint device's file written from its tiles, as the original writes it (a tile packed when that makes it smaller). */
+export function writeTiles(pixelSize: number, tiles: readonly Tile[]): Uint8Array {
+  const chunks: Uint8Array[] = [enc.encode(`VERSION 2\nTILEWIDTH ${TILE}\nTILEHEIGHT ${TILE}\nPIXELSIZE ${pixelSize}\nDATA ${tiles.length}\n`)];
+  const stride = TILE * TILE, size = stride * pixelSize;
+  for (const t of tiles) {
+    const planar = new Uint8Array(size);
+    for (let c = 0; c < pixelSize; c++) for (let i = 0; i < stride; i++) planar[c * stride + i] = t.data[i * pixelSize + c]!;
+    const packed = lzfCompress(planar);
+    const body = packed.length < size ? new Uint8Array(packed.length + 1) : new Uint8Array(size + 1);
+    if (packed.length < size) {
+      body[0] = 1;
+      body.set(packed, 1);
+    } else body.set(t.data, 1);
+    chunks.push(enc.encode(`${t.x},${t.y},LZF,${body.length}\n`), body);
+  }
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let o = 0;
+  for (const c of chunks) (out.set(c, o), (o += c.length));
+  return out;
+}
+
+const half = (h: number): number => {
+  const e = (h >> 10) & 31, m = h & 1023, s = h >> 15 ? -1 : 1;
+  return e === 0 ? s * m * 2 ** -24 : e === 31 ? (m ? NaN : s * Infinity) : s * (1 + m / 1024) * 2 ** (e - 15);
+};
+/** A linear light value as an sRGB byte (the original's float spaces are linear at first). */
+const encodeSrgb = (v: number): number => {
+  const x = Math.max(0, Math.min(1, v || 0));
+  return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055));
+};
+const unit = (v: number): number => Math.round(255 * Math.max(0, Math.min(1, v || 0)));
+
+/**
+ * One colour space's pixel to RGBA bytes: the spaces read are 8 and 16 bit RGB and grey (their channels blue first, as the original keeps
+ * them) and 16 and 32 bit float RGB (red first, linear); null: a space this does not read (CMYK, Lab, XYZ…).
+ */
+export function pixelReader(space: string): { size: number; read(d: Uint8Array, i: number, out: Uint8ClampedArray, o: number): void } | null {
+  const v = (d: Uint8Array, i: number): DataView => new DataView(d.buffer, d.byteOffset + i);
+  switch (space) {
+    case "RGBA":
+      return { size: 4, read: (d, i, out, o) => ((out[o] = d[i + 2]!), (out[o + 1] = d[i + 1]!), (out[o + 2] = d[i]!), (out[o + 3] = d[i + 3]!)) };
+    case "RGBA16":
+      return { size: 8, read: (d, i, out, o) => { const x = v(d, i); out[o] = x.getUint16(4, true) >> 8; out[o + 1] = x.getUint16(2, true) >> 8; out[o + 2] = x.getUint16(0, true) >> 8; out[o + 3] = x.getUint16(6, true) >> 8; } };
+    case "RGBAF16":
+      return { size: 8, read: (d, i, out, o) => { const x = v(d, i); out[o] = encodeSrgb(half(x.getUint16(0, true))); out[o + 1] = encodeSrgb(half(x.getUint16(2, true))); out[o + 2] = encodeSrgb(half(x.getUint16(4, true))); out[o + 3] = unit(half(x.getUint16(6, true))); } };
+    case "RGBAF32":
+      return { size: 16, read: (d, i, out, o) => { const x = v(d, i); out[o] = encodeSrgb(x.getFloat32(0, true)); out[o + 1] = encodeSrgb(x.getFloat32(4, true)); out[o + 2] = encodeSrgb(x.getFloat32(8, true)); out[o + 3] = unit(x.getFloat32(12, true)); } };
+    case "GRAYA":
+      return { size: 2, read: (d, i, out, o) => ((out[o] = out[o + 1] = out[o + 2] = d[i]!), (out[o + 3] = d[i + 1]!)) };
+    case "GRAYAU16":
+      return { size: 4, read: (d, i, out, o) => { const x = v(d, i); out[o] = out[o + 1] = out[o + 2] = x.getUint16(0, true) >> 8; out[o + 3] = x.getUint16(2, true) >> 8; } };
+    default:
+      return null;
+  }
+}

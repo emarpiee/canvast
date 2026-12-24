@@ -3274,6 +3274,16 @@ test.describe("the Painting view", () => {
     expect(back.width).toBe(800);
     expect(back.layers.map((l) => [l.name, l.blend, Math.round(l.opacity * 10)])).toEqual([["Paper", "normal", 10], ["Layer 1", "normal", 10], ["Ink", "multiply", 8]]);
     expect((await pixel(p, 400, 300, back.active))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
+    // the original's own file: Save As with .kra writes one (layers as tiles, as it reads them), and it opens again as it was
+    await command(p, "painting.saveAs", { name: "Night inks.kra" });
+    await expect.poll(names).toContain("Night inks.kra");
+    const kra = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Night inks.kra")!;
+    await command(p, "painting.new", { width: 64, height: 64 });
+    await command(p, "painting.open", { hash: kra.hash });
+    const k = await state(p);
+    expect([k.width, k.height]).toEqual([800, 600]);
+    expect(k.layers.map((l) => [l.name, l.blend, Math.round(l.opacity * 10)])).toEqual([["Paper", "normal", 10], ["Layer 1", "normal", 10], ["Ink", "multiply", 8]]);
+    expect((await pixel(p, 400, 300, k.active))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
     // Sessions, as the original's Session Manager: the open paintings kept under a name; Switch To closes the paintings and opens the
     // session's; New, Rename and Delete in its window
     await command(p, "painting.sessionSave", { name: "Night work" });

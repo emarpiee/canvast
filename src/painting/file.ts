@@ -30,14 +30,15 @@ export interface Part {
 const png = (c: Canvas): Promise<Blob> => new Promise((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error("The picture could not be made."))), "image/png"));
 
 /** The parts of the painting's file, in the order a ZIP of it needs (`mimetype` first). `extras` are added at the end. */
-export async function oraParts(p: Painting, extras: readonly Part[] = []): Promise<Part[]> {
-  // (a vector layer being edited is out of the view's picture only: the file's merged picture has it)
+export const oraParts = (p: Painting, extras: readonly Part[] = []): Promise<Part[]> => withVectors(p, () => partsOf(p, extras));
+/** A file's parts made with the vector layer being edited in its pictures (it is out of the view's picture only while edited). */
+export async function withVectors<T>(p: Painting, make: () => Promise<T>): Promise<T> {
   const editing = p.vectorEditing;
-  if (!editing) return partsOf(p, extras);
+  if (!editing) return make();
   p.vectorEditing = null;
   p.recompose(null);
   try {
-    return await partsOf(p, extras);
+    return await make();
   } finally {
     p.vectorEditing = editing;
     p.recompose(null);

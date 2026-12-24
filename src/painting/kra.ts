@@ -1,0 +1,317 @@
+import { Painting, ctxOf, makeCanvas, knownLayerBlend, newDocInfo, type Canvas, type DocInfo, type LayerMeta } from "./engine";
+import { compositeId, layerBlendId } from "./composite-ops";
+import { colorizeSig } from "./colorize";
+import { extraOf, layerFile, parseXml, readExtra } from "./ora";
+import { INFO_PART, extraParts, readExtraParts, withVectors, type Part } from "./file";
+import { TILE, pixelReader, readTiles, writeTiles, type Tile } from "./kra-tiles";
+
+/**
+ * The original's own file (.kra): a ZIP with `mimetype` first, `maindoc.xml` (the image and its layers, the top one first), each layer's
+ * pixels in tiles under `<image>/layers/`, `documentinfo.xml`, the merged picture and a preview. Paint layers, groups, transparency and
+ * selection masks and every layer property it shares with canvast are its own; what it has no words for is kept as canvast's attributes
+ * (`canvast-node`, as in OpenRaster) and its parts under `canvast/`, which it skips, so a file written here opens here exactly as it was.
+ */
+export const KRA_MIME = "application/x-krita";
+const IMAGE_NAME = "canvast";
+
+const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const png = (c: Canvas): Promise<Blob> => new Promise((ok, bad) => c.toBlob((b) => (b ? ok(b) : bad(new Error("The picture could not be made."))), "image/png"));
+const bytesOf = async (b: Blob | null): Promise<Uint8Array | null> => (b ? new Uint8Array(await b.arrayBuffer()) : null);
+
+/** Its channel flags as the original writes them: one character a channel, in its pixel order (blue, green, red, alpha), 0 for off. */
+const flags = (rgba: readonly boolean[]): string => [rgba[2], rgba[1], rgba[0], rgba[3]].map((on) => (on === false ? "0" : "1")).join("");
+const readFlags = (s: string | undefined): boolean[] => {
+  const f = (s ?? "").padEnd(4, "1");
+  return [f[2] !== "0", f[1] !== "0", f[0] !== "0", f[3] !== "0"];
+};
+
+/** A canvas's pixels as tiles of the original (empty tiles left out); `byte` turns RGBA into the tile's bytes. */
+function tilesOf(c: Canvas, pixelSize: number, byte: (px: Uint8ClampedArray, i: number, out: Uint8Array, o: number) => void, empty: (px: Uint8ClampedArray, i: number) => boolean): Tile[] {
+  const d = ctxOf(c).getImageData(0, 0, c.width, c.height).data, tiles: Tile[] = [];
+  for (let ty = 0; ty < c.height; ty += TILE)
+    for (let tx = 0; tx < c.width; tx += TILE) {
+      const data = new Uint8Array(TILE * TILE * pixelSize);
+      let any = false;
+      for (let y = 0; y < TILE && ty + y < c.height; y++)
+        for (let x = 0; x < TILE && tx + x < c.width; x++) {
+          const i = ((ty + y) * c.width + tx + x) * 4;
+          if (!empty(d, i)) any = true;
+          byte(d, i, data, (y * TILE + x) * pixelSize);
+        }
+      if (any) tiles.push({ x: tx, y: ty, data });
+    }
+  return tiles;
+}
+const rgbaTiles = (c: Canvas): Tile[] =>
+  tilesOf(c, 4, (d, i, o, k) => ((o[k] = d[i + 2]!), (o[k + 1] = d[i + 1]!), (o[k + 2] = d[i]!), (o[k + 3] = d[i + 3]!)), (d, i) => d[i + 3] === 0);
+/** A mask's pixels as the original's selection: one byte, its brightness times its alpha (as canvast reads a mask). */
+const maskTiles = (c: Canvas): Tile[] =>
+  tilesOf(c, 1, (d, i, o, k) => (o[k] = Math.round((d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114) * (d[i + 3]! / 255))), (d, i) => d[i + 3] === 0 || d[i]! + d[i + 1]! + d[i + 2]! === 0);
+
+/** The parts of a .kra file of the painting, `mimetype` first; `extras` (canvast's own, as its timelapse) at the end. */
+export const kraParts = (p: Painting, extras: readonly Part[] = []): Promise<Part[]> => withVectors(p, async () => [...(await partsOf(p)), ...extras]);
+async function partsOf(p: Painting): Promise<Part[]> {
+  const parts: Part[] = [{ name: "mimetype", data: new Blob([KRA_MIME]) }], pixels: Part[] = [];
+  let count = 0;
+  const path = (file: string): string => `${IMAGE_NAME}/layers/${file}`;
+  const device = (file: string, bytes: Uint8Array, defaultPixel: Uint8Array): void => {
+    pixels.push({ name: path(file), data: new Blob([bytes as BlobPart]) }, { name: `${path(file)}.defaultpixel`, data: new Blob([defaultPixel as BlobPart]) });
+  };
+  const common = (n: LayerMeta, file: string, type: string): string => {
+    const extra = extraOf(n);
+    return `name="${esc(n.name)}" nodetype="${type}" filename="${file}" visible="${n.visible ? 1 : 0}" locked="${n.locked ? 1 : 0}" x="0" y="0" colorlabel="${n.label ?? 0}" intimeline="0"${n.id === p.active ? ' selected="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
+  };
+  const layer = async (n: LayerMeta, pad: string): Promise<string> => {
+    const file = `layer${++count}`;
+    const attrs = `${common(n, file, n.kind === "group" ? "grouplayer" : "paintlayer")} opacity="${Math.round(n.opacity * 255)}" compositeop="${esc(compositeId(n.blend))}" collapsed="0" channelflags="${flags([...(n.channels ?? [true, true, true, true]).slice(0, 3), (n.channels?.[3] ?? true) && !n.inherit])}" colorspacename="RGBA"`;
+    // (its transparency and selection masks are the original's own too: the others only canvast's)
+    const own = (n.masks ?? []).filter((m) => (m.mask === "transparency" || m.mask === "selection") && p.canvases.get(m.id));
+    let masks = "";
+    if (own.length) {
+      const rows: string[] = [];
+      for (const m of [...own].reverse()) {
+        const mf = `mask${++count}`;
+        device(`${mf}.pixelselection`, writeTiles(1, maskTiles(p.canvases.get(m.id)!)), new Uint8Array([0]));
+        rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="${m.mask === "selection" ? "selectionmask" : "transparencymask"}" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"${m.mask === "selection" ? ' active="1"' : ""}/>\n`);
+      }
+      masks = `${pad} <masks>\n${rows.join("")}${pad} </masks>\n`;
+    }
+    if (n.kind === "group") {
+      const kids: string[] = [];
+      for (const c of [...(n.children ?? [])].reverse()) kids.push(await layer(c, `${pad}  `));
+      return `${pad}<layer ${attrs} passthrough="${n.passThrough ? 1 : 0}">\n${masks}${pad} <layers>\n${kids.join("")}${pad} </layers>\n${pad}</layer>\n`;
+    }
+    // (another kind of layer is written as its picture too, so the original shows it)
+    const c = n.kind === "paint" ? p.canvases.get(n.id) : p.layerPicture(n.id);
+    device(file, writeTiles(4, c ? rgbaTiles(c) : []), new Uint8Array(4));
+    const lockAlpha = n.kind === "paint" ? ` channellockflags="${n.alphaLock ? "1110" : "1111"}" onionskin="0"` : "";
+    return masks ? `${pad}<layer ${attrs}${lockAlpha}>\n${masks}${pad}</layer>\n` : `${pad}<layer ${attrs}${lockAlpha}/>\n`;
+  };
+  const rows: string[] = [];
+  for (const n of [...p.nodes].reverse()) rows.push(await layer(n, "   "));
+  const res = +p.resolution.toFixed(3);
+  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC PUBLIC '-//KDE//DTD krita 2.0//EN' 'http://www.calligra.org/DTD/krita-2.0.dtd'>\n<DOC xmlns="http://www.calligra.org/DTD/krita" syntaxVersion="2.0" editor="canvast" kritaVersion="5.2.0">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n </IMAGE>\n</DOC>\n`;
+  parts.push({ name: "maindoc.xml", data: new Blob([doc], { type: "text/xml" }) });
+  parts.push({ name: "documentinfo.xml", data: new Blob([documentInfo(p.info)], { type: "text/xml" }) });
+  parts.push(...pixels);
+  // (canvast's own: the pictures of the masks the original does not have, as OpenRaster keeps them, and its extras)
+  for (const n of p.all())
+    for (const m of n.masks ?? []) {
+      const mc = m.tiles ? p.canvases.get(m.id) : undefined;
+      if (mc) parts.push({ name: layerFile(m.id), data: await png(mc) });
+      const coloring = m.colorize ? p.colorizing.get(m.id)?.coloring : null;
+      if (coloring) parts.push({ name: layerFile(`${m.id}c`), data: await png(coloring) });
+    }
+  parts.push(...(await extraParts(p)));
+  parts.push({ name: "mergedimage.png", data: await png(p.comp) });
+  parts.push({ name: "preview.png", data: await png(p.picture(256)) });
+  return parts;
+}
+
+/** Its document information as the original's documentinfo.xml: the same fields, by the original's names. */
+const ABOUT: ReadonlyArray<[string, keyof DocInfo]> = [["title", "title"], ["description", "description"], ["subject", "subject"], ["keyword", "keywords"], ["license", "license"], ["creation-date", "created"], ["date", "modified"], ["editing-cycles", "revision"], ["editing-time", "editSecs"]];
+const AUTHOR: ReadonlyArray<[string, string]> = [["creator", "nickname"], ["creator-first-name", "first"], ["creator-last-name", "last"], ["initial", "initials"], ["author-title", "title"], ["position", "position"], ["company", "company"]];
+function documentInfo(i: DocInfo): string {
+  const about = ABOUT.map(([tag, k]) => `  <${tag}>${esc(String(i[k] ?? ""))}</${tag}>\n`).join("");
+  const author = AUTHOR.map(([tag, k]) => `  <${tag}>${esc(i.author[k] ?? "")}</${tag}>\n`).join("");
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE document-info PUBLIC '-//KDE//DTD document-info 1.1//EN' 'http://www.calligra.org/DTD/document-info-1.1.dtd'>\n<document-info xmlns="http://www.calligra.org/DTD/document-info">\n <about>\n${about} </about>\n <author>\n${author} </author>\n</document-info>\n`;
+}
+/** documentinfo.xml read back (what it lacks left empty). */
+function readDocumentInfo(xml: string): DocInfo {
+  const d = newDocInfo(""), root = parseXml(xml);
+  const text = (t: Tag | undefined): string => (t?.text ?? "").trim().slice(0, 2000);
+  const about = root?.children.find((c) => c.name === "about"), author = root?.children.find((c) => c.name === "author");
+  for (const [tag, k] of ABOUT) {
+    const v = text(about?.children.find((c) => c.name === tag));
+    if (k === "revision" || k === "editSecs") d[k] = Math.max(0, Math.round(Number(v) || 0));
+    else (d as unknown as Record<string, string>)[k] = v;
+  }
+  for (const [tag, k] of AUTHOR) {
+    const v = text(author?.children.find((c) => c.name === tag));
+    if (v) d.author[k] = v;
+  }
+  return d;
+}
+
+type Tag = NonNullable<ReturnType<typeof parseXml>>;
+
+/** A painting from a .kra file's parts (`get` reads one by name), or why it cannot be read. */
+export async function fromKra(get: (name: string) => Promise<Blob | null>): Promise<Painting | string> {
+  const raw = await get("maindoc.xml");
+  if (!raw) return "It has no maindoc.xml: it is not a file of the original's.";
+  const doc = parseXml(await raw.text()), image = doc?.name === "DOC" ? doc.children.find((c) => c.name === "IMAGE") : undefined;
+  if (!image) return "Its maindoc.xml could not be read.";
+  const W = Math.round(Number(image.attrs["width"])), H = Math.round(Number(image.attrs["height"]));
+  if (!(W > 0 && H > 0)) return "Its size could not be read.";
+  if (W > 8192 || H > 8192) return `It is ${W} × ${H} px; paintings here are at most 8192 px a side.`;
+  const name = image.attrs["name"] ?? "";
+  const space = image.attrs["colorspacename"] ?? "RGBA";
+  const res = Number(image.attrs["x-res"]);
+  const extras = await readExtraParts(get);
+  // (its document information: canvast's own where it wrote it, else the original's)
+  const infoXml = (await get(INFO_PART)) ? null : await get("documentinfo.xml");
+  const info = infoXml ? readDocumentInfo(await infoXml.text()) : null;
+  const bg = (image.attrs["canvast-background"] ?? "").split(" ").map(Number);
+  const background: [number, number, number, number] = bg.length === 4 && bg.every((v) => v >= 0 && v <= 255) ? [bg[0]!, bg[1]!, bg[2]!, bg[3]!] : [0, 0, 0, 0];
+  const make = (fill: (p: Painting) => void): Painting =>
+    new Painting(W, H, (p) => {
+      p.resolution = res > 0 && res <= 100000 ? res : 72;
+      p.background = background;
+      extras(p);
+      if (info) p.info = info;
+      fill(p);
+    });
+  // (a colour space this does not read: its merged picture, as one layer)
+  if (!pixelReader(space)) {
+    const merged = await get("mergedimage.png");
+    if (!merged) return `Its colours (${space}) are not read here, and it has no merged picture.`;
+    const pic = await createImageBitmap(merged);
+    return make((p) => {
+      const id = "l0" + Date.now().toString(36), c = makeCanvas(W, H);
+      ctxOf(c).drawImage(pic, 0, 0);
+      p.nodes = [{ id, name: "Merged picture", kind: "paint", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() }];
+      p.canvases.set(id, c);
+      p.touched(id, { x0: 0, y0: 0, x1: W, y1: H });
+      p.active = id;
+    });
+  }
+  const ids = new Set<string>();
+  let k = 0;
+  const own = (want: string | undefined, prefix: string): string => {
+    const id = want && /^[\w-]{1,40}$/.test(want) && !ids.has(want) ? want : `${prefix}${(k++).toString(36)}${Date.now().toString(36)}`;
+    ids.add(id);
+    return id;
+  };
+  const pixels = new Map<string, Canvas>(), pngs = new Map<string, { src: string; x: number; y: number }>();
+  let active = "";
+  /** A device's pixels onto a painting-sized canvas: its default pixel first, then its tiles (offset by the node's place). */
+  const device = async (file: string, ox: number, oy: number, selection: boolean): Promise<Canvas | null> => {
+    const bytes = await bytesOf(await get(`${name}/layers/${file}`));
+    const read = bytes ? readTiles(bytes) : null;
+    if (!read) return null;
+    const px = selection ? null : pixelReader(space)!;
+    if (px && read.pixelSize !== px.size) return null;
+    const c = makeCanvas(W, H), x = ctxOf(c), img = x.createImageData(W, H), d = img.data;
+    const def = await bytesOf(await get(`${name}/layers/${file}.defaultpixel`));
+    const put = (src: Uint8Array, i: number, o: number): void => {
+      if (selection) (d[o] = d[o + 1] = d[o + 2] = src[i]!), (d[o + 3] = 255);
+      else px!.read(src, i, d, o);
+    };
+    if (def && def.length === read.pixelSize && def.some((v) => v)) for (let o = 0; o < d.length; o += 4) put(def, 0, o);
+    for (const t of read.tiles)
+      for (let y = 0; y < TILE; y++) {
+        const py = t.y + oy + y;
+        if (py < 0 || py >= H) continue;
+        for (let xx = 0; xx < TILE; xx++) {
+          const pxx = t.x + ox + xx;
+          if (pxx < 0 || pxx >= W) continue;
+          put(t.data, (y * TILE + xx) * read.pixelSize, (py * W + pxx) * 4);
+        }
+      }
+    x.putImageData(img, 0, 0);
+    return c;
+  };
+  const num = (v: string | undefined, d: number): number => (v === undefined || !Number.isFinite(Number(v)) ? d : Number(v));
+  const read = async (t: Tag): Promise<LayerMeta | null> => {
+    if (t.name !== "layer") return null;
+    const a = t.attrs, type = a["nodetype"] ?? "";
+    let extra: Record<string, unknown> = {};
+    try {
+      const j = a["canvast-node"] ? (JSON.parse(a["canvast-node"]) as unknown) : null;
+      if (j && typeof j === "object" && !Array.isArray(j)) extra = j as Record<string, unknown>;
+    } catch {
+      /* (plain pixels) */
+    }
+    const ch = readFlags(a["channelflags"]), blend = layerBlendId(a["compositeop"] ?? "normal");
+    const base = {
+      name: (a["name"] ?? "").slice(0, 120) || "Layer",
+      visible: a["visible"] !== "0",
+      locked: a["locked"] === "1",
+      alphaLock: readFlags(a["channellockflags"])[3] === false,
+      opacity: Math.max(0, Math.min(1, num(a["opacity"], 255) / 255)),
+      blend: knownLayerBlend(blend) ? blend : "normal",
+      ...(num(a["colorlabel"], 0) >= 1 && num(a["colorlabel"], 0) <= 8 ? { label: Math.round(num(a["colorlabel"], 0)) } : {}),
+      // (its alpha channel off is the original's Inherit Alpha)
+      ...(ch[3] === false ? { inherit: true } : {}),
+      ...(ch.slice(0, 3).some((on) => !on) ? { channels: [...ch.slice(0, 3), true] } : {}),
+    };
+    const kind = ["fill", "filter", "clone", "file", "vector"].includes(extra["kind"] as string) ? (extra["kind"] as LayerMeta["kind"]) : null;
+    let node: LayerMeta;
+    if (type === "grouplayer") {
+      const list = t.children.find((c) => c.name === "layers")?.children ?? [];
+      const kids: LayerMeta[] = [];
+      for (const c of list) {
+        const got = await read(c);
+        if (got) kids.push(got);
+      }
+      node = { id: own(a["canvast-id"], "g"), kind: "group", ...base, alphaLock: false, ...(a["passthrough"] === "1" ? { passThrough: true } : {}), children: kids.reverse() };
+    } else if (kind) node = { id: own(a["canvast-id"], "l"), kind, ...base };
+    else if (type === "paintlayer") {
+      node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
+      const c = await device(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)), false);
+      if (c) pixels.set(node.id, c);
+    } else return null;
+    readExtra(node, extra, (prefix) => own(undefined, prefix), pngs);
+    // (its transparency and selection masks, where canvast's own list of masks is not kept)
+    const list = t.children.find((c) => c.name === "masks")?.children ?? [];
+    if (!node.masks?.length && list.length) {
+      const masks: LayerMeta[] = [];
+      for (const m of list) {
+        const mt = m.attrs["nodetype"];
+        if (mt !== "transparencymask" && mt !== "selectionmask") continue;
+        const mk: LayerMeta = { id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Mask", kind: "mask", mask: mt === "selectionmask" ? "selection" : "transparency", visible: m.attrs["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
+        const c = await device(`${m.attrs["filename"] ?? ""}.pixelselection`, Math.round(num(m.attrs["x"], 0)), Math.round(num(m.attrs["y"], 0)), true);
+        if (c) pixels.set(mk.id, c);
+        masks.push(mk);
+      }
+      if (masks.length) node.masks = masks.reverse();
+    }
+    if (a["selected"] === "true" && node.kind === "paint") active = node.id;
+    return node;
+  };
+  const top = image.children.find((c) => c.name === "layers")?.children ?? [];
+  const nodes: LayerMeta[] = [];
+  for (const t of top) {
+    const got = await read(t);
+    if (got) nodes.push(got);
+  }
+  nodes.reverse();
+  const all: LayerMeta[] = [];
+  const walk = (ns: readonly LayerMeta[]): void => ns.forEach((n) => (all.push(n), n.masks && walk(n.masks), n.children && walk(n.children)));
+  walk(nodes);
+  if (!all.some((n) => n.kind === "paint")) return "It has no layers of pixels this can read.";
+  // (canvast's own masks' pictures, kept as in OpenRaster)
+  const pics = new Map<string, ImageBitmap>();
+  for (const [id, f] of pngs) {
+    const b = await get(f.src);
+    if (!b) continue;
+    try {
+      pics.set(id, await createImageBitmap(b));
+    } catch {
+      /* (left empty) */
+    }
+  }
+  return make((p) => {
+    p.nodes = nodes;
+    for (const n of all) {
+      if (!n.tiles) continue;
+      let c = pixels.get(n.id);
+      const b = pics.get(n.id);
+      if (!c) {
+        c = makeCanvas(W, H);
+        if (b) ctxOf(c).drawImage(b, 0, 0);
+      }
+      p.canvases.set(n.id, c);
+      p.touched(n.id, { x0: 0, y0: 0, x1: W, y1: H });
+    }
+    for (const n of all) {
+      const b = n.colorize ? pics.get(`${n.id}:coloring`) : undefined, layer = b ? all.find((l) => l.masks?.includes(n)) : undefined;
+      if (!b || !layer) continue;
+      const c = makeCanvas(W, H);
+      ctxOf(c).drawImage(b, 0, 0);
+      p.colorizing.set(n.id, { coloring: c, parentRev: p.revOf(layer.id), keyRev: p.revOf(n.id), sig: colorizeSig(n.colorize!), filtered: null, filterRev: -1, filterSig: "" });
+    }
+    p.active = active || [...all].reverse().find((n) => n.kind === "paint")!.id;
+  });
+}
+

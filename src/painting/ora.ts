@@ -91,6 +91,8 @@ interface Tag {
   name: string;
   attrs: Record<string, string>;
   children: Tag[];
+  /** The words directly inside it (between its tags), where it has any. */
+  text?: string;
 }
 
 /** A small XML reader: elements and their attributes (text, comments and declarations are skipped). */
@@ -98,7 +100,14 @@ export function parseXml(xml: string): Tag | null {
   const root: Tag = { name: "#root", attrs: {}, children: [] };
   const open: Tag[] = [root];
   const re = /<!--[\s\S]*?-->|<\?[\s\S]*?\?>|<!\[CDATA\[[\s\S]*?\]\]>|<!DOCTYPE[^>]*>|<\/\s*([\w:.-]+)\s*>|<([\w:.-]+)((?:\s+[\w:.-]+\s*=\s*(?:"[^"]*"|'[^']*'))*)\s*(\/?)>/g;
+  let last = 0;
   for (const m of xml.matchAll(re)) {
+    const between = xml.slice(last, m.index);
+    last = m.index + m[0].length;
+    if (between.trim()) {
+      const top = open[open.length - 1]!;
+      top.text = (top.text ?? "") + unesc(between);
+    }
     if (m[1]) {
       if (open.length > 1) open.pop();
       continue;

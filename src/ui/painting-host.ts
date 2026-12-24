@@ -548,7 +548,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const rec = await assets.record(h).catch(() => undefined);
     if (!rec) return false;
     const pkg = await import("../painting");
-    const p = await pkg.fromOra((name) => zipEntry(rec.blob, [name]));
+    // (the original's own file, or OpenRaster)
+    const p = await (/\.kra$/i.test(rec.name) ? pkg.fromKra : pkg.fromOra)((name) => zipEntry(rec.blob, [name]));
     if (typeof p === "string") {
       d.say(`“${rec.name}” could not be opened: ${p}`);
       return false;
@@ -675,15 +676,17 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       if (v) author[k] = v;
     }
     p.infoSaved(author);
-    const parts = await pkg.oraParts(p, extras);
+    // (in the file's own format: the original's .kra, or OpenRaster)
+    const kra = /\.kra$/i.test(as ?? a.name), mime = kra ? pkg.KRA_MIME : pkg.ORA_MIME;
+    const parts = await (kra ? pkg.kraParts : pkg.oraParts)(p, extras);
     const blob = await writeZip(parts.map((x) => ({ name: x.name, data: x.data })));
-    const file = new File([blob], as ?? a.name, { type: pkg.ORA_MIME });
+    const file = new File([blob], as ?? a.name, { type: mime });
     let h: string | null;
     const hash = a.tag;
     const had = hash ? await session.catalog?.entry(hash).catch(() => undefined) : undefined;
     if (backup && hash && had && !had.deletedAt) {
       const old = await assets.record(hash).catch(() => undefined);
-      if (old) await keepBeside(a, new File([old.blob], backup, { type: pkg.ORA_MIME }));
+      if (old) await keepBeside(a, new File([old.blob], backup, { type: mime }));
     }
     if (as) h = await keepBeside(a, file);
     else if (hash && had && !had.deletedAt) h = await session.saveVersion(hash, file);
@@ -995,12 +998,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!h) {
           if (ctx.caller === "agent") return { ok: false, error: '"hash" names the library item to open.' };
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
-          const items = list.filter((e) => e.present && !meta(e).hidden && /\.ora$/i.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          const items = list.filter((e) => e.present && !meta(e).hidden && /\.(ora|kra)$/i.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
           h = await openLibraryPicker(null, items, { noun: ["painting", "paintings"] });
           if (!h) return { ok: true, unseen: true };
         }
         if (ap.showTag(h)) return { ok: true, what: ap.name };
-        return (await load(ap, h)) ? { ok: true, what: ap.name } : { ok: false, error: "That item is not a painting this can open (OpenRaster, .ora)." };
+        return (await load(ap, h)) ? { ok: true, what: ap.name } : { ok: false, error: "That item is not a painting this can open (OpenRaster .ora, or the original's .kra)." };
       }
       case "docClose": {
         // (changes not saved: asked, as the original asks: save them, throw them away, or keep the painting open)
@@ -1320,8 +1323,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
             name = (await promptDialog({ title: "Save As", lines: ["File name:"], value: ap.name, confirmLabel: "Save" })) ?? "";
             if (!name.trim()) return { ok: true, unseen: true };
           }
-          const stem = cleanName(splitName(name.trim()).ext.toLowerCase() === "ora" ? splitName(name.trim()).stem : name.trim(), "kept", "painting");
-          const h = await save(ap, `${stem}.ora`);
+          // (its type from the name typed: .kra or .ora; none typed: the painting's own)
+          const typed = splitName(name.trim()).ext.toLowerCase(), ext = typed === "kra" || typed === "ora" ? typed : /\.kra$/i.test(ap.name) ? "kra" : "ora";
+          const stem = cleanName(typed === "kra" || typed === "ora" ? splitName(name.trim()).stem : name.trim(), "kept", "painting");
+          const h = await save(ap, `${stem}.${ext}`);
           return h ? { ok: true, made: [h], what: ap.name } : { ok: false, error: "The painting was not saved." };
         }
         const pkg = await import("../painting"), taken = await takenIn(ap);
