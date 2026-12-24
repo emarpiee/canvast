@@ -486,3 +486,68 @@ export function perspDrag(fn: PerspHandle, click: Projective, b: Bounds, from: P
   const near1 = cross(d[0]!, to, otherD, d[2]!) ?? d[2]!, near2 = cross(d[1]!, to, otherD, d[2]!) ?? d[3]!;
   return quadMap(s, [d[0]!, d[1]!, near1, near2]) ?? click;
 }
+
+/**
+ * A picture drawn through a projective matrix over a canvas (each pixel read back through the inverse, mixed from the four round it by
+ * their opacity): the canvas's own drawing cannot bend a picture so.
+ */
+export function drawProjective(x: CanvasRenderingContext2D, from: HTMLCanvasElement, h: Projective): void {
+  const inv = invertP(h), W = x.canvas.width, H = x.canvas.height, sw = from.width, sh = from.height;
+  if (!inv) return;
+  // (only the box the picture lands in; a corner going to infinity: the whole canvas)
+  const box: Pt[] = [[0, 0], [sw, 0], [0, sh], [sw, sh]], ends = box.map((q) => applyP(h, q)), w0 = h[8];
+  const corners = box.map(([u, v]) => h[6] * u + h[7] * v + h[8]);
+  const whole = ends.some((q) => !q) || corners.some((w) => Math.sign(w) !== Math.sign(w0));
+  const xs = whole ? [0, W] : ends.map((q) => q![0]), ys = whole ? [0, H] : ends.map((q) => q![1]);
+  const x0 = Math.max(0, Math.floor(Math.min(...xs))), y0 = Math.max(0, Math.floor(Math.min(...ys))), x1 = Math.min(W, Math.ceil(Math.max(...xs))), y1 = Math.min(H, Math.ceil(Math.max(...ys)));
+  if (x1 <= x0 || y1 <= y0) return;
+  const src = from.getContext("2d")!.getImageData(0, 0, sw, sh).data, bw = x1 - x0, out = new ImageData(bw, y1 - y0), o = out.data;
+  for (let y = y0; y < y1; y++)
+    for (let xx = x0; xx < x1; xx++) {
+      const px = xx + 0.5, py = y + 0.5, w = inv[6] * px + inv[7] * py + inv[8];
+      if (Math.abs(w) < 1e-12) continue;
+      const su = (inv[0] * px + inv[1] * py + inv[2]) / w, sv = (inv[3] * px + inv[4] * py + inv[5]) / w;
+      // (a point that comes from behind the horizon is not the picture's)
+      if (Math.sign(h[6] * su + h[7] * sv + h[8]) !== Math.sign(w0)) continue;
+      const u = su - 0.5, v = sv - 0.5;
+      if (u <= -1 || v <= -1 || u >= sw || v >= sh) continue;
+      const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
+      let r = 0, g = 0, b = 0, a = 0;
+      for (const [dx, dy, wt] of [[0, 0, (1 - fu) * (1 - fv)], [1, 0, fu * (1 - fv)], [0, 1, (1 - fu) * fv], [1, 1, fu * fv]] as const) {
+        const sx = iu + dx, sy = iv + dy;
+        if (sx < 0 || sy < 0 || sx >= sw || sy >= sh || !wt) continue;
+        const k = (sy * sw + sx) * 4, al = src[k + 3]! * wt;
+        r += src[k]! * al;
+        g += src[k + 1]! * al;
+        b += src[k + 2]! * al;
+        a += al;
+      }
+      if (a <= 0) continue;
+      const k = ((y - y0) * bw + (xx - x0)) * 4;
+      o[k] = r / a;
+      o[k + 1] = g / a;
+      o[k + 2] = b / a;
+      o[k + 3] = a;
+    }
+  const sheet = document.createElement("canvas");
+  sheet.width = bw;
+  sheet.height = y1 - y0;
+  sheet.getContext("2d")!.putImageData(out, 0, 0);
+  x.drawImage(sheet, x0, y0);
+}
+
+/** A transform mask's move, as the engine keeps it (`LayerMeta["transform"]`). */
+export interface MaskMove { dx: number; dy: number; sx: number; sy: number; angle: number; shx?: number; shy?: number; ax?: number; ay?: number; cam?: number; br?: number; oc?: readonly [number, number]; persp?: readonly number[] }
+/** Whether a transform mask needs the whole free transform (more than a move, scale and turn about the painting's centre). */
+export const isFullMove = (t: MaskMove): boolean => !!(t.shx || t.shy || t.ax || t.ay || t.br || t.oc || (t.persp && t.persp.length === 9));
+/**
+ * A transform mask's whole matrix in the painting's pixels, as the original's free transform makes it: from its centre before, its box's
+ * turn, scale, shear, then its turns as the camera sees them (or its four-point perspective), then to where its centre goes.
+ */
+export function moveMatrix(t: MaskMove, w: number, h: number): Projective {
+  const oc: Pt = t.oc ?? [w / 2, h / 2], tc: Pt = [w / 2 + t.dx, h / 2 + t.dy];
+  const [p0, p1, p2, p3] = linear({ sx: t.sx, sy: t.sy, shx: t.shx ?? 0, shy: t.shy ?? 0, az: 0 }), br = -(t.br ?? 0), c = Math.cos(br), s = Math.sin(br);
+  const inner: Projective = [p0 * c + p2 * s, -p0 * s + p2 * c, 0, p1 * c + p3 * s, -p1 * s + p3 * c, 0, 0, 0, 1];
+  const turn: Projective = t.persp && t.persp.length === 9 ? (t.persp as unknown as Projective) : turnOf({ oc, tc, sx: 1, sy: 1, shx: 0, shy: 0, az: (t.angle * Math.PI) / 180, pivot: [0, 0], ax: t.ax ?? 0, ay: t.ay ?? 0, cam: t.cam ?? 1024 });
+  return mulP([1, 0, tc[0], 0, 1, tc[1], 0, 0, 1], mulP(turn, mulP(inner, [1, 0, -oc[0], 0, 1, -oc[1], 0, 0, 1])));
+}

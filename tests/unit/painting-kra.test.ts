@@ -74,8 +74,33 @@ describe("the original's own file: transform masks", () => {
       expect(c).toBeCloseTo(a, 6);
       expect(d).toBeCloseTo(b, 6);
     }
-    // (a tilt is not canvast's: not read)
-    expect(readTransformConfig(xml.replace('<aX type="value" value="0"/>', '<aX type="value" value="0.5"/>'), 800, 600)).toBeNull();
+  });
+  it("a tilted, sheared mask about another centre comes back whole and maps points as the original's free transform does", async () => {
+    const { transformConfig, readTransformConfig } = await import("../../src/painting/kra");
+    const { moveMatrix, applyP } = await import("../../src/painting/transform");
+    const t = { dx: 20, dy: 10, sx: 1.2, sy: 0.8, angle: 15, shx: 0.3, shy: -0.1, ax: 0.4, ay: -0.25, cam: 900, oc: [250, 200] as const };
+    const back = readTransformConfig(transformConfig(t, 800, 600), 800, 600)!;
+    expect(back).toMatchObject({ shx: 0.3, shy: -0.1, cam: 900, oc: [250, 200] });
+    expect(back.ax).toBeCloseTo(0.4, 9);
+    // (the original's steps: from its centre, scale, shear x by y then y by x, turn about Z, Y, X in space, seen from the camera, to its centre after)
+    const original = (x: number, y: number): [number, number] => {
+      let u = (x - 250) * 1.2, v = (y - 200) * 0.8;
+      u += 0.3 * v;
+      v += -0.1 * u;
+      const az = (15 * Math.PI) / 180, [x1, y1] = [u * Math.cos(az) - v * Math.sin(az), u * Math.sin(az) + v * Math.cos(az)];
+      const [x2, z2] = [x1 * Math.cos(-0.25), -x1 * Math.sin(-0.25)];
+      const [y3, z3] = [y1 * Math.cos(0.4) - z2 * Math.sin(0.4), y1 * Math.sin(0.4) + z2 * Math.cos(0.4)], k = 1 - z3 / 900;
+      return [x2 / k + 420, y3 / k + 310];
+    };
+    for (const [x, y] of [[0, 0], [700, 50], [300, 550]]) {
+      const got = applyP(moveMatrix(back, 800, 600), [x!, y!])!, want = original(x!, y!);
+      expect(got[0]).toBeCloseTo(want[0], 6);
+      expect(got[1]).toBeCloseTo(want[1], 6);
+    }
+    // (a four-point perspective comes back as its matrix; a warp is not canvast's: not read)
+    const persp = [1, 0.1, 5, 0, 1, 0, 0.0004, 0, 1];
+    expect(readTransformConfig(transformConfig({ ...t, persp }, 800, 600), 800, 600)!.persp).toEqual(persp);
+    expect(readTransformConfig('<transform_params><data mode="1"><warp_transform/></data></transform_params>', 800, 600)).toBeNull();
   });
 });
 

@@ -137,7 +137,7 @@ export function resizeCanvas(p: Painting, w: number, h: number, x: number, y: nu
   y = Math.round(y);
   if (w === p.width && h === p.height && !x && !y) return { ok: true, title: "Resize Image", what: "No change" };
   const cx = p.width / 2, cy = p.height / 2;
-  return resized(p, "Resize Image", w, h, (v) => ({ ...v, x: v.x + x, y: v.y + y }), (t) => ({ ...t, dx: cx + t.dx + x - w / 2, dy: cy + t.dy + y - h / 2 }), [x, y]);
+  return resized(p, "Resize Image", w, h, (v) => ({ ...v, x: v.x + x, y: v.y + y }), (t) => ({ ...t, dx: cx + t.dx + x - w / 2, dy: cy + t.dy + y - h / 2, ...(t.oc ? { oc: [t.oc[0] + x, t.oc[1] + y] as const } : {}) }), [x, y]);
 }
 
 /** Scale Image To New Size: w × h px with the filter, at the resolution (pixels per inch). */

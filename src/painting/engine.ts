@@ -21,6 +21,7 @@ import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } fr
 import type { Composition } from "./compositions";
 import { type Shape, type TipPicture, autoShape, autoTip, colourTip, lightnessBy, pictureShape, tipApplication, tipPicture, tipPictureOf } from "./tip";
 import type { ColorizeMeta } from "./colorize";
+import { drawProjective, isAffine, isFullMove, moveMatrix, toAffine } from "./transform";
 
 /**
  * A painting: layers of pixels, a selection, and the history of what was done. Pixels are drawn with the browser's 2D canvas, which the
@@ -138,8 +139,12 @@ export interface LayerMeta {
   mask?: MaskKind;
   /** A colorize mask's key strokes and options (its key strokes' pixels are its own). */
   colorize?: ColorizeMeta;
-  /** A transform mask's move, scale and turn (degrees), about the painting's centre. */
-  transform?: { dx: number; dy: number; sx: number; sy: number; angle: number };
+  /**
+   * A transform mask's move, scale and turn (degrees), about the painting's centre; as the original's free transform also its shear, its
+   * turns about X and Y (radians) seen from the camera's height, its box's turn (radians), its centre before (px; the painting's centre
+   * when missing) and its four-point perspective (a matrix, in place of the turns).
+   */
+  transform?: { dx: number; dy: number; sx: number; sy: number; angle: number; shx?: number; shy?: number; ax?: number; ay?: number; cam?: number; br?: number; oc?: readonly [number, number]; persp?: readonly number[] };
   visible: boolean;
   locked: boolean;
   /** Paint only where the layer has paint already. */
@@ -1359,6 +1364,21 @@ export class Painting {
         }
         const keys = cz.edit ? ((this.stand?.id === m.id ? this.stand.canvas : this.canvases.get(m.id)) ?? null) : null;
         if (keys) cx.drawImage(keys, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+      } else if (m.mask === "transform" && m.transform && isFullMove(m.transform)) {
+        // (with shear, a turn about X or Y, a box turn, another centre or a perspective: the original's whole free transform)
+        const hm = moveMatrix(m.transform, this.width, this.height), [o, ox] = sheet();
+        ox.save();
+        ox.beginPath();
+        ox.rect(b.x0, b.y0, w, h);
+        ox.clip();
+        if (isAffine(hm)) {
+          const a = toAffine(hm);
+          ox.setTransform(a[0], a[1], a[2], a[3], a[4], a[5]);
+          ox.drawImage(c, 0, 0);
+        } else drawProjective(ox, c, hm);
+        ox.restore();
+        c = o;
+        cx = ox;
       } else if (m.mask === "transform" && m.transform) {
         const t = m.transform, [o, ox] = sheet();
         ox.save();

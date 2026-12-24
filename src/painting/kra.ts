@@ -152,26 +152,39 @@ type Move = NonNullable<LayerMeta["transform"]>;
  */
 export function transformConfig(t: Move, w: number, h: number): string {
   const v = (k: string, x: number | string): string => `   <${k} type="value" value="${x}"/>\n`, pt = (k: string, x: number, y: number): string => `   <${k} type="pointf" x="${x}" y="${y}"/>\n`;
-  const turn = ((((t.angle % 360) + 360) % 360) * Math.PI) / 180;
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE transform_params>\n<transform_params>\n <main id="tooltransformparams"/>\n <data mode="0">\n  <free_transform>\n${pt("transformedCenter", w / 2 + t.dx, h / 2 + t.dy)}${pt("originalCenter", w / 2, h / 2)}${pt("rotationCenterOffset", 0, 0)}${v("transformAroundRotationCenter", 0)}${v("aX", 0)}${v("aY", 0)}${v("aZ", turn)}   <cameraPos type="vector3d" x="0" y="0" z="1024"/>\n${v("scaleX", t.sx)}${v("scaleY", t.sy)}${v("shearX", 0)}${v("shearY", 0)}${v("boundsRotation", 0)}${v("keepAspectRatio", 0)}   <flattenedPerspectiveTransform type="transform" m11="1" m12="0" m13="0" m21="0" m22="1" m23="0" m31="0" m32="0" m33="1"/>\n${v("filterId", "Bicubic")}  </free_transform>\n </data>\n</transform_params>\n`;
+  const turn = ((((t.angle % 360) + 360) % 360) * Math.PI) / 180, oc = t.oc ?? [w / 2, h / 2];
+  // (its four-point perspective, in the original's order: x' = m11 x + m21 y + m31, y' = m12 x + m22 y + m32, w = m13 x + m23 y + m33)
+  const q = t.persp && t.persp.length === 9 ? t.persp : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const persp = `m11="${q[0]}" m12="${q[3]}" m13="${q[6]}" m21="${q[1]}" m22="${q[4]}" m23="${q[7]}" m31="${q[2]}" m32="${q[5]}" m33="${q[8]}"`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE transform_params>\n<transform_params>\n <main id="tooltransformparams"/>\n <data mode="${t.persp && t.persp.length === 9 ? 4 : 0}">\n  <free_transform>\n${pt("transformedCenter", w / 2 + t.dx, h / 2 + t.dy)}${pt("originalCenter", oc[0], oc[1])}${pt("rotationCenterOffset", 0, 0)}${v("transformAroundRotationCenter", 0)}${v("aX", t.ax ?? 0)}${v("aY", t.ay ?? 0)}${v("aZ", turn)}   <cameraPos type="vector3d" x="0" y="0" z="${t.cam ?? 1024}"/>\n${v("scaleX", t.sx)}${v("scaleY", t.sy)}${v("shearX", t.shx ?? 0)}${v("shearY", t.shy ?? 0)}${v("boundsRotation", t.br ?? 0)}${v("keepAspectRatio", 0)}   <flattenedPerspectiveTransform type="transform" ${persp}/>\n${v("filterId", "Bicubic")}  </free_transform>\n </data>\n</transform_params>\n`;
 }
 /**
- * The original's transform mask read back: a free transform with no tilt, shear or perspective (what canvast's mask does), its centres
- * wherever they are; null for any other.
+ * The original's transform mask read back: its free transform (or four-point perspective) whole, as canvast's mask keeps it; one with
+ * no shear, tilt, box turn or perspective as a move, scale and turn about the painting's centre. Null for a warp, cage, liquify or mesh.
  */
 export function readTransformConfig(xml: string | null, w: number, h: number): Move | null {
-  const data = (xml ? parseXml(xml) : null)?.children.find((c) => c.name === "data");
-  const f = data?.attrs["mode"] === "0" ? data.children.find((c) => c.name === "free_transform") : undefined;
+  const data = (xml ? parseXml(xml) : null)?.children.find((c) => c.name === "data"), mode = data?.attrs["mode"];
+  const f = mode === "0" || mode === "4" ? data!.children.find((c) => c.name === "free_transform") : undefined;
   if (!f) return null;
-  const at = (k: string, a = "value"): number => Number(f.children.find((c) => c.name === k)?.attrs[a] ?? NaN);
-  const flat = (a: number): boolean => !Number.isFinite(a) || (Math.abs(Math.sin(a)) < 1e-6 && Math.cos(a) > 0);
-  if (!flat(at("aX")) || !flat(at("aY")) || Math.abs(at("shearX") || 0) > 1e-6 || Math.abs(at("shearY") || 0) > 1e-6) return null;
+  const el = (k: string): Tag | undefined => f.children.find((c) => c.name === k);
+  const at = (k: string, a = "value"): number => Number(el(k)?.attrs[a] ?? NaN);
+  const angle = (a: number): number => (Number.isFinite(a) ? Math.atan2(Math.sin(a), Math.cos(a)) : 0);
   const sx = at("scaleX"), sy = at("scaleY"), turn = at("aZ") || 0, tx = at("transformedCenter", "x"), ty = at("transformedCenter", "y"), ox = at("originalCenter", "x"), oy = at("originalCenter", "y");
   if (![sx, sy, tx, ty, ox, oy].every(Number.isFinite) || !sx || !sy) return null;
+  const deg = (a: number): number => Math.round(((((a * 180) / Math.PI + 180) % 360 + 360) % 360 - 180) * 1e6) / 1e6;
+  const shx = at("shearX") || 0, shy = at("shearY") || 0, ax = angle(at("aX")), ay = angle(at("aY")), br = at("boundsRotation") || 0, cam = at("cameraPos", "z");
+  const pm = el("flattenedPerspectiveTransform")?.attrs ?? {}, m = (k: string, d: number): number => (Number.isFinite(Number(pm[k])) && pm[k] !== undefined ? Number(pm[k]) : d);
+  const persp = mode === "4" ? [m("m11", 1), m("m21", 0), m("m31", 0), m("m12", 0), m("m22", 1), m("m32", 0), m("m13", 0), m("m23", 0), m("m33", 1)] : null;
+  if (Math.abs(shx) > 1e-9 || Math.abs(shy) > 1e-9 || Math.abs(ax) > 1e-9 || Math.abs(ay) > 1e-9 || Math.abs(br) > 1e-9 || persp) {
+    // (the whole free transform: its centres where they are)
+    return {
+      dx: tx - w / 2, dy: ty - h / 2, sx, sy, angle: deg(turn), ...(shx ? { shx } : {}), ...(shy ? { shy } : {}), ...(ax ? { ax } : {}), ...(ay ? { ay } : {}),
+      ...(Number.isFinite(cam) && cam > 0 && cam !== 1024 ? { cam } : {}), ...(br ? { br } : {}), ...(ox !== w / 2 || oy !== h / 2 ? { oc: [ox, oy] as const } : {}), ...(persp ? { persp } : {}),
+    };
+  }
   // (p' = T + R·S·(p − O), as canvast's C + d + R·S·(p − C): d = T − C − R·S·(O − C))
   const qx = (ox - w / 2) * sx, qy = (oy - h / 2) * sy, c = Math.cos(turn), s = Math.sin(turn);
-  const deg = (((turn * 180) / Math.PI + 180) % 360 + 360) % 360 - 180;
-  return { dx: tx - w / 2 - (qx * c - qy * s), dy: ty - h / 2 - (qx * s + qy * c), sx, sy, angle: Math.round(deg * 1e6) / 1e6 };
+  return { dx: tx - w / 2 - (qx * c - qy * s), dy: ty - h / 2 - (qx * s + qy * c), sx, sy, angle: deg(turn) };
 }
 
 /**
