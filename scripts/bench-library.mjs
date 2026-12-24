@@ -203,6 +203,27 @@ async function memoryPass({ app, page }) {
   for (const f of [0.3, 0.5, 0.7, 0.9, 0.4, 0.8]) { await page.evaluate((k) => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop = sc.scrollHeight * k; }, f); far.push(await whole()); await page.waitForTimeout(500); }
   console.log(`cpu, blank: ms until no card in view is blank: the next six screens ${near.join(" ")}; six jumps far away ${far.join(" ")}`);
   await view("notes");
+  if (args.includes("--probe")) {
+    // (what makes the browser give back the pictures it keeps of the Library after a jump around it: one thing at a time, each measured)
+    const tab = async () => { let t = 0; for (const pid of await app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.type === "Tab").map((m) => m.pid))) t += pss(pid); return Math.round(t); };
+    const press = () => cdp.send("Memory.simulatePressureNotification", { level: "critical" });
+    const step = async (what, fn) => { await fn(); await page.waitForTimeout(2500); console.log(`cpu, probe: ${what}: page ${await tab()} MB`); };
+    const frames = () => page.evaluate(async () => { const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:99999"; document.body.append(d); for (let i = 0; i < 60; i++) { d.style.background = i % 2 ? "#123" : "#321"; await new Promise((r) => requestAnimationFrame(r)); } d.remove(); });
+    await step("Notes, 2.5 s after the Library", async () => {});
+    await step("asked at once", press);
+    await page.waitForTimeout(35_000);
+    await step("after the app's own rest (30 s)", async () => {});
+    await step("asked again", press);
+    await step("60 frames drawn over the whole window", frames);
+    await step("asked after the frames", press);
+    await step("the Library shown again 3 s, then Notes", async () => { await view("assets"); await page.waitForTimeout(3000); await view("notes"); });
+    await step("asked after that", press);
+    await step("the window hidden 2 s and shown", async () => { await app.evaluate(async ({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.hide(); await new Promise((r) => setTimeout(r, 2000)); w.show(); }); });
+    await step("asked after that", press);
+    sampling = false;
+    await sampler;
+    return;
+  }
   await look("The Notes view");
   await look("The Notes view, 45 s later");
   await view("canvas");
