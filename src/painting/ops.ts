@@ -346,7 +346,7 @@ export function setLayer(p: Painting, id: string, props: LayerProps): Done {
     else if (props.gen !== undefined) n.gen = props.gen;
     if (props.filter !== undefined) n.filter = props.filter;
     if (props.source !== undefined) n.source = props.source;
-    if (props.file !== undefined) n.file = props.file;
+    if (props.file !== undefined) (n.file = props.file), delete n.fileSource;
     if (props.passThrough !== undefined && n.kind === "group") n.passThrough = props.passThrough;
     if (props.transform !== undefined) n.transform = props.transform;
     if (props.channels !== undefined) {

@@ -45,6 +45,7 @@ export const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
     ...(n.info && Object.keys(n.info).length ? { info: n.info } : {}),
     ...(n.channels ? { channels: n.channels } : {}),
     ...(n.file ? { file: n.file } : {}),
+    ...(n.fileSource ? { fileSource: n.fileSource } : {}),
     ...(n.vector ? { vector: n.vector } : {}),
     ...(n.passThrough ? { passThrough: true } : {}),
     ...(n.style ? { style: n.style } : {}),
@@ -188,8 +189,10 @@ export function readExtra(node: LayerMeta, extra: Record<string, unknown>, own: 
   const num = (v: string | undefined, d: number): number => (v === undefined || !Number.isFinite(Number(v)) ? d : Number(v));
   const str = (v: unknown, max = 200): string | undefined => (typeof v === "string" && v ? v.slice(0, max) : undefined);
   const filt = (v: unknown): LayerMeta["filter"] | undefined => {
-    const f = v as { id?: unknown; values?: unknown } | null;
+    const f = v as { id?: unknown; values?: unknown; raw?: { xml?: unknown; version?: unknown } } | null;
     const id = filterIdOf(f?.id);
+    // (a filter of the original's that canvast has not, kept as the original wrote it)
+    if (!id && typeof f?.id === "string" && f.id && typeof f.raw?.xml === "string") return { id: f.id.slice(0, 80), values: {}, raw: { xml: f.raw.xml.slice(0, 200000), version: String(f.raw.version ?? "1").slice(0, 8) } };
     // (an older file's filter is read by its id as the original names it; its old values are not, and a filter with none in the release is left out)
     return id ? { id, values: id === f!.id ? cleanValues(id, f!.values) : defaultValues(id) } : undefined;
   };
@@ -204,6 +207,7 @@ export function readExtra(node: LayerMeta, extra: Record<string, unknown>, own: 
     const at = extra["cloneAt"] as { x?: unknown; y?: unknown } | undefined;
     if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) node.cloneAt = { x: Math.round(at.x as number), y: Math.round(at.y as number) };
     if (str(extra["file"], 100)) node.file = str(extra["file"], 100)!;
+    if (str(extra["fileSource"], 2000)) node.fileSource = str(extra["fileSource"], 2000)!;
     if (kind === "vector") node.vector = typeof extra["vector"] === "string" && extra["vector"].length <= 32e6 ? extra["vector"] : "[]"; // (never cut: cut JSON reads as nothing)
   }
   const style = cleanStyle(extra["style"]);

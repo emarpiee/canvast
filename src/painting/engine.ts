@@ -81,6 +81,8 @@ export interface FilterSettings {
   id: string;
   /** Its settings: numbers, choices, ticks, colours and curves (as the original writes them). */
   values: Record<string, number | string | boolean>;
+  /** A filter of the original's that canvast has not: its settings as the original wrote them (kept to be written back; it changes nothing here). */
+  raw?: { xml: string; version: string };
 }
 
 /** A colorize mask's results: its colouring (and what made it), its prefiltered source shown while editing (and what made that). */
@@ -124,6 +126,8 @@ export interface LayerMeta {
   cloneAt?: { x: number; y: number };
   /** A file layer's library item. */
   file?: string;
+  /** A file layer's path from the painting, as the original's file wrote it, while its file is not in the library (written back as it was). */
+  fileSource?: string;
   /** A vector layer's items, as the app keeps them (JSON the package does not read: the host draws and edits them). */
   vector?: string;
   /** A group drawn with the layers under it, not on its own first (its layers' blend modes reach what is under it). */

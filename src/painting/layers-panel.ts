@@ -596,7 +596,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     const n = f.node, was = JSON.stringify({ fill: n.fill, gen: n.gen, filter: n.filter, transform: n.transform, opacity: n.opacity, blend: n.blend, source: n.source, channels: n.channels });
     const draft: LayerMeta = { ...n, ...(n.filter ? { filter: { ...n.filter, values: { ...n.filter.values } } } : {}), ...(n.transform ? { transform: { ...n.transform } } : {}) };
     // (a filter layer or mask whose filter could not be read, as one an older file names that the release has not: Levels, to choose another)
-    if (!(draft.filter && FILTERS[draft.filter.id]) && (n.kind === "filter" || n.mask === "filter")) draft.filter = { id: "levels", values: defaultValues("levels") };
+    if (!(draft.filter && (FILTERS[draft.filter.id] || draft.filter.raw)) && (n.kind === "filter" || n.mask === "filter")) draft.filter = { id: "levels", values: defaultValues("levels") };
     const others = p.all().filter((x) => x.id !== n.id && x.kind !== "group");
     const dlg = c.dialog({
       className: "confirm pt-props-dlg",
@@ -628,7 +628,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       if (n.kind === "clone" && others.length) out.push({ k: "source", t: "choice", label: "Shows", opts: others.map((x) => [x.id, x.name] as const), def: others[0]!.id, dropdown: true });
       if (draft.filter) {
         const fl = draft.filter;
-        out.push({ k: "filter", t: "choice", label: "Filter", opts: FILTER_IDS.map((x) => [x, FILTERS[x]!.name] as const), def: fl.id, dropdown: true });
+        out.push({ k: "filter", t: "choice", label: "Filter", opts: [...(FILTERS[fl.id] ? [] : [[fl.id, `${fl.id} (kept)`] as const]), ...FILTER_IDS.map((x) => [x, FILTERS[x]!.name] as const)], def: fl.id, dropdown: true });
       }
       if (draft.transform)
         for (const k of ["dx", "dy", "sx", "sy", "angle"] as const)
