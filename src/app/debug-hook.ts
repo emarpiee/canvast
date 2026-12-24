@@ -308,6 +308,8 @@ export interface DebugHook {
   paintingPixel(x: number, y: number, layer?: string): number[] | null;
   /** A part of a painting's file in the library (its maindoc.xml, its stack.xml…) as text. */
   paintingFilePart(hash: string, name: string): Promise<string | null>;
+  /** What the app does on closing, now: an autosave copy of the painting with changes (its timer's work). */
+  paintingAutosave(): Promise<void>;
   paintingSelected(): number;
   /** The Painting view's pixel over a point of the painting, as drawn now. */
   paintingShownPixel(x: number, y: number): number[] | null;
@@ -391,7 +393,7 @@ export interface DebugDeps {
   /** Whether the canvas draws this original as locked (a hidden item's encrypted file while the Hidden items are locked). */
   pictureLocked: (hash: string) => boolean;
   appView: () => AppView;
-  painting?: { state(): Record<string, unknown> | null; pixel(x: number, y: number, layer?: string): number[] | null; shownPixel(x: number, y: number): number[] | null; gpuStrokesOnAnyCard(on: boolean): void; selected(): number; filePart(hash: string, name: string): Promise<string | null> };
+  painting?: { state(): Record<string, unknown> | null; pixel(x: number, y: number, layer?: string): number[] | null; shownPixel(x: number, y: number): number[] | null; gpuStrokesOnAnyCard(on: boolean): void; selected(): number; filePart(hash: string, name: string): Promise<string | null>; saveIfChanged(): Promise<void> };
   /** Write a setting of this device by key (tests: travel and tour settings). */
   setSetting: (key: string, value: unknown) => void;
   getSetting: (key: string) => unknown;
@@ -846,6 +848,7 @@ export function installDebugHook(
     painting: () => deps.painting?.state() ?? null,
     paintingPixel: (x, y, layer) => deps.painting?.pixel(x, y, layer) ?? null,
     paintingFilePart: async (hash, name) => (await deps.painting?.filePart(hash, name)) ?? null,
+    paintingAutosave: async () => void (await deps.painting?.saveIfChanged()),
     paintingSelected: () => deps.painting?.selected() ?? 0,
     paintingShownPixel: (x, y) => deps.painting?.shownPixel(x, y) ?? null,
     paintingGpuStrokesOnAnyCard: (on) => deps.painting?.gpuStrokesOnAnyCard(on),

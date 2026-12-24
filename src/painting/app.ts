@@ -662,6 +662,8 @@ export interface PaintingApp {
   show(p: Painting, name: string, changed?: boolean): void;
   /** The painting was saved (as `name`). */
   saved(name: string): void;
+  /** Mark it as having changes not saved (an autosave copy opened in its file's place). */
+  unsavedNow(): void;
   /** Its view is shown or hidden (pointer and keys are its own while shown). */
   visible(on: boolean): void;
   /** For tests and the debug hook. */
@@ -9790,6 +9792,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (i < 0) return false;
       act("docPick", { index: i }, false);
       return true;
+    },
+    unsavedNow() {
+      unsaved = true;
+      if (current) current.unsaved = true;
+      drawDocs();
     },
     saved(n) {
       name = n;

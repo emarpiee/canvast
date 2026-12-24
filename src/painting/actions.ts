@@ -40,7 +40,7 @@ const LAYER: ActionOption = { name: "layer", type: "text", doc: "the layer's id 
 export const PAINTING_ACTIONS = {
   // the painting
   new: { title: "New painting", hint: "A blank painting, ready to paint", kind: "file", icon: "squarePlus", options: [{ name: "width", type: "number", doc: "px (default: as Settings say)", min: 16, max: 8192 }, { name: "height", type: "number", doc: "px", min: 16, max: 8192 }] },
-  open: { title: "Open painting", hint: "A painting from the Library", kind: "file", icon: "folderOpen", options: [{ name: "hash", type: "text", doc: "the Library item (default: choose one)" }] },
+  open: { title: "Open painting", hint: "A painting or picture from the Library", kind: "file", icon: "folderOpen", options: [{ name: "hash", type: "text", doc: "the Library item: a painting (.kra, .ora) or a picture (default: choose one)" }, { name: "show", type: "boolean", doc: "go to the painting view too (from the Library)" }] },
   docPick: { title: "Show painting", hint: "One of the paintings open, by its tab", kind: "view", icon: "panelTop", options: [{ name: "index", type: "number", doc: "0 for the first tab, left to right", min: 0, required: true }] },
   quit: { title: "Quit painting", hint: "Close every painting, back to the canvas", kind: "file", icon: "quit", keys: "Ctrl+Q", options: [] },
   docCloseAll: { title: "Close all", hint: "Every painting open (changes asked about)", kind: "file", icon: "x", keys: "Ctrl+Shift+W", options: [{ name: "discard", type: "boolean", doc: "closed without changes not saved" }] },

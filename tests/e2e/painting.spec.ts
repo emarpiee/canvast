@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import { expect, test, command } from "./harness";
 import type { App } from "./harness";
+import { makePng } from "./png";
 
 /**
  * The painting tool (src/painting/, its host src/ui/painting-host.ts): its own view with pixel layers, brushes that follow pressure,
@@ -3357,6 +3358,57 @@ test.describe("the Painting view", () => {
     await command(p, "painting.quit");
     await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("canvas");
     expect((await state(p)).hash).toBeNull();
+  });
+
+  test("a picture opens as one layer and saves back as itself; autosave keeps a copy beside the file, never the file; a save keeps a backup", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const list = async (): Promise<Array<{ name: string; hash: string }>> => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries;
+    const named = async (n: string): Promise<string | undefined> => (await list()).find((e) => e.name === n)?.hash;
+    // a PNG in the Library: its right-click menu opens it in the painting view, one layer of its pixels at its size
+    await p.evaluate(() => window.__canvastDebug.setView("assets"));
+    await p.getByTestId("assets-import-input").setInputFiles({ name: "red dot.png", mimeType: "image/png", buffer: makePng(40, 30, () => [220, 30, 30, 255]) });
+    await expect.poll(() => named("red dot.png")).toBeTruthy();
+    const first = (await named("red dot.png"))!;
+    await p.locator(`[data-testid="asset-card"][data-hash="${first}"]`).click({ button: "right" });
+    await p.getByRole("menuitem", { name: "Open in painting" }).click();
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.appView())).toBe("painting");
+    await expect.poll(async () => (await state(p)).name).toBe("red dot.png");
+    let s = await state(p);
+    expect([s.width, s.height, s.layers.map((l) => l.name)]).toEqual([40, 30, ["Layer 1"]]);
+    expect((await pixel(p, 20, 15, s.active))!.slice(0, 4)).toEqual([220, 30, 30, 255]);
+    // autosave: a copy beside it (the original's own kind of file), the picture itself untouched
+    await command(p, "painting.select", { shape: { kind: "rect", x: 0, y: 0, w: 20, h: 30 } });
+    await command(p, "painting.fill", { colour: "#0000ff" });
+    await command(p, "painting.selectNone");
+    await p.evaluate(() => window.__canvastDebug.paintingAutosave());
+    await expect.poll(() => named("red dot.png-autosave.kra")).toBeTruthy();
+    expect(await named("red dot.png")).toBe(first);
+    // opened again, it asks: the autosave copy, with its change, not saved yet
+    await command(p, "painting.docClose", { discard: true });
+    const opening = command(p, "painting.open", { hash: first });
+    const ask = p.getByTestId("choose-dialog");
+    await expect(ask).toContainText("has an autosave copy");
+    await ask.getByText("Open autosave").click();
+    await ask.getByRole("button", { name: "Open" }).click();
+    await opening;
+    await expect.poll(async () => (await state(p)).unsaved).toBe(true);
+    s = await state(p);
+    expect([s.name, s.hash, (await pixel(p, 5, 15, s.active))!.slice(0, 3)]).toEqual(["red dot.png", first, [0, 0, 255]]);
+    // a second layer: Save asks before the picture keeps only what the layers make; saved, the autosave copy is gone
+    await command(p, "painting.layerNew");
+    const saving = command(p, "painting.save");
+    await p.getByRole("button", { name: "Save picture" }).click();
+    await saving;
+    await expect.poll(async () => (await state(p)).unsaved).toBe(false);
+    expect((await state(p)).hash).not.toBe(first);
+    expect(await named("red dot.png")).toBe((await state(p)).hash);
+    await expect.poll(() => named("red dot.png-autosave.kra")).toBeUndefined();
+    // a .kra saved over: the file as it was kept beside it as its backup (name~)
+    await command(p, "painting.saveAs", { name: "red dot.kra" });
+    await stroke(p, [[5, 5, 1], [30, 5, 1]]);
+    await command(p, "painting.save");
+    await expect.poll(() => named("red dot.kra~")).toBeTruthy();
   });
 
   test("several paintings open, each in a tab: each keeps its layers and undo; closing one with changes asks first", async ({ app }) => {

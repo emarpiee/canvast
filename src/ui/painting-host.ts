@@ -1,4 +1,6 @@
 import { commands } from "../commands/registry";
+import { internal } from "../commands/guard";
+import type { CatalogEntry } from "../assets/asset-catalog";
 import type { Command, OptionSpec, Result, RunContext } from "../commands/types";
 import { resetSetting, setSetting } from "../commands/settings-commands";
 import { SETTINGS, type SettingsStore } from "../settings/settings";
@@ -115,6 +117,32 @@ const DEFAULT_LAYOUT: Layout = {
   hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"],
   sized: true,
 };
+
+/** The pictures a painting opens from (what a browser reads), and the types it saves as. */
+const OPENS_PICTURE = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
+const SAVES_AS = ["kra", "ora", "png", "jpg", "jpeg", "webp"];
+/** The picture type a file name is saved as, or null (a painting's file, or a picture no browser writes). */
+const pictureType = (name: string): "png" | "jpeg" | "webp" | null => {
+  const ext = splitName(name).ext.toLowerCase();
+  return ext === "png" ? "png" : ext === "jpg" || ext === "jpeg" ? "jpeg" : ext === "webp" ? "webp" : null;
+};
+/** A picture written as a file of that type (quality 0 to 100), or null when the browser cannot write it. */
+async function pictureBlob(pic: HTMLCanvasElement | OffscreenCanvas, type: "png" | "jpeg" | "webp", quality?: number): Promise<Blob | null> {
+  const mime = `image/${type}`, q = quality === undefined ? undefined : quality / 100;
+  const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, mime, q)) : await (pic as OffscreenCanvas).convertToBlob({ type: mime, ...(q === undefined ? {} : { quality: q }) });
+  return blob && blob.type === mime ? blob : null;
+}
+/** A picture over a colour (a JPEG has no transparency). */
+function onColour(pic: HTMLCanvasElement | OffscreenCanvas, colour: string): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = pic.width;
+  c.height = pic.height;
+  const g = c.getContext("2d")!;
+  g.fillStyle = colour;
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(pic, 0, 0);
+  return c;
+}
 
 export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   const { settings, session, assets } = d;
@@ -541,23 +569,75 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     a.recorder.clear();
   }
   async function openFirst(a: PaintingApp): Promise<void> {
+    // (as the original's recovery at start: the autosave copies of paintings never saved are offered back)
+    const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+    const names = new Set(list.filter((e) => e.present && !e.deletedAt).map((e) => `${e.folderIds?.[0] ?? ""}/${e.name}`));
+    const orphans = list.filter((e) => e.present && !e.deletedAt && /-autosave\.kra$/.test(e.name) && !names.has(`${e.folderIds?.[0] ?? ""}/${e.name.replace(/-autosave\.kra$/, "")}`));
+    let opened = false;
+    if (orphans.length) {
+      const how = await chooseDialog({ title: "Recover paintings?", lines: [`${plural(orphans.length, "painting")} never saved ${orphans.length === 1 ? "has" : "have"} an autosave copy: ${orphans.slice(0, 5).map((e) => `“${e.name.replace(/-autosave\.kra$/, "")}”`).join(", ")}${orphans.length > 5 ? "…" : ""}`], choices: [{ value: "open", label: "Open them", help: "Each in a tab, with changes to save" }, { value: "delete", label: "Delete them", help: "Their autosave copies are deleted" }, { value: "later", label: "Not now", help: "Asked again next time" }], confirmLabel: "Go on" });
+      if (how === "delete") await internal("the autosave copies the person chose to delete at start", () => session.deleteAssets(orphans.map((e) => e.hash), true));
+      if (how === "open") {
+        const pkg = await import("../painting");
+        for (const e of orphans) {
+          const rec = await assets.record(e.hash).catch(() => undefined), p = rec ? await pkg.fromKra((n) => zipEntry(rec.blob, [n])) : "gone";
+          if (typeof p === "string") continue;
+          a.show(p, e.name.replace(/-autosave\.kra$/, ""));
+          a.tag = null;
+          a.unsavedNow();
+          a.recorder.clear();
+          opened = true;
+        }
+      }
+    }
     const last = settings.get("painting.last");
     const e = last ? await session.catalog?.entry(last).catch(() => undefined) : undefined;
-    if (e && !e.deletedAt && !meta(e).hidden && (await load(a, last).catch(() => false))) return;
-    await blank(a);
+    if (e && !e.deletedAt && !meta(e).hidden && (await load(a, last, true).catch(() => false))) return;
+    if (!opened) await blank(a);
   }
-  async function load(a: PaintingApp, h: string): Promise<boolean> {
-    const rec = await assets.record(h).catch(() => undefined);
+  /** A picture opened as a painting of one layer, or why it could not be. */
+  async function pictureOf(blob: Blob): Promise<import("../painting").Painting | string> {
+    const pkg = await import("../painting"), pic = await createImageBitmap(blob).catch(() => null);
+    if (!pic) return "this browser cannot read that picture.";
+    const p = pkg.Painting.fromPicture(pic);
+    pic.close();
+    return p;
+  }
+  /**
+   * Saving as a picture keeps only what the layers make: asked first when the painting has more than one layer or anything else a picture
+   * cannot keep (as the original warns); the layers stay open. An AI agent's save goes on.
+   */
+  async function flatOk(a: PaintingApp, name: string, caller: string): Promise<boolean> {
+    const p = a.painting, pt = pictureType(name) ?? (OPENS_PICTURE.test(name) ? "png" : null);
+    if (!p || !pt || caller === "agent" || (p.nodes.length === 1 && p.nodes[0]!.kind === "paint" && !p.nodes[0]!.masks?.length)) return true;
+    return confirmDialog({ title: "Save as one picture?", lines: [`A ${pt.toUpperCase()} file keeps only the picture the layers make. The layers stay open here; save as .kra or .ora to keep them.`], confirmLabel: "Save picture", danger: false });
+  }
+  async function load(a: PaintingApp, h: string, ask = false): Promise<boolean> {
+    let rec = await assets.record(h).catch(() => undefined);
     if (!rec) return false;
     const pkg = await import("../painting");
-    // (the original's own file, or OpenRaster)
-    const p = await (/\.kra$/i.test(rec.name) ? pkg.fromKra : pkg.fromOra)((name) => zipEntry(rec.blob, [name]));
+    // (as the original's: a file with an autosave copy beside it asks which to open; the copy opened is saved as the file, the file opened
+    // throws the copy away)
+    const name = rec.name, fid = (await session.catalog?.entry(h).catch(() => undefined))?.folderIds?.[0], auto = ask ? await itemIn(fid, autoName(name)) : undefined;
+    let recovered = false;
+    if (auto) {
+      const how = await chooseDialog({ title: "Autosave found", lines: [`“${name}” has an autosave copy, made while it had changes that were not saved.`], choices: [{ value: "auto", label: "Open autosave", help: "With those changes; saving writes the file" }, { value: "file", label: "Open file", help: "As last saved; the autosave is deleted" }], confirmLabel: "Open" });
+      if (!how) return false;
+      if (how === "file") await session.deleteAssets([auto.hash], true);
+      else {
+        const copy = await assets.record(auto.hash).catch(() => undefined);
+        if (copy) (rec = { ...copy, name }), (recovered = true);
+      }
+    }
+    // (a picture, as one layer; else the original's own file, or OpenRaster)
+    const blob = rec.blob, p = recovered ? await pkg.fromKra((n) => zipEntry(blob, [n])) : OPENS_PICTURE.test(rec.name) ? await pictureOf(blob) : await (/\.kra$/i.test(rec.name) ? pkg.fromKra : pkg.fromOra)((n) => zipEntry(blob, [n]));
     if (typeof p === "string") {
       d.say(`“${rec.name}” could not be opened: ${p}`);
       return false;
     }
     a.show(p, rec.name);
     a.tag = h;
+    if (recovered) a.unsavedNow();
     a.recorder.clear();
     // its timelapse, kept beside its layers
     const list = await zipEntry(rec.blob, ["canvast/timelapse.json"]);
@@ -647,7 +727,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const fid = await folderOf(a);
     let { record, duplicate } = await assets.importFileDetailed(file, true);
     // (the library keeps one item per content: a file the same as one there, under another name, gets its name inside to be a file of its own)
-    if (duplicate && record.name !== file.name) {
+    if (duplicate && record.name !== file.name && !file.type.startsWith("image/")) {
       const parts = [...(await readZip(file)).values()].filter((e) => e.name !== "canvast/file-name.txt").map((e) => ({ name: e.name, data: e.data }));
       parts.push({ name: "canvast/file-name.txt", data: new Blob([file.name], { type: "text/plain" }) });
       ({ record } = await assets.importFileDetailed(new File([await writeZip(parts)], file.name, { type: file.type }), true));
@@ -678,11 +758,19 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       if (v) author[k] = v;
     }
     p.infoSaved(author);
-    // (in the file's own format: the original's .kra, or OpenRaster)
-    const kra = /\.kra$/i.test(as ?? a.name), mime = kra ? pkg.KRA_MIME : pkg.ORA_MIME;
-    const parts = await (kra ? pkg.kraParts : pkg.oraParts)(p, extras);
-    const blob = await writeZip(parts.map((x) => ({ name: x.name, data: x.data })));
-    const file = new File([blob], as ?? a.name, { type: mime });
+    // (in the file's own format: a picture (the layers' picture: a JPEG on white), the original's .kra, or OpenRaster; a picture of a type
+    // no browser writes (GIF, BMP…) is saved beside it as a PNG, which the painting is from then on)
+    if (!as && OPENS_PICTURE.test(a.name) && !pictureType(a.name)) as = `${splitName(a.name).stem}.png`;
+    const target = as ?? a.name, pt = pictureType(target), kra = /\.kra$/i.test(target);
+    const mime = pt ? `image/${pt}` : kra ? pkg.KRA_MIME : pkg.ORA_MIME;
+    let blob: Blob | null;
+    if (pt) blob = await pictureBlob(pt === "jpeg" ? onColour(p.comp, "#ffffff") : p.comp, pt, pt === "png" ? undefined : 92);
+    else blob = await writeZip((await (kra ? pkg.kraParts : pkg.oraParts)(p, extras)).map((x) => ({ name: x.name, data: x.data })));
+    if (!blob) {
+      d.say(`This browser cannot write ${pt?.toUpperCase()} pictures: save it as .kra or .ora.`);
+      return null;
+    }
+    const file = new File([blob], target, { type: mime });
     let h: string | null;
     const hash = a.tag;
     const had = hash ? await session.catalog?.entry(hash).catch(() => undefined) : undefined;
@@ -690,6 +778,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const old = await assets.record(hash).catch(() => undefined);
       if (old) await keepBeside(a, new File([old.blob], backup, { type: mime }));
     }
+    // (Backup on saving, as the original's: the file as it was kept beside it first, under its suffix, or numbered with .1 the newest)
+    if (!as && hash && had && !had.deletedAt && settings.get("painting.backupOnSave") && !OPENS_PICTURE.test(a.name)) await backupOf(a, hash);
+    const autos = [autoName(a.name), autoName(target)];
     if (as) h = await keepBeside(a, file);
     else if (hash && had && !had.deletedAt) h = await session.saveVersion(hash, file);
     else {
@@ -705,13 +796,69 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     }
     setSetting("painting.last", h);
     await remember(h, as ? undefined : (hash ?? undefined));
+    // (saved: its autosave copies are no longer needed, as the original's)
+    const gone: string[] = [];
+    for (const n of new Set(autos)) {
+      const e = await itemBeside(a, n);
+      if (e) gone.push(e.hash);
+    }
+    if (gone.length) await session.deleteAssets(gone, true);
     return h;
+  }
+  /** A painting's autosave copy's name, as the original's: its file's name and "-autosave.kra". */
+  const autoName = (name: string): string => `${name}-autosave.kra`;
+  /** The library item of that name in a folder (none: anywhere), or undefined. */
+  async function itemIn(fid: string | undefined, name: string): Promise<CatalogEntry | undefined> {
+    const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+    return list.find((e) => e.present && !e.deletedAt && e.name === name && (!fid || e.folderIds?.[0] === fid));
+  }
+  const itemBeside = async (a: PaintingApp, name: string): Promise<CatalogEntry | undefined> => itemIn(await folderOf(a), name);
+  /**
+   * A file kept beside the painting over the item of its name there (an autosave copy, a backup); a file of the same bytes as another
+   * item gets its name inside, as keepBeside does. Its hash.
+   */
+  async function keepCopy(a: PaintingApp, file: File): Promise<string | null> {
+    const parts = [...(await readZip(file)).values()].filter((e) => e.name !== "canvast/file-name.txt").map((e) => ({ name: e.name, data: e.data }));
+    parts.push({ name: "canvast/file-name.txt", data: new Blob([file.name], { type: "text/plain" }) });
+    const named = new File([await writeZip(parts)], file.name, { type: file.type }), had = await itemBeside(a, file.name);
+    if (had) return session.saveVersion(had.hash, named);
+    const fid = await folderOf(a), { record } = await assets.importFileDetailed(named, true);
+    if (fid) await session.organize((c) => c.updateMeta(record.hash, { addFolders: [fid] }), "Save painting");
+    else await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["painting"]);
+    return record.hash;
+  }
+  /** Backup on saving: the painting's file as it is now kept as "name~" (the suffix set), or as "name.1~" with the older ones numbered on. */
+  async function backupOf(a: PaintingApp, hash: string): Promise<void> {
+    const old = await assets.record(hash).catch(() => undefined);
+    if (!old) return;
+    const sfx = settings.get("painting.backupSuffix"), n = settings.get("painting.backupCount");
+    if (n > 1) {
+      const at = (i: number): string => `${a.name}.${i}${sfx}`;
+      const last = await itemBeside(a, at(n));
+      if (last) await session.deleteAssets([last.hash], true);
+      const moves: Array<{ hash: string; name: string }> = [];
+      for (let i = n - 1; i >= 1; i--) {
+        const e = await itemBeside(a, at(i));
+        if (e) moves.push({ hash: e.hash, name: at(i + 1) });
+      }
+      if (moves.length) await session.renameAssets(moves);
+    }
+    await keepCopy(a, new File([old.blob], n > 1 ? `${a.name}.1${sfx}` : `${a.name}${sfx}`, { type: old.type }));
+  }
+  /** Autosave, as the original's: a copy of the painting beside its file (name-autosave.kra) while it has changes; the file is not touched. */
+  const autoAt = new WeakMap<object, object>();
+  async function autosave(): Promise<void> {
+    const a = app, p = a?.painting;
+    if (!a || !p || !a.unsaved || autoAt.get(p) === p.revision) return;
+    const rev = p.revision, pkg = await import("../painting");
+    const file = new File([await writeZip((await pkg.kraParts(p)).map((x) => ({ name: x.name, data: x.data })))], autoName(a.name), { type: pkg.KRA_MIME });
+    await internal("the painting's autosave copy (Settings > Painting > Autosave every)", () => keepCopy(a, file));
+    autoAt.set(p, rev);
   }
   /** A picture of the painting as a file in the library (by `name`, cleaned, with the type's extension), tagged; its item, or null when it could not be made. */
   async function keepPicture(pic: HTMLCanvasElement | OffscreenCanvas, name: string, tag: string, type: "png" | "jpeg" | "webp" = "png", quality?: number, dpi?: number): Promise<{ hash: string; name: string; where: string } | null> {
-    const mime = `image/${type}`, q = quality === undefined ? undefined : quality / 100;
-    const blob = pic instanceof HTMLCanvasElement ? await new Promise<Blob | null>((ok) => pic.toBlob(ok, mime, q)) : await (pic as OffscreenCanvas).convertToBlob({ type: mime, ...(q === undefined ? {} : { quality: q }) });
-    if (!blob || blob.type !== mime) return null;
+    const mime = `image/${type}`, blob = await pictureBlob(pic, type, quality);
+    if (!blob) return null;
     const { record } = await assets.importFileDetailed(new File([dpi ? await pngWithDpi(blob, dpi) : blob], `${cleanName(name, "kept", "picture")}.${type === "jpeg" ? "jpg" : type}`, { type: mime }), true);
     return { hash: record.hash, name: record.name, where: await fileInLibrary(session, record.hash, settings.get("painting.folder"), [tag]) };
   }
@@ -729,16 +876,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const w = size("width", p.width), h = size("height", p.height);
     let pic: HTMLCanvasElement | OffscreenCanvas = w === p.width && h === p.height ? p.comp : ap.exportPicture(w, h, typeof o["filter"] === "string" ? o["filter"] : "Bicubic");
     // (a JPEG has no transparency; a PNG or WebP without its alpha channel is filled too)
-    if (type === "jpeg" || o["alpha"] === false) {
-      const c = document.createElement("canvas");
-      c.width = pic.width;
-      c.height = pic.height;
-      const g = c.getContext("2d")!;
-      g.fillStyle = typeof o["background"] === "string" && /^#[0-9a-f]{6}$/i.test(o["background"]) ? o["background"] : "#ffffff";
-      g.fillRect(0, 0, c.width, c.height);
-      g.drawImage(pic, 0, 0);
-      pic = c;
-    }
+    if (type === "jpeg" || o["alpha"] === false) pic = onColour(pic, typeof o["background"] === "string" && /^#[0-9a-f]{6}$/i.test(o["background"]) ? o["background"] : "#ffffff");
     const res = typeof o["resolution"] === "number" && o["resolution"] > 0 && type === "png" ? o["resolution"] : undefined;
     const kept = await keepPicture(pic, typeof o["name"] === "string" && o["name"].trim() ? o["name"].trim() : baseName(ap), "painting", type, type === "png" ? undefined : quality ?? 80, res);
     if (!kept) return { ok: false, error: `This browser cannot write ${type.toUpperCase()} pictures.` };
@@ -946,8 +1084,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   function arm(): void {
     clearInterval(autoTimer);
     const m = settings.get("painting.autosave");
-    // (a save is the command painting.save, as when the person saves: every change of the library is a command's)
-    if (m > 0) autoTimer = window.setInterval(() => void (app?.unsaved && app.painting && commands.press("painting.save")), m * 60_000);
+    // (an autosave copy, never the file itself: the file changes only when the person saves)
+    if (m > 0) autoTimer = window.setInterval(() => void autosave().catch(() => undefined), m * 60_000);
   }
   arm();
 
@@ -1000,12 +1138,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!h) {
           if (ctx.caller === "agent") return { ok: false, error: '"hash" names the library item to open.' };
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
-          const items = list.filter((e) => e.present && !meta(e).hidden && /\.(ora|kra)$/i.test(e.name)).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          const items = list.filter((e) => e.present && !meta(e).hidden && (/\.(ora|kra)$/i.test(e.name) || OPENS_PICTURE.test(e.name))).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
           h = await openLibraryPicker(null, items, { noun: ["painting", "paintings"] });
           if (!h) return { ok: true, unseen: true };
         }
+        if (o["show"] === true) d.enterView();
         if (ap.showTag(h)) return { ok: true, what: ap.name };
-        return (await load(ap, h)) ? { ok: true, what: ap.name } : { ok: false, error: "That item is not a painting this can open (OpenRaster .ora, or the original's .kra)." };
+        return (await load(ap, h, ctx.caller !== "agent")) ? { ok: true, what: ap.name } : { ok: false, error: "That item is not a painting or picture this can open (.ora, .kra, PNG, JPEG, WebP, GIF, BMP, AVIF)." };
       }
       case "docClose": {
         // (changes not saved: asked, as the original asks: save them, throw them away, or keep the painting open)
@@ -1310,6 +1449,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         return { ok: true, what: name };
       }
       case "save": {
+        if (!(await flatOk(ap, ap.name, ctx.caller))) return { ok: true, unseen: true };
         const h = await save(ap);
         return h ? { ok: true, changed: [h], what: ap.name } : { ok: false, error: "The painting was not saved." };
       }
@@ -1325,9 +1465,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
             name = (await promptDialog({ title: "Save As", lines: ["File name:"], value: ap.name, confirmLabel: "Save" })) ?? "";
             if (!name.trim()) return { ok: true, unseen: true };
           }
-          // (its type from the name typed: .kra or .ora; none typed: the painting's own)
-          const typed = splitName(name.trim()).ext.toLowerCase(), ext = typed === "kra" || typed === "ora" ? typed : /\.kra$/i.test(ap.name) ? "kra" : "ora";
-          const stem = cleanName(typed === "kra" || typed === "ora" ? splitName(name.trim()).stem : name.trim(), "kept", "painting");
+          // (its type from the name typed: .kra, .ora or a picture's; none typed: the painting's own)
+          const typed = splitName(name.trim()).ext.toLowerCase(), known = SAVES_AS.includes(typed), own = splitName(ap.name).ext.toLowerCase();
+          const ext = known ? typed : SAVES_AS.includes(own) ? own : "ora";
+          const stem = cleanName(known ? splitName(name.trim()).stem : name.trim(), "kept", "painting");
+          if (!(await flatOk(ap, `${stem}.${ext}`, ctx.caller))) return { ok: true, unseen: true };
           const h = await save(ap, `${stem}.${ext}`);
           return h ? { ok: true, made: [h], what: ap.name } : { ok: false, error: "The painting was not saved." };
         }
@@ -1692,9 +1834,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     },
   ]));
 
-  /** Save what is open when it has changes (the command painting.save, as the person's Save). */
+  /** Leaving or closing with changes: an autosave copy of them (with autosave on), never the file itself. */
   async function saveIfChanged(): Promise<void> {
-    if (app?.unsaved && app.painting && app.painting.strokes > 0) await commands.execute("painting.save", {}, { caller: "ui" }).catch(() => null);
+    if (settings.get("painting.autosave") > 0) await autosave().catch(() => undefined);
   }
 
   return {
@@ -1709,8 +1851,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     hide() {
       putBack();
       if (section) section.hidden = true;
-      app?.visible(false);
-      void saveIfChanged();
+      app?.visible(false); // (still open: switching views writes nothing)
     },
     state: () => (app ? { ...app.state(), hash: app.tag, panels: Object.fromEntries(PANEL_IDS.map((id) => [id, !!dock?.isShown(id)])), dock: Object.fromEntries(PANEL_IDS.map((id) => [id, dock?.where(id) ?? ""])), dockOrder: dock?.order() ?? [], fixed: PANEL_IDS.filter((id) => dock?.isFixed(id)), titles: dock?.titles ?? true } : null),
     saveIfChanged,

@@ -443,6 +443,10 @@ export class Painting {
   }
   /** Strokes painted and not undone (the recorder's count). */
   strokes = 0;
+  /** What the painting is now: another object after every change, undo and redo (to tell whether it changed since). */
+  get revision(): object {
+    return this.head;
+  }
   /** Called after every change with the box that changed (null: all of it). */
   onChange: (box: Box | null) => void = () => undefined;
   /** How many undo steps are kept (Settings > Painting). */
@@ -619,6 +623,16 @@ export class Painting {
       c.fillRect(0, 0, p.width, p.height);
       p.touched(bg.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
       p.active = p.addPaintNode("Layer 1").id;
+    });
+  }
+
+  /** A painting of one picture (a PNG, JPEG… opened), as the original opens one: one layer holding it, at its size. */
+  static fromPicture(pic: CanvasImageSource & { width: number; height: number }): Painting {
+    return new Painting(pic.width, pic.height, (p) => {
+      const n = p.addPaintNode("Layer 1");
+      ctxOf(p.canvases.get(n.id)!).drawImage(pic, 0, 0);
+      p.touched(n.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+      p.active = n.id;
     });
   }
 

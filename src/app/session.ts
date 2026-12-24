@@ -1307,7 +1307,7 @@ export class Session {
    * Delete several assets from the library. Those that instances use are kept; the rest are removed and their originals erased as
    * soon as nothing can need them. One summary is shown. Returns how many were deleted.
    */
-  async deleteAssets(hashes: readonly string[]): Promise<number> {
+  async deleteAssets(hashes: readonly string[], quiet = false): Promise<number> {
     if (!this.guardWrite() || !this.catalog || !(await this.mayDelete(hashes))) return 0;
     await this.persistence.flush();
     let gone: string[] = [];
@@ -1323,7 +1323,7 @@ export class Session {
       this.post({ kind: "assets" });
       this.emitAssets();
     }
-    this.tell(`Deleted ${gone.length} item${gone.length === 1 ? "" : "s"} from the library.${inUse ? ` ${inUse} in use ${inUse === 1 ? "was" : "were"} kept.` : ""}`);
+    if (!quiet || inUse) this.tell(`Deleted ${gone.length} item${gone.length === 1 ? "" : "s"} from the library.${inUse ? ` ${inUse} in use ${inUse === 1 ? "was" : "were"} kept.` : ""}`);
     return gone.length;
   }
 

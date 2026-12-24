@@ -32,6 +32,8 @@
 - **Added:** Colorize mask: Update shows how far it is and can be cancelled, and the painting keeps moving while it works ([Painting](MANUAL.md#painting))
 - **Added:** Painting workspaces are also kept as files of the resource folder, in canvast's own format: imported, listed and deleted in Manage Resources ([Painting](MANUAL.md#painting))
 - **Added:** Painting opens and saves the original's own files (.kra): paint, filter, fill and clone layers, groups, transparency, selection, filter, transform and colorize masks, layer styles, the background colour, the grid, guides and assistants and their properties, read and written as it does ([Saving paintings](MANUAL.md#saving-paintings))
+- **Added:** Painting opens pictures (PNG, JPEG, WebP, GIF, BMP, AVIF) as one layer and saves them back in their own format, asking before it flattens layers; the Library's right-click menu has **Open in painting** for pictures and paintings ([Saving paintings](MANUAL.md#saving-paintings))
+- **Changed:** Painting no longer saves over your file by itself: autosave keeps a separate copy (`name-autosave.kra`) beside it, opening a file with one asks which to open, paintings never saved are offered back at start, and a save keeps the file as it was as a backup (`name~`, numbered if you keep more), as the original does ([Saving paintings](MANUAL.md#saving-paintings))
 
 ### For developers
 

@@ -212,6 +212,9 @@ export const SETTINGS = {
   "painting.paper": { scope: "workspace", default: "#ffffff", validate: colour, effect: "immediate" } as Def<string>,
   /** Minutes between saves while a painting has changes (0: only when you save, close or leave). */
   "painting.autosave": { scope: "workspace", default: 7, validate: range(0, 60), effect: "immediate" } as Def<number>,
+  "painting.backupOnSave": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.backupCount": { scope: "workspace", default: 1, validate: range(1, 99), effect: "immediate" } as Def<number>,
+  "painting.backupSuffix": { scope: "workspace", default: "~", validate: (v: unknown) => (typeof v === "string" && /^[^/\\\s]{1,8}$/.test(v) ? v : undefined), effect: "immediate" } as Def<string>,
   /** How many steps undo keeps. */
   "painting.undoSteps": { scope: "workspace", default: 200, validate: range(10, 1000), effect: "immediate" } as Def<number>,
   /** The painting open last (its library item), opened again when the view is. */

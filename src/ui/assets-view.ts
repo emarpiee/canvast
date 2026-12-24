@@ -1,3 +1,4 @@
+import { packageOn } from "../app/packages";
 import { internal } from "../commands/guard";
 import { localWrote } from "../settings/local-copy";
 import { setSetting } from "../commands/settings-commands";
@@ -4854,6 +4855,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const PINNED_ROWS = new Set(["favorite", "copy", "copy-name", "copy-file", "photocraft", "open-app", "open-tab", "show-file"]);
   /** A Pins window's Library is for looking: of an item's rows it keeps those (what changes the library or places is left to the Library). */
   const pinnedRows = (items: MenuItem[]): MenuItem[] => (opts.embedded ? items.filter((i) => PINNED_ROWS.has(i.id ?? "")) : items);
+  /** Open in painting, first, for one painting (.kra, .ora) or picture the painting view reads, when the painting view is on. */
+  const withPainting = (g: MenuItem[][], hash: string | undefined): MenuItem[][] => {
+    const name = hash && picked.size <= 1 ? entryOf(hash)?.name : undefined;
+    if (!name || !/\.(kra|ora|png|jpe?g|webp|gif|bmp|avif)$/i.test(name) || !packageOn("painting")) return g;
+    const open: MenuItem = { id: "open-painting", label: "Open in painting", hint: "Edit it with layers and brushes", icon: ICONS.painting, command: "painting.open", run: () => void pressCommand("painting.open", { hash, show: true }) };
+    return [[open, ...g[0]!], ...g.slice(1)];
+  };
   const panelGroups = (): MenuItem[][] =>
     PANEL_GROUPS.map((g) =>
       g.flatMap(([action, hint, icon, label]): MenuItem[] => {
@@ -4962,7 +4970,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       if (!card) return opts.embedded ? [] : emptyItems(); // (a Pins window's grid has no menu of its own ground: importing is the Library's)
       const hash = card.dataset["hash"];
       if (hash && !picked.has(hash)) await select(hash); // (a card outside the pick is picked alone; one inside it keeps the whole pick)
-      const g = panelGroups();
+      const g = withPainting(panelGroups(), hash);
       // Select several: from now on a tap (or a click) adds a card or takes it away, the way to pick several on a touch screen.
       const several: MenuItem = { id: "select-several", label: "Select several", hint: "Tap to add or remove", icon: ICONS.squareCheckBig, command: "library.selectSeveral", run: () => void pressCommand("library.selectSeveral") };
       if (opts.embedded) return groupedMenu([pinnedRows(g[0]!), pinnedRows(clipboardGroup(hash ? [hash] : [])), pinnedRows(g[1]!), pinnedRows(g[2]!)]);
@@ -4986,7 +4994,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       const hash = target.closest<HTMLElement>(".film-item")?.dataset["hash"] ?? vw.slideHash;
       if (!hash) return [];
       if (!picked.has(hash) || picked.size > 1) await select(hash); // (the menu is about the item on show)
-      const g = panelGroups();
+      const g = withPainting(panelGroups(), hash);
       return groupedMenu([pinnedRows(g[0]!), pinnedRows(clipboardGroup([hash])), pinnedRows(g[1]!), pinnedRows(g[2]!)]);
     },
   });
