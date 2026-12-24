@@ -1,8 +1,8 @@
 # Changelog
 
-## 1.4.359 — The hidden Library lets its cards go (2026-12-24)
+## 1.4.360 — Memory given back after any use of the Library (2026-12-24)
 
-- **Fixed before release:** after jumping around the Library just before leaving it, about 150 MB of its pictures stayed: the hidden Library's cards are taken out of the page at rest, and put back when it is shown (B150).
+- **Fixed before release:** after jumping around the Library just before leaving it, about 110 MB of its unpacked pictures stayed. At rest the desktop app now gives the page the browser's own low-memory signal, which lets them go (B150).
 
 ## 1.4.358 — The Library makes thumbnails around the view first (2026-12-24)
 

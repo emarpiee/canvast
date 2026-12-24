@@ -1176,6 +1176,22 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
     return { t, hash, v } as LibraryOp;
   };
   const WHERE = { all: "1", active: "state = 'active'", deleted: "state = 'deleted'", hidden: "hidden = 1" } as const;
+  /**
+   * The browser's own signal that memory is short, to this page: it lets go of the unpacked pictures nothing shows (the page's `clearCache`
+   * left those of a Library just jumped around, 110 MB). Only that; nothing when the page's developer tools hold the connection.
+   */
+  const forgetPictures = async (page: Electron.WebContents): Promise<void> => {
+    const link = page.debugger;
+    if (link.isAttached()) return;
+    try {
+      link.attach("1.3");
+      await link.sendCommand("Memory.simulatePressureNotification", { level: "critical" });
+    } catch {
+      /* what is kept is kept: it is only what is ready to be shown again */
+    } finally {
+      if (link.isAttached()) link.detach();
+    }
+  };
   readCall("canvast:lib", async (e, op: unknown, ...args: unknown[]) => {
     own(e);
     const l = library();
@@ -1264,7 +1280,8 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
         return l.parts();
       }
       case "shrink":
-        return l.shrink();
+        l.shrink();
+        return forgetPictures(e.sender);
       case "reset":
         index?.reset();
         absentDrop();
