@@ -161,6 +161,8 @@ async function memoryPass({ app, page }) {
     const kept = await page.evaluate(() => performance.memory.usedJSHeapSize);
     rows.push([where, most, ...[by.Browser + by.Tab + by.GPU + by.other, by.Browser, by.Tab, by.GPU, by.other].map((v) => Math.round(v)), mb(main), mb(before), mb(kept)]);
     console.log(`memory, ${where}: ${rows.at(-1).slice(1).join(" ")}; decoded ${JSON.stringify(await page.evaluate(() => window.__canvastDebug.decodedStats()))}`);
+    // (the page's share by kind: its own memory, files mapped in (the browser's code), memory shared with the graphics process)
+    for (const pid of await app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.type === "Tab").map((m) => m.pid))) { try { const t = readFileSync(`/proc/${pid}/smaps_rollup`, "utf8"); const k = (n) => Math.round(Number(t.match(new RegExp(`^${n}:\\s+(\\d+)`, "m"))?.[1] ?? 0) / 1024); console.log(`    page by kind: own ${k("Pss_Anon")}, files ${k("Pss_File")}, shared ${k("Pss_Shmem")}, freed but not taken back ${k("LazyFree")}`); } catch { /* gone */ } }
     await madeOf().catch((e) => console.log(`    (no breakdown: ${e.message.split("\n")[0]})`));
     peak = 0;
     usedAt = await cpuUsed();
@@ -205,6 +207,9 @@ async function memoryPass({ app, page }) {
   await page.evaluate(() => window.__canvastDebug.workspaceOp("newBoard"));
   await look("An empty board after it");
   }
+  // (what the browser gives back when the system asks for memory: what is only kept ready, not needed)
+  await cdp.send("Memory.simulatePressureNotification", { level: "critical" }).catch((e) => console.log(`  (no pressure: ${e.message})`));
+  await look("The same, after the system asked for memory");
   sampling = false;
   await sampler;
   await cdp.detach();
