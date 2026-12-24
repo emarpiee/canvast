@@ -16,6 +16,10 @@ on:
         description: "Only the thumbnails of big pictures (12 megapixels) on a processor slowed 4 times: time, failures, memory (use a few hundred items)"
         type: boolean
         default: false
+      memory:
+        description: "Only what the app holds in memory at rest, view by view (run it at several sizes to see what grows)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -37,7 +41,7 @@ jobs:
       - run: xvfb-run -a npm run test:snap -- --project=desktop tests/e2e/desktop.spec.ts -g sandboxed
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
-      - run: set -o pipefail; xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/bench-library.mjs ${{ inputs.items }} --dir "$RUNNER_TEMP/bench" ${{ inputs.scroll && '--scroll' || '' }} ${{ inputs.thumbs && '--thumbs' || '' }} | tee bench.txt
+      - run: set -o pipefail; xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/bench-library.mjs ${{ inputs.items }} --dir "$RUNNER_TEMP/bench" ${{ inputs.scroll && '--scroll' || '' }} ${{ inputs.thumbs && '--thumbs' || '' }} ${{ inputs.memory && '--memory' || '' }} | tee bench.txt
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
       - if: always()

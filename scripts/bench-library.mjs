@@ -9,6 +9,10 @@
 // --scroll: the window is shown (a hidden one draws a frame a second); the files are real small pictures, and the Library view is scrolled with the mouse wheel in Thumbnails and List, the
 // thumbnail size at its smallest and its largest, each twice (the first time its thumbnails are made, the second they are ready):
 // frames per second, the slowest frames, and how long the cards in view wait for their pictures once the wheel stops.
+// --memory: what the app holds, not how fast it is: a library of small pictures, every tenth file a note, opened again on the canvas, then the
+// Library view scrolled a little, the Notes view, and the canvas again, 45 s of rest at each: every process's own share of memory as the
+// system counts it (PSS), and the script heaps after a full collection (what is really kept). Only that. Run it at several N to see
+// what grows with the workspace and what does not.
 import { _electron as electron } from "@playwright/test";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,24 +34,25 @@ const SCROLL = args.includes("--scroll");
 /** `--thumbs`: big pictures (12 megapixels) with no thumbnails made yet, the processor slowed 4 times: how long until the cards in view show
  *  their pictures, how many fail, and the memory it takes (B42: an older computer, a large synced workspace). Only that, then it stops. */
 const THUMBS = args.includes("--thumbs");
+const MEMORY = args.includes("--memory");
 const ms = (t) => `${((performance.now() - t) / 1000).toFixed(1)} s`;
 const results = [];
 const note = (what, value) => (results.push([what, value]), console.log(`${what}: ${value}`));
 
 // ---- the folder ----
 const marker = join(dir, ".bench-items");
-const kind = THUMBS ? "t" : SCROLL ? "p" : "x";
+const kind = MEMORY ? "m" : THUMBS ? "t" : SCROLL ? "p" : "x";
 if (!existsSync(marker) || Number(String(statSync(marker).size)) !== N || readFileSync(marker, "utf8")[0] !== kind) {
   const t = performance.now();
-  makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL, big: THUMBS });
+  makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL || MEMORY, big: THUMBS, notes: MEMORY ? 10 : 0 });
   writeFileSync(marker, kind.repeat(N));
   note(`made ${N.toLocaleString()} files`, ms(t));
 }
 
 // ---- the app ----
-async function open(device) {
+async function open(device, view = "assets") {
   const t = performance.now();
-  const app = await electron.launch({ args: [join(build, "desktop"), `--workspace=${dir}`, `--user-data-dir=${dir}-${device}`], env: { ...process.env, ...(SCROLL ? {} : { CANVAST_HIDDEN: "1" }), CANVAST_HASH: "#debug" }, timeout: 600_000 });
+  const app = await electron.launch({ args: [join(build, "desktop"), `--workspace=${dir}`, `--user-data-dir=${dir}-${device}`], env: { ...process.env, ...(SCROLL || MEMORY ? {} : { CANVAST_HIDDEN: "1" }), CANVAST_HASH: "#debug" }, timeout: 600_000 });
   const page = await app.firstWindow({ timeout: 600_000 });
   // (one window size for every run: 1400 x 900)
   await app.evaluate(({ BrowserWindow }) => { for (const w of BrowserWindow.getAllWindows()) { w.setContentSize(1400, 900); } });
@@ -57,7 +62,8 @@ async function open(device) {
   const ready = ms(t);
   // What a person sees: the Library view open, its count saying every item is there (asked of the view, never of the whole library
   // again and again, which at a million items would be the benchmark loading the app).
-  await page.evaluate(() => window.__canvastDebug.setView("assets"));
+  await page.evaluate((v) => window.__canvastDebug.setView(v), view);
+  if (view !== "assets") return { app, page, ready };
   // (the count is logged as it changes, and a count that stays the same for 3 minutes stops the run with what it says)
   const listed = async (n) => {
     const want = new RegExp(`^${n} items?$`);
@@ -80,6 +86,16 @@ let s = await open("device-a");
 note("first open, new device: page ready", s.ready);
 note("first open, new device: the Library view shows every item", s.listed);
 note("first open: page heap", await heap(s.page));
+if (MEMORY) {
+  await s.page.evaluate(() => window.__canvastDebug.setView("canvas"));
+  await s.page.evaluate(() => window.__canvastDebug.flushStorage());
+  await s.app.close();
+  s = await open("device-a", "canvas");
+  await memoryPass(s);
+  await s.app.close();
+  if (!args.includes("--keep")) for (const d of [dir, `${dir}-device-a`]) rmSync(d, { recursive: true, force: true });
+  process.exit(0);
+}
 if (THUMBS) {
   await thumbsPass(s);
   console.log(`\n| ${N.toLocaleString()} items | time |\n| --- | --- |\n${results.map(([a, b]) => `| ${a} | ${b} |`).join("\n")}`);
@@ -87,6 +103,39 @@ if (THUMBS) {
   process.exit(0);
 }
 
+// ---- what the app holds at rest (--memory) ----
+async function memoryPass({ app, page }) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("HeapProfiler.enable");
+  const mb = (b) => Math.round(b / 2 ** 20);
+  const pss = (pid) => { try { return Number(readFileSync(`/proc/${pid}/smaps_rollup`, "utf8").match(/^Pss:\s+(\d+)/m)?.[1] ?? 0) / 1024; } catch { return 0; } };
+  const rows = [];
+  const look = async (where) => {
+    await page.waitForTimeout(45_000);
+    const by = { Browser: 0, Tab: 0, GPU: 0, other: 0 };
+    for (const [type, pid] of await app.evaluate(({ app }) => app.getAppMetrics().map((m) => [m.type, m.pid]))) by[type in by ? type : "other"] += pss(pid);
+    const main = await app.evaluate(() => process.memoryUsage().heapUsed);
+    // (read before the collection: this is what a person's system shows; the collection then says what is kept, not only not cleaned up yet)
+    const before = await page.evaluate(() => performance.memory.usedJSHeapSize);
+    await cdp.send("HeapProfiler.collectGarbage");
+    await page.waitForTimeout(500);
+    const kept = await page.evaluate(() => performance.memory.usedJSHeapSize);
+    rows.push([where, ...[by.Browser + by.Tab + by.GPU + by.other, by.Browser, by.Tab, by.GPU, by.other].map((v) => Math.round(v)), mb(main), mb(before), mb(kept)]);
+    console.log(`memory, ${where}: ${rows.at(-1).slice(1).join(" ")}`);
+  };
+  const view = (v) => page.evaluate((x) => window.__canvastDebug.setView(x), v);
+  await look("Opened on the canvas");
+  await view("assets");
+  await page.locator('[data-testid="asset-card"]').first().waitFor();
+  for (let i = 0; i < 10; i++) { await page.evaluate(() => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop += sc.clientHeight; }); await page.waitForTimeout(400); }
+  await look("The Library view, scrolled ten screens");
+  await view("notes");
+  await look("The Notes view");
+  await view("canvas");
+  await look("Back on the canvas");
+  await cdp.detach();
+  console.log(`\n| ${N.toLocaleString()} items: memory after 45 s of rest (MB) | All | Main process | Page | Graphics | Others | Main script heap | Page script heap | Page script heap, kept |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${rows.map((r) => `| ${r.join(" | ")} |`).join("\n")}`);
+}
 // ---- thumbnails of big pictures on a slow machine (--thumbs, B42) ----
 async function thumbsPass({ app, page }) {
   const cdp = await page.context().newCDPSession(page);

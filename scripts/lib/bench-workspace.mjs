@@ -28,9 +28,10 @@ export function benchPicture(i, big = false) {
 /**
  * Make `dir` afresh with `n` files, `perFolder` to a folder. `nest`: every folder but each `nest`-th sits inside the one before it
  * (library/a/b/c/…), to stand for folders inside folders. `pictures`: each file a real small PNG (benchPicture), for what draws
- * thumbnails. Returns the items (hash, file, name, folderId) and the folders.
+ * thumbnails. `notes`: every `notes`-th file is a Markdown note with a few words, a task and a link instead (what the Notes view reads).
+ * Returns the items (hash, file, name, folderId) and the folders.
  */
-export function makeWorkspace(dir, n, { perFolder = 1000, nest = 0, pictures = false, big = false } = {}) {
+export function makeWorkspace(dir, n, { perFolder = 1000, nest = 0, pictures = false, big = false, notes = 0 } = {}) {
   rmSync(dir, { recursive: true, force: true });
   const folders = [];
   const pathOf = new Map();
@@ -46,13 +47,14 @@ export function makeWorkspace(dir, n, { perFolder = 1000, nest = 0, pictures = f
       pathOf.set(folderId, parentId ? `${pathOf.get(parentId)}/${name}` : name);
       mkdirSync(join(dir, "library", pathOf.get(folderId)), { recursive: true });
     }
-    const name = `b${String(i).padStart(7, "0")}.png`;
-    const pic = pictures || big ? benchPicture(i, big) : null;
-    const bytes = pic ? pic.bytes : Buffer.from(`canvast bench item ${i}\n`);
+    const note = notes > 0 && i % notes === 0;
+    const name = `b${String(i).padStart(7, "0")}.${note ? "md" : "png"}`;
+    const pic = !note && (pictures || big) ? benchPicture(i, big) : null;
+    const bytes = note ? Buffer.from(`# Bench note ${i}\n\n${"Some words about the picture beside it. ".repeat(20)}\n\n- [ ] look at [[b${String(Math.max(0, i - notes)).padStart(7, "0")}]]\n`) : pic ? pic.bytes : Buffer.from(`canvast bench item ${i}\n`);
     const file = `library/${pathOf.get(folderId)}/${name}`;
     writeFileSync(join(dir, file), bytes);
     const hash = createHash("sha256").update(bytes).digest("hex");
-    const item = { hash, file, name, type: "image/png", size: bytes.length, pixelW: pic ? pic.w : 1, pixelH: pic ? pic.h : 1, importedAt: 1_700_000_000_000 + i, tags: [], favorite: false, folderId, note: "", fields: [], state: "active" };
+    const item = { hash, file, name, type: note ? "text/markdown" : "image/png", size: bytes.length, pixelW: pic ? pic.w : note ? 0 : 1, pixelH: pic ? pic.h : note ? 0 : 1, importedAt: 1_700_000_000_000 + i, tags: [], favorite: false, folderId, note: "", fields: [], state: "active" };
     items.push(item);
     (parts.get(hash[0]) ?? parts.set(hash[0], []).get(hash[0])).push(item);
   }
