@@ -884,10 +884,16 @@ export class Painting {
     const c = this.canvases.get(n.id);
     if (!c || !n.tiles) return;
     const keys = [...(this.dirty.get(n.id) ?? [])];
+    // (read a piece of 256 px at a time and cut into squares: a read from a canvas costs far more than copying its rows)
+    const read = new Map<string, ImageData>(), x = ctxOf(c);
     for (const k of keys) {
       const [tx, ty] = tileOf(k);
       const w = Math.min(TILE, this.width - tx * TILE), h = Math.min(TILE, this.height - ty * TILE);
-      const t = ctxOf(c).getImageData(tx * TILE, ty * TILE, w, h);
+      const bx = Math.floor((tx * TILE) / BLOCK) * BLOCK, by = Math.floor((ty * TILE) / BLOCK) * BLOCK, bk = `${bx},${by}`;
+      let piece = read.get(bk);
+      if (!piece) read.set(bk, (piece = x.getImageData(bx, by, Math.min(BLOCK, this.width - bx), Math.min(BLOCK, this.height - by))));
+      const t = new ImageData(w, h), pd = piece.data, ox = tx * TILE - bx, oy = ty * TILE - by;
+      for (let y = 0; y < h; y++) t.data.set(pd.subarray(((oy + y) * piece.width + ox) * 4, ((oy + y) * piece.width + ox + w) * 4), y * w * 4);
       const was = n.tiles.get(k);
       // (a square left empty keeps no version)
       if (isEmpty(t)) n.tiles.delete(k);
@@ -1073,13 +1079,13 @@ export class Painting {
     if (this.canvases.isCold(id)) return tileDiff(from ?? new Map(), to);
     const c = this.canvases.peek(id);
     if (!c) {
-      const made = makeCanvas(this.width, this.height), diff = tileDiff(new Map(), to);
+      const made = makeCanvas(this.width, this.height);
       this.canvases.set(id, made);
-      this.drawTiles(made, diff);
+      this.drawTiles(made, to.keys(), to);
       return tileDiff(from ?? new Map(), to);
     }
     const diff = tileDiff(from ?? new Map(), to);
-    this.drawTiles(c, diff);
+    this.drawTiles(c, diff.map((d) => d.key), to);
     return diff;
   }
   /** A layer's or mask's squares as read from a file (while the painting is made): kept as they are, its whole picture made when asked. */
@@ -1111,7 +1117,7 @@ export class Painting {
     const n = this.find(id)?.node;
     if (!n?.tiles) return undefined;
     const c = makeCanvas(this.width, this.height);
-    this.drawTiles(c, [...n.tiles].map(([key, v]) => ({ key, from: undefined, to: v })));
+    this.drawTiles(c, n.tiles.keys(), n.tiles);
     return c;
   }
   /**
@@ -1127,10 +1133,17 @@ export class Painting {
     if (!n?.tiles) return null;
     const c = this.take();
     made.push(c);
-    // (the squares' parts inside the box gathered into one block, put on the sheet at once: each put on a canvas costs far more than
-    // copying its rows, and a band or a brush's box takes slivers of many squares; where there is no square the block stays clear)
+    const out = this.gather(n.tiles, b);
+    if (out) ctxOf(c).putImageData(out, b.x0, b.y0);
+    return c;
+  }
+  /**
+   * The squares' parts inside the box gathered into one block, to be put on a sheet at once: each put on a canvas costs far more than
+   * copying its rows, and a band or a brush's box takes slivers of many squares; where there is no square the block stays clear.
+   */
+  private gather(tiles: TileMap, b: Box): ImageData | null {
     const W = b.x1 - b.x0, H = b.y1 - b.y0;
-    if (W <= 0 || H <= 0) return c;
+    if (W <= 0 || H <= 0) return null;
     // (in one buffer kept for it, cleared first: a block made new at every frame and band was memory thrown away as fast)
     const need = W * H * 4;
     if (!this.blockBuf || this.blockBuf.byteLength < need) this.blockBuf = new ArrayBuffer(Math.max(need, (this.blockBuf?.byteLength ?? 0) * 2));
@@ -1138,7 +1151,7 @@ export class Painting {
     o.fill(0);
     const out = new ImageData(o, W, H);
     for (const k of tilesIn(b.x0, b.y0, b.x1, b.y1, this.width, this.height)) {
-      const v = n.tiles.get(k), t = v === undefined ? undefined : this.bank.get(v);
+      const v = tiles.get(k), t = v === undefined ? undefined : this.bank.get(v);
       if (!t) continue;
       const [tx, ty] = tileOf(k), ox = tx * TILE, oy = ty * TILE;
       const x0 = Math.max(b.x0, ox), y0 = Math.max(b.y0, oy), x1 = Math.min(b.x1, ox + t.width), y1 = Math.min(b.y1, oy + t.height);
@@ -1149,8 +1162,7 @@ export class Painting {
         o.set(d.subarray(from, from + rw), ((y - b.y0) * W + (x0 - b.x0)) * 4);
       }
     }
-    ctxOf(c).putImageData(out, b.x0, b.y0);
-    return c;
+    return out;
   }
   /** A layer's picture drawn small into `x` (scaled by `k`), from its whole picture when there is one, else from its squares. */
   drawSmall(id: string, x: Ctx, k: number): boolean {
@@ -1229,13 +1241,19 @@ export class Painting {
     }
   }
 
-  private drawTiles(c: Canvas, diff: ReturnType<typeof tileDiff>): void {
-    const x = ctxOf(c);
-    for (const d of diff) {
-      const [tx, ty] = tileOf(d.key);
-      x.clearRect(tx * TILE, ty * TILE, TILE, TILE);
-      const t = d.to === undefined ? undefined : this.bank.get(d.to);
-      if (t) x.putImageData(t, tx * TILE, ty * TILE);
+  /**
+   * The squares `keys` of a layer's picture drawn again from `tiles` (what it holds now; the picture already shows `tiles` elsewhere), a
+   * piece of 256 px at a time, put at once: a put for each small square was many times slower.
+   */
+  private drawTiles(c: Canvas, keys: Iterable<string>, tiles: TileMap): void {
+    const x = ctxOf(c), pieces = new Map<string, Box>();
+    for (const k of keys) {
+      const [tx, ty] = tileOf(k), bx = Math.floor((tx * TILE) / BLOCK) * BLOCK, by = Math.floor((ty * TILE) / BLOCK) * BLOCK;
+      pieces.set(`${bx},${by}`, { x0: bx, y0: by, x1: Math.min(this.width, bx + BLOCK), y1: Math.min(this.height, by + BLOCK) });
+    }
+    for (const b of pieces.values()) {
+      const out = this.gather(tiles, b);
+      if (out) x.putImageData(out, b.x0, b.y0);
     }
   }
 
@@ -1260,7 +1278,7 @@ export class Painting {
   revert(id: string): void {
     const n = this.find(id)?.node, c = this.canvases.get(id), keys = this.dirty.get(id);
     if (!n?.tiles || !c || !keys) return;
-    this.drawTiles(c, [...keys].map((key) => ({ key, from: -1, to: n.tiles!.get(key) })));
+    this.drawTiles(c, keys, n.tiles);
     this.dirty.delete(id);
     this.recompose(null);
   }
@@ -1979,7 +1997,7 @@ export class Painting {
     for (const n of walk(this.nodes)) {
       if (!n.tiles || this.canvases.peek(n.id) !== c) continue;
       ctxOf(c).clearRect(0, 0, c.width, c.height);
-      this.drawTiles(c, [...n.tiles].map(([key, v]) => ({ key, from: undefined, to: v })));
+      this.drawTiles(c, n.tiles.keys(), n.tiles);
     }
     if (this.selection === c && this.selVersion !== null) ctxOf(c).putImageData(this.selBank.get(this.selVersion)!, 0, 0);
     this.groupPool = this.groupPool.filter((x) => x !== c);
@@ -3535,13 +3553,17 @@ export class StrokeSession {
   private readonly copied = new Set<string>();
   private ensure(b: Box | null): void {
     const W = this.p.width, H = this.p.height, x = ctxOf(this.shown!);
-    for (const k of b ? tilesIn(b.x0, b.y0, b.x1, b.y1, W, H) : tilesIn(0, 0, W, H, W, H)) {
-      if (this.copied.has(k)) continue;
-      this.copied.add(k);
-      const [tx, ty] = tileOf(k), x0 = tx * TILE, y0 = ty * TILE, w = Math.min(TILE, W - x0), h = Math.min(TILE, H - y0);
-      x.clearRect(x0, y0, w, h);
-      x.drawImage(this.canvas, x0, y0, w, h, x0, y0, w, h);
-    }
+    // (in pieces of 256 px: a copy for each small square was many draws)
+    const bb = b ?? { x0: 0, y0: 0, x1: W, y1: H };
+    for (let y0 = Math.max(0, Math.floor(bb.y0 / BLOCK) * BLOCK); y0 < Math.min(H, bb.y1); y0 += BLOCK)
+      for (let x0 = Math.max(0, Math.floor(bb.x0 / BLOCK) * BLOCK); x0 < Math.min(W, bb.x1); x0 += BLOCK) {
+        const k = `${x0},${y0}`;
+        if (this.copied.has(k)) continue;
+        this.copied.add(k);
+        const w = Math.min(BLOCK, W - x0), h = Math.min(BLOCK, H - y0);
+        x.clearRect(x0, y0, w, h);
+        x.drawImage(this.canvas, x0, y0, w, h, x0, y0, w, h);
+      }
   }
   /** The layer with the stroke on it, in the box (what is shown, and what the layer becomes). */
   private showOver(b: Box): void {

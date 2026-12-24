@@ -157,9 +157,10 @@ describe("brush smoothing (Tool Options)", () => {
 describe("tiles", () => {
   test("the squares a box touches, inside the painting", () => {
     expect(tilesIn(0, 0, TILE, TILE, 1000, 1000)).toEqual(["0,0"]);
-    expect(tilesIn(250, 250, 260, 260, 1000, 1000)).toEqual(["0,0", "1,0", "0,1", "1,1"]);
+    expect(tilesIn(TILE - 6, TILE - 6, TILE + 4, TILE + 4, 1000, 1000)).toEqual(["0,0", "1,0", "0,1", "1,1"]);
     expect(tilesIn(-50, -50, 10, 10, 1000, 1000)).toEqual(["0,0"]);
-    expect(tilesIn(900, 900, 2000, 2000, 1000, 1000)).toEqual(["3,3"]);
+    const last = Math.ceil(1000 / TILE) - 1;
+    expect(tilesIn(1000 - 5, 1000 - 5, 2000, 2000, 1000, 1000)).toEqual([`${last},${last}`]);
   });
   test("a version is kept while anything holds it, and let go after", () => {
     const gone: string[] = [];

@@ -5,7 +5,8 @@
  * gradient shows no bands. The dab's shape comes from its tip (`tip.ts`).
  */
 import type { Shape } from "./tip";
-import { TILE } from "./tiles";
+/** The coverage of a stroke is kept in pieces of this size (larger than a layer's squares: a dab reaches few of them). */
+const TILE = 256;
 
 /**
  * Settings › Painting › Brush flow mode, as the original's: Creamy (flow only thins each dab, the opacity caps the stroke) or Hard (its
