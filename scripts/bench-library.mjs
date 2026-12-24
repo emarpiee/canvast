@@ -207,19 +207,24 @@ async function memoryPass({ app, page }) {
     // (what makes the browser give back the pictures it keeps of the Library after a jump around it: one thing at a time, each measured)
     const tab = async () => { let t = 0; for (const pid of await app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.type === "Tab").map((m) => m.pid))) t += pss(pid); return Math.round(t); };
     const press = () => cdp.send("Memory.simulatePressureNotification", { level: "critical" });
-    const step = async (what, fn) => { await fn(); await page.waitForTimeout(2500); console.log(`cpu, probe: ${what}: page ${await tab()} MB`); };
-    const frames = () => page.evaluate(async () => { const d = document.createElement("div"); d.style.cssText = "position:fixed;inset:0;z-index:99999"; document.body.append(d); for (let i = 0; i < 60; i++) { d.style.background = i % 2 ? "#123" : "#321"; await new Promise((r) => requestAnimationFrame(r)); } d.remove(); });
-    await step("Notes, 2.5 s after the Library", async () => {});
-    await step("asked at once", press);
-    await page.waitForTimeout(35_000);
-    await step("after the app's own rest (30 s)", async () => {});
-    await step("asked again", press);
-    await step("60 frames drawn over the whole window", frames);
-    await step("asked after the frames", press);
-    await step("the Library shown again 3 s, then Notes", async () => { await view("assets"); await page.waitForTimeout(3000); await view("notes"); });
-    await step("asked after that", press);
-    await step("the window hidden 2 s and shown", async () => { await app.evaluate(async ({ BrowserWindow }) => { const w = BrowserWindow.getAllWindows()[0]; w.hide(); await new Promise((r) => setTimeout(r, 2000)); w.show(); }); });
-    await step("asked after that", press);
+    // (left after jumps, asked after a wait: how late the browser still gives them back; and how long the cards are blank when the Library is opened again)
+    for (const wait of [20, 10, 5, 2, 15, 25, 5]) {
+      await view("assets");
+      const back = await whole();
+      for (const f of [0.3, 0.5, 0.7, 0.9, 0.4, 0.8]) { await page.evaluate((k) => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop = sc.scrollHeight * k; }, f); await whole(); await page.waitForTimeout(500); }
+      await view("notes");
+      await page.waitForTimeout(wait * 1000);
+      const had = await tab();
+      await press();
+      await page.waitForTimeout(1500);
+      const has = await tab();
+      await view("assets");
+      const again = await whole();
+      await view("notes");
+      console.log(`cpu, probe: asked ${wait} s after leaving: page ${had} -> ${has} MB; the Library's cards whole again after ${again} ms (${back} ms after the rest before)`);
+      await page.waitForTimeout(3000);
+      await press();
+    }
     sampling = false;
     await sampler;
     return;
