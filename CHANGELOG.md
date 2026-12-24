@@ -4,7 +4,7 @@
 
 - **Fixed:** the desktop app kept the pictures the Library had ready for as long as it ran, 130 to 200 MB after one look at a large library. Half a minute after you leave the Library, the Notes view or another view, or open another canvas, once the app rests, they are let go (B150) ([The Library](MANUAL.md#the-library)).
 - **Fixed:** thumbnails of very large pictures were made up to six at once whatever their size, each with its whole file read and unpacked. What is made at once now has a limit of 256 MB; a bigger one is made alone, and small pictures are made as many at a time as before (B150) ([The Library](MANUAL.md#the-library)).
-- **Changed:** the pictures of a canvas being unpacked at once take at most 256 MB together, not 768 MB: a board of very large scans is filled in one or two at a time and no longer takes over 1.3 GB while it opens; photos of up to 20 megapixels are unpacked three at a time as before (B150).
+- **Changed:** the pictures of a canvas being unpacked at once take at most 400 MB together, not 768 MB: very large scans (48 megapixels) are unpacked two at a time, so a board of them takes less while it opens; pictures of up to 30 megapixels are unpacked three at a time as before (B150).
 
 ### For developers
 

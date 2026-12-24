@@ -249,8 +249,8 @@ export function syncChildren(parent: HTMLElement, els: readonly HTMLElement[]): 
 /** Thumbnails made at once: one per core, 2 to 6 (an older computer with two cores decoded six big pictures at once: B42). */
 const THUMB_MAKERS = Math.min(6, Math.max(2, (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4));
 /**
- * What the thumbnails being made at once may take together: each reads its whole file and unpacks its picture, so six scans or finished
- * paintings at once took gigabytes. One bigger than this is made alone.
+ * What the thumbnails being made at once may take together: each reads its whole file and unpacks its picture, so a few scans or finished
+ * paintings at once took hundreds of MB more than the Library needs. One bigger than this is made alone.
  */
 const THUMB_ROOM = 256 * 2 ** 20;
 /** The thumbnail queue as it stands, for the debug hook (`thumbQueue`, B42): read by the library bench, never by the app. */
