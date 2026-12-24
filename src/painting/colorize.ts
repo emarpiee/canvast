@@ -235,7 +235,17 @@ class Queue {
  * The colour index each pixel in `r` gets (−1: none), from the height map (1 byte a pixel, `w` wide; high on the lines) and the key
  * strokes (each 1 byte a pixel, in order: a later one wins where they overlap), cleaned up by `cleanUp` (0 to 1).
  */
+/** The fill done at once (see `watershedSteps`). */
 export function watershed(height: Uint8Array, w: number, h: number, r: Rect, strokes: readonly Uint8Array[], cleanUp: number): Int16Array {
+  const g = watershedSteps(height, w, h, r, strokes, cleanUp);
+  for (;;) {
+    const n = g.next();
+    if (n.done) return n.value;
+  }
+}
+
+/** The fill in slices, as the original's update runs beside the work: it yields how far it is (0 to 1) every few thousand pixels. */
+export function* watershedSteps(height: Uint8Array, w: number, h: number, r: Rect, strokes: readonly Uint8Array[], cleanUp: number): Generator<number, Int16Array> {
   const groups: Group[] = [{ colour: -1, levels: new Map() }];
   const map = new Int32Array(w * h);
   const inside = (x: number, y: number): boolean => x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1;
@@ -332,7 +342,10 @@ export function watershed(height: Uint8Array, w: number, h: number, r: Rect, str
     }
   };
   const t = new Int32Array(6);
-  const process = (bg: number): void => {
+  const area = Math.max(1, (r.x1 - r.x0) * (r.y1 - r.y0));
+  let done = 0;
+  // (the first fill is most of the work: 0 to 0.9; the clean up the rest)
+  function* process(bg: number, at: number, span: number): Generator<number, void> {
     background = bg;
     backgroundColour = groups[bg]!.colour;
     recolor = bg > 1;
@@ -348,12 +361,13 @@ export function watershed(height: Uint8Array, w: number, h: number, r: Rect, str
       if (pg > 0) levelOf(prev, level).filled--;
       for (const [nf, statsOnly, dx, dy] of OFFSETS[from]!) visit(x + dx, y + dy, x, y, nf, dist, level, group, cur, cl, pg, prev, statsOnly);
       map[i] = group;
+      if (++done % 20000 === 0) yield at + span * Math.min(1, done / area);
     }
     background = 0;
     backgroundColour = -1;
     recolor = false;
-  };
-  process(0);
+  }
+  yield* process(0, 0, 0.9);
   if (cleanUp > 0) {
     // (from the smallest edge up: a group's level mostly bordered by other colours, and smaller than those it meets, is given to them)
     const threshold = 0.05 + 0.45 * (1 - Math.max(0, Math.min(1, cleanUp)));
@@ -377,7 +391,10 @@ export function watershed(height: Uint8Array, w: number, h: number, r: Rect, str
             queue.push(pt % w, (pt / w) | 0, g, lev, 0, FROM_NOWHERE);
             any = true;
           }
-        if (any) process(gi);
+        if (any) {
+          done = 0;
+          yield* process(gi, 0.9, 0.1);
+        }
       }
     }
   }

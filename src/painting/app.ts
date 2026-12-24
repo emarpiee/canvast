@@ -2873,14 +2873,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
     redrawOver();
   }
   /** Complete and Discard at the bottom of Tool Options, there while a path is being made. */
+  /** The colorize update running in slices (how far it is), or null. */
+  let czRun: { at: number; cancel: boolean } | null = null;
   /** The Colorize mask tool's Update at the bottom of Tool Options: on while the colouring is out of date. */
   function syncColorizeBar(): void {
     const bar = bars.toolOptions;
     if (tool !== "colorize" || !bar) return;
-    const p = painting, id = p?.active ?? "", on = !!p && p.find(id)?.node.mask === "colorize" && ops.colorizeNeedsUpdate(p, id), key = `colorize|${on}`;
+    const p = painting, id = p?.active ?? "", on = !!p && p.find(id)?.node.mask === "colorize" && ops.colorizeNeedsUpdate(p, id), key = `colorize|${on}|${!!czRun}`;
+    // (while it updates, as the original's: how far it is, and Cancel)
+    const prog = bar.querySelector<HTMLProgressElement>("[data-cz-progress]");
+    if (prog && czRun) prog.value = czRun.at;
     if (bar.dataset["for"] === key) return;
     bar.dataset["for"] = key;
-    bar.innerHTML = actBtn("colorizeUpdate", on ? "" : "disabled");
+    bar.innerHTML = czRun ? `<progress class="pt-cz-progress" data-cz-progress max="1" value="${czRun.at}" aria-label="Updating the colours"></progress>${actBtn("colorizeCancel")}` : actBtn("colorizeUpdate", on ? "" : "disabled");
   }
   /** While key strokes are edited, the prefiltered layer made again a second after its layer or options change, as the original's. */
   let czTimer = 0;
@@ -7820,10 +7825,37 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         if (live) return fail("Lift the pen first.");
-        const r = ops.colorizeUpdate(p!, p!.active);
-        if (r.ok) refresh();
-        return r;
+        if (czRun) return fail("The colours are being updated already.");
+        // (in slices, a few at each frame, so the view keeps moving and Cancel can stop it; nothing changes until it ends)
+        const steps = ops.colorizeUpdateSteps(p!, p!.active), run = { at: 0, cancel: false };
+        czRun = run;
+        syncColorizeBar();
+        const wait = new Promise<Done>((done) => {
+          const end = (r: Done): void => {
+            czRun = null;
+            if (r.ok) refresh();
+            syncColorizeBar();
+            done(r);
+          };
+          const slice = (): void => {
+            if (run.cancel) return end({ ok: true, what: "Update cancelled" });
+            const t0 = performance.now();
+            while (performance.now() - t0 < 12) {
+              const n = steps.next();
+              if (n.done) return end(n.value);
+              run.at = n.value;
+            }
+            syncColorizeBar();
+            setTimeout(slice, 0);
+          };
+          slice();
+        });
+        return { ok: true, wait };
       }
+      case "colorizeCancel":
+        if (!czRun) return fail("Nothing is being updated.");
+        czRun.cancel = true;
+        return ok;
       case "colorizeOptions": {
         const n = needs();
         if (n) return n;

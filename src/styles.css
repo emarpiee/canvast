@@ -4706,6 +4706,8 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 .pt-touch-row { display: flex; gap: var(--s-4); }
 .pt-touch-btn { flex: 1; min-width: 0; min-height: calc(var(--ctl) * 1.6); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--s-2); padding: var(--s-2); border: var(--line-w) solid var(--hud-border); border-radius: var(--ctl-r); background: var(--hud-bg); color: var(--hud-fg); font-size: var(--text-xs); cursor: pointer; }
 .pt-touch-btn:hover { background: var(--hud-hover); }
+/* the colorize update's progress at the bottom of Tool Options, Cancel beside it */
+.pt-cz-progress { flex: 1; min-width: 0; }
 .pt-touch-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 @media (pointer: coarse) { .pt-touch { display: flex; } }
 @media (max-width: 640px) {

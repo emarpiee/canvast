@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { prefilter, watershed } from "../../src/painting/colorize";
+import { prefilter, watershed, watershedSteps } from "../../src/painting/colorize";
 
 const W = 40, H = 40, R = { x0: 0, y0: 0, x1: W, y1: H };
 // (line art: a square ring from 10 to 29, 2 px thick, with a gap at the top if asked)
@@ -27,6 +27,16 @@ describe("the colorize mask's colour flow", () => {
   it("a key stroke inside a closed ring colours the inside, one outside the outside", () => {
     const out = watershed(heightOf(ring()), W, H, R, [dot(20, 20), dot(4, 4)], 0);
     expect([out[20 * W + 20], out[14 * W + 14], out[2 * W + 37], out[36 * W + 3]]).toEqual([0, 0, 1, 1]);
+  });
+  it("in slices it says how far it is, and ends with the same colours as at once", () => {
+    const N = 200, big = { x0: 0, y0: 0, x1: N, y1: N }, key = new Uint8Array(N * N);
+    key[100 * N + 100] = 255;
+    const g = watershedSteps(new Uint8Array(N * N), N, N, big, [key], 0), seen: number[] = [];
+    let n = g.next();
+    for (; !n.done; n = g.next()) seen.push(n.value);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(seen.every((v, i) => v > 0 && v <= 1 && (i === 0 || v >= seen[i - 1]!))).toBe(true);
+    expect([...n.value]).toEqual([...watershed(new Uint8Array(N * N), N, N, big, [key], 0)]);
   });
   it("one key stroke colours everything", () => {
     const out = watershed(heightOf(ring()), W, H, R, [dot(20, 20)], 0);

@@ -6,7 +6,7 @@ import { brushArea, encloseRegions } from "./enclose";
 import { inpaint } from "./inpaint";
 import { colorRangeMask, type ColorRange } from "./color-range";
 import { colourName, splitColours } from "./split-layer";
-import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershed, type ColorizeMeta } from "./colorize";
+import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershedSteps, type ColorizeMeta } from "./colorize";
 import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, newId, type LayerBlend } from "./engine";
 import * as tfm from "./transform";
 import { gridWarp, warpCells } from "./grid-warp";
@@ -1724,8 +1724,19 @@ export function colorizePrefilter(p: Painting, id: string): Uint8Array | null {
  * the leaks are cleaned up; the colouring is kept on the mask (it is not a step to undo).
  */
 export function colorizeUpdate(p: Painting, id: string): Done {
-  const f = p.find(id), cz = f?.node.colorize;
-  if (!f || !cz || !f.parent) return no("Pick a colorize mask.");
+  const g = colorizeUpdateSteps(p, id);
+  for (;;) {
+    const n = g.next();
+    if (n.done) return n.value;
+  }
+}
+
+/** Update in slices: it yields how far it is (0 to 1); what it read is kept from its start, so the work may go on between slices. */
+export function* colorizeUpdateSteps(p: Painting, id: string): Generator<number, Done> {
+  const f = p.find(id), cz0 = f?.node.colorize;
+  if (!f || !cz0 || !f.parent) return no("Pick a colorize mask.");
+  const cz = { ...cz0, strokes: cz0.strokes.map((s) => ({ ...s })) }, parentId = f.parent.id;
+  const parentRev = p.revOf(parentId), keyRev = p.revOf(id);
   const W = p.width, H = p.height;
   const keys = ctxOf(p.canvases.get(id) ?? makeCanvas(W, H)).getImageData(0, 0, W, H).data;
   const src = ctxOf(sourceOfLayer(p, f.parent)).getImageData(0, 0, W, H).data, alpha = new Uint8Array(W * H);
@@ -1738,7 +1749,8 @@ export function colorizeUpdate(p: Painting, id: string): Done {
     for (let i = 0; i < height.length; i++) height[i] = 255 - filtered[i]!;
     const which = keyIndex(keys, cz.strokes.map((s) => s.colour)), strokes = cz.strokes.map(() => new Uint8Array(W * H));
     for (let i = 0; i < which.length; i++) if (which[i]! >= 0) strokes[which[i]!]![i] = keys[i * 4 + 3]!;
-    const out = watershed(height, W, H, box, strokes, cz.cleanUp);
+    yield 0;
+    const out = yield* watershedSteps(height, W, H, box, strokes, cz.cleanUp);
     const x = ctxOf(coloring), img = x.createImageData(W, H), d = img.data, rgb = cz.strokes.map((s) => rgbOfHex(s.colour));
     for (let i = 0; i < out.length; i++) {
       const k = out[i]!;
@@ -1750,10 +1762,11 @@ export function colorizeUpdate(p: Painting, id: string): Done {
     }
     x.putImageData(img, 0, 0);
   }
+  if (!p.find(id)?.node.colorize) return no("The colorize mask is gone.");
   const st = p.colorizing.get(id) ?? { coloring: null, parentRev: -1, keyRev: -1, sig: "", filtered: null, filterRev: -1, filterSig: "" };
   st.coloring = coloring;
-  st.parentRev = p.revOf(f.parent.id);
-  st.keyRev = p.revOf(id);
+  st.parentRev = parentRev;
+  st.keyRev = keyRev;
   st.sig = colorizeSig(cz);
   p.colorizing.set(id, st);
   p.recompose(null);
