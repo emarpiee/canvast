@@ -361,7 +361,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     <div class="cp-field cp-alpha"><label data-alpha-label title="${esc(L.alpha)}">A</label><input type="range" class="cp-slider" data-alpha-slider min="0" max="100" step="1" aria-label="${esc(L.alpha)}"><input type="number" class="cp-num" data-alpha-num min="0" max="100" step="1" inputmode="numeric" aria-label="${esc(L.alpha)}"></div>
     <div class="cp-value">
       <div class="cp-preview"><button type="button" class="cp-before" data-before title="${esc(L.before)}" aria-label="${esc(L.before)}"></button><span class="cp-after" title="${esc(L.after)}"></span></div>
-      <label class="cp-hex"><span data-hash aria-hidden="true">#</span><input type="text" data-hex spellcheck="false" autocomplete="off" aria-label="${esc(L.text)}"></label>
+      <label class="cp-hex" data-joined><span data-hash aria-hidden="true">#</span><input type="text" data-hex spellcheck="false" autocomplete="off" aria-label="${esc(L.text)}"></label>
       <select class="cp-select cp-fmt" data-format aria-label="${esc(L.format)}">${TEXT_FORMATS.map((f) => `<option value="${f}">${esc(L.formats[f])}</option>`).join("")}</select>
     </div>
     <div class="cp-contrast" data-contrast></div>

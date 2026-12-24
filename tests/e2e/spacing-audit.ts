@@ -44,6 +44,8 @@ export const spacingAudit = (where: string): string[] => {
     const textButtons: Element[] = [...document.querySelectorAll("button")].filter((b) => shown(b) && b.innerText.trim().length > 1 && !b.querySelector("img, canvas, video") && !b.closest("[role=menu], .pop-menu, [role=listbox]"));
     // (a field's name: the words of a label beside it)
     const labels = [...document.querySelectorAll("label > span, .dlg-label, .set-label, legend")].filter((l) => shown(l) && (l as HTMLElement).innerText.trim() && !l.querySelector(FIELD));
+    // (the panel, dialog or popover a part is drawn in)
+    const surface = (el: Element): Element | null => el.closest("dialog, .pt-panel, .pt-float, .pop-menu, .vchip-pop, .colour-pop, [role=dialog], [role=toolbar]");
     const parts = [...new Set([...fields, ...textButtons, ...labels])];
     const box = new Map(parts.map((e) => [e, e.getBoundingClientRect()]));
     const seen = new Set<string>();
@@ -52,6 +54,7 @@ export const spacingAudit = (where: string): string[] => {
       for (const b of parts) {
         if (a === b || a.contains(b) || b.contains(a)) continue;
         if (textButtons.includes(a) && textButtons.includes(b) && a.parentElement !== b.parentElement) continue; // (buttons: only those of one row)
+        if (surface(a) !== surface(b)) continue; // (two panels side by side: each keeps its own room, measured inside it)
         const rb = box.get(b)!;
         const xOver = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left);
         const yOver = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
