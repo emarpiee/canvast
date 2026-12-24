@@ -123,6 +123,22 @@ try {
     // (an artist who picks another layer and paints at once: nothing is ready under it yet)
     const other = layers[Math.floor(layers.length / 4)].id;
     await time("click and paint", async () => (await run("painting.layerPick", { layer: other }), await strokeOnce()));
+    // (the big painting saved as the original's file and opened again: how long, and the longest the app stops while it opens)
+    await run("painting.saveAs", { name: "Big bench.kra" });
+    const kraHash = async () => (await page.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Big bench.kra")?.hash;
+    for (let i = 0; i < 600 && !(await kraHash()); i++) await wait(200);
+    const hash = await kraHash();
+    const ticks = () => page.evaluate(() => { const w = window, f = []; w.__f = f; const tick = (t) => { if (w.__f !== f) return; f.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    const longest = async () => page.evaluate(() => { const f = window.__f; window.__f = null; let m = 0; for (let i = 1; i < f.length; i++) m = Math.max(m, f[i] - f[i - 1]); return Math.round(m); });
+    await ticks();
+    await time("open the KRA", async () => {
+      await run("painting.open", { hash });
+      await page.waitForFunction((n) => window.__canvastDebug.painting().layers?.length >= n, layers.length, { timeout: 120000 });
+    });
+    console.log(JSON.stringify({ longestStop: await longest() }));
+    await ticks();
+    await time("stroke after open", strokeOnce);
+    console.log(JSON.stringify({ longestStop: await longest() }));
     CASES.length = 0;
   }
   for (const c of CASES) {
