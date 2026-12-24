@@ -42,7 +42,7 @@ jobs:
       - name: A large file of many layers
         env:
           PROF: "1"
-        run: ACTIONS=1 HEAP=1 W=4000 H=3000 timeout 1500 node scripts/bench-paint.mjs
+        run: ACTIONS=1 HEAP=1 PHOTOCRAFT=1 W=4000 H=3000 timeout 1500 node scripts/bench-paint.mjs
       - if: github.event_name == 'push' || inputs.profile == '1'
         uses: actions/upload-artifact@v4
         with:
@@ -50,6 +50,7 @@ jobs:
           path: |
             *.cpuprofile
             layers-big.png
+            photocraft-big.png
             after-close.heapsnapshot
             open.heapsnapshot
           if-no-files-found: ignore
