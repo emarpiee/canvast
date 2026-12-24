@@ -66,6 +66,7 @@ try {
   }
   const box = await page.locator(other ? "canvas[data-bench]" : ".pt-stage").boundingBox();
   console.log("painting", W, "x", H, "view", Math.round(box.width), "x", Math.round(box.height));
+  if (!other) console.log("shown by", (await state()).view);
   const results = [];
   for (const c of CASES) {
     if (c.layers) for (let k = 0; k < c.layers; k++) {
