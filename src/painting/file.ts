@@ -56,19 +56,7 @@ async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
       if (coloring) parts.push({ name: layerFile(`${m.id}c`), data: await png(coloring) });
     }
   }
-  if (JSON.stringify(p.grid) !== JSON.stringify(GRID_DEFAULTS) || JSON.stringify(p.guides) !== JSON.stringify(GUIDES_DEFAULTS)) parts.push({ name: GRID_PART, data: new Blob([JSON.stringify({ grid: p.grid, guides: p.guides })], { type: "application/json" }) });
-  parts.push({ name: INFO_PART, data: new Blob([JSON.stringify(p.info)], { type: "application/json" }) });
-  if (p.compositions.length) parts.push({ name: COMPOSITIONS_PART, data: new Blob([JSON.stringify(p.compositions)], { type: "application/json" }) });
-  if (p.assists.list.length) parts.push({ name: ASSISTANTS_PART, data: new Blob([JSON.stringify({ ...writeAssistants(p.assists, p.assistShared), colour: p.assistColour })], { type: "application/json" }) });
-  if (p.refImages.length) {
-    parts.push({ name: REFERENCES_PART, data: new Blob([JSON.stringify(p.refImages)], { type: "application/json" }) });
-    const keys = new Set(p.refImages.filter((r) => !r.link).map((r) => r.key));
-    for (const k of keys) {
-      const got = p.refPictures.get(k);
-      if (!got) continue;
-      parts.push({ name: refPicturePart(k), data: await picturePng(got) });
-    }
-  }
+  parts.push(...(await extraParts(p)));
   parts.push({ name: "mergedimage.png", data: await png(p.comp) });
   parts.push({ name: "Thumbnails/thumbnail.png", data: await png(p.picture(256)) });
   return [...parts, ...extras];
@@ -95,6 +83,64 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
   const walk = (ns: readonly LayerMeta[]): void => ns.forEach((n) => (all.push(n), n.masks && walk(n.masks), n.children && walk(n.children)));
   walk(st.nodes);
   if (!all.some((n) => n.kind === "paint")) return "It has no layers of pixels.";
+  const extras = await readExtraParts(get);
+  return new Painting(st.w, st.h, (p) => {
+    p.resolution = st.res;
+    p.background = st.background;
+    extras(p);
+    p.nodes = st.nodes;
+    for (const n of all) {
+      if (!n.tiles) continue;
+      const c = makeCanvas(st.w, st.h), b = pics.get(n.id), f = st.files.get(n.id)!;
+      if (b) {
+        ctxOf(c).drawImage(b, f.x, f.y);
+        p.touched(n.id, { x0: f.x, y0: f.y, x1: f.x + b.width, y1: f.y + b.height });
+      }
+      p.canvases.set(n.id, c);
+    }
+    for (const n of all) {
+      const b = n.colorize ? pics.get(`${n.id}:coloring`) : undefined, layer = b ? all.find((l) => l.masks?.includes(n)) : undefined;
+      if (!b || !layer) continue;
+      const c = makeCanvas(st.w, st.h);
+      ctxOf(c).drawImage(b, 0, 0);
+      p.colorizing.set(n.id, { coloring: c, parentRev: p.revOf(layer.id), keyRev: p.revOf(n.id), sig: colorizeSig(n.colorize!), filtered: null, filterRev: -1, filterSig: "" });
+    }
+    p.active = st.active || [...all].reverse().find((n) => n.kind === "paint")!.id;
+  });
+}
+
+/** A picture as a canvas (an ImageBitmap is drawn onto one). */
+/** A reference image's picture as a PNG: the one it came with, or made from its pixels. */
+export const picturePng = async (got: { pic: Canvas | ImageBitmap; png: Blob | null }): Promise<Blob> => got.png ?? png(toCanvas(got.pic));
+function toCanvas(pic: Canvas | ImageBitmap): Canvas {
+  if (!(pic instanceof ImageBitmap)) return pic;
+  const c = makeCanvas(pic.width, pic.height);
+  ctxOf(c).drawImage(pic, 0, 0);
+  return c;
+}
+
+/** canvast's own parts of a painting's file (grid and guides, document information, compositions, assistants, reference images), which
+ *  other programs skip: the same in every format it writes. */
+export async function extraParts(p: Painting): Promise<Part[]> {
+  const parts: Part[] = [];
+  if (JSON.stringify(p.grid) !== JSON.stringify(GRID_DEFAULTS) || JSON.stringify(p.guides) !== JSON.stringify(GUIDES_DEFAULTS)) parts.push({ name: GRID_PART, data: new Blob([JSON.stringify({ grid: p.grid, guides: p.guides })], { type: "application/json" }) });
+  parts.push({ name: INFO_PART, data: new Blob([JSON.stringify(p.info)], { type: "application/json" }) });
+  if (p.compositions.length) parts.push({ name: COMPOSITIONS_PART, data: new Blob([JSON.stringify(p.compositions)], { type: "application/json" }) });
+  if (p.assists.list.length) parts.push({ name: ASSISTANTS_PART, data: new Blob([JSON.stringify({ ...writeAssistants(p.assists, p.assistShared), colour: p.assistColour })], { type: "application/json" }) });
+  if (p.refImages.length) {
+    parts.push({ name: REFERENCES_PART, data: new Blob([JSON.stringify(p.refImages)], { type: "application/json" }) });
+    const keys = new Set(p.refImages.filter((r) => !r.link).map((r) => r.key));
+    for (const k of keys) {
+      const got = p.refPictures.get(k);
+      if (!got) continue;
+      parts.push({ name: refPicturePart(k), data: await picturePng(got) });
+    }
+  }
+  return parts;
+}
+
+/** canvast's own parts read back (`extraParts`): what puts them on a painting; a part that cannot be read is left out. */
+export async function readExtraParts(get: (name: string) => Promise<Blob | null>): Promise<(p: Painting) => void> {
   // (its assistants, where it has them: a part that cannot be read is left out, the painting still opens)
   let assists: Exclude<ReturnType<typeof readAssistants>, string> | null = null, assistColour: string | null = null;
   const aj = await get(ASSISTANTS_PART);
@@ -160,9 +206,7 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
       /* (unreadable: none) */
     }
   }
-  return new Painting(st.w, st.h, (p) => {
-    p.resolution = st.res;
-    p.background = st.background;
+  return (p) => {
     p.refImages = refs;
     for (const [k, v] of refPics) p.refPictures.set(k, v);
     if (grid) (p.grid = grid.grid), (p.guides = grid.guides);
@@ -173,33 +217,5 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
       for (const [k, v] of assists.shared) p.assistShared.set(k, v);
     }
     if (assistColour) p.assistColour = assistColour;
-    p.nodes = st.nodes;
-    for (const n of all) {
-      if (!n.tiles) continue;
-      const c = makeCanvas(st.w, st.h), b = pics.get(n.id), f = st.files.get(n.id)!;
-      if (b) {
-        ctxOf(c).drawImage(b, f.x, f.y);
-        p.touched(n.id, { x0: f.x, y0: f.y, x1: f.x + b.width, y1: f.y + b.height });
-      }
-      p.canvases.set(n.id, c);
-    }
-    for (const n of all) {
-      const b = n.colorize ? pics.get(`${n.id}:coloring`) : undefined, layer = b ? all.find((l) => l.masks?.includes(n)) : undefined;
-      if (!b || !layer) continue;
-      const c = makeCanvas(st.w, st.h);
-      ctxOf(c).drawImage(b, 0, 0);
-      p.colorizing.set(n.id, { coloring: c, parentRev: p.revOf(layer.id), keyRev: p.revOf(n.id), sig: colorizeSig(n.colorize!), filtered: null, filterRev: -1, filterSig: "" });
-    }
-    p.active = st.active || [...all].reverse().find((n) => n.kind === "paint")!.id;
-  });
-}
-
-/** A picture as a canvas (an ImageBitmap is drawn onto one). */
-/** A reference image's picture as a PNG: the one it came with, or made from its pixels. */
-export const picturePng = async (got: { pic: Canvas | ImageBitmap; png: Blob | null }): Promise<Blob> => got.png ?? png(toCanvas(got.pic));
-function toCanvas(pic: Canvas | ImageBitmap): Canvas {
-  if (!(pic instanceof ImageBitmap)) return pic;
-  const c = makeCanvas(pic.width, pic.height);
-  ctxOf(c).drawImage(pic, 0, 0);
-  return c;
+  };
 }

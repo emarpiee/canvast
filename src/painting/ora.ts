@@ -33,7 +33,7 @@ export const layerFile = (id: string): string => `data/${id}.png`;
  * What a layer keeps that OpenRaster has no words for (its kind beyond pixels and groups, its masks), as JSON in a canvast attribute that
  * other programs skip; a mask that keeps pixels has its own PNG (`layerFile` of its id).
  */
-const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
+export const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
   const masks = n.masks?.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible, opacity: m.opacity, ...(m.fill ? { fill: m.fill } : {}), ...(m.filter ? { filter: m.filter } : {}), ...(m.transform ? { transform: m.transform } : {}), ...(m.tiles ? { src: layerFile(m.id) } : {}), ...(m.colorize ? { colorize: m.colorize, coloring: layerFile(`${m.id}c`) } : {}) }));
   const e = {
     ...(n.kind !== "paint" && n.kind !== "group" ? { kind: n.kind } : {}),
@@ -152,60 +152,17 @@ export function readStack(xml: string): OraStack | null {
       ...(Number(a["canvast-label"]) >= 1 && Number(a["canvast-label"]) <= 8 ? { label: Math.round(Number(a["canvast-label"])) } : {}),
       ...(a["canvast-inherit-alpha"] === "true" ? { inherit: true } : {}),
     };
-    const str = (v: unknown, max = 200): string | undefined => (typeof v === "string" && v ? v.slice(0, max) : undefined);
-    const filt = (v: unknown): LayerMeta["filter"] | undefined => {
-      const f = v as { id?: unknown; values?: unknown } | null;
-      const id = filterIdOf(f?.id);
-      // (an older file's filter is read by its id as the original names it; its old values are not, and a filter with none in the release is left out)
-      return id ? { id, values: id === f!.id ? cleanValues(id, f!.values) : defaultValues(id) } : undefined;
-    };
     const kind = ["fill", "filter", "clone", "file", "vector"].includes(extra["kind"] as string) ? (extra["kind"] as LayerMeta["kind"]) : null;
     let node: LayerMeta;
     if (t.name === "stack") {
       node = { id: own("g"), kind: "group", ...common, alphaLock: false, ...(extra["passThrough"] === true ? { passThrough: true } : {}), children: t.children.map(read).filter((c): c is LayerMeta => !!c).reverse() };
     } else if (t.name === "layer" && kind) {
       node = { id: own("l"), kind, ...common };
-      if (str(extra["fill"], 40)) node.fill = str(extra["fill"], 40)!;
-      const g = extra["gen"] as { id?: unknown; values?: unknown } | undefined;
-      if (kind === "fill" && typeof g?.id === "string" && GENERATOR_DEFS[g.id]) node.gen = { id: g.id, values: cleanValues(g.id, g.values) };
-      const f = filt(extra["filter"]);
-      if (f) node.filter = f;
-      if (str(extra["source"], 40)) node.source = str(extra["source"], 40)!;
-      const at = extra["cloneAt"] as { x?: unknown; y?: unknown } | undefined;
-      if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) node.cloneAt = { x: Math.round(at.x as number), y: Math.round(at.y as number) };
-      if (str(extra["file"], 100)) node.file = str(extra["file"], 100)!;
-      if (kind === "vector") node.vector = typeof extra["vector"] === "string" && extra["vector"].length <= 32e6 ? extra["vector"] : "[]"; // (never cut: cut JSON reads as nothing)
     } else if (t.name === "layer" && a["src"]) {
       node = { id: own("l"), kind: "paint", ...common, tiles: new Map() };
       files.set(node.id, { src: a["src"], x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) });
     } else return null;
-    const style = cleanStyle(extra["style"]);
-    if (style) node.style = style;
-    // (any layer's: its metadata and its active channels)
-    const info = extra["info"] as Record<string, unknown> | undefined;
-    if (info && typeof info === "object") for (const k of LAYER_INFO) if (str(info[k], 2000)) (node.info ??= {})[k] = str(info[k], 2000)!;
-    const ch = extra["channels"];
-    if (Array.isArray(ch) && ch.length === 4 && ch.every((v) => typeof v === "boolean") && ch.some((v) => !v)) node.channels = ch as boolean[];
-    if (Array.isArray(extra["masks"])) {
-      const kinds = ["transparency", "filter", "overlay", "transform", "selection", "colorize"];
-      node.masks = (extra["masks"] as Array<Record<string, unknown>>).filter((m) => m && kinds.includes(m["mask"] as string)).slice(0, 16).map((m) => {
-        const mk: LayerMeta = { id: own("m"), name: str(m["name"], 120) ?? "Mask", kind: "mask", mask: m["mask"] as NonNullable<LayerMeta["mask"]>, visible: m["visible"] !== false, locked: false, alphaLock: false, opacity: Math.max(0, Math.min(1, num(String(m["opacity"] ?? 1), 1))), blend: "normal" };
-        if (str(m["fill"], 40)) mk.fill = str(m["fill"], 40)!;
-        const f = filt(m["filter"]);
-        if (f) mk.filter = f;
-        const tr = m["transform"] as Record<string, unknown> | undefined;
-        if (tr && typeof tr === "object") mk.transform = { dx: num(String(tr["dx"]), 0), dy: num(String(tr["dy"]), 0), sx: num(String(tr["sx"]), 1), sy: num(String(tr["sy"]), 1), angle: num(String(tr["angle"]), 0) };
-        if (mk.mask === "colorize") {
-          mk.colorize = cleanColorize(m["colorize"] as Partial<Record<keyof ColorizeMeta, unknown>> | undefined);
-          if (str(m["coloring"])) files.set(`${mk.id}:coloring`, { src: str(m["coloring"])!, x: 0, y: 0 });
-        }
-        if (maskHasPixels(mk.mask) && str(m["src"])) {
-          mk.tiles = new Map();
-          files.set(mk.id, { src: str(m["src"])!, x: 0, y: 0 });
-        }
-        return mk;
-      });
-    }
+    readExtra(node, extra, own, files);
     if (a["selected"] === "true" && node.kind === "paint") active = node.id;
     return node;
   };
@@ -214,4 +171,57 @@ export function readStack(xml: string): OraStack | null {
   const bg = (image.attrs["canvast-background"] ?? "").split(" ").map(Number);
   const background: [number, number, number, number] = bg.length === 4 && bg.every((v) => v >= 0 && v <= 255) ? [bg[0]!, bg[1]!, bg[2]!, bg[3]!] : [0, 0, 0, 0];
   return { w, h, nodes, files, active, res: res > 0 && res <= 100000 ? res : 72, background };
+}
+
+/** What a layer keeps beyond its format's words (canvast's JSON of `extraOf`): its kind's fields, style, metadata, channels and masks;
+ *  `own` gives a new id, `files` takes where a mask's pictures are. */
+export function readExtra(node: LayerMeta, extra: Record<string, unknown>, own: (prefix: string) => string, files: Map<string, { src: string; x: number; y: number }>): void {
+  const num = (v: string | undefined, d: number): number => (v === undefined || !Number.isFinite(Number(v)) ? d : Number(v));
+  const str = (v: unknown, max = 200): string | undefined => (typeof v === "string" && v ? v.slice(0, max) : undefined);
+  const filt = (v: unknown): LayerMeta["filter"] | undefined => {
+    const f = v as { id?: unknown; values?: unknown } | null;
+    const id = filterIdOf(f?.id);
+    // (an older file's filter is read by its id as the original names it; its old values are not, and a filter with none in the release is left out)
+    return id ? { id, values: id === f!.id ? cleanValues(id, f!.values) : defaultValues(id) } : undefined;
+  };
+  const kind = node.kind;
+  if (kind !== "paint" && kind !== "group") {
+    if (str(extra["fill"], 40)) node.fill = str(extra["fill"], 40)!;
+    const g = extra["gen"] as { id?: unknown; values?: unknown } | undefined;
+    if (kind === "fill" && typeof g?.id === "string" && GENERATOR_DEFS[g.id]) node.gen = { id: g.id, values: cleanValues(g.id, g.values) };
+    const f = filt(extra["filter"]);
+    if (f) node.filter = f;
+    if (str(extra["source"], 40)) node.source = str(extra["source"], 40)!;
+    const at = extra["cloneAt"] as { x?: unknown; y?: unknown } | undefined;
+    if (at && Number.isFinite(at.x) && Number.isFinite(at.y)) node.cloneAt = { x: Math.round(at.x as number), y: Math.round(at.y as number) };
+    if (str(extra["file"], 100)) node.file = str(extra["file"], 100)!;
+    if (kind === "vector") node.vector = typeof extra["vector"] === "string" && extra["vector"].length <= 32e6 ? extra["vector"] : "[]"; // (never cut: cut JSON reads as nothing)
+  }
+  const style = cleanStyle(extra["style"]);
+  if (style) node.style = style;
+  // (any layer's: its metadata and its active channels)
+  const info = extra["info"] as Record<string, unknown> | undefined;
+  if (info && typeof info === "object") for (const k of LAYER_INFO) if (str(info[k], 2000)) (node.info ??= {})[k] = str(info[k], 2000)!;
+  const ch = extra["channels"];
+  if (Array.isArray(ch) && ch.length === 4 && ch.every((v) => typeof v === "boolean") && ch.some((v) => !v)) node.channels = ch as boolean[];
+  if (Array.isArray(extra["masks"])) {
+    const kinds = ["transparency", "filter", "overlay", "transform", "selection", "colorize"];
+    node.masks = (extra["masks"] as Array<Record<string, unknown>>).filter((m) => m && kinds.includes(m["mask"] as string)).slice(0, 16).map((m) => {
+      const mk: LayerMeta = { id: own("m"), name: str(m["name"], 120) ?? "Mask", kind: "mask", mask: m["mask"] as NonNullable<LayerMeta["mask"]>, visible: m["visible"] !== false, locked: false, alphaLock: false, opacity: Math.max(0, Math.min(1, num(String(m["opacity"] ?? 1), 1))), blend: "normal" };
+      if (str(m["fill"], 40)) mk.fill = str(m["fill"], 40)!;
+      const f = filt(m["filter"]);
+      if (f) mk.filter = f;
+      const tr = m["transform"] as Record<string, unknown> | undefined;
+      if (tr && typeof tr === "object") mk.transform = { dx: num(String(tr["dx"]), 0), dy: num(String(tr["dy"]), 0), sx: num(String(tr["sx"]), 1), sy: num(String(tr["sy"]), 1), angle: num(String(tr["angle"]), 0) };
+      if (mk.mask === "colorize") {
+        mk.colorize = cleanColorize(m["colorize"] as Partial<Record<keyof ColorizeMeta, unknown>> | undefined);
+        if (str(m["coloring"])) files.set(`${mk.id}:coloring`, { src: str(m["coloring"])!, x: 0, y: 0 });
+      }
+      if (maskHasPixels(mk.mask) && str(m["src"])) {
+        mk.tiles = new Map();
+        files.set(mk.id, { src: str(m["src"])!, x: 0, y: 0 });
+      }
+      return mk;
+    });
+  }
 }
