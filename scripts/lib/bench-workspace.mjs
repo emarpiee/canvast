@@ -10,8 +10,8 @@ const crc32 = (b) => { let c = 0xffffffff; for (const x of b) c = CRC[(c ^ x) & 
 const chunk = (type, data) => { const t = Buffer.from(type, "latin1"), len = Buffer.alloc(4), crc = Buffer.alloc(4); len.writeUInt32BE(data.length); crc.writeUInt32BE(crc32(Buffer.concat([t, data]))); return Buffer.concat([len, t, data, crc]); };
 /** A small picture of its own for item `i`: a gradient in a colour of its own, in one of a few shapes (wide, square, tall), so its bytes and so its hash are its own. */
 export function benchPicture(i, big = false) {
-  // (`big`: the size of a phone's photo, 12 megapixels, as an older computer meets them in a synced folder: B42)
-  const [w, h] = big ? [[4000, 3000], [3000, 4000], [4000, 2250]][i % 3] : [[240, 160], [200, 200], [160, 240], [280, 150]][i % 4];
+  // (`big`: the size of a phone's photo, 12 megapixels, or as many as it says, as an older computer meets them in a synced folder: B42)
+  const [w, h] = big ? [[4000, 3000], [3000, 4000], [4000, 2250]][i % 3].map((v) => Math.round(v * Math.sqrt((big === true ? 12 : big) / 12))) : [[240, 160], [200, 200], [160, 240], [280, 150]][i % 4];
   const hue = (i * 137.5) % 360, f = (n, k = (n + hue / 30) % 12) => 0.6 - 0.45 * Math.max(-1, Math.min(k - 3, 9 - k, 1));
   const [r, g, b] = [f(0), f(8), f(4)].map((v) => Math.round(v * 255));
   const raw = Buffer.alloc((w * 3 + 1) * h);

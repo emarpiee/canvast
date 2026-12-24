@@ -37,6 +37,8 @@ const SCROLL = args.includes("--scroll");
  *  their pictures, how many fail, and the memory it takes (B42: an older computer, a large synced workspace). Only that, then it stops. */
 const THUMBS = args.includes("--thumbs");
 const MEMORY = args.includes("--memory");
+/** --mp M: how many megapixels a big picture (--thumbs) has: 12 as a phone's photo, 48 as a scan or a finished painting. */
+const MP = Number(opt("--mp", 12));
 const CANVASES = Number(opt("--canvases", 0));
 const ms = (t) => `${((performance.now() - t) / 1000).toFixed(1)} s`;
 const results = [];
@@ -44,10 +46,10 @@ const note = (what, value) => (results.push([what, value]), console.log(`${what}
 
 // ---- the folder ----
 const marker = join(dir, ".bench-items");
-const kind = MEMORY ? (THUMBS ? "M" : "m") : THUMBS ? "t" : SCROLL ? "p" : "x";
+const kind = MEMORY ? (THUMBS ? String.fromCharCode(64 + (MP % 26)) : "m") : THUMBS ? "t" : SCROLL ? "p" : "x";
 if (!existsSync(marker) || Number(String(statSync(marker).size)) !== N || readFileSync(marker, "utf8")[0] !== kind) {
   const t = performance.now();
-  const made = makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL || (MEMORY && !THUMBS), big: THUMBS, notes: MEMORY ? 10 : 0 });
+  const made = makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL || (MEMORY && !THUMBS), big: THUMBS && MP, notes: MEMORY ? 10 : 0 });
   if (CANVASES) (addCanvases(dir, made.items, CANVASES), addBigFiles(dir, made.items, made.folders, 30));
   writeFileSync(marker, kind.repeat(N));
   note(`made ${N.toLocaleString()} files`, ms(t));

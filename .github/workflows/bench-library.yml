@@ -23,6 +23,9 @@ on:
       canvases:
         description: "With memory: how many canvases of 600 things, beside 30 GB of files (0: none)"
         default: "0"
+      megapixels:
+        description: "With thumbs: how many megapixels each picture has"
+        default: "12"
 
 permissions:
   contents: read
@@ -44,7 +47,7 @@ jobs:
       - run: xvfb-run -a npm run test:snap -- --project=desktop tests/e2e/desktop.spec.ts -g sandboxed
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
-      - run: set -o pipefail; xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/bench-library.mjs ${{ inputs.items }} --dir "$RUNNER_TEMP/bench" ${{ inputs.scroll && '--scroll' || '' }} ${{ inputs.thumbs && '--thumbs' || '' }} ${{ inputs.memory && '--memory' || '' }} ${{ inputs.canvases != '0' && format('--canvases {0}', inputs.canvases) || '' }} | tee bench.txt
+      - run: set -o pipefail; xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/bench-library.mjs ${{ inputs.items }} --dir "$RUNNER_TEMP/bench" ${{ inputs.scroll && '--scroll' || '' }} ${{ inputs.thumbs && format('--thumbs --mp {0}', inputs.megapixels) || '' }} ${{ inputs.memory && '--memory' || '' }} ${{ inputs.canvases != '0' && format('--canvases {0}', inputs.canvases) || '' }} | tee bench.txt
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
       - if: always()
