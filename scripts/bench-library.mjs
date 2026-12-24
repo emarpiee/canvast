@@ -196,7 +196,10 @@ async function memoryPass({ app, page }) {
   await view("assets");
   await run("library.placeOn", { hashes: pictures, where: "new-board" });
   await view("canvas");
+  const placedAt = performance.now();
   await page.waitForFunction((n) => window.__canvastDebug.objects().length >= n, pictures.length, { timeout: 300_000 });
+  // (how long the board takes to fill in: every picture decoded, at the size it is shown)
+  await page.waitForFunction((n) => window.__canvastDebug.decodedStats().count >= n, pictures.length, { timeout: 120_000, polling: 100 }).then(() => console.log(`cpu, fill: a board of ${pictures.length} pictures shown whole after ${ms(placedAt)}`), () => console.log("cpu, fill: the board was not whole after 2 minutes"));
   await look("A new board of 100 pictures");
   const ids = await page.evaluate(() => window.__canvastDebug.objects().map((o) => o.id));
   for (const id of ids.slice(0, 40)) {
