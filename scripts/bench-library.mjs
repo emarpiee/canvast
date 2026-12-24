@@ -11,8 +11,9 @@
 // frames per second, the slowest frames, and how long the cards in view wait for their pictures once the wheel stops.
 // --memory: what the app holds, not how fast it is: a library of small pictures, every tenth file a note, opened again on the canvas, then the
 // Library view scrolled a little, the Notes view, and the canvas again, 45 s of rest at each: every process's own share of memory as the
-// system counts it (PSS), and the script heaps after a full collection (what is really kept). Only that. Run it at several N to see
-// what grows with the workspace and what does not.
+// system counts it (PSS), at its highest and at rest, the script heaps after a full collection (what is really kept), and what the page's
+// and the main process's memory is made of (Chromium's own count). Then a board of 100 pictures, looked at one by one, and an empty
+// board after it. Only that. Run it at several N to see what grows with the workspace; with --thumbs the pictures are 12-megapixel ones.
 import { _electron as electron } from "@playwright/test";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -41,10 +42,10 @@ const note = (what, value) => (results.push([what, value]), console.log(`${what}
 
 // ---- the folder ----
 const marker = join(dir, ".bench-items");
-const kind = MEMORY ? "m" : THUMBS ? "t" : SCROLL ? "p" : "x";
+const kind = MEMORY ? (THUMBS ? "M" : "m") : THUMBS ? "t" : SCROLL ? "p" : "x";
 if (!existsSync(marker) || Number(String(statSync(marker).size)) !== N || readFileSync(marker, "utf8")[0] !== kind) {
   const t = performance.now();
-  makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL || MEMORY, big: THUMBS, notes: MEMORY ? 10 : 0 });
+  makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL || (MEMORY && !THUMBS), big: THUMBS, notes: MEMORY ? 10 : 0 });
   writeFileSync(marker, kind.repeat(N));
   note(`made ${N.toLocaleString()} files`, ms(t));
 }
@@ -110,8 +111,30 @@ async function memoryPass({ app, page }) {
   const mb = (b) => Math.round(b / 2 ** 20);
   const pss = (pid) => { try { return Number(readFileSync(`/proc/${pid}/smaps_rollup`, "utf8").match(/^Pss:\s+(\d+)/m)?.[1] ?? 0) / 1024; } catch { return 0; } };
   const rows = [];
+  const share = async () => { let all = 0; for (const pid of await app.evaluate(({ app }) => app.getAppMetrics().map((m) => m.pid))) all += pss(pid); return all; };
+  /** What each process's memory is made of, as Chromium counts it (its memory-infra trace): the largest parts, two levels deep. */
+  const madeOf = async () => {
+    const file = await app.evaluate(async ({ contentTracing }) => {
+      await contentTracing.startRecording({ recording_mode: "record-until-full", included_categories: ["disabled-by-default-memory-infra"], excluded_categories: ["*"], memory_dump_config: { triggers: [{ mode: "detailed", periodic_interval_ms: 2000 }] } });
+      await new Promise((ok) => setTimeout(ok, 5000));
+      return contentTracing.stopRecording();
+    });
+    const trace = JSON.parse(readFileSync(file, "utf8"));
+    rmSync(file, { force: true });
+    const names = new Map(trace.traceEvents.filter((e) => e.name === "process_name").map((e) => [e.pid, e.args.name]));
+    const last = new Map();
+    for (const e of trace.traceEvents) if (e.ph === "v" && e.args?.dumps?.allocators) last.set(e.pid, e.args.dumps.allocators);
+    for (const [pid, parts] of last) {
+      const size = (a) => parseInt(a?.attrs?.size?.value ?? "0", 16) / 2 ** 20;
+      const top = Object.entries(parts).filter(([k]) => k.split("/").length <= 2 && !k.startsWith("global/")).map(([k, a]) => [k, size(a)]).filter(([, v]) => v >= 3).sort((a, b) => b[1] - a[1]).slice(0, 14);
+      if (top.length) console.log(`    ${names.get(pid) ?? pid}: ${top.map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ")}`);
+    }
+  };
+  let peak = 0, sampling = true;
+  const sampler = (async () => { while (sampling) { peak = Math.max(peak, await share().catch(() => 0)); await new Promise((ok) => setTimeout(ok, 700)); } })();
   const look = async (where) => {
     await page.waitForTimeout(45_000);
+    const most = Math.round(peak);
     const by = { Browser: 0, Tab: 0, GPU: 0, other: 0 };
     for (const [type, pid] of await app.evaluate(({ app }) => app.getAppMetrics().map((m) => [m.type, m.pid]))) by[type in by ? type : "other"] += pss(pid);
     const main = await app.evaluate(() => process.memoryUsage().heapUsed);
@@ -120,8 +143,10 @@ async function memoryPass({ app, page }) {
     await cdp.send("HeapProfiler.collectGarbage");
     await page.waitForTimeout(500);
     const kept = await page.evaluate(() => performance.memory.usedJSHeapSize);
-    rows.push([where, ...[by.Browser + by.Tab + by.GPU + by.other, by.Browser, by.Tab, by.GPU, by.other].map((v) => Math.round(v)), mb(main), mb(before), mb(kept)]);
-    console.log(`memory, ${where}: ${rows.at(-1).slice(1).join(" ")}`);
+    rows.push([where, most, ...[by.Browser + by.Tab + by.GPU + by.other, by.Browser, by.Tab, by.GPU, by.other].map((v) => Math.round(v)), mb(main), mb(before), mb(kept)]);
+    console.log(`memory, ${where}: ${rows.at(-1).slice(1).join(" ")}; decoded ${JSON.stringify(await page.evaluate(() => window.__canvastDebug.decodedStats()))}`);
+    await madeOf().catch((e) => console.log(`    (no breakdown: ${e.message.split("\n")[0]})`));
+    peak = 0;
   };
   const view = (v) => page.evaluate((x) => window.__canvastDebug.setView(x), v);
   await look("Opened on the canvas");
@@ -133,8 +158,27 @@ async function memoryPass({ app, page }) {
   await look("The Notes view");
   await view("canvas");
   await look("Back on the canvas");
+  const run = (id, o = {}) => page.evaluate(([i, x]) => window.__canvastDebug.runCommand(i, x, "test"), [id, o]);
+  const pictures = await page.evaluate(async () => (await window.__canvastDebug.catalogEntries()).filter((e) => e.state === "active" && e.name.endsWith(".png")).slice(0, 100).map((e) => e.hash));
+  await view("assets");
+  await run("library.placeOn", { hashes: pictures, where: "new-board" });
+  await view("canvas");
+  await page.waitForFunction((n) => window.__canvastDebug.objects().length >= n, pictures.length, { timeout: 300_000 });
+  await look("A new board of 100 pictures");
+  const ids = await page.evaluate(() => window.__canvastDebug.objects().map((o) => o.id));
+  for (const id of ids.slice(0, 40)) {
+    await page.evaluate((i) => window.__canvastDebug.select([i]), id);
+    await run("view.fitSelection");
+    await page.waitForTimeout(1200);
+  }
+  await run("view.fitAll");
+  await look("40 of them looked at one by one, then the board");
+  await page.evaluate(() => window.__canvastDebug.workspaceOp("newBoard"));
+  await look("An empty board after it");
+  sampling = false;
+  await sampler;
   await cdp.detach();
-  console.log(`\n| ${N.toLocaleString()} items: memory after 45 s of rest (MB) | All | Main process | Page | Graphics | Others | Main script heap | Page script heap | Page script heap, kept |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${rows.map((r) => `| ${r.join(" | ")} |`).join("\n")}`);
+  console.log(`\n| ${N.toLocaleString()} items: memory after 45 s of rest (MB) | At most before it | All | Main process | Page | Graphics | Others | Main script heap | Page script heap | Page script heap, kept |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n${rows.map((r) => `| ${r.join(" | ")} |`).join("\n")}`);
 }
 // ---- thumbnails of big pictures on a slow machine (--thumbs, B42) ----
 async function thumbsPass({ app, page }) {
