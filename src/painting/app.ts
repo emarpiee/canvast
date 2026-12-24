@@ -1468,6 +1468,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
 
   // colour
+  panels.colour.classList.add("pt-colour-panel");
   panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}</div><div class="pt-colour-main"><div class="pt-picker" data-picker></div><div class="pt-strip" data-strip="history" role="group" aria-label="Colour history"><div class="pt-strip-cells"></div>${actBtn("historyClear")}</div><div class="pt-strip" data-strip="common" role="group" aria-label="Colours from image"><div class="pt-strip-cells"></div>${actBtn("commonColours")}</div></div>`;
   // (its eyedropper, as the original's colour sampler: the painting under the pointer, all visible layers or the current one; elsewhere
   // in the window, the window's picture)

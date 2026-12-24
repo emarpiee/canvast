@@ -176,10 +176,11 @@ export function setColourStyles(h: ColourStyleHooks | null): void {
   styleHooks = h;
 }
 
-/** The swatches under a picker: the colours picked lately and the saved ones (when there are any); nothing made up. */
-function swatchGroups(): SwatchGroup[] {
+/** The swatches under a picker: the colours picked lately (unless its place shows its own) and the saved ones (when there are any); nothing
+ *  made up. */
+function swatchGroups(recent = true): SwatchGroup[] {
   const saved = styleHooks?.colours() ?? [];
-  return [{ label: "Recent colours", colours: recentColours() }, ...(saved.length ? [{ label: "Saved colours", colours: saved }] : [])];
+  return [...(recent ? [{ label: "Recent colours", colours: recentColours() }] : []), ...(saved.length ? [{ label: "Saved colours", colours: saved }] : [])];
 }
 
 /** A small "Save colour" button: the colour as it is now goes to the Styles of the library. */
@@ -366,7 +367,7 @@ export function gradientFromValue(prev: Gradient, v: GradientValue): Gradient {
  * What every colour picker of the app keeps as the person left it: its model, layout, Sliders switch, turns and text format (settings),
  * and how it shows colours. `relayout` places it again when its height changes (another layout, the sliders shown).
  */
-export function pickerPrefs(relayout: () => void) {
+export function pickerPrefs(relayout: () => void, o: { recent?: boolean } = {}) {
   return {
     model: store?.get("colour.model") ?? "okhsv",
     view: store?.get("colour.view") ?? "wheel",
@@ -377,7 +378,7 @@ export function pickerPrefs(relayout: () => void) {
     onSquare: (q: SquareKind) => void (store && setSetting("colour.square", q)),
     turn: { shape: store?.get("colour.turnShape") ?? 0, hue: store?.get("colour.turnHue") ?? 0 },
     format: store?.get("colour.format") ?? "hex",
-    groups: swatchGroups(),
+    groups: swatchGroups(o.recent),
     display: swatchBackground,
     sampler: { radius: store?.get("colour.sampleRadius") ?? 1, blend: store?.get("colour.sampleBlend") ?? 100, update: store?.get("colour.sampleUpdate") ?? true },
     onSampler: (o: SamplerSettings) => {

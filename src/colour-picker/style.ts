@@ -7,6 +7,7 @@
  *   --cp-text --cp-text-sm --cp-font --cp-mono                                                             type
  *   --cp-radius --cp-radius-sm --cp-gap --cp-gap-sm --cp-pad                                               shape and space
  *   --cp-thumb --cp-bar --cp-swatch --cp-field-h --cp-dot --cp-size (the ring, set from the `size` option)          sizes
+ *   --cp-side-max (in a panel, the widest the parts beside or under the ring grow)
  *
  * Light and dark: the defaults follow `prefers-color-scheme`. To choose one whatever the system says, set `data-cp-theme="light"` or
  * `data-cp-theme="dark"` on the picker, on any ancestor (the page, a panel) or on the `<colour-picker>` tag (the `theme` option and
@@ -22,7 +23,7 @@ export const PICKER_CSS = `
   --cp-accent: oklch(0.546 0.215 263); --cp-accent-fg: oklch(1 0 0); --cp-focus: oklch(0.546 0.215 263);
   --cp-text: 13px; --cp-text-sm: 11px; --cp-font: ui-sans-serif, system-ui, sans-serif; --cp-mono: ui-monospace, Menlo, Consolas, monospace;
   --cp-radius: 8px; --cp-radius-sm: 5px; --cp-gap: 10px; --cp-gap-sm: 6px; --cp-pad: 0px;
-  --cp-thumb: 16px; --cp-bar: 12px; --cp-swatch: 20px;
+  --cp-thumb: 16px; --cp-bar: 12px; --cp-swatch: 20px; --cp-side-max: 300px;
 }
 @media (prefers-color-scheme: dark) {
   :where(.cp) { ${DARK} color-scheme: dark; }
@@ -39,9 +40,24 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
    (each in a row of its own, the last row taking what the ring is taller by) */
 .cp[data-fit] { width: auto; box-sizing: border-box; }
 .cp[data-fit] > :is(.cp-wheel, .cp-disc) { align-self: center; }
-.cp[data-flow="row"] { display: grid; grid-template-columns: max-content minmax(0, 1fr); grid-template-rows: repeat(24, max-content) 1fr; column-gap: var(--cp-gap); row-gap: 0; align-items: start; }
+/* (beside: its bar across the top; under it the ring, and the other parts in a column at its right, as wide as they need up to a cap:
+   never fields stretched across a wide panel) */
+.cp[data-flow="row"] { display: grid; grid-template-columns: max-content minmax(0, var(--cp-side-max)); justify-content: start; grid-template-rows: repeat(24, max-content) 1fr; column-gap: var(--cp-gap); row-gap: 0; align-items: start; }
 .cp[data-flow="row"] > * { grid-column: 2; margin-bottom: var(--cp-gap); }
-.cp[data-flow="row"] > :is(.cp-wheel, .cp-disc, .cp-plane) { grid-column: 1; grid-row: 1 / -1; margin-bottom: 0; align-self: start; }
+.cp[data-flow="row"] > :is(.cp-bar, .cp-settings) { grid-column: 1 / -1; }
+.cp[data-flow="row"] > :is(.cp-wheel, .cp-disc, .cp-plane) { grid-column: 1; grid-row: 2 / -1; margin-bottom: 0; align-self: start; }
+/* (under each other in a wide panel: the parts under the ring as wide as the ring or the cap, in the middle, as the ring is) */
+.cp[data-fit][data-flow="column"] > :not(.cp-wheel, .cp-disc, .cp-plane, .cp-bar, .cp-settings) { align-self: center; width: min(100%, max(var(--cp-size), var(--cp-side-max))); }
+/* (in a panel: the bar's lists as wide as their names need, its tools at its right end) */
+.cp[data-fit] :is(.cp-model, .cp-view) { flex: none; }
+.cp[data-fit] .cp-tools { margin-inline-start: auto; }
+/* (in a panel, a list of colours is one row that scrolls sideways: it never takes rows of the panel's height) */
+.cp[data-fit] .cp-swatches { flex-wrap: nowrap; max-height: none; overflow-x: auto; overflow-y: hidden; }
+.cp[data-fit] .cp-swatch { flex: none; }
+/* (in a narrow panel nothing is cut: the colour code keeps room for its seven signs, going to a line of its own; the three numbers go to two
+   lines before a number is cut) */
+.cp[data-fit] .cp-hex { flex-basis: 7.5em; }
+.cp[data-fit] .cp-nums { grid-template-columns: repeat(auto-fit, minmax(5em, 1fr)); }
 .cp-bar { display: flex; flex-direction: column; gap: var(--cp-gap-sm); }
 .cp-row { display: flex; gap: var(--cp-gap-sm); }
 .cp-seg { display: flex; padding: 2px; gap: 2px; background: var(--cp-field); border-radius: var(--cp-radius); }

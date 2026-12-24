@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.362 — The colour picker fits its panel (2026-12-25)
+
+- **Changed:** in a panel (the painting tool's Colour panel) the colour picker lays itself out by the room it has: its bar across the top with its lists as wide as their names, the wheel beside the other controls whenever that makes it larger (a short or wide panel) and under them otherwise, those controls no wider than they need, the square of Square and slider kept square, and nothing cut in a narrow panel (the colour code and the numbers go to a new line instead) ([Painting](MANUAL.md#painting))
+- **Changed:** in the Colour panel the saved colours are one row that scrolls sideways, the picker shows no recent colours of its own (the colour history is that list), the history stands along the panel's whole right edge and the colours from the image lie along its bottom ([Painting](MANUAL.md#painting))
+
 ## 1.4.361 — Painting and Library memory together (2026-12-25)
 
 - **Changed:** the painting tool's work and the Library's memory work in one build: both sets of changes below ([Painting](MANUAL.md#painting))

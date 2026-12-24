@@ -251,7 +251,7 @@ const HUE_REF: Record<Model, readonly [number, number]> = { okhsl: [0.9, 0.65], 
 const RING = 0.1; // the ring's thickness, as a fraction of the size
 const MIN_SIZE = 120; // the smallest ring, CSS px
 const FIT_MIN = 80; // the smallest ring when it fits a box (a short panel), CSS px
-const SIDE = 168; // with `fit`, the least width of the parts beside the ring, CSS px
+const SIDE_FIT = 220; // with `fit`, the least width of the parts beside the ring, CSS px (its fields and colour code whole)
 const GAP = 0.025; // between the ring and the box
 const BOX_PX = 80; // the ring's box is painted at this many pixels a side and stretched
 const SHAPE_MAX = 192; // the triangle and the disc are painted at up to this many pixels a side (their colours, smooth when stretched); their edges are drawn by the browser, crisp
@@ -423,7 +423,8 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
 
   // ---- Geometry --------------------------------------------------------------------------------------------------------------
   const boxSide = (): number => Math.floor((0.5 - RING - GAP) * 2 * Math.SQRT1_2 * size);
-  const planeH = (): number => Math.round(size * PLANE_RATIO);
+  // (in a panel the square with its slider is a square, as painting programs' selectors are: it takes the panel's height too)
+  const planeH = (): number => Math.round(size * (options.fit ? 1 : PLANE_RATIO));
   const place = (): void => {
     const side = boxSide();
     const off = (size - side) / 2;
@@ -1186,24 +1187,38 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     if (!box || !root.isConnected) return;
     if (box !== fitBox) { fitBox = box; fitSeen?.observe(box); }
     const ring = [...root.children].find((k): k is HTMLElement => k instanceof HTMLElement && /\bcp-(wheel|disc|plane)\b/.test(k.className) && k.offsetWidth > 0);
-    if (!ring) return;
+    // (a layout with no ring, as the sliders: its parts under each other)
+    if (!ring) return void (root.dataset["flow"] = "column");
     const cs = getComputedStyle(box), gap = parseFloat(getComputedStyle(root).rowGap) || 0;
     // (never wider than the place it is put in: something beside it in the box, as a strip of colours, keeps its room)
     const within = root.parentElement && root.parentElement !== box ? root.parentElement.clientWidth || Infinity : Infinity;
-    const w = Math.min(within, box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
-    const h = box.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
+    // (less the picker's own padding: the ring and its parts sit inside it)
+    const rs = getComputedStyle(root), padX = (parseFloat(rs.paddingLeft) || 0) + (parseFloat(rs.paddingRight) || 0);
+    const w = Math.min(within, box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)) - padX;
+    const h = box.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - (parseFloat(rs.paddingTop) || 0) - (parseFloat(rs.paddingBottom) || 0);
     if (w <= 0 || h <= 0) return;
-    // (what else the box holds, top to bottom, measured from its parts: a scroll height cannot say how much room is left)
-    const kids = [...box.children].map((k) => k.getBoundingClientRect()).filter((k) => k.height > 0);
-    const held = kids.length ? Math.max(...kids.map((k) => k.bottom)) - Math.min(...kids.map((k) => k.top)) : 0;
-    const others = Math.max(0, held - root.getBoundingClientRect().height), room = h - others;
-    const rest = [...root.children].filter((k) => k !== ring && k instanceof HTMLElement && k.offsetHeight > 0).map((k) => (k as HTMLElement).offsetHeight);
-    const tall = ring.offsetHeight / ring.offsetWidth || 1, under = rest.reduce((a, b) => a + b + gap, 0);
-    // (beside the ring, the parts take at least their bar's own width: its model names never cut)
-    const bar = root.querySelector<HTMLElement>(".cp-bar"), side = Math.max(SIDE, bar ? bar.scrollWidth : 0);
+    // (what else the box holds above or under the picker: from the picker up to the box, each part beside its way that shares its columns,
+    // with the gap after it; a part at its side, as a standing strip of colours, takes none of its height. Measured from the parts: the
+    // picker's own place may be given a fixed height, so its height or a scroll height cannot say how much room is left)
+    let others = 0;
+    for (let node: HTMLElement = root; node !== box && node.parentElement; node = node.parentElement) {
+      const parent = node.parentElement, at = node.getBoundingClientRect(), pg = parseFloat(getComputedStyle(parent).rowGap) || 0;
+      for (const sib of parent.children) {
+        if (sib === node || !(sib instanceof HTMLElement) || !sib.offsetHeight) continue;
+        const r = sib.getBoundingClientRect();
+        if (r.left < at.right - 1 && r.right > at.left + 1) others += r.height + pg;
+      }
+    }
+    const room = h - others;
+    const parts = [...root.children].filter((k): k is HTMLElement => k !== ring && k instanceof HTMLElement && k.offsetHeight > 0);
+    const tall = ring.offsetHeight / ring.offsetWidth || 1, under = parts.reduce((a, k) => a + k.offsetHeight + gap, 0);
+    // (beside: the bar across the top, the ring under it, the other parts in a column of at least SIDE_FIT at its right; whichever way
+    // gives the larger ring is taken, so a short or a wide panel puts them beside it, a narrow or a tall one under it)
+    const bar = root.querySelector<HTMLElement>(".cp-bar"), barH = bar && bar.offsetHeight ? bar.offsetHeight + gap : 0;
     const col = Math.min(w, (room - under) / tall);
-    const row = Math.min(w - side - gap, room / tall);
-    const beside = col < SIDE && row > col;
+    const row = Math.min(w - SIDE_FIT - gap, (room - barH) / tall);
+    // (beside only where the ring is at least its smallest there: else under each other, the panel scrolling what does not fit)
+    const beside = row > col && row >= FIT_MIN;
     root.dataset["flow"] = beside ? "row" : "column";
     resize(Math.floor(beside ? row : col), FIT_MIN);
   };
