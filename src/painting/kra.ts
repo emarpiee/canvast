@@ -1,4 +1,4 @@
-import { TILE as SQ, tileOf } from "./tiles";
+import { TILE as SQ, tileKey, tileOf } from "./tiles";
 import { Painting, ctxOf, makeCanvas, squaresOf, squaresOfImage, knownLayerBlend, newDocInfo, type Canvas, type DocInfo, type LayerMeta } from "./engine";
 import { compositeId, layerBlendId } from "./composite-ops";
 import { cleanColorize, colorizeSig, keyIndex } from "./colorize";
@@ -480,7 +480,57 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     ctxOf(c).putImageData(img, 0, 0);
     return c;
   };
-  /** A device's pixels, as the painting's size (a paint layer's squares are cut from them straight, with no canvas between). */
+  /**
+   * A paint layer's pixels straight into the painting's squares, each made when a tile of the file first reaches it (nothing of the
+   * painting's size is made: a large layer of a big file costs its painted squares and no more); the ones left clear are dropped.
+   */
+  const deviceSquares = async (file: string, ox: number, oy: number): Promise<Map<string, ImageData> | null> => {
+    const bytes = await bytesOf(await get(`${name}/layers/${file}`));
+    const read = bytes ? readTiles(bytes) : null;
+    const px = pixelReader(space);
+    if (!read || !px || read.pixelSize !== px.size) return null;
+    const def = await bytesOf(await get(`${name}/layers/${file}.defaultpixel`));
+    // (a layer filled by its default pixel: as the whole picture, then cut, the rare case)
+    if (def && def.length === read.pixelSize && def.some((v) => v)) {
+      const img = await deviceImage(file, ox, oy, false);
+      return img ? squaresOfImage(img) : null;
+    }
+    const out = new Map<string, ImageData>(), fast = px.size === 4 && space === "RGBA", ps = read.pixelSize;
+    const square = (tx: number, ty: number): ImageData => {
+      const k = tileKey(tx, ty);
+      let sq = out.get(k);
+      if (!sq) out.set(k, (sq = new ImageData(Math.min(SQ, W - tx * SQ), Math.min(SQ, H - ty * SQ))));
+      return sq;
+    };
+    for (const t of read.tiles) {
+      for (let y = 0; y < TILE; y++) {
+        const py = t.y + oy + y;
+        if (py < 0 || py >= H) continue;
+        const sy = Math.floor(py / SQ);
+        let xx = 0;
+        while (xx < TILE) {
+          const pxx = t.x + ox + xx;
+          if (pxx < 0) { xx++; continue; }
+          if (pxx >= W) break;
+          // (the run of this row inside one square)
+          const sx = Math.floor(pxx / SQ), sq = square(sx, sy), d = sq.data, run = Math.min(TILE - xx, (sx + 1) * SQ - pxx, W - pxx);
+          let o = ((py - sy * SQ) * sq.width + (pxx - sx * SQ)) * 4, i = (y * TILE + xx) * ps;
+          const src = t.data;
+          if (fast) for (let r = 0; r < run; r++, i += 4, o += 4) (d[o] = src[i + 2]!), (d[o + 1] = src[i + 1]!), (d[o + 2] = src[i]!), (d[o + 3] = src[i + 3]!);
+          else for (let r = 0; r < run; r++, i += ps, o += 4) px.read(src, i, d, o);
+          xx += run;
+        }
+      }
+    }
+    for (const [k, sq] of out) {
+      const d = sq.data;
+      let any = false;
+      for (let i = 3; i < d.length && !any; i += 4) any = d[i]! > 0;
+      if (!any) out.delete(k);
+    }
+    return out;
+  };
+  /** A device's pixels, as the painting's size. */
   const deviceImage = async (file: string, ox: number, oy: number, selection: boolean | string): Promise<ImageData | null> => {
     const bytes = await bytesOf(await get(`${name}/layers/${file}`));
     const read = bytes ? readTiles(bytes) : null;
@@ -603,8 +653,10 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       }
     } else if (type === "paintlayer") {
       node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
-      const img = await deviceImage(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)), false);
-      if (img) pixels.set(node.id, squaresOfImage(img));
+      const sq = await deviceSquares(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)));
+      if (sq) pixels.set(node.id, sq);
+      // (a moment for the app between two layers: a big file opens without stopping it)
+      await new Promise((r) => setTimeout(r, 0));
     } else return null;
     if (a["uuid"]) byUuid.set(a["uuid"], node.id);
     readExtra(node, extra, (prefix) => own(undefined, prefix), pngs);
