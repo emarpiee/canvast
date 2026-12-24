@@ -135,10 +135,21 @@ async function memoryPass({ app, page }) {
       if (top.length) console.log(`    ${names.get(pid) ?? pid}: ${top.map(([k, v]) => `${k} ${v.toFixed(0)}`).join(", ")}`);
     }
   };
-  let peak = 0, sampling = true;
-  const sampler = (async () => { while (sampling) { peak = Math.max(peak, await share().catch(() => 0)); await new Promise((ok) => setTimeout(ok, 700)); } })();
+  let peak = 0, sampling = true, resting = false;
+  const sampler = (async () => { while (sampling) { if (!resting) peak = Math.max(peak, await share().catch(() => 0)); await new Promise((ok) => setTimeout(ok, 700)); } })();
+  /** Processor time every process of the app has used so far, in seconds (100 ticks a second on Linux). */
+  const cpuUsed = async () => { let t = 0; for (const pid of await app.evaluate(({ app }) => app.getAppMetrics().map((m) => m.pid))) { try { const f = readFileSync(`/proc/${pid}/stat`, "utf8"); const a = f.slice(f.lastIndexOf(")") + 2).split(" "); t += (Number(a[11]) + Number(a[12])) / 100; } catch { /* gone */ } } return t; };
+  let usedAt = 0;
   const look = async (where) => {
-    await page.waitForTimeout(45_000);
+    // (busy: the processor time since the last look, the step itself; at rest: the last 10 s of the rest, the memory sampler stopped)
+    const busy = (await cpuUsed()) - usedAt;
+    await page.waitForTimeout(35_000);
+    resting = true;
+    const from = await cpuUsed();
+    await page.waitForTimeout(10_000);
+    const rest = (((await cpuUsed()) - from) / 10) * 100;
+    resting = false;
+    console.log(`cpu, ${where}: ${busy.toFixed(1)} s for the step, ${rest.toFixed(1)}% of one core at rest`);
     const most = Math.round(peak);
     const by = { Browser: 0, Tab: 0, GPU: 0, other: 0 };
     for (const [type, pid] of await app.evaluate(({ app }) => app.getAppMetrics().map((m) => [m.type, m.pid]))) by[type in by ? type : "other"] += pss(pid);
@@ -152,6 +163,7 @@ async function memoryPass({ app, page }) {
     console.log(`memory, ${where}: ${rows.at(-1).slice(1).join(" ")}; decoded ${JSON.stringify(await page.evaluate(() => window.__canvastDebug.decodedStats()))}`);
     await madeOf().catch((e) => console.log(`    (no breakdown: ${e.message.split("\n")[0]})`));
     peak = 0;
+    usedAt = await cpuUsed();
   };
   const view = (v) => page.evaluate((x) => window.__canvastDebug.setView(x), v);
   await look("Opened on the canvas");
