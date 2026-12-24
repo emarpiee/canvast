@@ -25,7 +25,7 @@ describe("the original's own file: tiles", () => {
     expect([...back.tiles[0]!.data]).toEqual([...flat]);
     expect([...back.tiles[1]!.data]).toEqual([...noisy]);
   });
-  it("its 8-bit RGB is blue first; grey and float spaces read; CMYK is not read", () => {
+  it("its 8-bit RGB is blue first; grey and float spaces read; XYZ is not read", () => {
     const out = new Uint8ClampedArray(4);
     pixelReader("RGBA")!.read(new Uint8Array([10, 20, 30, 40]), 0, out, 0);
     expect([...out]).toEqual([30, 20, 10, 40]);
@@ -33,7 +33,7 @@ describe("the original's own file: tiles", () => {
     [1, 0, 0.5, 1].forEach((v, k) => dv.setFloat32(k * 4, v, true));
     pixelReader("RGBAF32")!.read(f, 0, out, 0);
     expect([...out]).toEqual([255, 0, 188, 255]);
-    expect(pixelReader("CMYK")).toBeNull();
+    expect(pixelReader("XYZA")).toBeNull();
   });
 });
 

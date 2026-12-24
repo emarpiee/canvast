@@ -3229,8 +3229,8 @@ test.describe("the Painting view", () => {
     await expect(p.getByRole("menuitem", { name: /Night study\.ora/ })).toBeVisible();
     await expect(p.getByRole("menuitem", { name: new RegExp(`${stem}_001\\.ora`) })).toBeVisible();
     await expect(p.getByRole("menuitem", { name: new RegExp(`^${stem}\\.ora`) })).toBeVisible();
-    await p.keyboard.press("Escape");
-    await p.keyboard.press("Escape");
+    // (Escape closes one menu at a time: the group, then the menu; pressed until none is left open, so none covers the button)
+    await expect.poll(async () => (await p.locator(".pop-menu").count()) && (await p.keyboard.press("Escape"), p.locator(".pop-menu").count())).toBe(0);
     await command(p, "painting.recentClear");
     await p.getByRole("button", { name: "File options" }).click();
     await expect(p.getByRole("menuitem", { name: /Open Recent/ })).toBeDisabled();
