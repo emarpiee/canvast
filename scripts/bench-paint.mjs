@@ -68,6 +68,55 @@ try {
   console.log("painting", W, "x", H, "view", Math.round(box.width), "x", Math.round(box.height));
   if (!other) console.log("shown by", (await state()).view);
   const results = [];
+  if (process.env.ACTIONS && !other) {
+    // (a large file of many layers, as a 30-50 MB file is: 36 layers each painted over a part of the painting; then the everyday actions
+    // timed one by one, each until the view has drawn it, with where the time went)
+    const N = Number(process.env.LAYERS ?? 36);
+    for (let k = 0; k < N; k++) {
+      await run("painting.layerNew");
+      await run("painting.colour", { hex: `#${((k * 2654435761) >>> 8 & 0xffffff).toString(16).padStart(6, "0")}` });
+      const x = Math.round(((k * 37) % 50) / 100 * W), y = Math.round(((k * 53) % 50) / 100 * H);
+      await run("painting.select", { shape: { kind: "rect", x, y, w: Math.round(W * 0.5), h: Math.round(H * 0.5) } });
+      await run("painting.fill");
+      await run("painting.selectNone");
+    }
+    const layers = (await state()).layers;
+    await wait(4000);
+    const drawn = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const time = async (name, fn) => {
+      const cdp = process.env.PROF ? await page.context().newCDPSession(page) : null;
+      if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.start"); }
+      const t0 = Date.now();
+      await fn();
+      await drawn();
+      const ms = Date.now() - t0;
+      if (cdp) writeFileSync(`act-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
+      console.log(JSON.stringify({ action: name, ms, mem: memory() }));
+      await wait(1500);
+    };
+    const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    const strokeOnce = async () => {
+      await page.mouse.move(mid.x - 200, mid.y);
+      await page.mouse.down();
+      for (let i = 1; i <= 40; i++) { await page.mouse.move(mid.x - 200 + i * 10, mid.y + Math.sin(i / 5) * 60); await wait(8); }
+      await page.mouse.up();
+      await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, (await state()).strokes + 1, { timeout: 120000 });
+    };
+    console.log(JSON.stringify({ action: "made", layers: layers.length, mem: memory() }));
+    await run("painting.brush", { id: "round-soft" });
+    await run("painting.size", { px: 60 });
+    await time("stroke", strokeOnce);
+    await time("stroke again", strokeOnce);
+    await time("undo", () => run("painting.undo"));
+    await time("redo", () => run("painting.redo"));
+    const pick = layers[Math.floor(layers.length / 2)].id;
+    await time("click a layer", () => run("painting.layerPick", { layer: pick }));
+    await time("stroke on it", strokeOnce);
+    await time("hide a layer", () => run("painting.layerSet", { visible: false }));
+    await time("show it", () => run("painting.layerSet", { visible: true }));
+    await time("undo again", () => run("painting.undo"));
+    CASES.length = 0;
+  }
   for (const c of CASES) {
     if (c.layers) for (let k = 0; k < c.layers; k++) {
       await run("painting.layerNew");
