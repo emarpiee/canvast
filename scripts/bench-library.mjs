@@ -185,8 +185,21 @@ async function memoryPass({ app, page }) {
   } else {
   await view("assets");
   await page.locator('[data-testid="asset-card"]').first().waitFor();
-  for (let i = 0; i < 10; i++) { await page.evaluate(() => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop += sc.clientHeight; }); await page.waitForTimeout(400); }
+  // (what a person sees while it fills in: cards in view with no picture yet, and how long until none is left)
+  const blank = () => page.evaluate(() => {
+    const sc = document.querySelector(".assets-scroll"), top = sc.getBoundingClientRect().top, bottom = top + sc.clientHeight;
+    const cards = [...document.querySelectorAll(".library-view:not(.is-embedded) .asset-card")].filter((c) => { const r = c.getBoundingClientRect(); return r.bottom > top && r.top < bottom; });
+    return cards.length ? cards.filter((c) => c.querySelector(".thumb-slot.is-waiting")).length : -1;
+  });
+  const whole = async () => { const t = performance.now(); while (performance.now() - t < 60_000) { if ((await blank()) === 0) return Math.round(performance.now() - t); await page.waitForTimeout(30); } return -1; };
+  const steps = [];
+  for (let i = 0; i < 10; i++) { await page.evaluate(() => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop += sc.clientHeight; }); await page.waitForTimeout(400); steps.push(await blank()); }
+  console.log(`cpu, blank: cards without a picture 0.4 s after each of ten screens: ${steps.join(" ")}`);
   await look("The Library view, scrolled ten screens");
+  const near = [], far = [];
+  for (let i = 0; i < 6; i++) { await page.evaluate(() => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop += sc.clientHeight; }); near.push(await whole()); await page.waitForTimeout(500); }
+  for (const f of [0.3, 0.5, 0.7, 0.9, 0.4, 0.8]) { await page.evaluate((k) => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop = sc.scrollHeight * k; }, f); far.push(await whole()); await page.waitForTimeout(500); }
+  console.log(`cpu, blank: ms until no card in view is blank: the next six screens ${near.join(" ")}; six jumps far away ${far.join(" ")}`);
   await view("notes");
   await look("The Notes view");
   await view("canvas");
