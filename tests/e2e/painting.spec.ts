@@ -3283,8 +3283,11 @@ test.describe("the Painting view", () => {
     await expect(sm.getByRole("option", { name: /Night work/ })).toHaveAttribute("aria-selected", "true");
     await sm.getByRole("button", { name: "Switch To" }).click();
     await expect(sm).toBeHidden();
-    await expect.poll(async () => (await state(p)).hash).toBe(s.hash);
-    expect((await state(p)).docs.length).toBe(1);
+    // (every saved painting that was open comes back, the last one shown)
+    const kept = (JSON.parse(String(await p.evaluate(() => window.__canvastDebug.getSetting("painting.sessions")))) as Array<{ items: string[] }>)[0]!.items;
+    await expect.poll(async () => (await state(p)).hash).toBe(kept.at(-1));
+    expect((await state(p)).docs.length).toBe(kept.length);
+    await command(p, "painting.open", { hash: s.hash });
     await command(p, "painting.sessionRename", { name: "Night work", to: "Inks" });
     await command(p, "painting.sessionDelete", { name: "Inks" });
     expect(await p.evaluate(() => window.__canvastDebug.getSetting("painting.sessions"))).toBe("[]");
@@ -4703,7 +4706,7 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", artistic: "right 2", gamut: "right 2", brushHud: "right 2", taskSets: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", artistic: "right 2", gamut: "right 2", brushHud: "right 2", taskSets: "right 2", touch: "right 2" });
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Versions", "Timelapse"]);
@@ -4948,7 +4951,7 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Versions"]);
     // its float button: a window of its own
