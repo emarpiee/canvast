@@ -123,7 +123,7 @@ const OPENS_PICTURE = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
 const SAVES_AS = ["kra", "ora", "png", "jpg", "jpeg", "webp"];
 /** The picture type a file name is saved as, or null (a painting's file, or a picture no browser writes). */
 const pictureType = (name: string): "png" | "jpeg" | "webp" | null => {
-  const ext = splitName(name).ext.toLowerCase();
+  const ext = splitName(name).ext.slice(1).toLowerCase();
   return ext === "png" ? "png" : ext === "jpg" || ext === "jpeg" ? "jpeg" : ext === "webp" ? "webp" : null;
 };
 /** A picture written as a file of that type (quality 0 to 100), or null when the browser cannot write it. */
@@ -1466,7 +1466,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
             if (!name.trim()) return { ok: true, unseen: true };
           }
           // (its type from the name typed: .kra, .ora or a picture's; none typed: the painting's own)
-          const typed = splitName(name.trim()).ext.toLowerCase(), known = SAVES_AS.includes(typed), own = splitName(ap.name).ext.toLowerCase();
+          const typed = splitName(name.trim()).ext.slice(1).toLowerCase(), known = SAVES_AS.includes(typed), own = splitName(ap.name).ext.slice(1).toLowerCase();
           const ext = known ? typed : SAVES_AS.includes(own) ? own : "ora";
           const stem = cleanName(known ? splitName(name.trim()).stem : name.trim(), "kept", "painting");
           if (!(await flatOk(ap, `${stem}.${ext}`, ctx.caller))) return { ok: true, unseen: true };

@@ -124,11 +124,15 @@ async function dragOn(p: Page, from: { x: number; y: number }, to: { x: number; 
 /** What the painting looks like: its layers and their settings, the selection, and the colours at a grid of points (undo tests). */
 function paintingLook(p: Page): () => Promise<string> {
   return async (): Promise<string> => {
-    const s = await state(p);
-    const px: Array<number[] | null> = [];
+    // (in one call: the state, the picture's and the active layer's colours at the points, and how much is selected)
     // (407, 310: just beside the blue line the undo test draws, where its blur shows)
-    for (const [x, y] of [[50, 50], [150, 120], [300, 300], [400, 300], [407, 310], [460, 300], [500, 420], [650, 500], [760, 580]]) px.push(await pixel(p, x!, y!), s.active ? await pixel(p, x!, y!, s.active) : null);
-    return JSON.stringify({ layers: s.layers, active: s.active, sel: s.selection ? Math.round((await selected(p)) * 1000) : -1, px });
+    const pts = [[50, 50], [150, 120], [300, 300], [400, 300], [407, 310], [460, 300], [500, 420], [650, 500], [760, 580]];
+    const { s, px, sel } = await p.evaluate((points) => {
+      const d = window.__canvastDebug, st = d.painting() as unknown as { active: string | null; selection: unknown };
+      return { s: st, px: points.flatMap(([x, y]) => [d.paintingPixel(x!, y!), st.active ? d.paintingPixel(x!, y!, st.active) : null]), sel: st.selection ? d.paintingSelected() : -1 };
+    }, pts);
+    const st = s as unknown as State;
+    return JSON.stringify({ layers: st.layers, active: st.active, sel: st.selection ? Math.round(sel * 1000) : -1, px });
   };
 }
 
