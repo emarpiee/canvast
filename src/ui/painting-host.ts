@@ -96,7 +96,7 @@ export interface PaintingHostApi {
 
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
 /** What Reset All Settings keeps: where paintings and resources are, the shortcuts (the original keeps those in a file of their own), the workspaces and the panels' places, the painting last open. Its own settings (painting.prefs) are reset by the package. */
-const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.dock", "painting.last", "painting.recent", "painting.sessions", "painting.quick"]);
+const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.workspacesOff", "painting.dock", "painting.last", "painting.recent", "painting.sessions", "painting.quick"]);
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
 const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"];
@@ -195,6 +195,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         setting: (n) => settings.get(`painting.${n}` as never),
         recentPaintings: () => recentPaintings(),
         theme: () => settings.get("ui.theme"),
+        workspaceFiles: async () => {
+          const off = workspacesOff();
+          return (await workspaceFiles()).map((f) => ({ name: f.name, file: f.file, off: off.includes(f.name) }));
+        },
+        workspaceActive: (name, on) => void commands.press("painting.workspace", on ? { undelete: name } : { delete: name }),
         onSetting: (fn) => void settings.subscribe((k) => String(k).startsWith("painting.") && fn(String(k).slice(9))),
         keysChanged: () => listKeys(),
         keepQuick: (json) => setSetting("painting.quick", json),
@@ -380,6 +385,41 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     }
   };
 
+  /** Workspace files deleted from the lists (the files kept, as the original's Delete Resources). */
+  const workspacesOff = (): string[] => {
+    try {
+      const o = JSON.parse(settings.get("painting.workspacesOff") || "[]") as unknown;
+      return Array.isArray(o) ? o.filter((x): x is string => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  };
+  const WS_EXT = ".paintingworkspace";
+  /** The workspace files of the resource folder (our own format: a name and the panels' layout), by name. */
+  async function workspaceFiles(): Promise<Array<{ name: string; file: string; hash: string }>> {
+    const folder = (await resourceFolders(false))?.get("workspaces");
+    if (!folder) return [];
+    const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+    return list
+      .filter((e) => e.present && !e.deletedAt && !meta(e).hidden && (e.folderIds ?? []).includes(folder) && e.name.toLowerCase().endsWith(WS_EXT))
+      .map((e) => ({ name: e.name.slice(0, -WS_EXT.length), file: e.name, hash: e.hash }));
+  }
+  /** A workspace file's layout (null: not one of ours). */
+  async function workspaceLayout(hash: string): Promise<string | null> {
+    const b = await bytesOf(hash);
+    try {
+      const o = b ? (JSON.parse(new TextDecoder().decode(b)) as { format?: unknown; layout?: unknown }) : null;
+      return o?.format === "canvast-painting-workspace" && typeof o.layout === "string" ? o.layout : null;
+    } catch {
+      return null;
+    }
+  }
+  /** Every workspace by name: those saved here and the files of the resource folder not deleted from the lists. */
+  async function workspaceNames(): Promise<string[]> {
+    const off = workspacesOff();
+    return [...new Set([...Object.keys(workspaces()), ...(await workspaceFiles()).map((f) => f.name).filter((n) => !off.includes(n))])].sort((x, y) => x.localeCompare(y));
+  }
+
   /** The bar's Panels and Workspaces buttons: which panels show; the layouts saved, a new one, the title bars. */
   function addPanelsButton(a: PaintingApp): void {
     const bar = a.root.querySelector(".pt-bar");
@@ -401,14 +441,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       }
       const ws = t.closest<HTMLElement>("[data-workspaces]");
       if (!ws) return;
-      const saved = Object.keys(workspaces()).sort((x, y) => x.localeCompare(y));
-      openMoreMenu(ws, [
+      void workspaceNames().then((saved) => openMoreMenu(ws, [
         { label: "Default", icon: ICONS.panelRight, hint: "The panels as they first were", command: "painting.workspace", run: () => void commands.press("painting.workspace", { load: "Default" }) },
         ...saved.map((n) => ({ label: n, icon: ICONS.panelRight, hint: "A layout you saved", command: "painting.workspace", run: () => void commands.press("painting.workspace", { load: n }) })),
         { label: "Save workspace…", icon: ICONS.save, hint: "The panels as they are now, by a name", sep: true, command: "painting.workspace", run: () => void saveWorkspace() },
         ...(saved.length ? [{ label: "Delete workspace", icon: ICONS.trash, hint: "A layout you saved", command: "painting.workspace", sub: saved.map((n) => ({ label: n, icon: ICONS.trash, hint: "Deleted", command: "painting.workspace", run: () => void commands.press("painting.workspace", { delete: n }) })), run: () => undefined }] : []),
         { label: "Docker title bars", icon: ICONS.panelTop, hint: "Each panel's name, lock, float and close", checked: dock?.titles !== false, command: "painting.workspace", run: () => void commands.press("painting.workspace", { titles: !dock?.titles }) },
-      ], "Workspaces");
+      ], "Workspaces"));
     });
   }
   async function saveWorkspace(): Promise<void> {
@@ -1314,13 +1353,14 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (ctx.caller === "agent") return { ok: false, error: "Resource files are chosen on the device in the Painting view; or put them in the resource folder in the library and reload." };
         // (the Patterns panel's Import takes the original's pattern files: its own .pat and pictures)
         // (and the Palette panel's Import its palettes: the original's .kpl and GIMP's .gpl)
-        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : a === "palettesImport" ? ".kpl,.gpl" : a === "layerStylesImport" ? ".asl" : ".kpp,.myb,.bundle,.gbr,.gih,.png,.pat,.kgm");
+        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : a === "palettesImport" ? ".kpl,.gpl" : a === "layerStylesImport" ? ".asl" : ".kpp,.myb,.bundle,.gbr,.gih,.png,.pat,.kgm,.paintingworkspace");
         if (!files.length) return { ok: true, unseen: true };
         const where = await resourceFolders(true);
         if (!where) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
         const skipped: string[] = [];
         for (const f of files) {
-          const kind = patternsOnly ? "patterns" : pkg.resourceKindOf(f.name);
+          // (our own workspace files go into the workspaces folder: the index reads none of them)
+          const kind = patternsOnly ? "patterns" : f.name.toLowerCase().endsWith(WS_EXT) ? "workspaces" : pkg.resourceKindOf(f.name);
           const folder = kind ? where.get(kind) : undefined;
           if (!folder) {
             skipped.push(f.name);
@@ -1594,27 +1634,44 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     },
     {
       id: "painting.workspace", group: "Painting", kind: "painting", title: "Painting workspace", hint: "Layouts of the panels; docks locked", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
-      options: [{ name: "load", type: "text", doc: "a saved layout's name, or Default" }, { name: "save", type: "text", doc: "the name to save the layout as it is now" }, { name: "delete", type: "text", doc: "a saved layout's name" }, { name: "titles", type: "boolean", doc: "each panel's title bar shown" }],
+      options: [{ name: "load", type: "text", doc: "a saved layout's name, or Default" }, { name: "save", type: "text", doc: "the name to save the layout as it is now" }, { name: "delete", type: "text", doc: "a saved layout's name (its file kept, out of the lists)" }, { name: "undelete", type: "text", doc: "a workspace file deleted from the lists" }, { name: "titles", type: "boolean", doc: "each panel's title bar shown" }],
       exec: async (o) => {
         await ensure();
         if (!dock) return { ok: false, error: "The Painting view is not ready." };
         const all = workspaces(), keepAll = (m: Record<string, string>): void => setSetting("painting.workspaces", JSON.stringify(m));
+        const off = workspacesOff(), keepOff = (l: string[]): void => setSetting("painting.workspacesOff", JSON.stringify(l));
         if (typeof o["save"] === "string" && o["save"].trim()) {
           const n = o["save"].trim().slice(0, 60);
           if (n === "Default") return { ok: false, error: "Default is the layout the view starts with; save it by another name." };
           keepAll({ ...all, [n]: dock.json });
-          return { ok: true, what: `Saved “${n}”` };
+          if (off.includes(n)) keepOff(off.filter((x) => x !== n));
+          // (also a file of the resource folder, when there is one: a resource to share or keep, in our own format)
+          // shortcut: the file's name is the workspace's cleaned name; a name with symbols a file name can't hold lists twice
+          const file = `${cleanName(n, "kept", "workspace")}${WS_EXT}`;
+          const body = JSON.stringify({ format: "canvast-painting-workspace", v: 1, name: n, layout: dock.json });
+          const no = await saveResource("workspaces", new File([body], file, { type: "application/json" }), "Save workspace");
+          return { ok: true, what: no ? `Saved “${n}”` : `Saved “${n}” and its file` };
         }
         if (typeof o["delete"] === "string") {
-          if (!(o["delete"] in all)) return { ok: false, error: `There is no workspace “${o["delete"]}”.` };
-          delete all[o["delete"]];
+          const n = o["delete"], hasFile = (await workspaceFiles()).some((f) => f.name === n);
+          if (!(n in all) && !hasFile) return { ok: false, error: `There is no workspace “${n}”.` };
+          delete all[n];
           keepAll(all);
+          // (its file is kept, out of the lists, as the original's Delete Resources)
+          if (hasFile && !off.includes(n)) keepOff([...off, n]);
           return { ok: true, what: "Deleted" };
+        }
+        if (typeof o["undelete"] === "string") {
+          if (!off.includes(o["undelete"])) return { ok: false, error: `“${o["undelete"]}” is not deleted.` };
+          keepOff(off.filter((x) => x !== o["undelete"]));
+          return { ok: true, what: "Undeleted" };
         }
         if (typeof o["load"] === "string") {
           putBack();
-          if (o["load"] === "Default") dock.reset();
-          else if (!all[o["load"]] || !dock.setLayout(all[o["load"]]!)) return { ok: false, error: `There is no workspace “${o["load"]}”.` };
+          const n = o["load"], f = n in all || off.includes(n) ? undefined : (await workspaceFiles()).find((x) => x.name === n);
+          const layout = all[n] ?? (f ? await workspaceLayout(f.hash) : null);
+          if (n === "Default") dock.reset();
+          else if (!layout || !dock.setLayout(layout)) return { ok: false, error: `There is no workspace “${n}”.` };
           setSetting("painting.dock", dock.json);
           return { ok: true, what: `Workspace “${o["load"]}”` };
         }

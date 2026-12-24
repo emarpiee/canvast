@@ -4757,6 +4757,20 @@ test.describe("the Painting view", () => {
     expect(await p.evaluate(() => Object.keys(JSON.parse(window.__canvastDebug.getSetting("painting.workspaces") as string) as object))).toEqual(["Mine"]);
     await command(p, "painting.workspace", { load: "Default" });
     expect((await where())["colour"]).toBe("right 0");
+    // also a file of our own in the resource folder: Manage Resources lists it; deleted there, it is out of the lists, the file kept,
+    // and loads no more until undeleted
+    await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.some((e) => e.name === "Mine.paintingworkspace")).toBe(true);
+    await command(p, "painting.workspace", { delete: "Mine" });
+    await command(p, "painting.resources", { type: "workspaces" });
+    const rw = p.getByTestId("painting-resources");
+    await rw.getByRole("checkbox", { name: "Show deleted resources" }).check();
+    await rw.locator('[data-res="Mine"]').click();
+    await rw.getByRole("button", { name: "Undelete Resources" }).click();
+    await expect(rw.getByRole("button", { name: "Delete Resources" })).toBeVisible();
+    await rw.getByRole("button", { name: "Close" }).click();
+    // (the layout loads from its file now: it is no longer saved here)
+    await command(p, "painting.workspace", { load: "Mine" });
+    expect((await where())["colour"]).toMatch(/^float/);
   });
   test("dockers keep their place: a panel scrolled down stays there when a tab of its own or another group is pressed, when it is shown again, and when the panels are drawn again", async ({ app }) => {
     const p = app.page;

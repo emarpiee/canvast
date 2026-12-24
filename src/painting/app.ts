@@ -184,6 +184,10 @@ export interface PaintingHost {
   patternFiles(): Promise<Array<{ id: string; name: string; bytes: () => Promise<Uint8Array | null> }>>;
   /** The app's theme (Settings › Themes). */
   theme(): string;
+  /** The workspace files of the resource folder (Manage Resources' Workspaces), each deleted from the lists or not. */
+  workspaceFiles(): Promise<Array<{ name: string; file: string; off: boolean }>>;
+  /** A workspace deleted from the lists or put back (the command painting.workspace). */
+  workspaceActive(name: string, on: boolean): void;
   /** File › Open Recent: the paintings opened or saved lately, newest first, with their names now. */
   recentPaintings(): Promise<Array<{ hash: string; name: string }>>;
   /** The resource folder's tip pictures (brush tip files and pictures), by name, each read when asked. */
@@ -2196,6 +2200,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }));
     if (t === "gradients")
       return (await host.gradientFiles().catch(() => [])).map((f) => ({ id: f.id, name: f.name, file: f.file, location: "Resource folder", tags: [], removed: prefs.resRemoved.gradients.includes(f.id), thumb: (el: HTMLElement) => picInto(el, readGradient(f.id).then((err) => (err ? undefined : gradientThumb(gradientsRead.get(f.id)!)))) }));
+    if (t === "workspaces") return (await host.workspaceFiles().catch(() => [])).map((f) => ({ id: f.name, name: f.name, file: f.file, location: "Resource folder", tags: [], removed: f.off, about: "The panels' layout" }));
     if (t === "palettes") return (await host.paletteFiles().catch(() => [])).map((f) => ({ id: f.name, name: f.name, file: f.file, location: f.own ? "Resource folder" : "Bundle", tags: [], removed: prefs.palettesRemoved.includes(f.name) }));
     return Promise.all((await host.gamutMaskFiles().catch(() => [])).map(async (f) => {
       const m = await gamutPanel.mask(f.file);
@@ -8382,7 +8387,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         } else if (t === "gamutmasks") {
           prefs.gamut = cleanGamut({ ...prefs.gamut, removed: toggle(prefs.gamut.removed), ...(!on && prefs.gamut.file === id ? { file: "", on: false } : {}) });
           void gamutPanel.draw().then(loadGamut);
-        } else return fail('"type" is presets, patterns, gradients, palettes or gamutmasks.');
+        } else if (t === "workspaces") {
+          host.workspaceActive(id, on);
+          setTimeout(() => resMan?.again(), 300);
+          return { ok: true, what: on ? "Undeleted" : "Deleted" };
+        } else return fail('"type" is presets, patterns, gradients, palettes, gamutmasks or workspaces.');
         keep();
         refresh();
         resMan?.again();

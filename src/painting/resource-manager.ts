@@ -31,6 +31,7 @@ export const RESOURCE_TYPES = [
   ["gradients", "Gradients"],
   ["palettes", "Palettes"],
   ["gamutmasks", "Gamut masks"],
+  ["workspaces", "Workspaces"],
 ] as const;
 export type ResourceType = (typeof RESOURCE_TYPES)[number][0];
 
