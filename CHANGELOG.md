@@ -48,6 +48,7 @@
 - **Fixed:** painting lagged more with every layer and froze for a moment every few strokes: the view put every layer together again at every frame. It now shows one picture, put together again only where something changed (measured: slow frames 230-850 ms before, 33 ms now; 30 full layers, which did not finish before, now paint at the screen's rate) ([Painting](MANUAL.md#painting))
 - **Fixed:** large paintings and large KRA files of many layers filled the computer's memory until it hung: every layer was held whole all the time, its painted squares again beside it, and layer pictures were all made again after each change. Each layer now keeps its painted squares only, its whole picture made when it is worked on and let go past about 512 MB, a KRA file is read a layer at a time, and layer pictures are drawn again only for the layer that changed ([Painting](MANUAL.md#painting))
 - **Fixed:** a menu's group (as File › Open Recent) no longer opens on its own just after its menu was closed, where it stayed on screen over the buttons ([Menus](MANUAL.md#the-interface-settings-and-keys))
+- **Changed:** painting on a layer with many layers under it is as quick as on a single layer: the layers under it are put together once, while the app is idle, and each brush step draws only the layer painted and those over it (the same pixels) ([Painting](MANUAL.md#painting))
 
 ### For developers
 

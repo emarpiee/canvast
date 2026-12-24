@@ -528,7 +528,6 @@ export class Painting {
   cumulative: CumulativeUndo | null = null;
   /** When the stroke now painted began (its step's time). */
   private strokeAt: number | null = null;
-  /** Strokes painted on the graphics card, where the view can (null: on the processor). */
   /** A layer shown in place of a layer's own pixels while a stroke is painted. */
   private stand: { id: string; canvas: Canvas } | null = null;
   private genPics = new Map<string, { key: string; c: Canvas }>();
@@ -1303,25 +1302,101 @@ export class Painting {
 
   /** Draw the layers into `comp` (all of it, or the box); put off until it is read while the view composes on its own. */
   recompose(box: Box | null): void {
+    if (!box) this.epoch++; // (the layers' look may have changed: what is kept under the painted layer is made again)
     this.drawComp(box);
     this.onChange(box);
+    if (!this.stand) this.warmUnder();
   }
   private drawComp(box: Box | null): void {
-    const b = box && !this.wide() ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
+    const wide = this.wide();
+    const b = box && !wide ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
     const x = ctxOf(this.compCanvas);
     x.save();
     x.beginPath();
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     x.clip();
     x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    const [r, g, bl, a] = this.background;
-    if (a > 0) {
-      x.fillStyle = `rgb(${r} ${g} ${bl} / ${a / 255})`;
-      x.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    const kept = box && !wide && this.stand ? this.underFor(this.stand.id) : null;
+    if (kept) {
+      // (a stroke's step: what is under its layer, drawn once, then only its layer and those over it: the same pixels, a few layers)
+      x.drawImage(kept.canvas, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+      this.underUsed++;
+      this.drawStack(x, this.nodes.slice(kept.i), b);
+    } else {
+      this.fillBackground(x, b);
+      this.drawStack(x, this.nodes, b);
     }
-    this.drawStack(x, this.nodes, b);
     x.restore();
   }
+  private fillBackground(x: Ctx, b: Box): void {
+    const [r, g, bl, a] = this.background;
+    if (a <= 0) return;
+    x.fillStyle = `rgb(${r} ${g} ${bl} / ${a / 255})`;
+    x.fillRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  }
+
+  /**
+   * Everything under the top layer that holds the one painted on (the background and the layers below), drawn once while the app is
+   * idle, a layer at a time: each step of a stroke then draws only that layer and those over it, whatever the number of layers under.
+   * Good while the layers' look (`epoch`) and the pixels of those under (their revisions) stay as they were.
+   */
+  private under: { top: string; i: number; epoch: number; revs: number; canvas: Canvas } | null = null;
+  private building: { top: string; i: number; k: number; epoch: number; revs: number; canvas: Canvas } | null = null;
+  private epoch = 0;
+  private warmWait = 0;
+  /** How many composes used what is kept under the painted layer (for tests). */
+  underUsed = 0;
+  /** Whether what is kept under the active layer is ready and good now (for tests). */
+  get underReady(): boolean {
+    return !!this.underFor(this.active);
+  }
+  /** Where the top layer holding `id` is, and the revisions of all under it; null when nothing can be kept (nothing under it, or a clone
+   *  under it shows what is painted). */
+  private underOf(id: string): { top: string; i: number; revs: number } | null {
+    const i = this.nodes.findIndex((n) => [...walk([n])].some((m) => m.id === id));
+    if (i <= 0) return null;
+    const inTop = new Set([...walk([this.nodes[i]!])].map((m) => m.id));
+    let revs = 0;
+    for (const n of walk(this.nodes.slice(0, i))) {
+      if (n.kind === "clone" && n.source && inTop.has(n.source)) return null;
+      revs += this.revOf(n.id);
+    }
+    return { top: this.nodes[i]!.id, i, revs };
+  }
+  private underFor(id: string): { i: number; canvas: Canvas } | null {
+    const u = this.under, at = u && u.epoch === this.epoch ? this.underOf(id) : null;
+    return u && at && at.top === u.top && at.i === u.i && at.revs === u.revs ? u : null;
+  }
+  /** Makes what is kept under the active layer, a layer at a time when the app is idle (never while a stroke is painted). */
+  private warmUnder(): void {
+    if (this.warmWait || this.disposed) return;
+    const idle = (globalThis as { requestIdleCallback?: (f: (d: { timeRemaining(): number }) => void, o?: { timeout: number }) => number }).requestIdleCallback;
+    const later = (f: (d: { timeRemaining(): number }) => void): number => (idle ? idle(f, { timeout: 2000 }) : (setTimeout(() => f({ timeRemaining: () => 8 }), 200) as unknown as number));
+    const step = (d: { timeRemaining(): number }): void => {
+      this.warmWait = 0;
+      if (this.disposed || this.stand) return;
+      const at = this.underOf(this.active);
+      if (!at || this.underFor(this.active)) return void (this.building = null);
+      let bd = this.building;
+      if (!bd || bd.top !== at.top || bd.i !== at.i || bd.epoch !== this.epoch || bd.revs !== at.revs) {
+        const canvas = bd?.canvas.width === this.width && bd.canvas.height === this.height ? bd.canvas : this.under?.canvas.width === this.width && this.under.canvas.height === this.height ? this.under.canvas : makeCanvas(this.width, this.height);
+        if (canvas === this.under?.canvas) this.under = null;
+        const cx = ctxOf(canvas);
+        cx.clearRect(0, 0, this.width, this.height);
+        this.fillBackground(cx, { x0: 0, y0: 0, x1: this.width, y1: this.height });
+        bd = this.building = { ...at, k: 0, epoch: this.epoch, canvas };
+      }
+      const all: Box = { x0: 0, y0: 0, x1: this.width, y1: this.height };
+      // (one top layer at a time, as many as the idle moment allows: drawn in order, as the whole stack draws them)
+      do this.drawStack(ctxOf(bd.canvas), [this.nodes[bd.k]!], all);
+      while (++bd.k < bd.i && d.timeRemaining() > 4);
+      if (bd.k < bd.i) return void (this.warmWait = later(step));
+      this.under = { top: bd.top, i: bd.i, epoch: bd.epoch, revs: bd.revs, canvas: bd.canvas };
+      this.building = null;
+    };
+    this.warmWait = later(step);
+  }
+  private disposed = false;
 
   /** A sheet of the painting's size for a moment (given back with `give`). */
   private take(): Canvas {
@@ -1645,6 +1720,8 @@ export class Painting {
   private readonly unheal = onCanvasRestored((c) => this.heal(c));
 
   dispose(): void {
+    this.disposed = true;
+    this.under = this.building = null;
     this.unheal();
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
     this.undoSteps.length = 0;

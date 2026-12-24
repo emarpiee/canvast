@@ -166,7 +166,8 @@ test.describe("the Painting view", () => {
     // while another stroke is painted, the picture drawn again whole (a layer style elsewhere: every change redraws all of it) still
     // shows the layer's paint away from that stroke (it vanished before)
     await command(p, "painting.layerNew");
-    await command(p, "painting.layerStyle", { layer: (await state(p)).active, style: { colorOverlay: { on: true } } });
+    const styled = (await state(p)).active;
+    await command(p, "painting.layerStyle", { layer: styled, style: { colorOverlay: { on: true } } });
     await command(p, "painting.layerPick", { layer: s0.active });
     const c = await screenOf(p, 200, 500), d = await screenOf(p, 600, 500);
     await p.mouse.move(c.x, c.y);
@@ -174,6 +175,28 @@ test.describe("the Painting view", () => {
     await p.mouse.move(d.x, d.y, { steps: 6 });
     expect((await pixel(p, 400, 300))!.slice(0, 3)).toEqual([255, 0, 0]);
     await p.mouse.up();
+    // a stroke on a layer over others (a multiplying fill, half see-through, under it) draws them from one picture kept while the app
+    // is idle: the same pixels, to the last bit, as the whole painting drawn again
+    await command(p, "painting.layerPick", { layer: styled });
+    await command(p, "painting.layerSet", { visible: false });
+    await command(p, "painting.layerKind", { kind: "fill", fill: "#3080c0" });
+    await command(p, "painting.layerSet", { blend: "multiply", opacity: 0.6 });
+    await command(p, "painting.layerNew");
+    await command(p, "painting.layerSet", { opacity: 0.7 });
+    const kept = async (): Promise<{ ready: boolean; used: number }> => ((await state(p)) as unknown as { under: { ready: boolean; used: number } }).under;
+    await expect.poll(async () => (await kept()).ready).toBe(true);
+    const used = (await kept()).used, e = await screenOf(p, 200, 400), f = await screenOf(p, 600, 420);
+    await p.mouse.move(e.x, e.y);
+    await p.mouse.down();
+    await p.mouse.move(f.x, f.y, { steps: 8 });
+    await p.mouse.up();
+    expect((await kept()).used).toBeGreaterThan(used);
+    const spots = [[300, 405], [400, 410], [500, 415], [400, 300], [400, 500]] as const;
+    const before = await Promise.all(spots.map(([x, y]) => pixel(p, x, y)));
+    // (shown and hidden again: the whole painting drawn again, nothing kept)
+    await command(p, "painting.layerSet", { visible: false });
+    await command(p, "painting.layerSet", { visible: true });
+    expect(await Promise.all(spots.map(([x, y]) => pixel(p, x, y)))).toEqual(before);
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {
