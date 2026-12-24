@@ -2,13 +2,14 @@ import { Painting, ctxOf, makeCanvas, knownLayerBlend, newDocInfo, type Canvas, 
 import { compositeId, layerBlendId } from "./composite-ops";
 import { colorizeSig } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
-import { INFO_PART, extraParts, readExtraParts, withVectors, type Part } from "./file";
+import { GRID_PART, INFO_PART, extraParts, readExtraParts, withVectors, type Part } from "./file";
 import { TILE, pixelReader, readTiles, writeTiles, type Tile } from "./kra-tiles";
 import { GENERATOR_DEFS, cleanValues, filterDef, filterIdOf } from "./filters";
 import { paramsXml } from "./preset";
 import { paramsOf } from "./brush-file";
 import type { FilterSettings } from "./engine";
 import { readAsl, writeAsl, type NamedStyle } from "./asl";
+import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
 
 /**
  * The original's own file (.kra): a ZIP with `mimetype` first, `maindoc.xml` (the image and its layers, the top one first), each layer's
@@ -67,6 +68,36 @@ const uuidOf = (id: string): string => {
   }
   return `{${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}}`;
 };
+
+const GRID_TYPES = ["rectangle", "isoLegacy", "iso"] as const;
+/** The grid and guides as the original's maindoc.xml keeps them (its typed values; guides in points, 1/72 inch). */
+export function gridXml(g: GridConfig, gd: GuidesConfig, res: number): string {
+  const v = (k: string, x: number | boolean): string => `   <${k} type="value" value="${typeof x === "boolean" ? (x ? 1 : 0) : x}"/>\n`;
+  const pt = (k: string, [x, y]: readonly number[]): string => `   <${k} type="point" x="${x}" y="${y}"/>\n`;
+  const arr = (k: string, xs: readonly number[]): string => `   <${k} type="array">\n${xs.map((x, i) => `    <item_${i} type="value" value="${+((x * 72) / res).toFixed(4)}"/>\n`).join("")}   </${k}>\n`;
+  return `  <grid>\n${v("showGrid", g.show)}${v("snapToGrid", g.snap)}${v("offsetActive", g.offsetActive)}${pt("offset", g.offset)}${pt("spacing", g.spacing)}${v("xSpacingActive", g.xActive)}${v("ySpacingActive", g.yActive)}${v("offsetAspectLocked", g.offsetLocked)}${v("spacingAspectLocked", g.spacingLocked)}${v("subdivision", g.subdivision)}${v("angleLeft", g.angleLeft)}${v("angleRight", g.angleRight)}${v("angleLeftActive", g.angleLeftActive)}${v("angleRightActive", g.angleRightActive)}${v("angleAspectLocked", g.angleLocked)}${v("cellSpacing", g.cellSpacing)}${v("cellSize", g.cellSize)}${v("gridType", Math.max(0, GRID_TYPES.indexOf(g.type)))}  </grid>\n  <guides>\n${v("showGuides", gd.show)}${v("snapToGuides", gd.snap)}${v("lockGuides", gd.lock)}${arr("horizontalGuides", gd.h)}${arr("verticalGuides", gd.v)}  </guides>\n`;
+}
+/** Its grid and guides read back from maindoc.xml (what it lacks at canvast's defaults). */
+export function readGridXml(image: Tag, res: number): { grid: GridConfig; guides: GuidesConfig } | null {
+  const g = image.children.find((c) => c.name === "grid"), gd = image.children.find((c) => c.name === "guides");
+  if (!g && !gd) return null;
+  const el = (t: Tag | undefined, k: string): Tag | undefined => t?.children.find((c) => c.name === k);
+  const num = (t: Tag | undefined, k: string, d: number): number => {
+    const x = Number(el(t, k)?.attrs["value"]);
+    return Number.isFinite(x) ? x : d;
+  };
+  const bool = (t: Tag | undefined, k: string, d: boolean): boolean => (el(t, k) ? el(t, k)!.attrs["value"] !== "0" : d);
+  const pt = (k: string, d: [number, number]): [number, number] => {
+    const e = el(g, k), x = Number(e?.attrs["x"]), y = Number(e?.attrs["y"]);
+    return Number.isFinite(x) && Number.isFinite(y) ? [x, y] : d;
+  };
+  const list = (k: string): number[] => (el(gd, k)?.children ?? []).map((c) => (Number(c.attrs["value"]) * res) / 72).filter(Number.isFinite);
+  const D = GRID_DEFAULTS;
+  return {
+    grid: { show: bool(g, "showGrid", D.show), snap: bool(g, "snapToGrid", D.snap), type: GRID_TYPES[num(g, "gridType", 0)] ?? "rectangle", spacing: pt("spacing", D.spacing), xActive: bool(g, "xSpacingActive", D.xActive), yActive: bool(g, "ySpacingActive", D.yActive), spacingLocked: bool(g, "spacingAspectLocked", D.spacingLocked), offsetActive: bool(g, "offsetActive", D.offsetActive), offset: pt("offset", D.offset), offsetLocked: bool(g, "offsetAspectLocked", D.offsetLocked), subdivision: num(g, "subdivision", D.subdivision), angleLeft: num(g, "angleLeft", D.angleLeft), angleRight: num(g, "angleRight", D.angleRight), angleLeftActive: bool(g, "angleLeftActive", D.angleLeftActive), angleRightActive: bool(g, "angleRightActive", D.angleRightActive), angleLocked: bool(g, "angleAspectLocked", D.angleLocked), cellSpacing: num(g, "cellSpacing", D.cellSpacing), cellSize: num(g, "cellSize", D.cellSize) },
+    guides: { ...GUIDES_DEFAULTS, show: bool(gd, "showGuides", false), snap: bool(gd, "snapToGuides", false), lock: bool(gd, "lockGuides", false), h: list("horizontalGuides"), v: list("verticalGuides") },
+  };
+}
 
 /** A canvas's pixels as tiles of the original (empty tiles left out); `byte` turns RGBA into the tile's bytes. */
 function tilesOf(c: Canvas, pixelSize: number, byte: (px: Uint8ClampedArray, i: number, out: Uint8Array, o: number) => void, empty: (px: Uint8ClampedArray, i: number) => boolean): Tile[] {
@@ -160,7 +191,7 @@ async function partsOf(p: Painting): Promise<Part[]> {
   const rows: string[] = [];
   for (const n of [...p.nodes].reverse()) rows.push(await layer(n, "   "));
   const res = +p.resolution.toFixed(3);
-  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n </IMAGE>\n</DOC>\n`;
+  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n${gridXml(p.grid, p.guides, p.resolution)} </IMAGE>\n</DOC>\n`;
   parts.push({ name: "maindoc.xml", data: new Blob([doc], { type: "text/xml" }) });
   parts.push({ name: "documentinfo.xml", data: new Blob([documentInfo(p.info)], { type: "text/xml" }) });
   parts.push(...pixels);
@@ -222,6 +253,8 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
   // (its document information: canvast's own where it wrote it, else the original's)
   const infoXml = (await get(INFO_PART)) ? null : await get("documentinfo.xml");
   const info = infoXml ? readDocumentInfo(await infoXml.text()) : null;
+  // (its grid and guides: canvast's own where it wrote them, else the original's)
+  const grid = (await get(GRID_PART)) ? null : readGridXml(image, res > 0 ? res : 72);
   const bg = (image.attrs["canvast-background"] ?? "").split(" ").map(Number);
   const background: [number, number, number, number] = bg.length === 4 && bg.every((v) => v >= 0 && v <= 255) ? [bg[0]!, bg[1]!, bg[2]!, bg[3]!] : [0, 0, 0, 0];
   const make = (fill: (p: Painting) => void): Painting =>
@@ -230,6 +263,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
       p.background = background;
       extras(p);
       if (info) p.info = info;
+      if (grid) (p.grid = grid.grid), (p.guides = grid.guides);
       fill(p);
     });
   // (a colour space this does not read: its merged picture, as one layer)

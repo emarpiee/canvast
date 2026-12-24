@@ -36,3 +36,20 @@ describe("the original's own file: tiles", () => {
     expect(pixelReader("CMYK")).toBeNull();
   });
 });
+
+describe("the original's own file: grid and guides", () => {
+  it("are written as its maindoc.xml keeps them and read back the same, guides through points at the painting's resolution", async () => {
+    const { gridXml, readGridXml } = await import("../../src/painting/kra");
+    const { parseXml } = await import("../../src/painting/ora");
+    const { GRID_DEFAULTS, GUIDES_DEFAULTS } = await import("../../src/painting/guides");
+    const grid = { ...GRID_DEFAULTS, show: true, type: "iso" as const, spacing: [20, 30] as [number, number], subdivision: 4 };
+    const guides = { ...GUIDES_DEFAULTS, show: true, lock: true, h: [100, 250.5], v: [40] };
+    const xml = gridXml(grid, guides, 300);
+    expect(xml).toContain('<gridType type="value" value="2"/>');
+    expect(xml).toContain('<item_0 type="value" value="24"/>');
+    const back = readGridXml(parseXml(`<IMAGE>\n${xml}</IMAGE>`)!, 300)!;
+    expect(back.grid).toEqual(grid);
+    expect(back.guides.h.map((x) => +x.toFixed(2))).toEqual(guides.h);
+    expect({ ...back.guides, h: guides.h }).toEqual(guides);
+  });
+});
