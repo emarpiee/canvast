@@ -153,6 +153,8 @@ async function memoryPass({ app, page }) {
     resting = false;
     console.log(`cpu, ${where}: ${busy.toFixed(1)} s for the step, ${rest.toFixed(1)}% of one core at rest`);
     const most = Math.round(peak);
+    const ri = await page.evaluate(() => window.__canvastDebug.restInfo?.() ?? null);
+    if (ri) console.log(`cpu, rest: ${where}: asked ${ri.asked} times, last ${((ri.now - ri.askedAt) / 1000).toFixed(0)} s ago; let go ${ri.freed} times, last ${((ri.now - ri.freedAt) / 1000).toFixed(0)} s ago; still to let go ${ri.viewLeft}`);
     const by = { Browser: 0, Tab: 0, GPU: 0, other: 0 };
     for (const [type, pid] of await app.evaluate(({ app }) => app.getAppMetrics().map((m) => [m.type, m.pid]))) by[type in by ? type : "other"] += pss(pid);
     const main = await app.evaluate(() => process.memoryUsage().heapUsed);
@@ -202,6 +204,7 @@ async function memoryPass({ app, page }) {
   console.log(`cpu, blank: ms until no card in view is blank: the next six screens ${near.join(" ")}; six jumps far away ${far.join(" ")}`);
   await view("notes");
   await look("The Notes view");
+  await look("The Notes view, 45 s later");
   await view("canvas");
   await look("Back on the canvas");
   const run = (id, o = {}) => page.evaluate(([i, x]) => window.__canvastDebug.runCommand(i, x, "test"), [id, o]);

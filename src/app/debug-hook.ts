@@ -126,6 +126,8 @@ export interface DebugHook {
   agentShown(connected: boolean): void;
   /** What the canvas does once it has rested a while (B125), now: the decoded pictures not on the screen are let go. */
   restNow(): void;
+  /** When the canvas last asked for its rest and what a view left was last let go (the library bench reads it). */
+  restInfo(): Record<string, unknown>;
   /** The commands that do not follow the rule yet, each with what it lacks (the live audit). */
   commandRuleProblems(): Array<{ id: string; source: string; missing: string[] }>;
   camera(): SerializedCamera;
@@ -370,6 +372,7 @@ export interface DebugDeps {
   /** Show the AI agent button as connected or waiting (Settings > AI agents must be on). */
   agentShown?: (connected: boolean) => void;
   restNow?: () => void;
+  restInfo?: () => Record<string, unknown>;
   doc: DocumentStore;
   editor: EditorState;
   session: Session;
@@ -468,6 +471,7 @@ export function installDebugHook(
     agentRun: (id, options = {}, canvas, session) => deps.agentRun?.(id, options, canvas, session) ?? Promise.resolve(null),
     agentShown: (connected) => deps.agentShown?.(connected),
     restNow: () => deps.restNow?.(),
+    restInfo: () => deps.restInfo?.() ?? {},
     commandRuleProblems: () => ruleProblems(commands.all()),
     camera: () => serializeCamera(view.worldCamera()),
     selectionBox: () => menuAvoid(),

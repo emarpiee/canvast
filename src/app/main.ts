@@ -779,13 +779,17 @@ async function start(): Promise<void> {
   // Another view, or another canvas, was left since (the Library, the Notes view, a board of photos): what the browser keeps ready of it goes at the same rest (the desktop app;
   // after a look at the Library it kept 130 to 200 MB of its pictures for as long as the app ran).
   let viewLeft = false;
+  /** For the debug hook: how often the rest was put off by a draw, and when what a view left was last let go. */
+  const restInfo = { asked: 0, askedAt: 0, freed: 0, freedAt: 0 };
   const atRest = (): void => {
     if (appView === "canvas") { const { files, copies } = engine.shownAssets(); assets.releaseExcept(files, copies); }
     if (!viewLeft || appView === "assets") return; // (back in the Library: it needs them; leaving it asks again)
     viewLeft = false;
+    restInfo.freed++, (restInfo.freedAt = performance.now());
     void desktopBridge()?.freeMemory().catch(() => undefined);
   };
   const restSoon = (): void => {
+    restInfo.asked++, (restInfo.askedAt = performance.now());
     window.clearTimeout(restTimer);
     restTimer = window.setTimeout(atRest, REST_RELEASE_MS);
   };
@@ -4060,7 +4064,7 @@ async function start(): Promise<void> {
       { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
         agentRun: (id, options, canvas, session) => agentCall(id === "batch" ? "batch" : "run", { ...(id === "batch" ? options : { id, options }), pictures: true, ...(canvas ? { canvas } : {}), ...(session ? { session, agent: "Tester" } : {}) }, settings.get("agents.readOnly")),
-        agentShown: (connected) => showAgentChip(connected), restNow: atRest },
+        agentShown: (connected) => showAgentChip(connected), restNow: atRest, restInfo: () => ({ ...restInfo, viewLeft, view: appView, now: performance.now() }) },
     );
   }
   resize();
