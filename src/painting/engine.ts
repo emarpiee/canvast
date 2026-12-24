@@ -56,15 +56,11 @@ export const knownLayerBlend = (b: unknown): b is LayerBlend => typeof b === "st
 export function drawBlended(x: Ctx, img: CanvasImageSource, blend: LayerBlend, opacity: number, b: Box): void {
   const w = b.x1 - b.x0, h = b.y1 - b.y0;
   if (w <= 0 || h <= 0) return;
+  x.save();
   if (isNativeBlend(blend)) {
-    // (only its opacity and blend set and put back: a save and restore brings the clip back each time, the slow part of drawing many
-    // layers on a computer without a graphics card)
-    const alpha = x.globalAlpha, op = x.globalCompositeOperation;
     x.globalAlpha = opacity;
     x.globalCompositeOperation = gco(blend);
     x.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
-    x.globalAlpha = alpha;
-    x.globalCompositeOperation = op;
   } else {
     const t = makeCanvas(w, h), tx = t.getContext("2d", { willReadFrequently: true })!;
     tx.drawImage(img, b.x0, b.y0, w, h, 0, 0, w, h);
@@ -72,6 +68,7 @@ export function drawBlended(x: Ctx, img: CanvasImageSource, blend: LayerBlend, o
     blendLayer(under.data, tx.getImageData(0, 0, w, h).data, blend, opacity);
     x.putImageData(under, b.x0, b.y0);
   }
+  x.restore();
 }
 
 /** The largest side of a painting, in px (one 8192 × 8192 layer is about 256 MB). */
