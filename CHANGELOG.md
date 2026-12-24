@@ -58,6 +58,7 @@
 - **Fixed:** an open painting no longer holds its large working pictures while the canvas or PhotoCraft is shown: it keeps only its layers and its undo, and makes the rest again when you come back (a big painting left open and the same file in PhotoCraft took several GB together) ([Painting](MANUAL.md#painting))
 - **Changed:** a large layer's thumbnail is made in one pass from its stored parts ([Painting](MANUAL.md#painting))
 - **Fixed:** a closed painting, and the large pictures a painting lets go of, give their memory back at once, not when the browser next cleans up (after a big painting was closed, its gigabyte stayed taken for a long time) ([Painting](MANUAL.md#painting))
+- **Fixed:** a stroke on a painting of many full layers no longer lags while the app is still preparing the layers under it: what is under the painted layer is made a square at a time, where the brush first goes or while idle, so each step of a stroke draws only its layer and those over it ([Painting](MANUAL.md#painting))
 
 ### For developers
 

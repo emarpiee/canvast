@@ -397,8 +397,6 @@ export function readDocInfo(raw: unknown): DocInfo {
  * has paint); its whole picture is made from them when something works on it, and let go again, the least lately used first, while they
  * take more than this. A painting of many large layers then never fills the computer's memory.
  */
-/** What is kept under the painted layer is made in bands of this many rows. */
-const BAND = 128;
 // (the layers under the one painted come from one picture kept while idle, and a layer let go is drawn from its squares in one piece
 // for the part needed: the layers let go cost a stroke nothing, so this stays low)
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
@@ -1538,8 +1536,9 @@ export class Painting {
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     x.clip();
     x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    const kept = box && !wide && this.stand ? this.underFor(this.stand.id) : null;
+    const kept = box && !wide && this.stand ? this.underFor(this.stand.id, true) : null;
     if (kept) {
+      this.underIn(kept, b);
       // (a stroke's step: what is under its layer, drawn once, then only its layer and those over it: the same pixels, a few layers)
       x.drawImage(kept.canvas, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0, b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
       this.underUsed++;
@@ -1558,19 +1557,20 @@ export class Painting {
   }
 
   /**
-   * Everything under the top layer that holds the one painted on (the background and the layers below), drawn once while the app is
-   * idle, a layer at a time: each step of a stroke then draws only that layer and those over it, whatever the number of layers under.
-   * Good while the layers' look (`epoch`) and the pixels of those under (their revisions) stay as they were.
+   * Everything under the top layer that holds the one painted on (the background and the layers below), kept in one picture made a
+   * square at a time: the first time a stroke reaches a square, or while the app is idle, the layers under are drawn there once; each step
+   * of a stroke then draws only its layer and those over it, whatever the number of layers under. Good while the layers' look (`epoch`)
+   * and the pixels of those under (their revisions) stay as they were; then made again from nothing, never shown half made.
    */
-  private under: { top: string; i: number; epoch: number; revs: number; canvas: Canvas } | null = null;
-  private building: { top: string; i: number; k: number; y: number; epoch: number; revs: number; canvas: Canvas } | null = null;
+  private under: { top: string; i: number; epoch: number; revs: number; canvas: Canvas; done: Set<string> } | null = null;
   private epoch = 0;
   private warmWait = 0;
   /** How many composes used what is kept under the painted layer (for tests). */
   underUsed = 0;
-  /** Whether what is kept under the active layer is ready and good now (for tests). */
+  /** Whether what is kept under the active layer is all made and good now (for tests). */
   get underReady(): boolean {
-    return !!this.underFor(this.active);
+    const u = this.underFor(this.active);
+    return !!u && u.done.size >= tilesIn(0, 0, this.width, this.height, this.width, this.height).length;
   }
   /** Where the top layer holding `id` is, and the revisions of all under it; null when nothing can be kept (nothing under it, or a clone
    *  under it shows what is painted). */
@@ -1585,11 +1585,34 @@ export class Painting {
     }
     return { top: this.nodes[i]!.id, i, revs };
   }
-  private underFor(id: string): { i: number; canvas: Canvas } | null {
-    const u = this.under, at = u && u.epoch === this.epoch ? this.underOf(id) : null;
-    return u && at && at.top === u.top && at.i === u.i && at.revs === u.revs ? u : null;
+  /** What is kept under `id` if it is still good (made or not), else a new one begun empty; null when nothing can be kept. */
+  private underFor(id: string, begin = false): NonNullable<Painting["under"]> | null {
+    const at = this.underOf(id), u = this.under;
+    if (!at) return null;
+    if (u && u.epoch === this.epoch && at.top === u.top && at.i === u.i && at.revs === u.revs) return u;
+    if (!begin) return null;
+    const canvas = u?.canvas.width === this.width && u.canvas.height === this.height ? u.canvas : makeCanvas(this.width, this.height);
+    return (this.under = { ...at, epoch: this.epoch, canvas, done: new Set() });
   }
-  /** Makes what is kept under the active layer, a layer at a time when the app is idle (never while a stroke is painted). */
+  /** The squares of `b` in what is kept under made where they are not yet: the background and the layers under, once each. */
+  private underIn(u: NonNullable<Painting["under"]>, b: Box): void {
+    const cx = ctxOf(u.canvas);
+    for (const k of tilesIn(b.x0, b.y0, b.x1, b.y1, this.width, this.height)) {
+      if (u.done.has(k)) continue;
+      u.done.add(k);
+      const [tx, ty] = tileOf(k);
+      const sq: Box = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
+      cx.save();
+      cx.beginPath();
+      cx.rect(sq.x0, sq.y0, sq.x1 - sq.x0, sq.y1 - sq.y0);
+      cx.clip();
+      cx.clearRect(sq.x0, sq.y0, sq.x1 - sq.x0, sq.y1 - sq.y0);
+      this.fillBackground(cx, sq);
+      this.drawStack(cx, this.nodes.slice(0, u.i), sq);
+      cx.restore();
+    }
+  }
+  /** Makes the rest of what is kept under the active layer, a few squares at a time when the app is idle (never while a stroke is painted). */
   private warmUnder(): void {
     if (this.warmWait || this.disposed) return;
     const idle = (globalThis as { requestIdleCallback?: (f: (d: { timeRemaining(): number }) => void, o?: { timeout: number }) => number }).requestIdleCallback;
@@ -1597,34 +1620,15 @@ export class Painting {
     const step = (d: { timeRemaining(): number }): void => {
       this.warmWait = 0;
       if (this.disposed || this.stand) return;
-      const at = this.underOf(this.active);
-      if (!at || this.underFor(this.active)) return void (this.building = null);
-      let bd = this.building;
-      if (!bd || bd.top !== at.top || bd.i !== at.i || bd.epoch !== this.epoch || bd.revs !== at.revs) {
-        const canvas = bd?.canvas.width === this.width && bd.canvas.height === this.height ? bd.canvas : this.under?.canvas.width === this.width && this.under.canvas.height === this.height ? this.under.canvas : makeCanvas(this.width, this.height);
-        if (canvas === this.under?.canvas) this.under = null;
-        const cx = ctxOf(canvas);
-        cx.clearRect(0, 0, this.width, this.height);
-        this.fillBackground(cx, { x0: 0, y0: 0, x1: this.width, y1: this.height });
-        bd = this.building = { ...at, k: 0, y: 0, epoch: this.epoch, canvas };
+      const u = this.underFor(this.active, true);
+      if (!u) return;
+      const all = tilesIn(0, 0, this.width, this.height, this.width, this.height), t0 = performance.now();
+      for (const k of all) {
+        if (u.done.has(k)) continue;
+        if (Math.min(d.timeRemaining(), 12 - (performance.now() - t0)) <= 4) return void (this.warmWait = later(step));
+        const [tx, ty] = tileOf(k);
+        this.underIn(u, { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) });
       }
-      // (one top layer at a time, in bands, as many as the idle moment allows: drawn in order, as the whole stack draws them; a band of a
-      // large layer is a moment's work, never the whole of it at once)
-      const cx = ctxOf(bd.canvas), t0 = performance.now();
-      do {
-        const band: Box = { x0: 0, y0: bd.y, x1: this.width, y1: Math.min(this.height, bd.y + BAND) };
-        cx.save();
-        cx.beginPath();
-        cx.rect(band.x0, band.y0, band.x1 - band.x0, band.y1 - band.y0);
-        cx.clip();
-        this.drawStack(cx, [this.nodes[bd.k]!], band);
-        cx.restore();
-        bd.y += BAND;
-        if (bd.y >= this.height) (bd.k++, (bd.y = 0));
-      } while (bd.k < bd.i && Math.min(d.timeRemaining(), 12 - (performance.now() - t0)) > 4);
-      if (bd.k < bd.i) return void (this.warmWait = later(step));
-      this.under = { top: bd.top, i: bd.i, epoch: bd.epoch, revs: bd.revs, canvas: bd.canvas };
-      this.building = null;
     };
     this.warmWait = later(step);
   }
@@ -1958,8 +1962,8 @@ export class Painting {
   rest(): void {
     if (this.stand) return;
     for (const id of this.canvases.byUse()) if (!this.dirty.has(id) && this.find(id)?.node.tiles) this.canvases.cool(id);
-    for (const c of [this.under?.canvas, this.building?.canvas, ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
-    this.under = this.building = null;
+    for (const c of [this.under?.canvas, ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
+    this.under = null;
     this.scratchPair = null;
     this.groupPool.length = 0;
     this.tileSheet = null;
@@ -1968,8 +1972,8 @@ export class Painting {
   dispose(): void {
     this.disposed = true;
     // (its pictures given back at once, not when the browser next cleans up)
-    for (const c of [this.under?.canvas, this.building?.canvas, ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
-    this.under = this.building = null;
+    for (const c of [this.under?.canvas, ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
+    this.under = null;
     this.unheal();
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
     this.undoSteps.length = 0;
