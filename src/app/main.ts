@@ -786,7 +786,10 @@ async function start(): Promise<void> {
     if (!viewLeft || appView === "assets") return; // (back in the Library: it needs them; leaving it asks again)
     viewLeft = false;
     restInfo.freed++, (restInfo.freedAt = performance.now());
-    void desktopBridge()?.freeMemory().catch(() => undefined);
+    if (!desktopBridge()) return;
+    assetsView.rest();
+    // (a moment later: the browser first has to be done with the pictures just taken out)
+    window.setTimeout(() => void desktopBridge()?.freeMemory().catch(() => undefined), 1000);
   };
   const restSoon = (): void => {
     restInfo.asked++, (restInfo.askedAt = performance.now());

@@ -132,6 +132,8 @@ export interface AssetsView {
   lastOpen(): string;
   show(): void;
   hide(): void;
+  /** Hidden and at rest: its cards leave the page (the browser gives back no picture the page still has); `show` puts them back at once. */
+  rest(): void;
   /** Put the cursor in the library's search box (closing the viewer if it is open). */
   focusSearch(): void;
   /** Show these originals: leave the viewer, clear the search and filters, pick them and scroll to the first (ADR 0077). */
@@ -1804,6 +1806,8 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   const mounted = new Map<string, { el: HTMLElement; html: string; box?: GridLayout["boxes"][number]; at?: number; of?: number }>();
   let dragCell: string | null = null;
   let gridRange: [number, number] = [0, 0];
+  /** The cards were taken out of the page while the library was hidden (`rest`). */
+  let gridRested = false;
   let gridEmpty = "";
   const phone = window.matchMedia("(max-width: 640px)");
   grid.classList.add("is-virtual");
@@ -5940,6 +5944,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       root.hidden = false;
       status.textContent = "";
       syncViewing();
+      if (gridRested) (gridRested = false), windowGrid(true);
       void refresh();
       // The search box takes the focus only on Ctrl+Shift+F (focusSearch); opening the library leaves the focus where it is.
       if (!viewer.hidden) viewer.focus();
@@ -5979,6 +5984,13 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       if (!viewer.hidden) vw.closeSlide();
       search.focus();
       search.select();
+    },
+    rest() {
+      if (visible || elsewhere || dragCell || gridEmpty || !mounted.size) return;
+      grid.replaceChildren();
+      mounted.clear();
+      gridRange = [0, 0];
+      gridRested = true;
     },
     hide() {
       visible = false;

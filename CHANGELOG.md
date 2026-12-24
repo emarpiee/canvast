@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.359 — The hidden Library lets its cards go (2026-12-24)
+
+- **Fixed before release:** after jumping around the Library just before leaving it, about 150 MB of its pictures stayed: the hidden Library's cards are taken out of the page at rest, and put back when it is shown (B150).
+
 ## 1.4.358 — The Library makes thumbnails around the view first (2026-12-24)
 
 - **Changed:** the Library made the thumbnail of every item at once in the background, which kept a computer busy for minutes with thousands of files. The cards on the screen still go first, then about 500 around them; the rest are made slowly, with pauses, and never while you scroll (B150) ([The Library](MANUAL.md#the-library)).
