@@ -701,7 +701,7 @@ export class Painting {
     return (this.scratchPair ??= [makeCanvas(this.width, this.height), makeCanvas(this.width, this.height)]);
   }
 
-  constructor(width: number, height: number, init?: (p: Painting) => void) {
+  constructor(width: number, height: number, init?: (p: Painting) => void, /** Its picture drawn by `ready` (a file opened), not at once. */ later = false) {
     this.width = Math.max(1, Math.min(MAX_SIDE, Math.round(width)));
     this.height = Math.max(1, Math.min(MAX_SIDE, Math.round(height)));
     this.compCanvas = makeCanvas(this.width, this.height);
@@ -710,8 +710,32 @@ export class Painting {
     // (only the squares that have paint are kept: an empty layer costs nothing but its canvas)
     for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
     this.head = this.snapshot();
-    this.recompose(null);
+    if (later) this.unready = true;
+    else this.recompose(null);
     this.trimPics();
+  }
+  private unready = false;
+  /**
+   * The picture of a painting just read from a file drawn in bands, with a moment for the app between two, before it is shown: a big
+   * file of many layers opens without stopping the app, and is seen whole, never filling in.
+   */
+  async ready(): Promise<this> {
+    if (!this.unready) return this;
+    for (let y = 0; y < this.height && !this.disposed; y += TILE) {
+      const b: Box = { x0: 0, y0: y, x1: this.width, y1: Math.min(this.height, y + TILE) };
+      if (this.wide()) {
+        // (a filter or a style reaching round: drawn whole at once, as it reads past any band)
+        this.drawComp(null);
+        break;
+      }
+      this.drawComp(b);
+      await new Promise((r) => setTimeout(r, 0));
+    }
+    this.unready = false;
+    this.epoch++;
+    this.onChange(null);
+    this.warmUnder();
+    return this;
   }
 
   /** A new painting: a paper layer of `paper`, and an empty layer to paint on. */

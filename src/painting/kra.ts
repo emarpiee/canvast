@@ -425,7 +425,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
   const projection = new Uint8ClampedArray(4), pbg = Uint8Array.from(atob(image.children.find((c) => c.name === "ProjectionBackgroundColor")?.attrs["ColorData"] ?? ""), (ch) => ch.charCodeAt(0));
   if (pbg.length && pbg.length === pixelReader(space)?.size) pixelReader(space)!.read(pbg, 0, projection, 0);
   const background: [number, number, number, number] = bg.length === 4 && bg.every((v) => v >= 0 && v <= 255) ? [bg[0]!, bg[1]!, bg[2]!, bg[3]!] : [projection[0]!, projection[1]!, projection[2]!, projection[3]!];
-  const make = (fill: (p: Painting) => void): Painting =>
+  const make = (fill: (p: Painting) => void): Promise<Painting> =>
     new Painting(W, H, (p) => {
       p.resolution = res > 0 && res <= 100000 ? res : 72;
       p.background = background;
@@ -438,7 +438,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       }
       if (assistColour) p.assistColour = assistColour;
       fill(p);
-    });
+    }, true).ready();
   // (a colour space this does not read: its merged picture, as one layer)
   if (!pixelReader(space)) {
     const merged = await get("mergedimage.png");

@@ -363,7 +363,7 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
     const flat = (list: LayerMeta[]): void => list.forEach((n) => (n.kind === "paint" ? paints.push(n) : n.children && flat(n.children)));
     flat(nodes);
     p.active = paints.at(-1)?.id ?? p.addPaintNode("Layer 1").id;
-  });
+  }, true).ready();
 }
 
 // ---- writing

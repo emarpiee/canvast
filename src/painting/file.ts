@@ -105,7 +105,7 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
       p.colorizing.set(n.id, { coloring: c, parentRev: p.revOf(layer.id), keyRev: p.revOf(n.id), sig: colorizeSig(n.colorize!), filtered: null, filterRev: -1, filterSig: "" });
     }
     p.active = st.active || [...all].reverse().find((n) => n.kind === "paint")!.id;
-  });
+  }, true).ready();
 }
 
 /** A picture as a canvas (an ImageBitmap is drawn onto one). */
