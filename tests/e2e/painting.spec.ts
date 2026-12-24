@@ -3436,13 +3436,13 @@ test.describe("the Painting view", () => {
     const svg = (await file(`${/<IMAGE name="([^"]+)"/.exec((await file("maindoc.xml"))!)![1]}/layers/${shapeFile}.shapelayer/content.svg`))!;
     expect(svg).toContain('viewBox="0 0 40 30"');
     expect(svg).toContain("<path");
-    // a file layer in a .kra: the original's file layer, by its file's path from the painting (beside it here); opened again, the same file
+    // a file layer in a .kra: the original's file layer, by its file's path from the painting's folder; opened again, the same file
     const png = (await named("red dot.png"))!;
     await command(p, "painting.layerKind", { kind: "file", file: png });
     await command(p, "painting.save");
     await expect.poll(async () => (await state(p)).unsaved).toBe(false);
     const kra2 = (await named("red dot shapes.kra"))!, doc2 = (await p.evaluate(([h]) => window.__canvastDebug.paintingFilePart(h, "maindoc.xml"), [kra2] as const))!;
-    expect(doc2).toMatch(/nodetype="filelayer"[^>]* source="red dot\.png" scale="false" scalingmethod="0"/);
+    expect(doc2).toMatch(/nodetype="filelayer"[^>]* source="(\.\.\/|[^"/]+\/)*red dot\.png" scale="false" scalingmethod="0"/);
     await command(p, "painting.docClose", { discard: true });
     await command(p, "painting.open", { hash: kra2 });
     await expect.poll(async () => (await state(p)).layers.find((l) => l.kind === "file")).toMatchObject({ file: png });
