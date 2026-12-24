@@ -38,6 +38,11 @@
 - **Added:** the painting tool opens Clip Studio files (`.clip`): layers, folders, names, blending modes, opacity, visibility, clipping, masks and the paper colour; saving puts it beside as a `.kra` ([Saving paintings](MANUAL.md#saving-paintings))
 - **Changed:** vector layers and the original's shape layers now pass both ways in a `.kra`: saved as its shape layers, editable there, and its shape layers opened as vector layers, instead of pictures; file layers pass both ways too, by their file's path from the painting ([Saving paintings](MANUAL.md#saving-paintings))
 
+- **Added:** in a `.kra`, colour masks go to the original as its Color Overlay, filters canvast lacks are kept and written back unchanged, a filter or fill layer's own selection opens as a mask, and a file layer whose file is missing stays with its path ([Saving paintings](MANUAL.md#saving-paintings))
+- **Added:** transform masks keep the original's whole free transform (shear, tilt, the camera's height, another centre) and its four-point perspective, both ways in a `.kra` ([Saving paintings](MANUAL.md#saving-paintings))
+- **Added:** CMYK and Lab `.kra` files open with all their layers, turned into RGB, instead of as one merged picture ([Saving paintings](MANUAL.md#saving-paintings))
+- **Changed:** a vector layer holding text goes to the original as a shape layer, its text as the letters' outlines, and pen strokes as lines; one of the original's shape layers holding text or a picture opens as its picture, so its text is no longer lost ([Saving paintings](MANUAL.md#saving-paintings))
+
 ### For developers
 
 - The guides test allows the one pixel Firefox's rounding of the mouse gives.

@@ -157,10 +157,31 @@ const encodeSrgb = (v: number): number => {
   return Math.round(255 * (x <= 0.0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - 0.055));
 };
 const unit = (v: number): number => Math.round(255 * Math.max(0, Math.min(1, v || 0)));
+/** A Lab colour (D50, L 0 to 100, a and b about −128 to 127, as the original's Lab) as sRGB bytes: through XYZ, adapted to D65 (Bradford). */
+function labToRgb(l: number, a: number, b: number, out: Uint8ClampedArray, o: number): void {
+  const fy = (l + 16) / 116, fx = fy + a / 500, fz = fy - b / 200, f = (t: number): number => (t > 6 / 29 ? t ** 3 : 3 * (6 / 29) ** 2 * (t - 4 / 29));
+  const x = 0.9642 * f(fx), y = f(fy), z = 0.8249 * f(fz);
+  out[o] = encodeSrgb(3.1338561 * x - 1.6168667 * y - 0.4906146 * z);
+  out[o + 1] = encodeSrgb(-0.9787684 * x + 1.9161415 * y + 0.033454 * z);
+  out[o + 2] = encodeSrgb(0.0719453 * x - 0.2289914 * y + 1.4052427 * z);
+}
+/** An integer Lab channel's a or b (the original's: its half value is 0, below it to −128, above it to 127). */
+const abOf = (c: number, halfV: number, unitV: number): number => (c <= halfV ? -128 + (128 * c) / halfV : (127 * (c - halfV)) / (unitV - halfV));
+/**
+ * A CMYK colour (each 0 to 1 of ink) as RGB bytes, plainly: the file's colour profile is not used, so a colour can look a little
+ * different from the original's. shortcut: no ICC conversion; upgrade if a colour engine is ever bundled.
+ */
+function cmykToRgb(c: number, m: number, y: number, k: number, out: Uint8ClampedArray, o: number): void {
+  const w = 1 - Math.max(0, Math.min(1, k));
+  out[o] = Math.round(255 * (1 - Math.max(0, Math.min(1, c))) * w);
+  out[o + 1] = Math.round(255 * (1 - Math.max(0, Math.min(1, m))) * w);
+  out[o + 2] = Math.round(255 * (1 - Math.max(0, Math.min(1, y))) * w);
+}
 
 /**
  * One colour space's pixel to RGBA bytes: the spaces read are 8 and 16 bit RGB and grey (their channels blue first, as the original keeps
- * them) and 16 and 32 bit float RGB (red first, linear); null: a space this does not read (CMYK, Lab, XYZ…).
+ * them), 16 and 32 bit float RGB (red first, linear), Lab and CMYK at 8, 16 and 32 bits (turned into sRGB; CMYK plainly, without
+ * its profile); null: a space this does not read (XYZ, YCbCr…).
  */
 export function pixelReader(space: string): { size: number; read(d: Uint8Array, i: number, out: Uint8ClampedArray, o: number): void } | null {
   const v = (d: Uint8Array, i: number): DataView => new DataView(d.buffer, d.byteOffset + i);
@@ -177,6 +198,18 @@ export function pixelReader(space: string): { size: number; read(d: Uint8Array, 
       return { size: 2, read: (d, i, out, o) => ((out[o] = out[o + 1] = out[o + 2] = d[i]!), (out[o + 3] = d[i + 1]!)) };
     case "GRAYAU16":
       return { size: 4, read: (d, i, out, o) => { const x = v(d, i); out[o] = out[o + 1] = out[o + 2] = x.getUint16(0, true) >> 8; out[o + 3] = x.getUint16(2, true) >> 8; } };
+    case "LABAU8":
+      return { size: 4, read: (d, i, out, o) => (labToRgb((100 * d[i]!) / 255, abOf(d[i + 1]!, 0x80, 0xff), abOf(d[i + 2]!, 0x80, 0xff), out, o), (out[o + 3] = d[i + 3]!)) };
+    case "LABA":
+      return { size: 8, read: (d, i, out, o) => { const x = v(d, i); labToRgb((100 * x.getUint16(0, true)) / 0xffff, abOf(x.getUint16(2, true), 0x8080, 0xffff), abOf(x.getUint16(4, true), 0x8080, 0xffff), out, o); out[o + 3] = x.getUint16(6, true) >> 8; } };
+    case "LABAF32":
+      return { size: 16, read: (d, i, out, o) => { const x = v(d, i); labToRgb(x.getFloat32(0, true), x.getFloat32(4, true), x.getFloat32(8, true), out, o); out[o + 3] = unit(x.getFloat32(12, true)); } };
+    case "CMYK":
+      return { size: 5, read: (d, i, out, o) => (cmykToRgb(d[i]! / 255, d[i + 1]! / 255, d[i + 2]! / 255, d[i + 3]! / 255, out, o), (out[o + 3] = d[i + 4]!)) };
+    case "CMYKAU16":
+      return { size: 10, read: (d, i, out, o) => { const x = v(d, i), u = (k: number): number => x.getUint16(k, true) / 0xffff; cmykToRgb(u(0), u(2), u(4), u(6), out, o); out[o + 3] = x.getUint16(8, true) >> 8; } };
+    case "CMYKAF32":
+      return { size: 20, read: (d, i, out, o) => { const x = v(d, i), u = (k: number): number => x.getFloat32(k, true) / 100; cmykToRgb(u(0), u(4), u(8), u(12), out, o); out[o + 3] = unit(x.getFloat32(16, true)); } };
     default:
       return null;
   }

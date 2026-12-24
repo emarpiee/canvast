@@ -149,3 +149,18 @@ describe("the original's own file: a vector layer as its shape layer", () => {
     expect(shapeLayerSvg("not svg", 10, 10, 72)).toBeNull();
   });
 });
+
+describe("the original's own file: CMYK and Lab colours", () => {
+  it("read as RGB: Lab exactly (D50), CMYK plainly", async () => {
+    const { pixelReader } = await import("../../src/painting/kra-tiles");
+    const out = new Uint8ClampedArray(4), lab = pixelReader("LABAF32")!;
+    for (const [l, a, b, rgb] of [[54.29, 80.8, 69.89, [255, 0, 0]], [29.57, 68.3, -112.03, [0, 0, 255]], [100, 0, 0, [255, 255, 255]]] as const) {
+      const d = new Uint8Array(16), v = new DataView(d.buffer);
+      [l, a, b, 1].forEach((x, k) => v.setFloat32(k * 4, x, true));
+      lab.read(d, 0, out, 0);
+      expect([...out]).toEqual([...rgb, 255]);
+    }
+    pixelReader("CMYK")!.read(new Uint8Array([255, 0, 0, 0, 128]), 0, out, 0);
+    expect([...out]).toEqual([0, 255, 255, 128]);
+  });
+});

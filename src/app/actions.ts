@@ -2347,7 +2347,24 @@ export function svgOfTarget(doc: DocumentStore, t: ExportTarget, size: { w: stri
 export const pdfVectorOfTarget = (doc: DocumentStore, t: ExportTarget, wPt: number, hPt: number): PdfVector | null => (t.vectors ? pdfVectorOf(t.vectors, doc.space, wPt, hPt, clipSheetsOf(doc)) : null);
 
 /** Every shape of a document as SVG on a page of 0 to w and 0 to h (a painting's vector layer), or null when it has none. */
-export const svgOfPage = (doc: DocumentStore, area: { w: number; h: number }): string | null => exportSvg([...doc.all()].filter((o): o is PathObject => o.kind === "path" && !isBoolMember(o) && !isMaskObject(o)), doc.space, (by) => maskMembers(doc.all(), by).filter((o): o is PathObject => o.kind === "path"), { w: String(area.w), h: String(area.h) }, sourceShapes(doc), false, 0, clipSheetsOf(doc), area);
+/**
+ * A page's items as SVG over its area (a painting's vector layer as the original's shape layer): paths as they are, texts as the outlines
+ * of their letters and pen strokes as lines. Null when something cannot go so (a picture, a letter in a system font), so the caller
+ * keeps the layer as its picture instead of losing it.
+ */
+export function svgOfPage(doc: DocumentStore, area: { w: number; h: number }): string | null {
+  const paths: PathObject[] = [];
+  for (const o of doc.all()) {
+    if (o.kind === "path") paths.push(o);
+    else if (o.kind === "stroke") paths.push(lineOfStroke(o, doc));
+    else if (o.kind === "text") {
+      const t = textAsPath(o);
+      if (t.missing) return null;
+      if (t.path) paths.push(homeObject(normalizeUnit(t.path), doc.space) as PathObject);
+    } else return null;
+  }
+  return exportSvg(paths.filter((o) => !isBoolMember(o) && !isMaskObject(o)), doc.space, (by) => maskMembers(doc.all(), by).filter((o): o is PathObject => o.kind === "path"), { w: String(area.w), h: String(area.h) }, sourceShapes(doc), false, 0, clipSheetsOf(doc), area);
+}
 
 /** The paths Export as SVG takes: the picked paths, a boolean group by its result (its shapes are not drawn on their own). */
 const svgPaths = (doc: DocumentStore, editor: EditorState): PathObject[] => selected(doc, editor).filter((o): o is PathObject => o.kind === "path" && !isBoolMember(o) && !isMaskObject(o));

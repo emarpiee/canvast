@@ -723,11 +723,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const names = new Set(list.filter((e) => e.present && !e.deletedAt && e.folderIds?.[0] === fid).map((e) => e.name.toLowerCase()));
     return (n) => names.has(n.toLowerCase());
   }
-  /** A vector layer as the original's shape layer: only when all its items are shapes (its text and pictures would be lost: its picture then). */
+  /** A vector layer as the original's shape layer (texts as their letters' outlines); null when it holds a picture: its picture then. */
   const shapesSvg = (items: string, w: number, h: number): string | null => {
     try {
       const all = JSON.parse(items) as Array<{ kind?: string }>;
-      return d.vector && all.length && all.every((o) => o.kind === "path") ? d.vector.svg(items, w, h) : null;
+      return d.vector && all.length ? d.vector.svg(items, w, h) : null;
     } catch {
       return null;
     }
