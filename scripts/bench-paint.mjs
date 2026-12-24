@@ -43,7 +43,7 @@ try {
     CASES.splice(0, CASES.length, { name: "its first brush" });
   }
   if (!other) await run("go.painting");
-  await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
+  if (!other) await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
   if (!other) {
     await run("painting.new", { width: W, height: H });
     await run("painting.smoothing", { type: "none" });

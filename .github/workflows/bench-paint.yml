@@ -37,9 +37,9 @@ jobs:
       - name: Paint
         env:
           SIZE: ${{ inputs.size || '3000x2000' }}
-          PROF: ${{ inputs.profile == '1' && '1' || '' }}
+          PROF: ${{ (github.event_name == 'push' || inputs.profile == '1') && '1' || '' }}
         run: W=${SIZE%x*} H=${SIZE#*x} timeout 1800 node scripts/bench-paint.mjs
-      - if: inputs.profile == '1'
+      - if: github.event_name == 'push' || inputs.profile == '1'
         uses: actions/upload-artifact@v4
         with:
           name: paint-profiles
