@@ -776,8 +776,18 @@ async function start(): Promise<void> {
   // canvas draws (a timer that ran for ever woke the page every 2 s at rest). At rest a while, the pictures not on the screen go too, so a
   // canvas left open does not hold every picture it showed earlier (B125, B68).
   let evictTimer = 0, restTimer = 0;
+  // Another view was left since (the Library, the Notes view): what the browser keeps ready of it goes at the same rest (the desktop app;
+  // after a look at the Library it kept 130 to 200 MB of its pictures for as long as the app ran).
+  let viewLeft = false;
   const atRest = (): void => {
     if (appView === "canvas") { const { files, copies } = engine.shownAssets(); assets.releaseExcept(files, copies); }
+    if (!viewLeft || appView === "assets") return; // (back in the Library: it needs them; leaving it asks again)
+    viewLeft = false;
+    void desktopBridge()?.freeMemory().catch(() => undefined);
+  };
+  const restSoon = (): void => {
+    window.clearTimeout(restTimer);
+    restTimer = window.setTimeout(atRest, REST_RELEASE_MS);
   };
   const evictSoon = (): void => {
     // (looked at again while it is over the budget with pictures just used, until they are idle and can go)
@@ -785,8 +795,7 @@ async function start(): Promise<void> {
   };
   stats.onDrawn(() => {
     evictSoon();
-    window.clearTimeout(restTimer);
-    restTimer = window.setTimeout(atRest, REST_RELEASE_MS);
+    restSoon();
   });
 
   /** The tools' way to make a shape or a sheet without a drag (`item.create`). */
@@ -2541,6 +2550,7 @@ async function start(): Promise<void> {
       }
     };
     if (was === "assets") away("the Library", () => assetsView.hide());
+    if (was !== "canvas") (viewLeft = true), restSoon();
     // Leaving the canvas: its kept picture and the pictures it decoded are let go (made again when it is back), so the Library does not run on top of them.
     if (was === "canvas") {
       picture.clear();

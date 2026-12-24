@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.357 — The Library's pictures are let go after you leave it (2026-12-24)
+
+- **Fixed:** the desktop app kept the pictures the Library had ready for as long as it ran, 130 to 200 MB after one look at a large library. Half a minute after you leave the Library, the Notes view or another view, once the app rests, they are let go (B150) ([The Library](MANUAL.md#the-library)).
+
+### For developers
+
+- `DesktopBridge.freeMemory`: `webFrame.clearCache()` in the preload (Chromium's critical memory pressure signal) and `Library.shrink` (SQLite's `shrink_memory`), called by `atRest` in `app/main.ts` once after a view other than the canvas was left.
+- `bench-library.mjs --memory` (and `--canvases C`): what each process holds at rest and at its highest, view by view, what it is made of, and the processor time; inputs of the *Bench library* workflow.
+
 ## 1.4.229 — Notes named by their title (2026-12-23)
 
 - **Added:** *Name from title* in Settings > Notes, on by default: saving a note names its file by the note's title, or by its first heading when it has none, as written (`My Plan: Part 1` becomes `My Plan- Part 1.md`). Only characters other systems refuse (`/ \ : * ? " < > |`) and those a link cannot hold (`# ^ [ ]`) change. Only that note's own file is renamed, in its own folder, and links to it follow; text files and day notes keep their names, and no other file is ever renamed or moved (B147) ([Saving notes](MANUAL.md#saving-notes))

@@ -212,6 +212,8 @@ export interface DesktopBridge {
   holdClose(): Promise<void>;
   /** Closing the window only minimizes it, so the alarms still ring (Settings > Notes > Run in background); the menu's Quit ends it. */
   keepRunning(on: boolean): Promise<void>;
+  /** Let go of what the browser and the library's database keep ready but nothing shows (decoded pictures, pages read): for a moment of rest, as what is shown again is made again. */
+  freeMemory(): Promise<void>;
   /** The open workspace folder and the recent ones (newest first), each with whether its folder is still there. */
   workspaces(): Promise<{ current: string; recent: Array<{ path: string; name: string; exists: boolean }> } | null>;
   /**

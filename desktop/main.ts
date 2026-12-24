@@ -1263,6 +1263,8 @@ function installFileCalls(win: BrowserWindow, root: string, partition: string): 
       case "parts": {
         return l.parts();
       }
+      case "shrink":
+        return l.shrink();
       case "reset":
         index?.reset();
         absentDrop();
