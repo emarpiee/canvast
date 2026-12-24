@@ -1661,9 +1661,33 @@ export class Painting {
     this.drawStack(ctxOf(out), prune(this.nodes), { x0: 0, y0: 0, x1: this.width, y1: this.height });
     return out;
   }
+  /** Versions of squares known to be opaque all over (or not), as they never change. */
+  private readonly opaqueOf = new Map<number, boolean>();
+  /** Whether `n` hides all under it in `b`: a plain pixel layer, at full opacity and normal blend, opaque in every square of the box. */
+  private covers(n: LayerMeta, b: Box): boolean {
+    if (n.kind !== "paint" || !n.tiles || !n.visible || this.peek.has(n.id) || n.opacity < 1 || n.blend !== "normal" || n.inherit) return false;
+    if (n.channels?.some((on) => !on) || hasEffects(n.style) || n.masks?.some((m) => m.visible) || this.dirty.has(n.id) || this.stand?.id === n.id) return false;
+    for (const k of tilesIn(b.x0, b.y0, b.x1, b.y1, this.width, this.height)) {
+      const v = n.tiles.get(k);
+      if (v === undefined) return false;
+      let o = this.opaqueOf.get(v);
+      if (o === undefined) {
+        const t = this.bank.get(v), d = t?.data;
+        o = !!d;
+        if (d) for (let i = 3; i < d.length; i += 4) if (d[i] !== 255) { o = false; break; }
+        if (this.opaqueOf.size > 50000) this.opaqueOf.clear();
+        this.opaqueOf.set(v, o);
+      }
+      if (!o) return false;
+    }
+    return true;
+  }
   private drawStack(x: Ctx, nodes: readonly LayerMeta[], b: Box): void {
     const w = b.x1 - b.x0, h = b.y1 - b.y0;
-    for (const n of nodes) {
+    // (from the highest layer that hides all under it in the box: those under cannot show there, the same pixels for less work)
+    let from = 0;
+    for (let k = nodes.length - 1; k > 0; k--) if (this.covers(nodes[k]!, b)) { from = k; break; }
+    for (const n of from ? nodes.slice(from) : nodes) {
       if (!n.visible || this.peek.has(n.id) || n.opacity <= 0 || n.kind === "mask") continue;
       if (n.kind === "group" && n.passThrough && !n.masks?.some((m) => m.visible)) {
         // (pass-through: its layers drawn straight onto what is under it)
