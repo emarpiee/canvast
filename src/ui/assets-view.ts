@@ -253,6 +253,10 @@ const THUMB_MAKERS = Math.min(6, Math.max(2, (typeof navigator !== "undefined" &
  * paintings at once took hundreds of MB more than the Library needs. One bigger than this is made alone.
  */
 const THUMB_ROOM = 256 * 2 ** 20;
+/** Thumbnails made ahead, on each side of the view, as fast as the page is quiet; the rest of the library is made slowly (`FILL_REST`). */
+const FILL_NEAR = 250;
+/** Far from the view, the pause after each thumbnail: this many times what it took, within these bounds (ms). */
+const FILL_REST = { times: 5, min: 100, max: 1500 };
 /** The thumbnail queue as it stands, for the debug hook (`thumbQueue`, B42): read by the library bench, never by the app. */
 export const thumbQueueStats = { makers: THUMB_MAKERS, making: 0, mostMaking: 0, waiting: 0, urgentWaiting: 0, made: 0, readMs: 0, makeMs: 0 };
 /** "Where it is used" lists this many canvases, then a button for the rest. */
@@ -1137,7 +1141,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     scroller.focus({ preventScroll: true });
   };
   /** A thumbnail being read or made: who still wants it (a card that scrolled away does not), and whether it is for the screen or the background. */
-  type ThumbJob = { p: Promise<string>; wants: Array<() => boolean>; urgent: boolean; failed?: boolean; custom: string | null };
+  type ThumbJob = { p: Promise<string>; wants: Array<() => boolean>; urgent: boolean; shared?: boolean; failed?: boolean; custom: string | null };
   const thumbs = new Map<string, ThumbJob>();
   const thumbUrls = new Map<string, string>(); // the ones already loaded, oldest first: a redrawn grid shows them at once instead of blank cards
   /** A file the browser cannot show gets no picture at all (ADR 0089): a fixed tile with the file icon, the extension and one general message. */
@@ -1196,6 +1200,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     const had = thumbs.get(hash);
     if (had) {
       had.wants.push(wanted);
+      had.shared = true;
       // Already waiting in the background queue (made one at a time) and now in view: the queue is told, so it is made at once beside the
       // others in view; before, it waited its turn, and a screen of big pictures took one after another (B42: 15 in 38 s, slowed 4 times).
       if (urgent && !had.urgent) (had.urgent = true), pump();
@@ -1620,17 +1625,51 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     startStep("library shown");
     void fillThumbs();
   };
-  // Every item's thumbnail is made once, in the background, after the library is first listed (the cards on the screen still go first):
-  // made only when a card scrolled into view, a big library imported at once stayed blank for seconds wherever one scrolled.
+  // Every item's thumbnail is made once, ahead of being seen: made only when a card scrolled into view, a big library imported at once
+  // stayed blank for seconds wherever one scrolled. The cards on the screen go first, then those around the view, and the rest slowly,
+  // with rests between them and never while the view scrolls: a library of thousands made in one go kept two cores busy for minutes.
   let filling = false;
   const fillThumbs = async (): Promise<void> => {
     if (filling || !listing || !session.catalog || pagesNow()) return; // (a library listed a page at a time: each picture as it is drawn)
     filling = true;
     const have = new Set(await session.catalog.thumbHashes().catch(() => []));
-    for (const e of listing.entries) {
-      if (have.has(e.hash) || !e.present || !hasThumb(e) || meta(e).hidden || thumbUrls.has(e.hash)) continue;
-      if (drawnFromBytes(e.name) && !isFontFile(e)) continue; // (a PDF, a model, an archive, a note: each takes reading and drawing a file, made when its card comes into view, then kept)
-      thumbFor(e.hash, always, false).then((url) => keepThumbUrl(e.hash, url), () => undefined);
+    // (a PDF, a model, an archive, a note: each takes reading and drawing a file, made when its card comes into view, then kept)
+    const due = (e: Listed | undefined): e is Listed =>
+      !!e && !have.has(e.hash) && e.present && hasThumb(e) && !meta(e).hidden && !thumbUrls.has(e.hash) && !thumbs.has(e.hash) && !(drawnFromBytes(e.name) && !isFontFile(e));
+    /** The nearest card to the view that has none yet, a side at a time. */
+    const nextNear = (): Listed | undefined => {
+      const [a, b] = gridRange;
+      for (let d = 0; d < FILL_NEAR; d++)
+        for (const i of [b + d, a - 1 - d]) {
+          const e = shown[i] && entryOf(shown[i]!.hash);
+          if (due(e)) return e;
+        }
+      return undefined;
+    };
+    const pause = (ms: number): Promise<void> => new Promise((go) => window.setTimeout(go, ms));
+    let walked: CatalogListing | null = null, at = 0;
+    while (listing && !pagesNow()) {
+      if (!visible || performance.now() - scrolledAt < 500) {
+        await pause(visible ? 500 : 2000);
+        continue;
+      }
+      const near = nextNear();
+      if (walked !== listing) (walked = listing), (at = 0);
+      while (!near && at < listing.entries.length && !due(listing.entries[at])) at++;
+      const e = near ?? listing.entries[at];
+      if (!e) break;
+      have.add(e.hash); // (tried once: one that fails is made when its card is seen)
+      const from = performance.now();
+      const made = thumbFor(e.hash, always, false), job = thumbs.get(e.hash);
+      const url = await made.catch(() => null);
+      if (near) {
+        if (url) keepThumbUrl(e.hash, url);
+        continue;
+      }
+      // (far from the view it is only stored: its address would push out those of the cards being looked at)
+      if (url && job && !job.shared && !mounted.has(e.hash) && thumbs.get(e.hash) === job) thumbs.delete(e.hash), revokeUnused(url);
+      else if (url) keepThumbUrl(e.hash, url);
+      await pause(Math.min(FILL_REST.max, Math.max(FILL_REST.min, (performance.now() - from) * FILL_REST.times)));
     }
   };
 

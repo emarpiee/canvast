@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.358 — The Library makes thumbnails around the view first (2026-12-24)
+
+- **Changed:** the Library made the thumbnail of every item at once in the background, which kept a computer busy for minutes with thousands of files. The cards on the screen still go first, then about 500 around them; the rest are made slowly, with pauses, and never while you scroll (B150) ([The Library](MANUAL.md#the-library)).
+
 ## 1.4.357 — The Library's pictures are let go after you leave it (2026-12-24)
 
 - **Fixed:** the desktop app kept the pictures the Library had ready for as long as it ran, 130 to 200 MB after one look at a large library. Half a minute after you leave the Library, the Notes view or another view, or open another canvas, once the app rests, they are let go (B150) ([The Library](MANUAL.md#the-library)).
