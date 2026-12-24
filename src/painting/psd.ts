@@ -5,7 +5,7 @@
  * merged picture at its end. 8, 16 and 32 bits a channel and RGB or grey colour are read; it is written in 8-bit RGB. Pure but for the
  * canvases it fills: no DOM.
  */
-import { Painting, ctxOf, squaresOf, knownLayerBlend, makeCanvas, type Canvas, type LayerMeta } from "./engine";
+import { Painting, ctxOf, squaresOf, squaresOfImage, knownLayerBlend, makeCanvas, type Canvas, type LayerMeta } from "./engine";
 import { compositeId, layerBlendId } from "./composite-ops";
 import { withVectors } from "./file";
 
@@ -282,14 +282,12 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
   // (each layer kept as its squares with paint as soon as it is read: a file of many large layers is never held whole in memory)
   const pixels = new Map<string, Map<string, ImageData>>();
   /** A layer's channels on a painting-sized canvas. */
-  const layerCanvas = (rec: Rec, got: Map<number, Uint8Array>): Canvas => {
-    const c = makeCanvas(W, H), x = ctxOf(c);
-    if (rec.w && rec.h) {
-      const img = new ImageData(rec.w, rec.h), d = img.data, R = got.get(0), G = grey ? R : got.get(1), B = grey ? R : got.get(2), A = got.get(-1);
-      for (let i = 0; i < rec.w * rec.h; i++) (d[i * 4] = R?.[i] ?? 0), (d[i * 4 + 1] = G?.[i] ?? 0), (d[i * 4 + 2] = B?.[i] ?? 0), (d[i * 4 + 3] = A ? A[i]! : 255);
-      x.putImageData(img, rec.left, rec.top);
-    }
-    return c;
+  /** A layer's pixels straight into the painting's squares (its own box only: nothing of the painting's size made). */
+  const layerSquares = (rec: Rec, got: Map<number, Uint8Array>): Map<string, ImageData> => {
+    if (!rec.w || !rec.h) return new Map();
+    const img = new ImageData(rec.w, rec.h), d = img.data, R = got.get(0), G = grey ? R : got.get(1), B = grey ? R : got.get(2), A = got.get(-1);
+    for (let i = 0; i < rec.w * rec.h; i++) (d[i * 4] = R?.[i] ?? 0), (d[i * 4 + 1] = G?.[i] ?? 0), (d[i * 4 + 2] = B?.[i] ?? 0), (d[i * 4 + 3] = A ? A[i]! : 255);
+    return squaresOfImage(img, rec.left, rec.top, W, H);
   };
   /** Its mask as a transparency mask: grey where it is, its fill outside. */
   const maskNode = (rec: Rec, got: Map<number, Uint8Array>): LayerMeta | null => {
@@ -319,7 +317,7 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
       node = { id: own("g"), kind: "group", ...base, alphaLock: false, blend: key === "pass" ? "normal" : blendOf(key), ...(key === "pass" ? { passThrough: true } : {}), children: kids };
     } else {
       node = { id: own("l"), kind: "paint", ...base, alphaLock: !!(rec.flags & 1), blend: blendOf(rec.key), tiles: new Map() };
-      pixels.set(node.id, squaresOf(layerCanvas(rec, got)));
+      pixels.set(node.id, layerSquares(rec, got));
     }
     const mk = maskNode(rec, got);
     if (mk) node.masks = [mk];
@@ -343,7 +341,7 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
     const eight = planesOut.map((pl) => (bpc === 1 ? pl : Uint8Array.from({ length: W * H }, (_, i) => (bpc === 2 ? pl[i * 2]! : Math.round(Math.min(1, Math.max(0, new DataView(pl.buffer).getFloat32(i * 4))) ** (1 / 2.2) * 255)))));
     const got = new Map<number, Uint8Array>(grey ? [[0, eight[0]!], ...(eight[1] ? [[-1, eight[1]] as [number, Uint8Array]] : [])] : [[0, eight[0]!], [1, eight[1]!], [2, eight[2]!], ...(eight[3] ? [[-1, eight[3]] as [number, Uint8Array]] : [])]);
     const node: LayerMeta = { id: own("l"), name: "Background", kind: "paint", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
-    pixels.set(node.id, squaresOf(layerCanvas({ top: 0, left: 0, w: W, h: H } as Rec, got)));
+    pixels.set(node.id, layerSquares({ top: 0, left: 0, w: W, h: H } as Rec, got));
     nodes = [node];
   }
   return new Painting(W, H, (p) => {

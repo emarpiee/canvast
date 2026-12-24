@@ -286,13 +286,22 @@ export function squaresOf(c: Canvas): Map<string, ImageData> {
   }
   return out;
 }
-/** The squares with paint of pixels of the painting's size, cut from them as they are (no canvas between, so nothing is rounded). */
-export function squaresOfImage(img: ImageData): Map<string, ImageData> {
-  const out = new Map<string, ImageData>(), W = img.width, src = img.data;
-  for (const k of tilesIn(0, 0, W, img.height, W, img.height)) {
-    const [tx, ty] = tileOf(k), x0 = tx * TILE, y0 = ty * TILE, w = Math.min(TILE, W - x0), h = Math.min(TILE, img.height - y0);
+/**
+ * The squares with paint of pixels placed at (`left`, `top`) in a painting of `W` × `H` (the painting's own size and place when left
+ * out), cut from them as they are: no canvas between, so nothing is rounded, and nothing of the painting's size is made.
+ */
+export function squaresOfImage(img: ImageData, left = 0, top = 0, W = img.width, H = img.height): Map<string, ImageData> {
+  const out = new Map<string, ImageData>(), src = img.data, iw = img.width;
+  const x0 = Math.max(0, left), y0 = Math.max(0, top), x1 = Math.min(W, left + iw), y1 = Math.min(H, top + img.height);
+  if (x1 <= x0 || y1 <= y0) return out;
+  for (const k of tilesIn(x0, y0, x1, y1, W, H)) {
+    const [tx, ty] = tileOf(k), sx = tx * TILE, sy = ty * TILE, w = Math.min(TILE, W - sx), h = Math.min(TILE, H - sy);
     const t = new ImageData(w, h), d = t.data;
-    for (let y = 0; y < h; y++) d.set(src.subarray(((y0 + y) * W + x0) * 4, ((y0 + y) * W + x0 + w) * 4), y * w * 4);
+    const cx0 = Math.max(x0, sx), cx1 = Math.min(x1, sx + w), cy0 = Math.max(y0, sy), cy1 = Math.min(y1, sy + h);
+    for (let y = cy0; y < cy1; y++) {
+      const from = ((y - top) * iw + (cx0 - left)) * 4;
+      d.set(src.subarray(from, from + (cx1 - cx0) * 4), ((y - sy) * w + (cx0 - sx)) * 4);
+    }
     if (!isEmpty(t)) out.set(k, t);
   }
   return out;
