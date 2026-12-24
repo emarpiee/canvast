@@ -90,3 +90,26 @@ describe("the layered picture file (.psd): its packing", () => {
     expect([...unpackBits(Uint8Array.from([0xfe, 0xaa, 0x02, 0x80, 0x00, 0x2a]), 6)]).toEqual([0xaa, 0xaa, 0xaa, 0x80, 0x00, 0x2a]);
   });
 });
+
+describe("a database file read without writing (inside a .clip)", () => {
+  it("reads every row of a table: row ids, numbers (negative, big, real), text, long blobs over several pages, nulls", async () => {
+    const { DatabaseSync } = await import("node:sqlite");
+    const { mkdtempSync, readFileSync } = await import("node:fs");
+    const { join } = await import("node:path");
+    const { tmpdir } = await import("node:os");
+    const { Sqlite } = await import("../../src/painting/sqlite-read");
+    const file = join(mkdtempSync(join(tmpdir(), "sq-")), "t.db"), db = new DatabaseSync(file);
+    db.exec("PRAGMA page_size = 1024; CREATE TABLE Layer (MainId INTEGER PRIMARY KEY, LayerName TEXT, LayerOpacity INTEGER, Data BLOB, Ratio REAL, Gone)");
+    const add = db.prepare("INSERT INTO Layer VALUES (?, ?, ?, ?, ?, NULL)");
+    const blob = (i: number): Uint8Array => Uint8Array.from({ length: i % 7 === 0 ? 5000 : 10 }, (_, k) => (k * 31 + i) & 255);
+    for (let i = 1; i <= 400; i++) add.run(i * 3, `Слой ${i}`, i % 2 ? -i * 1000003 : 2 ** 40 + i, blob(i), i / 8);
+    db.close();
+    const rows = new Sqlite(new Uint8Array(readFileSync(file))).rows("layer");
+    expect(rows.length).toBe(400);
+    for (const i of [1, 7, 200, 399, 400]) {
+      const r = rows[i - 1]!;
+      expect([r["MainId"], r["LayerName"], r["LayerOpacity"], r["Ratio"], r["Gone"]]).toEqual([i * 3, `Слой ${i}`, i % 2 ? -i * 1000003 : 2 ** 40 + i, i / 8, null]);
+      expect([...(r["Data"] as Uint8Array)]).toEqual([...blob(i)]);
+    }
+  });
+});

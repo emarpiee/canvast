@@ -4858,7 +4858,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   /** Open in painting, first, for one painting (.kra, .ora) or picture the painting view reads, when the painting view is on. */
   const withPainting = (g: MenuItem[][], hash: string | undefined): MenuItem[][] => {
     const name = hash && picked.size <= 1 ? entryOf(hash)?.name : undefined;
-    if (!name || !/\.(kra|ora|psd|psb|png|jpe?g|webp|gif|bmp|avif)$/i.test(name) || !packageOn("painting")) return g;
+    if (!name || !/\.(kra|ora|psd|psb|clip|png|jpe?g|webp|gif|bmp|avif)$/i.test(name) || !packageOn("painting")) return g;
     const open: MenuItem = { id: "open-painting", label: "Open in painting", hint: "Edit it with layers and brushes", icon: ICONS.painting, command: "painting.open", run: () => void pressCommand("painting.open", { hash, show: true }) };
     return [[open, ...g[0]!], ...g.slice(1)];
   };

@@ -35,6 +35,7 @@
 - **Added:** Painting opens pictures (PNG, JPEG, WebP, GIF, BMP, AVIF) as one layer and saves them back in their own format, asking before it flattens layers; the Library's right-click menu has **Open in painting** for pictures and paintings ([Saving paintings](MANUAL.md#saving-paintings))
 - **Changed:** Painting no longer saves over your file by itself: autosave keeps a separate copy (`name-autosave.kra`) beside it, opening a file with one asks which to open, paintings never saved are offered back at start, and a save keeps the file as it was as a backup (`name~`, numbered if you keep more), as the original does ([Saving paintings](MANUAL.md#saving-paintings))
 - **Added:** the painting tool opens and saves Photoshop files (`.psd`, and `.psb` to open): pixel layers with their names, blending modes, opacity, visibility, clipping, groups and masks ([Saving paintings](MANUAL.md#saving-paintings))
+- **Added:** the painting tool opens Clip Studio files (`.clip`): layers, folders, names, blending modes, opacity, visibility, clipping, masks and the paper colour; saving puts it beside as a `.kra` ([Saving paintings](MANUAL.md#saving-paintings))
 
 ### For developers
 
