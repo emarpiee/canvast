@@ -96,11 +96,16 @@ try {
     };
     const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
     const strokeOnce = async () => {
+      const want = (await state()).strokes + 1;
+      await page.evaluate(() => { const w = window, f = []; w.__f = f; const tick = (t) => { if (w.__f !== f) return; f.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
       await page.mouse.move(mid.x - 200, mid.y);
       await page.mouse.down();
       for (let i = 1; i <= 40; i++) { await page.mouse.move(mid.x - 200 + i * 10, mid.y + Math.sin(i / 5) * 60); await wait(8); }
+      const f = await page.evaluate(() => { const r = window.__f; window.__f = null; return r; });
+      const gaps = f.slice(1).map((t, i) => t - f[i]).sort((a, b) => a - b);
+      console.log(JSON.stringify({ frames: gaps.length, median: +(gaps[gaps.length >> 1] ?? 0).toFixed(1), p95: +(gaps[Math.floor(gaps.length * 0.95)] ?? 0).toFixed(1), worst: +(gaps.at(-1) ?? 0).toFixed(1) }));
       await page.mouse.up();
-      await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, (await state()).strokes + 1, { timeout: 60000 });
+      await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, want, { timeout: 60000 });
     };
     console.log(JSON.stringify({ action: "made", layers: layers.length, mem: memory() }));
     await run("painting.brush", { id: "round-soft" });
