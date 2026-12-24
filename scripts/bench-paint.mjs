@@ -128,8 +128,10 @@ try {
     const kraHash = async () => (await page.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Big bench.kra")?.hash;
     for (let i = 0; i < 600 && !(await kraHash()); i++) await wait(200);
     const hash = await kraHash();
-    const ticks = () => page.evaluate(() => { const w = window, f = []; w.__f = f; const tick = (t) => { if (w.__f !== f) return; f.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
-    const longest = async () => page.evaluate(() => { const f = window.__f; window.__f = null; let m = 0; for (let i = 1; i < f.length; i++) m = Math.max(m, f[i] - f[i - 1]); return Math.round(m); });
+    const ticks = () => page.evaluate(() => { const w = window, f = []; w.__g = f; const tick = (t) => { if (w.__g !== f) return; f.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
+    const longest = async () => page.evaluate(() => { const f = window.__g ?? []; window.__g = null; let m = 0; for (let i = 1; i < f.length; i++) m = Math.max(m, f[i] - f[i - 1]); return Math.round(m); });
+    await run("painting.docClose", { discard: true });
+    await page.waitForFunction((n) => (window.__canvastDebug.painting().layers?.length ?? 0) < n, layers.length, { timeout: 60000 }).catch(() => console.log("error close"));
     await ticks();
     await time("open the KRA", async () => {
       await run("painting.open", { hash });
