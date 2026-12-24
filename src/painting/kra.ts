@@ -187,9 +187,12 @@ function colorizeMask(m: LayerMeta, keys: Canvas, coloring: Canvas | null, devic
 }
 
 /** The parts of a .kra file of the painting, `mimetype` first; `extras` (canvast's own, as its timelapse) at the end. */
-/** A vector layer's items as SVG in the painting's pixels (the host draws them; none: written as its picture). */
-export type VectorSvg = (items: string, width: number, height: number) => string | null;
-export const kraParts = (p: Painting, extras: readonly Part[] = [], svgOf?: VectorSvg): Promise<Part[]> => withVectors(p, async () => [...(await partsOf(p, svgOf)), ...extras]);
+/** What only the host knows when writing: a vector layer's items as SVG in the painting's pixels, a library file's path from the painting's folder (none: as its picture). */
+export interface KraWrite {
+  svg?: (items: string, width: number, height: number) => string | null;
+  source?: (file: string) => string | null;
+}
+export const kraParts = (p: Painting, extras: readonly Part[] = [], host: KraWrite = {}): Promise<Part[]> => withVectors(p, async () => [...(await partsOf(p, host)), ...extras]);
 /** A vector layer's SVG as the original's shape layer keeps it: in points over the whole image. */
 export function shapeLayerSvg(svg: string, w: number, h: number, res: number): string | null {
   const open = /<svg\b[^>]*>/.exec(svg), end = svg.lastIndexOf("</svg>");
@@ -197,7 +200,7 @@ export function shapeLayerSvg(svg: string, w: number, h: number, res: number): s
   const k = 72 / (res > 0 ? res : 72), pw = +(w * k).toFixed(3), ph = +(h * k).toFixed(3), xlink = /xlink:/.test(svg) ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : "";
   return `<?xml version="1.0" standalone="no"?>\n<svg xmlns="http://www.w3.org/2000/svg"${xlink} width="${pw}pt" height="${ph}pt" viewBox="0 0 ${pw} ${ph}">\n<g transform="scale(${+k.toFixed(6)})">${svg.slice(open.index + open[0].length, end)}</g>\n</svg>\n`;
 }
-async function partsOf(p: Painting, svgOf?: VectorSvg): Promise<Part[]> {
+async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
   const parts: Part[] = [{ name: "mimetype", data: new Blob([KRA_MIME]) }], pixels: Part[] = [];
   let count = 0;
   const path = (file: string): string => `${IMAGE_NAME}/layers/${file}`;
@@ -221,8 +224,10 @@ async function partsOf(p: Painting, svgOf?: VectorSvg): Promise<Part[]> {
     const file = `layer${++count}`;
     // (the kinds the original has: a filter layer is its adjustment layer, a fill layer its generator layer, a clone layer its clone layer)
     // (a vector layer: the original's shape layer, its SVG)
-    const svg = n.kind === "vector" && svgOf ? shapeLayerSvg(svgOf(n.vector ?? "[]", p.width, p.height) ?? "", p.width, p.height, p.resolution) : null;
-    const type = svg ? "shapelayer" : n.kind === "group" ? "grouplayer" : n.kind === "filter" && n.filter ? "adjustmentlayer" : n.kind === "fill" ? "generatorlayer" : n.kind === "clone" && n.source ? "clonelayer" : "paintlayer";
+    const svg = n.kind === "vector" && host.svg ? shapeLayerSvg(host.svg(n.vector ?? "[]", p.width, p.height) ?? "", p.width, p.height, p.resolution) : null;
+    // (a file layer: the original's file layer, its file's path from the painting, drawn at its own size from the top left)
+    const source = n.kind === "file" && n.file && host.source ? host.source(n.file) : null;
+    const type = svg ? "shapelayer" : source ? "filelayer" : n.kind === "group" ? "grouplayer" : n.kind === "filter" && n.filter ? "adjustmentlayer" : n.kind === "fill" ? "generatorlayer" : n.kind === "clone" && n.source ? "clonelayer" : "paintlayer";
     const attrs = `${common(n, file, type)} opacity="${Math.round(n.opacity * 255)}" compositeop="${esc(compositeId(n.blend))}" collapsed="0" channelflags="${flags([...(n.channels ?? [true, true, true, true]).slice(0, 3), (n.channels?.[3] ?? true) && !n.inherit])}" colorspacename="RGBA"`;
     // (its transparency and selection masks are the original's own too: the others only canvast's)
     const own = (n.masks ?? []).filter((m) => (m.mask === "transform" && m.transform) || ((m.mask === "transparency" || m.mask === "selection" || (m.mask === "filter" && m.filter) || (m.mask === "colorize" && m.colorize)) && p.canvases.get(m.id)));
@@ -265,6 +270,10 @@ async function partsOf(p: Painting, svgOf?: VectorSvg): Promise<Part[]> {
       const src = p.find(n.source!)?.node;
       const what = `clonefrom="${esc(src?.name ?? "")}" clonefromuuid="${uuidOf(n.source!)}" clonetype="0"`;
       return `${pad}<layer ${attrs} ${what}${masks ? `>\n${masks}${pad}</layer>\n` : "/>\n"}`;
+    }
+    if (source) {
+      const at = `${attrs} source="${esc(source)}" scale="false" scalingmethod="0" scalingfilter="Bicubic"`;
+      return masks ? `${pad}<layer ${at}>\n${masks}${pad}</layer>\n` : `${pad}<layer ${at}/>\n`;
     }
     if (svg) {
       pixels.push({ name: `${IMAGE_NAME}/layers/${file}.shapelayer/content.svg`, data: new Blob([svg], { type: "image/svg+xml" }) });
@@ -329,9 +338,12 @@ function readDocumentInfo(xml: string): DocInfo {
 type Tag = NonNullable<ReturnType<typeof parseXml>>;
 
 /** A painting from a .kra file's parts (`get` reads one by name), or why it cannot be read. */
-/** An SVG over the whole painting as a vector layer's items (the host reads it; none: a picture of it). */
-export type SvgVector = (svg: string, width: number, height: number) => string | null;
-export async function fromKra(get: (name: string) => Promise<Blob | null>, vectorOf?: SvgVector): Promise<Painting | string> {
+/** What only the host knows when reading: an SVG over the whole painting as a vector layer's items, the library file at a path from the file's folder. */
+export interface KraRead {
+  vector?: (svg: string, width: number, height: number) => string | null;
+  file?: (source: string) => string | null;
+}
+export async function fromKra(get: (name: string) => Promise<Blob | null>, host: KraRead = {}): Promise<Painting | string> {
   const raw = await get("maindoc.xml");
   if (!raw) return "It has no maindoc.xml: it is not a file of the original's.";
   const doc = parseXml(await raw.text()), image = doc?.name === "DOC" ? doc.children.find((c) => c.name === "IMAGE") : undefined;
@@ -518,10 +530,15 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, vecto
     } else if (type === "clonelayer") {
       node = { id: own(a["canvast-id"], "l"), kind: "clone", ...base, cloneAt: { x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) } };
       clones.push([node, a["clonefromuuid"] ?? ""]);
+    } else if (type === "filelayer") {
+      // (its file layer: the library file at its path from this file's folder; one not in the library is left out)
+      const file = host.file?.(a["source"] ?? "");
+      if (!file) return null;
+      node = { id: own(a["canvast-id"], "l"), kind: "file", ...base, file };
     } else if (type === "shapelayer") {
       // (its shape layer, an SVG over the whole image, opens as a vector layer of its shapes; what cannot be read so, as a paint layer of its picture)
       const svg = await (await get(`${name}/layers/${a["filename"] ?? ""}.shapelayer/content.svg`))?.text();
-      const items = svg && vectorOf ? vectorOf(svg, W, H) : null;
+      const items = svg && host.vector ? host.vector(svg, W, H) : null;
       if (items) node = { id: own(a["canvast-id"], "l"), kind: "vector", ...base, vector: items };
       else {
         node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };

@@ -14,7 +14,7 @@ export { RESOURCE_KINDS, resourceKindOf, indexResources, indexedPresets, indexed
 export type { BundleReader, ResourceFile, ResourceIndex, ResourceSource } from "./brush-file";
 export type { Brush } from "./brushes";
 export { oraParts, fromOra } from "./file";
-export { kraParts, fromKra, KRA_MIME, type VectorSvg, type SvgVector } from "./kra";
+export { kraParts, fromKra, KRA_MIME, type KraWrite, type KraRead } from "./kra";
 export { psdBytes, fromPsd, PSD_MIME } from "./psd";
 export { fromClip } from "./clip";
 export { splitRects } from "./image-ops";

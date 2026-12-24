@@ -36,7 +36,7 @@
 - **Changed:** Painting no longer saves over your file by itself: autosave keeps a separate copy (`name-autosave.kra`) beside it, opening a file with one asks which to open, paintings never saved are offered back at start, and a save keeps the file as it was as a backup (`name~`, numbered if you keep more), as the original does ([Saving paintings](MANUAL.md#saving-paintings))
 - **Added:** the painting tool opens and saves Photoshop files (`.psd`, and `.psb` to open): pixel layers with their names, blending modes, opacity, visibility, clipping, groups and masks ([Saving paintings](MANUAL.md#saving-paintings))
 - **Added:** the painting tool opens Clip Studio files (`.clip`): layers, folders, names, blending modes, opacity, visibility, clipping, masks and the paper colour; saving puts it beside as a `.kra` ([Saving paintings](MANUAL.md#saving-paintings))
-- **Changed:** vector layers and the original's shape layers now pass both ways in a `.kra`: saved as its shape layers, editable there, and its shape layers opened as vector layers, instead of pictures ([Saving paintings](MANUAL.md#saving-paintings))
+- **Changed:** vector layers and the original's shape layers now pass both ways in a `.kra`: saved as its shape layers, editable there, and its shape layers opened as vector layers, instead of pictures; file layers pass both ways too, by their file's path from the painting ([Saving paintings](MANUAL.md#saving-paintings))
 
 ### For developers
 

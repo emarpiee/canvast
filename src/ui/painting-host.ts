@@ -580,7 +580,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       if (how === "open") {
         const pkg = await import("../painting");
         for (const e of orphans) {
-          const rec = await assets.record(e.hash).catch(() => undefined), p = rec ? await pkg.fromKra((n) => zipEntry(rec.blob, [n]), d.vector?.fromSvg) : "gone";
+          const rec = await assets.record(e.hash).catch(() => undefined), p = rec ? await pkg.fromKra((n) => zipEntry(rec.blob, [n]), await kraRead(e.folderIds?.[0])) : "gone";
           if (typeof p === "string") continue;
           a.show(p, e.name.replace(/-autosave\.kra$/, ""));
           a.tag = null;
@@ -630,7 +630,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       }
     }
     // (a picture, as one layer; else the original's own file, or OpenRaster)
-    const blob = rec.blob, p = recovered ? await pkg.fromKra((n) => zipEntry(blob, [n]), d.vector?.fromSvg) : OPENS_PICTURE.test(rec.name) ? await pictureOf(blob) : /\.ps[db]$/i.test(rec.name) ? await pkg.fromPsd(new Uint8Array(await blob.arrayBuffer())) : /\.clip$/i.test(rec.name) ? await pkg.fromClip(new Uint8Array(await blob.arrayBuffer())) : await (/\.kra$/i.test(rec.name) ? pkg.fromKra((n) => zipEntry(blob, [n]), d.vector?.fromSvg) : pkg.fromOra((n) => zipEntry(blob, [n])));
+    const reading = /\.kra$/i.test(rec.name) ? await kraRead(fid) : {};
+    const blob = rec.blob, p = recovered ? await pkg.fromKra((n) => zipEntry(blob, [n]), reading) : OPENS_PICTURE.test(rec.name) ? await pictureOf(blob) : /\.ps[db]$/i.test(rec.name) ? await pkg.fromPsd(new Uint8Array(await blob.arrayBuffer())) : /\.clip$/i.test(rec.name) ? await pkg.fromClip(new Uint8Array(await blob.arrayBuffer())) : await (/\.kra$/i.test(rec.name) ? pkg.fromKra((n) => zipEntry(blob, [n]), reading) : pkg.fromOra((n) => zipEntry(blob, [n])));
     if (typeof p === "string") {
       d.say(`“${rec.name}” could not be opened: ${p}`);
       return false;
@@ -731,6 +732,51 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       return null;
     }
   };
+  /** The library's folders as their paths of names from the top, by id. */
+  async function folderPaths(): Promise<Map<string, string[]>> {
+    const list = (await session.catalog?.list().catch(() => undefined))?.folders ?? [], by = new Map(list.map((f) => [f.id, f])), out = new Map<string, string[]>();
+    const path = (id: string, depth: number): string[] => {
+      const known = out.get(id), f = by.get(id);
+      if (known) return known;
+      const got = !f || depth > 64 ? [] : [...(f.parentId ? path(f.parentId, depth + 1) : []), f.name];
+      out.set(id, got);
+      return got;
+    };
+    for (const f of list) path(f.id, 0);
+    return out;
+  }
+  const libraryNow = async (): Promise<CatalogEntry[]> => ((await session.catalog?.list().catch(() => undefined))?.entries ?? []).filter((e) => e.present && !e.deletedAt);
+  /** What a .kra saved now needs from the app: vector layers as SVG, and each file layer's path from the painting's folder, as the original keeps it. */
+  async function kraWrite(a: PaintingApp): Promise<{ svg: typeof shapesSvg; source: (file: string) => string | null }> {
+    const paths = await folderPaths(), here = paths.get((await folderOf(a)) ?? "") ?? [], byHash = new Map((await libraryNow()).map((e) => [e.hash, e]));
+    return {
+      svg: shapesSvg,
+      source: (file) => {
+        const e = byHash.get(file);
+        if (!e) return null;
+        const there = paths.get(e.folderIds?.[0] ?? "") ?? [];
+        let k = 0;
+        while (k < here.length && k < there.length && here[k] === there[k]) k++;
+        return [...here.slice(k).map(() => ".."), ...there.slice(k), e.name].join("/");
+      },
+    };
+  }
+  /** What reading a .kra needs from the app: shape layers as vector items, and a file layer's library file by its path from the folder `fid`. */
+  async function kraRead(fid: string | undefined): Promise<{ vector?: (svg: string, w: number, h: number) => string | null; file: (source: string) => string | null }> {
+    const paths = await folderPaths(), here = paths.get(fid ?? "") ?? [], key = (segs: readonly string[]): string => segs.join("/").toLowerCase();
+    const index = new Map((await libraryNow()).map((e) => [key([...(paths.get(e.folderIds?.[0] ?? "") ?? []), e.name]), e.hash]));
+    return {
+      ...(d.vector ? { vector: d.vector.fromSvg } : {}),
+      file: (source) => {
+        const segs = [...here];
+        for (const s of source.replace(/\\/g, "/").split("/")) {
+          if (s === "..") segs.pop();
+          else if (s && s !== ".") segs.push(s);
+        }
+        return index.get(key(segs)) ?? null;
+      },
+    };
+  }
   /** A new file saved as `name` beside the painting (its folder, or the paintings' folder); its hash. */
   async function keepBeside(a: PaintingApp, file: File): Promise<string> {
     const fid = await folderOf(a);
@@ -778,7 +824,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     let blob: Blob | null;
     if (pt) blob = await pictureBlob(pt === "jpeg" ? onColour(p.comp, "#ffffff") : p.comp, pt, pt === "png" ? undefined : 92);
     else if (psd) blob = await pkg.psdBytes(p);
-    else blob = await writeZip((await (kra ? pkg.kraParts(p, extras, shapesSvg) : pkg.oraParts(p, extras))).map((x) => ({ name: x.name, data: x.data })));
+    else blob = await writeZip((await (kra ? pkg.kraParts(p, extras, await kraWrite(a)) : pkg.oraParts(p, extras))).map((x) => ({ name: x.name, data: x.data })));
     if (!blob) {
       d.say(`This browser cannot write ${pt?.toUpperCase()} pictures: save it as .kra or .ora.`);
       return null;
@@ -864,7 +910,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const a = app, p = a?.painting;
     if (!a || !p || !a.unsaved || autoAt.get(p) === p.revision) return;
     const rev = p.revision, pkg = await import("../painting");
-    const file = new File([await writeZip((await pkg.kraParts(p, [], shapesSvg)).map((x) => ({ name: x.name, data: x.data })))], autoName(a.name), { type: pkg.KRA_MIME });
+    const file = new File([await writeZip((await pkg.kraParts(p, [], await kraWrite(a))).map((x) => ({ name: x.name, data: x.data })))], autoName(a.name), { type: pkg.KRA_MIME });
     await internal("the painting's autosave copy (Settings > Painting > Autosave every)", () => keepCopy(a, file));
     autoAt.set(p, rev);
   }
