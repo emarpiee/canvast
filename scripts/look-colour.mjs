@@ -20,9 +20,19 @@ try {
   }
   await run("painting.commonColours").catch(() => {});
   await run("painting.showPanel", { panel: "colour", on: true });
-  await run("painting.dockPanel", { panel: "colour", float: true });
+  await page.evaluate(() => window.__canvastDebug.setSetting("ui.theme", "dark"));
   await page.waitForTimeout(300);
   const panel = page.getByTestId("painting-panel-colour");
+  // (the panel put in a box of each size, as a docked or floated panel of that size is: what it does with the room it is given)
+  await panel.evaluate((p) => {
+    const host = document.createElement("div");
+    host.id = "look-box";
+    host.style.cssText = "position:fixed;left:20px;top:20px;z-index:99999;display:flex;flex-direction:column;overflow:hidden;background:var(--hud-bg, #222);border:1px solid #888";
+    document.body.append(host);
+    host.append(p);
+    p.style.flex = "1";
+    p.style.minHeight = "0";
+  });
   const layouts = await panel.evaluate((p) => [...p.querySelectorAll("select")].flatMap((s) => [...s.options].map((o) => o.value)).filter((v) => ["wheel", "triangle", "circle", "plane", "sliders", "mixer"].includes(v)));
   console.log("layouts", layouts.join(", "));
   for (const layout of layouts) {
@@ -32,17 +42,17 @@ try {
       s.dispatchEvent(new Event("change", { bubbles: true }));
     }, layout);
     for (const [name, w, h] of SIZES) {
-      await panel.evaluate((p, [W, H]) => {
-        const box = p.closest(".dock-item") ?? p;
+      await page.evaluate(([W, H]) => {
+        const box = document.getElementById("look-box");
         box.style.width = `${W}px`;
         box.style.height = `${H}px`;
       }, [w, h]);
       await page.waitForTimeout(400);
-      const box = await (await panel.evaluateHandle((p) => p.closest(".dock-item") ?? p)).asElement().boundingBox();
+      const box = await page.locator("#look-box").boundingBox();
       await page.screenshot({ path: `look-colour-${layout}-${name}.png`, clip: { x: Math.max(0, box.x - 4), y: Math.max(0, box.y - 4), width: Math.min(box.width + 8, 1600), height: Math.min(box.height + 8, 1000) } });
       // (what spills out of the panel or is cut off, in words)
       const spill = await panel.evaluate((p) => {
-        const b = (p.closest(".dock-item") ?? p).getBoundingClientRect(), out = [];
+        const b = document.getElementById("look-box").getBoundingClientRect(), out = [];
         for (const e of p.querySelectorAll("*")) {
           const r = e.getBoundingClientRect();
           if (!r.width || !r.height || getComputedStyle(e).visibility === "hidden") continue;
