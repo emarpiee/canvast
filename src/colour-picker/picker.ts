@@ -1188,7 +1188,9 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const ring = [...root.children].find((k): k is HTMLElement => k instanceof HTMLElement && /\bcp-(wheel|disc|plane)\b/.test(k.className) && k.offsetWidth > 0);
     if (!ring) return;
     const cs = getComputedStyle(box), gap = parseFloat(getComputedStyle(root).rowGap) || 0;
-    const w = box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    // (never wider than the place it is put in: something beside it in the box, as a strip of colours, keeps its room)
+    const within = root.parentElement && root.parentElement !== box ? root.parentElement.clientWidth || Infinity : Infinity;
+    const w = Math.min(within, box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0));
     const h = box.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0);
     if (w <= 0 || h <= 0) return;
     // (what else the box holds, top to bottom, measured from its parts: a scroll height cannot say how much room is left)
