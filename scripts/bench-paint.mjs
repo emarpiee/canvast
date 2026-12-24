@@ -40,6 +40,9 @@ const CASES = [
   { name: "pencil 8 px", brush: "pencil", size: 8 },
   { name: "wet 60 px", brush: "wet", size: 60 },
   { name: "smear 60 px", brush: "smear", size: 60 },
+  // (the same brushes with the painting shown without the graphics card: which way is quicker on a computer without one)
+  { name: "round soft 300 px, 2D view", brush: "round-soft", size: 300, flat: true },
+  { name: "wet 60 px, 2D view", brush: "wet", size: 60, flat: true },
   { name: "round soft 80 px, 6 layers, multiply", brush: "round-soft", size: 80, layers: 6 },
   // (a big painting of many full layers, as a large file of many layers is when opened)
   { name: "round soft 80 px, 30 full layers", brush: "round-soft", size: 80, layers: 30, fill: true },
@@ -78,9 +81,11 @@ try {
       } else await run("painting.layerSet", { blend: "multiply", opacity: 0.8 });
     }
     if (c.fill) await run("painting.colour", { hex: "#3060c0" });
+    if (!other) await page.evaluate((on) => window.__canvastDebug.setSetting("painting.gpuCanvas", on), !c.flat);
     if (c.brush) await run("painting.brush", { id: c.brush });
     if (c.size) await run("painting.size", { px: c.size });
-    await wait(500);
+    // (after new layers, a few seconds, as a person takes before painting on a file just opened: the app gets ready while idle)
+    await wait(c.layers ? 3000 : 500);
     const before = other ? 0 : (await state()).strokes;
     const memBefore = memory();
     await page.evaluate(() => {
