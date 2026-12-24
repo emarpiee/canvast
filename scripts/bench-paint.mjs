@@ -108,6 +108,10 @@ try {
       await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, want, { timeout: 60000 });
     };
     console.log(JSON.stringify({ action: "made", layers: layers.length, mem: memory() }));
+    // (the Layers panel of the big painting, its thumbnails made from the squares: looked at, not guessed)
+    await run("painting.showPanel", { panel: "layers", on: true }).catch(() => undefined);
+    await wait(1500);
+    await page.locator(".pt-panel-layers").first().screenshot({ path: "layers-big.png" }).catch((e) => console.log("error shot", String(e).slice(0, 120)));
     await run("painting.brush", { id: "round-soft" });
     await run("painting.size", { px: 60 });
     await time("stroke", strokeOnce);

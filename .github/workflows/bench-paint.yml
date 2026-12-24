@@ -47,7 +47,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: paint-profiles
-          path: "*.cpuprofile"
+          path: |
+            *.cpuprofile
+            layers-big.png
           if-no-files-found: ignore
   other:
     if: github.event_name == 'push' || inputs.other != ''
