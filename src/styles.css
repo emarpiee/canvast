@@ -4685,11 +4685,9 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 .pt-actionbar.is-tucked > * { visibility: hidden; }
 .pt-film-line { margin: 0; color: var(--hud-muted); }
 /* the pop-up palette and the pies: a ring at the pen */
-.pt-under { position: fixed; z-index: var(--z-pop); width: min(300px, calc(100vw - var(--sp-8))); max-height: 70vh; overflow: auto; }
-.pt-under .panel-head { cursor: move; }
-/* a pinned floating panel says so in its title, and "*" while it is away from where it is pinned */
-.pt-under[data-pin="on"] .panel-head h2::after { content: "(pin)"; }
-.pt-under[data-pin="away"] .panel-head h2::after { content: "(pin)*"; }
+/* a panel floated at the pointer and pinned says so in its title, and "*" while it is away from where it is pinned */
+.pt-float[data-pin="on"] .pt-dtitle h2::after { content: " (pin)"; }
+.pt-float[data-pin="away"] .pt-dtitle h2::after { content: " (pin)*"; }
 /* the touch bar: on small screens and touch screens, under the stage */
 .pt-status { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-1) var(--s-4); border-top: var(--line-w) solid var(--hud-border); background: var(--hud-bg); color: var(--hud-fg); font: var(--font-meta); }
 .pt-status-fill { flex: 1; }

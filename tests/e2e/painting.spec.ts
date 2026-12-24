@@ -3765,7 +3765,8 @@ test.describe("the Painting view", () => {
     const mid = await screenOf(p, 400, 300);
     await p.mouse.move(mid.x, mid.y);
     const q = (id: string, down?: boolean): Promise<void> => command(p, "painting.quick", down === undefined ? { id } : { id, down });
-    const pop = p.locator('[data-testid="painting-under"][data-panel="layers"]');
+    // (a panel at the pointer is the dock's own floating window: moved, sized and docked as any other)
+    const pop = p.locator(".pt-float").filter({ has: p.getByTestId("painting-panel-layers") });
     const box = async (): Promise<{ x: number; y: number; w: number; h: number }> => {
       // (once it has risen in: its opening animation moves it a few pixels)
       await pop.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
@@ -3795,9 +3796,9 @@ test.describe("the Painting view", () => {
     // two at once
     await q("dock.layers");
     await q("dock.colour");
-    await expect(p.getByTestId("painting-under")).toHaveCount(2);
+    await expect(p.locator(".pt-float")).toHaveCount(2);
     await q("dock.colour");
-    await expect(p.getByTestId("painting-under")).toHaveCount(1);
+    await expect(p.locator(".pt-float")).toHaveCount(1);
     // pinned: the pointer over it and Ctrl+` (its default key)
     b = await box();
     await p.mouse.move(b.x + b.w / 2, b.y + 12);
@@ -3857,7 +3858,7 @@ test.describe("the Painting view", () => {
     await expect(optBtn).toBeVisible();
     await expect(p.getByTestId("painting-panel-toolOptions")).toBeHidden();
     await optBtn.click();
-    const opts = p.locator('[data-testid="painting-under"][data-panel="toolOptions"]');
+    const opts = p.locator(".pt-float").filter({ has: p.getByTestId("painting-panel-toolOptions") });
     await expect(opts).toBeVisible();
     const [ob, pb] = [(await optBtn.boundingBox())!, (await opts.boundingBox())!];
     expect(pb.y).toBeGreaterThanOrEqual(ob.y + ob.height - 1);

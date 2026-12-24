@@ -158,8 +158,14 @@ export interface PaintingHost {
   pickPicture(anchor: HTMLElement): Promise<{ hash: string; name: string } | null>;
   /** A library picture's pixels (null when it cannot be read). */
   loadPicture(hash: string): Promise<ImageBitmap | null>;
-  /** A panel floating in a box of its own (appended to the page, placed by the caller), or null. */
+  /** A panel floated at the pointer (the dock's own floating window, placed by the caller with `panelTo`), or null. */
   panelHere(id: PanelId): HTMLElement | null;
+  /** A floating panel's window to a place of the page (its top left, client px). */
+  panelTo(id: PanelId, left: number, top: number): void;
+  /** The window of a panel floated at the pointer, as drawn now; null once the person docked or closed it. */
+  panelWindow(id: PanelId): HTMLElement | null;
+  /** A mark on its window: pinned ("on"), away from its pinned place ("away"), or none. */
+  panelMark(id: PanelId, pin: string | null): void;
   /** A floating panel put back where it was (all of them: no id). */
   putBack(id?: PanelId): void;
   /** Whether a panel shows in its place (not hidden, not floating). */
@@ -5950,6 +5956,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       p.recompose(null);
     },
     panelUnder: (id) => host.panelHere(id as PanelId),
+    panelTo: (id, left, top) => host.panelTo(id as PanelId, left, top),
+    panelWindow: (id) => host.panelWindow(id as PanelId),
+    panelMark: (id, pin) => host.panelMark(id as PanelId, pin),
     panelBack: (id) => host.putBack(id as PanelId),
     panelShown: (id) => host.panelShown(id as PanelId),
     stored: () => host.setting("quick") as string,

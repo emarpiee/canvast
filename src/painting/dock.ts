@@ -233,25 +233,79 @@ export class Dock {
     const at = this.find(id);
     return !!at && "float" in at.ref;
   }
-  /** Panels lent out for a while (floating at the pointer): drawn by whoever has them, their place in the layout kept. */
-  private readonly away = new Set<string>();
+  /** Panels floated at the pointer by their key, with what each was, to put it back so (hidden, docked, or its window's place and size). */
+  private readonly borrowed = new Map<string, { hidden: boolean; box?: Box }>();
+  /** A mark on a floating panel's window (`data-pin`), kept while the window is drawn again. */
+  private readonly pins = new Map<string, string>();
   /** The tab in front on a small screen's one sheet. */
   private narrowActive = "";
   private on(id: string): boolean {
-    return this.isShown(id) && !this.away.has(id);
+    return this.isShown(id);
   }
-  /** Lend a panel out (it floats elsewhere for a while): its element, taken out of the dock. */
-  lend(id: string): HTMLElement | null {
+  /**
+   * A panel floated for a while (its key, at the pointer): a floating window as any other, which is moved, sized and docked or stacked as
+   * one; a docked one keeps the size it had. Its window, or null (a panel locked in place). `giveBack` puts it back as it was.
+   */
+  borrow(id: string): HTMLElement | null {
     const p = this.byId.get(id);
-    if (!p) return null;
-    this.away.add(id);
-    this.render();
-    return p.el;
+    if (!p || this.isFixed(id)) return null;
+    const hidden = !this.isShown(id), at = this.find(id);
+    if (!hidden && at && "float" in at.ref) {
+      const { x, y, w, h } = this.layout.floats[at.ref.float]!;
+      this.borrowed.set(id, { hidden, box: { x, y, w, h } });
+      return this.windowOf(id);
+    }
+    const r = hidden ? null : (p.el.closest<HTMLElement>("[data-g]") ?? p.el).getBoundingClientRect();
+    this.borrowed.set(id, { hidden });
+    this.apply([id], { kind: "float", x: 0, y: 0 });
+    const g = this.find(id)?.g as FloatGroup | undefined;
+    if (g && r && r.width > 0 && r.height > 0) {
+      g.w = Math.round(r.width);
+      g.h = Math.round(r.height);
+      this.render();
+    }
+    return this.windowOf(id);
   }
-  /** A lent panel back in its place, shown or hidden as it was. */
-  giveBack(id: string): void {
-    if (!this.away.delete(id)) return;
+  /** Whether a panel floats now as it was borrowed (not docked or closed by the person since). */
+  isBorrowed(id: string): boolean {
+    if (this.borrowed.has(id) && !(this.isShown(id) && this.isFloating(id))) this.borrowed.delete(id);
+    return this.borrowed.has(id);
+  }
+  /** A floating panel's window, as drawn now (a window is drawn again on each change), or null. */
+  windowOf(id: string): HTMLElement | null {
+    const w = this.byId.get(id)?.el.closest<HTMLElement>(".pt-float");
+    return w && this.floatLayer.contains(w) ? w : null;
+  }
+  /** A floating panel's window to a place of the page (its top left, client px). */
+  floatTo(id: string, left: number, top: number): void {
+    const at = this.find(id);
+    if (!at || !("float" in at.ref)) return;
+    const g = this.layout.floats[at.ref.float]!, r = this.o.root.getBoundingClientRect();
+    g.x = Math.round(left - r.left);
+    g.y = Math.round(top - r.top);
     this.render();
+    this.changed();
+  }
+  /** A borrowed panel put back as it was: hidden, docked where it was, or its window where it was. Nothing when the person moved it. */
+  giveBack(id: string): void {
+    const was = this.borrowed.get(id);
+    if (!this.isBorrowed(id) || !was) return;
+    this.borrowed.delete(id);
+    this.pins.delete(id);
+    const at = this.find(id);
+    if (was.box && at && "float" in at.ref) {
+      Object.assign(this.layout.floats[at.ref.float]!, was.box);
+      this.render();
+      this.changed();
+    } else if (!was.box) this.move(id, { float: false });
+    if (was.hidden) this.show(id, false);
+  }
+  /** A mark on a floating panel's window (`data-pin`: pinned "on", or "away" from its pinned place), or none. */
+  mark(id: string, pin: string | null): void {
+    if (pin) this.pins.set(id, pin);
+    else this.pins.delete(id);
+    const w = this.windowOf(id);
+    if (w) pin ? (w.dataset["pin"] = pin) : delete w.dataset["pin"];
   }
   /** Show or hide a panel; shown, it is the tab in front in its group. */
   show(id: string, on = !this.isShown(id)): void {
@@ -325,7 +379,7 @@ export class Dock {
   private draw(): void {
     this.prune();
     const narrow = this.o.narrow();
-    for (const p of this.byId.values()) if (!this.away.has(p.id)) this.holder.append(p.el);
+    for (const p of this.byId.values()) this.holder.append(p.el);
     for (const a of AREAS) this.areaEl(a).replaceChildren();
     this.floatLayer.replaceChildren();
     if (narrow) {
@@ -366,6 +420,8 @@ export class Dock {
       const win = document.createElement("div");
       win.className = "pt-float";
       win.dataset["float"] = String(f);
+      const pin = g.panels.map((id) => this.pins.get(id)).find((m) => m);
+      if (pin) win.dataset["pin"] = pin;
       // (a window wider than tall lays a strip panel across, as the original's toolbox)
       const place = (): void => {
         Object.assign(win.style, { left: `${g.x}px`, top: `${g.y}px`, width: `${g.w}px`, height: `${g.h}px` });

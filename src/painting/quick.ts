@@ -83,8 +83,14 @@ export interface QuickHost {
   /** The values of the pies kept with the painting open (pie id → values), and new ones to keep with it. */
   localValues(): Record<string, string[]>;
   keepLocal(values: Record<string, string[]>): void;
-  /** A panel floating in a box of its own (placed here, client px), put back where it was, and whether it shows in its place. */
+  /**
+   * A panel floated at the pointer (the dock's own floating window, or null), placed by `panelTo` (its top left, client px); its window as
+   * drawn now (null once the person docked or closed it), a mark on it, put back where it was, and whether it shows in its place.
+   */
   panelUnder(id: string): HTMLElement | null;
+  panelTo(id: string, left: number, top: number): void;
+  panelWindow(id: string): HTMLElement | null;
+  panelMark(id: string, pin: string | null): void;
   panelBack(id: string): void;
   panelShown(id: string): boolean;
   stored(): string;
@@ -809,7 +815,7 @@ export function createQuick(h: QuickHost): Quick {
   // (the pin key, the pointer over it) stays where it is: its key brings it to the pointer and takes it back to its pinned place.
   // Three settings: the pointer's place in the panel remembered for the next time; the panel kept inside the window; the panel put
   // back (or back to its pinned place) when the pointer leaves it.
-  interface Floating { id: string; el: HTMLElement; pinned: boolean; away: boolean; pinAt: { x: number; y: number } | null; under?: boolean }
+  interface Floating { id: string; pinned: boolean; away: boolean; pinAt: { x: number; y: number } | null; under?: boolean; entered?: boolean }
   const floats = new Map<string, Floating>();
   /** The pointer's place in each panel, when it is remembered. */
   const offsets = new Map<string, { x: number; y: number }>();
@@ -817,48 +823,46 @@ export function createQuick(h: QuickHost): Quick {
   let dockHeld: { id: string; at: number } | null = null;
   const HOLD_MS = 300;
   const on = (n: string): boolean => h.setting(n) === true;
+  /** A panel's window as drawn now (the dock draws its windows again on each change). */
+  const win = (f: Floating): HTMLElement | null => h.panelWindow(f.id);
   const live = (id: string): Floating | undefined => {
     const f = floats.get(id);
-    if (f && !f.el.isConnected) floats.delete(id); // (put back some other way: its × or the Panels menu; a pin ends with it)
+    if (f && !win(f)) floats.delete(id); // (docked, stacked or closed by the person: it is theirs now; a pin ends with it)
     return floats.get(id);
   };
+  const rect = (f: Floating): DOMRect | null => win(f)?.getBoundingClientRect() ?? null;
   const inside = (f: Floating, x: number, y: number): boolean => {
-    const r = f.el.getBoundingClientRect();
-    return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    const r = rect(f);
+    return !!r && x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
   };
   const place = (f: Floating, left: number, top: number): void => {
-    if (on("panelKeepInside")) {
-      const r = f.el.getBoundingClientRect();
+    const r = rect(f);
+    if (r && on("panelKeepInside")) {
       left = Math.max(0, Math.min(innerWidth - r.width, left));
       top = Math.max(0, Math.min(innerHeight - r.height, top));
     }
-    f.el.style.left = `${Math.round(left)}px`;
-    f.el.style.top = `${Math.round(top)}px`;
+    h.panelTo(f.id, left, top);
   };
-  /** Where a panel was placed (its left and top as set, not as measured: a measure can be a fraction off). */
   const placedAt = (f: Floating): { x: number; y: number } => {
-    const r = f.el.getBoundingClientRect(), x = parseFloat(f.el.style.left), y = parseFloat(f.el.style.top);
-    return { x: Number.isFinite(x) ? x : r.left, y: Number.isFinite(y) ? y : r.top };
+    const r = rect(f);
+    return { x: r?.left ?? 0, y: r?.top ?? 0 };
   };
   const toPointer = (f: Floating, x: number, y: number): void => {
     // (a place remembered is used only while Remember pointer place is on)
     const off = on("panelRemember") ? offsets.get(f.id) : undefined;
-    const r = f.el.getBoundingClientRect();
+    const r = rect(f);
+    if (!r) return;
     // (from a button: hanging under it, its right edge at the point; from a key: centred on the pointer)
     if (f.under) place(f, x - r.width, y);
     else place(f, off ? x - off.x : x - r.width / 2, off ? y - off.y : y - r.height / 2);
   };
   const remember = (f: Floating, x: number, y: number): void => {
     if (!on("panelRemember")) return;
-    if (inside(f, x, y)) {
-      const r = f.el.getBoundingClientRect();
-      offsets.set(f.id, { x: x - r.left, y: y - r.top });
-    } else if (!on("panelPutBack")) offsets.delete(f.id);
+    const r = rect(f);
+    if (r && inside(f, x, y)) offsets.set(f.id, { x: x - r.left, y: y - r.top });
+    else if (!on("panelPutBack")) offsets.delete(f.id);
   };
-  const marks = (f: Floating): void => {
-    if (f.pinned) f.el.dataset["pin"] = f.away ? "away" : "on";
-    else delete f.el.dataset["pin"];
-  };
+  const marks = (f: Floating): void => h.panelMark(f.id, f.pinned ? (f.away ? "away" : "on") : null);
   function putBack(f: Floating, x: number, y: number): void {
     remember(f, x, y);
     floats.delete(f.id);
@@ -880,27 +884,26 @@ export function createQuick(h: QuickHost): Quick {
   function toggleUnder(id: string, x: number, y: number, under = false): void {
     const f = live(id);
     if (f) return f.pinned ? swapPinned(f, x, y) : putBack(f, x, y);
-    const el = h.panelUnder(id);
-    if (!el) return;
-    const g: Floating = { id, el, pinned: false, away: false, pinAt: null, under };
+    if (!h.panelUnder(id)) return;
+    const g: Floating = { id, pinned: false, away: false, pinAt: null, under };
     floats.set(id, g);
     toPointer(g, x, y);
-    // (placed again while its content settles (a panel drawn as it is shown grows then), until it is first pressed: from then on it stays
-    // where the person has it)
-    if (typeof ResizeObserver === "function") {
-      const ro = new ResizeObserver(() => (live(id) === g && !g.pinned ? toPointer(g, x, y) : ro.disconnect())); // (this float only: the panel floated again is a new one)
-      ro.observe(el);
-      // view-state: (the first press on it: it no longer follows its size)
-      el.addEventListener("pointerdown", () => ro.disconnect(), { capture: true, once: true });
-    }
-    // view-state: (with the setting on, the panel goes back once the pointer leaves it, but not while a button is held: a drag)
-    el.addEventListener("pointerleave", (e) => {
-      const now = live(id);
-      if (!now || now.el !== el || !on("panelPutBack") || e.buttons !== 0 || inside(now, e.clientX, e.clientY)) return;
-      if (!now.pinned) putBack(now, e.clientX, e.clientY);
-      else if (now.away) swapPinned(now, e.clientX, e.clientY);
-    });
   }
+  // view-state: (with Return on leave on, a panel floated at the pointer goes back once the pointer leaves it after being in it, but not
+  // while a button is held: a drag)
+  window.addEventListener("pointermove", (e) => {
+    if (!floats.size || !on("panelPutBack")) return;
+    for (const id of [...floats.keys()]) {
+      const f = live(id);
+      if (!f) continue;
+      if (inside(f, e.clientX, e.clientY)) f.entered = true;
+      else if (f.entered && e.buttons === 0) {
+        f.entered = false;
+        if (!f.pinned) putBack(f, e.clientX, e.clientY);
+        else if (f.away) swapPinned(f, e.clientX, e.clientY);
+      }
+    }
+  });
   /** The pin key: the floating panel under the pointer pinned where it is, or unpinned. */
   function pinUnder(x: number, y: number): void {
     for (const id of [...floats.keys()]) {

@@ -220,6 +220,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         askText: (title, label, value) => promptDialog({ title, lines: [label], value, confirmLabel: "OK" }),
         panelHere: (id) => panelHere(id),
+        panelTo: (id, left, top) => dock?.floatTo(id, left, top),
+        panelWindow: (id) => (dock?.isBorrowed(id) ? dock.windowOf(id) : null),
+        panelMark: (id, pin) => dock?.mark(id, pin),
         putBack: (id) => putBack(id),
         panelShown: (id) => panelShown(id),
         setting: (n) => settings.get(`painting.${n}` as never),
@@ -486,63 +489,15 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   }
 
   /**
-   * The panels shown at the pointer (their quick keys), each floating in a box of its own with its title, until it is put back where it
-   * was (docked, or hidden as it was): lent out of the dock for a while. Several can float at once. Where each goes, and when it goes
-   * back, the package decides.
+   * A panel shown at the pointer (its quick key): the dock's own floating window, moved, sized, docked and stacked as any other, until it
+   * is put back as it was (hidden, docked, or its window where it was). Several can float at once; where each goes, the package decides.
    */
-  const floating = new Map<PanelId, { pop: HTMLElement }>();
   function panelHere(id: PanelId): HTMLElement | null {
-    if (!app || !dock) return null;
-    putBack(id);
-    const el = dock.lend(id);
-    if (!el) return null;
-    const pop = document.createElement("div");
-    pop.className = "layers-panel pt-under";
-    pop.dataset["testid"] = "painting-under";
-    pop.dataset["panel"] = id;
-    pop.innerHTML = panelHtml({ title: titleOf(id), body: "" });
-    const body = pop.querySelector<HTMLElement>(".panel-body")!;
-    body.dataset["testid"] = `painting-panel-${id}`;
-    body.append(el);
-    // (its action bar comes with it, under its content, as in the dock)
-    const bar = app.bars[id];
-    if (bar) pop.append(bar);
-    // commands: painting.showPanel (its × hides the panel, as a docked panel's does)
-    pop.querySelector("[data-close]")?.addEventListener("click", () => void commands.press("painting.showPanel", { panel: id, on: false }));
-    floating.set(id, { pop });
-    document.body.append(pop);
-    const title = pop.querySelector<HTMLElement>(".panel-head")!;
-    // view-state: (a floating panel is moved by its title, as a window is)
-    title.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0 || (e.target as HTMLElement).closest("button")) return;
-      const r = pop.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top;
-      title.setPointerCapture(e.pointerId);
-      const move = (m: PointerEvent): void => {
-        pop.style.left = `${m.clientX - dx}px`;
-        pop.style.top = `${m.clientY - dy}px`;
-      };
-      const up = (): void => {
-        title.removeEventListener("pointermove", move);
-        title.removeEventListener("pointerup", up);
-        title.removeEventListener("pointercancel", up);
-      };
-      title.addEventListener("pointermove", move);
-      // view-state: (the move ends)
-      title.addEventListener("pointerup", up);
-      // view-state: (the move ends)
-      title.addEventListener("pointercancel", up);
-      e.preventDefault();
-    });
-    return pop;
+    return app && dock ? dock.borrow(id) : null;
   }
-  /** A floating panel back where it was (every one: no id). */
+  /** A panel floated at the pointer put back as it was (every one: no id). */
   function putBack(id?: PanelId): void {
-    for (const [k, f] of [...floating]) {
-      if (id && k !== id) continue;
-      f.pop.remove();
-      floating.delete(k);
-      dock?.giveBack(k);
-    }
+    for (const k of id ? [id] : PANEL_IDS) dock?.giveBack(k);
   }
   /** The package's menu rows as the app's menu: each runs its action as its command (a group of rows, its first row's). */
   const menuItems = (rows: readonly PaintMenuRow[]): MenuItem[] =>
@@ -553,7 +508,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       return { label: r.name, icon: (ICONS as Record<string, string>)[r.icon] ?? "", hint: r.off ? `Not now: ${r.off}` : r.hint, ...(r.sep ? { sep: true } : {}), ...(r.heading ? { heading: true } : {}), ...(r.checked !== undefined ? { checked: r.checked } : {}), ...(r.off ? { disabled: true } : {}), ...(sub ? { sub } : {}), ...(range ? { range } : {}), command, run: () => void (r.does && commands.press(command, { ...(r.does[1] ?? {}) })) };
     });
   /** Whether a panel shows in its place (not hidden, not floating). */
-  const panelShown = (id: PanelId): boolean => !floating.has(id) && !!dock?.isShown(id);
+  const panelShown = (id: PanelId): boolean => !!dock && !dock.isBorrowed(id) && dock.isShown(id);
 
   // ---- files
   const stamp = (): string => {
