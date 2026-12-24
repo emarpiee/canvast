@@ -1,11 +1,12 @@
 /**
- * Versions of a layer's squares (tiles of 256 × 256 px). A layer keeps, for each square that has paint, the version it has now; a version
+ * Versions of a layer's squares (tiles of 64 × 64 px, as the original keeps them: a stroke or a line keeps little more than its own
+ * pixels). A layer keeps, for each square that has paint, the version it has now; a version
  * is kept once, however many holders need it (the layer, undo, redo, a checkpoint), and let go when none does. So undo stores only the
  * squares a stroke touched, and a checkpoint is a list of version numbers that costs nothing until the layer changes.
  *
  * The bank holds any kind of picture (`T`): the app's are canvases; the unit tests use plain values.
  */
-export const TILE = 256;
+export const TILE = 64;
 
 /** A square's key: its column and row. */
 export const tileKey = (tx: number, ty: number): string => `${tx},${ty}`;

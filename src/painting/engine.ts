@@ -399,6 +399,8 @@ export function readDocInfo(raw: unknown): DocInfo {
  */
 // (the layers under the one painted come from one picture kept while idle, and a layer let go is drawn from its squares in one piece
 // for the part needed: the layers let go cost a stroke nothing, so this stays low)
+/** The size of the pieces the painting is drawn in where it is drawn a piece at a time (larger than a layer's squares: fewer draws). */
+const BLOCK = 256;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
@@ -733,8 +735,8 @@ export class Painting {
    */
   async ready(): Promise<this> {
     if (!this.unready) return this;
-    for (let y = 0; y < this.height && !this.disposed; y += TILE) {
-      const b: Box = { x0: 0, y0: y, x1: this.width, y1: Math.min(this.height, y + TILE) };
+    for (let y = 0; y < this.height && !this.disposed; y += BLOCK) {
+      const b: Box = { x0: 0, y0: y, x1: this.width, y1: Math.min(this.height, y + BLOCK) };
       if (this.wide()) {
         // (a filter or a style reaching round: drawn whole at once, as it reads past any band)
         this.drawComp(null);
@@ -1570,7 +1572,7 @@ export class Painting {
   /** Whether what is kept under the active layer is all made and good now (for tests). */
   get underReady(): boolean {
     const u = this.underFor(this.active);
-    return !!u && u.done.size >= tilesIn(0, 0, this.width, this.height, this.width, this.height).length;
+    return !!u && u.done.size >= this.blocksIn({ x0: 0, y0: 0, x1: this.width, y1: this.height }).length;
   }
   /** Where the top layer holding `id` is, and the revisions of all under it; null when nothing can be kept (nothing under it, or a clone
    *  under it shows what is painted). */
@@ -1597,11 +1599,10 @@ export class Painting {
   /** The squares of `b` in what is kept under made where they are not yet: the background and the layers under, once each. */
   private underIn(u: NonNullable<Painting["under"]>, b: Box): void {
     const cx = ctxOf(u.canvas);
-    for (const k of tilesIn(b.x0, b.y0, b.x1, b.y1, this.width, this.height)) {
+    for (const sq of this.blocksIn(b)) {
+      const k = `${sq.x0},${sq.y0}`;
       if (u.done.has(k)) continue;
       u.done.add(k);
-      const [tx, ty] = tileOf(k);
-      const sq: Box = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
       cx.save();
       cx.beginPath();
       cx.rect(sq.x0, sq.y0, sq.x1 - sq.x0, sq.y1 - sq.y0);
@@ -1611,6 +1612,14 @@ export class Painting {
       this.drawStack(cx, this.nodes.slice(0, u.i), sq);
       cx.restore();
     }
+  }
+  /** The pieces of `BLOCK` px of the painting that `b` reaches (what is kept under the painted layer is made a piece at a time). */
+  private blocksIn(b: Box): Box[] {
+    const out: Box[] = [];
+    for (let y = Math.max(0, Math.floor(b.y0 / BLOCK) * BLOCK); y < Math.min(this.height, b.y1); y += BLOCK)
+      for (let x = Math.max(0, Math.floor(b.x0 / BLOCK) * BLOCK); x < Math.min(this.width, b.x1); x += BLOCK)
+        out.push({ x0: x, y0: y, x1: Math.min(this.width, x + BLOCK), y1: Math.min(this.height, y + BLOCK) });
+    return out;
   }
   /** Makes the rest of what is kept under the active layer, a few squares at a time when the app is idle (never while a stroke is painted). */
   private warmUnder(): void {
@@ -1622,12 +1631,11 @@ export class Painting {
       if (this.disposed || this.stand) return;
       const u = this.underFor(this.active, true);
       if (!u) return;
-      const all = tilesIn(0, 0, this.width, this.height, this.width, this.height), t0 = performance.now();
-      for (const k of all) {
-        if (u.done.has(k)) continue;
+      const t0 = performance.now();
+      for (const sq of this.blocksIn({ x0: 0, y0: 0, x1: this.width, y1: this.height })) {
+        if (u.done.has(`${sq.x0},${sq.y0}`)) continue;
         if (Math.min(d.timeRemaining(), 12 - (performance.now() - t0)) <= 4) return void (this.warmWait = later(step));
-        const [tx, ty] = tileOf(k);
-        this.underIn(u, { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) });
+        this.underIn(u, sq);
       }
     };
     this.warmWait = later(step);
