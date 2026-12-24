@@ -3281,6 +3281,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerKind", { kind: "filter", filter: { id: "desaturate", values: {} } });
     await command(p, "painting.layerKind", { kind: "clone", source: inkId });
     await command(p, "painting.layerStyle", { layer: inkId, style: { colorOverlay: { on: true } } });
+    await command(p, "painting.assistantsLoad", { xml: '<?xml version="1.0"?><paintingassistant><handles><handle id="0" x="100" y="100"/><handle id="1" x="300" y="120"/><handle id="2" x="200" y="200"/></handles><assistants><assistant type="ruler" useCustomColor="0" customColor="176,176,176,255"><handles><handle ref="0"/><handle ref="1"/></handles></assistant><assistant type="vanishing point" useCustomColor="0" customColor="176,176,176,255"><handles><handle ref="2"/></handles></assistant></assistants></paintingassistant>' });
     await command(p, "painting.saveAs", { name: "Night inks.kra" });
     await expect.poll(names).toContain("Night inks.kra");
     const kra = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Night inks.kra")!;
@@ -3297,12 +3298,16 @@ test.describe("the Painting view", () => {
     const styleId = /layerstyle="\{([^}]+)\}"/.exec(inkTag)![1]!;
     expect(await part("canvast/annotations/layerstyles.asl")).toContain("8BSL");
     expect((await part("canvast/annotations/layerstyles.asl"))!.replace(/\0/g, "")).toContain(styleId);
+    // (its assistants: a file each, named by type and count, and their list)
+    expect(doc).toMatch(/<assistants>\s*<assistant type="ruler" filename="ruler0.assistant"\/>\s*<assistant type="vanishing point" filename="vanishing point0.assistant"\/>/);
+    expect((await part("canvast/assistants/vanishing point0.assistant"))!.match(/<sidehandle /g)).toHaveLength(4);
     await command(p, "painting.new", { width: 64, height: 64 });
     await command(p, "painting.open", { hash: kra.hash });
     const k = await state(p);
     expect([k.width, k.height]).toEqual([800, 600]);
     expect(k.layers.slice(0, 3).map((l) => [l.name, l.blend, Math.round(l.opacity * 10)])).toEqual([["Paper", "normal", 10], ["Layer 1", "normal", 10], ["Ink", "multiply", 8]]);
     expect(k.layers.slice(3).map((l) => l.kind)).toEqual(["fill", "filter", "clone"]);
+    expect(((k as unknown as { assistants: { list: Array<{ kind: string }> } }).assistants.list).map((a) => a.kind)).toEqual(["ruler", "vanishingPoint"]);
     expect((await pixel(p, 400, 300, k.layers[2]!.id))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
     // Sessions, as the original's Session Manager: the open paintings kept under a name; Switch To closes the paintings and opens the
     // session's; New, Rename and Delete in its window

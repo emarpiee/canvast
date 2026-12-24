@@ -67,6 +67,58 @@ export function assistantsXml(l: AssistLayout, shared: ReadonlyMap<string, Assis
 }
 
 /**
+ * The assistants as the original's own painting file keeps them: one file each under its assistants folder (named by its type and a count
+ * of that type, its handles by ids shared across the files, its side handles its own), its list for maindoc.xml, and the global colour.
+ */
+export function assistantsKra(l: AssistLayout, shared: ReadonlyMap<string, AssistShared>, colour: string): { xml: string; files: Array<readonly [string, string]> } | null {
+  if (!l.list.length) return null;
+  const hid = new Map<number, number>(), count = new Map<string, number>(), files: Array<readonly [string, string]> = [], rows: string[] = [];
+  const at = (i: number): Array<[string, string]> => [["x", num(l.points[i]?.[0] ?? 0)], ["y", num(l.points[i]?.[1] ?? 0)]];
+  for (const a of l.list) {
+    const sh = shared.get(a.id) ?? SHARED_DEFAULTS, type = TYPES[a.kind], n = count.get(type) ?? 0, name = `${type}${n}.assistant`;
+    count.set(type, n + 1);
+    for (const i of a.h) if (!hid.has(i)) hid.set(i, hid.size);
+    const out = ['<?xml version="1.0"?>', `<assistant type="${type}" active="${+sh.snap}" useCustomColor="${+sh.custom}" customColor="${rgba(sh.customColour)}" locked="${+sh.locked}" editorWidgetOffset_X="${num(sh.offset[0])}" editorWidgetOffset_Y="${num(sh.offset[1])}">`, customXml(a.kind, sh), "<handles>"];
+    out.push(...a.h.map((i) => el("handle", [["id", String(hid.get(i))], ...at(i)])), "</handles>");
+    if (a.side.length) out.push("<sidehandles>", ...a.side.map((i, k) => el("sidehandle", [["id", String(k)], ...at(i)])), "</sidehandles>");
+    out.push("</assistant>");
+    files.push([name, out.join("\n")]);
+    rows.push(`   ${el("assistant", [["type", type], ["filename", name]])}\n`);
+  }
+  return { xml: `  <assistants>\n${rows.join("")}  </assistants>\n  ${el("GlobalAssistantsColor", [["SimpleColorData", rgba(colour)]])}\n`, files };
+}
+
+/** The global colour of the original's painting file ("r,g,b,a") as #rrggbbaa, or null. */
+export const assistColourOf = (s: string): string | null => hexOf(s);
+
+/**
+ * The assistants of the original's painting file, its files' texts in its list's order, read by the Load below: their handles gathered
+ * by their shared ids, each one's side handles its own.
+ */
+export function readAssistantsKra(files: readonly string[]): { file: AssistFile; errors: number } | string {
+  const handles = new Map<string, string>(), sides: string[] = [], rows: string[] = [];
+  files.forEach((text, f) => {
+    const a = new DOMParser().parseFromString(text, "application/xml").documentElement;
+    if (a.nodeName !== "assistant") return;
+    const point = (h: Element): Array<[string, string]> => [["x", h.getAttribute("x") ?? ""], ["y", h.getAttribute("y") ?? ""]];
+    const hs = Array.from(a.querySelectorAll(":scope > handles > handle")).map((h) => {
+      const id = h.getAttribute("id") ?? "";
+      if (!handles.has(id)) handles.set(id, el("handle", [["id", id], ...point(h)]));
+      return el("handle", [["ref", id]]);
+    });
+    const ss = Array.from(a.querySelectorAll(":scope > sidehandles > sidehandle")).map((h) => {
+      const id = `${f}.${h.getAttribute("id") ?? ""}`;
+      sides.push(el("sidehandle", [["id", id], ...point(h)]));
+      return el("sidehandle", [["ref", id]]);
+    });
+    const own = Array.from(a.children).filter((c) => c.nodeName !== "handles" && c.nodeName !== "sidehandles").map((c) => new XMLSerializer().serializeToString(c));
+    const attrs = Array.from(a.attributes).map((x) => [x.name, x.value] as [string, string]);
+    rows.push(`${el("assistant", attrs).slice(0, -2)}>`, ...own, "<handles>", ...hs, "</handles>", ...(ss.length ? ["<sidehandles>", ...ss, "</sidehandles>"] : []), "</assistant>");
+  });
+  return readAssistantsXml(['<?xml version="1.0"?>', "<paintingassistant>", "<handles>", ...handles.values(), "</handles>", "<sidehandles>", ...sides, "</sidehandles>", "<assistants>", ...rows, "</assistants>", "</paintingassistant>"].join("\n"));
+}
+
+/**
  * The original's file read as its Load reads it: handles by id, each assistant by its type with its values and its handles by ref.
  * One of an unknown type or with a missing handle is left out and counted; a vanishing point saved without side handles gets four,
  * 70 and 140 px either side, as the original's. Gives the assistants found (handlesOf and the rest are checked by readAssistants).
@@ -110,6 +162,11 @@ export function readAssistantsXml(text: string): { file: AssistFile; errors: num
       continue;
     }
     const sh: Partial<AssistShared> = { custom: a.getAttribute("useCustomColor") === "1" };
+    // (what only its painting file's assistants carry: snapping, the lock and where its buttons sit)
+    if (a.getAttribute("active") !== null) sh.snap = a.getAttribute("active") !== "0";
+    if (a.getAttribute("locked") !== null) sh.locked = a.getAttribute("locked") === "1";
+    const ox = Number(a.getAttribute("editorWidgetOffset_X")), oy = Number(a.getAttribute("editorWidgetOffset_Y"));
+    if (a.getAttribute("editorWidgetOffset_X") !== null && Number.isFinite(ox) && Number.isFinite(oy)) sh.offset = [ox, oy];
     const cc = hexOf(a.getAttribute("customColor") ?? "");
     if (cc) sh.customColour = cc;
     if (n("isLocal") !== undefined) sh.local = n("isLocal") !== 0;

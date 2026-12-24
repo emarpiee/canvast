@@ -2,7 +2,7 @@ import { Painting, ctxOf, makeCanvas, knownLayerBlend, newDocInfo, type Canvas, 
 import { compositeId, layerBlendId } from "./composite-ops";
 import { colorizeSig } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
-import { GRID_PART, INFO_PART, extraParts, readExtraParts, withVectors, type Part } from "./file";
+import { ASSISTANTS_PART, GRID_PART, INFO_PART, extraParts, readExtraParts, withVectors, type Part } from "./file";
 import { TILE, pixelReader, readTiles, writeTiles, type Tile } from "./kra-tiles";
 import { GENERATOR_DEFS, cleanValues, filterDef, filterIdOf } from "./filters";
 import { paramsXml } from "./preset";
@@ -10,6 +10,8 @@ import { paramsOf } from "./brush-file";
 import type { FilterSettings } from "./engine";
 import { readAsl, writeAsl, type NamedStyle } from "./asl";
 import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
+import { assistantsKra, assistColourOf, readAssistantsKra } from "./assistant-file";
+import { readAssistants } from "./assistants";
 
 /**
  * The original's own file (.kra): a ZIP with `mimetype` first, `maindoc.xml` (the image and its layers, the top one first), each layer's
@@ -191,7 +193,10 @@ async function partsOf(p: Painting): Promise<Part[]> {
   const rows: string[] = [];
   for (const n of [...p.nodes].reverse()) rows.push(await layer(n, "   "));
   const res = +p.resolution.toFixed(3);
-  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n${gridXml(p.grid, p.guides, p.resolution)} </IMAGE>\n</DOC>\n`;
+  // (its assistants, as the original keeps them: a file each, and their list)
+  const assists = assistantsKra(p.assists, p.assistShared, p.assistColour);
+  for (const [file, xml] of assists?.files ?? []) parts.push({ name: `${IMAGE_NAME}/assistants/${file}`, data: new Blob([xml], { type: "text/xml" }) });
+  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n${gridXml(p.grid, p.guides, p.resolution)}${assists?.xml ?? ""} </IMAGE>\n</DOC>\n`;
   parts.push({ name: "maindoc.xml", data: new Blob([doc], { type: "text/xml" }) });
   parts.push({ name: "documentinfo.xml", data: new Blob([documentInfo(p.info)], { type: "text/xml" }) });
   parts.push(...pixels);
@@ -255,6 +260,19 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
   const info = infoXml ? readDocumentInfo(await infoXml.text()) : null;
   // (its grid and guides: canvast's own where it wrote them, else the original's)
   const grid = (await get(GRID_PART)) ? null : readGridXml(image, res > 0 ? res : 72);
+  // (its assistants: canvast's own where it wrote them, else the original's files, in its list's order)
+  let assists: Exclude<ReturnType<typeof readAssistants>, string> | null = null, assistColour: string | null = null;
+  const list = (await get(ASSISTANTS_PART)) ? undefined : image.children.find((c) => c.name === "assistants");
+  if (list) {
+    const texts: string[] = [];
+    for (const a of list.children) {
+      const f = await get(`${name}/assistants/${a.attrs["filename"] ?? ""}`);
+      if (f) texts.push(await f.text());
+    }
+    const got = readAssistantsKra(texts), r = typeof got === "string" ? got : readAssistants(got.file);
+    if (typeof r !== "string") assists = r;
+    assistColour = assistColourOf(image.children.find((c) => c.name === "GlobalAssistantsColor")?.attrs["SimpleColorData"] ?? "");
+  }
   const bg = (image.attrs["canvast-background"] ?? "").split(" ").map(Number);
   const background: [number, number, number, number] = bg.length === 4 && bg.every((v) => v >= 0 && v <= 255) ? [bg[0]!, bg[1]!, bg[2]!, bg[3]!] : [0, 0, 0, 0];
   const make = (fill: (p: Painting) => void): Painting =>
@@ -264,6 +282,11 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
       extras(p);
       if (info) p.info = info;
       if (grid) (p.grid = grid.grid), (p.guides = grid.guides);
+      if (assists) {
+        p.assists = assists.layout;
+        for (const [k, v] of assists.shared) p.assistShared.set(k, v);
+      }
+      if (assistColour) p.assistColour = assistColour;
       fill(p);
     });
   // (a colour space this does not read: its merged picture, as one layer)
