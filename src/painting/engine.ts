@@ -1068,6 +1068,7 @@ export class Painting {
    * A layer's or mask's pixels in a box, to draw from: a stroke's sheet, its whole picture, or (one let go) a sheet of its squares in the
    * box only, given back with the other sheets in `made`, so drawing the painting never makes every layer's whole picture again.
    */
+  private blockBuf: ArrayBuffer | null = null;
   private pixels(id: string, b: Box, made: Canvas[]): Canvas | null {
     if (this.stand?.id === id) return this.standPic(b);
     const warm = this.canvases.peek(id);
@@ -1080,7 +1081,12 @@ export class Painting {
     // copying its rows, and a band or a brush's box takes slivers of many squares; where there is no square the block stays clear)
     const W = b.x1 - b.x0, H = b.y1 - b.y0;
     if (W <= 0 || H <= 0) return c;
-    const out = new ImageData(W, H), o = out.data;
+    // (in one buffer kept for it, cleared first: a block made new at every frame and band was memory thrown away as fast)
+    const need = W * H * 4;
+    if (!this.blockBuf || this.blockBuf.byteLength < need) this.blockBuf = new ArrayBuffer(Math.max(need, (this.blockBuf?.byteLength ?? 0) * 2));
+    const o = new Uint8ClampedArray(this.blockBuf, 0, need);
+    o.fill(0);
+    const out = new ImageData(o, W, H);
     for (const k of tilesIn(b.x0, b.y0, b.x1, b.y1, this.width, this.height)) {
       const v = n.tiles.get(k), t = v === undefined ? undefined : this.bank.get(v);
       if (!t) continue;
