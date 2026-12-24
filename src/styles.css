@@ -4525,6 +4525,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-mixer-slider { writing-mode: vertical-lr; direction: rtl; inline-size: calc(var(--ctl) * 3); max-block-size: 100%; } /* (standing: its length is its inline size; its thickness the browser's, never wider than its column) */
 .pt-mixer-row { grid-column: 1 / -1; display: grid; grid-template-columns: calc(var(--ctl) * 1.4) var(--ctl) minmax(0, 1fr) var(--ctl); gap: var(--s-2); align-items: center; }
 .pt-mixer-reset { grid-column: 1 / -1; justify-self: start; }
+.pt-btn.pt-mixer-reset { width: auto; padding: 0 var(--s-4); } /* (a button with a word: room between its edge and the word) */
 .pt-tasks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .pt-task { display: flex; align-items: center; gap: var(--s-4); inline-size: 100%; min-block-size: var(--list-h); padding-inline: var(--s-4); border-radius: var(--r-sm); text-align: start; }
 .pt-task svg { inline-size: var(--icon-sm); block-size: var(--icon-sm); flex: none; }
