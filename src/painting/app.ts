@@ -9868,6 +9868,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (!on) {
         cancelStroke();
         quick.close();
+        // (hidden: each open painting keeps only itself, what is made again from it is let go, and the graphics card's copy too)
+        for (const d of docs) d.p.rest();
+        gl?.free();
+        glDirty = "all";
       } else {
         if (!fitted) requestAnimationFrame(() => fit());
         redraw();

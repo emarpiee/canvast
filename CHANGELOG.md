@@ -55,6 +55,8 @@
 - **Fixed:** saving a large painting as KRA and its autosave copy no longer stop the app for seconds: each layer is written from the parts it keeps, a layer at a time, and a group's thumbnail is drawn again only when something in it changed ([Painting](MANUAL.md#painting))
 - **Fixed:** a painting of many large layers no longer freezes the app: a selection kept for undo is counted in what undo may hold (each was the painting's size, uncounted), a stroke copies only the parts of its layer the brush reaches, and the layers not kept ready are drawn from only the part needed, in one piece per layer ([Painting](MANUAL.md#painting))
 - **Changed:** a KRA file's layers are read straight into their squares, so a big file opens with less memory ([Painting](MANUAL.md#painting))
+- **Fixed:** an open painting no longer holds its large working pictures while the canvas or PhotoCraft is shown: it keeps only its layers and its undo, and makes the rest again when you come back (a big painting left open and the same file in PhotoCraft took several GB together) ([Painting](MANUAL.md#painting))
+- **Changed:** a large layer's thumbnail is made in one pass from its stored parts ([Painting](MANUAL.md#painting))
 
 ### For developers
 

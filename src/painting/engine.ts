@@ -1913,6 +1913,19 @@ export class Painting {
   }
   private readonly unheal = onCanvasRestored((c) => this.heal(c));
 
+  /**
+   * While its view is hidden (the canvas or another tool shown): only the painting itself is kept, its squares and its undo; what is made
+   * again from them when it is shown (the whole layers kept ready, what is kept under the painted layer, the sheets of its size) is let go.
+   */
+  rest(): void {
+    if (this.stand) return;
+    for (const id of this.canvases.byUse()) if (!this.dirty.has(id) && this.find(id)?.node.tiles) this.canvases.cool(id);
+    this.under = this.building = null;
+    this.scratchPair = null;
+    this.groupPool.length = 0;
+    this.tileSheet = null;
+    this.blockBuf = null;
+  }
   dispose(): void {
     this.disposed = true;
     this.under = this.building = null;

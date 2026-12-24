@@ -185,6 +185,12 @@ export class GlView {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   }
 
+  /** The picture let go of on the graphics card (its view hidden): sent again whole when it is shown. */
+  free(): void {
+    this.gl.deleteTexture(this.tex);
+    this.tex = this.gl.createTexture()!;
+    this.w = this.h = 0;
+  }
   /** Only a box of it changed (a stroke's dabs): that part sent again. */
   setBox(src: Canvas, b: Box): void {
     const gl = this.gl;
