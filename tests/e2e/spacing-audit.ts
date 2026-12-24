@@ -2,7 +2,8 @@
 /**
  * Room to breathe: what is shown has room between, inside and around it, by the Density's own spacing (`--s-2` at least, a dialog's edge
  * `--s-6`), measured as drawn:
- *   between  two fields, a field and its label or a button, or two text buttons of one row, less than --s-2 apart
+ *   between  two fields (sliders too), a field and its label or a button, two text buttons of one row, or two rows of a tick box or
+ *            a radio (its box and its words), less than --s-2 apart
  *   inside   a field's or a text button's room between its edge and its words (padding) less than --s-2
  *   around   a dialog's room between a dialog's edge and what is drawn in it less than --s-6
  * Choices side by side (`.seg`, tabs) are measured too: the one chosen never touches the next. Not measured: the canvas, a frame
@@ -34,8 +35,10 @@ export const spacingAudit = (where: string): string[] => {
       const t = el.textContent?.trim().replace(/\s+/g, " ").slice(0, 24);
       return `${el.tagName.toLowerCase()}${a("data-testid") ? `[${a("data-testid")}]` : ""}${el.classList.length ? `.${[...el.classList].slice(0, 2).join(".")}` : ""}${a("aria-label") ? ` "${a("aria-label")!.slice(0, 30)}"` : t ? ` "${t}"` : ""}`;
     };
-    const FIELD = "input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=file]):not([type=hidden]), textarea, select";
-    const fields = [...document.querySelectorAll(FIELD)].filter(shown);
+    const FIELD = "input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=file]):not([type=hidden]), textarea, select";
+    // (a tick box or a radio with its words: the label holding both is one part)
+    const ticks = [...document.querySelectorAll("label")].filter((l) => l.querySelector(":scope > input[type=checkbox], :scope > input[type=radio]") && shown(l) && !l.querySelector(FIELD));
+    const fields = [...[...document.querySelectorAll(FIELD)].filter(shown), ...ticks];
     // (a text button: one with words of its own, not an icon alone)
     // (a text button: words of its own shown, not an icon alone, and not a picture's card)
     const textButtons: Element[] = [...document.querySelectorAll("button")].filter((b) => shown(b) && b.innerText.trim().length > 1 && !b.querySelector("img, canvas, video") && !b.closest("[role=menu], .pop-menu, [role=listbox]"));
@@ -61,7 +64,7 @@ export const spacingAudit = (where: string): string[] => {
       }
     }
     for (const el of fields.concat(textButtons)) {
-      if (el.tagName === "SELECT") continue; // (the list's arrow and its words are the browser's: the app's own list is ui/combobox.ts)
+      if (el.tagName === "SELECT" || el.tagName === "LABEL" || (el as HTMLInputElement).type === "range") continue; // (no words of its own to keep from its edge) // (the list's arrow and its words are the browser's: the app's own list is ui/combobox.ts)
       const cs = getComputedStyle(el);
       const pad = Math.min(parseFloat(cs.paddingLeft), parseFloat(cs.paddingRight));
       if (pad < min - 0.5) out.push(`${where}: inside ${name(el)}: ${Math.round(pad * 10) / 10} px from its edge to its words, needs ${Math.round(min * 10) / 10}`);
