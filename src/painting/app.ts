@@ -1718,7 +1718,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const k = Math.min(1, size / Math.max(p.width, p.height));
     const same = into?.width === Math.max(1, Math.round(p.width * k));
     // (a pixel layer's picture drawn again only when its pixels changed, from its squares: never every layer's whole picture again)
-    const rev = n.tiles ? `${p.revOf(id)}` : null;
+    // (a group, fill, filter or other layer: drawn again only when it or anything in it changed, its look or a pixel: a group's whole
+    // picture made at every change of anything was the slow part of a painting of many layers, and its memory too)
+    let revs = 0, outside = false;
+    const visit = (m: LayerMeta): void => {
+      revs += p.revOf(m.id);
+      // (a filter or a clone shows other layers too: then every layer's changes count)
+      if (m.kind === "filter" || m.kind === "clone") outside = true;
+      for (const c of [...(m.masks ?? []), ...(m.children ?? [])]) visit(c);
+    };
+    if (!n.tiles) visit(n);
+    if (outside) for (const m of p.nodes) visit(m);
+    const rev = n.tiles ? `${p.revOf(id)}` : `${revs}|${JSON.stringify(outside ? p.nodes : n, (k, v: unknown) => (k === "tiles" ? undefined : v))}`;
     if (same && rev !== null && shotRev.get(into!) === rev) return into!;
     const src = n.tiles ? null : p.layerPicture(id);
     if (!n.tiles && !src) return null;
@@ -1727,7 +1738,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     x.clearRect(0, 0, t.width, t.height);
     if (src) x.drawImage(src, 0, 0, t.width, t.height);
     else if (!p.drawSmall(id, x, t.width / p.width)) return null;
-    if (rev !== null) shotRev.set(t, rev);
+    shotRev.set(t, rev);
     return t;
   }
   /** What a vector layer's shapes snap to besides one another: the painting's edges, and each other visible layer where it has anything
