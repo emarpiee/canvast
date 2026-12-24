@@ -384,8 +384,8 @@ export function readDocInfo(raw: unknown): DocInfo {
  * has paint); its whole picture is made from them when something works on it, and let go again, the least lately used first, while they
  * take more than this. A painting of many large layers then never fills the computer's memory.
  */
-/** Paintings larger than this (in pixels) are drawn again whole in squares (smaller ones at once); what is kept under the painted layer is made in bands of `BAND` rows. */
-const PIECES_FROM = 4_000_000, BAND = 128;
+/** What is kept under the painted layer is made in bands of this many rows. */
+const BAND = 128;
 // (the layers under the one painted come from one picture kept while idle, and a whole redraw goes in pieces: the layers let go cost a
 // stroke nothing, so this stays low)
 export const LAYER_PICS_BYTES = 512 * 1024 * 1024;
@@ -483,13 +483,7 @@ export class Painting {
   /** The picture of every visible layer together (what is shown and saved). */
   private readonly compCanvas: Canvas;
   /** The whole picture, as the layers make it. */
-  /** The picture of the painting, whole (a redraw still in pieces is finished first). */
   get comp(): Canvas {
-    this.flush();
-    return this.compCanvas;
-  }
-  /** The picture as far as it is drawn now: for the view alone, which shows a big redraw filling in rather than waiting for it. */
-  get compShown(): Canvas {
     return this.compCanvas;
   }
   /** The layers, the lowest first, as they are now (for a view that puts them together itself). */
@@ -870,7 +864,7 @@ export class Painting {
    * kept. Returns what `fn` returned.
    */
   change<T>(title: string, fn: () => T, strokes = 0, /** Merged into the last step when that step has the same key (a slider dragged), as the original's. */ merge?: string): T {
-    const was = this.look();
+    const was = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
     const out = fn();
     const box = this.dirtyBox();
     for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
@@ -892,9 +886,8 @@ export class Painting {
     if (strokes && this.cumulative) this.mergeOld(this.cumulative);
     this.trimHistory();
     this.strokes += strokes;
-    // (only pixels changed: only their squares are composed again; a layer's look or the selection changed: all of it)
-    if (this.look() !== was) this.recompose(null);
-    else if (box) this.recompose(box);
+    const changed = this.look() !== was;
+    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed);
     this.trimPics();
     return out;
   }
@@ -990,7 +983,7 @@ export class Painting {
 
   /** Make the painting as `s` holds it, redrawing only the squares that differ. */
   private restore(s: Snapshot): void {
-    const looked = this.look();
+    const looked = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
     let box: Box | null = null;
     const was = new Map(this.all().filter((n) => n.tiles).map((n) => [n.id, n.tiles!]));
     for (const t of was.values()) this.bank.releaseAll(t);
@@ -1021,9 +1014,17 @@ export class Painting {
     this.drop(this.head);
     s.refs++;
     this.head = s;
-    if (this.look() !== looked) this.recompose(null);
-    else if (box) this.recompose(box);
+    const changed = this.look() !== looked;
+    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed);
     this.trimPics();
+  }
+  /** The picture drawn again where pixels (`box`) or the layers' look (`looks`) changed, and only there. */
+  private redraw(box: Box | null, looks: Box | "all" | null, selection = false): void {
+    if (looks === "all") return this.recompose(null);
+    const b = box && looks ? { x0: Math.min(box.x0, looks.x0), y0: Math.min(box.y0, looks.y0), x1: Math.max(box.x1, looks.x1), y1: Math.max(box.y1, looks.y1) } : (box ?? looks);
+    if (b) this.recompose(b, !!looks);
+    // (the selection changed, not the picture: the view is told, for what it shows over it)
+    if (selection && !looks) this.onChange(null);
   }
 
   /**
@@ -1362,48 +1363,90 @@ export class Painting {
 
   // ---- drawing the painting
 
-  /** Draw the layers into `comp` (all of it, or the box); put off until it is read while the view composes on its own. */
-  recompose(box: Box | null): void {
-    if (!box) this.epoch++; // (the layers' look may have changed: what is kept under the painted layer is made again)
-    if (!box && !this.stand && this.width * this.height > PIECES_FROM && !this.wide()) this.inPieces();
-    else {
-      this.drawComp(box);
-      this.onChange(box);
-    }
+  /** Draw the layers into `comp` (all of it, or the box). */
+  recompose(box: Box | null, looks = !box): void {
+    if (looks) this.epoch++; // (the layers' look changed: what is kept under the painted layer is made again)
+    this.drawComp(box);
+    this.onChange(box);
     if (!this.stand) this.warmUnder();
   }
   /**
-   * The whole painting drawn again in bands, as many as fit in a moment each time, so a big painting of many layers never stops the app
-   * (a layer shown, hidden or picked, a look undone): the view shows it filling in; anything that reads the picture waits for it whole.
+   * Where a change of the layers' look shows (null: nowhere, "all": all of it): a layer shown, hidden, faded, blended or moved in the
+   * order, added or taken away changes the picture only where it has paint (a group where its layers have); a fill, a filter, a picture,
+   * a vector or a clone layer, a mask, or the background, all of it. The selection is not part of the picture.
    */
-  private bands: Box[] = [];
-  private bandWait = 0;
-  private inPieces(): void {
-    this.bands = [];
-    // (squares of the painting, every layer in each: a moment's work each, however many layers)
-    for (let y = 0; y < this.height; y += TILE) for (let x = 0; x < this.width; x += TILE) this.bands.push({ x0: x, y0: y, x1: Math.min(this.width, x + TILE), y1: Math.min(this.height, y + TILE) });
-    this.drawBands();
-  }
-  private drawBands(): void {
-    clearTimeout(this.bandWait);
-    this.bandWait = 0;
-    const t0 = performance.now();
-    do {
-      const b = this.bands.shift();
-      if (!b) break;
-      this.drawComp(b);
-      this.onChange(b);
-    } while (performance.now() - t0 < 10);
-    if (this.bands.length) this.bandWait = setTimeout(() => this.drawBands(), 0) as unknown as number;
-    else this.onChange(null);
-  }
-  /** A redraw still in bands finished now. */
-  private flush(): void {
-    if (!this.bands.length) return;
-    clearTimeout(this.bandWait);
-    this.bandWait = 0;
-    for (const b of this.bands.splice(0)) this.drawComp(b);
-    this.onChange(null);
+  private lookBox(before: LayerMeta[], after: LayerMeta[], bgChanged: boolean): Box | "all" | null {
+    if (bgChanged) return "all";
+    // (a clone shows another layer's look somewhere else)
+    for (const n of [...walk(before), ...walk(after)]) if (n.kind === "clone") return "all";
+    type Info = { sig: string; parent: string; node: LayerMeta };
+    const info = (nodes: LayerMeta[]): Map<string, Info> => {
+      const m = new Map<string, Info>();
+      const go = (list: LayerMeta[], parent: string): void => {
+        for (const n of list) {
+          const { tiles: _t, children: _c, masks: _m, ...own } = n;
+          m.set(n.id, { sig: JSON.stringify(own), parent, node: n });
+          if (n.children) go(n.children, n.id);
+          if (n.masks) go(n.masks, n.id);
+        }
+      };
+      go(nodes, "");
+      return m;
+    };
+    const A = info(before), B = info(after);
+    let box: Box | null = null, all = false;
+    const add = (b: Box | "all" | null): void => {
+      if (b === "all") all = true;
+      else if (b) box = box ? { x0: Math.min(box.x0, b.x0), y0: Math.min(box.y0, b.y0), x1: Math.max(box.x1, b.x1), y1: Math.max(box.y1, b.y1) } : b;
+    };
+    const region = (n: LayerMeta): Box | "all" | null => {
+      // (a style's shadow or glow, or a filter that reaches around, shows past the layer's own paint)
+      if (hasEffects(n.style) || (n.filter && filterReach(n.filter) > 0)) return "all";
+      if (n.kind === "group") {
+        let r: Box | null = null;
+        for (const k of n.children ?? []) {
+          const b = region(k);
+          if (b === "all") return "all";
+          if (b) r = r ? { x0: Math.min(r.x0, b.x0), y0: Math.min(r.y0, b.y0), x1: Math.max(r.x1, b.x1), y1: Math.max(r.y1, b.y1) } : b;
+        }
+        return r;
+      }
+      if (n.kind !== "paint" || !n.tiles || n.masks?.length) return "all";
+      let r: Box | null = null;
+      for (const k of n.tiles.keys()) {
+        const [tx, ty] = tileOf(k);
+        const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
+        r = r ? { x0: Math.min(r.x0, t.x0), y0: Math.min(r.y0, t.y0), x1: Math.max(r.x1, t.x1), y1: Math.max(r.y1, t.y1) } : t;
+      }
+      return r;
+    };
+    // (a mask changes its layer: the layer's place, whatever it holds)
+    const of = (m: Map<string, Info>, i: Info): LayerMeta => (i.node.kind === "mask" ? (m.get(i.parent)?.node ?? i.node) : i.node);
+    for (const [id, a] of A) {
+      const b = B.get(id);
+      if (!b || b.sig !== a.sig || b.parent !== a.parent) add(region(of(A, a)));
+      if (b && (b.sig !== a.sig || b.parent !== a.parent)) add(region(of(B, b)));
+      if (all) return "all";
+    }
+    for (const [id, b] of B) if (!A.has(id)) add(region(of(B, b)));
+    if (all) return "all";
+    // (layers moved in the order: where those between the first and the last moved ones have paint)
+    const kids = (m: Map<string, Info>): Map<string, string[]> => {
+      const k = new Map<string, string[]>();
+      for (const [id, i] of m) if (i.node.kind !== "mask") (k.get(i.parent) ?? k.set(i.parent, []).get(i.parent)!).push(id);
+      return k;
+    };
+    const ka = kids(A), kb = kids(B);
+    for (const [parent, la] of ka) {
+      const common = new Set((kb.get(parent) ?? []).filter((id) => A.get(id)?.parent === parent));
+      const xa = la.filter((id) => common.has(id)), xb = (kb.get(parent) ?? []).filter((id) => common.has(id) && xa.includes(id));
+      let lo = 0, hi = xa.length - 1;
+      while (lo <= hi && xa[lo] === xb[lo]) lo++;
+      while (hi >= lo && xa[hi] === xb[hi]) hi--;
+      for (let i = lo; i <= hi; i++) add(region(A.get(xa[i]!)!.node));
+      if (all) return "all";
+    }
+    return box;
   }
   private drawComp(box: Box | null): void {
     const wide = this.wide();
@@ -1829,8 +1872,6 @@ export class Painting {
 
   dispose(): void {
     this.disposed = true;
-    clearTimeout(this.bandWait);
-    this.bands = [];
     this.under = this.building = null;
     this.unheal();
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
