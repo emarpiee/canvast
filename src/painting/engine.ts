@@ -1147,8 +1147,8 @@ export class Painting {
     // (in one buffer kept for it, cleared first: a block made new at every frame and band was memory thrown away as fast)
     const need = W * H * 4;
     if (!this.blockBuf || this.blockBuf.byteLength < need) this.blockBuf = new ArrayBuffer(Math.max(need, (this.blockBuf?.byteLength ?? 0) * 2));
-    const o = new Uint8ClampedArray(this.blockBuf, 0, need);
-    o.fill(0);
+    const o = new Uint8ClampedArray(this.blockBuf, 0, need), o32 = new Uint32Array(this.blockBuf, 0, W * H);
+    o32.fill(0);
     const out = new ImageData(o, W, H);
     for (const k of tilesIn(b.x0, b.y0, b.x1, b.y1, this.width, this.height)) {
       const v = tiles.get(k), t = v === undefined ? undefined : this.bank.get(v);
@@ -1156,10 +1156,11 @@ export class Painting {
       const [tx, ty] = tileOf(k), ox = tx * TILE, oy = ty * TILE;
       const x0 = Math.max(b.x0, ox), y0 = Math.max(b.y0, oy), x1 = Math.min(b.x1, ox + t.width), y1 = Math.min(b.y1, oy + t.height);
       if (x1 <= x0 || y1 <= y0) continue;
-      const d = t.data, rw = (x1 - x0) * 4;
+      // (pixel by pixel as whole words: a copy call for each short row of a small square cost more than the copying)
+      const d = new Uint32Array(t.data.buffer, t.data.byteOffset, t.width * t.height), rw = x1 - x0;
       for (let y = y0; y < y1; y++) {
-        const from = ((y - oy) * t.width + (x0 - ox)) * 4;
-        o.set(d.subarray(from, from + rw), ((y - b.y0) * W + (x0 - b.x0)) * 4);
+        let from = (y - oy) * t.width + (x0 - ox), to = (y - b.y0) * W + (x0 - b.x0);
+        for (let i = 0; i < rw; i++) o32[to++] = d[from++]!;
       }
     }
     return out;
