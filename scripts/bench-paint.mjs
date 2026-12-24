@@ -26,7 +26,8 @@ const state = () => page.evaluate(() => window.__canvastDebug.painting());
 /** The browser's memory now, all its processes together (MB, resident): what a person's PC has to hold. */
 const memory = () => {
   try {
-    const kb = execSync("ps -eo rss=,comm= | grep -Ei 'chrome|headless_shell|electron|canvast' | awk '{s+=$1} END {print s}'", { encoding: "utf8" });
+    // (each process's share of what it uses: memory shared between the browser's processes counted once, as a system monitor's)
+    const kb = execSync("for p in $(pgrep -f 'chrome|headless_shell|electron|canvast'); do awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup 2>/dev/null; done | awk '{s+=$1} END {print s}'", { encoding: "utf8", shell: "/bin/bash" });
     return Math.round(Number(kb) / 1024);
   } catch {
     return NaN;
@@ -55,7 +56,11 @@ try {
     CASES.splice(0, CASES.length, { name: "its first brush" });
   }
   // (what canvast holds before the painting view opens)
-  if (!other && process.env.ACTIONS) (await wait(3000), console.log(JSON.stringify({ action: "app at start", mem: memory() })));
+  if (!other && process.env.ACTIONS) {
+    await wait(3000);
+    const heapMb = await page.evaluate(() => Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576));
+    console.log(JSON.stringify({ action: "app at start", mem: memory(), heapMb }));
+  }
   if (!other) await run("go.painting");
   if (!other) await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
   if (!other) {
