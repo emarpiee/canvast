@@ -3238,6 +3238,8 @@ test.describe("the Painting view", () => {
     await expect(p.getByRole("menuitem", { name: new RegExp(`^${stem}\\.ora`) })).toBeVisible();
     // (Escape closes one menu at a time: the group, then the menu; pressed until none is left open, so none covers the button)
     await expect.poll(async () => (await p.locator(".pop-menu").count()) && (await p.keyboard.press("Escape"), p.locator(".pop-menu").count())).toBe(0);
+    // (and still none a moment later: a group rested on may open again just after)
+    await expect(p.locator(".pop-menu")).toHaveCount(0);
     await command(p, "painting.recentClear");
     await p.getByRole("button", { name: "File options" }).click();
     await expect(p.getByRole("menuitem", { name: /Open Recent/ })).toBeDisabled();
@@ -3854,8 +3856,9 @@ test.describe("the Painting view", () => {
     await p.evaluate(() => (window.__canvastDebug.setSetting("painting.panelRemember", false), window.__canvastDebug.setSetting("painting.panelKeepInside", true)));
     await p.mouse.move(2, 2);
     await q("dock.layers");
-    // (inside, at the corner: within a pixel, as the page lays it out once it has come in)
-    await expect.poll(async () => { const r = await box(); return Math.max(r.x, r.y) <= 1 && Math.min(r.x, r.y) >= 0; }).toBe(true);
+    // (inside, at the corner of the painting's area, where floating panels live, as any floating panel: within a pixel)
+    const area = await pop.evaluate((el) => { const r = ((el as HTMLElement).offsetParent ?? el).getBoundingClientRect(); return { x: Math.round(r.x), y: Math.round(r.y) }; });
+    await expect.poll(async () => { const r = await box(); return Math.max(r.x - area.x, r.y - area.y) <= 1 && Math.min(r.x - area.x, r.y - area.y) >= 0; }).toBe(true);
     b = await box();
     await q("dock.layers");
     await expect(pop).toBeHidden();
