@@ -78,8 +78,18 @@ try {
       await run("painting.layerNew");
       await run("painting.colour", { hex: `#${((k * 2654435761) >>> 8 & 0xffffff).toString(16).padStart(6, "0")}` });
       const x = Math.round(((k * 37) % 50) / 100 * W), y = Math.round(((k * 53) % 50) / 100 * H);
-      await run("painting.select", { shape: { kind: "rect", x, y, w: Math.round(W * 0.5), h: Math.round(H * 0.5) } });
-      await run("painting.fill");
+      if (k % 2) {
+        // (every other layer as line art or shading is: a few thin lines across the painting, most of the layer clear)
+        for (let j = 0; j < 6; j++) {
+          const across = j % 2 === 0, at = ((k * 131 + j * 977) % 90) / 100;
+          const shape = across ? { kind: "rect", x: Math.round(W * 0.05), y: Math.round(H * at), w: Math.round(W * 0.9), h: 6 } : { kind: "rect", x: Math.round(W * at), y: Math.round(H * 0.05), w: 6, h: Math.round(H * 0.9) };
+          await run("painting.select", { shape });
+          await run("painting.fill");
+        }
+      } else {
+        await run("painting.select", { shape: { kind: "rect", x, y, w: Math.round(W * 0.5), h: Math.round(H * 0.5) } });
+        await run("painting.fill");
+      }
       await run("painting.selectNone");
     }
     const layers = (await state()).layers;
