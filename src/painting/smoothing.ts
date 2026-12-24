@@ -368,6 +368,9 @@ export class Smoother {
 
   /** `elapsed` samples, one a millisecond, taken from the pen's points since the last poll (spread over them), else its last place. */
   private poll(elapsed: number): StrokePoint[] {
+    // (no time gone since the last sample: the pen's places wait for the next one, never dropped unread. The browser gives several at
+    // once, at one time, when a frame is late: dropping them drew straight lines with corners between the frames' points)
+    if (elapsed <= 0) return [];
     const events = this.events, out: StrokePoint[] = [];
     const alpha = elapsed > 0 ? events.length / elapsed : 0;
     for (let i = 0; i < elapsed; i++) {

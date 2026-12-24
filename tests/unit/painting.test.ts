@@ -115,6 +115,11 @@ describe("brush smoothing (Tool Options)", () => {
     f.start(P(0, 0, 0), 0);
     f.push(P(100, 0, 5), 5);
     expect(f.finish(null, 6).at(-1)![0]).toBeCloseTo(100, 0);
+    // places given at one time (a late frame's bunch) all reach the line: none is dropped, so a curve stays a curve
+    const g = new Smoother(cleanSmoothing({ type: "stabilizer", distanceMin: 1, distanceMax: 1, delay: false }), 1);
+    g.start(P(0, 0, 0), 0);
+    const out = [...g.push(P(10, 10, 1), 20), ...g.push(P(20, 0, 2), 20), ...g.push(P(30, 10, 3), 20), ...g.tick(40)];
+    expect(out.some((q) => Math.abs(q[0] - 20) < 1 && Math.abs(q[1]) < 1)).toBe(true);
   });
   test("the pen's speed, as the original's speed smoother: over the last few moves at the pen's steady time between them, over the fastest set", () => {
     const v = new SpeedSmoother();
