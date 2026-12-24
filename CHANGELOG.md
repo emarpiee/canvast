@@ -2,7 +2,7 @@
 
 ## 1.4.360 — Memory given back after any use of the Library (2026-12-24)
 
-- **Fixed before release:** after jumping around the Library just before leaving it, about 110 MB of its unpacked pictures stayed. At rest the desktop app now gives the page the browser's own low-memory signal, which lets them go (B150).
+- **Fixed before release:** after jumping around the Library just before leaving it, about 110 MB of its unpacked pictures stayed. At rest the desktop app now gives the page the browser's own low-memory signal, which lets them go (B150). With 19,000 files the app holds 609 MB back on the canvas (748 MB before 1.4.357), with 300 large photos 532 MB (626 MB).
 
 ## 1.4.358 — The Library makes thumbnails around the view first (2026-12-24)
 
