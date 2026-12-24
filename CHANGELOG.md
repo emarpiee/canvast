@@ -31,7 +31,7 @@
 - **Added:** Canvas input settings for the painting: what `Space` or the middle button does while dragged, alone and with `Ctrl`, `Shift`, `Ctrl`+`Alt` or `Shift`+`Alt` ([Painting](MANUAL.md#painting))
 - **Added:** Colorize mask: Update shows how far it is and can be cancelled, and the painting keeps moving while it works ([Painting](MANUAL.md#painting))
 - **Added:** Painting workspaces are also kept as files of the resource folder, in canvast's own format: imported, listed and deleted in Manage Resources ([Painting](MANUAL.md#painting))
-- **Added:** Painting opens and saves the original's own files (.kra): layers, groups, transparency and selection masks and their properties, read and written as it does ([Saving paintings](MANUAL.md#saving-paintings))
+- **Added:** Painting opens and saves the original's own files (.kra): paint, filter, fill and clone layers, groups, transparency, selection and filter masks and their properties, read and written as it does ([Saving paintings](MANUAL.md#saving-paintings))
 
 ### For developers
 

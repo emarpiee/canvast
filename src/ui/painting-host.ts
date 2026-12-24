@@ -92,6 +92,8 @@ export interface PaintingHostApi {
   shownPixel(x: number, y: number): number[] | null;
   gpuStrokesOnAnyCard(on: boolean): void;
   selected(): number;
+  /** For tests: a part of a library file (a ZIP, as a painting's file) as text. */
+  filePart(hash: string, name: string): Promise<string | null>;
 }
 
 const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.hash.includes("debug");
@@ -1716,5 +1718,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     shownPixel: (x, y) => app?.shownPixel(x, y) ?? null,
     gpuStrokesOnAnyCard: (on) => app?.gpuStrokesOnAnyCard(on),
     selected: () => app?.selected() ?? 0,
+    filePart: async (hash, name) => {
+      const rec = await assets.record(hash).catch(() => undefined);
+      return rec ? ((await zipEntry(rec.blob, [name]))?.text() ?? null) : null;
+    },
   };
 }

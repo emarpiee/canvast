@@ -3274,16 +3274,31 @@ test.describe("the Painting view", () => {
     expect(back.width).toBe(800);
     expect(back.layers.map((l) => [l.name, l.blend, Math.round(l.opacity * 10)])).toEqual([["Paper", "normal", 10], ["Layer 1", "normal", 10], ["Ink", "multiply", 8]]);
     expect((await pixel(p, 400, 300, back.active))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
-    // the original's own file: Save As with .kra writes one (layers as tiles, as it reads them), and it opens again as it was
+    // the original's own file: Save As with .kra writes one (layers as tiles, as it reads them), a fill, a filter and a clone layer as its
+    // own generator, adjustment and clone layers (the clone naming its source's uuid), and it opens again as it was
+    const inkId = back.layers.find((l) => l.name === "Ink")!.id;
+    await command(p, "painting.layerKind", { kind: "fill", fill: "#3080c0" });
+    await command(p, "painting.layerKind", { kind: "filter", filter: { id: "desaturate", values: {} } });
+    await command(p, "painting.layerKind", { kind: "clone", source: inkId });
     await command(p, "painting.saveAs", { name: "Night inks.kra" });
     await expect.poll(names).toContain("Night inks.kra");
     const kra = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Night inks.kra")!;
+    const part = (name: string): Promise<string | null> => p.evaluate(([h, n]) => window.__canvastDebug.paintingFilePart(h!, n!), [kra.hash, name]);
+    const doc = (await part("maindoc.xml"))!;
+    expect(doc).toMatch(/<DOC [^>]*syntaxVersion="2.0"/);
+    const fill = /<layer [^>]*nodetype="generatorlayer"[^>]*>/.exec(doc)![0], inkTag = /<layer [^>]*name="Ink"[^>]*>/.exec(doc)![0];
+    expect(fill).toContain('generatorname="color"');
+    expect(doc).toMatch(/nodetype="adjustmentlayer"[^>]*filtername="desaturate"/);
+    expect(/nodetype="clonelayer"[^>]*clonefromuuid="([^"]+)"/.exec(doc)![1]).toBe(/uuid="([^"]+)"/.exec(inkTag)![1]);
+    expect(await part(`canvast/layers/${/filename="([^"]+)"/.exec(fill)![1]}.filterconfig`)).toMatch(/<RGB [^>]*r="0\.188235"[^>]*\/>/);
+    expect(await part(`canvast/layers/${/filename="([^"]+)"/.exec(inkTag)![1]}`)).toMatch(/^VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\n/);
     await command(p, "painting.new", { width: 64, height: 64 });
     await command(p, "painting.open", { hash: kra.hash });
     const k = await state(p);
     expect([k.width, k.height]).toEqual([800, 600]);
-    expect(k.layers.map((l) => [l.name, l.blend, Math.round(l.opacity * 10)])).toEqual([["Paper", "normal", 10], ["Layer 1", "normal", 10], ["Ink", "multiply", 8]]);
-    expect((await pixel(p, 400, 300, k.active))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
+    expect(k.layers.slice(0, 3).map((l) => [l.name, l.blend, Math.round(l.opacity * 10)])).toEqual([["Paper", "normal", 10], ["Layer 1", "normal", 10], ["Ink", "multiply", 8]]);
+    expect(k.layers.slice(3).map((l) => l.kind)).toEqual(["fill", "filter", "clone"]);
+    expect((await pixel(p, 400, 300, k.layers[2]!.id))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
     // Sessions, as the original's Session Manager: the open paintings kept under a name; Switch To closes the paintings and opens the
     // session's; New, Rename and Delete in its window
     await command(p, "painting.sessionSave", { name: "Night work" });

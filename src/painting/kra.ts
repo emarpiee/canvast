@@ -4,6 +4,10 @@ import { colorizeSig } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
 import { INFO_PART, extraParts, readExtraParts, withVectors, type Part } from "./file";
 import { TILE, pixelReader, readTiles, writeTiles, type Tile } from "./kra-tiles";
+import { GENERATOR_DEFS, cleanValues, filterDef, filterIdOf } from "./filters";
+import { paramsXml } from "./preset";
+import { paramsOf } from "./brush-file";
+import type { FilterSettings } from "./engine";
 
 /**
  * The original's own file (.kra): a ZIP with `mimetype` first, `maindoc.xml` (the image and its layers, the top one first), each layer's
@@ -23,6 +27,44 @@ const flags = (rgba: readonly boolean[]): string => [rgba[2], rgba[1], rgba[0], 
 const readFlags = (s: string | undefined): boolean[] => {
   const f = (s ?? "").padEnd(4, "1");
   return [f[2] !== "0", f[1] !== "0", f[0] !== "0", f[3] !== "0"];
+};
+
+/** A colour as the original keeps one in settings (its colour XML, channels 0 to 1). */
+const koColor = (hex: string): string => {
+  const [r, g, b] = [1, 3, 5].map((i) => +(parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(6));
+  return `<!DOCTYPE color>\n<color channeldepth="U8"><RGB space="sRGB-elle-V2-srgbtrc.icc" r="${r}" g="${g}" b="${b}"/></color>`;
+};
+/** Its colour XML read back as #rrggbb (RGB or grey; null: neither). */
+const hexOfKoColor = (xml: string): string | null => {
+  const ch = (k: string, tag: string): number | null => {
+    const m = new RegExp(`<${tag}\\b[^>]*\\b${k}="([^"]*)"`).exec(xml);
+    return m && Number.isFinite(Number(m[1])) ? Math.round(255 * Math.max(0, Math.min(1, Number(m[1])))) : null;
+  };
+  const r = ch("r", "RGB"), g = ch("g", "RGB"), b = ch("b", "RGB"), grey = ch("g", "Gray");
+  const hex = (v: number): string => v.toString(16).padStart(2, "0");
+  return r !== null && g !== null && b !== null ? `#${hex(r)}${hex(g)}${hex(b)}` : grey !== null ? `#${hex(grey).repeat(3)}` : null;
+};
+const colourKeys = (id: string): Set<string> => new Set((filterDef(id)?.rows ?? []).filter((r) => r.t === "colour").map((r) => r.k));
+/** A filter's or generator's settings as the original's filter config (its colours as its colour XML). */
+const filterConfig = (f: FilterSettings): string => {
+  const colours = colourKeys(f.id);
+  return paramsXml(Object.fromEntries(Object.entries(f.values).map(([k, v]) => [k, colours.has(k) && typeof v === "string" ? koColor(v) : v])));
+};
+/** Its filter config read as canvast's settings of filter `id` (what it lacks at its default). */
+const readConfig = (id: string, xml: string | null): FilterSettings => {
+  const colours = colourKeys(id), raw: Record<string, string> = {};
+  for (const [k, v] of xml ? paramsOf(xml) : []) raw[k] = colours.has(k) ? hexOfKoColor(v) ?? v : v;
+  return { id, values: cleanValues(id, raw) };
+};
+/** A layer's id as the original's uuid (the same id gives the same uuid, so a clone layer finds its source). */
+const uuidOf = (id: string): string => {
+  let h = "";
+  for (let k = 0; h.length < 32; k++) {
+    let x = 2166136261 ^ k;
+    for (let i = 0; i < id.length; i++) x = Math.imul(x ^ id.charCodeAt(i), 16777619);
+    h += (x >>> 0).toString(16).padStart(8, "0");
+  }
+  return `{${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}}`;
 };
 
 /** A canvas's pixels as tiles of the original (empty tiles left out); `byte` turns RGBA into the tile's bytes. */
@@ -59,20 +101,25 @@ async function partsOf(p: Painting): Promise<Part[]> {
   };
   const common = (n: LayerMeta, file: string, type: string): string => {
     const extra = extraOf(n);
-    return `name="${esc(n.name)}" nodetype="${type}" filename="${file}" visible="${n.visible ? 1 : 0}" locked="${n.locked ? 1 : 0}" x="0" y="0" colorlabel="${n.label ?? 0}" intimeline="0"${n.id === p.active ? ' selected="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
+    const at = n.kind === "clone" && n.cloneAt ? n.cloneAt : { x: 0, y: 0 };
+    return `name="${esc(n.name)}" nodetype="${type}" filename="${file}" visible="${n.visible ? 1 : 0}" locked="${n.locked ? 1 : 0}" x="${at.x}" y="${at.y}" uuid="${uuidOf(n.id)}" colorlabel="${n.label ?? 0}" intimeline="0"${n.id === p.active ? ' selected="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
   };
   const layer = async (n: LayerMeta, pad: string): Promise<string> => {
     const file = `layer${++count}`;
-    const attrs = `${common(n, file, n.kind === "group" ? "grouplayer" : "paintlayer")} opacity="${Math.round(n.opacity * 255)}" compositeop="${esc(compositeId(n.blend))}" collapsed="0" channelflags="${flags([...(n.channels ?? [true, true, true, true]).slice(0, 3), (n.channels?.[3] ?? true) && !n.inherit])}" colorspacename="RGBA"`;
+    // (the kinds the original has: a filter layer is its adjustment layer, a fill layer its generator layer, a clone layer its clone layer)
+    const type = n.kind === "group" ? "grouplayer" : n.kind === "filter" && n.filter ? "adjustmentlayer" : n.kind === "fill" ? "generatorlayer" : n.kind === "clone" && n.source ? "clonelayer" : "paintlayer";
+    const attrs = `${common(n, file, type)} opacity="${Math.round(n.opacity * 255)}" compositeop="${esc(compositeId(n.blend))}" collapsed="0" channelflags="${flags([...(n.channels ?? [true, true, true, true]).slice(0, 3), (n.channels?.[3] ?? true) && !n.inherit])}" colorspacename="RGBA"`;
     // (its transparency and selection masks are the original's own too: the others only canvast's)
-    const own = (n.masks ?? []).filter((m) => (m.mask === "transparency" || m.mask === "selection") && p.canvases.get(m.id));
+    const own = (n.masks ?? []).filter((m) => (m.mask === "transparency" || m.mask === "selection" || (m.mask === "filter" && m.filter)) && p.canvases.get(m.id));
     let masks = "";
     if (own.length) {
       const rows: string[] = [];
       for (const m of [...own].reverse()) {
         const mf = `mask${++count}`;
         device(`${mf}.pixelselection`, writeTiles(1, maskTiles(p.canvases.get(m.id)!)), new Uint8Array([0]));
-        rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="${m.mask === "selection" ? "selectionmask" : "transparencymask"}" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"${m.mask === "selection" ? ' active="1"' : ""}/>\n`);
+        const mtype = m.mask === "selection" ? "selectionmask" : m.mask === "filter" ? "filtermask" : "transparencymask";
+        if (m.mask === "filter") pixels.push({ name: path(`${mf}.filterconfig`), data: new Blob([filterConfig(m.filter!)]) });
+        rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="${mtype}" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"${m.mask === "selection" ? ' active="1"' : ""}${m.mask === "filter" ? ` filtername="${esc(m.filter!.id)}" filterversion="1"` : ""}/>\n`);
       }
       masks = `${pad} <masks>\n${rows.join("")}${pad} </masks>\n`;
     }
@@ -81,7 +128,21 @@ async function partsOf(p: Painting): Promise<Part[]> {
       for (const c of [...(n.children ?? [])].reverse()) kids.push(await layer(c, `${pad}  `));
       return `${pad}<layer ${attrs} passthrough="${n.passThrough ? 1 : 0}">\n${masks}${pad} <layers>\n${kids.join("")}${pad} </layers>\n${pad}</layer>\n`;
     }
-    // (another kind of layer is written as its picture too, so the original shows it)
+    // (a filter or fill layer: its settings, and a selection of everything, as the original reads them)
+    if (type === "adjustmentlayer" || type === "generatorlayer") {
+      const f: FilterSettings = type === "adjustmentlayer" ? n.filter! : n.gen ? { id: n.gen.id, values: n.gen.values } : { id: "color", values: { color: n.fill ?? "#ffffff" } };
+      const xml = type === "generatorlayer" && !n.gen ? paramsXml({ color: koColor(n.fill ?? "#ffffff") }) : filterConfig(f);
+      pixels.push({ name: path(`${file}.filterconfig`), data: new Blob([xml]) });
+      device(`${file}.pixelselection`, writeTiles(1, []), new Uint8Array([255]));
+      const what = type === "adjustmentlayer" ? `filtername="${esc(f.id)}" filterversion="1"` : `generatorname="${esc(n.gen ? n.gen.id.replace(/^gen:/, "") : "color")}" generatorversion="1"`;
+      return `${pad}<layer ${attrs} ${what}${masks ? `>\n${masks}${pad}</layer>\n` : "/>\n"}`;
+    }
+    if (type === "clonelayer") {
+      const src = p.find(n.source!)?.node;
+      const what = `clonefrom="${esc(src?.name ?? "")}" clonefromuuid="${uuidOf(n.source!)}" clonetype="0"`;
+      return `${pad}<layer ${attrs} ${what}${masks ? `>\n${masks}${pad}</layer>\n` : "/>\n"}`;
+    }
+    // (another kind of layer, a file or vector layer, is written as its picture too, so the original shows it)
     const c = n.kind === "paint" ? p.canvases.get(n.id) : p.layerPicture(n.id);
     device(file, writeTiles(4, c ? rgbaTiles(c) : []), new Uint8Array(4));
     const lockAlpha = n.kind === "paint" ? ` channellockflags="${n.alphaLock ? "1110" : "1111"}" onionskin="0"` : "";
@@ -212,6 +273,9 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
     return c;
   };
   const num = (v: string | undefined, d: number): number => (v === undefined || !Number.isFinite(Number(v)) ? d : Number(v));
+  const config = async (file: string): Promise<string | null> => (await get(`${name}/layers/${file}.filterconfig`))?.text() ?? null;
+  /** Each layer's id by its uuid, and the clone layers whose source is found by one once all are read. */
+  const byUuid = new Map<string, string>(), clones: Array<[LayerMeta, string]> = [];
   const read = async (t: Tag): Promise<LayerMeta | null> => {
     if (t.name !== "layer") return null;
     const a = t.attrs, type = a["nodetype"] ?? "";
@@ -246,11 +310,26 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
       }
       node = { id: own(a["canvast-id"], "g"), kind: "group", ...base, alphaLock: false, ...(a["passthrough"] === "1" ? { passThrough: true } : {}), children: kids.reverse() };
     } else if (kind) node = { id: own(a["canvast-id"], "l"), kind, ...base };
-    else if (type === "paintlayer") {
+    else if (type === "adjustmentlayer") {
+      // (the original's adjustment layer is a filter layer; one whose filter this does not have is left out)
+      const id = filterIdOf(a["filtername"]);
+      if (!id) return null;
+      node = { id: own(a["canvast-id"], "l"), kind: "filter", ...base, filter: readConfig(id, await config(a["filename"] ?? "")) };
+    } else if (type === "generatorlayer") {
+      // (its generator layer is a fill layer: one colour, or one of the generators)
+      const gen = a["generatorname"] ?? "", xml = await config(a["filename"] ?? "");
+      if (gen === "color") node = { id: own(a["canvast-id"], "l"), kind: "fill", ...base, fill: (xml && hexOfKoColor(paramsOf(xml).get("color") ?? "")) || "#ffffff" };
+      else if (GENERATOR_DEFS[`gen:${gen}`]) node = { id: own(a["canvast-id"], "l"), kind: "fill", ...base, gen: readConfig(`gen:${gen}`, xml) };
+      else return null;
+    } else if (type === "clonelayer") {
+      node = { id: own(a["canvast-id"], "l"), kind: "clone", ...base, cloneAt: { x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) } };
+      clones.push([node, a["clonefromuuid"] ?? ""]);
+    } else if (type === "paintlayer") {
       node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
       const c = await device(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)), false);
       if (c) pixels.set(node.id, c);
     } else return null;
+    if (a["uuid"]) byUuid.set(a["uuid"], node.id);
     readExtra(node, extra, (prefix) => own(undefined, prefix), pngs);
     // (its transparency and selection masks, where canvast's own list of masks is not kept)
     const list = t.children.find((c) => c.name === "masks")?.children ?? [];
@@ -258,8 +337,10 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
       const masks: LayerMeta[] = [];
       for (const m of list) {
         const mt = m.attrs["nodetype"];
-        if (mt !== "transparencymask" && mt !== "selectionmask") continue;
-        const mk: LayerMeta = { id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Mask", kind: "mask", mask: mt === "selectionmask" ? "selection" : "transparency", visible: m.attrs["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
+        const fid = mt === "filtermask" ? filterIdOf(m.attrs["filtername"]) : null;
+        if (mt !== "transparencymask" && mt !== "selectionmask" && !fid) continue;
+        const mk: LayerMeta = { id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Mask", kind: "mask", mask: mt === "selectionmask" ? "selection" : fid ? "filter" : "transparency", visible: m.attrs["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
+        if (fid) mk.filter = readConfig(fid, await config(m.attrs["filename"] ?? ""));
         const c = await device(`${m.attrs["filename"] ?? ""}.pixelselection`, Math.round(num(m.attrs["x"], 0)), Math.round(num(m.attrs["y"], 0)), true);
         if (c) pixels.set(mk.id, c);
         masks.push(mk);
@@ -276,6 +357,11 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
     if (got) nodes.push(got);
   }
   nodes.reverse();
+  // (a clone layer of the original's finds its source by its uuid)
+  for (const [c, u] of clones) {
+    const src = byUuid.get(u);
+    if (src) c.source = src;
+  }
   const all: LayerMeta[] = [];
   const walk = (ns: readonly LayerMeta[]): void => ns.forEach((n) => (all.push(n), n.masks && walk(n.masks), n.children && walk(n.children)));
   walk(nodes);
