@@ -373,12 +373,11 @@ export function readDocInfo(raw: unknown): DocInfo {
  * has paint); its whole picture is made from them when something works on it, and let go again, the least lately used first, while they
  * take more than this. A painting of many large layers then never fills the computer's memory.
  */
-// (a quarter of the computer's memory, as the browser tells it, from 512 MB to 2 GB: a layer let go is made again from its squares at every
-// redraw that reaches it, so too low a limit makes a painting of many large layers slow at every step)
-const RAM_GB = Number((globalThis as { navigator?: { deviceMemory?: number } }).navigator?.deviceMemory) || 4;
 /** Paintings larger than this (in pixels) are drawn again whole in squares (smaller ones at once); what is kept under the painted layer is made in bands of `BAND` rows. */
 const PIECES_FROM = 4_000_000, BAND = 128;
-export const LAYER_PICS_BYTES = Math.min(2048, Math.max(512, (RAM_GB * 1024) / 4)) * 1024 * 1024;
+// (the layers under the one painted come from one picture kept while idle, and a whole redraw goes in pieces: the layers let go cost a
+// stroke nothing, so this stays low)
+export const LAYER_PICS_BYTES = 512 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
 export class LayerPics extends Map<string, Canvas> {
