@@ -5295,8 +5295,15 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     type V = { view: string };
     const view = async (): Promise<string> => ((await p.evaluate(() => window.__canvastDebug.painting())) as unknown as V).view;
+    // (a computer whose graphics card is only drawn by the processor gets the 2D view: about twice as quick there)
+    const real = await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true }));
+    expect(await view()).toMatch(real ? /^graphics card/ : /^2d$/);
+    // (from here, the tests' way to use the graphics card view even where it is drawn by the processor)
+    await p.evaluate(() => ((globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl = true, window.__canvastDebug.setSetting("painting.gpuCanvas", false)));
+    await expect.poll(view).toBe("2d");
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", true));
     const gpu = await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2"));
-    expect(await view()).toMatch(gpu ? /^graphics card/ : /^2d$/);
+    await expect.poll(view).toMatch(gpu ? /^graphics card/ : /^2d$/);
     await expect(p.locator(".pt-gl")).toHaveCount(gpu ? 1 : 0);
     const s0 = await state(p);
     await stroke(p, [[100, 100, 1], [300, 100, 1]]);
@@ -5319,6 +5326,9 @@ test.describe("the Painting view", () => {
   test("the painting shown through the graphics card has the same colours as the painting itself: every blending mode, opacity, a group, inherit alpha and a colour overlay", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
+    // (the tests' way to use the graphics card view even where it is drawn by the processor: the view made again with it)
+    await p.evaluate(() => ((globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl = true, window.__canvastDebug.setSetting("painting.gpuCanvas", false)));
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", true));
     test.skip(!(await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2"))), "needs a graphics card");
     await command(p, "painting.viewZoom", { percent: 100 });
     const s0 = await state(p), x = Math.round(s0.width / 2), y = Math.round(s0.height / 2);

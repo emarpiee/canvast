@@ -123,10 +123,12 @@ export class GlView {
     this.u = { toClip: gl.getUniformLocation(p, "u_toClip"), size: gl.getUniformLocation(p, "u_size"), zoom: gl.getUniformLocation(p, "u_zoom"), nearest: gl.getUniformLocation(p, "u_nearest"), tex: gl.getUniformLocation(p, "u_tex") };
   }
 
-  /** A view on `canvas`, or null when the browser has no WebGL2 (or it fails). */
+  /** A view on `canvas`, or null when the browser has no WebGL2, it fails, or it has only a graphics card drawn by the processor
+   *  (no card: the 2D view is about twice as quick there, as measured). Tests may set `__paintingSoftGl` to use that one anyway. */
   static on(canvas: HTMLCanvasElement): GlView | null {
     try {
-      const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false });
+      const soft = !!(globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl;
+      const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: !soft });
       return gl ? new GlView(gl) : null;
     } catch {
       return null;
