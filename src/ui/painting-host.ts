@@ -722,6 +722,15 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const names = new Set(list.filter((e) => e.present && !e.deletedAt && e.folderIds?.[0] === fid).map((e) => e.name.toLowerCase()));
     return (n) => names.has(n.toLowerCase());
   }
+  /** A vector layer as the original's shape layer: only when all its items are shapes (its text and pictures would be lost: its picture then). */
+  const shapesSvg = (items: string, w: number, h: number): string | null => {
+    try {
+      const all = JSON.parse(items) as Array<{ kind?: string }>;
+      return d.vector && all.length && all.every((o) => o.kind === "path") ? d.vector.svg(items, w, h) : null;
+    } catch {
+      return null;
+    }
+  };
   /** A new file saved as `name` beside the painting (its folder, or the paintings' folder); its hash. */
   async function keepBeside(a: PaintingApp, file: File): Promise<string> {
     const fid = await folderOf(a);
@@ -769,7 +778,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     let blob: Blob | null;
     if (pt) blob = await pictureBlob(pt === "jpeg" ? onColour(p.comp, "#ffffff") : p.comp, pt, pt === "png" ? undefined : 92);
     else if (psd) blob = await pkg.psdBytes(p);
-    else blob = await writeZip((await (kra ? pkg.kraParts : pkg.oraParts)(p, extras)).map((x) => ({ name: x.name, data: x.data })));
+    else blob = await writeZip((await (kra ? pkg.kraParts(p, extras, shapesSvg) : pkg.oraParts(p, extras))).map((x) => ({ name: x.name, data: x.data })));
     if (!blob) {
       d.say(`This browser cannot write ${pt?.toUpperCase()} pictures: save it as .kra or .ora.`);
       return null;
@@ -855,7 +864,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const a = app, p = a?.painting;
     if (!a || !p || !a.unsaved || autoAt.get(p) === p.revision) return;
     const rev = p.revision, pkg = await import("../painting");
-    const file = new File([await writeZip((await pkg.kraParts(p)).map((x) => ({ name: x.name, data: x.data })))], autoName(a.name), { type: pkg.KRA_MIME });
+    const file = new File([await writeZip((await pkg.kraParts(p, [], shapesSvg)).map((x) => ({ name: x.name, data: x.data })))], autoName(a.name), { type: pkg.KRA_MIME });
     await internal("the painting's autosave copy (Settings > Painting > Autosave every)", () => keepCopy(a, file));
     autoAt.set(p, rev);
   }

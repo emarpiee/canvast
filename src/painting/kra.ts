@@ -187,8 +187,17 @@ function colorizeMask(m: LayerMeta, keys: Canvas, coloring: Canvas | null, devic
 }
 
 /** The parts of a .kra file of the painting, `mimetype` first; `extras` (canvast's own, as its timelapse) at the end. */
-export const kraParts = (p: Painting, extras: readonly Part[] = []): Promise<Part[]> => withVectors(p, async () => [...(await partsOf(p)), ...extras]);
-async function partsOf(p: Painting): Promise<Part[]> {
+/** A vector layer's items as SVG in the painting's pixels (the host draws them; none: written as its picture). */
+export type VectorSvg = (items: string, width: number, height: number) => string | null;
+export const kraParts = (p: Painting, extras: readonly Part[] = [], svgOf?: VectorSvg): Promise<Part[]> => withVectors(p, async () => [...(await partsOf(p, svgOf)), ...extras]);
+/** A vector layer's SVG as the original's shape layer keeps it: in points over the whole image. */
+export function shapeLayerSvg(svg: string, w: number, h: number, res: number): string | null {
+  const open = /<svg\b[^>]*>/.exec(svg), end = svg.lastIndexOf("</svg>");
+  if (!open || end < 0) return null;
+  const k = 72 / (res > 0 ? res : 72), pw = +(w * k).toFixed(3), ph = +(h * k).toFixed(3), xlink = /xlink:/.test(svg) ? ' xmlns:xlink="http://www.w3.org/1999/xlink"' : "";
+  return `<?xml version="1.0" standalone="no"?>\n<svg xmlns="http://www.w3.org/2000/svg"${xlink} width="${pw}pt" height="${ph}pt" viewBox="0 0 ${pw} ${ph}">\n<g transform="scale(${+k.toFixed(6)})">${svg.slice(open.index + open[0].length, end)}</g>\n</svg>\n`;
+}
+async function partsOf(p: Painting, svgOf?: VectorSvg): Promise<Part[]> {
   const parts: Part[] = [{ name: "mimetype", data: new Blob([KRA_MIME]) }], pixels: Part[] = [];
   let count = 0;
   const path = (file: string): string => `${IMAGE_NAME}/layers/${file}`;
@@ -211,7 +220,9 @@ async function partsOf(p: Painting): Promise<Part[]> {
   const layer = async (n: LayerMeta, pad: string): Promise<string> => {
     const file = `layer${++count}`;
     // (the kinds the original has: a filter layer is its adjustment layer, a fill layer its generator layer, a clone layer its clone layer)
-    const type = n.kind === "group" ? "grouplayer" : n.kind === "filter" && n.filter ? "adjustmentlayer" : n.kind === "fill" ? "generatorlayer" : n.kind === "clone" && n.source ? "clonelayer" : "paintlayer";
+    // (a vector layer: the original's shape layer, its SVG)
+    const svg = n.kind === "vector" && svgOf ? shapeLayerSvg(svgOf(n.vector ?? "[]", p.width, p.height) ?? "", p.width, p.height, p.resolution) : null;
+    const type = svg ? "shapelayer" : n.kind === "group" ? "grouplayer" : n.kind === "filter" && n.filter ? "adjustmentlayer" : n.kind === "fill" ? "generatorlayer" : n.kind === "clone" && n.source ? "clonelayer" : "paintlayer";
     const attrs = `${common(n, file, type)} opacity="${Math.round(n.opacity * 255)}" compositeop="${esc(compositeId(n.blend))}" collapsed="0" channelflags="${flags([...(n.channels ?? [true, true, true, true]).slice(0, 3), (n.channels?.[3] ?? true) && !n.inherit])}" colorspacename="RGBA"`;
     // (its transparency and selection masks are the original's own too: the others only canvast's)
     const own = (n.masks ?? []).filter((m) => (m.mask === "transform" && m.transform) || ((m.mask === "transparency" || m.mask === "selection" || (m.mask === "filter" && m.filter) || (m.mask === "colorize" && m.colorize)) && p.canvases.get(m.id)));
@@ -255,7 +266,11 @@ async function partsOf(p: Painting): Promise<Part[]> {
       const what = `clonefrom="${esc(src?.name ?? "")}" clonefromuuid="${uuidOf(n.source!)}" clonetype="0"`;
       return `${pad}<layer ${attrs} ${what}${masks ? `>\n${masks}${pad}</layer>\n` : "/>\n"}`;
     }
-    // (another kind of layer, a file or vector layer, is written as its picture too, so the original shows it)
+    if (svg) {
+      pixels.push({ name: `${IMAGE_NAME}/layers/${file}.shapelayer/content.svg`, data: new Blob([svg], { type: "image/svg+xml" }) });
+      return masks ? `${pad}<layer ${attrs}>\n${masks}${pad}</layer>\n` : `${pad}<layer ${attrs}/>\n`;
+    }
+    // (another kind of layer, a file layer or a vector layer without its SVG, is written as its picture too, so the original shows it)
     const c = n.kind === "paint" ? p.canvases.get(n.id) : p.layerPicture(n.id);
     device(file, writeTiles(4, c ? rgbaTiles(c) : []), new Uint8Array(4));
     const lockAlpha = n.kind === "paint" ? ` channellockflags="${n.alphaLock ? "1110" : "1111"}" onionskin="0"` : "";

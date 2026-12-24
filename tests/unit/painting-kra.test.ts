@@ -113,3 +113,14 @@ describe("a database file read without writing (inside a .clip)", () => {
     }
   });
 });
+
+describe("the original's own file: a vector layer as its shape layer", () => {
+  it("keeps the shapes, in points over the whole image (300 dpi: 600 px = 144 pt)", async () => {
+    const { shapeLayerSvg } = await import("../../src/painting/kra");
+    const out = shapeLayerSvg('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300" width="600" height="300">\n<path d="M0 0H10"/></svg>', 600, 300, 300)!;
+    expect(out).toContain('width="144pt" height="72pt" viewBox="0 0 144 72"');
+    expect(out).toContain('<g transform="scale(0.24)">\n<path d="M0 0H10"/></g>');
+    expect(out).not.toContain("xlink");
+    expect(shapeLayerSvg("not svg", 10, 10, 72)).toBeNull();
+  });
+});
