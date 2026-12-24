@@ -8,6 +8,7 @@ import { GENERATOR_DEFS, cleanValues, filterDef, filterIdOf } from "./filters";
 import { paramsXml } from "./preset";
 import { paramsOf } from "./brush-file";
 import type { FilterSettings } from "./engine";
+import { readAsl, writeAsl, type NamedStyle } from "./asl";
 
 /**
  * The original's own file (.kra): a ZIP with `mimetype` first, `maindoc.xml` (the image and its layers, the top one first), each layer's
@@ -99,10 +100,18 @@ async function partsOf(p: Painting): Promise<Part[]> {
   const device = (file: string, bytes: Uint8Array, defaultPixel: Uint8Array): void => {
     pixels.push({ name: path(file), data: new Blob([bytes as BlobPart]) }, { name: `${path(file)}.defaultpixel`, data: new Blob([defaultPixel as BlobPart]) });
   };
+  // (its layer styles, as the original keeps them: one style library in the file, each layer naming its style by its uuid)
+  const styles: NamedStyle[] = [];
   const common = (n: LayerMeta, file: string, type: string): string => {
     const extra = extraOf(n);
+    let styled = "";
+    if (n.style && n.kind !== "mask") {
+      const id = uuidOf(`${n.id}:style`).slice(1, -1);
+      styles.push({ name: n.name, style: n.style, id });
+      styled = ` layerstyle="{${id}}"`;
+    }
     const at = n.kind === "clone" && n.cloneAt ? n.cloneAt : { x: 0, y: 0 };
-    return `name="${esc(n.name)}" nodetype="${type}" filename="${file}" visible="${n.visible ? 1 : 0}" locked="${n.locked ? 1 : 0}" x="${at.x}" y="${at.y}" uuid="${uuidOf(n.id)}" colorlabel="${n.label ?? 0}" intimeline="0"${n.id === p.active ? ' selected="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
+    return `name="${esc(n.name)}" nodetype="${type}" filename="${file}" visible="${n.visible ? 1 : 0}" locked="${n.locked ? 1 : 0}" x="${at.x}" y="${at.y}" uuid="${uuidOf(n.id)}"${styled} colorlabel="${n.label ?? 0}" intimeline="0"${n.id === p.active ? ' selected="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
   };
   const layer = async (n: LayerMeta, pad: string): Promise<string> => {
     const file = `layer${++count}`;
@@ -155,6 +164,7 @@ async function partsOf(p: Painting): Promise<Part[]> {
   parts.push({ name: "maindoc.xml", data: new Blob([doc], { type: "text/xml" }) });
   parts.push({ name: "documentinfo.xml", data: new Blob([documentInfo(p.info)], { type: "text/xml" }) });
   parts.push(...pixels);
+  if (styles.length) parts.push({ name: `${IMAGE_NAME}/annotations/layerstyles.asl`, data: new Blob([writeAsl(styles) as BlobPart]) });
   // (canvast's own: the pictures of the masks the original does not have, as OpenRaster keeps them, and its extras)
   for (const n of p.all())
     for (const m of n.masks ?? []) {
@@ -244,6 +254,15 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
     return id;
   };
   const pixels = new Map<string, Canvas>(), pngs = new Map<string, { src: string; x: number; y: number }>();
+  // (its layer styles, by their ids: a layer names its own)
+  const styles = new Map<string, NamedStyle["style"]>();
+  const asl = await bytesOf(await get(`${name}/annotations/layerstyles.asl`));
+  if (asl)
+    try {
+      for (const s of readAsl(asl)) if (s.id) styles.set(s.id.toLowerCase(), s.style);
+    } catch {
+      /* (unreadable: no styles) */
+    }
   let active = "";
   /** A device's pixels onto a painting-sized canvas: its default pixel first, then its tiles (offset by the node's place). */
   const device = async (file: string, ox: number, oy: number, selection: boolean): Promise<Canvas | null> => {
@@ -331,6 +350,8 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
     } else return null;
     if (a["uuid"]) byUuid.set(a["uuid"], node.id);
     readExtra(node, extra, (prefix) => own(undefined, prefix), pngs);
+    const styled = styles.get((a["layerstyle"] ?? "").replace(/[{}]/g, "").toLowerCase());
+    if (styled && !node.style) node.style = styled;
     // (its transparency and selection masks, where canvast's own list of masks is not kept)
     const list = t.children.find((c) => c.name === "masks")?.children ?? [];
     if (!node.masks?.length && list.length) {

@@ -3280,6 +3280,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerKind", { kind: "fill", fill: "#3080c0" });
     await command(p, "painting.layerKind", { kind: "filter", filter: { id: "desaturate", values: {} } });
     await command(p, "painting.layerKind", { kind: "clone", source: inkId });
+    await command(p, "painting.layerStyle", { layer: inkId, style: { colorOverlay: { on: true } } });
     await command(p, "painting.saveAs", { name: "Night inks.kra" });
     await expect.poll(names).toContain("Night inks.kra");
     const kra = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Night inks.kra")!;
@@ -3292,6 +3293,10 @@ test.describe("the Painting view", () => {
     expect(/nodetype="clonelayer"[^>]*clonefromuuid="([^"]+)"/.exec(doc)![1]).toBe(/uuid="([^"]+)"/.exec(inkTag)![1]);
     expect(await part(`canvast/layers/${/filename="([^"]+)"/.exec(fill)![1]}.filterconfig`)).toMatch(/<RGB [^>]*r="0\.188235"[^>]*\/>/);
     expect(await part(`canvast/layers/${/filename="([^"]+)"/.exec(inkTag)![1]}`)).toMatch(/^VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\n/);
+    // (its layer style in the file's style library, which the layer names by the style's uuid)
+    const styleId = /layerstyle="\{([^}]+)\}"/.exec(inkTag)![1]!;
+    expect(await part("canvast/annotations/layerstyles.asl")).toContain("8BSL");
+    expect((await part("canvast/annotations/layerstyles.asl"))!.replace(/\0/g, "")).toContain(styleId);
     await command(p, "painting.new", { width: 64, height: 64 });
     await command(p, "painting.open", { hash: kra.hash });
     const k = await state(p);

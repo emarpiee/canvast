@@ -203,6 +203,8 @@ function writeField(v: unknown, kind: Kind): Val {
 export interface NamedStyle {
   name: string;
   style: LayerStyle;
+  /** Its id (the original's uuid without braces), by which a layer of its own file names it. */
+  id?: string;
 }
 
 /** The styles of a layer style library (.asl); throws, in words, when it is not one. */
@@ -231,8 +233,8 @@ export function readAsl(bytes: Uint8Array): NamedStyle[] {
         raw[key] = o;
       }
     }
-    const name = get(head, "Nm  ");
-    out.push({ name: typeof name === "string" && name.trim() ? name.trim() : `Style ${i + 1}`, style: cleanStyle(raw) ?? defaultStyle() });
+    const name = get(head, "Nm  "), id = get(head, "Idnt");
+    out.push({ name: typeof name === "string" && name.trim() ? name.trim() : `Style ${i + 1}`, style: cleanStyle(raw) ?? defaultStyle(), ...(typeof id === "string" && id ? { id } : {}) });
     r.seek(end);
   }
   return out;
@@ -242,10 +244,10 @@ export function readAsl(bytes: Uint8Array): NamedStyle[] {
 export function writeAsl(styles: readonly NamedStyle[]): Uint8Array {
   const w = new Out();
   w.u16(2), w.latin("8BSL"), w.u16(3), w.u32(0), w.u32(styles.length);
-  styles.forEach(({ name, style }, i) => {
+  styles.forEach(({ name, style, id }, i) => {
     const at = w.pos;
     w.u32(0), w.u32(16);
-    writeDesc(w, { cls: "null", name: "", items: [["Nm  ", name], ["Idnt", `${Date.now().toString(16)}-${i}-${name.length}`]] });
+    writeDesc(w, { cls: "null", name: "", items: [["Nm  ", name], ["Idnt", id ?? `${Date.now().toString(16)}-${i}-${name.length}`]] });
     w.u32(16);
     const fx: Desc = { cls: "Lefx", name: "", items: [["Scl ", { u: "#Prc", v: 100 }], ["masterFXSwitch", style.on]] };
     for (const [tag, key, fields] of EFFECTS) {
