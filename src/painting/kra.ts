@@ -151,7 +151,7 @@ async function partsOf(p: Painting): Promise<Part[]> {
   const rows: string[] = [];
   for (const n of [...p.nodes].reverse()) rows.push(await layer(n, "   "));
   const res = +p.resolution.toFixed(3);
-  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC PUBLIC '-//KDE//DTD krita 2.0//EN' 'http://www.calligra.org/DTD/krita-2.0.dtd'>\n<DOC xmlns="http://www.calligra.org/DTD/krita" syntaxVersion="2.0" editor="canvast" kritaVersion="5.2.0">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n </IMAGE>\n</DOC>\n`;
+  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n </IMAGE>\n</DOC>\n`;
   parts.push({ name: "maindoc.xml", data: new Blob([doc], { type: "text/xml" }) });
   parts.push({ name: "documentinfo.xml", data: new Blob([documentInfo(p.info)], { type: "text/xml" }) });
   parts.push(...pixels);
@@ -175,7 +175,7 @@ const AUTHOR: ReadonlyArray<[string, string]> = [["creator", "nickname"], ["crea
 function documentInfo(i: DocInfo): string {
   const about = ABOUT.map(([tag, k]) => `  <${tag}>${esc(String(i[k] ?? ""))}</${tag}>\n`).join("");
   const author = AUTHOR.map(([tag, k]) => `  <${tag}>${esc(i.author[k] ?? "")}</${tag}>\n`).join("");
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE document-info PUBLIC '-//KDE//DTD document-info 1.1//EN' 'http://www.calligra.org/DTD/document-info-1.1.dtd'>\n<document-info xmlns="http://www.calligra.org/DTD/document-info">\n <about>\n${about} </about>\n <author>\n${author} </author>\n</document-info>\n`;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE document-info>\n<document-info>\n <about>\n${about} </about>\n <author>\n${author} </author>\n</document-info>\n`;
 }
 /** documentinfo.xml read back (what it lacks left empty). */
 function readDocumentInfo(xml: string): DocInfo {

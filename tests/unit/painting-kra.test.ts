@@ -18,7 +18,7 @@ describe("the original's own file: tiles", () => {
   it("a device's file round-trips its tiles, packed or not, with the header the original writes", () => {
     const flat = new Uint8Array(TILE * TILE * 4).fill(200), noisy = new Uint8Array(TILE * TILE * 4).map((_, i) => (i * 2654435761) >>> 24);
     const bytes = writeTiles(4, [{ x: 0, y: 0, data: flat }, { x: 64, y: -64, data: noisy }]);
-    expect(new TextDecoder().decode(bytes.subarray(0, 60))).toMatch(/^VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\nDATA 2\n0,0,LZF,\d+\n/);
+    expect(new TextDecoder().decode(bytes.subarray(0, 80))).toMatch(/^VERSION 2\nTILEWIDTH 64\nTILEHEIGHT 64\nPIXELSIZE 4\nDATA 2\n0,0,LZF,\d+\n/);
     const back = readTiles(bytes)!;
     expect(back.pixelSize).toBe(4);
     expect(back.tiles.map((t) => [t.x, t.y])).toEqual([[0, 0], [64, -64]]);
