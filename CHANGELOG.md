@@ -57,6 +57,7 @@
 - **Changed:** a KRA file's layers are read straight into their squares, so a big file opens with less memory ([Painting](MANUAL.md#painting))
 - **Fixed:** an open painting no longer holds its large working pictures while the canvas or PhotoCraft is shown: it keeps only its layers and its undo, and makes the rest again when you come back (a big painting left open and the same file in PhotoCraft took several GB together) ([Painting](MANUAL.md#painting))
 - **Changed:** a large layer's thumbnail is made in one pass from its stored parts ([Painting](MANUAL.md#painting))
+- **Fixed:** a closed painting, and the large pictures a painting lets go of, give their memory back at once, not when the browser next cleans up (after a big painting was closed, its gigabyte stayed taken for a long time) ([Painting](MANUAL.md#painting))
 
 ### For developers
 

@@ -268,6 +268,10 @@ export const makeCanvas = (w: number, h: number): Canvas => {
   return c;
 };
 export const ctxOf = (c: Canvas): Ctx => c.getContext("2d", { willReadFrequently: false })!;
+/** A canvas let go of: its pixels given back at once (a browser keeps them until it cleans up, long after, for a big painting gigabytes). */
+const freeCanvas = (c: Canvas | null | undefined): void => {
+  if (c) (c.width = 0), (c.height = 0);
+};
 /** All of a canvas's pixels. */
 const readAll = (c: Canvas): ImageData => ctxOf(c).getImageData(0, 0, c.width, c.height);
 /** A canvas holding pixels kept in memory. */
@@ -445,6 +449,7 @@ export class LayerPics extends Map<string, Canvas> {
   /** Let a whole picture go: it is made again from the squares when asked for. */
   cool(id: string): void {
     if (!super.has(id)) return;
+    freeCanvas(super.get(id));
     super.delete(id);
     this.used.delete(id);
     this.cold.add(id);
@@ -1953,6 +1958,7 @@ export class Painting {
   rest(): void {
     if (this.stand) return;
     for (const id of this.canvases.byUse()) if (!this.dirty.has(id) && this.find(id)?.node.tiles) this.canvases.cool(id);
+    for (const c of [this.under?.canvas, this.building?.canvas, ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
     this.under = this.building = null;
     this.scratchPair = null;
     this.groupPool.length = 0;
@@ -1961,6 +1967,8 @@ export class Painting {
   }
   dispose(): void {
     this.disposed = true;
+    // (its pictures given back at once, not when the browser next cleans up)
+    for (const c of [this.under?.canvas, this.building?.canvas, ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
     this.under = this.building = null;
     this.unheal();
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
