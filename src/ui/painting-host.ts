@@ -736,7 +736,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const fid = await folderOf(a);
     let { record, duplicate } = await assets.importFileDetailed(file, true);
     // (the library keeps one item per content: a file the same as one there, under another name, gets its name inside to be a file of its own)
-    if (duplicate && record.name !== file.name && !file.type.startsWith("image/")) {
+    if (duplicate && record.name !== file.name && /\.(kra|ora)$/i.test(file.name)) {
       const parts = [...(await readZip(file)).values()].filter((e) => e.name !== "canvast/file-name.txt").map((e) => ({ name: e.name, data: e.data }));
       parts.push({ name: "canvast/file-name.txt", data: new Blob([file.name], { type: "text/plain" }) });
       ({ record } = await assets.importFileDetailed(new File([await writeZip(parts)], file.name, { type: file.type }), true));
