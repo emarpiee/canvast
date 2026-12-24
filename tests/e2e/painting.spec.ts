@@ -3281,11 +3281,20 @@ test.describe("the Painting view", () => {
     await command(p, "painting.sessions");
     const sm = p.getByTestId("painting-sessions");
     await expect(sm.getByRole("option", { name: /Night work/ })).toHaveAttribute("aria-selected", "true");
+    const kept = (JSON.parse(String(await p.evaluate(() => window.__canvastDebug.getSetting("painting.sessions")))) as Array<{ items: string[] }>)[0]!.items;
     await sm.getByRole("button", { name: "Switch To" }).click();
     await expect(sm).toBeHidden();
-    // (every saved painting that was open comes back, one of them shown)
-    const kept = (JSON.parse(String(await p.evaluate(() => window.__canvastDebug.getSetting("painting.sessions")))) as Array<{ items: string[] }>)[0]!.items;
-    await expect.poll(async () => (await state(p)).docs.length).toBe(kept.length);
+    // (a painting with changes not saved is asked about first, as Close All asks: Discard; then every saved painting comes back)
+    const asked = p.getByTestId("choose-dialog");
+    await expect
+      .poll(async () => {
+        if (await asked.isVisible()) {
+          await asked.getByText("Discard").click();
+          await asked.getByRole("button", { name: "Close" }).click();
+        }
+        return (await state(p)).docs.length;
+      }, { timeout: 15000 })
+      .toBe(kept.length);
     expect(kept).toContain((await state(p)).hash);
     await command(p, "painting.open", { hash: s.hash });
     await command(p, "painting.sessionRename", { name: "Night work", to: "Inks" });
