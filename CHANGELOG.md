@@ -52,6 +52,7 @@
 - **Fixed:** painting on a computer without a graphics card runs at full speed: the painting was shown through a graphics card the browser only imitates, about twice as slow there; such a computer now gets the 2D view by itself ([Painting](MANUAL.md#painting))
 - **Fixed before release:** the Colour panel's history, standing beside the picker, was drawn under the picker's square
 - **Fixed:** a large painting of many layers (as a 30-50 MB file) no longer stops the app on a layer click, a layer shown or hidden, or an undo: the painting is drawn again in pieces while the app goes on, and up to a quarter of the computer's memory keeps the layers ready (only 512 MB did, so most layers were made again at every step) ([Painting](MANUAL.md#painting))
+- **Fixed:** saving a large painting as KRA and its autosave copy no longer stop the app for seconds: each layer is written from the parts it keeps, a layer at a time, and a group's thumbnail is drawn again only when something in it changed ([Painting](MANUAL.md#painting))
 
 ### For developers
 

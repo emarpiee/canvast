@@ -1,3 +1,4 @@
+import { TILE as SQ, tileOf } from "./tiles";
 import { Painting, ctxOf, makeCanvas, squaresOf, knownLayerBlend, newDocInfo, type Canvas, type DocInfo, type LayerMeta } from "./engine";
 import { compositeId, layerBlendId } from "./composite-ops";
 import { cleanColorize, colorizeSig, keyIndex } from "./colorize";
@@ -121,6 +122,27 @@ function tilesOf(c: Canvas, pixelSize: number, byte: (px: Uint8ClampedArray, i: 
       if (any) tiles.push({ x: tx, y: ty, data });
     }
   return tiles;
+}
+/** A pixel layer's tiles of the original straight from its kept squares (each of `SQ` px, cut in the original's tiles), never its whole
+ *  picture made and read back: the same bytes as `rgbaTiles` of its picture. */
+function squareTiles(squares: ReadonlyArray<[string, ImageData]>): Tile[] {
+  const tiles: Tile[] = [];
+  for (const [key, img] of squares) {
+    const [sx, sy] = tileOf(key), d = img.data, W = img.width, H = img.height;
+    for (let oy = 0; oy < H; oy += TILE)
+      for (let ox = 0; ox < W; ox += TILE) {
+        const data = new Uint8Array(TILE * TILE * 4);
+        let any = false;
+        for (let y = 0; y < TILE && oy + y < H; y++)
+          for (let x = 0; x < TILE && ox + x < W; x++) {
+            const i = ((oy + y) * W + ox + x) * 4, k = (y * TILE + x) * 4;
+            if (d[i + 3] !== 0) any = true;
+            data[k] = d[i + 2]!; data[k + 1] = d[i + 1]!; data[k + 2] = d[i]!; data[k + 3] = d[i + 3]!;
+          }
+        if (any) tiles.push({ x: sx * SQ + ox, y: sy * SQ + oy, data });
+      }
+  }
+  return tiles.sort((a, b) => a.y - b.y || a.x - b.x);
 }
 const rgbaTiles = (c: Canvas): Tile[] =>
   tilesOf(c, 4, (d, i, o, k) => ((o[k] = d[i + 2]!), (o[k + 1] = d[i + 1]!), (o[k + 2] = d[i]!), (o[k + 3] = d[i + 3]!)), (d, i) => d[i + 3] === 0);
@@ -302,8 +324,11 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
       return masks ? `${pad}<layer ${attrs}>\n${masks}${pad}</layer>\n` : `${pad}<layer ${attrs}/>\n`;
     }
     // (another kind of layer, a file layer or a vector layer without its SVG, is written as its picture too, so the original shows it)
-    const c = n.kind === "paint" ? p.pictureOf(n.id) : p.layerPicture(n.id);
-    device(file, writeTiles(4, c ? rgbaTiles(c) : []), new Uint8Array(4));
+    // (a pixel layer from its squares; the app given a moment between layers, so writing a large file never stops it)
+    const sq = n.kind === "paint" ? p.squares(n.id) : null;
+    const c = sq ? null : n.kind === "paint" ? p.pictureOf(n.id) : p.layerPicture(n.id);
+    device(file, writeTiles(4, sq ? squareTiles(sq) : c ? rgbaTiles(c) : []), new Uint8Array(4));
+    await new Promise((r) => setTimeout(r, 0));
     const lockAlpha = n.kind === "paint" ? ` channellockflags="${n.alphaLock ? "1110" : "1111"}" onionskin="0"` : "";
     return masks ? `${pad}<layer ${attrs}${lockAlpha}>\n${masks}${pad}</layer>\n` : `${pad}<layer ${attrs}${lockAlpha}/>\n`;
   };

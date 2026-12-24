@@ -1028,6 +1028,18 @@ export class Painting {
     this.canvases.coldSet(id);
     this.bump(id);
   }
+  /** A pixel layer's kept squares as they are now (its key "x,y" in squares of `TILE`, and its pixels), to write it without its whole
+   *  picture; null when it has none kept, or a change on it is not kept yet. */
+  squares(id: string): Array<[string, ImageData]> | null {
+    const n = this.find(id)?.node;
+    if (!n?.tiles || this.dirty.has(id) || this.stand?.id === id) return null;
+    const out: Array<[string, ImageData]> = [];
+    for (const [k, v] of n.tiles) {
+      const t = this.bank.get(v);
+      if (t) out.push([k, t]);
+    }
+    return out;
+  }
   /** A layer's or mask's whole picture to read (saving it): the one there, or one made from its squares for the moment, not kept. */
   pictureOf(id: string): Canvas | undefined {
     return this.canvases.peek(id) ?? (this.canvases.isCold(id) ? this.buildPic(id) : undefined);
