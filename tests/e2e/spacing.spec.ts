@@ -54,6 +54,16 @@ async function surfaces(app: App, density: string): Promise<string[]> {
   await p.getByTestId("asset-card").first().click();
   await look("the Library, an item's details");
   for (const [id, what] of [["library.rename", "Rename"], ["library.renameAll", "Rename them"], ["library.organize", "Organize"]] as const) await dialogOf(id, what);
+  // the painting view: every panel, each in front in its place (Tool Options with the stabilizer's rows too)
+  await command(p, "go.painting");
+  await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as { open?: boolean } | null)?.open === true)).toBe(true);
+  await command(p, "painting.smoothing", { type: "stabilizer" });
+  const panels = await p.evaluate(() => Object.keys((window.__canvastDebug.painting() as unknown as { panels: Record<string, boolean> }).panels));
+  for (const panel of panels) {
+    await command(p, "painting.showPanel", { panel, on: true });
+    await look(`the painting view, its ${panel} panel`);
+  }
+  await command(p, "painting.smoothing", { type: "basic" });
   // every page of Settings
   const tabs = await p.evaluate(() => window.__canvastDebug.commandList().map((c) => c.id).filter((id) => id.startsWith("settings.tab:")));
   for (const id of tabs) {
