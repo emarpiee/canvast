@@ -91,7 +91,7 @@ try {
       const done = await Promise.race([fn().then(drawn).then(() => true), wait(60000).then(() => false)]).catch((e) => (console.log("error", name, String(e).slice(0, 200)), false));
       const ms = done ? Date.now() - t0 : `over ${Date.now() - t0}`;
       if (cdp) writeFileSync(`act-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
-      console.log(JSON.stringify({ action: name, ms, mem: memory() }));
+      console.log(JSON.stringify({ action: name, ms, mem: memory(), parts: (await state()).memory }));
       await wait(1500);
     };
     const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };

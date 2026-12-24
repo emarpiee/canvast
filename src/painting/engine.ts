@@ -525,6 +525,12 @@ export class Painting {
   undoKept = UNDO_KEPT;
   undoBytes = UNDO_BYTES;
   /** The bytes undo and redo hold beyond the layers as they are now. */
+  /** Where the painting's memory goes, in MB: its squares (with undo's), the whole layers kept ready, and the sheets of its own size. */
+  memoryParts(): { squares: number; history: number; ready: number; sheets: number } {
+    const mb = (b: number): number => Math.round(b / 1048576), one = this.width * this.height * 4;
+    const sheets = 1 + (this.scratchPair ? 2 : 0) + (this.under ? 1 : 0);
+    return { squares: mb(this.bank.bytes + this.selBank.bytes), history: mb(this.historyBytes()), ready: mb(this.canvases.size * one), sheets: mb(sheets * one) };
+  }
   historyBytes(): number {
     let now = this.selVersion === null ? 0 : (this.selBank.get(this.selVersion)?.data.byteLength ?? 0);
     for (const n of walk(this.nodes)) if (n.tiles) now += this.bank.bytesOf(n.tiles);
