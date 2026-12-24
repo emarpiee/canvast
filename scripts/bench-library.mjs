@@ -39,6 +39,7 @@ const THUMBS = args.includes("--thumbs");
 const MEMORY = args.includes("--memory");
 /** --mp M: how many megapixels a big picture (--thumbs) has: 12 as a phone's photo, 48 as a scan or a finished painting. */
 const MP = Number(opt("--mp", 12));
+const PROBE = opt("--probe", "");
 const CANVASES = Number(opt("--canvases", 0));
 const ms = (t) => `${((performance.now() - t) / 1000).toFixed(1)} s`;
 const results = [];
@@ -203,28 +204,26 @@ async function memoryPass({ app, page }) {
   for (const f of [0.3, 0.5, 0.7, 0.9, 0.4, 0.8]) { await page.evaluate((k) => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop = sc.scrollHeight * k; }, f); far.push(await whole()); await page.waitForTimeout(500); }
   console.log(`cpu, blank: ms until no card in view is blank: the next six screens ${near.join(" ")}; six jumps far away ${far.join(" ")}`);
   await view("notes");
-  if (args.includes("--probe")) {
+  if (PROBE) {
     // (what makes the browser give back the pictures it keeps of the Library after a jump around it: one thing at a time, each measured)
     const tab = async () => { let t = 0; for (const pid of await app.evaluate(({ app }) => app.getAppMetrics().filter((m) => m.type === "Tab").map((m) => m.pid))) t += pss(pid); return Math.round(t); };
     const press = () => cdp.send("Memory.simulatePressureNotification", { level: "critical" });
-    // (left after jumps, asked after a wait: how late the browser still gives them back; and how long the cards are blank when the Library is opened again)
-    for (const wait of [20, 10, 5, 2, 15, 25, 5]) {
-      await view("assets");
-      const back = await whole();
-      for (const f of [0.3, 0.5, 0.7, 0.9, 0.4, 0.8]) { await page.evaluate((k) => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop = sc.scrollHeight * k; }, f); await whole(); await page.waitForTimeout(500); }
-      await view("notes");
-      await page.waitForTimeout(wait * 1000);
-      const had = await tab();
-      await press();
-      await page.waitForTimeout(1500);
-      const has = await tab();
-      await view("assets");
-      const again = await whole();
-      await view("notes");
-      console.log(`cpu, probe: asked ${wait} s after leaving: page ${had} -> ${has} MB; the Library's cards whole again after ${again} ms (${back} ms after the rest before)`);
-      await page.waitForTimeout(3000);
-      await press();
-    }
+    // (just left after jumps, once each start: "app": the app's own rest asked for at 20 s; "wait": left alone until its rest at 30 s; "system": the
+    // system's asking alone at 20 s. Then the system asks too: what the app's asking left behind.)
+    const say = async (what) => console.log(`cpu, probe ${PROBE}: ${what}: page ${await tab()} MB, let go ${JSON.stringify(await page.evaluate(() => window.__canvastDebug.restInfo()))}`);
+    await say("just left");
+    await page.waitForTimeout(20_000);
+    await say("20 s after");
+    if (PROBE === "app") await page.evaluate(() => window.__canvastDebug.restNow());
+    if (PROBE === "system") await press();
+    await page.waitForTimeout(4000);
+    await say("24 s after");
+    await page.waitForTimeout(14_000);
+    await say("38 s after");
+    await press();
+    await page.waitForTimeout(3000);
+    await say("the system asked at 38 s");
+    await madeOf();
     sampling = false;
     await sampler;
     return;
