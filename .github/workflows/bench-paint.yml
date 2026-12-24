@@ -1,0 +1,67 @@
+# Painting with real input at hand speed (scripts/bench-paint.mjs): the frames while painting, dropped frames and the pen-up, for a few
+# brushes; beside it, another painting app timed the same way on the same kind of machine (no graphics card on either). Run by hand, or
+# by pushing a branch named bench/paint… (a workflow not yet on main cannot be run by hand), with the defaults.
+name: Bench paint
+
+on:
+  push:
+    branches: ["bench/paint*"]
+  workflow_dispatch:
+    inputs:
+      size:
+        description: The painting's size, width x height
+        default: "3000x2000"
+      profile:
+        description: "1: also where the time went (CPU profiles in the run's artifact)"
+        default: "0"
+      other:
+        description: "Another painting app to time beside it: a public GitHub repository served as it is (empty: none)"
+        default: "seelnon/concept-brute"
+
+permissions:
+  contents: read
+
+jobs:
+  canvast:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Paint
+        env:
+          SIZE: ${{ inputs.size || '3000x2000' }}
+          PROF: ${{ inputs.profile == '1' && '1' || '' }}
+        run: W=${SIZE%x*} H=${SIZE#*x} timeout 1800 node scripts/bench-paint.mjs
+      - if: inputs.profile == '1'
+        uses: actions/upload-artifact@v4
+        with:
+          name: paint-profiles
+          path: "*.cpuprofile"
+  other:
+    if: github.event_name == 'push' || inputs.other != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Fetch it (only served, never built into canvast)
+        env:
+          REPO: ${{ inputs.other || 'seelnon/concept-brute' }}
+        run: git clone --depth 1 "https://github.com/$REPO" /tmp/other
+      - name: Paint
+        run: |
+          (cd /tmp/other && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+          URL=http://127.0.0.1:8765/index.html timeout 600 node scripts/bench-paint.mjs

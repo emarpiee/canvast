@@ -1,0 +1,112 @@
+// Painting with real input at hand speed (the painting tool's lag): strokes dragged with the mouse at about 120 moves a second over a
+// painting of `W` × `H`, for a few brushes and sizes, alone and over layers with blend modes. Prints, for each case, the frames while
+// painting (the median and slowest gap, how many were over 33 ms: a dropped frame you feel), the long tasks, and how long the pen-up took.
+// PROF=1: a CPU profile of each case (read them with `npm run bench:profile -- <file>`).
+// URL=<address>: another painting app at that address timed the same way instead (its largest canvas, whatever brush it starts with), to
+// compare on the same machine.
+// Run from the repo root: node scripts/bench-paint.mjs [canvast-x.AppImage]
+import { writeFileSync } from "node:fs";
+import { chromium } from "@playwright/test";
+import { openApp } from "./lib/bench-app.mjs";
+
+const W = Number(process.env.W ?? 3000), H = Number(process.env.H ?? 2000);
+const other = process.env.URL;
+const { page, close } = other ? await (async () => {
+  const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  await page.goto(other);
+  return { page, close: () => browser.close() };
+})() : await openApp(process.argv[2]);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const run = async (id, options = {}) => {
+  const r = await page.evaluate(([i, o]) => window.__canvastDebug.runCommand(i, o, "test"), [id, options]);
+  if (!r?.ok) throw new Error(`the command ${id}: ${r?.error ?? ""}`);
+};
+const state = () => page.evaluate(() => window.__canvastDebug.painting());
+
+const CASES = [
+  { name: "round hard 20 px", brush: "round-hard", size: 20 },
+  { name: "round soft 80 px", brush: "round-soft", size: 80 },
+  { name: "round soft 300 px", brush: "round-soft", size: 300 },
+  { name: "pencil 8 px", brush: "pencil", size: 8 },
+  { name: "wet 60 px", brush: "wet", size: 60 },
+  { name: "smear 60 px", brush: "smear", size: 60 },
+  { name: "round soft 80 px, 6 layers, multiply", brush: "round-soft", size: 80, layers: 6 },
+];
+
+try {
+  if (other) {
+    await wait(8000);
+    // (its largest canvas is where it paints)
+    const id = await page.evaluate(() => { const c = [...document.querySelectorAll("canvas")].sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0]; if (c) c.dataset.bench = "1"; return c ? `${c.clientWidth} x ${c.clientHeight}` : null; });
+    if (!id) throw new Error("no canvas on that page");
+    console.log("other app, its canvas", id);
+    CASES.splice(0, CASES.length, { name: "its first brush" });
+  }
+  if (!other) await run("go.painting");
+  await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
+  if (!other) {
+    await run("painting.new", { width: W, height: H });
+    await run("painting.smoothing", { type: "none" });
+    await run("painting.colour", { hex: "#3060c0" });
+    await run("painting.opacity", { value: 1 });
+    await run("painting.fit").catch(() => {});
+    await wait(1500);
+  }
+  const box = await page.locator(other ? "canvas[data-bench]" : ".pt-stage").boundingBox();
+  console.log("painting", W, "x", H, "view", Math.round(box.width), "x", Math.round(box.height));
+  const results = [];
+  for (const c of CASES) {
+    if (c.layers) for (let k = 0; k < c.layers; k++) {
+      await run("painting.layerNew");
+      await run("painting.layerSet", { blend: "multiply", opacity: 0.8 });
+    }
+    if (c.brush) await run("painting.brush", { id: c.brush });
+    if (c.size) await run("painting.size", { px: c.size });
+    await wait(500);
+    const before = other ? 0 : (await state()).strokes;
+    await page.evaluate(() => {
+      const w = window, frames = [], long = [];
+      w.__f = frames; w.__l = long;
+      const tick = (t) => { if (w.__f !== frames) return; frames.push(t); requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+      w.__o?.disconnect();
+      w.__o = new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push(e.duration); });
+      w.__o.observe({ type: "longtask" });
+    });
+    const cdp = process.env.PROF ? await page.context().newCDPSession(page) : null;
+    if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.start"); }
+    // (three strokes of loops and zigzags across the view, a move every 8 ms, as a hand draws)
+    let up = 0;
+    for (let s = 0; s < 3; s++) {
+      const cx = box.x + box.width * (0.25 + 0.25 * s), cy = box.y + box.height / 2, r = Math.min(box.width, box.height) * 0.3;
+      await page.mouse.move(cx + r, cy);
+      await page.mouse.down();
+      for (let i = 1; i <= 150; i++) {
+        const t = (i / 150) * Math.PI * 4;
+        await page.mouse.move(cx + r * Math.cos(t) * (0.6 + 0.4 * Math.sin(t * 3)), cy + r * Math.sin(t));
+        await wait(8);
+      }
+      const t0 = Date.now();
+      await page.mouse.up();
+      if (other) await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      else await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, before + s + 1, { timeout: 60000 });
+      up = Math.max(up, Date.now() - t0);
+    }
+    if (cdp) {
+      const { profile } = await cdp.send("Profiler.stop");
+      const file = `paint-${c.name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`;
+      writeFileSync(file, JSON.stringify(profile));
+      console.log("profile", file);
+    }
+    const { frames, long } = await page.evaluate(() => { const w = window, r = { frames: w.__f, long: w.__l }; w.__f = null; return r; });
+    const gaps = frames.slice(1).map((t, i) => t - frames[i]).sort((a, b) => a - b);
+    const q = (p) => (gaps.length ? gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))] : NaN);
+    const r = { case: c.name, frames: gaps.length, median: +q(0.5).toFixed(1), p95: +q(0.95).toFixed(1), worst: +(gaps.at(-1) ?? NaN).toFixed(1), dropped: gaps.filter((g) => g > 33).length, longTasks: long.length, longMs: Math.round(long.reduce((a, b) => a + b, 0)), penUpMs: up };
+    results.push(r);
+    console.log(JSON.stringify(r));
+    if (!other) await run("painting.undo").catch(() => {});
+  }
+  console.table(results);
+} finally {
+  await close();
+}
