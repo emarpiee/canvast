@@ -286,6 +286,17 @@ export function squaresOf(c: Canvas): Map<string, ImageData> {
   }
   return out;
 }
+/** The squares with paint of pixels of the painting's size, cut from them as they are (no canvas between, so nothing is rounded). */
+export function squaresOfImage(img: ImageData): Map<string, ImageData> {
+  const out = new Map<string, ImageData>(), W = img.width, src = img.data;
+  for (const k of tilesIn(0, 0, W, img.height, W, img.height)) {
+    const [tx, ty] = tileOf(k), x0 = tx * TILE, y0 = ty * TILE, w = Math.min(TILE, W - x0), h = Math.min(TILE, img.height - y0);
+    const t = new ImageData(w, h), d = t.data;
+    for (let y = 0; y < h; y++) d.set(src.subarray(((y0 + y) * W + x0) * 4, ((y0 + y) * W + x0 + w) * 4), y * w * 4);
+    if (!isEmpty(t)) out.set(k, t);
+  }
+  return out;
+}
 const isEmpty = (d: ImageData): boolean => {
   const a = d.data;
   for (let i = 3; i < a.length; i += 4) if (a[i]) return false;

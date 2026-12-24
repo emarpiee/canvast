@@ -1,5 +1,5 @@
 import { TILE as SQ, tileOf } from "./tiles";
-import { Painting, ctxOf, makeCanvas, squaresOf, knownLayerBlend, newDocInfo, type Canvas, type DocInfo, type LayerMeta } from "./engine";
+import { Painting, ctxOf, makeCanvas, squaresOf, squaresOfImage, knownLayerBlend, newDocInfo, type Canvas, type DocInfo, type LayerMeta } from "./engine";
 import { compositeId, layerBlendId } from "./composite-ops";
 import { cleanColorize, colorizeSig, keyIndex } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
@@ -474,13 +474,21 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
   let active = "";
   /** A device's pixels onto a painting-sized canvas: its default pixel first, then its tiles (offset by the node's place). */
   const device = async (file: string, ox: number, oy: number, selection: boolean | string): Promise<Canvas | null> => {
+    const img = await deviceImage(file, ox, oy, selection);
+    if (!img) return null;
+    const c = makeCanvas(W, H);
+    ctxOf(c).putImageData(img, 0, 0);
+    return c;
+  };
+  /** A device's pixels, as the painting's size (a paint layer's squares are cut from them straight, with no canvas between). */
+  const deviceImage = async (file: string, ox: number, oy: number, selection: boolean | string): Promise<ImageData | null> => {
     const bytes = await bytesOf(await get(`${name}/layers/${file}`));
     const read = bytes ? readTiles(bytes) : null;
     if (!read) return null;
     // (a selection's byte as grey; a key stroke's (`selection` its colour) as its alpha in that colour)
     const px = selection ? null : pixelReader(space)!, rgb = typeof selection === "string" ? [1, 3, 5].map((k) => parseInt(selection.slice(k, k + 2), 16)) : null;
     if (px && read.pixelSize !== px.size) return null;
-    const c = makeCanvas(W, H), x = ctxOf(c), img = x.createImageData(W, H), d = img.data;
+    const img = new ImageData(W, H), d = img.data;
     const def = await bytesOf(await get(`${name}/layers/${file}.defaultpixel`));
     const put = (src: Uint8Array, i: number, o: number): void => {
       if (rgb) (d[o] = rgb[0]!), (d[o + 1] = rgb[1]!), (d[o + 2] = rgb[2]!), (d[o + 3] = src[i]!);
@@ -498,8 +506,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
           put(t.data, (y * TILE + xx) * read.pixelSize, (py * W + pxx) * 4);
         }
       }
-    x.putImageData(img, 0, 0);
-    return c;
+    return img;
   };
   const num = (v: string | undefined, d: number): number => (v === undefined || !Number.isFinite(Number(v)) ? d : Number(v));
   const config = async (file: string): Promise<string | null> => (await get(`${name}/layers/${file}.filterconfig`))?.text() ?? null;
@@ -596,8 +603,8 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       }
     } else if (type === "paintlayer") {
       node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
-      const c = await device(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)), false);
-      if (c) pixels.set(node.id, squaresOf(c));
+      const img = await deviceImage(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)), false);
+      if (img) pixels.set(node.id, squaresOfImage(img));
     } else return null;
     if (a["uuid"]) byUuid.set(a["uuid"], node.id);
     readExtra(node, extra, (prefix) => own(undefined, prefix), pngs);
