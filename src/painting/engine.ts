@@ -544,7 +544,7 @@ export class Painting {
   /** Where the painting's memory goes, in MB: its squares (with undo's), the whole layers kept ready, and the sheets of its own size. */
   memoryParts(): { squares: number; history: number; ready: number; sheets: number } {
     const mb = (b: number): number => Math.round(b / 1048576), one = this.width * this.height * 4;
-    const sheets = 1 + (this.scratchPair ? 2 : 0) + (this.under ? 1 : 0);
+    const sheets = 1 + (this.scratchPair ? 2 : 0) + (this.under ? 1 : 0) + this.groupPool.length;
     return { squares: mb(this.bank.bytes + this.selBank.bytes), history: mb(this.historyBytes()), ready: mb(this.canvases.size * one), sheets: mb(sheets * one) };
   }
   historyBytes(): number {
@@ -592,6 +592,7 @@ export class Painting {
   peek: ReadonlySet<string> = new Set();
   private readonly dirty = new Map<string, Set<string>>();
   private groupPool: Canvas[] = [];
+  private poolWait = 0;
   private scratchPair: [Canvas, Canvas] | null = null;
   /** The selection before the last Select none, for Reselect (Ctrl+Shift+D). */
   lastSel: Canvas | null = null;
@@ -1667,6 +1668,12 @@ export class Painting {
   }
   private give(c: Canvas): void {
     if (c.width === this.width && c.height === this.height && this.groupPool.length < 8) this.groupPool.push(c);
+    // (kept for the next draw, given back a few seconds after the last: a still painting holds no spare sheet of its size)
+    clearTimeout(this.poolWait);
+    this.poolWait = setTimeout(() => {
+      for (const p of this.groupPool) freeCanvas(p);
+      this.groupPool.length = 0;
+    }, 3000) as unknown as number;
   }
   /** How deep clone layers are drawn inside each other (a clone of a clone… stops). */
   private cloneDepth = 0;
@@ -2022,6 +2029,7 @@ export class Painting {
   }
   dispose(): void {
     this.disposed = true;
+    clearTimeout(this.poolWait);
     // (its pictures given back at once, not when the browser next cleans up)
     for (const c of [this.under?.canvas, ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
     this.under = null;

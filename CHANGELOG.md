@@ -60,6 +60,7 @@
 - **Fixed:** a closed painting, and the large pictures a painting lets go of, give their memory back at once, not when the browser next cleans up (after a big painting was closed, its gigabyte stayed taken for a long time) ([Painting](MANUAL.md#painting))
 - **Fixed:** a stroke on a painting of many full layers no longer lags while the app is still preparing the layers under it: what is under the painted layer is made a square at a time, where the brush first goes or while idle, so each step of a stroke draws only its layer and those over it ([Painting](MANUAL.md#painting))
 - **Changed:** a layer is kept in squares of 64 px, as the original keeps them, so a line or a patch of shading takes little more memory than its own pixels (a large file of line art and shading opens in about half the memory) ([Painting](MANUAL.md#painting))
+- **Fixed:** a painting no longer keeps spare sheets of its size after drawing: they are given back a few seconds after the last draw (a large file kept up to several hundred MB of them for good) ([Painting](MANUAL.md#painting))
 
 ### For developers
 
