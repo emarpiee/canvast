@@ -13,12 +13,13 @@
 // Library view scrolled a little, the Notes view, and the canvas again, 45 s of rest at each: every process's own share of memory as the
 // system counts it (PSS), at its highest and at rest, the script heaps after a full collection (what is really kept), and what the page's
 // and the main process's memory is made of (Chromium's own count). Then a board of 100 pictures, looked at one by one, and an empty
-// board after it. Only that. Run it at several N to see what grows with the workspace; with --thumbs the pictures are 12-megapixel ones.
+// board after it. --canvases C (with --memory): C canvases of 600 things and 30 GB of files, and in place of those views, 30 of the canvases
+// opened one after another, then the Library view and the canvas again. Only that. Run it at several N to see what grows with the workspace; with --thumbs the pictures are 12-megapixel ones.
 import { _electron as electron } from "@playwright/test";
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { makeWorkspace } from "./lib/bench-workspace.mjs";
+import { addBigFiles, addCanvases, makeWorkspace } from "./lib/bench-workspace.mjs";
 
 const args = process.argv.slice(2);
 const N = Number(args[0]);
@@ -36,6 +37,7 @@ const SCROLL = args.includes("--scroll");
  *  their pictures, how many fail, and the memory it takes (B42: an older computer, a large synced workspace). Only that, then it stops. */
 const THUMBS = args.includes("--thumbs");
 const MEMORY = args.includes("--memory");
+const CANVASES = Number(opt("--canvases", 0));
 const ms = (t) => `${((performance.now() - t) / 1000).toFixed(1)} s`;
 const results = [];
 const note = (what, value) => (results.push([what, value]), console.log(`${what}: ${value}`));
@@ -45,7 +47,8 @@ const marker = join(dir, ".bench-items");
 const kind = MEMORY ? (THUMBS ? "M" : "m") : THUMBS ? "t" : SCROLL ? "p" : "x";
 if (!existsSync(marker) || Number(String(statSync(marker).size)) !== N || readFileSync(marker, "utf8")[0] !== kind) {
   const t = performance.now();
-  makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL || (MEMORY && !THUMBS), big: THUMBS, notes: MEMORY ? 10 : 0 });
+  const made = makeWorkspace(dir, N, { perFolder: PER_FOLDER, pictures: SCROLL || (MEMORY && !THUMBS), big: THUMBS, notes: MEMORY ? 10 : 0 });
+  if (CANVASES) (addCanvases(dir, made.items, CANVASES), addBigFiles(dir, made.items, made.folders, 30));
   writeFileSync(marker, kind.repeat(N));
   note(`made ${N.toLocaleString()} files`, ms(t));
 }
@@ -77,7 +80,7 @@ async function open(device, view = "assets") {
     }
     throw new Error(`the Library never counted ${n} items`);
   };
-  await listed(N);
+  await listed(CANVASES ? N + 300 : N);
   return { app, page, ready, listed: ms(t), until: listed };
 }
 const heap = (page) => page.evaluate(() => (performance.memory ? `${Math.round(performance.memory.usedJSHeapSize / 2 ** 20)} MB` : "?"));
@@ -88,6 +91,8 @@ note("first open, new device: page ready", s.ready);
 note("first open, new device: the Library view shows every item", s.listed);
 note("first open: page heap", await heap(s.page));
 if (MEMORY) {
+  // (every canvas read in from the folder, before this device's copy is closed and opened again)
+  if (CANVASES) await s.page.waitForFunction((n) => window.__canvastDebug.session().tree.flatMap((b) => b.canvases).filter((c) => c.objectCount > 0).length >= n, CANVASES, { timeout: 600_000, polling: 1000 });
   await s.page.evaluate(() => window.__canvastDebug.setView("canvas"));
   await s.page.evaluate(() => window.__canvastDebug.flushStorage());
   await s.app.close();
@@ -150,6 +155,18 @@ async function memoryPass({ app, page }) {
   };
   const view = (v) => page.evaluate((x) => window.__canvastDebug.setView(x), v);
   await look("Opened on the canvas");
+  if (CANVASES) {
+    const ids = await page.evaluate(() => window.__canvastDebug.session().tree.flatMap((b) => b.canvases).filter((c) => c.objectCount > 0).map((c) => c.id));
+    console.log(`  canvases with things on them: ${ids.length} of ${CANVASES}`);
+    if (ids.length < CANVASES) throw new Error("not every canvas was taken in from the folder");
+    for (const id of ids.slice(0, 30)) { await page.evaluate((i) => window.__canvastDebug.runCommand(`canvas.open:${i}`, {}, "test"), id); await page.waitForTimeout(800); }
+    await look("30 canvases opened one after another");
+    await view("assets");
+    await page.locator('[data-testid="asset-card"]').first().waitFor();
+    await page.waitForTimeout(3000);
+    await view("canvas");
+    await look("The Library view, then the canvas");
+  } else {
   await view("assets");
   await page.locator('[data-testid="asset-card"]').first().waitFor();
   for (let i = 0; i < 10; i++) { await page.evaluate(() => { const sc = document.querySelector(".assets-scroll"); sc.scrollTop += sc.clientHeight; }); await page.waitForTimeout(400); }
@@ -175,6 +192,7 @@ async function memoryPass({ app, page }) {
   await look("40 of them looked at one by one, then the board");
   await page.evaluate(() => window.__canvastDebug.workspaceOp("newBoard"));
   await look("An empty board after it");
+  }
   sampling = false;
   await sampler;
   await cdp.detach();

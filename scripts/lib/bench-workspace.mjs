@@ -1,7 +1,7 @@
 // A workspace folder of N library files, as another device would have made it (the files in library/<folder>/, the library index in
 // parts), for the benchmarks and stress runs that open it in the desktop app. Each file's bytes are its own text, so its hash is known.
 import { createHash } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, ftruncateSync, mkdirSync, openSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deflateSync } from "node:zlib";
 
@@ -25,6 +25,15 @@ export function benchPicture(i, big = false) {
   return { bytes: Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", head), chunk("IDAT", deflateSync(raw, big ? { level: 1 } : {})), chunk("IEND", Buffer.alloc(0))]), w, h };
 }
 
+/** The library's index, one part per first character of the hash. */
+function writeIndex(dir, items, folders) {
+  const parts = new Map();
+  for (const i of items) (parts.get(i.hash[0]) ?? parts.set(i.hash[0], []).get(i.hash[0])).push(i);
+  mkdirSync(join(dir, ".canvast/library"), { recursive: true });
+  for (const [k, list] of parts) writeFileSync(join(dir, `.canvast/library/items-${k}.json`), `{"format":"canvast-library-items","version":2,\n"items":[\n${list.map((i) => JSON.stringify(i)).join(",\n")}\n]}\n`);
+  writeFileSync(join(dir, ".canvast/library/index.json"), `${JSON.stringify({ format: "canvast-library", version: 2, folders, parts: [...parts.keys()].sort() })}\n`);
+}
+
 /**
  * Make `dir` afresh with `n` files, `perFolder` to a folder. `nest`: every folder but each `nest`-th sits inside the one before it
  * (library/a/b/c/…), to stand for folders inside folders. `pictures`: each file a real small PNG (benchPicture), for what draws
@@ -36,7 +45,6 @@ export function makeWorkspace(dir, n, { perFolder = 1000, nest = 0, pictures = f
   const folders = [];
   const pathOf = new Map();
   const items = [];
-  const parts = new Map();
   for (let i = 0; i < n; i++) {
     const f = Math.floor(i / perFolder);
     const folderId = `f${String(f).padStart(5, "0")}`;
@@ -56,10 +64,52 @@ export function makeWorkspace(dir, n, { perFolder = 1000, nest = 0, pictures = f
     const hash = createHash("sha256").update(bytes).digest("hex");
     const item = { hash, file, name, type: note ? "text/markdown" : "image/png", size: bytes.length, pixelW: pic ? pic.w : note ? 0 : 1, pixelH: pic ? pic.h : note ? 0 : 1, importedAt: 1_700_000_000_000 + i, tags: [], favorite: false, folderId, note: "", fields: [], state: "active" };
     items.push(item);
-    (parts.get(hash[0]) ?? parts.set(hash[0], []).get(hash[0])).push(item);
   }
-  mkdirSync(join(dir, ".canvast/library"), { recursive: true });
-  for (const [k, list] of parts) writeFileSync(join(dir, `.canvast/library/items-${k}.json`), `{"format":"canvast-library-items","version":2,\n"items":[\n${list.map((i) => JSON.stringify(i)).join(",\n")}\n]}\n`);
-  writeFileSync(join(dir, ".canvast/library/index.json"), `${JSON.stringify({ format: "canvast-library", version: 2, folders, parts: [...parts.keys()].sort() })}\n`);
+  writeIndex(dir, items, folders);
   return { items, folders };
+}
+
+const idOf = (text) => createHash("md5").update(text).digest("hex");
+
+/**
+ * `count` canvases, twenty to a board, in a folder of `makeWorkspace`, as another device would have saved them: on each, 60 of the
+ * library's pictures and 540 pen lines of 60 points (what a used reference board holds). `items`: what `makeWorkspace` returned.
+ */
+export function addCanvases(dir, items, count, { pictures = 60, lines = 540 } = {}) {
+  const pics = items.filter((i) => i.type === "image/png");
+  const boards = [];
+  for (let c = 0; c < count; c++) {
+    if (c % 20 === 0) {
+      const n = `Bench board ${boards.length + 1}`, folder = `.canvast/boards/bench_board_${boards.length + 1}`;
+      boards.push({ id: idOf(n), name: n, folder, canvases: [] });
+      mkdirSync(join(dir, folder), { recursive: true });
+    }
+    const board = boards.at(-1), id = idOf(`canvas ${c}`), file = `${board.folder}/canvas_${c + 1}.cvst`;
+    const objects = [];
+    const base = (k) => ({ id: idOf(`${c}/${k}`), ax: `${(k % 30) * 300}p0`, ay: `${Math.floor(k / 30) * 300}p0`, unit: 0, z: k + 1, opacity: 1, attachmentTargetId: null });
+    for (let k = 0; k < pictures; k++) {
+      const p = pics[(c * pictures + k) % pics.length];
+      objects.push({ ...base(k), kind: "image", assetId: p.hash, w: 240, h: (240 * p.pixelH) / p.pixelW, pixelW: p.pixelW, pixelH: p.pixelH });
+    }
+    for (let k = pictures; k < pictures + lines; k++) {
+      const points = Array.from({ length: 60 }, (_, i) => [i * 4, Math.round(Math.sin((i + k + c) / 6) * 6000) / 100]).flat();
+      objects.push({ ...base(k), kind: "stroke", points, width: 3, color: "#2563eb" });
+    }
+    writeFileSync(join(dir, file), JSON.stringify({ format: "canvast-canvas", version: 2, id, revision: 1, savedAt: "2026-01-01T00:00:00.000Z", savedBy: "bench", objects, frames: [] }));
+    board.canvases.push({ id, name: `Canvas ${c + 1}`, file });
+  }
+  writeFileSync(join(dir, ".canvast/workspace.json"), JSON.stringify({ format: "canvast-workspace", version: 1, id: idOf("workspace"), name: "Bench", boards, styles: [], locks: {} }));
+}
+
+/** Files of `each` GB that only count as big (nothing in them, so they take no room on the disk), `gb` GB together, in the library's index. */
+export function addBigFiles(dir, items, folders, gb, each = 0.1) {
+  mkdirSync(join(dir, "library/big"), { recursive: true });
+  for (let i = 0; i < Math.round(gb / each); i++) {
+    const name = `big_${String(i).padStart(4, "0")}.bin`, size = Math.round(each * 2 ** 30) + i;
+    const fd = openSync(join(dir, "library/big", name), "w");
+    ftruncateSync(fd, size);
+    closeSync(fd);
+    items.push({ hash: createHash("sha256").update(name).digest("hex"), file: `library/big/${name}`, name, type: "application/octet-stream", size, pixelW: 0, pixelH: 0, importedAt: 1_700_200_000_000 + i, tags: [], favorite: false, folderId: null, note: "", fields: [], state: "active" });
+  }
+  writeIndex(dir, items, folders);
 }
