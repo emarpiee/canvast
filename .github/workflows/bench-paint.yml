@@ -51,6 +51,7 @@ jobs:
             *.cpuprofile
             layers-big.png
             after-close.heapsnapshot
+            open.heapsnapshot
           if-no-files-found: ignore
   other:
     if: github.event_name == 'push' || inputs.other != ''

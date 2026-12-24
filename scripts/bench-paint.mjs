@@ -24,6 +24,20 @@ const run = async (id, options = {}) => {
 };
 const state = () => page.evaluate(() => window.__canvastDebug.painting());
 /** The browser's memory now, all its processes together (MB, resident): what a person's PC has to hold. */
+// (each process's share by its kind: the page, the graphics, the browser itself, others)
+const byProcess = () => {
+  try {
+    const out = execSync("for p in $(pgrep -f 'chrome|headless_shell'); do t=$(tr '\\0' ' ' < /proc/$p/cmdline | grep -oE -- '--type=[a-z-]+' | head -1); k=$(awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup 2>/dev/null); echo \"${t:-main} ${k:-0}\"; done", { encoding: "utf8", shell: "/bin/bash" });
+    const m = {};
+    for (const line of out.trim().split("\n")) {
+      const [t, kb] = line.split(" ");
+      m[t.replace("--type=", "")] = (m[t.replace("--type=", "")] ?? 0) + Math.round(Number(kb) / 1024);
+    }
+    return m;
+  } catch {
+    return null;
+  }
+};
 const memory = () => {
   try {
     // (each process's share of what it uses: memory shared between the browser's processes counted once, as a system monitor's)
@@ -108,7 +122,8 @@ try {
       const done = await Promise.race([fn().then(drawn).then(() => true), wait(60000).then(() => false)]).catch((e) => (console.log("error", name, String(e).slice(0, 200)), false));
       const ms = done ? Date.now() - t0 : `over ${Date.now() - t0}`;
       if (cdp) writeFileSync(`act-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
-      console.log(JSON.stringify({ action: name, ms, mem: memory(), parts: (await state()).memory }));
+      const heapMb = await page.evaluate(() => Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576));
+      console.log(JSON.stringify({ action: name, ms, mem: memory(), heapMb, procs: byProcess(), parts: (await state()).memory }));
       await wait(1500);
     };
     const mid = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
@@ -162,6 +177,20 @@ try {
     await ticks();
     await time("stroke after open", strokeOnce);
     console.log(JSON.stringify({ longestStop: await longest() }));
+    {
+      // (the file open, the browser's own cleanup forced: what the open painting really holds, and by what)
+      const g = await page.context().newCDPSession(page);
+      for (let i = 0; i < 3; i++) (await g.send("HeapProfiler.collectGarbage"), await wait(1500));
+      console.log(JSON.stringify({ action: "open, after cleanup", mem: memory(), heapMb: Math.round((await g.send("Runtime.getHeapUsage")).usedSize / 1048576), procs: byProcess(), parts: (await state()).memory }));
+      if (process.env.HEAP) {
+        await g.send("HeapProfiler.enable");
+        const chunks = [];
+        g.on("HeapProfiler.addHeapSnapshotChunk", (e) => chunks.push(e.chunk));
+        await g.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
+        writeFileSync("open.heapsnapshot", chunks.join(""));
+      }
+      await g.detach();
+    }
     // (the painting closed and the canvas shown: what is held then)
     await run("painting.docClose", { discard: true }).catch(() => undefined);
     await page.evaluate(() => window.__canvastDebug.setView("canvas"));
