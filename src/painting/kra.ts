@@ -124,6 +124,23 @@ const rgbaTiles = (c: Canvas): Tile[] =>
 const maskTiles = (c: Canvas): Tile[] =>
   tilesOf(c, 1, (d, i, o, k) => (o[k] = Math.round((d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114) * (d[i + 3]! / 255))), (d, i) => d[i + 3] === 0 || d[i]! + d[i + 1]! + d[i + 2]! === 0);
 
+/** An SVG drawn over a w × h canvas (as an image: it loads nothing from elsewhere); null when it cannot be read. */
+async function svgPicture(svg: string, w: number, h: number): Promise<Canvas | null> {
+  const url = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const c = makeCanvas(w, h);
+    ctxOf(c).drawImage(img, 0, 0, w, h);
+    return c;
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 type Move = NonNullable<LayerMeta["transform"]>;
 /**
  * A transform mask's settings as the original's free transform: canvast's move, scale and turn about the painting's centre are its
@@ -250,7 +267,7 @@ async function partsOf(p: Painting): Promise<Part[]> {
   // (its assistants, as the original keeps them: a file each, and their list)
   const assists = assistantsKra(p.assists, p.assistShared, p.assistColour);
   for (const [file, xml] of assists?.files ?? []) parts.push({ name: `${IMAGE_NAME}/assistants/${file}`, data: new Blob([xml], { type: "text/xml" }) });
-  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n${gridXml(p.grid, p.guides, p.resolution)}${assists?.xml ?? ""} </IMAGE>\n</DOC>\n`;
+  const doc = `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="${IMAGE_NAME}" mime="application/x-kra" width="${p.width}" height="${p.height}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description=""${p.background[3] ? ` canvast-background="${p.background.join(" ")}"` : ""}>\n  <layers>\n${rows.join("")}  </layers>\n${gridXml(p.grid, p.guides, p.resolution)}${assists?.xml ?? ""}  <ProjectionBackgroundColor ColorData="${btoa(String.fromCharCode(p.background[2], p.background[1], p.background[0], p.background[3]))}"/>\n </IMAGE>\n</DOC>\n`;
   parts.push({ name: "maindoc.xml", data: new Blob([doc], { type: "text/xml" }) });
   parts.push({ name: "documentinfo.xml", data: new Blob([documentInfo(p.info)], { type: "text/xml" }) });
   parts.push(...pixels);
@@ -328,7 +345,10 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
     assistColour = assistColourOf(image.children.find((c) => c.name === "GlobalAssistantsColor")?.attrs["SimpleColorData"] ?? "");
   }
   const bg = (image.attrs["canvast-background"] ?? "").split(" ").map(Number);
-  const background: [number, number, number, number] = bg.length === 4 && bg.every((v) => v >= 0 && v <= 255) ? [bg[0]!, bg[1]!, bg[2]!, bg[3]!] : [0, 0, 0, 0];
+  // (its background: canvast's own, else the original's projection colour, its bytes in the image's colour space)
+  const projection = new Uint8ClampedArray(4), pbg = Uint8Array.from(atob(image.children.find((c) => c.name === "ProjectionBackgroundColor")?.attrs["ColorData"] ?? ""), (ch) => ch.charCodeAt(0));
+  if (pbg.length && pbg.length === pixelReader(space)?.size) pixelReader(space)!.read(pbg, 0, projection, 0);
+  const background: [number, number, number, number] = bg.length === 4 && bg.every((v) => v >= 0 && v <= 255) ? [bg[0]!, bg[1]!, bg[2]!, bg[3]!] : [projection[0]!, projection[1]!, projection[2]!, projection[3]!];
   const make = (fill: (p: Painting) => void): Painting =>
     new Painting(W, H, (p) => {
       p.resolution = res > 0 && res <= 100000 ? res : 72;
@@ -481,6 +501,12 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
     } else if (type === "clonelayer") {
       node = { id: own(a["canvast-id"], "l"), kind: "clone", ...base, cloneAt: { x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) } };
       clones.push([node, a["clonefromuuid"] ?? ""]);
+    } else if (type === "shapelayer") {
+      // (its shape layer, an SVG over the whole image, opens as a paint layer of its picture)
+      node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
+      const svg = await (await get(`${name}/layers/${a["filename"] ?? ""}.shapelayer/content.svg`))?.text();
+      const c = svg ? await svgPicture(svg, W, H) : null;
+      if (c) pixels.set(node.id, c);
     } else if (type === "paintlayer") {
       node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
       const c = await device(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)), false);
