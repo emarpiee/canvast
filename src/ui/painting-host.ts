@@ -77,7 +77,7 @@ export interface PaintingDeps {
   /** A library item opened in PhotoCraft (when it is in this build). */
   photoCraft?: (hash: string) => void;
   /** Vector layers: the canvas's own items, drawn and edited by the canvas's own renderer, tools and floating toolbar (app/vector-layer.ts). */
-  vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; shape(items: string, alpha: Uint8Array, width: number, height: number, colour: string): string | null; edit(o: VectorEditOptions): VectorEditor | null };
+  vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; fromSvg(svg: string, width: number, height: number): string | null; shape(items: string, alpha: Uint8Array, width: number, height: number, colour: string): string | null; edit(o: VectorEditOptions): VectorEditor | null };
 }
 
 export interface PaintingHostApi {
@@ -580,7 +580,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       if (how === "open") {
         const pkg = await import("../painting");
         for (const e of orphans) {
-          const rec = await assets.record(e.hash).catch(() => undefined), p = rec ? await pkg.fromKra((n) => zipEntry(rec.blob, [n])) : "gone";
+          const rec = await assets.record(e.hash).catch(() => undefined), p = rec ? await pkg.fromKra((n) => zipEntry(rec.blob, [n]), d.vector?.fromSvg) : "gone";
           if (typeof p === "string") continue;
           a.show(p, e.name.replace(/-autosave\.kra$/, ""));
           a.tag = null;
@@ -630,7 +630,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       }
     }
     // (a picture, as one layer; else the original's own file, or OpenRaster)
-    const blob = rec.blob, p = recovered ? await pkg.fromKra((n) => zipEntry(blob, [n])) : OPENS_PICTURE.test(rec.name) ? await pictureOf(blob) : /\.ps[db]$/i.test(rec.name) ? await pkg.fromPsd(new Uint8Array(await blob.arrayBuffer())) : /\.clip$/i.test(rec.name) ? await pkg.fromClip(new Uint8Array(await blob.arrayBuffer())) : await (/\.kra$/i.test(rec.name) ? pkg.fromKra : pkg.fromOra)((n) => zipEntry(blob, [n]));
+    const blob = rec.blob, p = recovered ? await pkg.fromKra((n) => zipEntry(blob, [n]), d.vector?.fromSvg) : OPENS_PICTURE.test(rec.name) ? await pictureOf(blob) : /\.ps[db]$/i.test(rec.name) ? await pkg.fromPsd(new Uint8Array(await blob.arrayBuffer())) : /\.clip$/i.test(rec.name) ? await pkg.fromClip(new Uint8Array(await blob.arrayBuffer())) : await (/\.kra$/i.test(rec.name) ? pkg.fromKra((n) => zipEntry(blob, [n]), d.vector?.fromSvg) : pkg.fromOra((n) => zipEntry(blob, [n])));
     if (typeof p === "string") {
       d.say(`“${rec.name}” could not be opened: ${p}`);
       return false;

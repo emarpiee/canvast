@@ -10,10 +10,10 @@ import type { ItemLabel } from "../render/item-label";
 import type { CanvasActions } from "./canvas-commands";
 import { EditorState } from "./editor-state";
 import { renderExport } from "./export-render";
-import { svgOfPage } from "./actions";
+import { svgOfPage, svgShapes } from "./actions";
 import { outlines } from "../assets/trace-colours";
 import { normalizeUnit } from "../doc/edit-ops";
-import { newObjectId, type PathObject } from "../doc/model";
+import { newObjectId, type ImageObject, type PathObject } from "../doc/model";
 import { ViewState } from "./view-state";
 import { addCanvasView, dropBarActions, focusCanvasView, focusedCanvasView, setBarActions } from "../canvas/focus";
 import { createFocusCycle } from "../interaction/item-navigation";
@@ -74,7 +74,7 @@ const docOf = (json: string): DocumentStore => {
  * painting's top left at the origin). Drawn by the canvas's renderer, and edited by the canvas's own view, tools, menu and floating toolbar,
  * laid over the painting and seen as it is; each change is one undo step of the painting.
  */
-export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; shape(items: string, alpha: Uint8Array, width: number, height: number, colour: string): string | null; edit(o: VectorEditOptions): VectorEditor | null } {
+export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; fromSvg(svg: string, width: number, height: number): string | null; shape(items: string, alpha: Uint8Array, width: number, height: number, colour: string): string | null; edit(o: VectorEditOptions): VectorEditor | null } {
   let count = 0;
   return {
     // (a selection's outline, at half its coverage as its marching ants, as a path with a 1 px outline of the colour and no fill, on top of the items)
@@ -86,6 +86,13 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
       return JSON.stringify([...all, o].map(serializeWorld));
     },
     svg: (items, width, height) => svgOfPage(docOf(items), { w: width, h: height }),
+    // (an SVG over the whole painting as a vector layer's items: placed as the canvas's Make vector copy places a picture's, over the painting's box)
+    fromSvg(svg, width, height) {
+      const doc = new DocumentStore(), view = new ViewState(() => doc.space), editor = new EditorState();
+      const over = { id: newObjectId(), kind: "image", anchor: { x: D.ZERO, y: D.ZERO }, unit: 0, z: 0, opacity: 1, attachmentTargetId: null, w: width, h: height, pixelW: width, pixelH: height } as unknown as ImageObject;
+      const objs = svgShapes(doc, editor, view, svg, over);
+      return objs?.length ? JSON.stringify(objs.map(serializeWorld)) : null;
+    },
     async picture(items, width, height) {
       const doc = docOf(items), index = new FrameIndex(() => doc.space), off = syncIndex(doc, index);
       try {

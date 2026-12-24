@@ -329,7 +329,9 @@ function readDocumentInfo(xml: string): DocInfo {
 type Tag = NonNullable<ReturnType<typeof parseXml>>;
 
 /** A painting from a .kra file's parts (`get` reads one by name), or why it cannot be read. */
-export async function fromKra(get: (name: string) => Promise<Blob | null>): Promise<Painting | string> {
+/** An SVG over the whole painting as a vector layer's items (the host reads it; none: a picture of it). */
+export type SvgVector = (svg: string, width: number, height: number) => string | null;
+export async function fromKra(get: (name: string) => Promise<Blob | null>, vectorOf?: SvgVector): Promise<Painting | string> {
   const raw = await get("maindoc.xml");
   if (!raw) return "It has no maindoc.xml: it is not a file of the original's.";
   const doc = parseXml(await raw.text()), image = doc?.name === "DOC" ? doc.children.find((c) => c.name === "IMAGE") : undefined;
@@ -517,11 +519,15 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
       node = { id: own(a["canvast-id"], "l"), kind: "clone", ...base, cloneAt: { x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) } };
       clones.push([node, a["clonefromuuid"] ?? ""]);
     } else if (type === "shapelayer") {
-      // (its shape layer, an SVG over the whole image, opens as a paint layer of its picture)
-      node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
+      // (its shape layer, an SVG over the whole image, opens as a vector layer of its shapes; what cannot be read so, as a paint layer of its picture)
       const svg = await (await get(`${name}/layers/${a["filename"] ?? ""}.shapelayer/content.svg`))?.text();
-      const c = svg ? await svgPicture(svg, W, H) : null;
-      if (c) pixels.set(node.id, c);
+      const items = svg && vectorOf ? vectorOf(svg, W, H) : null;
+      if (items) node = { id: own(a["canvast-id"], "l"), kind: "vector", ...base, vector: items };
+      else {
+        node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
+        const c = svg ? await svgPicture(svg, W, H) : null;
+        if (c) pixels.set(node.id, c);
+      }
     } else if (type === "paintlayer") {
       node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
       const c = await device(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)), false);

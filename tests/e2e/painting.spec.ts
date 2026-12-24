@@ -3425,6 +3425,17 @@ test.describe("the Painting view", () => {
     s = await state(p);
     expect(s.layers.map((l) => [l.name, l.blend, Math.round(l.opacity * 100) / 100])).toEqual(was.map(([n, b, o]) => [n, b, Math.round((o as number) * 100) / 100]));
     expect((await pixel(p, 5, 25, s.layers.find((l) => l.name === "Layer 1")!.id))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
+    // a vector layer in a .kra: the original's shape layer, its shapes as SVG in points (72 dpi: points are pixels)
+    await command(p, "painting.select", { shape: { kind: "rect", x: 10, y: 5, w: 20, h: 10 } });
+    await command(p, "painting.selectToShape");
+    await command(p, "painting.saveAs", { name: "red dot shapes.kra" });
+    await expect.poll(() => named("red dot shapes.kra")).toBeTruthy();
+    const kh = (await named("red dot shapes.kra"))!, file = (n: string): Promise<string | null> => p.evaluate(([h, x]) => window.__canvastDebug.paintingFilePart(h, x), [kh, n] as const);
+    const shapeFile = /nodetype="shapelayer" filename="([^"]+)"/.exec((await file("maindoc.xml"))!)?.[1];
+    expect(shapeFile).toBeTruthy();
+    const svg = (await file(`${/<IMAGE name="([^"]+)"/.exec((await file("maindoc.xml"))!)![1]}/layers/${shapeFile}.shapelayer/content.svg`))!;
+    expect(svg).toContain('viewBox="0 0 40 30"');
+    expect(svg).toContain("<path");
   });
 
   test("several paintings open, each in a tab: each keeps its layers and undo; closing one with changes asks first", async ({ app }) => {
