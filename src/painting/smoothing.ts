@@ -227,7 +227,8 @@ export class Smoother {
   finish(q: StrokePoint | null, now: number): StrokePoint[] {
     if (this.o.type === "stabilizer") {
       if (q) this.events.push([...q] as P);
-      const out = this.tick(now);
+      // (the pen's last places are painted even when it lifts in the same millisecond as it last moved)
+      const out = this.tick(Math.max(now, this.polled + (this.events.length ? 1 : 0)));
       // the finishing line: as many samples again as it averages, of the last place, so it reaches the pen
       if (this.o.finish) out.push(...this.poll(this.queue.length));
       return out;

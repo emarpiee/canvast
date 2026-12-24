@@ -475,7 +475,10 @@ export class Painting {
   /** The oldest steps let go while there are more than the steps kept, or than the memory undo may hold. */
   private trimHistory(): void {
     while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
-    while (this.undoSteps.length > 1 && this.historyBytes() > this.undoBytes) this.dropStep(this.undoSteps.shift()!);
+    // (all that is kept fits: nothing to count. Else the layers as they are now are counted once; dropping steps changes only the rest)
+    if (this.bank.bytes <= this.undoBytes) return;
+    const now = this.bank.bytes - this.historyBytes();
+    while (this.undoSteps.length > 1 && this.bank.bytes - now > this.undoBytes) this.dropStep(this.undoSteps.shift()!);
   }
   /** Cumulative undo, when on (the Undo History panel's menu). */
   cumulative: CumulativeUndo | null = null;
