@@ -51,6 +51,7 @@
 - **Changed:** painting on a layer with many layers under it is as quick as on a single layer: the layers under it are put together once, while the app is idle, and each brush step draws only the layer painted and those over it (the same pixels) ([Painting](MANUAL.md#painting))
 - **Fixed:** painting on a computer without a graphics card runs at full speed: the painting was shown through a graphics card the browser only imitates, about twice as slow there; such a computer now gets the 2D view by itself ([Painting](MANUAL.md#painting))
 - **Fixed before release:** the Colour panel's history, standing beside the picker, was drawn under the picker's square
+- **Fixed:** a large painting of many layers (as a 30-50 MB file) no longer stops the app on a layer click, a layer shown or hidden, or an undo: the painting is drawn again in pieces while the app goes on, and up to a quarter of the computer's memory keeps the layers ready (only 512 MB did, so most layers were made again at every step) ([Painting](MANUAL.md#painting))
 
 ### For developers
 

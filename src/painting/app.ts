@@ -3357,8 +3357,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // putting every layer together at every frame made painting lag with each layer added)
       // (only what changed is sent to the graphics card; the frame is drawn there whole, at the screen's size)
       if (glOf !== p) glDirty = "all";
-      if (glDirty === "all") gl.setAll(p.comp);
-      else if (glDirty) gl.setBox(p.comp, glDirty);
+      if (glDirty === "all") gl.setAll(p.compShown);
+      else if (glDirty) gl.setBox(p.compShown, glDirty);
       glDirty = null;
       glOf = p;
       gl.draw(toDevice, surface.width, surface.height, pose.zoom, !!live);
@@ -3395,7 +3395,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       sx.strokeStyle = "rgba(0,0,0,.35)";
       sx.strokeRect(-0.5 / pose.zoom, -0.5 / pose.zoom, p.width + 1 / pose.zoom, p.height + 1 / pose.zoom);
     }
-    const pic = channelsOf(p) === ALL_CHANNELS ? p.comp : channelPicOf(p);
+    const pic = channelsOf(p) === ALL_CHANNELS ? p.compShown : channelPicOf(p);
     if (wrap.on) {
       const inv = m.inverse(), r = stage.getBoundingClientRect(), c = [[0, 0], [r.width, 0], [0, r.height], [r.width, r.height]].map(([x, y]) => inv.transformPoint(new DOMPoint(x, y)));
       for (const [dx, dy] of wrapTiles({ x0: Math.min(...c.map((q) => q.x)), y0: Math.min(...c.map((q) => q.y)), x1: Math.max(...c.map((q) => q.x)), y1: Math.max(...c.map((q) => q.y)) }, p.width, p.height, wrap.dir)) {

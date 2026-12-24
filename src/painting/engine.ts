@@ -373,7 +373,12 @@ export function readDocInfo(raw: unknown): DocInfo {
  * has paint); its whole picture is made from them when something works on it, and let go again, the least lately used first, while they
  * take more than this. A painting of many large layers then never fills the computer's memory.
  */
-export const LAYER_PICS_BYTES = 512 * 1024 * 1024;
+// (a quarter of the computer's memory, as the browser tells it, from 512 MB to 2 GB: a layer let go is made again from its squares at every
+// redraw that reaches it, so too low a limit makes a painting of many large layers slow at every step)
+const RAM_GB = Number((globalThis as { navigator?: { deviceMemory?: number } }).navigator?.deviceMemory) || 4;
+/** Paintings larger than this (in pixels) are drawn again whole in squares (smaller ones at once); what is kept under the painted layer is made in bands of `BAND` rows. */
+const PIECES_FROM = 4_000_000, BAND = 128;
+export const LAYER_PICS_BYTES = Math.min(2048, Math.max(512, (RAM_GB * 1024) / 4)) * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
 export class LayerPics extends Map<string, Canvas> {
@@ -467,7 +472,13 @@ export class Painting {
   /** The picture of every visible layer together (what is shown and saved). */
   private readonly compCanvas: Canvas;
   /** The whole picture, as the layers make it. */
+  /** The picture of the painting, whole (a redraw still in pieces is finished first). */
   get comp(): Canvas {
+    this.flush();
+    return this.compCanvas;
+  }
+  /** The picture as far as it is drawn now: for the view alone, which shows a big redraw filling in rather than waiting for it. */
+  get compShown(): Canvas {
     return this.compCanvas;
   }
   /** The layers, the lowest first, as they are now (for a view that puts them together itself). */
@@ -1303,9 +1314,45 @@ export class Painting {
   /** Draw the layers into `comp` (all of it, or the box); put off until it is read while the view composes on its own. */
   recompose(box: Box | null): void {
     if (!box) this.epoch++; // (the layers' look may have changed: what is kept under the painted layer is made again)
-    this.drawComp(box);
-    this.onChange(box);
+    if (!box && !this.stand && this.width * this.height > PIECES_FROM && !this.wide()) this.inPieces();
+    else {
+      this.drawComp(box);
+      this.onChange(box);
+    }
     if (!this.stand) this.warmUnder();
+  }
+  /**
+   * The whole painting drawn again in bands, as many as fit in a moment each time, so a big painting of many layers never stops the app
+   * (a layer shown, hidden or picked, a look undone): the view shows it filling in; anything that reads the picture waits for it whole.
+   */
+  private bands: Box[] = [];
+  private bandWait = 0;
+  private inPieces(): void {
+    this.bands = [];
+    // (squares of the painting, every layer in each: a moment's work each, however many layers)
+    for (let y = 0; y < this.height; y += TILE) for (let x = 0; x < this.width; x += TILE) this.bands.push({ x0: x, y0: y, x1: Math.min(this.width, x + TILE), y1: Math.min(this.height, y + TILE) });
+    this.drawBands();
+  }
+  private drawBands(): void {
+    clearTimeout(this.bandWait);
+    this.bandWait = 0;
+    const t0 = performance.now();
+    do {
+      const b = this.bands.shift();
+      if (!b) break;
+      this.drawComp(b);
+      this.onChange(b);
+    } while (performance.now() - t0 < 10);
+    if (this.bands.length) this.bandWait = setTimeout(() => this.drawBands(), 0) as unknown as number;
+    else this.onChange(null);
+  }
+  /** A redraw still in bands finished now. */
+  private flush(): void {
+    if (!this.bands.length) return;
+    clearTimeout(this.bandWait);
+    this.bandWait = 0;
+    for (const b of this.bands.splice(0)) this.drawComp(b);
+    this.onChange(null);
   }
   private drawComp(box: Box | null): void {
     const wide = this.wide();
@@ -1341,7 +1388,7 @@ export class Painting {
    * Good while the layers' look (`epoch`) and the pixels of those under (their revisions) stay as they were.
    */
   private under: { top: string; i: number; epoch: number; revs: number; canvas: Canvas } | null = null;
-  private building: { top: string; i: number; k: number; epoch: number; revs: number; canvas: Canvas } | null = null;
+  private building: { top: string; i: number; k: number; y: number; epoch: number; revs: number; canvas: Canvas } | null = null;
   private epoch = 0;
   private warmWait = 0;
   /** How many composes used what is kept under the painted layer (for tests). */
@@ -1384,12 +1431,22 @@ export class Painting {
         const cx = ctxOf(canvas);
         cx.clearRect(0, 0, this.width, this.height);
         this.fillBackground(cx, { x0: 0, y0: 0, x1: this.width, y1: this.height });
-        bd = this.building = { ...at, k: 0, epoch: this.epoch, canvas };
+        bd = this.building = { ...at, k: 0, y: 0, epoch: this.epoch, canvas };
       }
-      const all: Box = { x0: 0, y0: 0, x1: this.width, y1: this.height };
-      // (one top layer at a time, as many as the idle moment allows: drawn in order, as the whole stack draws them)
-      do this.drawStack(ctxOf(bd.canvas), [this.nodes[bd.k]!], all);
-      while (++bd.k < bd.i && d.timeRemaining() > 4);
+      // (one top layer at a time, in bands, as many as the idle moment allows: drawn in order, as the whole stack draws them; a band of a
+      // large layer is a moment's work, never the whole of it at once)
+      const cx = ctxOf(bd.canvas), t0 = performance.now();
+      do {
+        const band: Box = { x0: 0, y0: bd.y, x1: this.width, y1: Math.min(this.height, bd.y + BAND) };
+        cx.save();
+        cx.beginPath();
+        cx.rect(band.x0, band.y0, band.x1 - band.x0, band.y1 - band.y0);
+        cx.clip();
+        this.drawStack(cx, [this.nodes[bd.k]!], band);
+        cx.restore();
+        bd.y += BAND;
+        if (bd.y >= this.height) (bd.k++, (bd.y = 0));
+      } while (bd.k < bd.i && Math.min(d.timeRemaining(), 12 - (performance.now() - t0)) > 4);
       if (bd.k < bd.i) return void (this.warmWait = later(step));
       this.under = { top: bd.top, i: bd.i, epoch: bd.epoch, revs: bd.revs, canvas: bd.canvas };
       this.building = null;
@@ -1721,6 +1778,8 @@ export class Painting {
 
   dispose(): void {
     this.disposed = true;
+    clearTimeout(this.bandWait);
+    this.bands = [];
     this.under = this.building = null;
     this.unheal();
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
