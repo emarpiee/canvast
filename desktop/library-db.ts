@@ -219,6 +219,11 @@ export class Library {
     return { epoch: this.epoch, rev: this.rev, hashes: known ? [...new Set(this.log.slice(since - this.logFrom))] : null };
   }
 
+  /** The memory the database keeps for pages read before, let go (read from the disk again when needed). */
+  shrink(): void {
+    this.db.pragma("shrink_memory");
+  }
+
   /** Everything erased: a new run of changes, so no page's copy is taken for what is here now. */
   reset(): void {
     this.db.exec("DELETE FROM entries; DELETE FROM recs; DELETE FROM seen; DELETE FROM parts; DELETE FROM meta; DELETE FROM changed; DELETE FROM base;");

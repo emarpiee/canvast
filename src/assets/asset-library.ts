@@ -127,7 +127,7 @@ const previewOf = (k: string): string | undefined => {
  */
 export const MAX_DECODES = 3;
 /** What the pictures being decoded at once may take, all their pixels, even when a smaller copy is what is kept. One bigger than this still goes, alone. */
-const DECODING_BYTES = 768 * 2 ** 20;
+const DECODING_BYTES = 400 * 2 ** 20;
 /** A queued decode nothing has asked for within this many ms is dropped (the image left the view). */
 const QUEUE_STALE_MS = 1500;
 /** An image asked for within this many ms is in use and is never released. */

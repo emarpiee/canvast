@@ -780,8 +780,23 @@ async function start(): Promise<void> {
   // canvas draws (a timer that ran for ever woke the page every 2 s at rest). At rest a while, the pictures not on the screen go too, so a
   // canvas left open does not hold every picture it showed earlier (B125, B68).
   let evictTimer = 0, restTimer = 0;
+  // Another view, or another canvas, was left since (the Library, the Notes view, a board of photos): what the browser keeps ready of it goes at the same rest (the desktop app;
+  // after a look at the Library it kept 130 to 200 MB of its pictures for as long as the app ran).
+  let viewLeft = false;
+  /** For the debug hook: how often the rest was put off by a draw, and when what a view left was last let go. */
+  const restInfo = { asked: 0, askedAt: 0, freed: 0, freedAt: 0 };
   const atRest = (): void => {
     if (appView === "canvas") { const { files, copies } = engine.shownAssets(); assets.releaseExcept(files, copies); }
+    if (!viewLeft || appView === "assets") return; // (back in the Library: it needs them; leaving it asks again)
+    viewLeft = false;
+    restInfo.freed++, (restInfo.freedAt = performance.now());
+    if (!desktopBridge()) return;
+    void desktopBridge()?.freeMemory().catch(() => undefined);
+  };
+  const restSoon = (): void => {
+    restInfo.asked++, (restInfo.askedAt = performance.now());
+    window.clearTimeout(restTimer);
+    restTimer = window.setTimeout(atRest, REST_RELEASE_MS);
   };
   const evictSoon = (): void => {
     // (looked at again while it is over the budget with pictures just used, until they are idle and can go)
@@ -789,8 +804,7 @@ async function start(): Promise<void> {
   };
   stats.onDrawn(() => {
     evictSoon();
-    window.clearTimeout(restTimer);
-    restTimer = window.setTimeout(atRest, REST_RELEASE_MS);
+    restSoon();
   });
 
   /** The tools' way to make a shape or a sheet without a drag (`item.create`). */
@@ -807,6 +821,13 @@ async function start(): Promise<void> {
 
   const session = new Session(storage, doc, view, editor, assets);
   openCanvasId = () => session.current?.canvasId ?? null;
+  let canvasWas: string | null = null;
+  session.subscribe(() => {
+    const id = session.current?.canvasId ?? null;
+    if (id === canvasWas) return;
+    if (canvasWas) (viewLeft = true), restSoon(); // (what the canvas left behind goes at the next rest)
+    canvasWas = id;
+  });
   session.settingsHook = { snapshot: (withPrivacy) => Object.fromEntries(Object.entries(settings.snapshot()).filter(([k]) => (withPrivacy || !PRIVACY_KEYS.includes(k)))), privacySet: () => PRIVACY_KEYS.some((k) => settings.isSet(k as never)), restore: (s) => settings.restore(s), restorable: (s) => settings.restorable(s), getAuto: () => settings.get("storage.autoIndex"), setAuto: (on) => void settings.set("storage.autoIndex", on), workspace: () => settings.workspaceValues(), adopt: (from) => void settings.adoptWorkspace(from), localAt: () => settings.workspaceAt() };
   // A workspace setting changed here (not one just taken from the workspace) is kept in the workspace: once for many at a time (an import).
   let wsSettingsDue = false;
@@ -2546,6 +2567,7 @@ async function start(): Promise<void> {
       }
     };
     if (was === "assets") away("the Library", () => assetsView.hide());
+    if (was !== "canvas") (viewLeft = true), restSoon();
     // Leaving the canvas: its kept picture and the pictures it decoded are let go (made again when it is back), so the Library does not run on top of them.
     if (was === "canvas") {
       picture.clear();
@@ -4100,7 +4122,7 @@ async function start(): Promise<void> {
       { doc, editor, session, renderNow, index, draws: drawCount, pictureLocked: (hash) => assets.isLocked(hash), appView: () => appView, painting, setSetting: (k, v) => void (settings as unknown as { set(k: string, v: unknown): Promise<void> }).set(k, v), getSetting: (k) => settings.get(k as never), setView, picture, retained: engine.retained, density, quality, indexReady: () => indexSync.ready(), labels: () => engine.labels(),
         // (an AI agent's run as the link makes it, for tests and pictures: its answer, its pointer, the button's dot and the list)
         agentRun: (id, options, canvas, session) => agentCall(id === "batch" ? "batch" : "run", { ...(id === "batch" ? options : { id, options }), pictures: true, ...(canvas ? { canvas } : {}), ...(session ? { session, agent: "Tester" } : {}) }, settings.get("agents.readOnly")),
-        agentShown: (connected) => showAgentChip(connected), restNow: atRest },
+        agentShown: (connected) => showAgentChip(connected), restNow: atRest, restInfo: () => ({ ...restInfo, viewLeft, view: appView, now: performance.now() }) },
     );
   }
   resize();

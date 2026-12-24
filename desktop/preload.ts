@@ -2,7 +2,7 @@
  * The desktop build's bridge (ADR 0177): the only way the sandboxed page reaches the main process. It exposes
  * `window.canvastDesktop`, a few calls that each go through one IPC channel; the page never gets Node or Electron.
  */
-import { contextBridge, ipcRenderer } from "electron";
+import { contextBridge, ipcRenderer, webFrame } from "electron";
 import type { DesktopBridge } from "../src/storage/desktop-bridge";
 
 const bridge: DesktopBridge = {
@@ -111,6 +111,11 @@ const bridge: DesktopBridge = {
     });
   },
   holdClose: () => ipcRenderer.invoke("canvast:holdClose"),
+  // (the browser's caches: decoded pictures and the like, made again when shown; and the library database's page cache)
+  freeMemory: async () => {
+    webFrame.clearCache();
+    await ipcRenderer.invoke("canvast:lib", "shrink");
+  },
   keepRunning: (on) => ipcRenderer.invoke("canvast:keepRunning", on),
   workspaces: () => ipcRenderer.invoke("canvast:workspaces"),
   switchWorkspace: (to) => ipcRenderer.invoke("canvast:switchWorkspace", to),

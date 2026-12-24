@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.4.361 — Painting and Library memory together (2026-12-25)
+
+- **Changed:** the painting tool's work and the Library's memory work in one build: both sets of changes below ([Painting](MANUAL.md#painting))
+
+## 1.4.360 — Memory given back after any use of the Library (2026-12-24)
+
+- **Fixed before release:** after jumping around the Library just before leaving it, about 110 MB of its unpacked pictures stayed. At rest the desktop app now gives the page the browser's own low-memory signal, which lets them go (B150). With 19,000 files the app holds 609 MB back on the canvas (748 MB before 1.4.357), with 300 large photos 532 MB (626 MB).
+
+## 1.4.358 — The Library makes thumbnails around the view first (2026-12-24)
+
+- **Changed:** the Library made the thumbnail of every item at once in the background, which kept a computer busy for minutes with thousands of files. The cards on the screen still go first, then about 500 around them; the rest are made slowly, with pauses, and never while you scroll (B150) ([The Library](MANUAL.md#the-library)).
+
+## 1.4.357 — The Library's pictures are let go after you leave it (2026-12-24)
+
+- **Fixed:** the desktop app kept the pictures the Library had ready for as long as it ran, 130 to 200 MB after one look at a large library. Half a minute after you leave the Library, the Notes view or another view, or open another canvas, once the app rests, they are let go (B150) ([The Library](MANUAL.md#the-library)).
+- **Fixed:** thumbnails of very large pictures were made up to six at once whatever their size, each with its whole file read and unpacked. What is made at once now has a limit of 256 MB; a bigger one is made alone, and small pictures are made as many at a time as before (B150) ([The Library](MANUAL.md#the-library)).
+- **Changed:** the pictures of a canvas being unpacked at once take at most 400 MB together, not 768 MB: very large scans (48 megapixels) are unpacked two at a time, so a board of them takes less while it opens; pictures of up to 30 megapixels are unpacked three at a time as before (B150).
+
+### For developers
+
+- `DesktopBridge.freeMemory`: `webFrame.clearCache()` in the preload (Chromium's critical memory pressure signal) and `Library.shrink` (SQLite's `shrink_memory`), called by `atRest` in `app/main.ts` once after a view other than the canvas, or a canvas, was left.
+- `bench-library.mjs --memory` (and `--canvases C`): what each process holds at rest and at its highest, view by view, what it is made of, and the processor time; inputs of the *Bench library* workflow.
+
 ## 1.4.356 — Painting: paint a brush's thumbnail when saving (2026-12-24)
 
 - **Added:** Save new preset opens the original's Save window: the name, and the brush's thumbnail painted in its area with the brush in use, or loaded from its own picture, the scratchpad's dotted square or an image file, or cleared ([Painting](MANUAL.md#painting))

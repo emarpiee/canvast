@@ -16,6 +16,19 @@ on:
         description: "Only the thumbnails of big pictures (12 megapixels) on a processor slowed 4 times: time, failures, memory (use a few hundred items)"
         type: boolean
         default: false
+      memory:
+        description: "Only what the app holds in memory at rest, view by view (run it at several sizes to see what grows)"
+        type: boolean
+        default: false
+      canvases:
+        description: "With memory: how many canvases of 600 things, beside 30 GB of files (0: none)"
+        default: "0"
+      megapixels:
+        description: "With thumbs: how many megapixels each picture has"
+        default: "12"
+      probe:
+        description: "With memory: what makes the browser give back the Library's pictures, asked by app, wait or system (empty: no)"
+        default: ""
 
 permissions:
   contents: read
@@ -37,7 +50,7 @@ jobs:
       - run: xvfb-run -a npm run test:snap -- --project=desktop tests/e2e/desktop.spec.ts -g sandboxed
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
-      - run: set -o pipefail; xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/bench-library.mjs ${{ inputs.items }} --dir "$RUNNER_TEMP/bench" ${{ inputs.scroll && '--scroll' || '' }} ${{ inputs.thumbs && '--thumbs' || '' }} | tee bench.txt
+      - run: set -o pipefail; xvfb-run -a -s "-screen 0 1920x1080x24" node scripts/bench-library.mjs ${{ inputs.items }} --dir "$RUNNER_TEMP/bench" ${{ inputs.scroll && '--scroll' || '' }} ${{ inputs.thumbs && format('--thumbs --mp {0}', inputs.megapixels) || '' }} ${{ inputs.memory && '--memory' || '' }} ${{ inputs.probe && format('--probe {0}', inputs.probe) || '' }} ${{ inputs.canvases != '0' && format('--canvases {0}', inputs.canvases) || '' }} | tee bench.txt
         env:
           ELECTRON_DISABLE_SANDBOX: "1"
       - if: always()
