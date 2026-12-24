@@ -23,6 +23,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run build
       - run: node --experimental-strip-types scripts/look-painting.mjs
+      - run: node scripts/look-colour.mjs
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
