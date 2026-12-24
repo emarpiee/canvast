@@ -1084,8 +1084,11 @@ export class Painting {
     for (const k of keys) {
       const v = n.tiles.get(k), t = v === undefined ? undefined : this.bank.get(v);
       if (!t) continue;
-      const [tx, ty] = tileOf(k);
-      x.putImageData(t, tx * TILE, ty * TILE);
+      // (only its part inside the box: the rest of the sheet is never read, and a band or a brush's box takes a sliver of a square)
+      const [tx, ty] = tileOf(k), ox = tx * TILE, oy = ty * TILE;
+      const dx = Math.max(0, b.x0 - ox), dy = Math.max(0, b.y0 - oy);
+      const dw = Math.min(t.width, b.x1 - ox) - dx, dh = Math.min(t.height, b.y1 - oy) - dy;
+      if (dw > 0 && dh > 0) x.putImageData(t, ox, oy, dx, dy, dw, dh);
     }
     return c;
   }
