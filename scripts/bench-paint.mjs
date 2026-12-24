@@ -152,6 +152,18 @@ try {
     await page.evaluate(() => window.__canvastDebug.setView("canvas"));
     await wait(5000);
     console.log(JSON.stringify({ action: "closed, canvas shown", mem: memory() }));
+    // (the browser's own cleanup forced: what stays is held by something)
+    const gc = await page.context().newCDPSession(page);
+    for (let i = 0; i < 3; i++) (await gc.send("HeapProfiler.collectGarbage"), await wait(1500));
+    console.log(JSON.stringify({ action: "closed, after cleanup", mem: memory(), heapMb: Math.round((await gc.send("Runtime.getHeapUsage")).usedSize / 1048576) }));
+    if (process.env.HEAP) {
+      // (what holds it: the biggest kinds of things left)
+      await gc.send("HeapProfiler.enable");
+      const chunks = [];
+      gc.on("HeapProfiler.addHeapSnapshotChunk", (e) => chunks.push(e.chunk));
+      await gc.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
+      writeFileSync("after-close.heapsnapshot", chunks.join(""));
+    }
     CASES.length = 0;
   }
   for (const c of CASES) {
