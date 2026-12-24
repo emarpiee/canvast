@@ -78,3 +78,15 @@ describe("the original's own file: transform masks", () => {
     expect(readTransformConfig(xml.replace('<aX type="value" value="0"/>', '<aX type="value" value="0.5"/>'), 800, 600)).toBeNull();
   });
 });
+
+describe("the layered picture file (.psd): its packing", () => {
+  it("PackBits packs runs and literal stretches, longer than 128 too, and unpacks to the same row", async () => {
+    const { packBits, unpackBits } = await import("../../src/painting/psd");
+    const row = Uint8Array.from({ length: 700 }, (_, i) => (i < 300 ? 5 : i < 450 ? (i * 37) & 255 : i % 2 ? 9 : 9));
+    const packed = packBits(row);
+    expect(packed.length).toBeLessThan(row.length / 2);
+    expect([...unpackBits(packed, row.length)]).toEqual([...row]);
+    // (the file's own example: FE AA 02 80 00 2A is AA AA AA 80 00 2A)
+    expect([...unpackBits(Uint8Array.from([0xfe, 0xaa, 0x02, 0x80, 0x00, 0x2a]), 6)]).toEqual([0xaa, 0xaa, 0xaa, 0x80, 0x00, 0x2a]);
+  });
+});

@@ -48,7 +48,7 @@ export const PAINTING_ACTIONS = {
   docNewView: { title: "New View", hint: "Another tab of this painting", kind: "view", icon: "newView" },
   docClose: { title: "Close painting", hint: "Its tab (changes not saved are asked about)", kind: "file", icon: "x", options: [{ name: "index", type: "number", doc: "0 for the first tab (default: the one shown)", min: 0 }, { name: "discard", type: "boolean", doc: "close it without saving its changes" }] },
   save: { title: "Save painting", hint: "Into the Library, as OpenRaster", kind: "file", icon: "save", keys: "Ctrl+S" },
-  saveAs: { title: "Save as", hint: "As a new file, by a new name", kind: "file", icon: "save", keys: "Ctrl+Shift+S", options: [{ name: "name", type: "text", doc: "the new file's name (.ora added)" }] },
+  saveAs: { title: "Save as", hint: "As a new file, by a new name", kind: "file", icon: "save", keys: "Ctrl+Shift+S", options: [{ name: "name", type: "text", doc: "the new file's name: .kra, .ora, .psd or a picture's type (.ora added when none)" }] },
   saveVersion: { title: "Save incremental version", hint: "As the next numbered file: name_001", kind: "file", icon: "save" },
   saveBackup: { title: "Save incremental backup", hint: "Saved; the old file kept as name~000", kind: "file", icon: "save", keys: "F4" },
   place: { title: "Place on canvas", hint: "Saved, then on the open canvas", kind: "file", icon: "imagePlus" },

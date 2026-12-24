@@ -120,7 +120,7 @@ const DEFAULT_LAYOUT: Layout = {
 
 /** The pictures a painting opens from (what a browser reads), and the types it saves as. */
 const OPENS_PICTURE = /\.(png|jpe?g|webp|gif|bmp|avif)$/i;
-const SAVES_AS = ["kra", "ora", "png", "jpg", "jpeg", "webp"];
+const SAVES_AS = ["kra", "ora", "psd", "png", "jpg", "jpeg", "webp"];
 /** The picture type a file name is saved as, or null (a painting's file, or a picture no browser writes). */
 const pictureType = (name: string): "png" | "jpeg" | "webp" | null => {
   const ext = splitName(name).ext.slice(1).toLowerCase();
@@ -630,7 +630,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       }
     }
     // (a picture, as one layer; else the original's own file, or OpenRaster)
-    const blob = rec.blob, p = recovered ? await pkg.fromKra((n) => zipEntry(blob, [n])) : OPENS_PICTURE.test(rec.name) ? await pictureOf(blob) : await (/\.kra$/i.test(rec.name) ? pkg.fromKra : pkg.fromOra)((n) => zipEntry(blob, [n]));
+    const blob = rec.blob, p = recovered ? await pkg.fromKra((n) => zipEntry(blob, [n])) : OPENS_PICTURE.test(rec.name) ? await pictureOf(blob) : /\.ps[db]$/i.test(rec.name) ? await pkg.fromPsd(new Uint8Array(await blob.arrayBuffer())) : await (/\.kra$/i.test(rec.name) ? pkg.fromKra : pkg.fromOra)((n) => zipEntry(blob, [n]));
     if (typeof p === "string") {
       d.say(`“${rec.name}” could not be opened: ${p}`);
       return false;
@@ -761,10 +761,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     // (in the file's own format: a picture (the layers' picture: a JPEG on white), the original's .kra, or OpenRaster; a picture of a type
     // no browser writes (GIF, BMP…) is saved beside it as a PNG, which the painting is from then on)
     if (!as && OPENS_PICTURE.test(a.name) && !pictureType(a.name)) as = `${splitName(a.name).stem}.png`;
-    const target = as ?? a.name, pt = pictureType(target), kra = /\.kra$/i.test(target);
-    const mime = pt ? `image/${pt}` : kra ? pkg.KRA_MIME : pkg.ORA_MIME;
+    // (a big picture file (.psb) is saved beside it as a .psd)
+    if (!as && /\.psb$/i.test(a.name)) as = `${splitName(a.name).stem}.psd`;
+    const target = as ?? a.name, pt = pictureType(target), kra = /\.kra$/i.test(target), psd = /\.psd$/i.test(target);
+    const mime = pt ? `image/${pt}` : psd ? pkg.PSD_MIME : kra ? pkg.KRA_MIME : pkg.ORA_MIME;
     let blob: Blob | null;
     if (pt) blob = await pictureBlob(pt === "jpeg" ? onColour(p.comp, "#ffffff") : p.comp, pt, pt === "png" ? undefined : 92);
+    else if (psd) blob = await pkg.psdBytes(p);
     else blob = await writeZip((await (kra ? pkg.kraParts : pkg.oraParts)(p, extras)).map((x) => ({ name: x.name, data: x.data })));
     if (!blob) {
       d.say(`This browser cannot write ${pt?.toUpperCase()} pictures: save it as .kra or .ora.`);
@@ -779,7 +782,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       if (old) await keepBeside(a, new File([old.blob], backup, { type: mime }));
     }
     // (Backup on saving, as the original's: the file as it was kept beside it first, under its suffix, or numbered with .1 the newest)
-    if (!as && hash && had && !had.deletedAt && settings.get("painting.backupOnSave") && !OPENS_PICTURE.test(a.name)) await backupOf(a, hash);
+    if (!as && hash && had && !had.deletedAt && settings.get("painting.backupOnSave") && /\.(kra|ora)$/i.test(a.name)) await backupOf(a, hash);
     const autos = [autoName(a.name), autoName(target)];
     if (as) h = await keepBeside(a, file);
     else if (hash && had && !had.deletedAt) h = await session.saveVersion(hash, file);
@@ -1138,13 +1141,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (!h) {
           if (ctx.caller === "agent") return { ok: false, error: '"hash" names the library item to open.' };
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
-          const items = list.filter((e) => e.present && !meta(e).hidden && (/\.(ora|kra)$/i.test(e.name) || OPENS_PICTURE.test(e.name))).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
+          const items = list.filter((e) => e.present && !meta(e).hidden && (/\.(ora|kra|psd|psb)$/i.test(e.name) || OPENS_PICTURE.test(e.name))).sort((x, y) => y.importedAt - x.importedAt).map((e) => ({ hash: e.hash, name: e.name, thumb: async () => (await session.catalog?.thumb(e.hash).catch(() => undefined))?.blob }));
           h = await openLibraryPicker(null, items, { noun: ["painting", "paintings"] });
           if (!h) return { ok: true, unseen: true };
         }
         if (o["show"] === true) d.enterView();
         if (ap.showTag(h)) return { ok: true, what: ap.name };
-        return (await load(ap, h, ctx.caller !== "agent")) ? { ok: true, what: ap.name } : { ok: false, error: "That item is not a painting or picture this can open (.ora, .kra, PNG, JPEG, WebP, GIF, BMP, AVIF)." };
+        return (await load(ap, h, ctx.caller !== "agent")) ? { ok: true, what: ap.name } : { ok: false, error: "That item is not a painting or picture this can open (.ora, .kra, .psd, .psb, PNG, JPEG, WebP, GIF, BMP, AVIF)." };
       }
       case "docClose": {
         // (changes not saved: asked, as the original asks: save them, throw them away, or keep the painting open)
@@ -1465,7 +1468,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
             name = (await promptDialog({ title: "Save As", lines: ["File name:"], value: ap.name, confirmLabel: "Save" })) ?? "";
             if (!name.trim()) return { ok: true, unseen: true };
           }
-          // (its type from the name typed: .kra, .ora or a picture's; none typed: the painting's own)
+          // (its type from the name typed: .kra, .ora, .psd or a picture's; none typed: the painting's own)
           const typed = splitName(name.trim()).ext.slice(1).toLowerCase(), known = SAVES_AS.includes(typed), own = splitName(ap.name).ext.slice(1).toLowerCase();
           const ext = known ? typed : SAVES_AS.includes(own) ? own : "ora";
           const stem = cleanName(known ? splitName(name.trim()).stem : name.trim(), "kept", "painting");

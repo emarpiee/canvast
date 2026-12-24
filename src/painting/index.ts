@@ -15,6 +15,7 @@ export type { BundleReader, ResourceFile, ResourceIndex, ResourceSource } from "
 export type { Brush } from "./brushes";
 export { oraParts, fromOra } from "./file";
 export { kraParts, fromKra, KRA_MIME } from "./kra";
+export { psdBytes, fromPsd, PSD_MIME } from "./psd";
 export { splitRects } from "./image-ops";
 export { SPLIT_TYPES } from "./image-windows";
 export type { Part } from "./file";

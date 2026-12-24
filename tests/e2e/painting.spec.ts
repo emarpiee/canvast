@@ -3413,6 +3413,18 @@ test.describe("the Painting view", () => {
     await stroke(p, [[5, 5, 1], [30, 5, 1]]);
     await command(p, "painting.save");
     await expect.poll(() => named("red dot.kra~")).toBeTruthy();
+    // a .psd keeps its layers, their names, modes and opacity, and their pixels: opened again as it was
+    await command(p, "painting.layerSet", { blend: "multiply", opacity: 0.6 });
+    await command(p, "painting.saveAs", { name: "red dot.psd" });
+    await expect.poll(async () => (await state(p)).name).toBe("red dot.psd");
+    const was = (await state(p)).layers.map((l) => [l.name, l.blend, l.opacity]);
+    const psd = (await named("red dot.psd"))!;
+    await command(p, "painting.docClose", { discard: true });
+    await command(p, "painting.open", { hash: psd });
+    await expect.poll(async () => (await state(p)).name).toBe("red dot.psd");
+    s = await state(p);
+    expect(s.layers.map((l) => [l.name, l.blend, Math.round(l.opacity * 100) / 100])).toEqual(was.map(([n, b, o]) => [n, b, Math.round((o as number) * 100) / 100]));
+    expect((await pixel(p, 5, 25, s.layers.find((l) => l.name === "Layer 1")!.id))!.slice(0, 4)).toEqual([0, 0, 255, 255]);
   });
 
   test("several paintings open, each in a tab: each keeps its layers and undo; closing one with changes asks first", async ({ app }) => {
