@@ -160,4 +160,3 @@ export function textureFn(t: Texture, strength: number, ox: number, oy: number):
   return (x, y, a) => f(v[((((y - oy) % h) + h) % h) * w + ((((x - ox) % w) + w) % w)]!, a);
 }
 /** Whether the graphics card paints this texture (its two plainest modes). */
-export const gpuTexture = (t: Texture): boolean => !t.soft && (t.mode === "multiply" || t.mode === "subtract");

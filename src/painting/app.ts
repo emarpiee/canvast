@@ -15,8 +15,7 @@ import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAU
 import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
-import { GlLayers, GlView, channelShow, checkLook } from "./gl-view";
-import { GlStrokes } from "./gl-stroke";
+import { GlView, channelShow, checkLook } from "./gl-view";
 import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
 import { type Done } from "./ops";
 import { createQuick, type QuickItem } from "./quick";
@@ -702,7 +701,6 @@ export interface PaintingApp {
   /** For tests: the view's pixel over a point of the painting, as it is drawn now (through the graphics card or in 2D). */
   shownPixel(x: number, y: number): number[] | null;
   /** For tests: strokes on the graphics card even where the browser only imitates one. */
-  gpuStrokesOnAnyCard(on: boolean): void;
   selected(): number;
 }
 
@@ -1178,21 +1176,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
   glCanvas.setAttribute("aria-hidden", "true");
   surface.before(glCanvas);
   let gl: GlView | null = null;
-  /** Strokes painted on the graphics card too, where it keeps float coverage (`anyCard`: on one the browser imitates too, for the tests). */
-  let glStrokes: GlStrokes | null = null;
   /** The ratio of the two weighted distances while they are linked (taken when they were linked, or when first moved). */
   let linkRatio: number | null = null;
-  let anyCard = false;
   /** Settings › Painting › Canvas graphics acceleration: the graphics card shows the painting, or (off, or when it cannot) the 2D view. */
   const glOn = (): void => {
     const want = host.setting("gpuCanvas") !== false;
     if (want && !gl) {
       if (!glCanvas.isConnected) surface.before(glCanvas);
       gl = GlView.on(glCanvas);
-      glStrokes = gl ? GlStrokes.on(gl.context, gl.layers, anyCard) : null;
       glDirty = "all";
-    } else if (!want && gl) (gl = null), (glStrokes = null);
-    if (painting && !gl) painting.gpu = null;
+    } else if (!want && gl) gl = null;
     if (!gl) glCanvas.remove();
     drawnAt = "";
   };
@@ -3329,7 +3322,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (gl && gl.lost) {
       // (the graphics card gave the view up: drawn in 2D from now on)
       gl = null;
-      glStrokes = null;
       glCanvas.remove();
       box = null;
     }
@@ -3348,17 +3340,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (!p) return gl.draw(new DOMMatrix(), 1, 1, 1, false);
       const toDevice = new DOMMatrix().scale(dpr, dpr).multiply(matrix());
       Object.assign(channelShow, channelView(channelsOf(p)));
-      // (the layers put together on the graphics card when it can: the picture is then composed only when something reads it)
-      if (GlLayers.can(p)) {
-        if (glOf !== p) glOf = null;
-        p.setLazy(true);
-        p.gpu = glStrokes;
-        gl.layers.draw(p, toDevice, surface.width, surface.height, pose.zoom, !!live);
-        glDirty = "all";
-        return;
-      }
-      p.setLazy(false);
-      p.gpu = null;
+      // (one picture, the layers put together only where they changed: a frame costs the same whatever the size or the layers;
+      // putting every layer together at every frame made painting lag with each layer added)
       // (only what changed is sent to the graphics card; the frame is drawn there whole, at the screen's size)
       if (glOf !== p) glDirty = "all";
       if (glDirty === "all") gl.setAll(p.comp);
@@ -3376,8 +3359,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
       drawnAt = "";
       return;
     }
-    p.setLazy(false);
-    p.gpu = null;
     const m = matrix();
     sx.save();
     if (box) {
@@ -6213,7 +6194,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- drawing the parts when the painting changes
   let thumbTimer = 0;
   function onPainting(box: Box | null): void {
-    gl?.layers.changed(box);
     glDirty = box === null || glDirty === "all" ? "all" : glDirty ? { x0: Math.min(glDirty.x0, box.x0), y0: Math.min(glDirty.y0, box.y0), x1: Math.max(glDirty.x1, box.x1), y1: Math.max(glDirty.y1, box.y1) } : box;
     if (box === null) {
       ants = null;
@@ -9912,11 +9892,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (prefs.palette && !palDoc) void palLoad(prefs.palette);
       syncValues();
     },
-    gpuStrokesOnAnyCard(on) {
-      anyCard = on;
-      if (gl) glStrokes = GlStrokes.on(gl.context, gl.layers, anyCard);
-      redraw();
-    },
     shownPixel(x, y) {
       const p = painting;
       if (!p || !shown) return null;
@@ -9982,8 +9957,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         brushView: prefs.brushView,
         layersView: prefs.layers,
         smoothing: prefs.smoothing,
-        view: !gl ? "2d" : painting && GlLayers.can(painting) ? "graphics card, layers" : "graphics card",
-        gpuStrokes: !!painting?.gpu,
+        view: !gl ? "2d" : "graphics card",
         selectAction: prefs.selectAction,
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
         brushEdited: edited.has(prefs.brush),

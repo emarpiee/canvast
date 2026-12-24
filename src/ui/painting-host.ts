@@ -93,7 +93,6 @@ export interface PaintingHostApi {
   /** For tests: a pixel of a layer or of the picture, and how much is selected. */
   pixel(x: number, y: number, layer?: string): number[] | null;
   shownPixel(x: number, y: number): number[] | null;
-  gpuStrokesOnAnyCard(on: boolean): void;
   selected(): number;
   /** For tests: a part of a library file (a ZIP, as a painting's file) as text. */
   filePart(hash: string, name: string): Promise<string | null>;
@@ -1873,7 +1872,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     saveIfChanged,
     pixel: (x, y, layer) => app?.pixel(x, y, layer) ?? null,
     shownPixel: (x, y) => app?.shownPixel(x, y) ?? null,
-    gpuStrokesOnAnyCard: (on) => app?.gpuStrokesOnAnyCard(on),
     selected: () => app?.selected() ?? 0,
     filePart: async (hash, name) => {
       const rec = await assets.record(hash).catch(() => undefined);

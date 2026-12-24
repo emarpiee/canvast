@@ -45,6 +45,7 @@
 - **Added:** the painting's Colour panel shows the colour history and the colours from the image as strips of squares, each with its own settings (shown, beside or under the picker, count, lines, size, scrolling; history per painting; update after every stroke) and its clear or refresh button ([Painting](MANUAL.md#painting))
 - **Fixed before release:** with the stabilizer on, a curve drawn while the painting was slow came out as straight lines with corners
 - **Changed:** painting undo never holds more than about 384 MB: past it the oldest steps go, so painting big for a long time no longer fills the computer's memory ([Painting](MANUAL.md#painting))
+- **Fixed:** painting lagged more with every layer and froze for a moment every few strokes: the view put every layer together again at every frame. It now shows one picture, put together again only where something changed (measured: slow frames 230-850 ms before, 33 ms now; 30 full layers, which did not finish before, now paint at the screen's rate) ([Painting](MANUAL.md#painting))
 
 ### For developers
 
