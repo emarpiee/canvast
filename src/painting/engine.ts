@@ -488,7 +488,7 @@ export class Painting {
   }
   /** A pixel layer's or mask's pixels as they show now (a stroke being painted on it included). */
   sourceOf(id: string): Canvas | null {
-    return (this.stand?.id === id ? this.stand.canvas : this.canvases.get(id)) ?? null;
+    return (this.stand?.id === id ? this.standPic(null) : this.canvases.get(id)) ?? null;
   }
   /** How many times a layer's or mask's pixels changed (a view that keeps its own copy sends only what moved on). */
   revOf(id: string): number {
@@ -542,7 +542,12 @@ export class Painting {
   /** When the stroke now painted began (its step's time). */
   private strokeAt: number | null = null;
   /** A layer shown in place of a layer's own pixels while a stroke is painted. */
-  private stand: { id: string; canvas: Canvas } | null = null;
+  private stand: { id: string; canvas: Canvas; ensure?: (b: Box | null) => void } | null = null;
+  /** The stand-in's sheet, its part `b` (null: all of it) ready to be read. */
+  private standPic(b: Box | null): Canvas {
+    this.stand!.ensure?.(b);
+    return this.stand!.canvas;
+  }
   private genPics = new Map<string, { key: string; c: Canvas }>();
   /** A generated fill layer's picture, the painting's size, as its generator paints it (kept until its settings, the painting's size or
    *  the resources read change). */
@@ -1059,7 +1064,7 @@ export class Painting {
    * box only, given back with the other sheets in `made`, so drawing the painting never makes every layer's whole picture again.
    */
   private pixels(id: string, b: Box, made: Canvas[]): Canvas | null {
-    if (this.stand?.id === id) return this.stand.canvas;
+    if (this.stand?.id === id) return this.standPic(b);
     const warm = this.canvases.peek(id);
     if (warm || !this.canvases.isCold(id)) return warm ?? null;
     const n = this.find(id)?.node;
@@ -1078,7 +1083,7 @@ export class Painting {
   }
   /** A layer's picture drawn small into `x` (scaled by `k`), from its whole picture when there is one, else from its squares. */
   drawSmall(id: string, x: Ctx, k: number): boolean {
-    const warm = this.stand?.id === id ? this.stand.canvas : this.canvases.peek(id);
+    const warm = this.stand?.id === id ? this.standPic(null) : this.canvases.peek(id);
     if (warm) {
       x.drawImage(warm, 0, 0, this.width * k, this.height * k);
       return true;
@@ -1767,7 +1772,7 @@ export class Painting {
   }
 
   /** The stroke shows its layer in place of the layer's own pixels (null: stop). */
-  standIn(s: { id: string; canvas: Canvas } | null): void {
+  standIn(s: { id: string; canvas: Canvas; ensure?: (b: Box | null) => void } | null): void {
     // (a preview's own sheet, as a filter's, counts as a change of the layer each time it is shown, and once more when it goes: a view
     // that keeps its own copy sends it again; a stroke's sheet is sent by the boxes it changed)
     const was = this.stand;
@@ -2078,11 +2083,9 @@ export class StrokeSession {
     this.shown = shown;
     const tip = style.brush.tip;
     if (this.shown) {
-      // (the sheet starts as the whole layer, so a picture drawn again past where the stroke went still shows the layer, not a gap)
-      const sx = ctxOf(this.shown);
-      sx.clearRect(0, 0, p.width, p.height);
-      sx.drawImage(this.canvas, 0, 0);
-      p.standIn({ id: layer.id, canvas: this.shown });
+      // (the sheet is the layer where anything reads it, copied a square at a time the first time it is read: a picture drawn again past
+      // where the stroke went still shows the layer, and a large layer is never copied whole when the pen goes down)
+      p.standIn({ id: layer.id, canvas: this.shown, ensure: (b) => this.ensure(b) });
     }
   }
 
@@ -3322,8 +3325,21 @@ export class StrokeSession {
   }
   private locked: Canvas | null = null;
 
+  /** The squares of the stroke's sheet copied from the layer so far (each once, before anything is drawn on it). */
+  private readonly copied = new Set<string>();
+  private ensure(b: Box | null): void {
+    const W = this.p.width, H = this.p.height, x = ctxOf(this.shown!);
+    for (const k of b ? tilesIn(b.x0, b.y0, b.x1, b.y1, W, H) : tilesIn(0, 0, W, H, W, H)) {
+      if (this.copied.has(k)) continue;
+      this.copied.add(k);
+      const [tx, ty] = tileOf(k), x0 = tx * TILE, y0 = ty * TILE, w = Math.min(TILE, W - x0), h = Math.min(TILE, H - y0);
+      x.clearRect(x0, y0, w, h);
+      x.drawImage(this.canvas, x0, y0, w, h, x0, y0, w, h);
+    }
+  }
   /** The layer with the stroke on it, in the box (what is shown, and what the layer becomes). */
   private showOver(b: Box): void {
+    this.ensure(b);
     const x = ctxOf(this.shown!), w = b.x1 - b.x0, h = b.y1 - b.y0;
     x.clearRect(b.x0, b.y0, w, h);
     x.drawImage(this.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
