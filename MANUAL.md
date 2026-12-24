@@ -1155,7 +1155,7 @@ Set a title along an arch over a picture, and slide it into place with its handl
 
 ## The Library
 
-Every file you import, kept once, with folders, tags and search: your collection of references, art files, documents, models, fonts and notes. Switch between **Canvas** and **Library** at the top left. The canvas keeps its view, selection and undo history while you are away; the pictures it had ready are let go meanwhile (drawn again when you are back), so the two do not add up in memory. In the desktop app, the pictures the Library had ready are let go too, half a minute after you leave it, once the app rests.
+Every file you import, kept once, with folders, tags and search: your collection of references, art files, documents, models, fonts and notes. Switch between **Canvas** and **Library** at the top left. The canvas keeps its view, selection and undo history while you are away; the pictures it had ready are let go meanwhile (drawn again when you are back), so the two do not add up in memory. In the desktop app, the pictures the Library had ready are let go too, half a minute after you leave it, once the app rests; so are those of a canvas when you open another.
 
 Keep every reference once, in folders, and see a study's details beside the grid.
 

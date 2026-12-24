@@ -776,7 +776,7 @@ async function start(): Promise<void> {
   // canvas draws (a timer that ran for ever woke the page every 2 s at rest). At rest a while, the pictures not on the screen go too, so a
   // canvas left open does not hold every picture it showed earlier (B125, B68).
   let evictTimer = 0, restTimer = 0;
-  // Another view was left since (the Library, the Notes view): what the browser keeps ready of it goes at the same rest (the desktop app;
+  // Another view, or another canvas, was left since (the Library, the Notes view, a board of photos): what the browser keeps ready of it goes at the same rest (the desktop app;
   // after a look at the Library it kept 130 to 200 MB of its pictures for as long as the app ran).
   let viewLeft = false;
   const atRest = (): void => {
@@ -812,6 +812,13 @@ async function start(): Promise<void> {
 
   const session = new Session(storage, doc, view, editor, assets);
   openCanvasId = () => session.current?.canvasId ?? null;
+  let canvasWas: string | null = null;
+  session.subscribe(() => {
+    const id = session.current?.canvasId ?? null;
+    if (id === canvasWas) return;
+    if (canvasWas) (viewLeft = true), restSoon(); // (what the canvas left behind goes at the next rest)
+    canvasWas = id;
+  });
   session.settingsHook = { snapshot: (withPrivacy) => Object.fromEntries(Object.entries(settings.snapshot()).filter(([k]) => (withPrivacy || !PRIVACY_KEYS.includes(k)))), privacySet: () => PRIVACY_KEYS.some((k) => settings.isSet(k as never)), restore: (s) => settings.restore(s), restorable: (s) => settings.restorable(s), getAuto: () => settings.get("storage.autoIndex"), setAuto: (on) => void settings.set("storage.autoIndex", on), workspace: () => settings.workspaceValues(), adopt: (from) => void settings.adoptWorkspace(from), localAt: () => settings.workspaceAt() };
   // A workspace setting changed here (not one just taken from the workspace) is kept in the workspace: once for many at a time (an import).
   let wsSettingsDue = false;
