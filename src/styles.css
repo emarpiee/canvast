@@ -4465,7 +4465,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-colours > .pt-swatch.is-main { width: calc(var(--ctl) * 1.4); box-shadow: var(--hud-lift); }
 /* the colour history and the colours from the image: a strip standing beside the selector or lying under it, its squares in lines */
 .pt-colour-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s-4); align-items: start; }
-.pt-colour-main > .pt-picker { min-width: 0; }
+.pt-colour-main > .pt-picker { min-width: 0; grid-row: 1; grid-column: 1; } /* (its own cell: a standing strip comes beside it, never under it) */
 .pt-strip { display: flex; gap: var(--s-2); align-items: flex-start; }
 .pt-strip[hidden] { display: none; }
 .pt-strip[data-align="horizontal"] { grid-column: 1 / -1; }

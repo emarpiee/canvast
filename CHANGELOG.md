@@ -50,6 +50,7 @@
 - **Fixed:** a menu's group (as File › Open Recent) no longer opens on its own just after its menu was closed, where it stayed on screen over the buttons ([Menus](MANUAL.md#the-interface-settings-and-keys))
 - **Changed:** painting on a layer with many layers under it is as quick as on a single layer: the layers under it are put together once, while the app is idle, and each brush step draws only the layer painted and those over it (the same pixels) ([Painting](MANUAL.md#painting))
 - **Fixed:** painting on a computer without a graphics card runs at full speed: the painting was shown through a graphics card the browser only imitates, about twice as slow there; such a computer now gets the 2D view by itself ([Painting](MANUAL.md#painting))
+- **Fixed before release:** the Colour panel's history, standing beside the picker, was drawn under the picker's square
 
 ### For developers
 
