@@ -3,6 +3,7 @@
 ## 1.4.357 — The Library's pictures are let go after you leave it (2026-12-24)
 
 - **Fixed:** the desktop app kept the pictures the Library had ready for as long as it ran, 130 to 200 MB after one look at a large library. Half a minute after you leave the Library, the Notes view or another view, once the app rests, they are let go (B150) ([The Library](MANUAL.md#the-library)).
+- **Fixed:** thumbnails of very large pictures were made up to six at once whatever their size, each with its whole file read and unpacked. What is made at once now has a limit of 256 MB; a bigger one is made alone, and small pictures are made as many at a time as before (B150) ([The Library](MANUAL.md#the-library)).
 
 ### For developers
 

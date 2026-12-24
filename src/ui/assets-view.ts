@@ -96,6 +96,7 @@ import type { SettingsStore } from "../settings/settings";
 import { mountLibraryViewer } from "./library-viewer";
 import { viewStatusBarHtml } from "./status-bar";
 import { classWhen } from "./class-when";
+import { MAX_IMPORT_BYTES } from "../storage/disk-file";
 
 /**
  * Assets view: the full-window library of the workspace's shared originals
@@ -247,6 +248,11 @@ export function syncChildren(parent: HTMLElement, els: readonly HTMLElement[]): 
 }
 /** Thumbnails made at once: one per core, 2 to 6 (an older computer with two cores decoded six big pictures at once: B42). */
 const THUMB_MAKERS = Math.min(6, Math.max(2, (typeof navigator !== "undefined" && navigator.hardwareConcurrency) || 4));
+/**
+ * What the thumbnails being made at once may take together: each reads its whole file and unpacks its picture, so six scans or finished
+ * paintings at once took gigabytes. One bigger than this is made alone.
+ */
+const THUMB_ROOM = 256 * 2 ** 20;
 /** The thumbnail queue as it stands, for the debug hook (`thumbQueue`, B42): read by the library bench, never by the app. */
 export const thumbQueueStats = { makers: THUMB_MAKERS, making: 0, mostMaking: 0, waiting: 0, urgentWaiting: 0, made: 0, readMs: 0, makeMs: 0 };
 /** "Where it is used" lists this many canvases, then a button for the rest. */
@@ -1141,8 +1147,10 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   // ---- thumbnails: generated lazily from the stored original, kept in memory only
   // Making one reads and decodes the whole original, so only a few are made at once: the latest asked for by the screen first,
   // the background ones (what pictures look like) after, and one nobody wants any more (its card scrolled away) is not made at all.
-  const waiting: Array<{ job: ThumbJob; go: () => void; drop: () => void }> = [];
-  let making = 0;
+  const waiting: Array<{ job: ThumbJob; cost: number; go: () => void; drop: () => void }> = [];
+  let making = 0, makingBytes = 0;
+  /** About what making an item's thumbnail takes: its file (read, and handed over) and its pixels unpacked. */
+  const thumbCost = (hash: string): number => { const e = entryOf(hash); return e ? Math.min(e.size, MAX_IMPORT_BYTES) * 2 + e.pixelW * e.pixelH * 4 : 0; };
   let quietTurn = false, quietWait = false;
   const tally = (): void => {
     const q = thumbQueueStats;
@@ -1171,12 +1179,15 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         else setTimeout(go, 200);
         return;
       }
+      const next = waiting[i < 0 ? waiting.length - 1 : i]!;
+      if (making > 0 && makingBytes + next.cost > THUMB_ROOM && next.job.wants.some((f) => f())) return; // (its turn comes when one being made is done)
       const [w] = waiting.splice(i < 0 ? waiting.length - 1 : i, 1);
       if (!w!.job.wants.some((f) => f())) {
         w!.drop();
         continue;
       }
       making++;
+      makingBytes += w!.cost;
       w!.go();
     }
   };
@@ -1212,8 +1223,9 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       // A card that scrolled away while this was read gets no address (making one for each of thousands of passing cards was slow).
       if (!job.wants.some((f) => f())) throw new ThumbSkipped();
       if (stored) return URL.createObjectURL(stored.blob);
+      const cost = thumbCost(hash);
       await new Promise<void>((go, drop) => {
-        waiting.push({ job, go, drop: () => drop(new ThumbSkipped()) });
+        waiting.push({ job, cost, go, drop: () => drop(new ThumbSkipped()) });
         pump();
       });
       try {
@@ -1238,6 +1250,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
         return URL.createObjectURL(tile ?? rec.blob);
       } finally {
         making--;
+        makingBytes -= cost;
         pump();
       }
     })();
