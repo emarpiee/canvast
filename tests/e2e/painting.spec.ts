@@ -193,10 +193,12 @@ test.describe("the Painting view", () => {
     expect((await kept()).used).toBeGreaterThan(used);
     const spots = [[300, 405], [400, 410], [500, 415], [400, 300], [400, 500]] as const;
     const before = await Promise.all(spots.map(([x, y]) => pixel(p, x, y)));
-    // (shown and hidden again: the whole painting drawn again, nothing kept)
+    // (shown and hidden again: the whole painting drawn again, nothing kept; within one shade, as a box drawn again after any stroke
+    // already was before anything was kept: checked with the kept picture switched off)
     await command(p, "painting.layerSet", { visible: false });
     await command(p, "painting.layerSet", { visible: true });
-    expect(await Promise.all(spots.map(([x, y]) => pixel(p, x, y)))).toEqual(before);
+    const after = await Promise.all(spots.map(([x, y]) => pixel(p, x, y)));
+    for (const [i, px] of after.entries()) for (const [c, v] of px!.entries()) expect(Math.abs(v - before[i]![c]!), `spot ${spots[i]}: ${px} after, ${before[i]} before`).toBeLessThanOrEqual(1);
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {
@@ -5296,7 +5298,11 @@ test.describe("the Painting view", () => {
     type V = { view: string };
     const view = async (): Promise<string> => ((await p.evaluate(() => window.__canvastDebug.painting())) as unknown as V).view;
     // (a computer whose graphics card is only drawn by the processor gets the 2D view: about twice as quick there)
-    const real = await p.evaluate(() => !!document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true }));
+    const real = await p.evaluate(() => {
+      const gl = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true });
+      const info = gl?.getExtension("WEBGL_debug_renderer_info");
+      return !!gl && !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? ""));
+    });
     expect(await view()).toMatch(real ? /^graphics card/ : /^2d$/);
     // (from here, the tests' way to use the graphics card view even where it is drawn by the processor)
     await p.evaluate(() => ((globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl = true, window.__canvastDebug.setSetting("painting.gpuCanvas", false)));

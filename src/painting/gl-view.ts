@@ -129,7 +129,12 @@ export class GlView {
     try {
       const soft = !!(globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl;
       const gl = canvas.getContext("webgl2", { alpha: true, premultipliedAlpha: false, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: !soft });
-      return gl ? new GlView(gl) : null;
+      if (!gl) return null;
+      // (a browser may still hand out its imitated card: its name says so)
+      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "");
+      if (!soft && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) return gl.getExtension("WEBGL_lose_context")?.loseContext(), null;
+      return new GlView(gl);
     } catch {
       return null;
     }
