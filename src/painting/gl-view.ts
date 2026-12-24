@@ -133,7 +133,7 @@ export class GlView {
       // (a browser may still hand out its imitated card: its name says so)
       const info = gl.getExtension("WEBGL_debug_renderer_info");
       const name = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? "");
-      if (!soft && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) return gl.getExtension("WEBGL_lose_context")?.loseContext(), null;
+      if (!soft && /swiftshader|llvmpipe|softpipe|software|basic render/i.test(name)) return null;
       return new GlView(gl);
     } catch {
       return null;
