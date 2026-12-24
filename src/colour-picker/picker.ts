@@ -269,6 +269,21 @@ const EYE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke=
 
 const grade = (r: number, fail: string): string => (r >= 7 ? "AAA" : r >= 4.5 ? "AA" : r >= 3 ? "AA large" : fail);
 
+/** One colour's swatch, as every list of colours of the picker draws it (`shown`: the colour it is drawn in, when not the colour itself). */
+export const swatchHtml = (c: string, shown = c): string =>
+  `<button type="button" class="cp-swatch" data-c="${esc(c.toLowerCase())}" title="${esc(c.toUpperCase())}" aria-label="${esc(c.toUpperCase())}" style="background:${esc(shown)}"></button>`;
+/** A list of swatches copied as the picker's are: a long press, a right click or Ctrl/Cmd+C copies one (as #RRGGBB), and does not choose it. */
+export function copySwatches(area: HTMLElement, onCopy?: (text: string) => void): () => void {
+  return onLongPress(area, "[data-c]", (b) => {
+    const text = `#${b.dataset["c"]!.replace("#", "").toUpperCase()}`;
+    void copyToClipboard(text).then((ok) => {
+      if (!ok) return;
+      flashCopied(b);
+      onCopy?.(text);
+    });
+  });
+}
+
 export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   if (options.injectStyles !== false) ensureStyles();
   const L: Labels = { ...DEFAULT_LABELS, ...options.labels };
@@ -691,7 +706,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       .filter((g) => g.colours.length)
       .map(
         (g) => `<div class="cp-group"><div class="cp-group-h">${esc(g.label)}</div><div class="cp-swatches">${g.colours
-          .map((c) => `<button type="button" class="cp-swatch" data-c="${esc(c.toLowerCase())}" title="${esc(c.toUpperCase())}" aria-label="${esc(c.toUpperCase())}" style="background:${esc(display(c.toLowerCase()))}"></button>`)
+          .map((c) => swatchHtml(c, display(c.toLowerCase())))
           .join("")}</div></div>`,
       )
       .join("");
@@ -1002,15 +1017,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     if (b && setText(b.dataset["c"]!)) commit();
   };
   // A swatch is copied (as #RRGGBB) by a long press, a right click or Ctrl/Cmd+C, and is not chosen.
-  for (const area of [groupsEl, harmonyEl])
-    onLongPress(area, "[data-c]", (b) => {
-      const text = `#${b.dataset["c"]!.replace("#", "").toUpperCase()}`;
-      void copyToClipboard(text).then((ok) => {
-        if (!ok) return;
-        flashCopied(b);
-        options.onCopy?.(text);
-      });
-    });
+  for (const area of [groupsEl, harmonyEl]) copySwatches(area, options.onCopy);
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)
   groupsEl.addEventListener("click", pickSwatch);
   // view-state: (a chooser's own control: what it picks goes to the command of what opened it)

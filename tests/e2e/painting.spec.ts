@@ -152,11 +152,11 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Stroke");
     // the colour painted with is first in the colour history; the colours from the image are taken; ✕ empties the history
     const colour = p.getByTestId("painting-panel-colour");
-    await expect(colour.locator('[data-strip="history"] .pt-patch').first()).toHaveAttribute("data-hex", "#ff0000");
+    await expect(colour.locator('[data-strip="history"] .cp-swatch').first()).toHaveAttribute("data-c", "#ff0000");
     await command(p, "painting.commonColours");
-    await expect.poll(() => colour.locator('[data-strip="common"] .pt-patch').count()).toBeGreaterThan(1);
+    await expect.poll(() => colour.locator('[data-strip="common"] .cp-swatch').count()).toBeGreaterThan(1);
     await command(p, "painting.historyClear");
-    await expect(colour.locator('[data-strip="history"] .pt-patch')).toHaveCount(0);
+    await expect(colour.locator('[data-strip="history"] .cp-swatch')).toHaveCount(0);
     await p.keyboard.press("Control+z");
     await expect.poll(async () => (await pixel(p, 400, 300, s0.active))![3]).toBe(0);
     await p.keyboard.press("Control+Shift+z");

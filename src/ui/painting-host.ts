@@ -32,7 +32,7 @@ import { resizeEdges, resized } from "./resize-edges";
 import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs, windowPicture } from "./colour-popover";
-import { blendSample, createColourPicker } from "../colour-picker";
+import { blendSample, copySwatches, createColourPicker, swatchHtml } from "../colour-picker";
 import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
 import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
@@ -203,6 +203,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         blendSample: (current, c, blend) => blendSample(current, c, blend),
         mainColours: (rgba, count) => extractPalette(rgba, count),
+        swatchHtml: (hex) => swatchHtml(hex),
+        copySwatches: (area) => void copySwatches(area),
         menu: (anchor, title, rows, again) => openMoreMenu(anchor, menuItems(rows), title, again ? { keepOpen: true, refresh: () => menuItems(again()) } : {}),
         pickPicture: async (anchor) => {
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];

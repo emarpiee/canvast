@@ -1,4 +1,4 @@
-export { SAMPLER_DEFAULTS, VIEWS, VIEW_LABELS, createColourPicker } from "./picker";
+export { SAMPLER_DEFAULTS, VIEWS, VIEW_LABELS, copySwatches, createColourPicker, swatchHtml } from "./picker";
 export type { Axis, SquareKind, ColourPicker, PickerOptions, Labels, SamplerSettings, SettingRow, SwatchGroup, View } from "./picker";
 export { CHROMA_REF, HARMONIES, MODELS, TEXT_FORMATS, colourToHex, contrastRatio, convert, formatColour, fromRgb, harmonies, hexToTriple, oklchEdge, oklchToRgb, paintPlane, parseColour, parseHex, prefersDarkText, rgbToHex, rgbToOklch, toRgb, tripleToHex, turned } from "./colour";
 export type { Colour, Harmony, Model, Rgb, TextFormat, Triple } from "./colour";

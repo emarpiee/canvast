@@ -150,6 +150,9 @@ export interface PaintingHost {
   blendSample(current: string, c: readonly [number, number, number, number], blend: number): string;
   /** The main colours of a picture's pixels, the most common first (for the Colour panel's colours from the image). */
   mainColours(rgba: Uint8ClampedArray, count: number): string[];
+  /** A colour's swatch as the colour picker draws it, and a list of them copied as its own are (long press, right click, Ctrl+C). */
+  swatchHtml(hex: string): string;
+  copySwatches(area: HTMLElement): void;
   /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   /** A menu at `anchor`: each row runs its action (`painting.<action>`) with its options. */
@@ -1485,13 +1488,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
       { name: "Add to palette", hint: "Each sample to the Palette panel's palette", type: "switch", value: prefs.sampler.palette, onChange: (on) => host.runCommand("samplerOptions", { palette: on }) },
     ],
   };
+  for (const cells of panels.colour.querySelectorAll<HTMLElement>(".pt-strip-cells")) host.copySwatches(cells);
   const pickerView = host.colourPicker(panels.colour.querySelector<HTMLElement>("[data-picker]")!, prefs.colour, (hex) => host.runCommand("colour", { hex }), pickerEye);
   // commands: painting.swap, painting.colour (the second colour, a colour used lately)
   panels.colour.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     if (t.closest('[data-swatch="second"]')) host.runCommand("swap");
-    const r = t.closest<HTMLElement>("[data-hex]");
-    if (r) host.runCommand("colour", { hex: r.dataset["hex"] });
+    // (a strip's swatch, as the picker's own: its swatches it chooses itself)
+    const r = t.closest<HTMLElement>(".pt-strip [data-c]");
+    if (r) host.runCommand("colour", { hex: r.dataset["c"] });
   });
   // ---- the Artistic Color Selector panel (src/painting/artistic-panel.ts): its settings kept with the painting's preferences
   // ---- the Gamut Masks panel (src/painting/gamut-panel.ts): the mask picked, read from its file, is the one the selector uses
@@ -1610,7 +1615,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.classList.toggle("is-fixed", set("Scroll") === false);
     el.style.setProperty("--pt-patch", `${Number(set("Patch") ?? 16) || 16}px`);
     el.style.setProperty("--pt-lines", String(lines));
-    const html = list.map((c) => `<button type="button" class="pt-patch" data-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("");
+    const html = list.map((c) => host.swatchHtml(c)).join("");
     if (cells.innerHTML !== html) cells.innerHTML = html;
   }
 

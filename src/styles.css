@@ -3013,7 +3013,7 @@ button, select, input, textarea, summary, [role="tab"] { transition: background-
 .hud-bottom.no-readout > .hud-controls { margin-bottom: var(--edge); }
 
 /* The colour picker (ADR 0098): the standalone module in src/colour-picker takes its look from --cp-* properties; here they are the app's tokens. */
-.cp {
+.cp, .pt-strip { /* (a strip of colours takes the picker's look: its swatches are the picker's own) */
   --cp-bg: var(--hud-bg); --cp-fg: var(--hud-fg); --cp-muted: var(--hud-muted); --cp-border: var(--hud-border); --cp-field: var(--hud-hover); --cp-hover: var(--hud-hover);
   --cp-accent: var(--hud-accent); --cp-accent-fg: var(--hud-accent-fg); --cp-focus: var(--hud-accent);
   --cp-text: var(--text-md); --cp-text-sm: var(--text-xs); --cp-font: var(--font-ui); --cp-mono: var(--font-mono);
@@ -4466,7 +4466,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* the colour history and the colours from the image: a strip standing beside the selector or lying under it, its squares in lines */
 .pt-colour-main { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--s-4); align-items: start; }
 .pt-colour-main > .pt-picker { min-width: 0; grid-row: 1; grid-column: 1; } /* (its own cell: a standing strip comes beside it, never under it) */
-.pt-strip { display: flex; gap: var(--s-2); align-items: flex-start; }
+.pt-strip { display: flex; gap: var(--s-2); align-items: flex-start; --cp-swatch: var(--pt-patch); }
 .pt-strip[hidden] { display: none; }
 .pt-strip[data-align="horizontal"] { grid-column: 1 / -1; }
 .pt-strip[data-align="vertical"] { flex-direction: column; grid-row: 1; }
@@ -4475,7 +4475,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-strip[data-align="vertical"] .pt-strip-cells { grid-template-columns: repeat(var(--pt-lines), var(--pt-patch)); grid-auto-rows: var(--pt-patch); overflow-y: auto; max-height: calc(var(--pt-patch) * 12); }
 .pt-strip.is-fixed[data-align="horizontal"] .pt-strip-cells { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(auto-fill, var(--pt-patch)); grid-auto-rows: var(--pt-patch); overflow: visible; }
 .pt-strip.is-fixed[data-align="vertical"] .pt-strip-cells { max-height: none; overflow: visible; }
-.pt-patch { inline-size: var(--pt-patch); block-size: var(--pt-patch); padding: 0; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-xs); background: var(--pt-swatch); }
+
 /* layers */
 .pt-layers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
 .pt-layer { display: flex; align-items: center; gap: var(--s-2); min-height: var(--tree-row-h); padding: var(--s-1) var(--s-2) var(--s-1) calc(var(--s-2) + var(--pt-depth, 0) * var(--pt-indent, var(--tree-indent, var(--s-10)))); border-radius: var(--r-sm); cursor: pointer; min-width: 0; overflow: hidden; }
