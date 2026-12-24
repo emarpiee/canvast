@@ -6,6 +6,7 @@
 // compare on the same machine.
 // Run from the repo root: node scripts/bench-paint.mjs [canvast-x.AppImage]
 import { writeFileSync } from "node:fs";
+import { execSync } from "node:child_process";
 import { chromium } from "@playwright/test";
 import { openApp } from "./lib/bench-app.mjs";
 
@@ -22,6 +23,15 @@ const run = async (id, options = {}) => {
   if (!r?.ok) throw new Error(`the command ${id}: ${r?.error ?? ""}`);
 };
 const state = () => page.evaluate(() => window.__canvastDebug.painting());
+/** The browser's memory now, all its processes together (MB, resident): what a person's PC has to hold. */
+const memory = () => {
+  try {
+    const kb = execSync("ps -eo rss=,comm= | grep -Ei 'chrome|headless_shell|electron|canvast' | awk '{s+=$1} END {print s}'", { encoding: "utf8" });
+    return Math.round(Number(kb) / 1024);
+  } catch {
+    return NaN;
+  }
+};
 
 const CASES = [
   { name: "round hard 20 px", brush: "round-hard", size: 20 },
@@ -31,6 +41,8 @@ const CASES = [
   { name: "wet 60 px", brush: "wet", size: 60 },
   { name: "smear 60 px", brush: "smear", size: 60 },
   { name: "round soft 80 px, 6 layers, multiply", brush: "round-soft", size: 80, layers: 6 },
+  // (a big painting of many full layers, as a large file of many layers is when opened)
+  { name: "round soft 80 px, 30 full layers", brush: "round-soft", size: 80, layers: 30, fill: true },
 ];
 
 try {
@@ -58,12 +70,19 @@ try {
   for (const c of CASES) {
     if (c.layers) for (let k = 0; k < c.layers; k++) {
       await run("painting.layerNew");
-      await run("painting.layerSet", { blend: "multiply", opacity: 0.8 });
+      if (c.fill) {
+        await run("painting.colour", { hex: `#${((k * 2654435761) >>> 8 & 0xffffff).toString(16).padStart(6, "0")}` });
+        await run("painting.fillOptions", { source: "fg", mode: "contiguous", region: "flood" });
+        await run("painting.floodFill", { x: 1, y: 1 });
+        await run("painting.layerSet", { opacity: 0.5 });
+      } else await run("painting.layerSet", { blend: "multiply", opacity: 0.8 });
     }
+    if (c.fill) await run("painting.colour", { hex: "#3060c0" });
     if (c.brush) await run("painting.brush", { id: c.brush });
     if (c.size) await run("painting.size", { px: c.size });
     await wait(500);
     const before = other ? 0 : (await state()).strokes;
+    const memBefore = memory();
     await page.evaluate(() => {
       const w = window, frames = [], long = [];
       w.__f = frames; w.__l = long;
@@ -101,7 +120,7 @@ try {
     const { frames, long } = await page.evaluate(() => { const w = window, r = { frames: w.__f, long: w.__l }; w.__f = null; return r; });
     const gaps = frames.slice(1).map((t, i) => t - frames[i]).sort((a, b) => a - b);
     const q = (p) => (gaps.length ? gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))] : NaN);
-    const r = { case: c.name, frames: gaps.length, median: +q(0.5).toFixed(1), p95: +q(0.95).toFixed(1), worst: +(gaps.at(-1) ?? NaN).toFixed(1), dropped: gaps.filter((g) => g > 33).length, longTasks: long.length, longMs: Math.round(long.reduce((a, b) => a + b, 0)), penUpMs: up };
+    const r = { case: c.name, memBefore, memAfter: memory(), frames: gaps.length, median: +q(0.5).toFixed(1), p95: +q(0.95).toFixed(1), worst: +(gaps.at(-1) ?? NaN).toFixed(1), dropped: gaps.filter((g) => g > 33).length, longTasks: long.length, longMs: Math.round(long.reduce((a, b) => a + b, 0)), penUpMs: up };
     results.push(r);
     console.log(JSON.stringify(r));
     if (!other) await run("painting.undo").catch(() => {});
