@@ -54,6 +54,8 @@ try {
     console.log("other app, its canvas", id);
     CASES.splice(0, CASES.length, { name: "its first brush" });
   }
+  // (what canvast holds before the painting view opens)
+  if (!other && process.env.ACTIONS) (await wait(3000), console.log(JSON.stringify({ action: "app at start", mem: memory() })));
   if (!other) await run("go.painting");
   if (!other) await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
   if (!other) {
@@ -145,6 +147,11 @@ try {
     await ticks();
     await time("stroke after open", strokeOnce);
     console.log(JSON.stringify({ longestStop: await longest() }));
+    // (the painting closed and the canvas shown: what is held then)
+    await run("painting.docClose", { discard: true }).catch(() => undefined);
+    await page.evaluate(() => window.__canvastDebug.setView("canvas"));
+    await wait(5000);
+    console.log(JSON.stringify({ action: "closed, canvas shown", mem: memory() }));
     CASES.length = 0;
   }
   for (const c of CASES) {
