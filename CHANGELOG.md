@@ -42,6 +42,8 @@
 - **Added:** transform masks keep the original's whole free transform (shear, tilt, the camera's height, another centre) and its four-point perspective, both ways in a `.kra` ([Saving paintings](MANUAL.md#saving-paintings))
 - **Added:** CMYK and Lab `.kra` files open with all their layers, turned into RGB, instead of as one merged picture ([Saving paintings](MANUAL.md#saving-paintings))
 - **Changed:** a vector layer holding text goes to the original as a shape layer, its text as the letters' outlines, and pen strokes as lines; one of the original's shape layers holding text or a picture opens as its picture, so its text is no longer lost ([Saving paintings](MANUAL.md#saving-paintings))
+- **Added:** the painting's Colour panel shows the colour history and the colours from the image as strips of squares, each with its own settings (shown, beside or under the picker, count, lines, size, scrolling; history per painting; update after every stroke) and its clear or refresh button ([Painting](MANUAL.md#painting))
+- **Fixed before release:** with the stabilizer on, a curve drawn while the painting was slow came out as straight lines with corners
 
 ### For developers
 

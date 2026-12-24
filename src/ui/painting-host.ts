@@ -1,3 +1,4 @@
+import { extractPalette } from "../assets/extract-palette";
 import { commands } from "../commands/registry";
 import { internal } from "../commands/guard";
 import type { CatalogEntry } from "../assets/asset-catalog";
@@ -202,6 +203,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           return { show: (hex) => p.setValue(hex), refresh: () => (p.setSampler(eye.sampler()), p.setSettings(eye.rows())) };
         },
         blendSample: (current, c, blend) => blendSample(current, c, blend),
+        mainColours: (rgba, count) => extractPalette(rgba, count),
         menu: (anchor, title, rows, again) => openMoreMenu(anchor, menuItems(rows), title, again ? { keepOpen: true, refresh: () => menuItems(again()) } : {}),
         pickPicture: async (anchor) => {
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];

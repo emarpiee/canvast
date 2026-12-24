@@ -149,6 +149,8 @@ export interface PaintingHost {
   colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void, eye: PickerEye): { show(hex: string): void; refresh(): void };
   /** A sampled colour mixed into `current` as the original's colour sampler does: `blend` % of it, by its alpha (the picker's own maths). */
   blendSample(current: string, c: readonly [number, number, number, number], blend: number): string;
+  /** The main colours of a picture's pixels, the most common first (for the Colour panel's colours from the image). */
+  mainColours(rgba: Uint8ClampedArray, count: number): string[];
   /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   /** A menu at `anchor`: each row runs its action (`painting.<action>`) with its options. */
@@ -901,6 +903,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let localPies: Record<string, string[]> = {};
   /** The paintings open, each in a tab above the painting: the one shown is `painting`; the others wait as they were left. */
   interface Doc { p: Painting; name: string; unsaved: boolean; localPies: Record<string, string[]>; recorder: Recorder; pose: ViewPose; tag: string | null }
+  /** Each painting's own colour history, when History per painting is on (the original's per-document history). */
+  const ownHistory = new WeakMap<Painting, string[]>();
   const docs: Doc[] = [];
   /** The tab shown (two tabs may show one painting: views of it, as the original's New View). */
   let current: Doc | null = null;
@@ -1468,7 +1472,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
 
   // colour
-  panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}</div><div class="pt-picker" data-picker></div><div class="pt-recent" data-recent aria-label="Colours used lately"></div>`;
+  panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}</div><div class="pt-colour-main"><div class="pt-picker" data-picker></div><div class="pt-strip" data-strip="history" role="group" aria-label="Colour history"><div class="pt-strip-cells"></div>${actBtn("historyClear")}</div><div class="pt-strip" data-strip="common" role="group" aria-label="Colours from image"><div class="pt-strip-cells"></div>${actBtn("commonColours")}</div></div>`;
   // (its eyedropper, as the original's colour sampler: the painting under the pointer, all visible layers or the current one; elsewhere
   // in the window, the window's picture)
   const pickerEye: PickerEye = {
@@ -1581,11 +1585,41 @@ export function createPainting(host: PaintingHost): PaintingApp {
     artisticPanel.draw();
     m.style.setProperty("--pt-sw", prefs.colour);
     s.style.setProperty("--pt-sw", prefs.second);
-    panels.colour.querySelector<HTMLElement>("[data-recent]")!.innerHTML = prefs.recent.map((c) => `<button type="button" class="pt-chip" data-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("");
+    strip("history", colourHistory());
+    strip("common", common);
   }
-  const used = (hex: string): void => {
-    prefs.recent = [hex, ...prefs.recent.filter((c) => c !== hex)].slice(0, Number(host.setting("historySize") ?? 20) || 20);
+  /** The colour history now: the painting's own, or the one for all of them. */
+  const colourHistory = (): string[] => (host.setting("historyPerPainting") === true && current ? (ownHistory.get(current.p) ?? []) : prefs.recent);
+  const setHistory = (list: string[]): void => {
+    if (host.setting("historyPerPainting") === true && current) ownHistory.set(current.p, list);
+    else prefs.recent = list;
   };
+  /** A colour painted with (never the eraser's) goes first in the history, as the original's. */
+  const used = (hex: string): void => {
+    setHistory([hex, ...colourHistory().filter((c) => c !== hex)].slice(0, Number(host.setting("historySize") ?? 20) || 20));
+    drawColours();
+  };
+  /** The painting's main colours, taken by Colours from image (and after each stroke with Update every stroke). */
+  let common: string[] = [];
+  const takeCommon = (): void => {
+    if (!current) return;
+    const pic = current.p.picture(256), d = ctxOf(pic).getImageData(0, 0, pic.width, pic.height).data;
+    common = host.mainColours(d, Number(host.setting("commonCount") ?? 12) || 12);
+    drawColours();
+  };
+  /** A strip of colour squares as the original's colour selector's: shown or not, standing or lying, its lines, square size and scrolling. */
+  function strip(k: "history" | "common", list: readonly string[]): void {
+    const el = panels.colour.querySelector<HTMLElement>(`[data-strip="${k}"]`)!, cells = el.querySelector<HTMLElement>(".pt-strip-cells")!;
+    const set = (n: string): unknown => host.setting(`${k}${n}`);
+    el.hidden = set("Show") === false;
+    const vertical = set("Align") === "vertical", lines = Math.max(1, Number(set("Lines") ?? 1) || 1);
+    el.dataset["align"] = vertical ? "vertical" : "horizontal";
+    el.classList.toggle("is-fixed", set("Scroll") === false);
+    el.style.setProperty("--pt-patch", `${Number(set("Patch") ?? 16) || 16}px`);
+    el.style.setProperty("--pt-lines", String(lines));
+    const html = list.map((c) => `<button type="button" class="pt-patch" data-hex="${c}" style="--pt-swatch:${c}" aria-label="${c}" title="${c}"></button>`).join("");
+    if (cells.innerHTML !== html) cells.innerHTML = html;
+  }
 
   // layers (src/painting/layers-panel.ts)
   /** The layers' own clipboard (Cut, Copy, Paste layer). */
@@ -6327,6 +6361,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         const t1 = performance.now();
         if (!eraser) used(prefs.colour);
+        if (host.setting("commonAuto") === true && host.setting("commonShow") !== false) takeCommon();
         keep();
         const t2 = performance.now();
         changed();
@@ -6706,6 +6741,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
         vectorEd?.ed.fill(hex);
         return ok;
       }
+      case "historyClear":
+        setHistory([]);
+        keep();
+        drawColours();
+        return ok;
+      case "commonColours":
+        takeCommon();
+        return ok;
       case "swap": {
         [prefs.colour, prefs.second] = [prefs.second, prefs.colour];
         pickerView.show(prefs.colour);

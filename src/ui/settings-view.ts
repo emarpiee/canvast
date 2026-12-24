@@ -139,6 +139,8 @@ const OUTLINE_SHAPES: [string, string][] = [["none", "No outline"], ["circle", "
 const VIEW_DRAGS: ReadonlyArray<[string, string]> = [["pan", "Pan"], ["zoom", "Zoom"], ["zoomStep", "Zoom in steps"], ["turn", "Rotate"], ["turnStep", "Rotate in steps"]];
 const SAMPLER_NOT_CIRCLE = { key: "painting.samplerShape", is: ["none", "left", "right", "above"], why: "Only for the Circle sampler shape." } as const;
 const EFFECTIVE_SIZE = "Dynamically adjust outline to match the effective size of the brush. (For example, as brush size changes due to pen pressure.)";
+const HISTORY_OFF = { key: "painting.historyShow", is: false, why: "Show colour history is off" } as const;
+const COMMON_OFF = { key: "painting.commonShow", is: false, why: "Show colours from image is off" } as const;
 const ERASER_OFF = { key: "painting.eraserSeparate", is: false, why: "Use separate settings for eraser is off" } as const;
 
 /** Where a card of rows begins: a row named here starts a new card, titled so, and the rows after it stay in that card. A tab with none is one card. */
@@ -149,7 +151,8 @@ const CARD_STARTS: Partial<Record<SettingKey, string>> = {
   "painting.wheel": "Canvas input",
   "painting.gpuCanvas": "Display",
   "painting.panelRemember": "Panels at pointer",
-  "painting.historySize": "Colour",
+  "painting.historyShow": "Colour history",
+  "painting.commonShow": "Colours from image",
   "painting.quickPress": "Quick keys",
   "pen.kind": "Drawing",
   "pen.taper": "Drawing",
@@ -331,7 +334,20 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.checkerColour2", label: "Checkers colour 2", control: { kind: "colour" } },
       { key: "painting.checkerScroll", label: "Move checkers", help: "The squares move with the painting when it is scrolled.", control: { kind: "toggle" } },
       { key: "painting.borderColour", label: "Canvas border", help: "The colour around the painting.", control: { kind: "colour" } },
-      { key: "painting.historySize", label: "Colour history", help: "How many colours used last are kept.", control: { kind: "range", min: 4, max: 40, step: 1 } },
+      { key: "painting.historyShow", label: "Show colour history", help: "The colours painted with last, on the Colour panel (not the eraser's).", control: { kind: "toggle" } },
+      { key: "painting.historySize", offWhen: HISTORY_OFF, label: "History patches", help: "How many colours painted with last are kept.", control: { kind: "range", min: 4, max: 40, step: 1 } },
+      { key: "painting.historyAlign", offWhen: HISTORY_OFF, label: "History layout", help: "Standing beside the selector, or lying under it.", control: { kind: "select", options: [["vertical", "Vertical"], ["horizontal", "Horizontal"]] } },
+      { key: "painting.historyLines", offWhen: HISTORY_OFF, label: "History lines", help: "Columns when vertical, rows when horizontal.", control: { kind: "range", min: 1, max: 20, step: 1 } },
+      { key: "painting.historyPatch", offWhen: HISTORY_OFF, label: "History patch size", help: "Each colour's square.", control: { kind: "range", min: 8, max: 64, step: 1, unit: "px" } },
+      { key: "painting.historyScroll", offWhen: HISTORY_OFF, label: "History scrolling", help: "Off: as many lines as the patches need.", control: { kind: "toggle" } },
+      { key: "painting.historyPerPainting", offWhen: HISTORY_OFF, label: "History per painting", help: "Each painting open keeps a history of its own.", control: { kind: "toggle" } },
+      { key: "painting.commonShow", label: "Show colours from image", help: "The colours the painting uses most, on the Colour panel.", control: { kind: "toggle" } },
+      { key: "painting.commonCount", offWhen: COMMON_OFF, label: "Image patches", help: "How many colours are taken from the painting.", control: { kind: "range", min: 2, max: 64, step: 1 } },
+      { key: "painting.commonAlign", offWhen: COMMON_OFF, label: "Image layout", help: "Standing beside the selector, or lying under it.", control: { kind: "select", options: [["vertical", "Vertical"], ["horizontal", "Horizontal"]] } },
+      { key: "painting.commonLines", offWhen: COMMON_OFF, label: "Image lines", help: "Columns when vertical, rows when horizontal.", control: { kind: "range", min: 1, max: 20, step: 1 } },
+      { key: "painting.commonPatch", offWhen: COMMON_OFF, label: "Image patch size", help: "Each colour's square.", control: { kind: "range", min: 8, max: 64, step: 1, unit: "px" } },
+      { key: "painting.commonScroll", offWhen: COMMON_OFF, label: "Image scrolling", help: "Off: as many lines as the patches need.", control: { kind: "toggle" } },
+      { key: "painting.commonAuto", offWhen: COMMON_OFF, label: "Update every stroke", help: "Taken again after each stroke; slow on big paintings.", control: { kind: "toggle" } },
       { key: "painting.quickPress", label: "Long press time", help: "Seconds that tell a short press of a quick key from a long one.", control: { kind: "range", min: 0.1, max: 1, step: 0.05, unit: "s" } },
       { key: "painting.trackerSensitivity", label: "Drag sensitivity", help: "How fast keys that change a value by moving the pointer change it.", control: { kind: "range", min: 0.1, max: 4, step: 0.1, unit: "×" } },
       { key: "painting.trackerDeadzone", label: "Drag start", help: "Px the pointer moves before such a key starts to change its value.", control: { kind: "range", min: 0, max: 200, step: 1, unit: "px" } },

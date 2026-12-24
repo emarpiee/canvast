@@ -307,6 +307,20 @@ export const SETTINGS = {
   "painting.borderColour": { scope: "workspace", default: "#808080", validate: colour, effect: "immediate" } as Def<string>,
   // colour
   "painting.historySize": { scope: "workspace", default: 20, validate: range(4, 40), effect: "immediate" } as Def<number>,
+  // the colour history and the colours from the picture, strips of squares on the Colour panel (the original's colour selector's)
+  "painting.historyShow": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.historyAlign": { scope: "workspace", default: "vertical", validate: oneOf("vertical", "horizontal"), effect: "immediate" } as Def<"vertical" | "horizontal">,
+  "painting.historyLines": { scope: "workspace", default: 1, validate: range(1, 20), effect: "immediate" } as Def<number>,
+  "painting.historyPatch": { scope: "workspace", default: 16, validate: range(8, 64), effect: "immediate" } as Def<number>,
+  "painting.historyScroll": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.historyPerPainting": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.commonShow": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.commonAlign": { scope: "workspace", default: "horizontal", validate: oneOf("vertical", "horizontal"), effect: "immediate" } as Def<"vertical" | "horizontal">,
+  "painting.commonLines": { scope: "workspace", default: 1, validate: range(1, 20), effect: "immediate" } as Def<number>,
+  "painting.commonCount": { scope: "workspace", default: 12, validate: range(2, 64), effect: "immediate" } as Def<number>,
+  "painting.commonPatch": { scope: "workspace", default: 16, validate: range(8, 64), effect: "immediate" } as Def<number>,
+  "painting.commonScroll": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
+  "painting.commonAuto": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   // quick keys (pies, cursor trackers, cycling and held keys)
   /** Seconds that tell a short press from a long one. */
   "painting.quickPress": { scope: "workspace", default: 0.3, validate: range(0.1, 1), effect: "immediate" } as Def<number>,
