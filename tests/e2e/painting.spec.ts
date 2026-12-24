@@ -3238,7 +3238,8 @@ test.describe("the Painting view", () => {
     await expect(p.getByRole("menuitem", { name: new RegExp(`^${stem}\\.ora`) })).toBeVisible();
     // (Escape closes one menu at a time: the group, then the menu; pressed until none is left open, so none covers the button)
     await expect.poll(async () => (await p.locator(".pop-menu").count()) && (await p.keyboard.press("Escape"), p.locator(".pop-menu").count())).toBe(0);
-    // (and still none a moment later: a group rested on may open again just after)
+    // (and still none a moment later: the group rested on never opens once its menu has closed)
+    await p.waitForTimeout(400);
     await expect(p.locator(".pop-menu")).toHaveCount(0);
     await command(p, "painting.recentClear");
     await p.getByRole("button", { name: "File options" }).click();

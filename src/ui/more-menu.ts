@@ -282,7 +282,7 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
   menu.addEventListener("pointerdown", () => { armed = true; });
   /** A group's rows beside the row that holds them (a submenu); a row of it runs its command. */
   const openSub = (from: HTMLElement, items: readonly MenuItem[], label: string, long = false): void => {
-    if (child?.from === from) return;
+    if (child?.from === from || !menu.isConnected) return; // (a group rested on just as its menu closed never opens alone)
     closeChild();
     const sub = document.createElement("div");
     sub.className = `pop-menu is-child is-sub${long ? " is-compact is-columns" : ""}`;
