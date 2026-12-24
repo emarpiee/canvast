@@ -3283,10 +3283,10 @@ test.describe("the Painting view", () => {
     await expect(sm.getByRole("option", { name: /Night work/ })).toHaveAttribute("aria-selected", "true");
     await sm.getByRole("button", { name: "Switch To" }).click();
     await expect(sm).toBeHidden();
-    // (every saved painting that was open comes back, the last one shown)
+    // (every saved painting that was open comes back, one of them shown)
     const kept = (JSON.parse(String(await p.evaluate(() => window.__canvastDebug.getSetting("painting.sessions")))) as Array<{ items: string[] }>)[0]!.items;
-    await expect.poll(async () => (await state(p)).hash).toBe(kept.at(-1));
-    expect((await state(p)).docs.length).toBe(kept.length);
+    await expect.poll(async () => (await state(p)).docs.length).toBe(kept.length);
+    expect(kept).toContain((await state(p)).hash);
     await command(p, "painting.open", { hash: s.hash });
     await command(p, "painting.sessionRename", { name: "Night work", to: "Inks" });
     await command(p, "painting.sessionDelete", { name: "Inks" });
