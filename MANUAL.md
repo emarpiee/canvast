@@ -1133,6 +1133,7 @@ Paint a study with pixels, your references beside it in a Pins window.
 | Tablet Tester | Settings menu › **Tablet Tester…**: draw in its grey box (the mouse's line red, the pen's blue) and read what each reports: place, buttons, pressure, tilt and the pen speed brushes use; **Clear** empties both |
 | Undo | `Ctrl`+`Z` and `Ctrl`+`Shift`+`Z`; every stroke and change is one step, the last 200 are kept (Settings › Painting) |
 | Graphics card | The painting is shown through the graphics card where there is one, as one picture: the layers are put together again only where something changed, so a frame costs the same whatever the painting's size or number of layers; *Canvas graphics acceleration* in Settings › Painting turns that off |
+| Memory | Each layer keeps only the parts with paint; the whole layer is made when you work on it and let go again when many large layers would fill the memory (past about 512 MB), and a file is read a layer at a time, so large files of many layers open without filling the computer's memory. Undo holds at most about 384 MB |
 | Keys | Every key of the view is in Settings › Shortcuts, in the Painting groups, and can be changed there; the defaults are those painters know from other painting apps. Changes are kept with the workspace |
 
 ### Painting brushes

@@ -428,9 +428,9 @@ function writePsd(p: Painting): Blob {
   };
   /** Its first transparency mask as its layer mask (the file has one a layer). */
   const withMask = (rec: WRec, n: LayerMeta): WRec => {
-    const m = n.masks?.find((k) => k.mask === "transparency" && p.canvases.get(k.id));
+    const m = n.masks?.find((k) => k.mask === "transparency" && p.canvases.has(k.id));
     if (!m) return rec;
-    const d = ctxOf(p.canvases.get(m.id)!).getImageData(0, 0, W, H).data, plane = new Uint8Array(W * H);
+    const d = ctxOf(p.pictureOf(m.id)!).getImageData(0, 0, W, H).data, plane = new Uint8Array(W * H);
     for (let i = 0; i < plane.length; i++) plane[i] = Math.round((d[i * 4]! * 0.299 + d[i * 4 + 1]! * 0.587 + d[i * 4 + 2]! * 0.114) * (d[i * 4 + 3]! / 255));
     rec.mask = { top: 0, left: 0, w: W, h: H, fill: 0, off: !m.visible };
     rec.chans.push({ id: -2, data: packedChannel(plane, W, H) });
@@ -445,7 +445,7 @@ function writePsd(p: Painting): Blob {
       recs.push(withMask({ name: n.name, top: 0, left: 0, w: 0, h: 0, key, opacity: Math.round(n.opacity * 255), clip: !!n.inherit, flags: n.visible ? 0 : 2, chans: empty(), section: { type: 1, key } }, n));
       return;
     }
-    const c = n.kind === "paint" ? p.canvases.get(n.id) : p.layerPicture(n.id);
+    const c = n.kind === "paint" ? p.pictureOf(n.id) : p.layerPicture(n.id);
     if (c) recs.push(withMask(pixelRec(n, c), n));
   };
   for (const n of p.nodes) add(n);

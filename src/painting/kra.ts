@@ -1,4 +1,4 @@
-import { Painting, ctxOf, makeCanvas, knownLayerBlend, newDocInfo, type Canvas, type DocInfo, type LayerMeta } from "./engine";
+import { Painting, ctxOf, makeCanvas, squaresOf, knownLayerBlend, newDocInfo, type Canvas, type DocInfo, type LayerMeta } from "./engine";
 import { compositeId, layerBlendId } from "./composite-ops";
 import { cleanColorize, colorizeSig, keyIndex } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
@@ -252,7 +252,7 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
     const type = svg ? "shapelayer" : source ? "filelayer" : n.kind === "group" ? "grouplayer" : n.kind === "filter" && n.filter ? "adjustmentlayer" : n.kind === "fill" ? "generatorlayer" : n.kind === "clone" && n.source ? "clonelayer" : "paintlayer";
     const attrs = `${common(n, file, type)} opacity="${Math.round(n.opacity * 255)}" compositeop="${esc(compositeId(n.blend))}" collapsed="0" channelflags="${flags([...(n.channels ?? [true, true, true, true]).slice(0, 3), (n.channels?.[3] ?? true) && !n.inherit])}" colorspacename="RGBA"`;
     // (its transparency and selection masks are the original's own too: the others only canvast's)
-    const own = (n.masks ?? []).filter((m) => (m.mask === "transform" && m.transform) || ((m.mask === "transparency" || m.mask === "selection" || (m.mask === "filter" && m.filter) || (m.mask === "colorize" && m.colorize)) && p.canvases.get(m.id)));
+    const own = (n.masks ?? []).filter((m) => (m.mask === "transform" && m.transform) || ((m.mask === "transparency" || m.mask === "selection" || (m.mask === "filter" && m.filter) || (m.mask === "colorize" && m.colorize)) && p.pictureOf(m.id)));
     let masks = "";
     if (own.length) {
       const rows: string[] = [];
@@ -264,10 +264,10 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
           continue;
         }
         if (m.mask === "colorize") {
-          rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="colorizemask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}" ${colorizeMask(m, p.canvases.get(m.id)!, p.colorizing.get(m.id)?.coloring ?? null, (f, bytes, def) => device(`${mf}.colorizemask/${f}`, bytes, def), (f, text) => pixels.push({ name: path(`${mf}.colorizemask/${f}`), data: new Blob([text], { type: "text/xml" }) }))}/>\n`);
+          rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="colorizemask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}" ${colorizeMask(m, p.pictureOf(m.id)!, p.colorizing.get(m.id)?.coloring ?? null, (f, bytes, def) => device(`${mf}.colorizemask/${f}`, bytes, def), (f, text) => pixels.push({ name: path(`${mf}.colorizemask/${f}`), data: new Blob([text], { type: "text/xml" }) }))}/>\n`);
           continue;
         }
-        device(`${mf}.pixelselection`, writeTiles(1, maskTiles(p.canvases.get(m.id)!)), new Uint8Array([0]));
+        device(`${mf}.pixelselection`, writeTiles(1, maskTiles(p.pictureOf(m.id)!)), new Uint8Array([0]));
         const mtype = m.mask === "selection" ? "selectionmask" : m.mask === "filter" ? "filtermask" : "transparencymask";
         if (m.mask === "filter") pixels.push({ name: path(`${mf}.filterconfig`), data: new Blob([filterConfig(m.filter!)]) });
         rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="${mtype}" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"${m.mask === "selection" ? ' active="1"' : ""}${m.mask === "filter" ? ` filtername="${esc(m.filter!.id)}" filterversion="${esc(m.filter!.raw && !filterDef(m.filter!.id) ? m.filter!.raw.version : "1")}"` : ""}/>\n`);
@@ -302,7 +302,7 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
       return masks ? `${pad}<layer ${attrs}>\n${masks}${pad}</layer>\n` : `${pad}<layer ${attrs}/>\n`;
     }
     // (another kind of layer, a file layer or a vector layer without its SVG, is written as its picture too, so the original shows it)
-    const c = n.kind === "paint" ? p.canvases.get(n.id) : p.layerPicture(n.id);
+    const c = n.kind === "paint" ? p.pictureOf(n.id) : p.layerPicture(n.id);
     device(file, writeTiles(4, c ? rgbaTiles(c) : []), new Uint8Array(4));
     const lockAlpha = n.kind === "paint" ? ` channellockflags="${n.alphaLock ? "1110" : "1111"}" onionskin="0"` : "";
     return masks ? `${pad}<layer ${attrs}${lockAlpha}>\n${masks}${pad}</layer>\n` : `${pad}<layer ${attrs}${lockAlpha}/>\n`;
@@ -321,7 +321,7 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
   // (canvast's own: the pictures of the masks the original does not have, as OpenRaster keeps them, and its extras)
   for (const n of p.all())
     for (const m of n.masks ?? []) {
-      const mc = m.tiles ? p.canvases.get(m.id) : undefined;
+      const mc = m.tiles ? p.pictureOf(m.id) : undefined;
       if (mc) parts.push({ name: layerFile(m.id), data: await png(mc) });
       const coloring = m.colorize ? p.colorizing.get(m.id)?.coloring : null;
       if (coloring) parts.push({ name: layerFile(`${m.id}c`), data: await png(coloring) });
@@ -435,7 +435,8 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     ids.add(id);
     return id;
   };
-  const pixels = new Map<string, Canvas>(), pngs = new Map<string, { src: string; x: number; y: number }>();
+  // (each layer kept as its squares with paint as soon as it is read, so a file of many large layers is never held whole in memory)
+  const pixels = new Map<string, Map<string, ImageData>>(), pngs = new Map<string, { src: string; x: number; y: number }>();
   // (its layer styles, by their ids: a layer names its own)
   const styles = new Map<string, NamedStyle["style"]>();
   const asl = await bytesOf(await get(`${name}/annotations/layerstyles.asl`));
@@ -498,7 +499,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     }
     const id = own(a["canvast-id"], "m"), n = (k: string, d: number): number => num(a[k], d);
     const colorize = cleanColorize({ strokes, edit: a["edit-keystrokes"] !== "0", showColoring: a["show-coloring"] !== "0", edgeDetection: a["use-edge-detection"] === "1", edgeSize: n("edge-detection-size", 4), fuzzyRadius: n("fuzzy-radius", 15), cleanUp: n("cleanup", 70) / 100, limit: a["limit-to-device"] === "1", op: a["compositeop"] === "multiply" ? "multiply" : "behind" });
-    pixels.set(id, keys);
+    pixels.set(id, squaresOf(keys));
     const col = await device(`${dir}/colorize-coloring`, ox, oy, false);
     // (a colouring never made, all clear, is left to its Update)
     if (col && ctxOf(col).getImageData(0, 0, W, H).data.some((v, i) => i % 4 === 3 && v > 0)) colorings.set(id, col);
@@ -566,12 +567,12 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       else {
         node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
         const c = svg ? await svgPicture(svg, W, H) : null;
-        if (c) pixels.set(node.id, c);
+        if (c) pixels.set(node.id, squaresOf(c));
       }
     } else if (type === "paintlayer") {
       node = { id: own(a["canvast-id"], "l"), kind: "paint", ...base, tiles: new Map() };
       const c = await device(a["filename"] ?? "", Math.round(num(a["x"], 0)), Math.round(num(a["y"], 0)), false);
-      if (c) pixels.set(node.id, c);
+      if (c) pixels.set(node.id, squaresOf(c));
     } else return null;
     if (a["uuid"]) byUuid.set(a["uuid"], node.id);
     readExtra(node, extra, (prefix) => own(undefined, prefix), pngs);
@@ -598,7 +599,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
         const mk: LayerMeta = { id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Mask", kind: "mask", mask: mt === "selectionmask" ? "selection" : fid ? "filter" : "transparency", visible: m.attrs["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
         if (fid) mk.filter = readConfig(fid, await config(m.attrs["filename"] ?? ""), m.attrs["filterversion"]);
         const c = await device(`${m.attrs["filename"] ?? ""}.pixelselection`, Math.round(num(m.attrs["x"], 0)), Math.round(num(m.attrs["y"], 0)), true);
-        if (c) pixels.set(mk.id, c);
+        if (c) pixels.set(mk.id, squaresOf(c));
         masks.push(mk);
       }
       if (masks.length) node.masks = masks.reverse();
@@ -611,7 +612,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       for (let i = 0; d && everywhere && i < d.length; i += 4) everywhere = d[i] === 255 && d[i + 3] === 255;
       if (c && !everywhere) {
         const id = own(undefined, "m");
-        pixels.set(id, c);
+        pixels.set(id, squaresOf(c));
         node.masks = [{ id, name: "Selection", kind: "mask", mask: "transparency", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() }, ...(node.masks ?? [])];
       }
     }
@@ -649,12 +650,13 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     p.nodes = nodes;
     for (const n of all) {
       if (!n.tiles) continue;
-      let c = pixels.get(n.id);
-      const b = pics.get(n.id);
-      if (!c) {
-        c = makeCanvas(W, H);
-        if (b) ctxOf(c).drawImage(b, 0, 0);
+      const sq = pixels.get(n.id);
+      if (sq) {
+        p.adoptSquares(n.id, sq);
+        continue;
       }
+      const c = makeCanvas(W, H), b = pics.get(n.id);
+      if (b) ctxOf(c).drawImage(b, 0, 0);
       p.canvases.set(n.id, c);
       p.touched(n.id, { x0: 0, y0: 0, x1: W, y1: H });
     }

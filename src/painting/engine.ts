@@ -276,6 +276,16 @@ const canvasOf = (d: ImageData): Canvas => {
   ctxOf(c).putImageData(d, 0, 0);
   return c;
 };
+/** A picture of a painting's size cut into its squares, only those with paint (a layer read from a file, before it joins the painting). */
+export function squaresOf(c: Canvas): Map<string, ImageData> {
+  const out = new Map<string, ImageData>(), x = ctxOf(c);
+  for (const k of tilesIn(0, 0, c.width, c.height, c.width, c.height)) {
+    const [tx, ty] = tileOf(k);
+    const t = x.getImageData(tx * TILE, ty * TILE, Math.min(TILE, c.width - tx * TILE), Math.min(TILE, c.height - ty * TILE));
+    if (!isEmpty(t)) out.set(k, t);
+  }
+  return out;
+}
 const isEmpty = (d: ImageData): boolean => {
   const a = d.data;
   for (let i = 3; i < a.length; i += 4) if (a[i]) return false;
@@ -358,13 +368,87 @@ export function readDocInfo(raw: unknown): DocInfo {
   return d;
 }
 
+/**
+ * The most memory the layers' whole pictures may take together, in bytes. A layer's pixels are kept once, as its squares (only where it
+ * has paint); its whole picture is made from them when something works on it, and let go again, the least lately used first, while they
+ * take more than this. A painting of many large layers then never fills the computer's memory.
+ */
+export const LAYER_PICS_BYTES = 512 * 1024 * 1024;
+
+/** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
+export class LayerPics extends Map<string, Canvas> {
+  private readonly cold = new Set<string>();
+  private readonly used = new Map<string, number>();
+  private clock = 0;
+  constructor(private readonly build: (id: string) => Canvas | undefined) {
+    super();
+  }
+  override get(id: string): Canvas | undefined {
+    let c = super.get(id);
+    if (!c && this.cold.has(id)) {
+      this.cold.delete(id);
+      c = this.build(id);
+      if (c) super.set(id, c);
+    }
+    if (c) this.used.set(id, ++this.clock);
+    return c;
+  }
+  /** The whole picture only if it is there now (never made from the squares). */
+  peek(id: string): Canvas | undefined {
+    return super.get(id);
+  }
+  override has(id: string): boolean {
+    return super.has(id) || this.cold.has(id);
+  }
+  override set(id: string, c: Canvas): this {
+    this.cold.delete(id);
+    this.used.set(id, ++this.clock);
+    return super.set(id, c);
+  }
+  override delete(id: string): boolean {
+    this.cold.delete(id);
+    this.used.delete(id);
+    return super.delete(id);
+  }
+  override clear(): void {
+    this.cold.clear();
+    this.used.clear();
+    super.clear();
+  }
+  isCold(id: string): boolean {
+    return this.cold.has(id);
+  }
+  /** Let a whole picture go: it is made again from the squares when asked for. */
+  cool(id: string): void {
+    if (!super.has(id)) return;
+    super.delete(id);
+    this.used.delete(id);
+    this.cold.add(id);
+  }
+  /** A layer whose whole picture is made from its squares only when asked for (a layer read from a file). */
+  coldSet(id: string): void {
+    super.delete(id);
+    this.used.delete(id);
+    this.cold.add(id);
+  }
+  /** Every layer with a picture, there now or let go. */
+  ids(): string[] {
+    return [...super.keys(), ...this.cold];
+  }
+  /** The whole pictures there now, the least lately used first. */
+  byUse(): string[] {
+    return [...super.keys()].sort((a, b) => (this.used.get(a) ?? 0) - (this.used.get(b) ?? 0));
+  }
+}
+
 export class Painting {
   readonly width: number;
   readonly height: number;
   /** The layers, the lowest first. */
   nodes: LayerMeta[] = [];
   active = "";
-  readonly canvases = new Map<string, Canvas>();
+  readonly canvases: LayerPics = new LayerPics((id) => this.buildPic(id));
+  layerPicsBytes = LAYER_PICS_BYTES;
   /** What is selected (its alpha), or null: everything. */
   selection: Canvas | null = null;
   /** Pixels per inch (what print sizes and the image's properties go by). */
@@ -600,6 +684,7 @@ export class Painting {
     for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
     this.head = this.snapshot();
     this.recompose(null);
+    this.trimPics();
   }
 
   /** A new painting: a paper layer of `paper`, and an empty layer to paint on. */
@@ -777,6 +862,7 @@ export class Painting {
     // (only pixels changed: only their squares are composed again; a layer's look or the selection changed: all of it)
     if (this.look() !== was) this.recompose(null);
     else if (box) this.recompose(box);
+    this.trimPics();
     return out;
   }
   /** What the layers look like but their pixels (and the selection's version): when it is the same, only the squares painted on change. */
@@ -881,19 +967,15 @@ export class Painting {
     for (const n of walk(this.nodes)) {
       if (!n.tiles) continue;
       live.add(n.id);
-      let c = this.canvases.get(n.id);
-      const from = c ? (was.get(n.id) ?? new Map()) : new Map<string, number>();
-      if (!c) this.canvases.set(n.id, (c = makeCanvas(this.width, this.height)));
-      const diff = tileDiff(from, n.tiles);
+      const diff = this.syncPic(n.id, was.get(n.id), n.tiles);
       if (diff.length) this.bump(n.id);
-      this.drawTiles(c, diff);
       for (const d of diff) {
         const [tx, ty] = tileOf(d.key);
         const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
         box = box ? { x0: Math.min(box.x0, t.x0), y0: Math.min(box.y0, t.y0), x1: Math.max(box.x1, t.x1), y1: Math.max(box.y1, t.y1) } : t;
       }
     }
-    for (const id of [...this.canvases.keys()]) if (!live.has(id)) this.canvases.delete(id);
+    for (const id of this.canvases.ids()) if (!live.has(id)) this.canvases.delete(id);
     this.active = s.active;
     this.selBank.release(this.selVersion ?? undefined);
     this.selBank.hold(s.selection ?? undefined);
@@ -908,6 +990,100 @@ export class Painting {
     this.head = s;
     if (this.look() !== looked) this.recompose(null);
     else if (box) this.recompose(box);
+    this.trimPics();
+  }
+
+  /**
+   * A layer's whole picture brought to its squares `to` (they were `from`): only the squares that differ drawn again; one let go stays so
+   * (it is made from the new squares when asked for); one not there yet is made. Returns the squares that differ.
+   */
+  private syncPic(id: string, from: TileMap | undefined, to: TileMap): ReturnType<typeof tileDiff> {
+    if (this.canvases.isCold(id)) return tileDiff(from ?? new Map(), to);
+    const c = this.canvases.peek(id);
+    if (!c) {
+      const made = makeCanvas(this.width, this.height), diff = tileDiff(new Map(), to);
+      this.canvases.set(id, made);
+      this.drawTiles(made, diff);
+      return tileDiff(from ?? new Map(), to);
+    }
+    const diff = tileDiff(from ?? new Map(), to);
+    this.drawTiles(c, diff);
+    return diff;
+  }
+  /** A layer's or mask's squares as read from a file (while the painting is made): kept as they are, its whole picture made when asked. */
+  adoptSquares(id: string, squares: ReadonlyMap<string, ImageData>): void {
+    const n = this.find(id)?.node;
+    if (!n) return;
+    n.tiles = new Map([...squares].map(([k, t]) => [k, this.bank.add(t)]));
+    this.canvases.coldSet(id);
+    this.bump(id);
+  }
+  /** A layer's or mask's whole picture to read (saving it): the one there, or one made from its squares for the moment, not kept. */
+  pictureOf(id: string): Canvas | undefined {
+    return this.canvases.peek(id) ?? (this.canvases.isCold(id) ? this.buildPic(id) : undefined);
+  }
+  /** A layer's whole picture made again from its squares (one let go to save memory). */
+  private buildPic(id: string): Canvas | undefined {
+    const n = this.find(id)?.node;
+    if (!n?.tiles) return undefined;
+    const c = makeCanvas(this.width, this.height);
+    this.drawTiles(c, [...n.tiles].map(([key, v]) => ({ key, from: undefined, to: v })));
+    return c;
+  }
+  /**
+   * A layer's or mask's pixels in a box, to draw from: a stroke's sheet, its whole picture, or (one let go) a sheet of its squares in the
+   * box only, given back with the other sheets in `made`, so drawing the painting never makes every layer's whole picture again.
+   */
+  private pixels(id: string, b: Box, made: Canvas[]): Canvas | null {
+    if (this.stand?.id === id) return this.stand.canvas;
+    const warm = this.canvases.peek(id);
+    if (warm || !this.canvases.isCold(id)) return warm ?? null;
+    const n = this.find(id)?.node;
+    if (!n?.tiles) return null;
+    const c = this.take();
+    made.push(c);
+    const x = ctxOf(c), keys = tilesIn(b.x0, b.y0, b.x1, b.y1, this.width, this.height);
+    x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    for (const k of keys) {
+      const v = n.tiles.get(k), t = v === undefined ? undefined : this.bank.get(v);
+      if (!t) continue;
+      const [tx, ty] = tileOf(k);
+      x.putImageData(t, tx * TILE, ty * TILE);
+    }
+    return c;
+  }
+  /** A layer's picture drawn small into `x` (scaled by `k`), from its whole picture when there is one, else from its squares. */
+  drawSmall(id: string, x: Ctx, k: number): boolean {
+    const warm = this.stand?.id === id ? this.stand.canvas : this.canvases.peek(id);
+    if (warm) {
+      x.drawImage(warm, 0, 0, this.width * k, this.height * k);
+      return true;
+    }
+    const n = this.find(id)?.node;
+    if (!n?.tiles) return false;
+    const t = (this.tileSheet ??= makeCanvas(TILE, TILE)), tx = ctxOf(t);
+    for (const [key, v] of n.tiles) {
+      const img = this.bank.get(v);
+      if (!img) continue;
+      const [cx, cy] = tileOf(key);
+      tx.clearRect(0, 0, TILE, TILE);
+      tx.putImageData(img, 0, 0);
+      x.drawImage(t, 0, 0, img.width, img.height, cx * TILE * k, cy * TILE * k, img.width * k, img.height * k);
+    }
+    return true;
+  }
+  private tileSheet: Canvas | null = null;
+  /** Whole pictures let go, the least lately used first, while they take more than `layerPicsBytes` (never one being worked on). */
+  trimPics(): void {
+    const each = this.width * this.height * 4, ids = this.canvases.byUse();
+    let over = ids.length * each - this.layerPicsBytes;
+    for (const id of ids) {
+      if (over <= 0) break;
+      const n = this.find(id)?.node;
+      if (!n?.tiles || id === this.active || this.stand?.id === id || this.dirty.has(id)) continue;
+      this.canvases.cool(id);
+      over -= each;
+    }
   }
 
   private drawTiles(c: Canvas, diff: ReturnType<typeof tileDiff>): void {
@@ -1100,10 +1276,7 @@ export class Painting {
       for (const n of walk([fresh])) {
         if (!n.tiles) continue;
         live.add(n.id);
-        let canvas = this.canvases.get(n.id);
-        const from = canvas ? (was.get(n.id) ?? new Map<string, number>()) : new Map<string, number>();
-        if (!canvas) this.canvases.set(n.id, (canvas = makeCanvas(this.width, this.height)));
-        this.drawTiles(canvas, tileDiff(from, n.tiles));
+        this.syncPic(n.id, was.get(n.id), n.tiles);
       }
       for (const id of was.keys()) if (!live.has(id)) this.canvases.delete(id);
       if (!this.find(this.active)) this.active = layer;
@@ -1241,7 +1414,7 @@ export class Painting {
       return [c, cx];
     };
     let src: Canvas | null = null;
-    if (n.kind === "paint") src = (this.stand?.id === n.id ? this.stand.canvas : this.canvases.get(n.id)) ?? null;
+    if (n.kind === "paint") src = this.pixels(n.id, b, made);
     else if (n.kind === "group") {
       const [c, cx] = sheet();
       this.drawStack(cx, n.children ?? [], b);
@@ -1282,7 +1455,7 @@ export class Painting {
     if (c !== src) cx.drawImage(src, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
     for (const m of masks) {
       if (m.mask === "transparency") {
-        const mc = (this.stand?.id === m.id ? this.stand.canvas : this.canvases.get(m.id)) ?? null;
+        const mc = this.pixels(m.id, b, made);
         if (!mc) continue;
         // (how much shows: the mask's brightness times its alpha; white shows, black hides)
         const img = cx.getImageData(b.x0, b.y0, w, h), px = img.data, mp = ctxOf(mc).getImageData(b.x0, b.y0, w, h).data, k = m.opacity;
@@ -1293,7 +1466,7 @@ export class Painting {
         cx.putImageData(img, b.x0, b.y0);
       } else if (m.mask === "filter" && m.filter && filterRunner) {
         const out = filterRunner(c, m.filter, b);
-        const mc = (this.stand?.id === m.id ? this.stand.canvas : this.canvases.get(m.id)) ?? null;
+        const mc = this.pixels(m.id, b, made);
         if (mc) {
           // (where it shows: the mask's brightness times its alpha, as a transparency mask's, times its opacity)
           const img = cx.getImageData(b.x0, b.y0, w, h), px = img.data, fp = out.data, mp = ctxOf(mc).getImageData(b.x0, b.y0, w, h).data, k = m.opacity;
@@ -1336,7 +1509,7 @@ export class Painting {
           cx.globalAlpha = 1;
           cx.globalCompositeOperation = "source-over";
         }
-        const keys = cz.edit ? ((this.stand?.id === m.id ? this.stand.canvas : this.canvases.get(m.id)) ?? null) : null;
+        const keys = cz.edit ? this.pixels(m.id, b, made) : null;
         if (keys) cx.drawImage(keys, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
       } else if (m.mask === "transform" && m.transform && isFullMove(m.transform)) {
         // (with shear, a turn about X or Y, a box turn, another centre or a perspective: the original's whole free transform)
@@ -1461,7 +1634,7 @@ export class Painting {
   /** A canvas of this painting given back empty: a layer's drawn again from its kept squares, the picture composed again. */
   private heal(c: Canvas): void {
     for (const n of walk(this.nodes)) {
-      if (!n.tiles || this.canvases.get(n.id) !== c) continue;
+      if (!n.tiles || this.canvases.peek(n.id) !== c) continue;
       ctxOf(c).clearRect(0, 0, c.width, c.height);
       this.drawTiles(c, [...n.tiles].map(([key, v]) => ({ key, from: undefined, to: v })));
     }

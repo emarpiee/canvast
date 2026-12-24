@@ -179,6 +179,26 @@ describe("tiles", () => {
     sized.release(x);
     expect(sized.bytes).toBe(2);
   });
+  test("a layer's whole picture let go is made again from its squares only when asked for; drawing reads it without making it", async () => {
+    const { LayerPics } = await import("../../src/painting/engine");
+    const made: string[] = [];
+    const pic = (id: string) => ({ id }) as unknown as HTMLCanvasElement;
+    const pics = new LayerPics((id) => (made.push(id), pic(id)));
+    pics.set("a", pic("a"));
+    pics.set("b", pic("b"));
+    pics.get("a");
+    expect(pics.byUse()).toEqual(["b", "a"]);
+    pics.cool("b");
+    expect(pics.peek("b")).toBeUndefined();
+    expect(pics.has("b") && pics.isCold("b")).toBe(true);
+    expect(pics.ids().sort()).toEqual(["a", "b"]);
+    expect(made).toEqual([]);
+    expect(pics.get("b")).toBeTruthy();
+    expect(made).toEqual(["b"]);
+    expect(pics.isCold("b")).toBe(false);
+    pics.delete("b");
+    expect(pics.has("b")).toBe(false);
+  });
   test("two maps' differences", () => {
     const d = tileDiff(new Map([["0,0", 1], ["1,0", 2]]), new Map([["0,0", 1], ["1,0", 3], ["2,0", 4]]));
     expect(d).toEqual([{ key: "1,0", from: 2, to: 3 }, { key: "2,0", from: undefined, to: 4 }]);

@@ -47,10 +47,10 @@ export async function withVectors<T>(p: Painting, make: () => Promise<T>): Promi
 async function partsOf(p: Painting, extras: readonly Part[]): Promise<Part[]> {
   const parts: Part[] = [{ name: "mimetype", data: new Blob([ORA_MIME]) }, { name: "stack.xml", data: new Blob([stackXml(p.width, p.height, p.nodes, p.active, p.resolution, p.background)], { type: "text/xml" }) }];
   for (const n of p.all()) {
-    const c = n.kind === "paint" ? p.canvases.get(n.id) : n.kind !== "group" ? p.layerPicture(n.id) : undefined;
+    const c = n.kind === "paint" ? p.pictureOf(n.id) : n.kind !== "group" ? p.layerPicture(n.id) : undefined;
     if (c) parts.push({ name: layerFile(n.id), data: await png(c) });
     for (const m of n.masks ?? []) {
-      const mc = m.tiles ? p.canvases.get(m.id) : undefined;
+      const mc = m.tiles ? p.pictureOf(m.id) : undefined;
       if (mc) parts.push({ name: layerFile(m.id), data: await png(mc) });
       // (a colorize mask's colouring, so it is there again without an Update)
       const coloring = m.colorize ? p.colorizing.get(m.id)?.coloring : null;

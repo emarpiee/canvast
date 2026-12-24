@@ -1704,17 +1704,25 @@ export function createPainting(host: PaintingHost): PaintingApp {
     shot: (id, size) => layerShot(id, size),
   });
   layersPanel.setLook(prefs.layers);
+  /** The pixels' change count each layer picture was drawn at (a picture is drawn again only when they changed). */
+  const shotRev = new WeakMap<HTMLCanvasElement, string>();
   /** A layer's picture `size` px at most a side (its pixels, or what it shows), drawn into `into` when that is the right size. */
   function layerShot(id: string, size: number, into?: HTMLCanvasElement): HTMLCanvasElement | null {
     const p = painting, n = p?.find(id)?.node;
     if (!p || !n) return null;
     const k = Math.min(1, size / Math.max(p.width, p.height));
-    const src = n.tiles ? p.canvases.get(id) : p.layerPicture(id);
-    if (!src) return null;
-    const t = into?.width === Math.max(1, Math.round(p.width * k)) ? into : makeCanvas(Math.max(1, p.width * k), Math.max(1, p.height * k));
+    const same = into?.width === Math.max(1, Math.round(p.width * k));
+    // (a pixel layer's picture drawn again only when its pixels changed, from its squares: never every layer's whole picture again)
+    const rev = n.tiles ? `${p.revOf(id)}` : null;
+    if (same && rev !== null && shotRev.get(into!) === rev) return into!;
+    const src = n.tiles ? null : p.layerPicture(id);
+    if (!n.tiles && !src) return null;
+    const t = same ? into! : makeCanvas(Math.max(1, p.width * k), Math.max(1, p.height * k));
     const x = ctxOf(t);
     x.clearRect(0, 0, t.width, t.height);
-    x.drawImage(src, 0, 0, t.width, t.height);
+    if (src) x.drawImage(src, 0, 0, t.width, t.height);
+    else if (!p.drawSmall(id, x, t.width / p.width)) return null;
+    if (rev !== null) shotRev.set(t, rev);
     return t;
   }
   /** What a vector layer's shapes snap to besides one another: the painting's edges, and each other visible layer where it has anything
