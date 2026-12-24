@@ -216,7 +216,7 @@ export const SETTINGS = {
   "painting.backupCount": { scope: "workspace", default: 1, validate: range(1, 99), effect: "immediate" } as Def<number>,
   "painting.backupSuffix": { scope: "workspace", default: "~", validate: (v: unknown) => (typeof v === "string" && /^[^/\\\s]{1,8}$/.test(v) ? v : undefined), effect: "immediate" } as Def<string>,
   /** How many steps undo keeps. */
-  "painting.undoSteps": { scope: "workspace", default: 200, validate: range(10, 1000), effect: "immediate" } as Def<number>,
+  "painting.undoSteps": { scope: "workspace", default: 30, validate: range(10, 1000), effect: "immediate" } as Def<number>,
   /** The painting open last (its library item), opened again when the view is. */
   "painting.sessions": { scope: "workspace", default: "[]", validate: objectList(100, (x) => typeof x["name"] === "string" && x["name"].length <= 200 && Array.isArray(x["items"]) && x["items"].every((h) => typeof h === "string")), effect: "immediate" } as Def<string>,
   "painting.recent": { scope: "workspace", default: "[]", validate: idList, effect: "immediate" } as Def<string>,

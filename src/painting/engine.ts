@@ -271,7 +271,12 @@ export interface GpuStrokes {
 const GPU_FROM_PX = 16;
 
 /** How many undo steps a painting keeps unless told otherwise (`undoKept`). */
-const UNDO_KEPT = 200;
+const UNDO_KEPT = 30;
+/**
+ * The most memory undo and redo may hold, in bytes, whatever the number of steps: past it the oldest steps go first (one is always kept),
+ * so painting big for a long time never fills the computer's memory.
+ */
+export const UNDO_BYTES = 384 * 1024 * 1024;
 
 /** Told when the browser gave a canvas back empty after taking its pixels (the graphics card ran short): its owner draws it again. */
 const restoredFns = new Set<(c: Canvas) => void>();
@@ -392,7 +397,7 @@ export class Painting {
   background: Rgba = [0, 0, 0, 0];
   // (versions are kept as plain pixels in memory, not as canvases: the browser may throw a canvas's pixels away when the graphics card
   // runs short, and a version must never change; a layer's canvas that loses its pixels is drawn again from them)
-  private readonly bank = new TileBank<ImageData>();
+  private readonly bank = new TileBank<ImageData>(undefined, (t) => t.data.byteLength);
   private readonly selBank = new TileBank<ImageData>();
   private selVersion: number | null = null;
   private head: Snapshot;
@@ -460,6 +465,18 @@ export class Painting {
   onChange: (box: Box | null) => void = () => undefined;
   /** How many undo steps are kept (Settings > Painting). */
   undoKept = UNDO_KEPT;
+  undoBytes = UNDO_BYTES;
+  /** The bytes undo and redo hold beyond the layers as they are now. */
+  historyBytes(): number {
+    let now = 0;
+    for (const n of walk(this.nodes)) if (n.tiles) now += this.bank.bytesOf(n.tiles);
+    return Math.max(0, this.bank.bytes - now);
+  }
+  /** The oldest steps let go while there are more than the steps kept, or than the memory undo may hold. */
+  private trimHistory(): void {
+    while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
+    while (this.undoSteps.length > 1 && this.historyBytes() > this.undoBytes) this.dropStep(this.undoSteps.shift()!);
+  }
   /** Cumulative undo, when on (the Undo History panel's menu). */
   cumulative: CumulativeUndo | null = null;
   /** When the stroke now painted began (its step's time). */
@@ -793,7 +810,7 @@ export class Painting {
     this.head = after;
     for (const s of this.redoSteps.splice(0)) this.dropStep(s);
     if (strokes && this.cumulative) this.mergeOld(this.cumulative);
-    while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
+    this.trimHistory();
     this.strokes += strokes;
     // (only pixels changed: only their squares are composed again; a layer's look or the selection changed: all of it)
     if (this.look() !== was) this.recompose(null);
@@ -859,7 +876,7 @@ export class Painting {
     s.refs++;
     this.undoSteps.push({ title, before, after: s, strokes: 0, time: Date.now(), end: Date.now() });
     for (const r of this.redoSteps.splice(0)) this.dropStep(r);
-    while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
+    this.trimHistory();
   }
 
   /** Every step that undo and redo reach, oldest first, and how many are done (the rest can be redone): the Undo History panel. */

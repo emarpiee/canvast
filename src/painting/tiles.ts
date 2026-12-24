@@ -29,12 +29,27 @@ export type TileMap = Map<string, number>;
 export class TileBank<T> {
   private next = 1;
   private readonly items = new Map<number, { pic: T; refs: number }>();
-  constructor(private readonly dispose: (pic: T) => void = () => undefined) {}
+  /** The bytes of every version held now (by `sizeOf`). */
+  bytes = 0;
+  constructor(
+    private readonly dispose: (pic: T) => void = () => undefined,
+    private readonly sizeOf: (pic: T) => number = () => 0,
+  ) {}
   /** Keep a picture as a new version (held once). */
   add(pic: T): number {
     const id = this.next++;
     this.items.set(id, { pic, refs: 1 });
+    this.bytes += this.sizeOf(pic);
     return id;
+  }
+  /** The bytes of the versions a map holds. */
+  bytesOf(map: TileMap): number {
+    let n = 0;
+    for (const v of map.values()) {
+      const it = this.items.get(v);
+      if (it) n += this.sizeOf(it.pic);
+    }
+    return n;
   }
   get(id: number): T | undefined {
     return this.items.get(id)?.pic;
@@ -50,6 +65,7 @@ export class TileBank<T> {
     if (!it) return;
     if (--it.refs <= 0) {
       this.items.delete(id);
+      this.bytes -= this.sizeOf(it.pic);
       this.dispose(it.pic);
     }
   }

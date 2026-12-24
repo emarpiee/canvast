@@ -171,6 +171,13 @@ describe("tiles", () => {
     bank.release(a);
     expect(gone).toEqual(["a"]);
     expect(bank.size).toBe(0);
+    // (its bytes counted, for undo's memory limit: what the layers hold now is left out of what history holds)
+    const sized = new TileBank<string>(undefined, (p) => p.length);
+    const x = sized.add("xxxx"), y = sized.add("yy");
+    expect(sized.bytes).toBe(6);
+    expect(sized.bytesOf(new Map([["0,0", y]]))).toBe(2);
+    sized.release(x);
+    expect(sized.bytes).toBe(2);
   });
   test("two maps' differences", () => {
     const d = tileDiff(new Map([["0,0", 1], ["1,0", 2]]), new Map([["0,0", 1], ["1,0", 3], ["2,0", 4]]));

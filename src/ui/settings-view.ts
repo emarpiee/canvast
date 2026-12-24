@@ -140,7 +140,7 @@ const VIEW_DRAGS: ReadonlyArray<[string, string]> = [["pan", "Pan"], ["zoom", "Z
 const SAMPLER_NOT_CIRCLE = { key: "painting.samplerShape", is: ["none", "left", "right", "above"], why: "Only for the Circle sampler shape." } as const;
 const EFFECTIVE_SIZE = "Dynamically adjust outline to match the effective size of the brush. (For example, as brush size changes due to pen pressure.)";
 const HISTORY_OFF = { key: "painting.historyShow", is: false, why: "Show colour history is off" } as const;
-const COMMON_OFF = { key: "painting.commonShow", is: false, why: "Show colours from image is off" } as const;
+const COMMON_OFF = { key: "painting.commonShow", is: false, why: "Image colours is off" } as const;
 const ERASER_OFF = { key: "painting.eraserSeparate", is: false, why: "Use separate settings for eraser is off" } as const;
 
 /** Where a card of rows begins: a row named here starts a new card, titled so, and the rows after it stay in that card. A tab with none is one card. */
@@ -152,7 +152,7 @@ const CARD_STARTS: Partial<Record<SettingKey, string>> = {
   "painting.gpuCanvas": "Display",
   "painting.panelRemember": "Panels at pointer",
   "painting.historyShow": "Colour history",
-  "painting.commonShow": "Colours from image",
+  "painting.commonShow": "Image colours",
   "painting.quickPress": "Quick keys",
   "pen.kind": "Drawing",
   "pen.taper": "Drawing",
@@ -267,7 +267,7 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.backupOnSave", label: "Backup on saving", help: "Before a save writes over the file, the file as it was is kept beside it.", control: { kind: "toggle" } },
       { key: "painting.backupCount", offWhen: { key: "painting.backupOnSave", is: false, why: "Backup on saving is off" }, label: "Backups kept", help: "1: one backup (name~). More: numbered ones, name.1~ the newest.", control: { kind: "range", min: 1, max: 99, step: 1 } },
       { key: "painting.backupSuffix", offWhen: { key: "painting.backupOnSave", is: false, why: "Backup on saving is off" }, label: "Backup suffix", help: "Put after a backup's name.", control: { kind: "text", max: 8, placeholder: "~" } },
-      { key: "painting.undoSteps", label: "Undo steps", help: "How many steps back Ctrl+Z can go.", control: { kind: "range", min: 10, max: 1000, step: 10 } },
+      { key: "painting.undoSteps", label: "Undo steps", help: "How many steps back Ctrl+Z can go (fewer when they would fill the memory).", control: { kind: "range", min: 10, max: 1000, step: 10 } },
       { key: "painting.maxBrushSize", label: "Maximum brush size", help: "The largest brush, in px.", control: { kind: "range", min: 100, max: 10000, step: 100, unit: "px" } },
       { key: "painting.renameMerged", label: "“Merged” names", help: "Merged layers get “Merged” after the name.", control: { kind: "toggle" } },
       { key: "painting.renamePasted", label: "“(pasted)” names", help: "Pasted layers get “(pasted)” after the name.", control: { kind: "toggle" } },
@@ -341,7 +341,7 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.historyPatch", offWhen: HISTORY_OFF, label: "History patch size", help: "Each colour's square.", control: { kind: "range", min: 8, max: 64, step: 1, unit: "px" } },
       { key: "painting.historyScroll", offWhen: HISTORY_OFF, label: "History scrolling", help: "Off: as many lines as the patches need.", control: { kind: "toggle" } },
       { key: "painting.historyPerPainting", offWhen: HISTORY_OFF, label: "History per painting", help: "Each painting open keeps a history of its own.", control: { kind: "toggle" } },
-      { key: "painting.commonShow", label: "Show colours from image", help: "The colours the painting uses most, on the Colour panel.", control: { kind: "toggle" } },
+      { key: "painting.commonShow", label: "Image colours", help: "Show the colours the painting uses most, on the Colour panel.", control: { kind: "toggle" } },
       { key: "painting.commonCount", offWhen: COMMON_OFF, label: "Image patches", help: "How many colours are taken from the painting.", control: { kind: "range", min: 2, max: 64, step: 1 } },
       { key: "painting.commonAlign", offWhen: COMMON_OFF, label: "Image layout", help: "Standing beside the selector, or lying under it.", control: { kind: "select", options: [["vertical", "Vertical"], ["horizontal", "Horizontal"]] } },
       { key: "painting.commonLines", offWhen: COMMON_OFF, label: "Image lines", help: "Columns when vertical, rows when horizontal.", control: { kind: "range", min: 1, max: 20, step: 1 } },

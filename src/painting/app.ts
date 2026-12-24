@@ -9812,7 +9812,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         docs.splice(docs.indexOf(blank), 1);
         blank.p.dispose();
       }
-      p.undoKept = Number(host.setting("undoSteps") ?? 200) || 200;
+      p.undoKept = Number(host.setting("undoSteps") ?? 30) || 30;
       p.cumulative = cumulativeNow();
       loadRefPictures(p);
       const d: Doc = { p, name: n, unsaved: changed === true, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };

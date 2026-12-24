@@ -44,6 +44,7 @@
 - **Changed:** a vector layer holding text goes to the original as a shape layer, its text as the letters' outlines, and pen strokes as lines; one of the original's shape layers holding text or a picture opens as its picture, so its text is no longer lost ([Saving paintings](MANUAL.md#saving-paintings))
 - **Added:** the painting's Colour panel shows the colour history and the colours from the image as strips of squares, each with its own settings (shown, beside or under the picker, count, lines, size, scrolling; history per painting; update after every stroke) and its clear or refresh button ([Painting](MANUAL.md#painting))
 - **Fixed before release:** with the stabilizer on, a curve drawn while the painting was slow came out as straight lines with corners
+- **Changed:** painting keeps 30 undo steps by default (as the original), and undo never holds more than about 384 MB: past it the oldest steps go, so painting big for a long time no longer fills the computer's memory ([Painting](MANUAL.md#painting))
 
 ### For developers
 
