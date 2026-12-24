@@ -87,9 +87,9 @@ try {
       const cdp = process.env.PROF ? await page.context().newCDPSession(page) : null;
       if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.start"); }
       const t0 = Date.now();
-      await fn();
-      await drawn();
-      const ms = Date.now() - t0;
+      // (an action that never ends is written as such, with where its time went, and the next one tried)
+      const done = await Promise.race([fn().then(drawn).then(() => true), wait(60000).then(() => false)]).catch((e) => (console.log("error", name, String(e).slice(0, 200)), false));
+      const ms = done ? Date.now() - t0 : `over ${Date.now() - t0}`;
       if (cdp) writeFileSync(`act-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
       console.log(JSON.stringify({ action: name, ms, mem: memory() }));
       await wait(1500);
@@ -100,7 +100,7 @@ try {
       await page.mouse.down();
       for (let i = 1; i <= 40; i++) { await page.mouse.move(mid.x - 200 + i * 10, mid.y + Math.sin(i / 5) * 60); await wait(8); }
       await page.mouse.up();
-      await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, (await state()).strokes + 1, { timeout: 120000 });
+      await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, (await state()).strokes + 1, { timeout: 60000 });
     };
     console.log(JSON.stringify({ action: "made", layers: layers.length, mem: memory() }));
     await run("painting.brush", { id: "round-soft" });

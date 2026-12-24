@@ -463,7 +463,8 @@ export class Painting {
   // (versions are kept as plain pixels in memory, not as canvases: the browser may throw a canvas's pixels away when the graphics card
   // runs short, and a version must never change; a layer's canvas that loses its pixels is drawn again from them)
   private readonly bank = new TileBank<ImageData>(undefined, (t) => t.data.byteLength);
-  private readonly selBank = new TileBank<ImageData>();
+  // (a selection is kept whole, the painting's size: counted in what undo holds, as the layers' squares are)
+  private readonly selBank = new TileBank<ImageData>(undefined, (t) => t.data.byteLength);
   private selVersion: number | null = null;
   private head: Snapshot;
   private readonly undoSteps: Step[] = [];
@@ -523,17 +524,18 @@ export class Painting {
   undoBytes = UNDO_BYTES;
   /** The bytes undo and redo hold beyond the layers as they are now. */
   historyBytes(): number {
-    let now = 0;
+    let now = this.selVersion === null ? 0 : (this.selBank.get(this.selVersion)?.data.byteLength ?? 0);
     for (const n of walk(this.nodes)) if (n.tiles) now += this.bank.bytesOf(n.tiles);
-    return Math.max(0, this.bank.bytes - now);
+    return Math.max(0, this.bank.bytes + this.selBank.bytes - now);
   }
   /** The oldest steps let go while there are more than the steps kept, or than the memory undo may hold. */
   private trimHistory(): void {
     while (this.undoSteps.length > this.undoKept) this.dropStep(this.undoSteps.shift()!);
     // (all that is kept fits: nothing to count. Else the layers as they are now are counted once; dropping steps changes only the rest)
-    if (this.bank.bytes <= this.undoBytes) return;
-    const now = this.bank.bytes - this.historyBytes();
-    while (this.undoSteps.length > 1 && this.bank.bytes - now > this.undoBytes) this.dropStep(this.undoSteps.shift()!);
+    const all = (): number => this.bank.bytes + this.selBank.bytes;
+    if (all() <= this.undoBytes) return;
+    const now = all() - this.historyBytes();
+    while (this.undoSteps.length > 1 && all() - now > this.undoBytes) this.dropStep(this.undoSteps.shift()!);
   }
   /** Cumulative undo, when on (the Undo History panel's menu). */
   cumulative: CumulativeUndo | null = null;
