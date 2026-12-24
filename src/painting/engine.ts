@@ -401,7 +401,7 @@ export function readDocInfo(raw: unknown): DocInfo {
 const BAND = 128;
 // (the layers under the one painted come from one picture kept while idle, and a whole redraw goes in pieces: the layers let go cost a
 // stroke nothing, so this stays low)
-export const LAYER_PICS_BYTES = 512 * 1024 * 1024;
+export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
 export class LayerPics extends Map<string, Canvas> {
