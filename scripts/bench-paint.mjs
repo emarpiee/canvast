@@ -120,6 +120,9 @@ try {
     await time("hide a layer", () => run("painting.layerSet", { visible: false }));
     await time("show it", () => run("painting.layerSet", { visible: true }));
     await time("undo again", () => run("painting.undo"));
+    // (an artist who picks another layer and paints at once: nothing is ready under it yet)
+    const other = layers[Math.floor(layers.length / 4)].id;
+    await time("click and paint", async () => (await run("painting.layerPick", { layer: other }), await strokeOnce()));
     CASES.length = 0;
   }
   for (const c of CASES) {

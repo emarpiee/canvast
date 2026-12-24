@@ -1076,17 +1076,24 @@ export class Painting {
     if (!n?.tiles) return null;
     const c = this.take();
     made.push(c);
-    const x = ctxOf(c), keys = tilesIn(b.x0, b.y0, b.x1, b.y1, this.width, this.height);
-    x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    for (const k of keys) {
+    // (the squares' parts inside the box gathered into one block, put on the sheet at once: each put on a canvas costs far more than
+    // copying its rows, and a band or a brush's box takes slivers of many squares; where there is no square the block stays clear)
+    const W = b.x1 - b.x0, H = b.y1 - b.y0;
+    if (W <= 0 || H <= 0) return c;
+    const out = new ImageData(W, H), o = out.data;
+    for (const k of tilesIn(b.x0, b.y0, b.x1, b.y1, this.width, this.height)) {
       const v = n.tiles.get(k), t = v === undefined ? undefined : this.bank.get(v);
       if (!t) continue;
-      // (only its part inside the box: the rest of the sheet is never read, and a band or a brush's box takes a sliver of a square)
       const [tx, ty] = tileOf(k), ox = tx * TILE, oy = ty * TILE;
-      const dx = Math.max(0, b.x0 - ox), dy = Math.max(0, b.y0 - oy);
-      const dw = Math.min(t.width, b.x1 - ox) - dx, dh = Math.min(t.height, b.y1 - oy) - dy;
-      if (dw > 0 && dh > 0) x.putImageData(t, ox, oy, dx, dy, dw, dh);
+      const x0 = Math.max(b.x0, ox), y0 = Math.max(b.y0, oy), x1 = Math.min(b.x1, ox + t.width), y1 = Math.min(b.y1, oy + t.height);
+      if (x1 <= x0 || y1 <= y0) continue;
+      const d = t.data, rw = (x1 - x0) * 4;
+      for (let y = y0; y < y1; y++) {
+        const from = ((y - oy) * t.width + (x0 - ox)) * 4;
+        o.set(d.subarray(from, from + rw), ((y - b.y0) * W + (x0 - b.x0)) * 4);
+      }
     }
+    ctxOf(c).putImageData(out, b.x0, b.y0);
     return c;
   }
   /** A layer's picture drawn small into `x` (scaled by `k`), from its whole picture when there is one, else from its squares. */
