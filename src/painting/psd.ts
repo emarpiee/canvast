@@ -5,7 +5,7 @@
  * merged picture at its end. 8, 16 and 32 bits a channel and RGB or grey colour are read; it is written in 8-bit RGB. Pure but for the
  * canvases it fills: no DOM.
  */
-import { Painting, ctxOf, knownLayerBlend, makeCanvas, type Canvas, type LayerMeta } from "./engine";
+import { Painting, ctxOf, squaresOf, knownLayerBlend, makeCanvas, type Canvas, type LayerMeta } from "./engine";
 import { compositeId, layerBlendId } from "./composite-ops";
 import { withVectors } from "./file";
 
@@ -279,7 +279,8 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
     let k = 0;
     return (prefix: string): string => `${prefix}${(k++).toString(36)}${Date.now().toString(36)}`;
   })();
-  const pixels = new Map<string, Canvas>();
+  // (each layer kept as its squares with paint as soon as it is read: a file of many large layers is never held whole in memory)
+  const pixels = new Map<string, Map<string, ImageData>>();
   /** A layer's channels on a painting-sized canvas. */
   const layerCanvas = (rec: Rec, got: Map<number, Uint8Array>): Canvas => {
     const c = makeCanvas(W, H), x = ctxOf(c);
@@ -302,7 +303,7 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
       x.putImageData(img, m.left, m.top);
     }
     const id = own("m");
-    pixels.set(id, c);
+    pixels.set(id, squaresOf(c));
     return { id, name: "Layer Mask", kind: "mask", mask: "transparency", visible: !m.off, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
   };
   // (the records go from the bottom up: a group's end comes first, then its layers, then the group itself)
@@ -318,7 +319,7 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
       node = { id: own("g"), kind: "group", ...base, alphaLock: false, blend: key === "pass" ? "normal" : blendOf(key), ...(key === "pass" ? { passThrough: true } : {}), children: kids };
     } else {
       node = { id: own("l"), kind: "paint", ...base, alphaLock: !!(rec.flags & 1), blend: blendOf(rec.key), tiles: new Map() };
-      pixels.set(node.id, layerCanvas(rec, got));
+      pixels.set(node.id, squaresOf(layerCanvas(rec, got)));
     }
     const mk = maskNode(rec, got);
     if (mk) node.masks = [mk];
@@ -342,7 +343,7 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
     const eight = planesOut.map((pl) => (bpc === 1 ? pl : Uint8Array.from({ length: W * H }, (_, i) => (bpc === 2 ? pl[i * 2]! : Math.round(Math.min(1, Math.max(0, new DataView(pl.buffer).getFloat32(i * 4))) ** (1 / 2.2) * 255)))));
     const got = new Map<number, Uint8Array>(grey ? [[0, eight[0]!], ...(eight[1] ? [[-1, eight[1]] as [number, Uint8Array]] : [])] : [[0, eight[0]!], [1, eight[1]!], [2, eight[2]!], ...(eight[3] ? [[-1, eight[3]] as [number, Uint8Array]] : [])]);
     const node: LayerMeta = { id: own("l"), name: "Background", kind: "paint", visible: true, locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
-    pixels.set(node.id, layerCanvas({ top: 0, left: 0, w: W, h: H } as Rec, got));
+    pixels.set(node.id, squaresOf(layerCanvas({ top: 0, left: 0, w: W, h: H } as Rec, got)));
     nodes = [node];
   }
   return new Painting(W, H, (p) => {
@@ -350,11 +351,11 @@ async function readPsd(bytes: Uint8Array): Promise<Painting | string> {
     p.nodes = nodes;
     const walk = (list: LayerMeta[]): void => {
       for (const n of list) {
-        for (const m of n.masks ?? []) p.canvases.set(m.id, pixels.get(m.id)!);
         if (n.children) walk(n.children);
-        const c = pixels.get(n.id);
-        if (c) p.canvases.set(n.id, c);
-        if (c || n.masks?.length) for (const id of [n.id, ...(n.masks ?? []).map((m) => m.id)]) if (p.canvases.has(id)) p.touched(id, { x0: 0, y0: 0, x1: W, y1: H });
+        for (const id of [n.id, ...(n.masks ?? []).map((m) => m.id)]) {
+          const sq = pixels.get(id);
+          if (sq) p.adoptSquares(id, sq);
+        }
       }
     };
     walk(nodes);

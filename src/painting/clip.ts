@@ -3,7 +3,7 @@
  * modes, opacity, visibility, Alpha Lock, clipping, each layer's mask, its paper colour and resolution. The file is a chunk container
  * with a database of the layers inside and their pixels in 256-pixel tiles, packed. Read only: it is not written.
  */
-import { Painting, ctxOf, makeCanvas, knownLayerBlend, type Canvas, type LayerMeta } from "./engine";
+import { Painting, ctxOf, squaresOf, makeCanvas, knownLayerBlend, type Canvas, type LayerMeta } from "./engine";
 import { layerBlendId } from "./composite-ops";
 import { Sqlite, type Row, type Value } from "./sqlite-read";
 
@@ -131,7 +131,8 @@ async function readClip(bytes: Uint8Array): Promise<Painting | string> {
   };
   let k = 0;
   const own = (prefix: string): string => `${prefix}${(k++).toString(36)}${Date.now().toString(36)}`;
-  const pixels = new Map<string, Canvas>();
+  // (each layer kept as its squares with paint as soon as it is read)
+  const pixels = new Map<string, Map<string, ImageData>>();
   const read = async (row: Row): Promise<LayerMeta | null> => {
     const n = (key: string): number => num(row[key] ?? null);
     if (row["FilterLayerInfo"]) return null;
@@ -155,13 +156,13 @@ async function readClip(bytes: Uint8Array): Promise<Painting | string> {
     } else {
       node = { id: own("l"), kind: "paint", ...base, blend: blendOf(n("LayerComposite")), tiles: new Map() };
       const c = await picture(row["LayerRenderMipmap"] ?? null, n("LayerOffsetX") + n("LayerRenderOffscrOffsetX"), n("LayerOffsetY") + n("LayerRenderOffscrOffsetY"), false);
-      pixels.set(node.id, c ?? makeCanvas(W, H));
+      pixels.set(node.id, squaresOf(c ?? makeCanvas(W, H)));
     }
     if (row["LayerLayerMaskMipmap"]) {
       const m = await picture(row["LayerLayerMaskMipmap"], n("LayerMaskOffsetX") + n("LayerOffsetX") + n("LayerMaskOffscrOffsetX"), n("LayerMaskOffsetY") + n("LayerOffsetY") + n("LayerMaskOffscrOffsetY"), true);
       if (m) {
         const id = own("m");
-        pixels.set(id, m);
+        pixels.set(id, squaresOf(m));
         node.masks = [{ id, name: "Layer Mask", kind: "mask", mask: "transparency", visible: !!(vis & 2), locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() }];
       }
     }
@@ -179,10 +180,8 @@ async function readClip(bytes: Uint8Array): Promise<Painting | string> {
       for (const n of list) {
         if (n.children) walk(n.children);
         for (const id of [n.id, ...(n.masks ?? []).map((m) => m.id)]) {
-          const c = pixels.get(id);
-          if (!c) continue;
-          p.canvases.set(id, c);
-          p.touched(id, { x0: 0, y0: 0, x1: W, y1: H });
+          const sq = pixels.get(id);
+          if (sq) p.adoptSquares(id, sq);
         }
       }
     };

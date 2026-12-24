@@ -1,4 +1,4 @@
-import { Painting, newDocInfo, readDocInfo, ctxOf, makeCanvas, type Canvas, type LayerMeta } from "./engine";
+import { Painting, newDocInfo, readDocInfo, ctxOf, makeCanvas, squaresOf, type Canvas, type LayerMeta } from "./engine";
 import { ORA_MIME, layerFile, readStack, stackXml } from "./ora";
 import { colorizeSig } from "./colorize";
 import { readAssistants, writeAssistants } from "./assistants";
@@ -92,12 +92,10 @@ export async function fromOra(get: (name: string) => Promise<Blob | null>): Prom
     p.nodes = st.nodes;
     for (const n of all) {
       if (!n.tiles) continue;
+      // (kept as its squares with paint at once, its picture let go: never every layer's whole picture at the same time)
       const c = makeCanvas(st.w, st.h), b = pics.get(n.id), f = st.files.get(n.id)!;
-      if (b) {
-        ctxOf(c).drawImage(b, f.x, f.y);
-        p.touched(n.id, { x0: f.x, y0: f.y, x1: f.x + b.width, y1: f.y + b.height });
-      }
-      p.canvases.set(n.id, c);
+      if (b) ctxOf(c).drawImage(b, f.x, f.y);
+      p.adoptSquares(n.id, squaresOf(c));
     }
     for (const n of all) {
       const b = n.colorize ? pics.get(`${n.id}:coloring`) : undefined, layer = b ? all.find((l) => l.masks?.includes(n)) : undefined;
