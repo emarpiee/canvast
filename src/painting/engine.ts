@@ -271,7 +271,7 @@ export interface GpuStrokes {
 const GPU_FROM_PX = 16;
 
 /** How many undo steps a painting keeps unless told otherwise (`undoKept`). */
-const UNDO_KEPT = 30;
+const UNDO_KEPT = 200;
 /**
  * The most memory undo and redo may hold, in bytes, whatever the number of steps: past it the oldest steps go first (one is always kept),
  * so painting big for a long time never fills the computer's memory.
