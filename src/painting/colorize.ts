@@ -50,6 +50,22 @@ export function cleanColorize(o: Partial<Record<keyof ColorizeMeta, unknown>> | 
   };
 }
 
+/** For each pixel with paint in the key strokes' picture, which key stroke's colour it is nearest to (−1: none). */
+export function keyIndex(d: Uint8ClampedArray, colours: readonly string[]): Int16Array {
+  const rgb = colours.map((h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)] as const), out = new Int16Array(d.length / 4).fill(-1);
+  if (!rgb.length) return out;
+  for (let i = 0; i < out.length; i++) {
+    if (!d[i * 4 + 3]) continue;
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < rgb.length; k++) {
+      const c = rgb[k]!, e = (d[i * 4]! - c[0]) ** 2 + (d[i * 4 + 1]! - c[1]) ** 2 + (d[i * 4 + 2]! - c[2]) ** 2;
+      if (e < bd) (bd = e), (best = k);
+    }
+    out[i] = best;
+  }
+  return out;
+}
+
 /** What a colorize mask's colouring depends on besides pixels. */
 export const colorizeSig = (c: ColorizeMeta): string => JSON.stringify([c.strokes, c.edgeDetection, c.edgeSize, c.fuzzyRadius, c.cleanUp, c.limit]);
 

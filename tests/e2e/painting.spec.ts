@@ -1267,6 +1267,18 @@ test.describe("the Painting view", () => {
     await command(p, "painting.colorizeOptions", { edit: false });
     expect(await rgb(600, 500)).not.toEqual([0, 0, 255]);
     expect(await rgb(450, 350)).toEqual([255, 0, 0]);
+    // saved as the original's file: the mask its own colorize mask, its key strokes listed (colours blue first, the transparent one marked),
+    // a one-byte picture each, and its colouring
+    await command(p, "painting.saveAs", { name: "Frame colours.kra" });
+    const kraHash = async (): Promise<string | undefined> => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Frame colours.kra")?.hash;
+    await expect.poll(kraHash).toBeTruthy();
+    const part = async (name: string): Promise<string | null> => p.evaluate(([h, n]) => window.__canvastDebug.paintingFilePart(h!, n!), [(await kraHash())!, name]);
+    const mf = /<mask [^>]*nodetype="colorizemask"[^>]*filename="([^"]+)"[^>]*edit-keystrokes="0"/.exec((await part("maindoc.xml"))!)![1];
+    const content = (await part(`canvast/layers/${mf}.colorizemask/content.xml`))!;
+    expect(content).toMatch(/<item_0 type="keystroke" filename="keystroke_0" is-transparent="0" ColorData="AAD\/\/w=="\/>/);
+    expect(content).toMatch(/<item_1 [^>]*is-transparent="1"/);
+    expect(await part(`canvast/layers/${mf}.colorizemask/keystroke_0`)).toMatch(/^VERSION 2\n[^]*PIXELSIZE 1\nDATA [1-9]/);
+    expect(await part(`canvast/layers/${mf}.colorizemask/colorize-coloring`)).toMatch(/PIXELSIZE 4\nDATA [1-9]/);
     // Remove takes a key stroke away with its pixels
     await command(p, "painting.colorizeOptions", { edit: true });
     await command(p, "painting.colorizeKeyStroke", { colour: "#ff0000", remove: true });

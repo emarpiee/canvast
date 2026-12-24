@@ -1,6 +1,6 @@
 import { Painting, ctxOf, makeCanvas, knownLayerBlend, newDocInfo, type Canvas, type DocInfo, type LayerMeta } from "./engine";
 import { compositeId, layerBlendId } from "./composite-ops";
-import { colorizeSig } from "./colorize";
+import { cleanColorize, colorizeSig, keyIndex } from "./colorize";
 import { extraOf, layerFile, parseXml, readExtra } from "./ora";
 import { ASSISTANTS_PART, GRID_PART, INFO_PART, extraParts, readExtraParts, withVectors, type Part } from "./file";
 import { TILE, pixelReader, readTiles, writeTiles, type Tile } from "./kra-tiles";
@@ -124,6 +124,22 @@ const rgbaTiles = (c: Canvas): Tile[] =>
 const maskTiles = (c: Canvas): Tile[] =>
   tilesOf(c, 1, (d, i, o, k) => (o[k] = Math.round((d[i]! * 0.299 + d[i + 1]! * 0.587 + d[i + 2]! * 0.114) * (d[i + 3]! / 255))), (d, i) => d[i + 3] === 0 || d[i]! + d[i + 1]! + d[i + 2]! === 0);
 
+/**
+ * A colorize mask as the original keeps it: its folder holds its key strokes listed in content.xml (each one's colour as its bytes, blue
+ * first), a one-byte picture of each key stroke and its colouring; its options are its element's attributes, which this gives.
+ */
+function colorizeMask(m: LayerMeta, keys: Canvas, coloring: Canvas | null, device: (file: string, bytes: Uint8Array, defaultPixel: Uint8Array) => void, text: (file: string, xml: string) => void): string {
+  const cz = m.colorize!, which = keyIndex(ctxOf(keys).getImageData(0, 0, keys.width, keys.height).data, cz.strokes.map((s) => s.colour));
+  const items = cz.strokes.map((s, k) => {
+    device(`keystroke_${k}`, writeTiles(1, tilesOf(keys, 1, (d, i, o, j) => (o[j] = which[i / 4] === k ? d[i + 3]! : 0), (d, i) => which[i / 4] !== k || !d[i + 3])), new Uint8Array([0]));
+    const bgra = btoa(String.fromCharCode(parseInt(s.colour.slice(5, 7), 16), parseInt(s.colour.slice(3, 5), 16), parseInt(s.colour.slice(1, 3), 16), 255));
+    return `  <item_${k} type="keystroke" filename="keystroke_${k}" is-transparent="${s.transparent ? 1 : 0}" ColorData="${bgra}"/>\n`;
+  });
+  device("colorize-coloring", writeTiles(4, coloring ? rgbaTiles(coloring) : []), new Uint8Array(4));
+  text("content.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE doc>\n<colorize>\n <keystrokes type="array">\n${items.join("")} </keystrokes>\n</colorize>\n`);
+  return `colorspacename="RGBA" compositeop="${cz.op === "multiply" ? "multiply" : "behind"}" edit-keystrokes="${cz.edit ? 1 : 0}" show-coloring="${cz.showColoring ? 1 : 0}" use-edge-detection="${cz.edgeDetection ? 1 : 0}" edge-detection-size="${cz.edgeSize}" fuzzy-radius="${cz.fuzzyRadius}" cleanup="${Math.round(cz.cleanUp * 100)}" limit-to-device="${cz.limit ? 1 : 0}"`;
+}
+
 /** The parts of a .kra file of the painting, `mimetype` first; `extras` (canvast's own, as its timelapse) at the end. */
 export const kraParts = (p: Painting, extras: readonly Part[] = []): Promise<Part[]> => withVectors(p, async () => [...(await partsOf(p)), ...extras]);
 async function partsOf(p: Painting): Promise<Part[]> {
@@ -152,12 +168,16 @@ async function partsOf(p: Painting): Promise<Part[]> {
     const type = n.kind === "group" ? "grouplayer" : n.kind === "filter" && n.filter ? "adjustmentlayer" : n.kind === "fill" ? "generatorlayer" : n.kind === "clone" && n.source ? "clonelayer" : "paintlayer";
     const attrs = `${common(n, file, type)} opacity="${Math.round(n.opacity * 255)}" compositeop="${esc(compositeId(n.blend))}" collapsed="0" channelflags="${flags([...(n.channels ?? [true, true, true, true]).slice(0, 3), (n.channels?.[3] ?? true) && !n.inherit])}" colorspacename="RGBA"`;
     // (its transparency and selection masks are the original's own too: the others only canvast's)
-    const own = (n.masks ?? []).filter((m) => (m.mask === "transparency" || m.mask === "selection" || (m.mask === "filter" && m.filter)) && p.canvases.get(m.id));
+    const own = (n.masks ?? []).filter((m) => (m.mask === "transparency" || m.mask === "selection" || (m.mask === "filter" && m.filter) || (m.mask === "colorize" && m.colorize)) && p.canvases.get(m.id));
     let masks = "";
     if (own.length) {
       const rows: string[] = [];
       for (const m of [...own].reverse()) {
         const mf = `mask${++count}`;
+        if (m.mask === "colorize") {
+          rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="colorizemask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}" ${colorizeMask(m, p.canvases.get(m.id)!, p.colorizing.get(m.id)?.coloring ?? null, (f, bytes, def) => device(`${mf}.colorizemask/${f}`, bytes, def), (f, text) => pixels.push({ name: path(`${mf}.colorizemask/${f}`), data: new Blob([text], { type: "text/xml" }) }))}/>\n`);
+          continue;
+        }
         device(`${mf}.pixelselection`, writeTiles(1, maskTiles(p.canvases.get(m.id)!)), new Uint8Array([0]));
         const mtype = m.mask === "selection" ? "selectionmask" : m.mask === "filter" ? "filtermask" : "transparencymask";
         if (m.mask === "filter") pixels.push({ name: path(`${mf}.filterconfig`), data: new Blob([filterConfig(m.filter!)]) });
@@ -322,16 +342,18 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
     }
   let active = "";
   /** A device's pixels onto a painting-sized canvas: its default pixel first, then its tiles (offset by the node's place). */
-  const device = async (file: string, ox: number, oy: number, selection: boolean): Promise<Canvas | null> => {
+  const device = async (file: string, ox: number, oy: number, selection: boolean | string): Promise<Canvas | null> => {
     const bytes = await bytesOf(await get(`${name}/layers/${file}`));
     const read = bytes ? readTiles(bytes) : null;
     if (!read) return null;
-    const px = selection ? null : pixelReader(space)!;
+    // (a selection's byte as grey; a key stroke's (`selection` its colour) as its alpha in that colour)
+    const px = selection ? null : pixelReader(space)!, rgb = typeof selection === "string" ? [1, 3, 5].map((k) => parseInt(selection.slice(k, k + 2), 16)) : null;
     if (px && read.pixelSize !== px.size) return null;
     const c = makeCanvas(W, H), x = ctxOf(c), img = x.createImageData(W, H), d = img.data;
     const def = await bytesOf(await get(`${name}/layers/${file}.defaultpixel`));
     const put = (src: Uint8Array, i: number, o: number): void => {
-      if (selection) (d[o] = d[o + 1] = d[o + 2] = src[i]!), (d[o + 3] = 255);
+      if (rgb) (d[o] = rgb[0]!), (d[o + 1] = rgb[1]!), (d[o + 2] = rgb[2]!), (d[o + 3] = src[i]!);
+      else if (selection) (d[o] = d[o + 1] = d[o + 2] = src[i]!), (d[o + 3] = 255);
       else px!.read(src, i, d, o);
     };
     if (def && def.length === read.pixelSize && def.some((v) => v)) for (let o = 0; o < d.length; o += 4) put(def, 0, o);
@@ -352,6 +374,31 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
   const config = async (file: string): Promise<string | null> => (await get(`${name}/layers/${file}.filterconfig`))?.text() ?? null;
   /** Each layer's id by its uuid, and the clone layers whose source is found by one once all are read. */
   const byUuid = new Map<string, string>(), clones: Array<[LayerMeta, string]> = [];
+  /** A colorize mask of the original's: its key strokes (their colours, from their bytes in its colour space) in one picture, its colouring. */
+  const colorings = new Map<string, Canvas>();
+  const readColorize = async (m: Tag): Promise<LayerMeta | null> => {
+    const a = m.attrs, dir = `${a["filename"] ?? ""}.colorizemask`, xml = await (await get(`${name}/layers/${dir}/content.xml`))?.text();
+    const list = xml ? parseXml(xml)?.children.find((c) => c.name === "keystrokes")?.children : undefined;
+    const cpx = pixelReader(a["colorspacename"] ?? space);
+    if (!list || !cpx) return null;
+    const strokes = list.map((s) => {
+      const raw = Uint8Array.from(atob(s.attrs["ColorData"] ?? ""), (ch) => ch.charCodeAt(0)), out = new Uint8ClampedArray(4);
+      if (raw.length === cpx.size) cpx.read(raw, 0, out, 0);
+      return { colour: `#${[out[0]!, out[1]!, out[2]!].map((v) => v.toString(16).padStart(2, "0")).join("")}`, transparent: s.attrs["is-transparent"] === "1" };
+    });
+    const ox = Math.round(num(a["x"], 0)), oy = Math.round(num(a["y"], 0)), keys = makeCanvas(W, H), kx = ctxOf(keys);
+    for (const [k, s] of strokes.entries()) {
+      const c = await device(`${dir}/keystroke_${k}`, ox, oy, s.colour);
+      if (c) kx.drawImage(c, 0, 0);
+    }
+    const id = own(a["canvast-id"], "m"), n = (k: string, d: number): number => num(a[k], d);
+    const colorize = cleanColorize({ strokes, edit: a["edit-keystrokes"] !== "0", showColoring: a["show-coloring"] !== "0", edgeDetection: a["use-edge-detection"] === "1", edgeSize: n("edge-detection-size", 4), fuzzyRadius: n("fuzzy-radius", 15), cleanUp: n("cleanup", 70) / 100, limit: a["limit-to-device"] === "1", op: a["compositeop"] === "multiply" ? "multiply" : "behind" });
+    pixels.set(id, keys);
+    const col = await device(`${dir}/colorize-coloring`, ox, oy, false);
+    // (a colouring never made, all clear, is left to its Update)
+    if (col && ctxOf(col).getImageData(0, 0, W, H).data.some((v, i) => i % 4 === 3 && v > 0)) colorings.set(id, col);
+    return { id, name: (a["name"] ?? "").slice(0, 120) || "Colorize Mask", kind: "mask", mask: "colorize", visible: a["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map(), colorize };
+  };
   const read = async (t: Tag): Promise<LayerMeta | null> => {
     if (t.name !== "layer") return null;
     const a = t.attrs, type = a["nodetype"] ?? "";
@@ -416,6 +463,11 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
       for (const m of list) {
         const mt = m.attrs["nodetype"];
         const fid = mt === "filtermask" ? filterIdOf(m.attrs["filtername"]) : null;
+        if (mt === "colorizemask") {
+          const cz = await readColorize(m);
+          if (cz) masks.push(cz);
+          continue;
+        }
         if (mt !== "transparencymask" && mt !== "selectionmask" && !fid) continue;
         const mk: LayerMeta = { id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Mask", kind: "mask", mask: mt === "selectionmask" ? "selection" : fid ? "filter" : "transparency", visible: m.attrs["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
         if (fid) mk.filter = readConfig(fid, await config(m.attrs["filename"] ?? ""));
@@ -469,7 +521,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>): Prom
       p.touched(n.id, { x0: 0, y0: 0, x1: W, y1: H });
     }
     for (const n of all) {
-      const b = n.colorize ? pics.get(`${n.id}:coloring`) : undefined, layer = b ? all.find((l) => l.masks?.includes(n)) : undefined;
+      const b = n.colorize ? (pics.get(`${n.id}:coloring`) ?? colorings.get(n.id)) : undefined, layer = b ? all.find((l) => l.masks?.includes(n)) : undefined;
       if (!b || !layer) continue;
       const c = makeCanvas(W, H);
       ctxOf(c).drawImage(b, 0, 0);

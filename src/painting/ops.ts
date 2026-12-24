@@ -6,7 +6,7 @@ import { brushArea, encloseRegions } from "./enclose";
 import { inpaint } from "./inpaint";
 import { colorRangeMask, type ColorRange } from "./color-range";
 import { colourName, splitColours } from "./split-layer";
-import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, prefilter, watershedSteps, type ColorizeMeta } from "./colorize";
+import { cleanColorize, colorizeSig, COLORIZE_DEFAULTS, keyIndex, prefilter, watershedSteps, type ColorizeMeta } from "./colorize";
 import { type BlendMode, BLEND_MODES, filterSig, type Box, type Canvas, type LayerMeta, type Painting, type SelectMode, type StrokeStyle, ctxOf, drawBlended, gco, knownLayerBlend, makeCanvas, newId, type LayerBlend } from "./engine";
 import * as tfm from "./transform";
 import { gridWarp, warpCells } from "./grid-warp";
@@ -1660,22 +1660,6 @@ function sourceOfLayer(p: Painting, layer: LayerMeta): Canvas {
   return layer.kind === "paint" ? (p.canvases.get(layer.id) ?? makeCanvas(p.width, p.height)) : p.layerPicture(layer.id);
 }
 const rgbOfHex = (hex: string): [number, number, number] => [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16)];
-/** For each pixel with paint in the key strokes' picture, which key stroke's colour it is nearest to (−1: none). */
-function keyIndex(d: Uint8ClampedArray, colours: readonly string[]): Int16Array {
-  const rgb = colours.map(rgbOfHex), out = new Int16Array(d.length / 4).fill(-1);
-  if (!rgb.length) return out;
-  for (let i = 0; i < out.length; i++) {
-    if (!d[i * 4 + 3]) continue;
-    let best = 0, bd = Infinity;
-    for (let k = 0; k < rgb.length; k++) {
-      const c = rgb[k]!, e = (d[i * 4]! - c[0]) ** 2 + (d[i * 4 + 1]! - c[1]) ** 2 + (d[i * 4 + 2]! - c[2]) ** 2;
-      if (e < bd) (bd = e), (best = k);
-    }
-    out[i] = best;
-  }
-  return out;
-}
-
 /** Whether a colorize mask's colouring is out of date (its layer, its key strokes or its options changed since its Update). */
 export function colorizeNeedsUpdate(p: Painting, id: string): boolean {
   const f = p.find(id), cz = f?.node.colorize;
