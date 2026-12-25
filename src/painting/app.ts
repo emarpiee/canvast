@@ -739,6 +739,8 @@ export interface PaintingApp {
   show(p: Painting, name: string, changed?: boolean): void;
   /** The painting was saved (as `name`). */
   saved(name: string): void;
+  /** Its file was renamed to `name` (its changes not saved stay so). */
+  retitle(name: string): void;
   /** Mark it as having changes not saved (an autosave copy opened in its file's place). */
   unsavedNow(): void;
   /** Its view is shown or hidden (pointer and keys are its own while shown). */
@@ -2549,6 +2551,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       { name: "New From Template…", icon: "templateFile", hint: "A copy of a template", does: ["docOpenCopy", { templates: true }] },
       { name: "Open existing Document as Untitled Document…", icon: "openAsNew", hint: "Save makes a new file", does: ["docOpenCopy"] },
       { name: "Reload", icon: "reloadFile", hint: "As last saved", does: ["docReload"], ...(painting && tag ? {} : { off: "It was never saved" }) },
+      { name: "Rename…", icon: "textCursorInput", hint: "Its file, by a new name", does: ["docRename"], ...off },
       { name: "Save As…", icon: "save", hint: "Ctrl+Shift+S", does: ["saveAs"], sep: true, ...off },
       { name: "Save Incremental Version", icon: "save", hint: "As name_001, then _002", does: ["saveVersion"], ...off },
       { name: "Save Incremental Backup", icon: "save", hint: "F4", does: ["saveBackup"], ...off },
@@ -6436,13 +6439,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     void host.recentPaintings().then((recent) => {
       const at = home.querySelector<HTMLElement>("[data-home-recent]");
       if (!at || !recent.length) return;
-      at.innerHTML = `<h3>Opened lately</h3><ul class="pt-home-recent">${recent.slice(0, 8).map((r) => `<li><button type="button" data-home-open="${esc(r.hash)}" title="Open it again">${I("folderClock")}<span>${esc(r.name)}</span></button></li>`).join("")}</ul>`;
+      at.innerHTML = `<div class="pt-home-head"><h3>Opened lately</h3><button type="button" class="pt-home-btn" data-home-clear title="${esc(PAINTING_ACTIONS.recentClear.hint)}">${I(PAINTING_ACTIONS.recentClear.icon)}<span>Clear</span></button></div><ul class="pt-home-recent">${recent.slice(0, 8).map((r) => `<li><button type="button" data-home-open="${esc(r.hash)}" title="Open it again">${I("folderClock")}<span>${esc(r.name)}</span></button></li>`).join("")}</ul>`;
     });
   }
-  // commands: painting.open (a painting opened lately, from the start page)
+  // commands: painting.open, painting.recentClear (a painting opened lately, or the list emptied, from the start page)
   root.querySelector<HTMLElement>("[data-home]")!.addEventListener("click", (e) => {
     const r = (e.target as HTMLElement).closest<HTMLElement>("[data-home-open]");
     if (r) host.runCommand("open", { hash: r.dataset["homeOpen"] });
+    if ((e.target as HTMLElement).closest("[data-home-clear]")) {
+      host.runCommand("recentClear", {});
+      root.querySelector("[data-home-recent]")?.replaceChildren();
+    }
   });
   function drawDocs(): void {
     const el = root.querySelector<HTMLElement>("[data-docs]")!;
@@ -10068,6 +10075,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
     unsavedNow() {
       unsaved = true;
       if (current) current.unsaved = true;
+      drawDocs();
+    },
+    retitle(n) {
+      name = n;
+      for (const v of current ? viewsOf(current) : []) v.name = n;
+      syncValues();
       drawDocs();
     },
     saved(n) {

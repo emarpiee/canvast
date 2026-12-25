@@ -1474,6 +1474,25 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         // (File › Open Recent › Clear, as the original's)
         setSetting("painting.recent", "[]");
         return { ok: true };
+      case "docRename": {
+        // (its file in the library renamed, as the Library's Rename does: undo, note links and the file on disk with it; its type kept)
+        let name = typeof o["name"] === "string" ? o["name"] : "";
+        if (!name.trim()) {
+          if (ctx.caller === "agent") return { ok: false, error: '"name" is the new name.' };
+          name = (await promptDialog({ title: "Rename", lines: ["File name:"], value: ap.name, confirmLabel: "Rename" })) ?? "";
+          if (!name.trim()) return { ok: true, unseen: true };
+        }
+        const own = splitName(ap.name).ext, typed = splitName(name.trim());
+        const next = `${cleanName(typed.ext.toLowerCase() === own.toLowerCase() ? typed.stem : name.trim(), "kept", "painting")}${own}`;
+        if (next === ap.name) return { ok: true, unseen: true };
+        const h = ap.tag && (await session.catalog?.entry(ap.tag).catch(() => undefined)) ? ap.tag : null;
+        if (h) {
+          if (session.readOnly) return { ok: false, error: "This workspace is read-only." };
+          if (!(await session.renameAssets([{ hash: h, name: next }]))) return { ok: false, error: "It could not be renamed." };
+        }
+        ap.retitle(next);
+        return { ok: true, what: next, ...(h ? { changed: [h] } : {}) };
+      }
       case "docReload": {
         // (as the original's Reload: the painting as last saved, its changes dropped after asking)
         const h = ap.tag;

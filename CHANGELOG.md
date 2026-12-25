@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.374 — Rename a painting, clear its recent list, the brush in use in the theme's colour (2026-12-25)
+
+- **Added:** **File › Rename…** in the painting gives the open painting a new name; a saved one is renamed in the Library, as the Library's Rename does ([Saving paintings](MANUAL.md#saving-paintings)).
+- **Added:** the painting's start page (no painting open) has a **Clear** beside its *Opened lately* list ([Saving paintings](MANUAL.md#saving-paintings)).
+- **Changed:** the ring around the brush in use takes the theme's colour, deeper and stronger, instead of one blue for every theme ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.373 — One file for the browser (2026-12-25)
 
 - **Removed:** `canvast-lite.html`, the second copy of the browser app: with no integration left it was the same app as `canvast.html`. Releases now carry `canvast.html` alone, and the website's Try it page opens it directly ([The browser version](MANUAL.md#the-browser-version))

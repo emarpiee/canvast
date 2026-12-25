@@ -639,6 +639,7 @@ export const PAINTING_ACTIONS = {
   sessionRename: { title: "Rename session", hint: "A session's new name", kind: "file", icon: "textCursorInput", options: [{ name: "name", type: "text", doc: "its name now", required: true }, { name: "to", type: "text", doc: "its new name", required: true }] },
   sessionDelete: { title: "Delete session", hint: "The list only: paintings stay", kind: "file", icon: "trash", options: [{ name: "name", type: "text", doc: "the session's name", required: true }] },
   recentClear: { title: "Clear recent", hint: "Empty File › Open Recent", kind: "file", icon: "listX", options: [] },
+  docRename: { title: "Rename painting", hint: "Its file, by a new name", kind: "file", icon: "textCursorInput", options: [{ name: "name", type: "text", doc: "the new name (its type kept when none is typed)" }] },
   docReload: { title: "Reload painting", hint: "As last saved; changes dropped", kind: "file", icon: "reloadFile", options: [{ name: "discard", type: "boolean", doc: "its changes dropped without asking" }] },
   docOpenCopy: { title: "Open as untitled", hint: "A saved painting as a new one", kind: "file", icon: "openAsNew", options: [{ name: "hash", type: "text", doc: "the library item (default: chosen in a list)" }, { name: "templates", type: "boolean", doc: "the list shows only templates (New From Template)" }] },
   docTemplate: { title: "Create template", hint: "The painting kept as a starting point", kind: "file", icon: "templateFile", options: [{ name: "name", type: "text", doc: "the template's name (default: asked)" }] },

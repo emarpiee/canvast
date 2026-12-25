@@ -3361,6 +3361,13 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docReload", { discard: true });
     await expect.poll(async () => (await state(p)).unsaved).toBe(false);
     expect((await state(p)).name).toBe("Night study.ora");
+    // File › Rename: the Library's item renamed (its type kept) and the tab with it; then back
+    await command(p, "painting.docRename", { name: "Moon study" });
+    await expect.poll(async () => (await state(p)).name).toBe("Moon study.ora");
+    await expect.poll(names).toContain("Moon study.ora");
+    expect(await names()).not.toContain("Night study.ora");
+    await command(p, "painting.docRename", { name: "Night study.ora" });
+    await expect.poll(names).toContain("Night study.ora");
     const saved = (await state(p)).hash!;
     // File › Open Recent, as the original's: the paintings saved and opened (each file once, its newest version); Clear empties it
     await p.getByRole("button", { name: "File options" }).click();
