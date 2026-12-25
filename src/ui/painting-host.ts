@@ -38,6 +38,7 @@ import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, ty
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 import { addTipBody } from "./tooltip";
 import { paintingGizmo } from "./painting-gizmo";
+import { wheelScrollsSideways } from "./wheel-sideways";
 
 /**
  * The painting tool in canvast (src/painting/, a package that knows nothing of the app): this file is its one link. It gives the package
@@ -211,16 +212,19 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const p = createColourPicker({
             // (no recent colours of its own: the panel's colour history beside it is that list)
             ...pickerPrefs(() => undefined, { recent: false }), screen: windowPicture, value, alpha: false, onChange: pick, sliders: false, fit: () => el.closest<HTMLElement>(".pt-panel") ?? el,
-            tools, toolClass: "layer-btn",
+            tools, toolClass: "layer-btn", bar: el.closest<HTMLElement>(".pt-panel")?.querySelector<HTMLElement>(".pt-colours") ?? null,
             sampler: eye.sampler(), onSampler: (s) => eye.onSampler(s), sample: (x, y, r) => eye.sample(x, y, r), onSample: (hex) => eye.onSample(hex), settings: eye.rows(),
           });
           el.append(p.el);
+          // (its saved colours, one row that scrolls sideways in a panel: the plain wheel scrolls it too)
+          for (const row of p.el.querySelectorAll<HTMLElement>(".cp-swatches")) wheelScrollsSideways(row);
           return { show: (hex) => p.setValue(hex), refresh: () => (p.setSampler(eye.sampler()), p.setSettings(eye.rows())) };
         },
         blendSample: (current, c, blend) => blendSample(current, c, blend),
         mainColours: (rgba, count) => extractPalette(rgba, count),
         swatchHtml: (hex) => swatchHtml(hex),
         copySwatches: (area) => void copySwatches(area),
+        wheelSideways: (row) => wheelScrollsSideways(row),
         menu: (anchor, title, rows, again) => openMoreMenu(anchor, menuItems(rows), title, again ? { keepOpen: true, refresh: () => menuItems(again()) } : {}),
         pickPicture: async (anchor) => {
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
@@ -358,7 +362,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       work.after(bottom);
       dock = new pkg.Dock({
         root: made.root, left, right, top, bottom,
-        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(made.tools[p.id] ? { tools: made.tools[p.id]! } : {}), ...(p.strip ? { strip: true, min: (across: boolean) => made.toolbox.min(across), fit: (across: boolean) => made.toolbox.fit(across) } : {}) })),
+        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(made.tools[p.id] ? { tools: made.tools[p.id]! } : {}), ...(made.mins[p.id] ? { min: made.mins[p.id]! } : {}), ...(p.strip ? { strip: true, min: (across: boolean) => made.toolbox.min(across), fit: (across: boolean) => made.toolbox.fit(across) } : {}) })),
         defaults: DEFAULT_LAYOUT,
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         narrow: () => matchMedia("(max-width: 640px)").matches,

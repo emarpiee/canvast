@@ -450,6 +450,10 @@ export class Dock {
           re.append(ge);
         });
         if (row.head.g.size > 0 && k < rows.length - 1) re.style.flex = `0 0 ${row.head.g.size}px`;
+        // (never squeezed under what its panels need, in a short window too: the column scrolls instead, the panels' content never cut)
+        const least = Math.max(...row.items.map(({ g }) => (across(a) ? this.minOf(g.panels, true).w : this.minOf(g.panels).h)));
+        if (across(a)) re.style.minWidth = `${least}px`;
+        else re.style.minHeight = `${least}px`;
         c.append(re);
       });
       const size = `${this.areaSize(a)}px`;
@@ -866,11 +870,18 @@ export class Dock {
       return k < 0.3 ? { kind: "before", ref } : k > 0.7 ? { kind: "after", ref } : { kind: "group", ref };
     }
     const stage = this.o.root.querySelector(".pt-stage")?.getBoundingClientRect() ?? root;
-    if (y < stage.top + EDGE) return { kind: "area", area: "top" };
-    if (x < stage.left + EDGE) return { kind: "area", area: "left" };
-    if (x > stage.right - EDGE) return { kind: "area", area: "right" };
-    if (y > stage.bottom - EDGE) return { kind: "area", area: "bottom" };
-    return { kind: "float", x: x - root.left - 40, y: y - root.top - 14 };
+    const edge: Area | null = y < stage.top + EDGE ? "top" : x < stage.left + EDGE ? "left" : x > stage.right - EDGE ? "right" : y > stage.bottom - EDGE ? "bottom" : null;
+    if (!edge) return { kind: "float", x: x - root.left - 40, y: y - root.top - 14 };
+    // (at the edge beside an area that holds panels: beside the group there, on the painting's side, as a new column; an empty area takes it)
+    const wide = across(edge);
+    for (const el of this.areaEl(edge).querySelectorAll<HTMLElement>(".pt-dgroup[data-g]")) {
+      if (skip?.contains(el)) continue;
+      const r = el.getBoundingClientRect(), at = wide ? x : y;
+      if (at < (wide ? r.left : r.top) || at > (wide ? r.right : r.bottom)) continue;
+      const ref = this.refOf(el.dataset["g"]!);
+      return { kind: edge === "left" || edge === "top" ? "besideAfter" : "besideBefore", ref };
+    }
+    return { kind: "area", area: edge };
   }
 
   private preview(t: Where, px: number, py: number): void {

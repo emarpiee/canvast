@@ -71,6 +71,9 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp-view { flex: 3 1 8em; }
 .cp-model { flex: 1 1 5.5em; }
 .cp-bar-row { flex-wrap: wrap; }
+/* (the lists placed outside the picker by its bar option: as wide as their names, side by side) */
+.cp-bar-out { display: flex; gap: var(--cp-gap-sm); flex-wrap: wrap; align-items: center; }
+.cp-bar-out :is(.cp-model, .cp-view) { flex: none; }
 .cp-tools { display: flex; gap: var(--cp-gap-sm); flex: none; }
 .cp-tools [hidden] { display: none; } /* (also where the host put them, outside the picker) */
 .cp-tool { flex: none; display: grid; place-items: center; width: 28px; min-height: var(--cp-field-h, 0px); padding: 0; background: var(--cp-field); border: 0; border-radius: var(--cp-radius-sm); cursor: pointer; color: var(--cp-muted); }

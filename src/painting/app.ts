@@ -154,6 +154,8 @@ export interface PaintingHost {
   /** A colour's swatch as the colour picker draws it, and a list of them copied as its own are (long press, right click, Ctrl+C). */
   swatchHtml(hex: string): string;
   copySwatches(area: HTMLElement): void;
+  /** A row that scrolls sideways scrolls with the plain mouse wheel too, as the app's bars do (a strip of colours lying down). */
+  wheelSideways(row: HTMLElement): void;
   /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   /** canvast's selection box (its look, its round turn handle, the tag naming a handle), for the reference images. */
@@ -388,6 +390,8 @@ interface Prefs {
   /** Patterns (by name) and gradients (by id) deleted in Manage Resources: out of the lists, their files kept. */
   resRemoved: { patterns: string[]; gradients: string[] };
 }
+/** The colour picker's smallest ring when it fits a short panel (as its own FIT_MIN). */
+const COLOUR_RING_MIN = 80;
 /** The pressure curves Settings > Painting offers; Custom is the one drawn in Tool options. */
 const CURVES: Record<string, Curve> = {
   linear: DEFAULT_CURVE,
@@ -652,6 +656,8 @@ export interface PaintingApp {
   readonly tools: Readonly<Partial<Record<PanelId, HTMLElement>>>;
   /** The toolbox's smallest size and the width it takes at first (two columns, as the original's), px. */
   toolbox: { min(across: boolean): { w: number; h: number }; fit(across: boolean): number };
+  /** A panel's smallest size where its own parts say it (its content never cut): the Colour panel, its ring at its smallest. */
+  readonly mins: Readonly<Partial<Record<PanelId, () => { w: number; h: number }>>>;
   readonly painting: Painting | null;
   readonly recorder: Recorder;
   /** The host's note on the painting shown (its library item), kept with it while other paintings are open beside it. */
@@ -1504,7 +1510,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       { name: "Add to palette", hint: "Each sample to the Palette panel's palette", type: "switch", value: prefs.sampler.palette, onChange: (on) => host.runCommand("samplerOptions", { palette: on }) },
     ],
   };
-  for (const cells of panels.colour.querySelectorAll<HTMLElement>(".pt-strip-cells")) host.copySwatches(cells);
+  for (const cells of panels.colour.querySelectorAll<HTMLElement>(".pt-strip-cells")) (host.copySwatches(cells), host.wheelSideways(cells));
   const pickerView = host.colourPicker(panels.colour.querySelector<HTMLElement>("[data-picker]")!, prefs.colour, (hex) => host.runCommand("colour", { hex }), pickerEye, tools.colour!);
   // commands: painting.swap, painting.colour (the second colour, a colour used lately)
   panels.colour.addEventListener("click", (e) => {
@@ -9811,6 +9817,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     panels,
     bars,
     tools,
+    mins: {
+      // (the colour panel: all its parts at their size, the ring at its smallest, its group's tabs or title, and the strips' room)
+      colour: () => {
+        const el = panels.colour, ring = el.querySelector<HTMLElement>(".cp-wheel, .cp-disc, .cp-plane");
+        const group = el.closest<HTMLElement>(".pt-dgroup, .pt-float"), chrome = group ? Math.max(0, group.offsetHeight - el.clientHeight) : 0;
+        const ringH = ring && ring.offsetHeight ? ring.offsetHeight : 0;
+        return { w: 220, h: Math.ceil(chrome + el.scrollHeight - ringH + (ringH ? COLOUR_RING_MIN : 0)) };
+      },
+    },
     toolbox: {
       // (laid across, its strip is at its left: it takes width, not height)
       min: (across) => {

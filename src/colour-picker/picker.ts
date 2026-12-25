@@ -160,6 +160,9 @@ export interface PickerOptions {
   /** A place outside the picker for its tool buttons (sliders, eyedropper, settings), as a corner of the panel it is in that its bar
    *  would leave empty; they keep working there. Left out: in its bar. */
   tools?: HTMLElement | null | undefined;
+  /** A place outside the picker for its bar's lists (the model and the layout), as a row of the panel that has room beside what it holds
+   *  (the panel's colour squares); they keep working there. Left out: in its bar, above the ring. */
+  bar?: HTMLElement | null | undefined;
   /** With `tools`: the class its buttons take there, to look as the host's own buttons beside them (its panel's title buttons). */
   toolClass?: string | undefined;
   groups?: readonly SwatchGroup[];
@@ -1176,6 +1179,13 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     if (t.closest("[data-sliders-toggle]")) setSliders(!withSliders, true);
     if (t.closest("[data-turn-reset]")) setTurn(0, 0, true);
   });
+  if (options.bar) {
+    // (the lists where the host asked, the bar gone from above the ring: their own listeners go with them)
+    const row = root.querySelector<HTMLElement>(".cp-bar-row")!;
+    row.classList.add("cp-bar-out");
+    options.bar.append(row);
+    root.querySelector(".cp-bar")?.remove();
+  }
   if (options.tools) {
     // (the tool buttons where the host asked: their own clicks, as they are no longer in the picker)
     const tools = root.querySelector<HTMLElement>(".cp-tools")!;
@@ -1226,6 +1236,9 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   };
   // ---- fit: the box's room decides the ring's size and whether the other parts are under it or beside it
   let fitBox: HTMLElement | null = null, fitSeen: ResizeObserver | null = null;
+  // (the layouts tried at this size of the box: one tried before coming back means its parts keep changing each other's room, a wrapped
+  // row making the ring smaller and back, so the smaller of them is kept until the box itself is sized again; never laid out non-stop)
+  let fitKey = "", fitTried: Array<{ flow: string; px: number; tall: number }> = [], fitSettled = false;
   const fitNow = (): void => {
     const box = fitBox ?? (typeof options.fit === "function" ? options.fit() : options.fit) ?? null;
     if (!box || !root.isConnected) return;
@@ -1241,6 +1254,9 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const w = Math.min(within, box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)) - padX;
     const h = box.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - (parseFloat(rs.paddingTop) || 0) - (parseFloat(rs.paddingBottom) || 0);
     if (w <= 0 || h <= 0) return;
+    const key = `${Math.round(w)}x${Math.round(h)}`;
+    if (key !== fitKey) (fitKey = key), (fitTried = []), (fitSettled = false);
+    if (fitSettled) return;
     // (what else the box holds above or under the picker: from the picker up to the box, each part beside its way that shares its columns,
     // with the gap after it; a part at its side, as a standing strip of colours, takes none of its height. Measured from the parts: the
     // picker's own place may be given a fixed height, so its height or a scroll height cannot say how much room is left)
@@ -1266,19 +1282,23 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const row = Math.min(w - SIDE_FIT - across, (room - barH) / tall);
     // (beside only where the ring is at least its smallest there: else under each other, the panel scrolling what does not fit)
     const beside = row > col && row >= FIT_MIN;
-    root.dataset["flow"] = beside ? "row" : "column";
-    if (isPlane) {
-      // (the plane is no square: the whole width left by the column beside it, or the panel's; the height left by the bar, or by the parts)
-      const tallNow = Math.max(FIT_MIN, Math.floor(beside ? room - barH : room - under));
-      const wide = Math.floor(beside ? w - SIDE_FIT - across : w);
-      if (tallNow !== planeTall) {
-        planeTall = tallNow;
-        if (Math.max(FIT_MIN, wide) === size) { place(); boxKey = ""; show(); }
-      }
-      return resize(wide, FIT_MIN);
+    // (the plane is no square: the whole width left by the column beside it, or the panel's; the height left by the bar, or by the parts)
+    let pick = isPlane
+      ? { flow: beside ? "row" : "column", px: Math.max(FIT_MIN, Math.floor(beside ? w - SIDE_FIT - across : w)), tall: Math.max(FIT_MIN, Math.floor(beside ? room - barH : room - under)) }
+      : { flow: beside ? "row" : "column", px: Math.max(FIT_MIN, Math.floor(beside ? row : col)), tall: 0 };
+    const same = (a: typeof pick, b: typeof pick): boolean => a.flow === b.flow && a.px === b.px && a.tall === b.tall;
+    const last = fitTried[fitTried.length - 1];
+    if (last && same(last, pick)) return;
+    if (fitTried.some((t) => same(t, pick))) {
+      pick = fitTried.reduce((a, t) => (t.px * Math.max(1, t.tall) < a.px * Math.max(1, a.tall) ? t : a));
+      fitSettled = true;
+    } else fitTried.push(pick);
+    root.dataset["flow"] = pick.flow;
+    if (pick.tall !== planeTall) {
+      planeTall = pick.tall;
+      if (pick.px === size) { place(); boxKey = ""; show(); }
     }
-    planeTall = 0;
-    resize(Math.floor(beside ? row : col), FIT_MIN);
+    resize(pick.px, FIT_MIN);
   };
   if (options.fit) {
     root.dataset["fit"] = "";

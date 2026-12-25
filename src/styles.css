@@ -3025,7 +3025,7 @@ button, select, input, textarea, summary, [role="tab"] { transition: background-
 .hud-bottom.no-readout > .hud-controls { margin-bottom: var(--edge); }
 
 /* The colour picker (ADR 0098): the standalone module in src/colour-picker takes its look from --cp-* properties; here they are the app's tokens. */
-.cp, .pt-strip { /* (a strip of colours and the picker's tools out of it take the picker's look: they are its own) */
+.cp, .pt-strip, .cp-bar-out { /* (a strip of colours and the picker's tools and lists out of it take the picker's look: they are its own) */
   --cp-bg: var(--hud-bg); --cp-fg: var(--hud-fg); --cp-muted: var(--hud-muted); --cp-border: var(--hud-border); --cp-field: var(--hud-hover); --cp-hover: var(--hud-hover);
   --cp-accent: var(--hud-accent); --cp-accent-fg: var(--hud-accent-fg); --cp-focus: var(--hud-accent);
   --cp-text: var(--text-md); --cp-text-sm: var(--text-xs); --cp-font: var(--font-ui); --cp-mono: var(--font-mono);
@@ -4382,8 +4382,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-area.is-right { border-left: var(--line-w) solid var(--hud-border); }
 .pt-area.is-bottom { border-top: var(--line-w) solid var(--hud-border); }
 .pt-area.is-top { border-bottom: var(--line-w) solid var(--hud-border); }
-.pt-dcol { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.pt-area:is(.is-bottom, .is-top) .pt-dcol { flex-direction: row; flex: 1; }
+.pt-dcol { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow-y: auto; } /* (rows at their least in a short window: the column scrolls, the panels never cut) */
+.pt-area:is(.is-bottom, .is-top) .pt-dcol { flex-direction: row; flex: 1; overflow: auto hidden; }
 /* (a row of groups side by side, as the original's split docks; above and below the painting, a column of them) */
 .pt-drow { flex: 1 1 0; display: flex; min-height: 0; min-width: 0; }
 .pt-area:is(.is-bottom, .is-top) .pt-drow { flex-direction: column; }
@@ -4505,18 +4505,23 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
    whole right edge, a lying one along the whole bottom) */
 .pt-colour-panel { display: flex; flex-direction: column; }
 .pt-colour-main { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-rows: minmax(auto, 1fr); grid-auto-rows: auto; gap: var(--s-4); align-items: start; }
-.pt-colour-main > .pt-picker { min-width: 0; grid-row: 1; grid-column: 1; } /* (its own cell: a standing strip comes beside it, never under it) */
+.pt-colour-main > .pt-picker { min-width: 0; grid-row: 1; grid-column: 1; }
+/* (in the panel the ring is held by the height: its fields and saved colours take the whole width beside it, so no empty room is left by them) */
+.pt-picker .cp[data-fit][data-flow="column"] > :not(.cp-wheel, .cp-disc, .cp-plane, .cp-settings) { width: 100%; } /* (its own cell: a standing strip comes beside it, never under it) */
 .pt-strip { display: flex; gap: var(--s-2); align-items: flex-start; --cp-swatch: var(--pt-patch); }
 .pt-strip[hidden] { display: none; }
 .pt-strip[data-align="horizontal"] { grid-column: 1 / -1; }
+/* (lying down, its button comes first, before its colours, where the eye starts the row) */
+.pt-strip[data-align="horizontal"] > :not(.pt-strip-cells) { order: -1; }
 .pt-strip[data-align="vertical"] { flex-direction: column; grid-row: 1; align-self: stretch; min-height: 0; }
 /* (its colours spaced as the picker's saved colours, with room around them so their rings are never cut where it scrolls) */
 .pt-strip-cells { display: grid; gap: var(--cp-gap-sm); padding: var(--s-1); min-width: 0; min-height: 0; }
-.pt-strip[data-align="horizontal"] .pt-strip-cells { flex: 1; grid-auto-flow: column; grid-template-rows: repeat(var(--pt-lines), var(--pt-patch)); grid-auto-columns: var(--pt-patch); overflow-x: auto; }
+.pt-strip[data-align="horizontal"] .pt-strip-cells { flex: 1; grid-auto-flow: column; grid-template-rows: repeat(var(--pt-lines), var(--pt-patch)); grid-auto-columns: var(--pt-patch); overflow-x: auto; padding-bottom: var(--s-4); }
 /* (its height never makes the row taller than the selector beside it: its squares take what is left there and scroll; so it holds no height of
    its own, and its width is its lines') */
 .pt-strip[data-align="vertical"] .pt-strip-cells { flex: 1; align-content: start; grid-template-columns: repeat(var(--pt-lines), var(--pt-patch)); grid-auto-rows: var(--pt-patch); overflow-y: auto; }
-.pt-strip:not(.is-fixed)[data-align="vertical"] .pt-strip-cells { contain: size; width: calc(var(--pt-lines) * var(--pt-patch) + (var(--pt-lines) - 1) * var(--cp-gap-sm) + 2 * var(--s-1)); }
+/* (its scrollbar has its own room beside the colours, never over them: the colours are never cut where it scrolls) */
+.pt-strip:not(.is-fixed)[data-align="vertical"] .pt-strip-cells { contain: size; scrollbar-gutter: stable; width: calc(var(--pt-lines) * var(--pt-patch) + (var(--pt-lines) - 1) * var(--cp-gap-sm) + 2 * var(--s-1) + var(--scroll-size)); }
 .pt-strip.is-fixed[data-align="horizontal"] .pt-strip-cells { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(auto-fill, var(--pt-patch)); grid-auto-rows: var(--pt-patch); overflow: visible; }
 .pt-strip.is-fixed[data-align="vertical"] .pt-strip-cells { max-height: none; overflow: visible; }
 
@@ -4622,7 +4627,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-btn.pt-arrow { width: calc(var(--row-btn) * 0.6); margin-left: calc(var(--s-1) * -1); }
 .pt-layer-find { display: grid; gap: var(--s-4); }
 .pt-layer-find[hidden] { display: none; }
-.pt-labels { display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.pt-labels { display: flex; flex-wrap: wrap; gap: var(--s-4); }
 .pt-label-chip { width: var(--chip-btn, var(--row-btn)); height: var(--chip-btn, var(--row-btn)); padding: 0; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-xs); background: var(--pt-label); cursor: pointer; }
 .pt-label-chip[aria-pressed="true"] { outline: var(--state-w) solid var(--hud-accent); outline-offset: var(--line-w); }
 /* a layer's properties: the app's dialog, shown without holding the window (the painting shows its changes as they are made) */
