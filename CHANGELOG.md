@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.365 — Brushes from any bundle (2026-12-25)
+
+- **Fixed:** brought-in brushes read as the original saves them, from any bundle: MyPaint presets (kept in base64), particle, grid and deform presets with no tip, and SVG tip pictures (a round tip stood in) ([Painting brushes](MANUAL.md#painting-brushes))
+- **Added:** brushes keep and paint their *Update Between Dabs* spacing setting, as the original's, for every brush that has it, with its tick on the Spacing page ([Painting brushes](MANUAL.md#painting-brushes))
+
 ## 1.4.364 — Your colour panel and menu feedback (2026-12-25)
 
 - **Changed:** the Colour panel's history's colours are spaced as the saved ones and never cut at the edges; the square and the parts under it are one column in the middle ([Painting](MANUAL.md#painting))
@@ -16,8 +21,6 @@
 - **Changed:** tooltips are the theme turned over (light on the dark theme, dark on the light one), so they stand out over any bar or canvas ([Painting](MANUAL.md#painting))
 - **Changed:** a painting panel's scrollbar sits in its edge's spacing: the words end as far from the right edge as they start from the left ([Painting](MANUAL.md#painting))
 - **Fixed:** a painting at 100 % is drawn on whole screen pixels whatever the view's size (it could fall half a pixel off and look soft) ([Painting](MANUAL.md#painting))
-- **Fixed:** brought-in brushes read as the original saves them, from any bundle: MyPaint presets (kept in base64), particle, grid and deform presets with no tip, and SVG tip pictures (a round tip stood in) ([Painting brushes](MANUAL.md#painting-brushes))
-- **Added:** brushes keep and paint their *Update Between Dabs* spacing setting, as the original's, for every brush that has it, with its tick on the Spacing page ([Painting brushes](MANUAL.md#painting-brushes))
 - **Fixed:** the canvas Layers panel's rows start where its filter field does and its scrollbar sits in the right edge's room, not beside the rows ([The interface](MANUAL.md#the-interface-settings-and-keys))
 - **Fixed:** animated brush tips (`.gih`) painted only their first picture: each dab now paints the picture the tip's header picks (in turn, at random, by direction, pressure, tilt or speed), as the original's, so thick-paint brushes with their light drawn in follow the stroke ([Painting](MANUAL.md#painting))
 - **Added:** Painting view panels side by side (a panel dropped on another's left or right part splits it, with a splitter between them) and a dock above the painting, as the original's ([Painting](MANUAL.md#painting))
