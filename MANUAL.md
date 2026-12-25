@@ -3519,6 +3519,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Painting | Scale, rotate and shear start the painting's undo history again, as a crop does: undo takes the change back first, then the steps before it |
 | Painting | A file layer keeps its picture where it is when the image is turned, sheared or scaled; a transform mask's own scale and turn stay as they were |
 | Painting | A filter layer that reads round each pixel (a blur, a sharpen), a transform mask or a moved clone layer makes each change draw the whole painting again: in a big painting, each stroke waits for it |
+| Painting | In the Layers panel, a group's small picture shows its layer styles and filters at their size in the painting, so a shadow or a blur looks a little larger there than in the painting |
 | Painting | A layer in a blending mode the browser's canvas lacks (all but Normal, Multiply, Screen, Overlay, Darken, Lighten, Color Dodge and Burn, Hard and Soft Light (SVG), Difference, Exclusion, Hue, Saturation, Color, Luminosity, Addition and Erase) is mixed pixel by pixel without the graphics card, so a large painting with one shows changes more slowly; brushes, fills and layer styles keep the canvas's modes |
 | Painting | Strokes are drawn by the browser's own canvas: on a computer without a usable graphics card, very large brushes on a very large painting can lag |
 | Painting | A painting is at most 8192 px a side; each layer of 4000 × 3000 px takes about 48 MB of memory while it is open |

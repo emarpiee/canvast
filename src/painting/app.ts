@@ -1790,7 +1790,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (outside) for (const m of p.nodes) visit(m);
     const rev = n.tiles ? `${p.revOf(id)}` : `${revs}|${JSON.stringify(outside ? p.nodes : n, (k, v: unknown) => (k === "tiles" ? undefined : v))}`;
     if (same && rev !== null && shotRev.get(into!) === rev) return into!;
-    const src = n.tiles ? null : p.layerPicture(id);
+    const src = n.tiles ? null : p.layerPictureSmall(id, k);
     if (!n.tiles && !src) return null;
     const t = same ? into! : makeCanvas(Math.max(1, p.width * k), Math.max(1, p.height * k));
     const x = ctxOf(t);

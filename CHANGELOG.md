@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.386 — Quick layer thumbnails (2026-12-26)
+
+- **Changed:** the Layers panel's small pictures of groups, clone, fill and filter layers (and a checkpoint's picture) are made from a small copy of the painting, as the original makes them from what it keeps; in a big painting they were put together at full size after each change, which froze the app for many seconds after a stroke or on opening ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `Painting.layerPictureSmall(id, k)`: a layer's picture from a copy of the painting `k` times its size (pixel layers by `drawSmall`, clone and transform moves scaled), kept until a revision or the layers' look changes; `remade` takes how a pixel layer is drawn (`own`).
+
 ## 1.4.385 — Painting inside groups (2026-12-26)
 
 - **Changed:** painting on a layer inside a group draws the group's layers under it once, then only the painted layer and those over it, as the original keeps each group's own picture; a big painting with many layers in a group no longer slows each stroke down ([Painting layers](MANUAL.md#painting-layers)).

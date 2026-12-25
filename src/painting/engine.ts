@@ -1333,6 +1333,32 @@ export class Painting {
       this.vectorEditing = editing;
     }
   }
+  /**
+   * A layer's picture `k` times the painting's size (a layer's thumbnail), as the original makes one from what it keeps: from a small copy
+   * of the painting, its pixel layers drawn small from their squares, a clone's and a transform's move scaled with them, kept until
+   * anything changes. A group, a clone or a filter layer of a big painting is never put together at full size for a small picture.
+   * shortcut: a style's or a filter's sizes stay in px, so in the small picture they reach a little further than in the painting.
+   */
+  layerPictureSmall(id: string, k: number): Canvas {
+    const W = Math.max(1, Math.round(this.width * k)), H = Math.max(1, Math.round(this.height * k));
+    let revs = 0;
+    for (const n of walk(this.nodes)) revs += this.revOf(n.id);
+    const key = `${W}x${H}|${this.epoch}|${revs}|${this.images.size}`;
+    if (this.small?.key !== key) {
+      this.small?.p.dispose();
+      const kx = W / this.width, ky = H / this.height;
+      const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx));
+      for (const m of walk(p.nodes)) if (m.cloneAt) m.cloneAt = { x: m.cloneAt.x * kx, y: m.cloneAt.y * ky };
+      for (const [lid, c] of this.images) {
+        const t = makeCanvas(W, H);
+        ctxOf(t).drawImage(c, 0, 0, W, H);
+        p.images.set(lid, t);
+      }
+      this.small = { key, p };
+    }
+    return this.small.p.layerPicture(id);
+  }
+  private small: { key: string; p: Painting } | null = null;
   private layerPictureNow(id: string): Canvas {
     const out = makeCanvas(this.width, this.height), f = this.find(id);
     if (!f) return out;
@@ -1380,7 +1406,7 @@ export class Painting {
    * The painting at a new size, each of its pixel canvases (layers, masks and the selection) drawn into a clear one by `draw`, and a
    * transform mask's move changed by `retransform` when given. History starts again (the app keeps this one to go back to).
    */
-  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0], /** The guides' new places, when the change moves them otherwise (a scale, a turn). */ guides?: { h: number[]; v: number[] }): Painting {
+  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0], /** The guides' new places, when the change moves them otherwise (a scale, a turn). */ guides?: { h: number[]; v: number[] }, /** A pixel layer drawn into its new canvas some other way than from its picture by `draw` (false: left clear). */ own?: (id: string, to: Canvas) => boolean): Painting {
     const sel = this.selection;
     return new Painting(w, h, (p) => {
       p.resolution = this.resolution;
@@ -1395,11 +1421,8 @@ export class Painting {
           if (m.transform) m.transform = retransform ? retransform({ ...m.transform }) : { ...m.transform };
           if (!m.tiles) continue;
           m.tiles = new Map();
-          const c = makeCanvas(p.width, p.height), from = this.canvases.get(m.id);
-          if (from) {
-            draw(from, c);
-            p.touched(m.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
-          }
+          const c = makeCanvas(p.width, p.height), from = own ? null : this.canvases.get(m.id);
+          if (own ? own(m.id, c) : from && (draw(from, c), true)) p.touched(m.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
           p.canvases.set(m.id, c);
         }
         return out;
@@ -1426,9 +1449,7 @@ export class Painting {
     if (last && sameNode(last.node, f.node)) return last;
     const node = cloneMeta(f.node);
     for (const n of walk([node])) if (n.tiles) this.bank.holdAll(n.tiles);
-    const full = this.layerPicture(id), k = Math.min(1, 160 / Math.max(this.width, this.height));
-    const pic = makeCanvas(Math.max(1, this.width * k), Math.max(1, this.height * k));
-    ctxOf(pic).drawImage(full, 0, 0, pic.width, pic.height);
+    const pic = this.layerPictureSmall(id, Math.min(1, 160 / Math.max(this.width, this.height)));
     const cp: Checkpoint = { id: newId("c"), name, at: Date.now(), node, pic: readAll(pic) };
     const list = this.checkpoints.get(id) ?? [];
     list.push(cp);
@@ -2133,6 +2154,8 @@ export class Painting {
     for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
     this.under = null;
     this.inner.clear();
+    this.small?.p.dispose();
+    this.small = null;
     this.scratchPair = null;
     this.groupPool.length = 0;
     this.tileSheet = null;
@@ -2146,6 +2169,8 @@ export class Painting {
     for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
     this.under = null;
     this.inner.clear();
+    this.small?.p.dispose();
+    this.small = null;
     this.unheal();
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
     this.undoSteps.length = 0;
