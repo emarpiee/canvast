@@ -213,6 +213,16 @@ try {
     await cp.locator("select[data-view-select]").selectOption("wheel");
   } catch (err) { console.log("disc mask", String(err).slice(0, 200)); }
   try {
+    // (the timelapse: its settings, and its Export window)
+    await run("painting.record", { on: true, every: 1 });
+    await run("painting.showPanel", { panel: "recorder", on: true });
+    await page.waitForTimeout(400);
+    await page.getByTestId("painting-recorder").screenshot({ path: "look-timelapse-panel.png" });
+    await run("painting.exportTimelapse", { ask: true });
+    await page.getByTestId("painting-timelapse-export").screenshot({ path: "look-timelapse-export.png" });
+    await page.keyboard.press("Escape");
+  } catch (err) { console.log("timelapse", String(err).slice(0, 200)); }
+  try {
     await run("painting.tabletSettings");
     await page.getByTestId("painting-tablet-settings").screenshot({ path: "look-tablet-settings.png" });
     await page.keyboard.press("Escape");
