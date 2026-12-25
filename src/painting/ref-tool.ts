@@ -54,6 +54,8 @@ export interface RefGizmo {
 
 export interface RefToolCtx {
   gizmo: RefGizmo;
+  /** A point snapped as a shape's is, to the grid, the guides and the image's bounds and centre (`off`: as it is). */
+  snap(q: readonly [number, number], off: boolean): readonly [number, number];
   painting(): Painting | null;
   toPainting(cx: number, cy: number): Pt;
   toStage(p: Pt): Pt;
@@ -173,9 +175,14 @@ export function createRefTool(c: RefToolCtx) {
       } else d.b = q;
       d.last = q;
     } else if (d.kind === "move") {
-      p.refImages = moved(d.start, picked, d.from, q, e.shiftKey);
+      // (the point dragged snaps as a shape's does; Ctrl: no snapping, canvast's one key rule for a selection box)
+      const s = c.snap(q, c.gizmo.keys(e).noSnap);
+      p.refImages = moved(d.start, picked, d.from, [s[0], s[1]], e.shiftKey);
       d.done ||= q[0] !== d.from[0] || q[1] !== d.from[1];
-    } else if (d.kind === "resize") p.refImages = resized(d.start, picked, d.box, d.handle, q, c.gizmo.keys(e), 1 / c.zoom());
+    } else if (d.kind === "resize") {
+      const s = c.snap(q, c.gizmo.keys(e).noSnap);
+      p.refImages = resized(d.start, picked, d.box, d.handle, [s[0], s[1]], c.gizmo.keys(e), 1 / c.zoom());
+    }
     else if (d.kind === "rotate") {
       const r = rotated(d.start, picked, d.selT, d.centre, d.from, q, c.gizmo.keys(e).turnStep);
       p.refImages = r.refs;

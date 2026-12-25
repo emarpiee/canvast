@@ -2066,6 +2066,25 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await expect.poll(async () => (await refs()).list[0]!.m.slice(4).map(Math.round)).toEqual([100, 100]);
     expect((await state(p)).undo).toBe("Move shapes");
+    // it snaps as the shapes do (Snap Image Bounds: the point dragged lands on the painting's left edge); Ctrl held: no snapping
+    await command(p, "painting.snapTo", { imageBounds: true });
+    const dragTo = async (from: [number, number], to: [number, number], ctrl = false): Promise<void> => {
+      const f = await screenOf(p, ...from), t = await screenOf(p, ...to);
+      await p.mouse.move(f.x, f.y);
+      await p.mouse.down();
+      if (ctrl) await p.keyboard.down("Control");
+      await p.mouse.move(t.x, t.y, { steps: 6 });
+      await p.mouse.up();
+      if (ctrl) await p.keyboard.up("Control");
+    };
+    await dragTo([300, 200], [4, 200]);
+    await expect.poll(async () => Math.round((await refs()).list[0]!.m[4]!)).toBe(-200);
+    await command(p, "painting.undo");
+    await dragTo([300, 200], [4, 200], true);
+    await expect.poll(async () => Math.round((await refs()).list[0]!.m[4]!)).toBe(-196);
+    await command(p, "painting.undo");
+    await command(p, "painting.snapTo", { imageBounds: false });
+    await expect.poll(async () => (await refs()).list[0]!.m.slice(4).map(Math.round)).toEqual([100, 100]);
     // its top left handle dragged up: it keeps its shape
     const c = await screenOf(p, 100, 100), d = await screenOf(p, 100, 25);
     await p.mouse.move(c.x, c.y);

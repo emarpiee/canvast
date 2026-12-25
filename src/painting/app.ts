@@ -3658,6 +3658,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     redraw: () => redrawOver(),
     picked: () => toolOptions.draw(),
     gizmo: host.gizmo,
+    snap: (q, off) => guidesView.snap([q[0], q[1]], off) as [number, number],
   });
   /** Each reference image's picture as it shows at its saturation, made once for each (a grey picture under the colour one at the
    *  saturation's opacity, as the original's). */
@@ -5524,7 +5525,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tf?.drag) {
       const d = tf.drag;
-      tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, prePersp(tf, at(e)), { shift: e.shiftKey, alt: e.altKey, turnStep: host.gizmo.keys(e).turnStep ?? 15 }, prefs.transformTool);
+      const keys = host.gizmo.keys(e);
+      // (the point dragged snaps as a shape's does, to the grid, the guides and the image's bounds and centre; Ctrl: no snapping, canvast's
+      // one key rule for a selection box, as Shift keeps its shape there; a turn, a slant and perspective never snap)
+      const to = d.fn === "rotate" || d.fn === "perspective" || d.fn.endsWith("Shear") ? at(e) : (guidesView.snap(at(e), keys.noSnap) as [number, number]);
+      tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, prePersp(tf, to), { shift: e.shiftKey, alt: e.altKey, turnStep: keys.turnStep ?? 15 }, prefs.transformTool);
       transformPreview();
       return redrawOver();
     }
