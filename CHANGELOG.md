@@ -15,6 +15,8 @@
 - **Changed:** the Painting view's default brushes are Krita's own default presets (82 of them, with their pictures and tags: Basic, Pencil, Ink, Marker, Bristles, Wet, Blender Blur and Smear, Adjust, Pixel Art, Textures, Stamps…), in place of the 12 made for the app, so Blur, Smear and the others paint as Krita's do ([Painting](MANUAL.md#painting))
 - **Docs:** the Painting view is said to be based on Krita, with Krita's licence and the default brushes' CC0 licence in the notices ([Licence](MANUAL.md#licence))
 
+- **Fixed:** the brush in use was hard to see in the Brushes panel; its card is tinted and ringed in the accent inside and out ([Painting](MANUAL.md#painting))
+
 ### Before you update
 
 - PhotoCraft is gone

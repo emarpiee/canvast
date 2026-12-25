@@ -38,6 +38,7 @@
   /* (over a page's own pixels: see-through, so the words show under it) */
   --text-found: color-mix(in oklch, var(--hud-accent) 35%, transparent);
   --text-chosen: color-mix(in oklch, var(--hud-accent) 28%, transparent);
+  --brush-chosen: color-mix(in oklch, var(--hud-accent) 30%, var(--white)); /* the brush in use, its card */
   --canvas-guide: oklch(0.62 0.2 335); /* snap guides: one colour that stands out on any theme colour */
   --hud-bg: oklch(0.99 calc(0.006 * var(--vivid)) var(--hue) / 0.92);
   --paper: oklch(0.995 calc(0.004 * var(--vivid)) var(--hue)); /* an opaque surface: the notes editor's page and dialogs */
@@ -4472,7 +4473,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-brush-grid > .op-note { grid-column: 1 / -1; }
 .pt-brush { display: grid; gap: var(--s-1); padding: var(--s-2); border: var(--line-w) solid transparent; border-radius: var(--r-sm); background: var(--white); color: var(--ink-on-light); cursor: pointer; text-align: left; }
 .pt-brush:hover { border-color: var(--hud-border); }
-.pt-brush[aria-selected="true"] { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--ring-w) var(--hud-accent); }
+/* (the brush in use stands out as the original's chosen preset: a ring in the accent outside and in, and its card tinted) */
+.pt-brush[aria-selected="true"] { border-color: var(--hud-accent); box-shadow: 0 0 0 var(--ring-w) var(--hud-accent), inset 0 0 0 var(--ring-w) var(--hud-accent); background: var(--brush-chosen); }
 .pt-brush-pic canvas { display: block; width: 100%; height: auto; }
 .pt-brush-name { font-size: var(--text-xs); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pt-brush-icon { display: block; width: 100%; height: 100%; object-fit: contain; }
