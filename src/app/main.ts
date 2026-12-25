@@ -3601,9 +3601,11 @@ async function start(): Promise<void> {
   settings.subscribe((key) => void (key === "macros.list" && macros.reload()));
   mountMacroPanel(macros);
   const palette = mountCommandPalette(registry);
-  // "/" opens the command palette, its one key, anywhere in the app (not while typing, nor in a dialog).
+  // "/" opens the command palette anywhere in the app (not while typing, nor in a dialog), and Ctrl+Enter, the original's action search
+  // key in the Painting view, where "/" is the previous brush preset.
   window.addEventListener("keydown", (e) => {
-    if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || (e.target as HTMLElement | null)?.closest?.("dialog")) return;
+    const slash = e.key === "/" && !e.ctrlKey && !e.metaKey && !e.altKey, search = e.key === "Enter" && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey;
+    if (!(slash || search) || typing(e.target) || (e.target as HTMLElement | null)?.closest?.("dialog")) return;
     e.preventDefault();
     pressCommand("find.palette", {}, "key");
   });

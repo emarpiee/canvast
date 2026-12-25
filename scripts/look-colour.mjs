@@ -194,7 +194,7 @@ try {
   try {
     for (const q of ["fill", "multiply", "gaussian", "snap to grid", "brush size"]) {
       await page.locator(".pt-stage").click({ position: { x: 5, y: 5 }, button: "middle" }).catch(() => {});
-      await page.keyboard.press("/");
+      await page.keyboard.press("Control+Enter");
       await page.locator(".palette-input").fill(q);
       await page.waitForTimeout(250);
       const rows = await page.locator(".palette-list li").evaluateAll((ls) => ls.slice(0, 6).map((l) => l.textContent.trim()));

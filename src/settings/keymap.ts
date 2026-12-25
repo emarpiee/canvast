@@ -157,7 +157,7 @@ export const KEY_COMMANDS: KeyCommand[] = [
   cmd("bookmark.prev", "Previous bookmark", BOOKMARK_GROUP, "["),
   cmd("bookmark.next", "Next bookmark", BOOKMARK_GROUP, "]"),
   ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => cmd(`bookmark.${n}`, `Go to bookmark ${n}`, BOOKMARK_GROUP, `Alt+${n}`)),
-  cmd("find.palette", "The command palette", FIND_GROUP, "/", undefined, "global"),
+  cmd("find.palette", "The command palette", FIND_GROUP, ["/", "Ctrl+Enter"], undefined, "global"),
   cmd("find.canvas", "Search the canvas by file or layer name", FIND_GROUP, "Ctrl+F", undefined, "global"),
   cmd("find.library", "Go to the Library and search it", FIND_GROUP, "Ctrl+Shift+F", undefined, "global"),
   cmd("find.tag", "Search by tag", FIND_GROUP, "#"),
