@@ -711,9 +711,20 @@ export class Painting {
     this.selBoxCache = { of: a, box };
     return box;
   }
-  /** Two sheets of the painting's size a stroke paints on (made once, cleared where a stroke used them). */
+  /** Two sheets of the painting's size a stroke paints on (made when a stroke needs them, cleared where it used them). */
   scratch(): [Canvas, Canvas] {
+    this.scratchLater();
     return (this.scratchPair ??= [makeCanvas(this.width, this.height), makeCanvas(this.width, this.height)]);
+  }
+  private scratchWait = 0;
+  /** The stroke's sheets given back a few seconds after the last stroke (as the spare sheets are): a still painting holds none of them. */
+  private scratchLater(): void {
+    clearTimeout(this.scratchWait);
+    this.scratchWait = setTimeout(() => {
+      if (this.stand) return this.scratchLater(); // (a stroke still painted: kept until it ends)
+      for (const c of this.scratchPair ?? []) freeCanvas(c);
+      this.scratchPair = null;
+    }, 3000) as unknown as number;
   }
 
   constructor(width: number, height: number, init?: (p: Painting) => void, /** Its picture drawn by `ready` (a file opened), not at once. */ later = false) {
@@ -2030,6 +2041,7 @@ export class Painting {
   dispose(): void {
     this.disposed = true;
     clearTimeout(this.poolWait);
+    clearTimeout(this.scratchWait);
     // (its pictures given back at once, not when the browser next cleans up)
     for (const c of [this.under?.canvas, ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
     this.under = null;

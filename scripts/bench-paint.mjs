@@ -225,7 +225,9 @@ try {
         const id = await page.evaluate((h) => window.__canvastDebug.placeFromLibrary(h), psd);
         await wait(3000);
         const sel = typeof id === "string" ? [id] : [];
-        console.log("placed", sel.length);
+        // (selected, as a person does before Edit in PhotoCraft: the command edits the selection)
+        await page.evaluate((ids) => window.__canvastDebug.select(ids), sel);
+        console.log("placed", sel.length, "selected", (await page.evaluate(() => window.__canvastDebug.selection())).length);
         const t0 = Date.now();
         await run("picture.photocraft", { ids: sel }).catch((e) => console.log("error photocraft", String(e).slice(0, 200)));
         await page.waitForFunction(() => {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.363 — Less memory between strokes (2026-12-25)
+
+- **Changed:** the two sheets of the painting's size a stroke paints on are given back 3 seconds after the last stroke, as the spare sheets already were: a large painting at rest holds about 75 MB less, and strokes are as fast ([Painting](MANUAL.md#painting))
+
+### For developers
+
+- The painting bench selects the placed PSD before Edit in PhotoCraft, so its PhotoCraft step measures PhotoCraft with the file open
+
 ## 1.4.362 — The colour picker fits its panel (2026-12-25)
 
 - **Changed:** in a panel (the painting tool's Colour panel) the colour picker lays itself out by the room it has: its bar across the top with its lists as wide as their names, the wheel beside the other controls whenever that makes it larger (a short or wide panel) and under them otherwise, those controls no wider than they need, the square of Square and slider kept square, and nothing cut in a narrow panel (the colour code and the numbers go to a new line instead) ([Painting](MANUAL.md#painting))
