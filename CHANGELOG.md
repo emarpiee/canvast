@@ -3,6 +3,7 @@
 ## 1.4.371 — One key for the command palette (2026-12-25)
 
 - **Changed:** the command palette opens with `Ctrl`+`Enter` everywhere, as in the painting; `/` no longer opens it ([The interface](MANUAL.md#the-interface-settings-and-keys))
+- **Fixed:** a pie being edited closed by itself (its key let go while a field of it had the focus, then the window lost the focus); it stays until it is accepted ([Painting](MANUAL.md#the-painting-view))
 - **Changed:** text on the canvas is finished with `Esc` (no longer `Ctrl`+`Enter`), and the canvas search ticks a result with `Alt`+`Enter` ([The interface](MANUAL.md#the-interface-settings-and-keys))
 
 ### For developers

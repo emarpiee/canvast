@@ -564,6 +564,9 @@ export function createQuick(h: QuickHost): Quick {
   }
   function editOn(): void {
     if (!open) return;
+    // (a pie being edited is held no more: its key let go while a field or button of it has the focus never reaches here, so a pie still
+    // counted as held closed on the next blur, before it was done)
+    held = null;
     open.edit = true;
     open.hover = -1;
     open.el.classList.add("is-edit");
@@ -1115,7 +1118,7 @@ export function createQuick(h: QuickHost): Quick {
     for (const id of [...holds.keys()]) key(id, false, 0, 0);
     if (held) {
       held = null;
-      closePie();
+      if (!open?.edit) closePie(); // (one being edited stays until it is accepted)
     }
   });
 

@@ -3761,6 +3761,9 @@ test.describe("the Painting view", () => {
     await command(p, "painting.quick", { id: "pie.blends", down: true });
     await expect(pie).toBeVisible();
     await pie.getByRole("button", { name: "Edit the pie" }).click();
+    // (the window losing the focus before the key's release is heard, as when it is let go in a field of the pie: the pie being edited stays)
+    await p.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect(pie).toBeVisible();
     await command(p, "painting.quick", { id: "pie.blends", down: false });
     await expect(pie).toBeVisible();
     await expect(p.getByTestId("painting-pie-settings")).toBeVisible();
