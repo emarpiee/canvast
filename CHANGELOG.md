@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.390 — Faster layer style outlines (2026-12-26)
+
+- **Changed:** a layer style's Stroke is worked out with plain loops, same pixels, less waiting in a painting with styled layers ([Painting layers](MANUAL.md#painting-layers)).
+
 ## 1.4.389 — Blur and sharpen layers by the box (2026-12-26)
 
 - **Changed:** a filter layer that reads round each pixel (a blur, a sharpen) is worked out only round a change, as far as it reads, as in the original; each change of a painting with one redrew all of it, so a big painting froze on opening and at every stroke ([Painting layers](MANUAL.md#painting-layers)).

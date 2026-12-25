@@ -368,7 +368,9 @@ export function dilate(a: Uint8Array, w: number, h: number, r: number): Uint8Arr
   return out;
 }
 const erode = (a: Uint8Array, w: number, h: number, r: number): Uint8Array => {
-  const inv = Uint8Array.from(a, (v) => 255 - v), d = dilate(inv, w, h, r);
+  const inv = new Uint8Array(a.length);
+  for (let i = 0; i < a.length; i++) inv[i] = 255 - a[i]!;
+  const d = dilate(inv, w, h, r);
   for (let i = 0; i < d.length; i++) d[i] = 255 - d[i]!;
   return d;
 };
@@ -376,7 +378,9 @@ const erode = (a: Uint8Array, w: number, h: number, r: number): Uint8Array => {
 export function strokeAlpha(f: StrokeFx, src: Uint8Array, w: number, h: number): Uint8Array {
   const grown = f.position === "inside" ? src : dilate(src, w, h, f.position === "center" ? f.size / 2 : f.size);
   const shrunk = f.position === "outside" ? src : erode(src, w, h, f.position === "center" ? f.size / 2 : f.size);
-  return Uint8Array.from(grown, (v, i) => Math.round((v * (255 - shrunk[i]!)) / 255));
+  const out = new Uint8Array(grown.length);
+  for (let i = 0; i < out.length; i++) out[i] = Math.round((grown[i]! * (255 - shrunk[i]!)) / 255);
+  return out;
 }
 
 /** The original's bevel steps: `size` rings from the shape grown by `initial − 1` down to shrunk, each a step lighter (or darker, `invert`). */
