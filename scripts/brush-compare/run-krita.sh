@@ -45,6 +45,8 @@ enable_brushcompare=true
 showSplash=false
 EOF
 
+# (any library the machine still lacks, named before it is started)
+ldd "$work/tmp/squashfs-root/usr/bin/krita" | grep "not found" || true
 export COMPARE_OUT="$work/krita" COMPARE_LIST="$work/tmp/list.txt"
 timeout 1500 xvfb-run -a -s "-screen 0 1600x1000x24" "$work/tmp/squashfs-root/AppRun" --nosplash || echo "krita ended: $?"
 cat "$work/krita/log.txt" || echo "no log"
