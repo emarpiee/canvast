@@ -31,7 +31,12 @@ describe("brush settings as brush files keep them", () => {
     expect(p.get("SizeSensor")).toContain('<params id="sensorslist"><ChildSensor id="pressure"/><ChildSensor id="speed"><curve>0,1;1,0;</curve></ChildSensor></params>');
     const again = readCurveOption(p, def);
     expect(again.strength).toBe(0.5);
-    expect(again.sensors.filter((s) => s.active).map((s) => s.id)).toEqual(["pressure", "speed"]);
+    expect(again.sensors.filter((s) => s.active).map((s) => s.id)).toEqual(["pressure", "speed"]);    // (read into a brush as the original reads them: curves not shared, a sensor with none of its own has a straight one; shared, all
+    // have the common curve)
+    const q = new Map([...presetOf(STARTER_BRUSHES[0]!).params, ["PressureSize", "true"], ["SizeUseCurve", "true"], ["SizecommonCurve", "0,0.3;1,1;"], ["SizeSensor", '<params id="sensorslist"><ChildSensor id="fuzzy"/><ChildSensor id="pressure"><curve>0,0;1,0.5;</curve></ChildSensor></params>']]);
+    const curves = (same: string) => brushFromPreset({ name: "c", engine: "paintbrush", params: new Map([...q, ["SizeUseSameCurve", same]]) }, "c.kpp").brush!.options.size!.sensors.map((x) => x.curve);
+    expect(curves("false")).toEqual([[[0, 0], [1, 1]], [[0, 0], [1, 0.5]]]);
+    expect(curves("true")).toEqual([[[0, 0.3], [1, 1]], [[0, 0.3], [1, 1]]]);
   });
 });
 

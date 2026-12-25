@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.388 — Brush curves read as the original's (2026-12-26)
+
+- **Fixed:** a brush setting whose sensors each have their own curve now gives a sensor without one a straight curve, as the original does; it took the shared curve, so a setting mixing, say, random and pressure (such as the RGBA Impasto-details size) came out different ([Painting brushes](MANUAL.md#painting-brushes)).
+
+### For developers
+
+- Brush compare: copies of Impasto-details with its rotation, scatter or ratio off.
+
 ## 1.4.387 — Transform masks and moved clones by the box (2026-12-26)
 
 - **Changed:** a layer with a transform mask, and a moved clone layer, are drawn only where a change shows, as in the original (the part of the layer that lands there, worked back through the move); each change of a painting with them redrew all of it, so every stroke of a big painting waited ([Painting layers](MANUAL.md#painting-layers)).

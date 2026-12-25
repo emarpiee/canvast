@@ -132,17 +132,16 @@ function optionOf(p: Map<string, string>, id: string, alwaysOn: boolean, prefix 
   if (!on) return null;
   const value = num(p.get(k + "Value"), 1);
   const useCurve = p.get(k + "UseCurve") !== "false";
-  let sensors: Array<Sensor & { hasCurve: boolean }> = useCurve ? sensorsOf(p.get(k + "Sensor") ?? "") : [];
+  const def = p.get(k + "Sensor") ?? "";
+  let sensors: Array<Sensor & { hasCurve: boolean }> = useCurve ? sensorsOf(def) : [];
   if (useCurve && !sensors.length) sensors = [{ id: "pressure", curve: LINEAR, hasCurve: false }];
-  // (an older file: one curve for all, kept apart from the sensors)
-  const shared = p.get(k + "commonCurve") ?? (yes(p.get("Custom" + k)) ? p.get("Curve" + k) : undefined);
-  const same = p.get(k + "UseSameCurve") !== "false";
-  if (sensors.some((s) => !s.hasCurve) || (same && shared)) {
-    const c = (shared && parseCurve(shared)) || null;
-    if (c) sensors = sensors.map((s) => (same || !s.hasCurve ? { ...s, curve: c } : s));
-  } else if (same && sensors.length > 1) {
-    // (the curve they share: the last one read)
-    const c = sensors[sensors.length - 1]!.curve;
+  // (the curves as the original reads them: a sensor with no curve of its own has a straight one; an older file with no curve in its
+  // sensors gives them all its Curve when Custom is on; sharing one curve, they all have the file's common curve, or else the last
+  // sensor's)
+  const legacy = !def.includes("curve") && yes(p.get("Custom" + k)) ? parseCurve(p.get("Curve" + k) ?? "") : null;
+  if (legacy) sensors = sensors.map((s) => ({ ...s, curve: legacy }));
+  if (p.get(k + "UseSameCurve") !== "false") {
+    const c = parseCurve(p.get(k + "commonCurve") ?? "") || legacy || (def.includes("curve") ? sensors[sensors.length - 1]?.curve : null) || LINEAR;
     sensors = sensors.map((s) => ({ ...s, curve: c }));
   }
   // (always on with no sensors: its strength alone, kept by the brush itself (opacity, flow) or by its caller (texture))

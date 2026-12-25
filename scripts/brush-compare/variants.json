@@ -72,5 +72,26 @@
     "set": {
       "Texture/Pattern/Enabled": "false"
     }
+  },
+  {
+    "from": "m)_RGBA_05_Impasto-details.kpp",
+    "name": "v_Impasto-details_rotation-off.kpp",
+    "set": {
+      "PressureRotation": "false"
+    }
+  },
+  {
+    "from": "m)_RGBA_05_Impasto-details.kpp",
+    "name": "v_Impasto-details_scatter-off.kpp",
+    "set": {
+      "PressureScatter": "false"
+    }
+  },
+  {
+    "from": "m)_RGBA_05_Impasto-details.kpp",
+    "name": "v_Impasto-details_ratio-off.kpp",
+    "set": {
+      "PressureRatio": "false"
+    }
   }
 ]
