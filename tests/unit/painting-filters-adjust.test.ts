@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ADJUST_FILTERS, CURVE_CHANNELS, LUMA, curveText, curveTransfer, curveValue, parseCurve } from "../../src/painting/filter-adjust";
 import type { FilterIO, FilterValues } from "../../src/painting/filter-kit";
+import { native, startNativeDab } from "../../src/painting/native-dab";
 
 const def = (id: string) => ADJUST_FILTERS.find((f) => f.id === id)!;
 /** The filter's defaults (rows and hidden values), with `v` over them. */
@@ -102,6 +103,22 @@ describe("the per-pixel filters, against the original's maths", () => {
     // l = 0.502: the midtone weight is 1 × 1 × 0.7, so red = 0.502 + 0.7, kept at 1
     expect(run("colorbalance", [[128, 128, 128, 200]], { cyan_red_midtones: 100, preserve_luminosity: false })).toEqual([[255, 128, 128, 200]]);
     expect(run("colorbalance", [[128, 128, 128, 200]])).toEqual([[128, 128, 128, 200]]);
+  });
+  it("HSV Adjustment and Color Balance in the compiled code give the JavaScript's bytes, every model and option", async () => {
+    await startNativeDab();
+    let seed = 5;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    // (random colours, then the greys, black, white and the pure colours where the models branch)
+    const px = [...Array.from({ length: 600 }, () => [0, 0, 0].map(() => Math.floor(rnd() * 256)).concat(255)), ...[0, 1, 127, 128, 254, 255].map((g) => [g, g, g, 200]), [255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255], [255, 255, 0, 9]];
+    const both = (id: string, v: FilterValues): void => {
+      native.on = false;
+      const js = run(id, px, v);
+      native.on = true;
+      expect(run(id, px, v), `${id} ${JSON.stringify(v)}`).toEqual(js);
+    };
+    for (const type of ["0", "1", "2", "3", "4"]) for (const colorize of [false, true]) for (const compatibilityMode of [false, true])
+      for (const [h, s, v] of [[0, 0, 0], [37, 40, -30], [-180, -100, 100], [180, 100, -100], [90, 63, 17]]) both("hsvadjustment", { type, colorize, compatibilityMode, h, s, v, yb: h, gr: s, ly: v, l: v, i: v, y: v });
+    for (const preserve_luminosity of [false, true]) for (const k of [0, 30, -100, 100]) both("colorbalance", { preserve_luminosity, cyan_red_shadows: k, magenta_green_midtones: -k, yellow_blue_highlights: k / 2, cyan_red_highlights: k, yellow_blue_shadows: -k });
   });
   it("HSV/HSL Adjustment's window: Colorize switched moves each slider to the same place along its new range, cut; coloured sliders", () => {
     const d = def("hsvadjustment"), v: FilterValues = { type: "1", colorize: true, h: 0, s: 50, v: 20 };

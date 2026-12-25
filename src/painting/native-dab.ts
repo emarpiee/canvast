@@ -39,6 +39,10 @@ interface Exports {
   morph_room(n: number, k: number): number;
   morph_kernel(): number;
   dilate(w: number, h: number, r: number): number;
+  adjust_room(n: number): number;
+  adjust_params(): number;
+  hsv_adjust(n: number): number;
+  color_balance(n: number): number;
   rgb_room(len: number): number;
   tex_room(len: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
@@ -300,4 +304,24 @@ export function nativeDilate(a: Uint8Array, w: number, h: number, R: number, ker
   new Float64Array(e.memory.buffer, e.morph_kernel(), kernel.length).set(kernel);
   if (!e.dilate(w, h, R)) return null;
   return new Uint8Array(e.memory.buffer, at, a.length).slice();
+}
+
+/**
+ * HSV Adjustment (`"hsv"`) or Color Balance (`"balance"`) of `filter-adjust.ts` in the compiled code (`native/dab/src/adjust.rs`) over the
+ * pixels `px` (RGBA, changed in place), with its settings `params` and the page's shared colour result `t3` (read and written back, as
+ * the page's loop leaves it). The same bytes; false when it cannot.
+ */
+export function nativeAdjust(kind: "hsv" | "balance", px: Uint8ClampedArray, params: readonly number[], t3: Float64Array): boolean {
+  const e = ready();
+  const n = px.length >> 2;
+  if (!e || !n || params.length > 21) return false;
+  const at = e.adjust_room(n);
+  new Uint8Array(e.memory.buffer, at, n * 4).set(px.subarray(0, n * 4));
+  const par = new Float64Array(e.memory.buffer, e.adjust_params(), 24);
+  par.fill(0).set(params);
+  par.set(t3, 21);
+  if (!(kind === "hsv" ? e.hsv_adjust(n) : e.color_balance(n))) return false;
+  px.set(new Uint8Array(e.memory.buffer, at, n * 4));
+  t3.set(new Float64Array(e.memory.buffer, e.adjust_params(), 24).subarray(21, 24));
+  return true;
 }

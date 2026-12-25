@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.425 — Colour filters in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, the HSV Adjustment and Color Balance filters run in Rust: 2 to 3 times faster, same pixels ([Painting filters](MANUAL.md#painting-filters)).
+
+### For developers
+
+- `native/dab/src/adjust.rs`: `hsvAdjust`'s five models (and Colorize, the compatibility mode) and `colorBalance` per pixel, the page's shared `T3` carried through (`nativeAdjust`); `painting-filters-adjust.test.ts` compares both ways over every model and option.
+
 ## 1.4.424 — Layer style outlines in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, the outlines of layer styles (Stroke outside, inside and centred, and the spread of shadows and glows) are grown and shrunk in Rust: 3 to 11 times faster for wide ones. Same pixels ([Painting layers](MANUAL.md#painting-layers)).

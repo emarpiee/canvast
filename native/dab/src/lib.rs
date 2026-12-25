@@ -11,6 +11,7 @@ mod texture;
 mod comp;
 mod hsl;
 mod morph;
+mod adjust;
 
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;

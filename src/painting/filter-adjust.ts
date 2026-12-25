@@ -7,6 +7,7 @@
 import { type FilterDef, type FilterIO, type FilterValue, type FilterValues, bool, num, rgbOf, str, u16To8 } from "./filter-kit";
 import type { Curve } from "./curve";
 import type { PaintSetting } from "./tool-options";
+import { nativeAdjust } from "./native-dab";
 import { RGB_XYZ, from16to8, labInto, lightnessOf, rgb8OfLabInto, satWord } from "./lab";
 
 const LAB = new Float64Array(3);
@@ -598,6 +599,9 @@ function hsvAdjust(io: FilterIO): void {
   const dh = hsvScale(set[0], colorize, num(v, hsvKey(set[0]))), ds = hsvScale(set[1], colorize, num(v, hsvKey(set[1]))), dv = hsvScale(set[2], colorize, num(v, "v"));
   const [lR, lG, lB] = LUMA;
   const hcy = hcyPolicy(lR, lG, lB);
+  // (in the compiled code when it is ready: the same bytes; its type as the branches below read it)
+  const code = type === 0 ? 0 : type === 1 ? 1 : type === 2 ? 2 : type === 4 ? 4 : 3;
+  if (nativeAdjust("hsv", io.out.subarray(0, io.w * io.h * 4), [code, colorize ? 1 : 0, compat ? 1 : 0, dh, ds, dv, lR, lG, lB], T3)) return;
   eachPixel(io, (o, i) => {
     const r = U8F[o[i]!]!, g = U8F[o[i + 1]!]!, b = U8F[o[i + 2]!]!;
     let out: Float64Array;
@@ -656,6 +660,7 @@ function colorBalance(io: FilterIO): void {
   const cs = p("cyan_red_shadows"), cm = p("cyan_red_midtones"), ch = p("cyan_red_highlights");
   const ms = p("magenta_green_shadows"), mm = p("magenta_green_midtones"), mh = p("magenta_green_highlights");
   const ys = p("yellow_blue_shadows"), ym = p("yellow_blue_midtones"), yh = p("yellow_blue_highlights");
+  if (nativeAdjust("balance", io.out.subarray(0, io.w * io.h * 4), [cs, cm, ch, ms, mm, mh, ys, ym, yh, keep ? 1 : 0], T3)) return;
   eachPixel(io, (o, i) => {
     const r = U8F[o[i]!]!, g = U8F[o[i + 1]!]!, b = U8F[o[i + 2]!]!;
     const l = f32(rgbToHsl(r, g, b)[2]!);
