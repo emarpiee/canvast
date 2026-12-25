@@ -71,7 +71,7 @@ describe("the masked brush in brush files", () => {
 });
 
 describe("a preset's pattern", () => {
-  it("is found by its file's name, as the original finds it, not by where it was on its maker's computer", async () => {
+  it("is found by its file's name, as the original finds it, not by where it was on its maker's computer; its strength off is full", async () => {
     const { addPattern } = await import("../../src/painting/resources");
     const base = presetOf(STARTER_BRUSHES[0]!).params;
     const where = "bundle://D:/Users/someone/krita/bundles/Krita_4_Default_Resources.bundle:patterns/14_texture-rock.png";
@@ -80,6 +80,11 @@ describe("a preset's pattern", () => {
     expect(first.missing).toEqual(["pattern:14_texture-rock.png"]);
     addPattern("14_texture-rock.png", 2, 2, new Uint8ClampedArray(16));
     expect(brushFromPreset({ name: "r", engine: "paintbrush", params: p }, "r.kpp").brush?.texture?.pattern).toBe("14_texture-rock.png");
+    // (its strength switched off: full strength, never by pressure; switched on: by its sensor, and written back as it came)
+    const strength = (on: string) => brushFromPreset({ name: "r", engine: "paintbrush", params: new Map([...p, ["PressureTexture/Strength/", on], ["Texture/Strength/Sensor", '<params id="pressure"/>'], ["Texture/Strength/UseCurve", "true"]]) }, "r.kpp").brush!;
+    expect(strength("false").options.texture).toBeUndefined();
+    expect(presetOf(strength("false")).params.get("PressureTexture/Strength/")).toBe("false");
+    expect(strength("true").options.texture?.sensors[0]?.id).toBe("pressure");
   });
 });
 

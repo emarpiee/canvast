@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.382 — Texture strength as the original's (2026-12-26)
+
+- **Fixed:** a brush whose texture strength is switched off (such as the RGBA Rock brush) paints its texture at full strength, as in the original; it was tied to pen pressure, so a light stroke lost most of its paint to the texture ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.381 — Big paintings with layer styles (2026-12-26)
 
 - **Fixed:** a painting with layer styles (shadows, glows, outlines) or filter masks no longer stops the app for minutes when it opens or when you paint: each change is drawn again only as far round it as the effects reach, and a style is worked out only there, as the original does; before, any such layer made every stroke redraw the whole painting ([Painting layers](MANUAL.md#painting-layers)).

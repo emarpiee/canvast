@@ -271,7 +271,8 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
       random: [yes(p.get("Texture/Pattern/isRandomOffsetX")), yes(p.get("Texture/Pattern/isRandomOffsetY"))],
       maxOffset: [num(p.get("Texture/Pattern/MaximumOffsetX"), 0), num(p.get("Texture/Pattern/MaximumOffsetY"), 0)],
     };
-    put("texture", optionOf(p, "Texture/Strength/", true) ?? { value: num(p.get("Texture/Strength/Value"), 1), mix: "multiply", sensors: [] });
+    // (its strength a curve option like any other: switched off, none, so the texture is at full strength, as the original's)
+    put("texture", optionOf(p, "Texture/Strength/", false));
   }
   // (the airbrush: dabs by time as well, at its rate, scaled by its Rate option)
   const airbrush = yes(p.get("PaintOpSettings/isAirbrushing")) && engine !== "filter" ? { rate: num(p.get("PaintOpSettings/rate"), 20), ignoreSpacing: yes(p.get("PaintOpSettings/ignoreSpacing")) } : undefined;
