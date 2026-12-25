@@ -3239,9 +3239,17 @@ export class StrokeSession {
   private throughTip(patch: Uint8ClampedArray, box: Box, x: number, y: number, ds: DabShape): Float32Array {
     const bw = box.x1 - box.x0, bh = box.y1 - box.y0;
     const dab = new Float32Array(bw * bh * 4), cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1;
+    // (the tip at each pixel's middle, from its compiled loop when it has one: the same values)
+    const cov = ds.shape.native ? nativeBox(ds.shape.native, box.x0, box.y0, bw, bh, 1, x, y, cos, sin, fx, fy) : null;
     for (let yy = 0; yy < bh; yy++)
       for (let xx = 0; xx < bw; xx++) {
-        const dx = box.x0 + xx + 0.5 - x, dy = box.y0 + yy + 0.5 - y, m = ds.shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy), i = (yy * bw + xx) * 4;
+        const i = (yy * bw + xx) * 4;
+        let m: number;
+        if (cov) m = cov[yy * bw + xx]!;
+        else {
+          const dx = box.x0 + xx + 0.5 - x, dy = box.y0 + yy + 0.5 - y;
+          m = ds.shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+        }
         if (m <= 0) continue;
         const a = (patch[i + 3]! / 255) * m;
         dab[i] = (patch[i]! / 255) * a;

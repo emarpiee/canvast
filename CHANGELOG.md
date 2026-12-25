@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.419 — Filter brushes' shape in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, filter brushes (blur, sharpen and the others) work out the brush's shape for each dab in Rust: the step that took a third of a large blur dab is several times faster. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.418 — Wet paint mixes in place (2026-12-26)
 
 - **Changed:** in the painting tool, brushes that smear and mix the paint lay each dab straight into the pixels they keep, mix in the two plainest modes without a step per pixel, and read only the pixels they sample for the colour they pick up: large smearing dabs about 1.8 times faster, colour-picking ones up to 2 times. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
