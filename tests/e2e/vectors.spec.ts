@@ -3117,7 +3117,7 @@ test("WYSIWYG colours: a new shape's default outline is a real colour chosen for
   await p.emulateMedia({ colorScheme: "dark" });
   await app.frame();
   await key(app, "Escape");
-  await key(app, "/");
+  await key(app, "Control+Enter");
   await p.locator(".palette-input").fill("update old ink");
   await key(app, "Enter");
   await expect.poll(async () => (await last(app)).stroke).toBe(dark);
@@ -3199,7 +3199,7 @@ test("a vector network with an angular fill is written as a picture too (its reg
   await drag(app, [650, 350], [900, 560]);
   await key(app, "v");
   await key(app, "Control+a");
-  await key(app, "/");
+  await key(app, "Control+Enter");
   await p.locator(".palette-input").fill("vector network");
   await key(app, "Enter");
   expect((await last(app) as Obj & { net?: boolean }).net).toBe(true);

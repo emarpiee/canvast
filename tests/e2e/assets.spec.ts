@@ -1782,7 +1782,7 @@ test("search the canvas: / by file name, # by tag, @ by bookmark; Enter goes the
   await p.keyboard.press("Control+f");
   await expect(box).toBeFocused();
   await expect(box).toHaveValue(""); // the key chose the way; it is not part of the search
-  await results.getByRole("tab", { name: /Name/ }).click(); // Ctrl+F opens with the last way; "/" is the palette now
+  await results.getByRole("tab", { name: /Name/ }).click(); // Ctrl+F opens with the last way; Ctrl+Enter is the palette now
   await expect(results.getByRole("tab", { name: /Name/ })).toHaveAttribute("aria-selected", "true");
   await box.pressSequentially("blocks");
   await expect(results.getByRole("option")).toHaveCount(1);
