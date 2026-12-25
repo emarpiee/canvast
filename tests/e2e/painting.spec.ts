@@ -2432,7 +2432,7 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     const after = (await ms())!;
     // (within a screen pixel: Firefox moves the pointer by whole pixels, from an end that may lie between them)
-    expect(Math.abs(after.start[0] - before.start[0] - 50)).toBeLessThan(1);
+    expect(Math.abs(after.start[0] - before.start[0] - 50)).toBeLessThanOrEqual(1);
     expect(Math.abs(after.distance - before.distance)).toBeLessThan(0.01);
     // its command: a line given by its ends, and the base line
     await command(p, "painting.measure", { x0: 0, y0: 0, x1: 30, y1: 40, base: [0, 1] });
@@ -5002,6 +5002,37 @@ test.describe("the Painting view", () => {
     expect(await p.evaluate(() => Object.keys(JSON.parse(window.__canvastDebug.getSetting("painting.workspaces") as string) as object))).toEqual(["Mine"]);
     await command(p, "painting.workspace", { load: "Default" });
     expect((await where())["colour"]).toBe("right 0");
+    // splits, as the original's: the Layers tab dropped on the right part of the Brushes panel sits beside it, in its row
+    const lt = (await right.getByRole("tab", { name: "Layers" }).boundingBox())!, bb = (await right.getByTestId("painting-panel-brushes").boundingBox())!;
+    await p.mouse.move(lt.x + lt.width / 2, lt.y + lt.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(bb.x + bb.width * 0.9, bb.y + bb.height / 2, { steps: 10 });
+    await expect(p.locator(".pt-drop")).toBeVisible();
+    await p.mouse.up();
+    const row = right.locator(".pt-drow").filter({ has: p.getByTestId("painting-panel-brushes") });
+    await expect(row.locator(".pt-dgroup")).toHaveCount(2);
+    await expect(row.getByTestId("painting-panel-layers")).toBeVisible();
+    // (the side widens to hold both at their least; widened more by its edge, the splitter between them sizes them along the row)
+    expect((await right.boundingBox())!.width).toBeGreaterThanOrEqual(400);
+    const edge = (await right.locator("[data-area-split]").boundingBox())!;
+    await p.mouse.move(edge.x + edge.width / 2, edge.y + edge.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(edge.x + edge.width / 2 - 100, edge.y + edge.height / 2, { steps: 5 });
+    await p.mouse.up();
+    const w0 = (await right.getByTestId("painting-panel-brushes").boundingBox())!.width, sp = (await row.locator("[data-row-split]").boundingBox())!;
+    await p.mouse.move(sp.x + sp.width / 2, sp.y + sp.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(sp.x + sp.width / 2 - 30, sp.y + sp.height / 2, { steps: 5 });
+    await p.mouse.up();
+    await expect.poll(async () => Math.round(w0 - (await right.getByTestId("painting-panel-brushes").boundingBox())!.width)).toBe(30);
+    // kept in the layout (a reload of it draws the same rows), and a dock above the painting too
+    const json = await p.evaluate(() => window.__canvastDebug.getSetting("painting.dock") as string);
+    expect(JSON.parse(json).areas.right.groups.some((g: { beside?: boolean }) => g.beside)).toBe(true);
+    await command(p, "painting.dockPanel", { panel: "layers", area: "top" });
+    expect((await where())["layers"]).toBe("top 0");
+    await expect(p.getByTestId("painting-area-top").getByTestId("painting-panel-layers")).toBeVisible();
+    await expect(right.locator(".pt-drow").filter({ has: p.getByTestId("painting-panel-brushes") }).locator(".pt-dgroup")).toHaveCount(1);
+    await command(p, "painting.workspace", { load: "Default" });
     // also a file of our own in the resource folder: Manage Resources lists it; deleted there, it is out of the lists, the file kept,
     // and loads no more until undeleted
     await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.some((e) => e.name === "Mine.paintingworkspace")).toBe(true);

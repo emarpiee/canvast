@@ -121,6 +121,23 @@ try {
   } catch (err) { console.log("tips", String(err).slice(0, 160)); }
   // (the Brushes panel: its title bar's brush editor button, and the pressure switches at the end of Size and Opacity)
   await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-brushes") }).screenshot({ path: "look-brushes-panel.png" }).catch((e) => console.log("brushes shot", String(e).slice(0, 120)));
+  // (splits: the Layers tab dropped on the right part of the Brushes panel, beside it; the drop's preview while dragged, then the right side)
+  try {
+    const right = page.getByTestId("painting-area-right");
+    const lt = await right.getByRole("tab", { name: "Layers" }).boundingBox(), bb = await right.getByTestId("painting-panel-brushes").boundingBox();
+    await page.mouse.move(lt.x + lt.width / 2, lt.y + lt.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(bb.x + bb.width * 0.9, bb.y + bb.height / 2, { steps: 10 });
+    await page.waitForTimeout(200);
+    await page.screenshot({ path: "look-split-drop.png" });
+    await page.mouse.up();
+    await page.waitForTimeout(400);
+    await right.screenshot({ path: "look-split-right.png" });
+    await run("painting.dockPanel", { panel: "versions", area: "top" }).catch(() => {});
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: "look-split-top.png" });
+    await run("painting.workspace", { load: "Default" }).catch(() => {});
+  } catch (err) { console.log("split", String(err).slice(0, 160)); }
   // (floating windows: their title, their body and their buttons; Configure Toolbars, Resource libraries, the tablet tester, the export, Rotate image)
   for (const [cmd, id, o] of [["toolbars", "painting-toolbars", {}], ["bundles", "painting-bundles", {}], ["tabletTester", "painting-tablet-tester", {}], ["docExport", "painting-export", { ask: true }], ["imageRotate", "painting-rotate-image", { ask: true }]]) {
     try {

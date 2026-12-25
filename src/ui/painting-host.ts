@@ -123,6 +123,7 @@ const DEFAULT_LAYOUT: Layout = {
   areas: {
     left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
     right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"], active: "layers", size: 0 }] },
+    top: { size: 240, groups: [] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
@@ -339,21 +340,24 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit, vectorShape: d.vector.shape, vectorSvg: d.vector.svg } : {}),
       });
       section.append(made.root);
-      // the panels' areas round the painting (left, right, below), each a column of groups of tabs; windows float over the view
+      // the panels' areas round the painting (left, right, above, below), each rows of groups of tabs side by side; windows float over the view
       const stage = made.root.querySelector<HTMLElement>(".pt-stage")!;
-      const work = document.createElement("div"), left = document.createElement("div"), right = document.createElement("div"), bottom = document.createElement("div");
+      const work = document.createElement("div"), left = document.createElement("div"), right = document.createElement("div"), top = document.createElement("div"), bottom = document.createElement("div");
       work.className = "pt-work";
       left.className = "pt-area is-left";
       right.className = "pt-area is-right";
+      top.className = "pt-area is-top";
       bottom.className = "pt-area is-bottom";
       left.dataset["testid"] = "painting-area-left";
       right.dataset["testid"] = "painting-area-right";
+      top.dataset["testid"] = "painting-area-top";
       bottom.dataset["testid"] = "painting-area-bottom";
       stage.replaceWith(work);
       work.append(left, stage, right);
+      work.before(top);
       work.after(bottom);
       dock = new pkg.Dock({
-        root: made.root, left, right, bottom,
+        root: made.root, left, right, top, bottom,
         panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(made.tools[p.id] ? { tools: made.tools[p.id]! } : {}), ...(p.strip ? { strip: true, min: (across: boolean) => made.toolbox.min(across), fit: (across: boolean) => made.toolbox.fit(across) } : {}) })),
         defaults: DEFAULT_LAYOUT,
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
@@ -1817,7 +1821,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     },
     {
       id: "painting.dockPanel", group: "Painting", kind: "painting", title: "Dock panel", hint: "Docked at a side, below, or floating", icon: ICONS.panelRight, risk: "edit", why: () => null, ...(d.inView() ? {} : { quiet: true }),
-      options: [{ name: "panel", type: "choice", doc: PANEL_IDS.join(", "), choices: [...PANEL_IDS], required: true }, { name: "area", type: "choice", doc: "left, right or bottom", choices: ["left", "right", "bottom"] }, { name: "group", type: "number", doc: "a group of that area to join as a tab (0 the first; default: a new group)", min: 0 }, { name: "float", type: "boolean", doc: "in a window of its own; false: docked again where it floated from" }, { name: "lock", type: "boolean", doc: "locked in place by its own lock (it does not move, float or close)" }],
+      options: [{ name: "panel", type: "choice", doc: PANEL_IDS.join(", "), choices: [...PANEL_IDS], required: true }, { name: "area", type: "choice", doc: "left, right, top or bottom", choices: ["left", "right", "top", "bottom"] }, { name: "group", type: "number", doc: "a group of that area to join as a tab (0 the first; default: a new group)", min: 0 }, { name: "float", type: "boolean", doc: "in a window of its own; false: docked again where it floated from" }, { name: "lock", type: "boolean", doc: "locked in place by its own lock (it does not move, float or close)" }],
       exec: async (o) => {
         await ensure();
         const id = o["panel"] as PanelId;
@@ -1829,7 +1833,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         }
         if (dock.isFixed(id)) return { ok: false, error: `${titleOf(id)} is locked in place (the lock on its title bar).` };
         putBack(id);
-        const area = o["area"] as "left" | "right" | "bottom" | undefined;
+        const area = o["area"] as "left" | "right" | "top" | "bottom" | undefined;
         dock.move(id, { ...(area ? { area } : {}), ...(typeof o["group"] === "number" ? { group: o["group"] } : {}), ...(typeof o["float"] === "boolean" ? { float: o["float"] } : {}) });
         setSetting("painting.dock", dock.json);
         return { ok: true, what: dock.where(id) };

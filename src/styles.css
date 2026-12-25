@@ -4378,8 +4378,12 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-area.is-left { border-right: var(--line-w) solid var(--hud-border); }
 .pt-area.is-right { border-left: var(--line-w) solid var(--hud-border); }
 .pt-area.is-bottom { border-top: var(--line-w) solid var(--hud-border); }
+.pt-area.is-top { border-bottom: var(--line-w) solid var(--hud-border); }
 .pt-dcol { display: flex; flex-direction: column; min-height: 0; min-width: 0; }
-.pt-area.is-bottom .pt-dcol { flex-direction: row; flex: 1; }
+.pt-area:is(.is-bottom, .is-top) .pt-dcol { flex-direction: row; flex: 1; }
+/* (a row of groups side by side, as the original's split docks; above and below the painting, a column of them) */
+.pt-drow { flex: 1 1 0; display: flex; min-height: 0; min-width: 0; }
+.pt-area:is(.is-bottom, .is-top) .pt-drow { flex-direction: column; }
 .pt-dgroup { flex: 1 1 0; display: flex; flex-direction: column; min-height: calc(var(--ctl) * 2); min-width: 0; }
 /* (each panel framed, as the original's docks: two panels side by side never run together) */
 .pt-dgroup { margin: var(--s-2); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-md); overflow: hidden; }
@@ -4397,8 +4401,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* (a strip panel's strip in place of its title bar, as thin as the original's: it only moves the panel; down the left side when the panel
    is laid across) */
 .pt-dstrip { flex: none; height: var(--s-6); background: var(--hud-hover); border-bottom: var(--line-w) solid var(--hud-border); cursor: grab; touch-action: none; }
-.pt-area.is-bottom .pt-dgroup.has-strip, .pt-float.is-wide > .pt-dgroup.has-strip { flex-direction: row; }
-.pt-area.is-bottom .pt-dgroup.has-strip > .pt-dstrip, .pt-float.is-wide > .pt-dgroup.has-strip > .pt-dstrip { height: auto; width: var(--s-6); border-bottom: 0; border-right: var(--line-w) solid var(--hud-border); }
+.pt-area:is(.is-bottom, .is-top) .pt-dgroup.has-strip, .pt-float.is-wide > .pt-dgroup.has-strip { flex-direction: row; }
+.pt-area:is(.is-bottom, .is-top) .pt-dgroup.has-strip > .pt-dstrip, .pt-float.is-wide > .pt-dgroup.has-strip > .pt-dstrip { height: auto; width: var(--s-6); border-bottom: 0; border-right: var(--line-w) solid var(--hud-border); }
 .pt-dbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* (each panel scrolls itself, so its place in the list stays with it when its group is drawn again; it keeps its scrollbar's room, as the
    app's own panels do, so the action bar under it stops at the same edge) */
@@ -4411,8 +4415,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-dsplit { flex: none; height: var(--s-2); cursor: row-resize; }
 .pt-dsplit:hover { background: var(--hud-accent); }
 .pt-dsplit.is-across { width: var(--s-2); height: auto; cursor: col-resize; }
-.pt-area.is-bottom > .pt-dsplit.is-area { width: auto; height: var(--s-2); cursor: row-resize; }
-.pt-area.is-bottom { flex-direction: column; }
+.pt-area:is(.is-bottom, .is-top) > .pt-dsplit.is-area { width: auto; height: var(--s-2); cursor: row-resize; }
+.pt-area:is(.is-bottom, .is-top) { flex-direction: column; }
 .pt-floats { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-edge); }
 .pt-float { position: absolute; display: flex; flex-direction: column; pointer-events: auto; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); overflow: hidden; }
 .pt-float > .pt-dgroup { flex: 1; }

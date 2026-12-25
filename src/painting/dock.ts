@@ -1,13 +1,16 @@
 /**
- * Where the Painting view's panels sit: in areas left, right and below the painting, each a column of groups; a group holds one or
- * more panels as tabs. A tab dragged onto a group joins it; dragged to the top or bottom of a group, it makes a new group there; dragged
- * to an edge of the view, it docks on that side; dropped anywhere else, it floats in a window of its own. A preview shows where it will
+ * Where the Painting view's panels sit: in areas left, right, above and below the painting, each a column of rows (a row of columns above
+ * and below), a row one group or several side by side; a group holds one or more panels as tabs. A tab dragged onto a group joins it;
+ * dragged to the top or bottom of a group, it makes a new row there; to its left or right, it sits beside it in its row (as the
+ * original's docks split); dragged to an edge of the view, it docks on that side; dropped anywhere else, it floats in a window of its own. A preview shows where it will
  * go while it is dragged. The splitters between groups and beside an area change their sizes. The layout can be saved as a
  * workspace and loaded again, and is kept between sessions (as text, by the view, through a command). On a small screen every shown
  * panel is a tab of one sheet under the painting.
  */
-export type Area = "left" | "right" | "bottom";
-export const AREAS: readonly Area[] = ["left", "right", "bottom"];
+export type Area = "left" | "right" | "top" | "bottom";
+export const AREAS: readonly Area[] = ["left", "right", "top", "bottom"];
+/** The areas above and below the painting lay their rows across: a row there is a column. */
+const across = (a: Area): boolean => a === "top" || a === "bottom";
 
 export interface DockPanel {
   id: string;
@@ -31,8 +34,12 @@ export interface DockPanel {
 interface Group {
   panels: string[];
   active: string;
-  /** Its height in a side area (its width below), px; 0: shares what is left. */
+  /** Its row's height in a side area (its width above and below), px; 0: shares what is left. Read from a row's first group. */
   size: number;
+  /** In the row of the group before it, beside it (a split), not a row of its own. */
+  beside?: true;
+  /** Its width in its row (its height above and below), px; 0: shares what is left. */
+  cross?: number;
 }
 interface FloatGroup extends Group {
   x: number;
@@ -63,7 +70,7 @@ export interface Box {
   h: number;
 }
 
-type Where = { kind: "group"; ref: GroupRef } | { kind: "before" | "after"; ref: GroupRef } | { kind: "area"; area: Area } | { kind: "float"; x: number; y: number };
+type Where = { kind: "group"; ref: GroupRef } | { kind: "before" | "after" | "besideBefore" | "besideAfter"; ref: GroupRef } | { kind: "area"; area: Area } | { kind: "float"; x: number; y: number };
 type GroupRef = { area: Area; i: number } | { float: number };
 
 const MIN_W = 200;
@@ -89,6 +96,8 @@ export interface DockOptions {
   /** The row the areas sit in, round the centre. */
   left: HTMLElement;
   right: HTMLElement;
+  /** Above the painting, as the original's top dock. */
+  top: HTMLElement;
   bottom: HTMLElement;
   panels: readonly DockPanel[];
   defaults: Layout;
@@ -135,19 +144,22 @@ export class Dock {
     const group = (g: Partial<Group> | undefined): Group | null => {
       const panels = (Array.isArray(g?.panels) ? g!.panels : []).filter((id): id is string => typeof id === "string" && this.byId.has(id) && !seen.has(id) && !!seen.add(id));
       if (!panels.length) return null;
-      return { panels, active: panels.includes(g!.active as string) ? g!.active! : panels[0]!, size: clamp(Number(g!.size) || 0, 0, 4000) };
+      const cross = clamp(Number(g!.cross) || 0, 0, 4000);
+      return { panels, active: panels.includes(g!.active as string) ? g!.active! : panels[0]!, size: clamp(Number(g!.size) || 0, 0, 4000), ...(g!.beside === true ? { beside: true as const } : {}), ...(cross ? { cross } : {}) };
     };
     const areas = {} as Layout["areas"];
     for (const a of AREAS) {
       const src = r.areas?.[a];
       // (a size of 0: what its panels fit, as an area of the toolbox alone at first)
       const groups = (Array.isArray(src?.groups) ? src!.groups : []).map(group).filter((g): g is Group => !!g);
+      if (groups[0]?.beside) delete groups[0].beside;
       const stripOnly = groups.length > 0 && groups.every((g) => g.panels.every((id) => this.byId.get(id)?.strip));
       const size = stripOnly && !r.sized ? 0 : Number(src?.size);
-      areas[a] = { size: size === 0 ? 0 : clamp(size || (a === "bottom" ? 240 : 280), MIN_STRIP, 900), groups };
+      areas[a] = { size: size === 0 ? 0 : clamp(size || (across(a) ? 240 : 280), MIN_STRIP, 900), groups };
     }
     const floats = (Array.isArray(r.floats) ? r.floats : []).map((f) => {
       const g = group(f);
+      if (g) delete g.beside;
       const home = f.home && AREAS.includes(f.home.area) && Number.isInteger(f.home.i) ? { home: { area: f.home.area, i: Math.max(0, f.home.i) } } : {};
       return g ? { ...g, x: Number(f.x) || 80, y: Number(f.y) || 80, w: clamp(Number(f.w) || 280, MIN_STRIP, 1600), h: clamp(Number(f.h) || 360, MIN_STRIP, 1600), ...home } : null;
     }).filter((g): g is FloatGroup => !!g);
@@ -195,7 +207,18 @@ export class Dock {
     if (at.g.active === id) at.g.active = at.g.panels[0] ?? "";
   }
   private prune(): void {
-    for (const a of AREAS) this.layout.areas[a].groups = this.layout.areas[a].groups.filter((g) => g.panels.length);
+    for (const a of AREAS) {
+      // (a row's first group gone: the next one beside it leads the row, with the row's size)
+      const list = this.layout.areas[a].groups;
+      list.forEach((g, i) => {
+        const next = list[i + 1];
+        if (!g.panels.length && !g.beside && next?.beside) {
+          delete next.beside;
+          next.size = g.size;
+        }
+      });
+      this.layout.areas[a].groups = list.filter((g) => g.panels.length);
+    }
     this.layout.floats = this.layout.floats.filter((g) => g.panels.length);
   }
 
@@ -410,19 +433,27 @@ export class Dock {
     }
     for (const a of AREAS) {
       const el = this.areaEl(a), area = this.layout.areas[a];
-      const groups = area.groups.map((g, i) => ({ g, i })).filter(({ g }) => g.panels.some((id) => this.on(id)));
-      el.hidden = !groups.length;
-      if (!groups.length) continue;
+      const rows = this.rows(a).map((row) => ({ head: row[0]!, items: row.filter(({ g }) => g.panels.some((id) => this.on(id))) })).filter((r) => r.items.length);
+      el.hidden = !rows.length;
+      if (!rows.length) continue;
       const c = document.createElement("div");
       c.className = "pt-dcol";
-      groups.forEach(({ g, i }, k) => {
-        if (k > 0) c.append(this.splitter(a, groups[k - 1]!.i, i));
-        const ge = this.groupEl(g, { area: a, i });
-        if (g.size > 0 && k < groups.length - 1) ge.style.flex = `0 0 ${g.size}px`;
-        c.append(ge);
+      rows.forEach((row, k) => {
+        if (k > 0) c.append(this.splitter(a, rows[k - 1]!.head.i, row.head.i));
+        const re = document.createElement("div");
+        re.className = "pt-drow";
+        re.dataset["row"] = `${a}:${row.head.i}`;
+        row.items.forEach(({ g, i }, m) => {
+          if (m > 0) re.append(this.splitter(a, row.items[m - 1]!.i, i, true));
+          const ge = this.groupEl(g, { area: a, i });
+          if ((g.cross ?? 0) > 0 && m < row.items.length - 1) ge.style.flex = `0 0 ${g.cross}px`;
+          re.append(ge);
+        });
+        if (row.head.g.size > 0 && k < rows.length - 1) re.style.flex = `0 0 ${row.head.g.size}px`;
+        c.append(re);
       });
       const size = `${this.areaSize(a)}px`;
-      if (a === "bottom") c.style.height = size;
+      if (across(a)) c.style.height = size;
       else c.style.width = size;
       const split = this.areaSplitter(a);
       el.append(...(a === "right" ? [split, c] : [c, split]));
@@ -449,6 +480,20 @@ export class Dock {
       this.floatLayer.append(win);
     });
   }
+  /** An area's rows: each its first group and those beside it, with their places in the area's list. */
+  private rows(a: Area): Array<Array<{ g: Group; i: number }>> {
+    const rows: Array<Array<{ g: Group; i: number }>> = [];
+    this.layout.areas[a].groups.forEach((g, i) => (g.beside && rows.length ? rows[rows.length - 1]!.push({ g, i }) : rows.push([{ g, i }])));
+    return rows;
+  }
+  /** The row a group of an area is in: where it starts and ends in the area's list. */
+  private rowOf(a: Area, i: number): { from: number; to: number } {
+    const list = this.layout.areas[a].groups;
+    let from = i, to = i;
+    while (from > 0 && list[from]!.beside) from--;
+    while (list[to + 1]?.beside) to++;
+    return { from, to };
+  }
   /** The smallest a group of these panels can be: the largest of their own smallest sizes. */
   private minOf(ids: readonly string[], across = false): { w: number; h: number } {
     const shown = ids.filter((id) => this.on(id));
@@ -461,12 +506,18 @@ export class Dock {
   /** How wide a side area is shown (how tall the bottom one): its size, or what its panels fit, never under what they need. */
   private areaSize(a: Area): number {
     const area = this.layout.areas[a], ids = area.groups.flatMap((g) => g.panels);
-    const m = this.minOf(ids, a === "bottom"), least = a === "bottom" ? m.h : m.w;
-    const fit = Math.max(0, ...ids.filter((id) => this.on(id)).map((id) => this.byId.get(id)?.fit?.(a === "bottom") ?? 0));
-    return Math.round(clamp(area.size || fit || (a === "bottom" ? 240 : 280), least, 900));
+    const least = this.leastOf(a);
+    const fit = Math.max(0, ...ids.filter((id) => this.on(id)).map((id) => this.byId.get(id)?.fit?.(across(a)) ?? 0));
+    return Math.round(clamp(area.size || fit || (across(a) ? 240 : 280), least, 900));
+  }
+  /** The least an area can be across (wide at a side, tall above and below): its widest row, its groups side by side at their least. */
+  private leastOf(a: Area): number {
+    const shown = this.rows(a).map((row) => row.filter(({ g }) => g.panels.some((id) => this.on(id))));
+    const sums = shown.map((row) => row.reduce((n, { g }) => n + (across(a) ? this.minOf(g.panels, true).h : this.minOf(g.panels).w), 0));
+    return Math.max(MIN_STRIP, ...sums);
   }
   private areaEl(a: Area): HTMLElement {
-    return a === "left" ? this.o.left : a === "right" ? this.o.right : this.o.bottom;
+    return a === "left" ? this.o.left : a === "right" ? this.o.right : a === "top" ? this.o.top : this.o.bottom;
   }
 
   /**
@@ -554,16 +605,17 @@ export class Dock {
     return h;
   }
 
-  private splitter(a: Area, above: number, below: number): HTMLElement {
+  /** Between two rows; `inRow`: between two groups side by side in a row. */
+  private splitter(a: Area, above: number, below: number, inRow = false): HTMLElement {
     const s = document.createElement("div");
-    s.className = `pt-dsplit${a === "bottom" ? " is-across" : ""}`;
-    s.dataset["split"] = `${a}:${above}:${below}`;
+    s.className = `pt-dsplit${across(a) !== inRow ? " is-across" : ""}`;
+    s.dataset[inRow ? "rowSplit" : "split"] = `${a}:${above}:${below}`;
     s.setAttribute("aria-hidden", "true");
     return s;
   }
   private areaSplitter(a: Area): HTMLElement {
     const s = document.createElement("div");
-    s.className = `pt-dsplit is-area${a === "bottom" ? "" : " is-across"}`;
+    s.className = `pt-dsplit is-area${across(a) ? "" : " is-across"}`;
     s.dataset["areaSplit"] = a;
     s.setAttribute("aria-hidden", "true");
     return s;
@@ -578,7 +630,7 @@ export class Dock {
   private drag: { ids: string[]; from: GroupRef | null; x: number; y: number; started: boolean; ghost: HTMLElement | null; target: Where | null; mode: "tab" | "out" | "window"; row: HTMLElement | null; moved: boolean; win: { el: HTMLElement; x: number; y: number } | null } | null = null;
   /** The layout as it was when the press began, for Escape. */
   private before: Layout | null = null;
-  private resize: { kind: "split"; area: Area; a: number; b: number; start: number; sa: number; sb: number } | { kind: "area"; area: Area; start: number; size: number } | null = null;
+  private resize: { kind: "split" | "rowSplit"; area: Area; a: number; b: number; start: number; sa: number; sb: number } | { kind: "area"; area: Area; start: number; size: number } | null = null;
   private pressed: { tab: string; group: GroupRef | null } | null = null;
 
   /** A press in the dock: a tab, a title bar, a group's bar or a splitter. True when the dock takes the gesture. */
@@ -587,19 +639,20 @@ export class Dock {
     if (e.button !== 0) return false;
     this.before = structuredClone(this.layout);
     if (t.closest("[data-close-tab], [data-dock-float], [data-dock-lock], [data-title-tools]")) return false;
-    const split = t.closest<HTMLElement>("[data-split]");
+    const split = t.closest<HTMLElement>("[data-split], [data-row-split]");
     if (split) {
-      const [a, above, below] = split.dataset["split"]!.split(":") as [Area, string, string];
-      const els = [...this.areaEl(a).querySelectorAll<HTMLElement>(".pt-dgroup")];
-      const ea = els.find((x) => x.dataset["g"] === `${a}:${above}`), eb = els.find((x) => x.dataset["g"] === `${a}:${below}`);
-      const sizeOf = (el: HTMLElement | undefined): number => (el ? (a === "bottom" ? el.getBoundingClientRect().width : el.getBoundingClientRect().height) : 200);
-      this.resize = { kind: "split", area: a, a: +above, b: +below, start: a === "bottom" ? e.clientX : e.clientY, sa: sizeOf(ea), sb: sizeOf(eb) };
+      // (between rows: the rows' sizes along the area; between groups side by side: their sizes along the row)
+      const inRow = "rowSplit" in split.dataset, [a, above, below] = split.dataset[inRow ? "rowSplit" : "split"]!.split(":") as [Area, string, string];
+      const pick = (i: string): HTMLElement | null => this.areaEl(a).querySelector<HTMLElement>(inRow ? `.pt-dgroup[data-g="${a}:${i}"]` : `.pt-drow[data-row="${a}:${i}"]`);
+      const alongX = across(a) !== inRow;
+      const sizeOf = (el: HTMLElement | null): number => (el ? (alongX ? el.getBoundingClientRect().width : el.getBoundingClientRect().height) : 200);
+      this.resize = { kind: inRow ? "rowSplit" : "split", area: a, a: +above, b: +below, start: alongX ? e.clientX : e.clientY, sa: sizeOf(pick(above)), sb: sizeOf(pick(below)) };
       return true;
     }
     const aSplit = t.closest<HTMLElement>("[data-area-split]");
     if (aSplit) {
       const a = aSplit.dataset["areaSplit"] as Area;
-      this.resize = { kind: "area", area: a, start: a === "bottom" ? e.clientY : e.clientX, size: this.areaSize(a) };
+      this.resize = { kind: "area", area: a, start: across(a) ? e.clientY : e.clientX, size: this.areaSize(a) };
       return true;
     }
     const bar = t.closest<HTMLElement>("[data-drag-group]");
@@ -629,16 +682,28 @@ export class Dock {
   pointerMove(e: PointerEvent): void {
     if (this.resize) {
       const r = this.resize;
-      if (r.kind === "split") {
-        const d = (r.area === "bottom" ? e.clientX : e.clientY) - r.start, area = this.layout.areas[r.area];
-        const area0 = this.layout.areas[r.area], lo = (k: number): number => (r.area === "bottom" ? this.minOf(area0.groups[k]?.panels ?? [], true).w : this.minOf(area0.groups[k]?.panels ?? []).h);
-        const a = clamp(r.sa + d, lo(r.a), r.sa + r.sb - lo(r.b));
-        area.groups[r.a]!.size = Math.round(a);
-        if (area.groups[r.b]!.size > 0) area.groups[r.b]!.size = Math.round(r.sa + r.sb - a);
-      } else {
-        const d = (r.area === "bottom" ? r.start - e.clientY : r.area === "left" ? e.clientX - r.start : r.start - e.clientX);
-        const m = this.minOf(this.layout.areas[r.area].groups.flatMap((g) => g.panels), r.area === "bottom");
-        this.layout.areas[r.area].size = Math.round(clamp(r.size + d, r.area === "bottom" ? m.h : m.w, 900));
+      if (r.kind === "split" || r.kind === "rowSplit") {
+        const inRow = r.kind === "rowSplit", alongX = across(r.area) !== inRow, area = this.layout.areas[r.area];
+        const d = (alongX ? e.clientX : e.clientY) - r.start;
+        // (the least: a row's, all its groups' panels; a group's, its own)
+        const panelsOf = (k: number): string[] => {
+          if (inRow) return area.groups[k]?.panels ?? [];
+          const { from, to } = this.rowOf(r.area, k);
+          return area.groups.slice(from, to + 1).flatMap((g) => g.panels);
+        };
+        const lo = (k: number): number => (alongX ? this.minOf(panelsOf(k), across(r.area)).w : this.minOf(panelsOf(k), across(r.area)).h);
+        const a = Math.round(clamp(r.sa + d, lo(r.a), r.sa + r.sb - lo(r.b)));
+        const ga = area.groups[r.a]!, gb = area.groups[r.b]!;
+        if (inRow) {
+          ga.cross = a;
+          if ((gb.cross ?? 0) > 0) gb.cross = Math.round(r.sa + r.sb - a);
+        } else {
+          ga.size = a;
+          if (gb.size > 0) gb.size = Math.round(r.sa + r.sb - a);
+        }
+      } else if (r.kind === "area") {
+        const d = r.area === "bottom" ? r.start - e.clientY : r.area === "top" ? e.clientY - r.start : r.area === "left" ? e.clientX - r.start : r.start - e.clientX;
+        this.layout.areas[r.area].size = Math.round(clamp(r.size + d, this.leastOf(r.area), 900));
       }
       this.render();
       return;
@@ -793,10 +858,14 @@ export class Dock {
       if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
       const ref = this.refOf(el.dataset["g"]!), bar = (el.querySelector(".pt-dtabs, .pt-dtitle") ?? el).getBoundingClientRect();
       if ("float" in ref || y <= bar.bottom) return { kind: "group", ref };
-      const k = (y - r.top) / r.height;
+      // (along the area: a new row before or after it; across: beside it in its row, as the original's split; the middle: a tab)
+      const wide = across(ref.area), k = wide ? (x - r.left) / r.width : (y - r.top) / r.height, side = wide ? (y - r.top) / r.height : (x - r.left) / r.width;
+      if (side < 0.25) return { kind: "besideBefore", ref };
+      if (side > 0.75) return { kind: "besideAfter", ref };
       return k < 0.3 ? { kind: "before", ref } : k > 0.7 ? { kind: "after", ref } : { kind: "group", ref };
     }
     const stage = this.o.root.querySelector(".pt-stage")?.getBoundingClientRect() ?? root;
+    if (y < stage.top + EDGE) return { kind: "area", area: "top" };
     if (x < stage.left + EDGE) return { kind: "area", area: "left" };
     if (x > stage.right - EDGE) return { kind: "area", area: "right" };
     if (y > stage.bottom - EDGE) return { kind: "area", area: "bottom" };
@@ -806,13 +875,16 @@ export class Dock {
   private preview(t: Where, px: number, py: number): void {
     const root = this.o.root.getBoundingClientRect();
     let r: { left: number; top: number; width: number; height: number };
-    if (t.kind === "group" || t.kind === "before" || t.kind === "after") {
-      const el = this.o.root.querySelector<HTMLElement>(`.pt-dgroup[data-g="${"area" in t.ref ? `${t.ref.area}:${t.ref.i}` : `f:${t.ref.float}`}"]`)!;
-      const b = el.getBoundingClientRect();
-      r = t.kind === "group" ? b : t.kind === "before" ? { left: b.left, top: b.top, width: b.width, height: b.height / 2 } : { left: b.left, top: b.top + b.height / 2, width: b.width, height: b.height / 2 };
+    if (t.kind !== "area" && t.kind !== "float") {
+      const el = this.o.root.querySelector<HTMLElement>(`.pt-dgroup[data-g="${this.keyOf(t.ref)}"]`)!;
+      const b = el.getBoundingClientRect(), wide = "area" in t.ref && across(t.ref.area);
+      // (which half it takes: before or after along the area, before or after across it beside)
+      const alongX = t.kind === "before" || t.kind === "after" ? wide : !wide, first = t.kind === "before" || t.kind === "besideBefore";
+      const half = alongX ? { left: first ? b.left : b.left + b.width / 2, top: b.top, width: b.width / 2, height: b.height } : { left: b.left, top: first ? b.top : b.top + b.height / 2, width: b.width, height: b.height / 2 };
+      r = t.kind === "group" ? b : half;
     } else if (t.kind === "area") {
       const s = this.o.root.querySelector(".pt-stage")!.getBoundingClientRect(), size = this.layout.areas[t.area].size;
-      r = t.area === "left" ? { left: s.left, top: s.top, width: Math.min(size, s.width / 2), height: s.height } : t.area === "right" ? { left: s.right - Math.min(size, s.width / 2), top: s.top, width: Math.min(size, s.width / 2), height: s.height } : { left: s.left, top: s.bottom - Math.min(220, s.height / 2), width: s.width, height: Math.min(220, s.height / 2) };
+      r = t.area === "left" ? { left: s.left, top: s.top, width: Math.min(size, s.width / 2), height: s.height } : t.area === "right" ? { left: s.right - Math.min(size, s.width / 2), top: s.top, width: Math.min(size, s.width / 2), height: s.height } : t.area === "top" ? { left: s.left, top: s.top, width: s.width, height: Math.min(220, s.height / 2) } : { left: s.left, top: s.bottom - Math.min(220, s.height / 2), width: s.width, height: Math.min(220, s.height / 2) };
     } else r = { left: px - 40, top: py - 14, width: 280, height: 320 };
     Object.assign(this.drop.style, { left: `${r.left - root.left}px`, top: `${r.top - root.top}px`, width: `${r.width}px`, height: `${r.height}px` });
     this.drop.dataset["kind"] = t.kind;
@@ -831,9 +903,23 @@ export class Dock {
       target.panels.push(...ids);
       target.active = ids[0]!;
     } else if ((t.kind === "before" || t.kind === "after") && "area" in t.ref) {
+      // (a row of its own, before or after the target's whole row)
+      const list = this.layout.areas[t.ref.area].groups, { from, to } = this.rowOf(t.ref.area, list.indexOf(target!));
+      list.splice(t.kind === "before" ? from : to + 1, 0, g);
+    } else if ((t.kind === "besideBefore" || t.kind === "besideAfter") && "area" in t.ref) {
+      // (beside the target in its row; put before a row's first group, it leads the row and takes the row's size)
       const list = this.layout.areas[t.ref.area].groups, at = list.indexOf(target!);
-      list.splice(t.kind === "before" ? at : at + 1, 0, g);
-    } else if (t.kind === "before" || t.kind === "after") {
+      if (t.kind === "besideAfter") list.splice(at + 1, 0, { ...g, beside: true });
+      else {
+        if (target!.beside) g.beside = true;
+        else {
+          g.size = target!.size;
+          target!.size = 0;
+          target!.beside = true;
+        }
+        list.splice(at, 0, g);
+      }
+    } else if (t.kind !== "area" && t.kind !== "float" && t.kind !== "group") {
       // (a floating group: tabs only)
       target!.panels.push(...ids);
       target!.active = ids[0]!;

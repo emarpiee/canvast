@@ -16,6 +16,7 @@
 - **Changed:** tooltips are the theme turned over (light on the dark theme, dark on the light one), so they stand out over any bar or canvas ([Painting](MANUAL.md#painting))
 - **Changed:** a painting panel's scrollbar sits in its edge's spacing: the words end as far from the right edge as they start from the left ([Painting](MANUAL.md#painting))
 - **Fixed:** a painting at 100 % is drawn on whole screen pixels whatever the view's size (it could fall half a pixel off and look soft) ([Painting](MANUAL.md#painting))
+- **Added:** Painting view panels side by side (a panel dropped on another's left or right part splits it, with a splitter between them) and a dock above the painting, as the original's ([Painting](MANUAL.md#painting))
 - **Added:** the Transform tool and reference images snap as the shape tools do (grid, guides, the image's bounds and centre), `Ctrl` while dragging for none, canvast's one key rule for a selection box ([Painting](MANUAL.md#painting))
 - **Changed:** every window of the Painting view has one layout: its title and buttons stay, what is between them scrolls; Configure Toolbars and Resource libraries' lists look as every list ([Painting](MANUAL.md#painting))
 - **Changed:** floating panels and the Painting view's windows stay whole inside the view, moved or sized, never past its edges ([Painting](MANUAL.md#painting))

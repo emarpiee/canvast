@@ -2646,7 +2646,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const el = panels.tools, box = el.firstElementChild as HTMLElement | null;
     if (!box) return;
     const icon = toolIcon(), btn = icon + 10, cs = getComputedStyle(el);
-    const across = !!el.closest(".pt-area.is-bottom, .pt-float.is-wide");
+    const across = !!el.closest(".pt-area.is-bottom, .pt-area.is-top, .pt-float.is-wide");
     const room = across ? el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) : el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     const side = el.closest(".pt-area.is-right") ? "rtl" : "ltr";
     box.style.setProperty("--pt-ticon", `${icon}px`);
