@@ -211,7 +211,7 @@ try {
   }
   // (the canvas's side panels: where their scrollbar sits beside what they show)
   try {
-    await page.getByRole("button", { name: /^Canvas/ }).first().click();
+    await run("go.canvas");
     await page.waitForTimeout(600);
     for (const name of ["layers", "bookmarks", "styles", "tags", "adjust"]) {
       await run(`panel.${name}`).catch(() => {});
