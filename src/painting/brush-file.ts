@@ -61,14 +61,26 @@ export function readPresetXml(xml: string): PresetText | null {
   return { name: attr("name"), engine: attr("paintopid"), params: paramsOf(xml) };
 }
 /** The params of the original's settings text (a preset's, or a filter's configuration inside one): each param's name and words; text
- *  held in pieces to keep a "]]>" inside is joined again. */
+ *  held in pieces to keep a "]]>" inside is joined again, and a "bytearray" one (kept in base64, as a MyPaint brush) read back as the
+ *  original reads it: its text, or its base64 as it is when it holds a picture or other bytes, for their own readers. */
 export function paramsOf(xml: string): Map<string, string> {
   const params = new Map<string, string>();
   for (const m of xml.matchAll(/<param\b([^>]*?)(?:\/>|>(?:<!\[CDATA\[([\s\S]*?)\]\]>|([^<]*))<\/param>)/g)) {
     const name = /\bname="([^"]*)"/.exec(m[1]!)?.[1];
-    if (name !== undefined) params.set(unesc(name), m[2] !== undefined ? m[2].replace(/\]\]\]\]><!\[CDATA\[>/g, "]]>") : unesc(m[3] ?? ""));
+    if (name === undefined) continue;
+    const value = m[2] !== undefined ? m[2].replace(/\]\]\]\]><!\[CDATA\[>/g, "]]>") : unesc(m[3] ?? "");
+    params.set(unesc(name), /\btype="bytearray"/.test(m[1]!) ? bytesText(value) : value);
   }
   return params;
+}
+/** A base64 "bytearray" param's text when its bytes are text; else its base64 as it was. */
+function bytesText(b64: string): string {
+  try {
+    const bin = atob(b64.replace(/\s+/g, ""));
+    return new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+  } catch {
+    return b64;
+  }
 }
 
 // ---- settings into a brush
@@ -204,14 +216,16 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   const engine = t.engine || p.get("paintop") || "";
   if (!ENGINES.has(engine)) return { brush: null, notes: [`its ${engine || "unknown"} engine is not in this app yet`], missing };
   // (the quick, shape and MyPaint brushes keep no tip: a hard round one stands for it, the quick brush's diameter and spacing its own keys, as the original's)
-  const def = engine === "roundmarker" || engine === "experimentbrush" || engine === "mypaintbrush"
+  // (the grid, particle, deform, curve and spray engines keep no tip of their own either, as the original's: their sizes are their own keys)
+  const tipless = !p.has("brush_definition") && TIPLESS.has(engine);
+  const def = engine === "roundmarker" || engine === "experimentbrush" || engine === "mypaintbrush" || tipless
     ? { tip: autoTip(), size: Math.max(0.01, Math.min(1000, num(p.get("diameter"), 30))), spacing: Math.max(0.01, num(p.get("spacing"), 0.02)), auto: yes(p.get("useAutoSpacing")) ? num(p.get("autoSpacingCoeff"), 1) : null }
     : tipOf(p.get("brush_definition") ?? "");
   if (!def) return { brush: null, notes: ["its tip could not be read"], missing };
   let size = def.size;
   if (def.tip.type === "image") {
     if (!def.tip.file) return { brush: null, notes: ["its tip has no picture"], missing };
-    if (/\.svg$/i.test(def.tip.file) || /\.abr$/i.test(def.tip.file)) notes.push("its tip is a kind of picture this app does not read yet: a round tip stands in");
+    if (/\.abr$/i.test(def.tip.file)) notes.push("its tip is a kind of picture this app does not read yet: a round tip stands in");
     else if (!hasTipPicture(def.tip.file)) missing.push(def.tip.file);
     // (a picture tip's size: its picture's width at its scale)
     const pic = tipPicture(def.tip.file);
@@ -550,7 +564,35 @@ export async function pictureOf(bytes: Uint8Array): Promise<{ w: number; h: numb
   }
 }
 
-/** A tip picture made known from its file (.gbr, .gih, or a picture). True when it was read. */
+/** An SVG tip as the original draws it: 1000 px wide at its view box's shape, on white (null when it has no size). */
+async function svgTipOf(bytes: Uint8Array): Promise<{ w: number; h: number; px: Uint8ClampedArray } | null> {
+  const text = new TextDecoder().decode(bytes), head = /<svg\b[^>]*>/i.exec(text)?.[0] ?? "";
+  const box = /\bviewBox\s*=\s*"([^"]*)"/i.exec(head)?.[1]?.trim().split(/[\s,]+/).map(Number);
+  const len = (k: string): number => parseFloat(new RegExp(`\\b${k}\\s*=\\s*"([^"]*)"`, "i").exec(head)?.[1] ?? "");
+  const [bw, bh] = box && box.length === 4 ? [box[2]!, box[3]!] : [len("width"), len("height")];
+  if (!(bw > 0) || !(bh > 0)) return null;
+  const w = 1000, h = Math.max(1, Math.trunc((1000 * bh) / bw));
+  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: "image/svg+xml" }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const x = c.getContext("2d", { willReadFrequently: true })!;
+    x.fillStyle = "#fff";
+    x.fillRect(0, 0, w, h);
+    x.drawImage(img, 0, 0, w, h);
+    return { w, h, px: x.getImageData(0, 0, w, h).data };
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** A tip picture made known from its file (.gbr, .gih, .svg, or a picture). True when it was read. */
 export async function addTipFile(name: string, bytes: Uint8Array): Promise<boolean> {
   if (/\.gbr$/i.test(name)) {
     const g = readGbr(bytes);
@@ -562,8 +604,15 @@ export async function addTipFile(name: string, bytes: Uint8Array): Promise<boole
     if (g) addTipPipe(name, g.pipe, g.pictures);
     return !!g;
   }
-  const pic = await pictureOf(bytes);
+  const pic = /\.svg$/i.test(name) ? await svgTipOf(bytes) : await pictureOf(bytes);
   if (!pic) return false;
+  // (an SVG tip is a mask, as the original's: grey only, its colours never painted)
+  if (/\.svg$/i.test(name)) {
+    const a = new Float32Array(pic.w * pic.h);
+    for (let i = 0; i < a.length; i++) a[i] = pictureCoverage(pic.px[i * 4]!, pic.px[i * 4 + 1]!, pic.px[i * 4 + 2]!, 255);
+    addTipPicture(name, pic.w, pic.h, a);
+    return true;
+  }
   const a = new Float32Array(pic.w * pic.h);
   for (let i = 0; i < a.length; i++) a[i] = pictureCoverage(pic.px[i * 4]!, pic.px[i * 4 + 1]!, pic.px[i * 4 + 2]!, pic.px[i * 4 + 3]!);
   addTipPicture(name, pic.w, pic.h, a, pic.px);
@@ -682,6 +731,7 @@ export interface ResourceIndex {
   files: Record<string, IndexedFile>;
 }
 export const emptyIndex = (): ResourceIndex => ({ v: 5, files: {} });
+const TIPLESS = new Set(["gridbrush", "particlebrush", "deformbrush", "curvebrush", "spraybrush"]);
 const ENGINES = new Set(["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker", "experimentbrush", "duplicate", "tangentnormal", "hairybrush", "mypaintbrush"]);
 
 /** A preset file's own picture, small (96 px), as a data address; null where pictures cannot be made (or it is not one). */

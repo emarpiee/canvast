@@ -1189,7 +1189,7 @@ Paint with the brushes you already have: brush files from other painting apps, a
 
 | | |
 | --- | --- |
-| Bring them in | **Import brushes** in the Brushes panel: brush presets (`.kpp`), MyPaint brushes (`.myb`), bundles (`.bundle`), brush tips (`.gbr`, `.gih`, `.png`) and patterns (`.pat`) |
+| Bring them in | **Import brushes** in the Brushes panel: brush presets (`.kpp`), MyPaint brushes (`.myb`), bundles (`.bundle`), brush tips (`.gbr`, `.gih`, `.png`, `.svg`: an SVG tip is drawn as a grey mask, as the original does) and patterns (`.pat`). Presets of every engine the app paints are read as the original saves them, those that keep no tip of their own (particle, grid, deform) and MyPaint ones too |
 | Animated tips | An animated tip (`.gih`) holds several pictures; each dab paints the one its header picks, as the original's: one after another, at random, by the stroke's direction (thick-paint brushes with their light drawn in turn their light with the stroke), by pressure, by the pen's tilt or by speed |
 | Where they go | The resource folder in the Library (Settings › Painting, *Painting resources* at first), each kind in its own folder: bundles, brushes, paintoppresets, patterns, gradients, palettes, gamutmasks, workspaces and tags. Files you put there yourself are read too (gradients: `.ggr` and `.svg` files in its gradients folder, and those in bundles); **Reload resources** reads them again |
 | Find them | By a bundle's tags, picked at the top of the panel, or by name in the search box of its action bar, at its bottom |

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { STARTER_BRUSHES } from "../../src/painting/brushes";
-import { brushFromPreset } from "../../src/painting/brush-file";
+import { brushFromPreset, readPresetXml } from "../../src/painting/brush-file";
 import { cssFont } from "../../src/painting/tip";
 import { presetOf, readCurveOption, writeCurveOption, DEFAULT_CURVE_TEXT } from "../../src/painting/preset";
 
@@ -157,6 +157,8 @@ describe("the particle engine's brushes", () => {
     expect(b.particle).toEqual({ count: 50, iterations: 10, gravity: -0.5, weight: 0.2, scaleX: 0.3, scaleY: 0.3 });
     const back = brushFromPreset({ name: "p", engine: "particlebrush", params: presetOf(b).params }, "p2.kpp").brush!;
     expect(back.particle).toEqual(b.particle);
+    // (the original's own particle, grid and deform presets keep no tip at all: read all the same)
+    for (const engine of ["particlebrush", "gridbrush", "deformbrush"]) expect(brushFromPreset({ name: "t", engine, params: new Map([["paintop", engine]]) }, "t.kpp").brush).not.toBeNull();
   });
 });
 
@@ -300,6 +302,9 @@ describe("the MyPaint engine's brushes", () => {
     const back = presetOf(b).params, j = JSON.parse(back.get("MyPaint/json")!);
     expect([+j.settings.radius_logarithmic.base_value.toFixed(3), j.settings.hardness.inputs.pressure, back.get("MyPaint/opcity")]).toEqual([3, [[0, 0], [1, 0.3]], "1"]);
     expect(brushFromPreset({ name: "m", engine: "mypaintbrush", params: back }, "m2.kpp").brush!.size).toBeCloseTo(b.size, 6);
+    // (as the original saves it: its brush in base64, a "bytearray" param, read back as its text)
+    const saved = readPresetXml(`<Preset paintopid="mypaintbrush" name="m"><param name="MyPaint/json" type="bytearray">${btoa(json)}</param></Preset>`)!;
+    expect(brushFromPreset(saved, "m3.kpp").brush!.size).toBeCloseTo(b.size, 6);
   });
   it("reads and writes a text tip as the original keeps it (its text, font, pipe mode and scale)", () => {
     const def = '<Brush type="kis_text_brush" spacing="0.2" text="A &quot;b&quot;" font="Serif,12,-1,5,75,1,0,0,0,0" pipe="true" scale="0.5" angle="0" BrushVersion="2"/>';
