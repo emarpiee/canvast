@@ -326,6 +326,32 @@ export function openSavePreset(ctx: ImageWindowCtx, o: { name: string; existing:
  * Tablet Settings, as the original's page of that name: the pressure curve every brush's pressure goes through first (each brush's own
  * curves are in the brush editor). Its points are kept as they are let go (`keep`), Reset puts the straight line back.
  */
+/**
+ * The timelapse's Export window, as the original's Recorder export: a video or a GIF, its pictures a second, the finished painting shown
+ * first and held at the end, its longest side (0: as recorded) and the Library folder it goes to. The film's length is shown as it is set.
+ */
+export function openTimelapseExport(ctx: ImageWindowCtx, kept: { format: string; fps: number; first: number; last: number; size: number; folder: string }, pictures: number): void {
+  const length = (v: Values): string => `${pictures} ${pictures === 1 ? "picture" : "pictures"}: a film of ${(pictures / Number(v["fps"]) + Number(v["first"]) + Number(v["last"])).toFixed(1)} s`;
+  openForm(ctx, {
+    title: "Export timelapse",
+    testid: "painting-timelapse-export",
+    values: { ...kept },
+    sections: (v) => [
+      { title: length(v), items: [
+        { k: "format", t: "choice", label: "Format", opts: [["video", "Video"], ["gif", "GIF"]], def: "video" } as PaintSetting,
+        { k: "fps", t: "range", label: "Frame rate", min: 1, max: 60, step: 1, def: 30, usual: [1, 60], tip: "Pictures a second" } as PaintSetting,
+        { k: "first", t: "range", label: "Result first", min: 0, max: 20, step: 0.5, def: 2, usual: [0, 10], tip: "Seconds the finished painting is shown first" } as PaintSetting,
+        { k: "last", t: "range", label: "Hold the end", min: 0, max: 20, step: 0.5, def: 5, usual: [0, 10], tip: "Seconds the finished painting stays at the end" } as PaintSetting,
+        { k: "size", t: "range", label: "Longest side", min: 0, max: 4096, step: 1, def: 0, usual: [0, 1920], tip: "In px; 0: as recorded (a GIF without it: under 2 MB)" } as PaintSetting,
+        { k: "folder", t: "text", label: "Library folder", def: kept.folder, max: 60 } as PaintSetting,
+      ] },
+    ],
+    // (the length in the heading follows the values)
+    set: () => undefined,
+    ok: (v) => ctx.run("exportTimelapse", { format: v["format"], fps: Number(v["fps"]), first: Number(v["first"]), last: Number(v["last"]), size: Number(v["size"]), folder: String(v["folder"]) }),
+  });
+}
+
 export function openTabletSettings(ctx: ImageWindowCtx, curve: { get(): Curve; keep(points: Curve): void; reset(): void }): void {
   const dlg = openForm(ctx, {
     title: "Tablet Settings",

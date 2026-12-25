@@ -23,6 +23,8 @@
 - **Fixed:** the pressure curves (Tablet Settings, the brush editor, Curves) are drawn sharp at any size ([Painting brushes](MANUAL.md#painting-brushes))
 - **Fixed:** Ctrl+Enter opens the command palette in the Painting view too, and Ctrl with the right button takes the second colour instead of opening the pie ([Painting](MANUAL.md#painting))
 
+- **Changed:** the timelapse as Krita's Recorder: its pictures at the painting's own size at first (Half or Quarter to choose) with a Quality setting, and one **Export…** window (video or GIF, frame rate, the finished painting shown first and held at the end, its size and the Library folder it goes to, kept for next time) ([Timelapse](MANUAL.md#timelapse))
+
 ### Before you update
 
 - PhotoCraft is gone

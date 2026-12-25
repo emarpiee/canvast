@@ -750,8 +750,17 @@ export const PAINTING_ACTIONS = {
   checkpointBack: { title: "Back to checkpoint", hint: "The layer as it was then", kind: "edit", icon: "history", options: [LAYER, { name: "id", type: "text", doc: "the checkpoint's id", required: true }] },
   checkpointDelete: { title: "Delete checkpoint", hint: "Its layer is not changed", kind: "edit", icon: "trash", options: [LAYER, { name: "id", type: "text", doc: "the checkpoint's id", required: true }] },
   // the recorder
-  record: { title: "Timelapse", hint: "A small picture every few strokes", kind: "view", icon: "film", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }, { name: "every", type: "number", doc: "strokes between pictures", min: 1, max: 64 }] },
+  record: { title: "Timelapse", hint: "A small picture every few strokes", kind: "view", icon: "film", options: [{ name: "on", type: "boolean", doc: "on or off (default: the other)" }, { name: "every", type: "number", doc: "strokes between pictures", min: 1, max: 64 }, { name: "resolution", type: "number", doc: "the pictures' size: 0 the painting's, 1 half, 2 a quarter", min: 0, max: 2 }, { name: "quality", type: "number", doc: "the pictures' quality, 1 to 100 (default 80)", min: 1, max: 100 }] },
   recordClear: { title: "Clear timelapse", hint: "Its pictures go; the painting stays", kind: "edit", icon: "trash" },
+  exportTimelapse: { title: "Export timelapse", hint: "Its speed, length and size first", kind: "file", icon: "fileVideo", options: [
+    { name: "ask", type: "boolean", doc: "show the Export window first (default: export with the options given and those kept)" },
+    { name: "format", type: "choice", doc: "a video (MP4 where the browser makes it, else WebM) or a GIF", choices: ["video", "gif"] },
+    { name: "fps", type: "number", doc: "pictures a second", min: 1, max: 60 },
+    { name: "first", type: "number", doc: "seconds the finished painting is shown first", min: 0, max: 20 },
+    { name: "last", type: "number", doc: "seconds the finished painting is held at the end", min: 0, max: 20 },
+    { name: "size", type: "number", doc: "longest side in px (0: as recorded)", min: 0, max: 4096 },
+    { name: "folder", type: "text", doc: "the Library folder it goes to (empty: the paintings' folder)" },
+  ] },
   exportGif: { title: "Timelapse GIF", hint: "Short and small, to share", kind: "file", icon: "film" },
   exportVideo: { title: "Timelapse video", hint: "Every picture, as a video", kind: "file", icon: "fileVideo" },
 } as const satisfies Record<string, ActionSpec>;

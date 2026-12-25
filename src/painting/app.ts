@@ -8,7 +8,7 @@ import { LAYER_BLEND_OPTS } from "./composite-ops";
 import { CUMULATIVE_DEFAULTS, type CumulativeUndo } from "./engine";
 import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendName, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES } from "./engine";
 import * as ops from "./ops";
-import { Recorder } from "./recorder";
+import { type FilmOptions, FILM_DEFAULTS, Recorder, cleanFilm } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, penSettings, type SmoothingOptions } from "./smoothing";
 import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAULTS, type MeasureUnit, type PaintSetting, type SamplerOptions, type SettingRowsOptions, cleanLiquify, GRANULARITIES, type LiquifyOptions, TRANSFORM_MODES, type TransformMode, WARP_TYPES } from "./tool-options";
@@ -42,7 +42,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openAsk, openCumulativeUndo, openTabletSettings, openTabletTester, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openAsk, openCumulativeUndo, openTabletSettings, openTimelapseExport, openTabletTester, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, exactBounds, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -306,6 +306,11 @@ interface Prefs {
   /** What a new selection does to the one there, when no key changes it (Tool Options of the selection tools). */
   selectAction: SelectMode;
   every: number;
+  /** The timelapse's pictures: their size (0 whole, 1 half, 2 a quarter) and quality (1 to 100), as the original's Recorder. */
+  recRes: number;
+  recQuality: number;
+  /** How a timelapse is exported (the original's Recorder export), its kind and the Library folder it goes to ("": the paintings' folder). */
+  film: FilmOptions & { format: "gif" | "video"; folder: string };
   /** Each brush's blending mode and tip turn, when not the default. */
   blends: Record<string, BlendMode>;
   angles: Record<string, number>;
@@ -415,7 +420,12 @@ function cleanCumulative(o: unknown): Prefs["cumulative"] {
 }
 /** The largest Maximum brush size can be set to (the original's). */
 const MAX_BRUSH_SIZE = 10000;
-const DEFAULT_PREFS: Prefs = { v: 2, ownTags: [], hiddenTags: [], brush: FIRST_BRUSH, sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+/** The kept export options of the timelapse, cleaned. */
+function cleanFilmPrefs(v: unknown): Prefs["film"] {
+  const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
+  return { ...cleanFilm(o), format: o["format"] === "gif" ? "gif" : "video", folder: typeof o["folder"] === "string" ? o["folder"].trim().slice(0, 60) : "" };
+}
+const DEFAULT_PREFS: Prefs = { v: 2, ownTags: [], hiddenTags: [], brush: FIRST_BRUSH, sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, recRes: 0, recQuality: 80, film: { ...FILM_DEFAULTS, format: "video", folder: "" }, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -456,6 +466,9 @@ function readPrefs(raw: string): Prefs {
       smoothing: cleanSmoothing(o.smoothing as Partial<Record<keyof SmoothingOptions, unknown>> | undefined),
       selectAction: (SELECT_MODES as readonly unknown[]).includes(o.selectAction) ? (o.selectAction as SelectMode) : "replace",
       every: typeof o.every === "number" && o.every >= 1 && o.every <= 64 ? Math.round(o.every) : DEFAULT_PREFS.every,
+      recRes: o.recRes === 1 || o.recRes === 2 ? o.recRes : 0,
+      recQuality: typeof o.recQuality === "number" && o.recQuality >= 1 && o.recQuality <= 100 ? Math.round(o.recQuality) : 80,
+      film: cleanFilmPrefs(o.film),
       blends: Object.fromEntries(Object.entries(typeof o.blends === "object" && o.blends ? o.blends : {}).filter(([k, v]) => knownBrush(k) && (BLEND_MODES as readonly string[]).includes(v as string))) as Record<string, BlendMode>,
       angles: nums(o.angles, 0, 360),
       last: typeof o.last === "string" && knownBrush(o.last) ? o.last : DEFAULT_PREFS.last,
@@ -733,6 +746,8 @@ export interface PaintingApp {
   state(): Record<string, unknown>;
   /** Export Images: each composition ticked for export, its name and the painting as it shows with it (null: no painting). */
   compositionPictures(): Array<{ name: string; canvas: Canvas }> | null;
+  /** The timelapse's export options, with what is given here kept for next time (its folder "": the paintings' folder). */
+  filmOptions(o: Record<string, unknown>): Prefs["film"];
   /** A small picture of a brush's stroke. */
   brushPreview(b: Brush, w: number, h: number): Canvas;
   /** The brush in use as the brush editor shows it (as changed), and its settings as a preset file would keep them. */
@@ -943,6 +958,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const newRecorder = (): Recorder => {
     const r = new Recorder();
     r.every = prefs.every;
+    r.resolution = prefs.recRes;
+    r.quality = prefs.recQuality;
     r.onFrames = () => {
       if (r === recorder && !playTimer) drawRecorder();
     };
@@ -2448,19 +2465,21 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const el = panels.recorder, n = recorder.count;
     el.innerHTML = `<div class="pt-rec-rows" data-rec-rows role="group" aria-label="Timelapse settings"></div>
       <div class="pt-film"><canvas data-film width="240" height="150" aria-label="The timelapse"></canvas>
-        <p class="pt-film-line" data-film-line>${n ? `${n} ${n === 1 ? "picture" : "pictures"}, ${(n / 10).toFixed(1)} s` : recorder.on ? "Paint: a picture is taken every few strokes." : "Off. Turn it on to keep a picture every few strokes."}</p></div>
+        <p class="pt-film-line" data-film-line>${n ? `${n} ${n === 1 ? "picture" : "pictures"}, ${(n / prefs.film.fps).toFixed(1)} s` : recorder.on ? "Paint: a picture is taken every few strokes." : "Off. Turn it on to keep a picture every few strokes."}</p></div>
 `;
-    bars.recorder!.innerHTML = `<button type="button" class="pt-btn" data-play aria-label="Play the timelapse" title="Play">${I(playTimer ? "pause" : "play")}</button>${actBtn("exportGif", n ? "" : "disabled")}${actBtn("exportVideo", n ? "" : "disabled")}${actBtn("recordClear", n ? "" : "disabled")}`;
+    bars.recorder!.innerHTML = `<button type="button" class="pt-btn" data-play aria-label="Play the timelapse" title="Play">${I(playTimer ? "pause" : "play")}</button>${actBtn("exportTimelapse", n ? "" : "disabled")}${actBtn("recordClear", n ? "" : "disabled")}`;
     // (its settings on the app's own rows: recording, and how many strokes between two pictures)
     host.settingRows(el.querySelector<HTMLElement>("[data-rec-rows]")!, {
       sections: () => [{ title: "", items: [
         { k: "on", t: "toggle", label: "Record", def: false, tip: "Record a timelapse" },
         { k: "every", t: "choice", label: "Every", opts: [1, 2, 4, 8, 16].map((k) => [String(k), k === 1 ? "Stroke" : `${k} strokes`] as const), def: "4", dropdown: true, tip: "Strokes between pictures" },
+        { k: "resolution", t: "choice", label: "Resolution", opts: [["0", "Original"], ["1", "Half"], ["2", "Quarter"]], def: "0", dropdown: true, tip: "The pictures' size, of the painting's" },
+        { k: "quality", t: "range", label: "Quality", min: 1, max: 100, step: 1, def: 80, usual: [1, 100], tip: "Smaller files below, finer pictures above" },
       ] }],
-      get: (k) => (k === "on" ? recorder.on : String(recorder.every)),
-      // commands: painting.record (on and off, how often)
-      set: (k, v) => host.runCommand("record", k === "on" ? { on: v === true } : { every: Number(v) }),
-      reset: (keys) => keys.forEach((st) => host.runCommand("record", st.k === "on" ? { on: false } : { every: 4 })),
+      get: (k) => (k === "on" ? recorder.on : k === "resolution" ? String(prefs.recRes) : k === "quality" ? prefs.recQuality : String(recorder.every)),
+      // commands: painting.record (on and off, how often, the pictures' size and quality)
+      set: (k, v) => host.runCommand("record", k === "on" ? { on: v === true } : { [k]: Number(v) }),
+      reset: (keys) => keys.forEach((st) => host.runCommand("record", st.k === "on" ? { on: false } : { [st.k]: st.k === "every" ? 4 : st.k === "quality" ? 80 : 0 })),
       noHeads: true,
     }).build();
     void showFilm(Math.max(0, n - 1));
@@ -7939,11 +7958,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return ok;
       }
       case "record": {
-        const every = num(o["every"]);
+        const every = num(o["every"]), res = num(o["resolution"]), quality = num(o["quality"]);
         if (every !== undefined) {
           recorder.every = clamp(Math.round(every), 1, 64);
           prefs.every = recorder.every;
           keep();
+        }
+        // (the pictures' size and quality, for every open painting's timelapse from its next picture, as the original's Recorder)
+        if (res !== undefined || quality !== undefined) {
+          if (res !== undefined) prefs.recRes = clamp(Math.round(res), 0, 2);
+          if (quality !== undefined) prefs.recQuality = clamp(Math.round(quality), 1, 100);
+          for (const r of [recorder, ...docs.map((d) => d.recorder)]) (r.resolution = prefs.recRes), (r.quality = prefs.recQuality);
+          keep();
+          drawRecorder();
+          return { ok: true, what: "Timelapse quality" };
         }
         if (typeof o["on"] === "boolean" || every === undefined) {
           recorder.on = typeof o["on"] === "boolean" ? o["on"] : !recorder.on;
@@ -7954,6 +7982,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
         drawRecorder();
         return { ok: true, what: recorder.on ? "on" : "off" };
+      }
+      case "exportTimelapse": {
+        // (the original's Recorder Export window: asked here, made by the host)
+        if (!recorder.count) return fail("The timelapse has no pictures yet.");
+        openTimelapseExport(imageCtx, { ...prefs.film, folder: prefs.film.folder || String(host.setting("folder") ?? "") }, recorder.count);
+        return { ok: true, what: "Asked" };
       }
       case "recordClear":
         recorder.clear();
@@ -10099,6 +10133,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       for (let i = 0; i < a.length; i++) sum += a[i]!;
       return sum / (a.length * 255);
     },
+    filmOptions(o) {
+      prefs.film = cleanFilmPrefs({ ...prefs.film, ...o });
+      keep();
+      return { ...prefs.film };
+    },
     compositionPictures() {
       const p = painting;
       if (!p) return null;
@@ -10189,6 +10228,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         pose: { ...pose },
         recording: recorder.on,
         frames: recorder.count,
+        film: { ...prefs.film, resolution: prefs.recRes, quality: prefs.recQuality },
         checkpoints: p ? (p.checkpoints.get(p.active) ?? []).map((c) => ({ id: c.id, name: c.name })) : [],
         kept: p?.kept ?? 0,
         drawn: { ...drawn },

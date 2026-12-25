@@ -1291,16 +1291,18 @@ Keep a layer as it is before a bold change, and go back to it if the change does
 
 ### Timelapse
 
-Share how a painting grew: a small picture every few strokes, not a video of the screen.
+Share how a painting grew: a picture every few strokes, not a video of the screen, as Krita's Recorder keeps it.
 
 ![The Timelapse panel recording every 3 strokes, its last picture of the study, the number of pictures and buttons to play, make a GIF, make a video and clear](docs/screenshots/painting-timelapse.webp)
 
 | | |
 | --- | --- |
-| Record | Its switch in the Timelapse panel; a picture every 4 strokes at first (every stroke to every 16), a quarter of the painting's size. Undone strokes come off the count |
+| Record | Its switch in the Timelapse panel; a picture every 4 strokes at first (every stroke to every 16). Undone strokes come off the count |
+| Resolution | The pictures' size: **Original** (the painting's, at first), **Half** or **Quarter**, from the next picture |
+| Quality | 1 to 100 (80 at first): finer pictures above, smaller ones below |
 | Play | Plays in the panel |
-| Timelapse GIF | At most 30 seconds at 10 pictures a second and under 2 MB, to share; the last picture is held for a second. Into the Paintings folder |
-| Timelapse video | Every picture, 10 a second, as MP4 where the browser makes it, else WebM. It takes as long as it plays |
+| Export… | The **Export timelapse** window: **Format** (Video, as MP4 where the browser makes it, else WebM; or GIF), **Frame rate** (30 pictures a second at first), **Result first** (the finished painting shown for 2 s before the film), **Hold the end** (5 s), **Longest side** (0: as recorded; a GIF without one is kept under 2 MB) and the **Library folder** it goes to (the Paintings folder at first). Its heading says how long the film will be; what you choose is kept for next time. A video takes as long as it plays |
+| Timelapse GIF, Timelapse video | In the command palette: made at once with the options last chosen |
 | Kept | In the painting's file, beside its layers |
 
 ### Saving paintings

@@ -957,14 +957,25 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     d.say(`${made.length === 1 ? "1 group" : `${made.length} groups`} saved to the library`);
     return { ok: true, made, what: made.length === 1 ? "1 group saved" : `${made.length} groups saved` };
   }
-  async function keepFile(blob: Blob | null, name: string, what: string): Promise<Result> {
+  async function keepFile(blob: Blob | null, name: string, what: string, folder = ""): Promise<Result> {
     if (!blob) return { ok: false, error: `The ${what} could not be made here.` };
     const { record } = await assets.importFileDetailed(new File([blob], name, { type: blob.type }), true);
-    const where = await fileInLibrary(session, record.hash, settings.get("painting.folder"), ["timelapse"]);
+    const where = await fileInLibrary(session, record.hash, folder || settings.get("painting.folder"), ["timelapse"]);
     d.say(`The ${what} “${record.name}” is in ${where}`);
     return { ok: true, made: [record.hash], what: record.name };
   }
   const baseName = (a: PaintingApp): string => splitName(a.name).stem;
+  /** The timelapse made as a GIF or a video with its export options, into its Library folder. */
+  async function exportFilm(ap: PaintingApp, f: ReturnType<PaintingApp["filmOptions"]>): Promise<Result> {
+    const r = ap.recorder;
+    if (!r.count) return { ok: false, error: "The timelapse has no pictures yet." };
+    if (f.format === "gif") {
+      d.say("Making the GIF…");
+      return keepFile(await r.gif(f), `${baseName(ap)} timelapse.gif`, "timelapse GIF", f.folder);
+    }
+    d.say(`Making the video: it takes ${Math.max(1, Math.round(r.count / f.fps + f.first + f.last))} s`);
+    return keepFile(await r.video(f), `${baseName(ap)} timelapse.${MediaRecorder.isTypeSupported("video/mp4;codecs=avc1") ? "mp4" : "webm"}`, "timelapse video", f.folder);
+  }
 
   // ---- the painting resource folder: a library folder with a folder of its own for each kind (bundles, brushes, paintoppresets…)
   /** The resource folder's own folders by kind ("" the folder itself), made when missing if `make`; null when there is none. */
@@ -1698,12 +1709,18 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         d.say(made.length ? `${made.length} ${made.length === 1 ? "picture" : "pictures"} saved to the library` : "No composition is ticked for export");
         return { ok: true, made, what: `${made.length} pictures` };
       }
+      case "exportTimelapse": {
+        // (the Export window asked first, by the painting; else made with the options given, kept for next time)
+        if (o["ask"] === true) {
+          const r = ap.act(a, o, allowPaint);
+          return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
+        }
+        return exportFilm(ap, ap.filmOptions(o));
+      }
       case "exportGif":
-        d.say("Making the GIF…");
-        return keepFile(await ap.recorder.gif(), `${baseName(ap)} timelapse.gif`, "timelapse GIF");
+        return exportFilm(ap, { ...ap.filmOptions({}), format: "gif" });
       case "exportVideo":
-        d.say(`Making the video: it takes ${Math.max(1, Math.round((ap.recorder.count + 10) / 10))} s`);
-        return keepFile(await ap.recorder.video(), `${baseName(ap)} timelapse.${MediaRecorder.isTypeSupported("video/mp4;codecs=avc1") ? "mp4" : "webm"}`, "timelapse video");
+        return exportFilm(ap, { ...ap.filmOptions({}), format: "video" });
       case "imageSplit": {
         if (o["ask"] === true || !ap.painting) {
           const r = ap.act(a, o, allowPaint);

@@ -3643,7 +3643,7 @@ test.describe("the Painting view", () => {
     expect(await painted()).toEqual([true, true, true]);
   });
 
-  test("the timelapse takes a picture every few strokes and makes a GIF in the library", async ({ app }) => {
+  test("the timelapse takes a picture every few strokes and makes a GIF in the library, with the original's Recorder settings and Export window", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
     await command(p, "painting.record", { on: true, every: 2 });
@@ -3651,8 +3651,18 @@ test.describe("the Painting view", () => {
     for (let i = 0; i < 4; i++) await stroke(p, [[100 + i * 100, 100, 1], [150 + i * 100, 500, 1]]);
     await expect.poll(async () => (await state(p)).frames).toBe(first + 2);
     await command(p, "painting.exportGif");
-    const gif = (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name.endsWith("timelapse.gif"));
-    expect(gif).toBeTruthy();
+    const gifs = async (): Promise<number> => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries.filter((e) => e.name.includes("timelapse") && e.name.endsWith(".gif")).length;
+    expect(await gifs()).toBe(1);
+    // the original's Recorder settings and Export window: the pictures' size and quality kept; Export asks first, then makes it with the
+    // options given (a 200 px GIF at 10 a second into its own folder), kept for next time
+    await command(p, "painting.record", { resolution: 2, quality: 60 });
+    await p.getByTestId("painting-recorder-bar").getByRole("button", { name: /Export timelapse/ }).click();
+    const win = p.getByTestId("painting-timelapse-export");
+    await expect(win).toBeVisible();
+    await win.getByRole("button", { name: "Cancel" }).click();
+    await command(p, "painting.exportTimelapse", { format: "gif", fps: 10, first: 0, last: 1, size: 200, folder: "Timelapses" });
+    await expect.poll(gifs).toBe(2);
+    expect((await state(p) as unknown as { film: Record<string, unknown> }).film).toMatchObject({ format: "gif", fps: 10, size: 200, folder: "Timelapses", resolution: 2, quality: 60 });
   });
 
   test("pies: no key of their own until one is given; the right button opens the red brush pie, which shows the brushes with its tag; a move toward a value and letting go picks it; the middle picks the one before", async ({ app }) => {
