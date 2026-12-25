@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { readAsl, writeAsl } from "../../src/painting/asl";
+import { native, startNativeDab } from "../../src/painting/native-dab";
 import { bevelAlphas, bumpmap, cleanStyle, defaultStyle, dilate, hasEffects, satinAlpha, shadowAlpha, strokeAlpha, styleReach } from "../../src/painting/layer-style";
 
 describe("painting layer styles", () => {
@@ -27,6 +28,20 @@ describe("painting layer styles", () => {
 describe("Satin and Stroke", () => {
   // a 20 × 20 alpha with an opaque square from 5 to 14
   const W = 20, sq = Uint8Array.from({ length: W * W }, (_, i) => (i % W >= 5 && i % W < 15 && Math.floor(i / W) >= 5 && Math.floor(i / W) < 15 ? 255 : 0));
+  test("dilate in the compiled code gives the JavaScript's bytes, whole and part reaches", async () => {
+    await startNativeDab();
+    let seed = 9;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const w = 97, h = 61, a = new Uint8Array(w * h).map(() => (rnd() < 0.85 ? 0 : rnd() < 0.5 ? 255 : Math.floor(rnd() * 256)));
+    for (const r of [0.5, 1, 1.6, 3, 7.3, 20, 70]) {
+      native.on = false;
+      const js = dilate(a, w, h, r);
+      native.on = true;
+      const rs = dilate(a, w, h, r);
+      expect(rs.filter((v, i) => v !== js[i]).length, `reach ${r}`).toBe(0);
+      expect(rs.some((v) => v > 0)).toBe(true);
+    }
+  });
   test("the original's dilate grows the shape by its radius, the last px fading to nothing", () => {
     const d = dilate(sq, W, W, 3);
     expect([d[10 * W + 4], d[10 * W + 3], d[10 * W + 2]]).toEqual([255, 255, 0]);

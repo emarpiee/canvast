@@ -36,6 +36,9 @@ interface Exports {
   blend_room(n: number): number;
   sep_layer(n: number, op8: number): number;
   hsl_layer(n: number, m: number, op8: number): number;
+  morph_room(n: number, k: number): number;
+  morph_kernel(): number;
+  dilate(w: number, h: number, r: number): number;
   rgb_room(len: number): number;
   tex_room(len: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
@@ -282,4 +285,19 @@ function blendIn(dst: Uint8ClampedArray, src: Uint8ClampedArray, lut: Uint8Array
   if (!run(e, n)) return false;
   dst.set(new Uint8Array(e.memory.buffer, at, n * 4));
   return true;
+}
+
+/**
+ * `dilate` of `layer-style.ts` in the compiled code (`native/dab/src/morph.rs`): alpha `a` (`w` × `h`) grown by whole reach `R`, its
+ * kernel's rows as `kernel` (their count, then each one's dy, lo, hi, number of fading cells, and each cell's dx and weight). The same
+ * bytes; null when it cannot.
+ */
+export function nativeDilate(a: Uint8Array, w: number, h: number, R: number, kernel: readonly number[]): Uint8Array | null {
+  const e = ready();
+  if (!e || a.length !== w * h || !a.length) return null;
+  const at = e.morph_room(a.length, kernel.length);
+  new Uint8Array(e.memory.buffer, at, a.length).set(a);
+  new Float64Array(e.memory.buffer, e.morph_kernel(), kernel.length).set(kernel);
+  if (!e.dilate(w, h, R)) return null;
+  return new Uint8Array(e.memory.buffer, at, a.length).slice();
 }

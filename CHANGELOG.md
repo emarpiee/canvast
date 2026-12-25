@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.424 — Layer style outlines in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, the outlines of layer styles (Stroke outside, inside and centred, and the spread of shadows and glows) are grown and shrunk in Rust: 3 to 11 times faster for wide ones. Same pixels ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `native/dab/src/morph.rs`: `dilate`'s running sums and pixel loop, the kernel's rows from the page (`nativeDilate`); `painting-layer-style.test.ts` compares both ways.
+
 ## 1.4.423 — Colour blend modes in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, layers in a hue, saturation, lightness or colour blend mode (of every colour model), Tint, Darker and Lighter Color, the lighting and the normal-map modes are composited in Rust: about 2.5 times faster. Same pixels ([Painting layers](MANUAL.md#painting-layers)).

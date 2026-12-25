@@ -5,6 +5,7 @@
  * applied, moved by its distance and angle, then filled with the effect's colour and blended at its opacity times the layer's.
  */
 import { changesUnderClear, LAYER_BLEND_NAMES } from "./composite-ops";
+import { nativeDilate } from "./native-dab";
 import { gaussianBlur, gaussReach } from "./filter-convolve";
 import { resolveResource, type FilterIO, type FilterImage } from "./filter-kit";
 import { paintGradient, type Gradient, type GradientShape } from "./gradient";
@@ -334,6 +335,9 @@ export function dilate(a: Uint8Array, w: number, h: number, r: number): Uint8Arr
     }
     rows.push({ dy, lo, hi, fade });
   }
+  // (in the compiled code when it is ready: the same bytes)
+  const got = nativeDilate(a, w, h, R, [rows.length, ...rows.flatMap((k) => [k.dy, k.lo, k.hi, k.fade.length, ...k.fade.flat()])]);
+  if (got) return got;
   const sums = new Float64Array(h * (pw + 1));
   for (let y = 0; y < h; y++) {
     const o = y * (pw + 1);
