@@ -131,21 +131,6 @@ try {
   await page.waitForTimeout(400);
   await page.locator(".pop-menu").last().screenshot({ path: "look-menu-panels.png" }).catch((e) => console.log("panels shot", String(e).slice(0, 120)));
   await page.keyboard.press("Escape");
-  // (nested groups: the tick and the eye in their columns, the guides under each group's arrow)
-  try {
-    await run("painting.layerNew", { name: "Sketch" });
-    await run("painting.layerGroup", {});
-    await run("painting.layerGroup", {});
-    await run("painting.layerGroup", {});
-    await run("painting.showPanel", { panel: "layers", on: true });
-    await run("painting.dockPanel", { panel: "layers", float: true });
-    await page.waitForTimeout(500);
-    const lp = page.getByTestId("painting-panel-layers");
-    await lp.evaluate((p) => { const f = p.closest(".pt-float"); if (f) f.style.height = "560px"; });
-    await page.waitForTimeout(300);
-    await page.locator(".pt-float").filter({ has: lp }).screenshot({ path: "look-layers-nested.png" });
-    await run("painting.dockPanel", { panel: "layers", float: false });
-  } catch (e) { console.log("nested", String(e).slice(0, 160)); }
   // (the Layers panel with its find row open: colour labels, the name to find, then blending and opacity)
   await run("painting.showPanel", { panel: "layers", on: true });
   await page.getByRole("button", { name: "Filter the layers" }).first().click().catch((e) => console.log("layers filter", String(e).slice(0, 120)));
@@ -193,6 +178,21 @@ try {
     await page.keyboard.press("Escape");
     await run("painting.tool", { tool: "brush" });
   } catch (err) { console.log("ref gizmo", String(err).slice(0, 160)); }
+  // (nested groups: the tick and the eye in their columns, the guides under each group's arrow)
+  try {
+    await run("painting.layerNew", { name: "Sketch" });
+    await run("painting.layerGroup", {});
+    await run("painting.layerGroup", {});
+    await run("painting.layerGroup", {});
+    await run("painting.showPanel", { panel: "layers", on: true });
+    await run("painting.dockPanel", { panel: "layers", float: true });
+    await page.waitForTimeout(500);
+    const lp = page.getByTestId("painting-panel-layers");
+    await lp.evaluate((p) => { const f = p.closest(".pt-float"); if (f) f.style.height = "560px"; });
+    await page.waitForTimeout(300);
+    await page.locator(".pt-float").filter({ has: lp }).screenshot({ path: "look-layers-nested.png" });
+    await run("painting.dockPanel", { panel: "layers", float: false });
+  } catch (e) { console.log("nested", String(e).slice(0, 160)); }
   // (a dropdown's tick and a menu's: the same, at the right end; then every painting closed: the start page, and the tabs gone)
   await panel.locator(".cp-model").click().catch(() => {});
   await page.waitForTimeout(300);
