@@ -797,6 +797,11 @@ test("rotate a stroke with its handle: the shape turns, picking follows, one und
     expect(await box(id)).toEqual(flat);
     await p.keyboard.press("Control+y");
     expect(await box(id)).toEqual(tall);
+    // A double-click on the rotate handle (turned with the box: now right of it) turns it straight again, one undo step.
+    await p.mouse.dblclick(Math.round(tall.maxX) + 26, Math.round((tall.minY + tall.maxY) / 2));
+    await expect.poll(async () => (await p.evaluate(() => window.__canvastDebug.storedObjects())).find((o) => o.id === id)!["rot"] ?? 0).toBe(0);
+    await p.keyboard.press("Control+z");
+    expect(await box(id)).toEqual(tall);
     // Saved and reloaded (the view is saved with it).
     expect(await p.evaluate(() => window.__canvastDebug.flushSave())).toBe("saved");
     await p.reload();

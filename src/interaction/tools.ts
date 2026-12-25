@@ -3330,6 +3330,14 @@ export function attachTools(
   const onDoubleClick = (e: MouseEvent): void => {
     if (hooks.noDoubleClick) return void e.preventDefault();
     if (performance.now() - editor.fingerListAt < 1500) return; // (the lift of a long press is not the second click of a double-click)
+    if (!editor.readOnly && editor.selection.size && !editor.sourcePick && !editor.blockEdit()) {
+      // On the rotate handle: what is selected turns straight again (as Reset rotation), the same handle in every tool that shows it.
+      const vis = visible(), sel = selectedFrame(vis, editor, view.viewport), at = local(e);
+      if (sel && canRotate(vis, editor) && inRotateZone(at, sel.frame, sel.handle) && !itemLabelAt(hooks.labels(), at.x, at.y)) {
+        void pressCommand("item.resetRotation");
+        return;
+      }
+    }
     if (effectiveTool() === "path" && editor.pathDraft) {
       // The two presses of the double-click each placed a node on the same spot: keep one, and end the path.
       const d = editor.pathDraft;

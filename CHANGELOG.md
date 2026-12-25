@@ -10,6 +10,7 @@
 - **Changed:** a panel in tabs shows its name once, on its tab ([Painting](MANUAL.md#painting))
 - **Changed:** one tick for what is chosen in every list of the app (menus and dropdowns, in painting, the canvas, notes and the Library): at the row's right end in the accent; a chosen row no longer looks like the row under the pointer, and a check fails on any other tick ([The interface](MANUAL.md#the-interface-settings-and-keys))
 - **Changed:** the Colour panel's buttons (sliders, eyedropper, settings, turn back) sit in its title bar, as the Layers panel's, in the same size and colour as every panel's own buttons; with title bars off, a panel's own buttons keep a thin row instead of disappearing ([Painting](MANUAL.md#painting))
+- **Added:** a double-click on the rotate handle turns what is selected straight again ([Keyboard and pointer reference](MANUAL.md#keyboard-and-pointer-reference))
 - **Added:** with no painting open, a start page: a new painting, one to open, and the paintings opened lately ([Painting](MANUAL.md#painting))
 - **Fixed:** the only open painting could not be closed: its tab stays, with its ×; its name is no longer shown a second time in the top bar ([Painting](MANUAL.md#painting))
 - **Changed:** the Panels menu shows each panel's own icon and what it is for ([Painting](MANUAL.md#painting))
