@@ -25,6 +25,8 @@
 
 - **Changed:** the timelapse as Krita's Recorder: its pictures at the painting's own size at first (Half or Quarter to choose) with a Quality setting, and one **Export…** window (video or GIF, frame rate, the finished painting shown first and held at the end, its size and the Library folder it goes to, kept for next time) ([Timelapse](MANUAL.md#timelapse))
 
+- **Fixed before release:** the brush pies were empty with the new default brushes: red now holds Krita's *★ My Favorites*, green *Sketch* and blue *Paint* (a pie set to the old tags is moved over) ([Quick keys](MANUAL.md#quick-keys))
+
 ### Before you update
 
 - PhotoCraft is gone
