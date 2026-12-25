@@ -52,18 +52,23 @@ export class ExactPixels {
     this.rows(r, (t, ti, i, n) => out.set(t.subarray(ti, ti + n), i));
     return out;
   }
-  /** Every square over the rectangle made (as `read` makes them), for reading pixels of it one at a time with `pixel`. */
-  touch(r: Rect): void {
+  /**
+   * Every square over the rectangle made (as `read` makes them), and a reader of its pixels one at a time, with nothing copied: for
+   * pixel (x, y) of the rectangle it sets `square` to the square holding it and returns where its four numbers start in it.
+   */
+  pixels(r: Rect): (x: number, y: number) => number {
     this.rows(r, () => {});
+    const tx0 = Math.floor(r.x / TILE), ty0 = Math.floor(r.y / TILE), cols = Math.floor((r.x + r.w - 1) / TILE) - tx0 + 1;
+    const grid: Float32Array[] = [];
+    for (let ty = ty0; ty <= Math.floor((r.y + r.h - 1) / TILE); ty++) for (let tx = tx0; tx < tx0 + cols; tx++) grid.push(this.tile(tx, ty));
+    return (x, y) => {
+      const ax = r.x + x, ay = r.y + y, tx = Math.floor(ax / TILE), ty = Math.floor(ay / TILE);
+      this.square = grid[(ty - ty0) * cols + tx - tx0]!;
+      return ((ay - ty * TILE) * TILE + (ax - tx * TILE)) * 4;
+    };
   }
-  /** Pixel (x, y)'s four numbers into `out`, as `read` gives them. */
-  pixel(x: number, y: number, out: Float32Array): void {
-    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), t = this.tile(tx, ty), i = ((y - ty * TILE) * TILE + (x - tx * TILE)) * 4;
-    out[0] = t[i]!;
-    out[1] = t[i + 1]!;
-    out[2] = t[i + 2]!;
-    out[3] = t[i + 3]!;
-  }
+  /** The square of the last pixel `pixels`' reader found. */
+  square: Float32Array = new Float32Array(0);
   write(r: Rect, data: Float32Array): void {
     this.rows(r, (t, ti, i, n) => t.set(data.subarray(i, i + n), ti));
   }
@@ -231,8 +236,7 @@ export function sampleColour(src: ExactPixels, r: Rect, radius: number, mask: Fl
   for (;;) {
     const sr = radius > 0 ? unite(blow(r, 0.5 * (radius - 1)), minimal) : minimal;
     // (only the pixels sampled are read, from the squares a whole copy would have been made from)
-    src.touch(sr);
-    const px = new Float32Array(4), n = sr.w * sr.h;
+    const at = src.pixels(sr), n = sr.w * sr.h;
     const hx = new Halton(2), hy = new Halton(3);
     let c0 = 0, c1 = 0, c2 = 0, ta = 0, norm = 0;
     const take = (): void => {
@@ -242,11 +246,11 @@ export function sampleColour(src: ExactPixels, r: Rect, radius: number, mask: Fl
         const mx = sr.x + x - r.x, my = sr.y + y - r.y;
         w = Math.round((mask[my * r.w + mx] ?? 0) * 255);
       }
-      src.pixel(sr.x + x, sr.y + y, px);
-      c0 += px[0]! * w;
-      c1 += px[1]! * w;
-      c2 += px[2]! * w;
-      ta += px[3]! * w;
+      const i = at(x, y), px = src.square;
+      c0 += px[i]! * w;
+      c1 += px[i + 1]! * w;
+      c2 += px[i + 2]! * w;
+      ta += px[i + 3]! * w;
       norm += w;
     };
     const result = (): void => {

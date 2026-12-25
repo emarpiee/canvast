@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.421 — Wet paint picks up colour faster (2026-12-26)
+
+- **Changed:** in the painting tool, brushes that pick up the colour under them find each sampled pixel through a grid of the squares made once a dab: the widest colour-picking dabs about 15% faster. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.420 — Hatching brushes' shape in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, hatching brushes cut their lines to the brush's shape from Rust too, through the one shared step the filter brushes use. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
