@@ -3379,10 +3379,10 @@ test.describe("the Painting view", () => {
     // a double-click on its name: the hard round's own 100 %
     await p.locator('[data-tb="values"]').getByText("Opacity", { exact: true }).dblclick();
     await expect(op).toHaveValue("100");
-    // a pen passed on as hovering while pressed (no button, no pressure, not held by the browser): still followed far outside until lifted
+    // a pen whose tip is passed on as the eraser button, not held by the browser: it moves the slider and is followed far outside until lifted
     await op.evaluate((r) => {
       const b = r.getBoundingClientRect();
-      const ev = (type: string, x: number, y: number): PointerEvent => new PointerEvent(type, { pointerId: 77, pointerType: "pen", pressure: 0, button: 0, buttons: 0, isPrimary: true, bubbles: true, composed: true, clientX: x, clientY: y });
+      const ev = (type: string, x: number, y: number): PointerEvent => new PointerEvent(type, { pointerId: 77, pointerType: "pen", pressure: 0.4, button: type === "pointermove" ? -1 : 5, buttons: type === "pointerup" ? 0 : 32, isPrimary: true, bubbles: true, composed: true, clientX: x, clientY: y });
       r.dispatchEvent(ev("pointerdown", b.right - 4, b.top + b.height / 2));
       document.body.dispatchEvent(ev("pointermove", b.left - 300, b.top + 200));
       document.body.dispatchEvent(ev("pointerup", b.left - 300, b.top + 200));
@@ -4456,13 +4456,13 @@ test.describe("the Painting view", () => {
     const s1 = await strokes();
     await line("touch", 39);
     await expect.poll(strokes).toBe(s1 + 1);
-    // (a pen on a system that passes it on as hovering while it is pressed, no button and no pressure: it paints as a mouse does, not nothing)
+    // (a pen on a system that passes its tip on as the eraser button, with no pressure: it paints as a mouse does, not nothing)
     const at = async (kind: string, id: number, y: number, pressure: number): Promise<void> => {
       const pts = await Promise.all([100, 150, 200, 250, 300].map((x) => screenOf(p, x, y)));
       const n0 = await strokes();
       await p.evaluate(([kind, id, pts, pressure]) => {
         const el = document.querySelector<HTMLCanvasElement>(".pt-surface")!, ps = pts as { x: number; y: number }[];
-        const ev = (type: string, q: { x: number; y: number }): PointerEvent => new PointerEvent(type, { pointerId: id as number, pointerType: kind as string, pressure: type === "pointerup" ? 0 : (pressure as number), button: 0, buttons: type === "pointerup" || kind === "pen" ? 0 : 1, isPrimary: true, bubbles: true, clientX: q.x, clientY: q.y });
+        const ev = (type: string, q: { x: number; y: number }): PointerEvent => new PointerEvent(type, { pointerId: id as number, pointerType: kind as string, pressure: type === "pointerup" ? 0 : (pressure as number), button: kind === "pen" && type !== "pointermove" ? 5 : type === "pointermove" ? -1 : 0, buttons: type === "pointerup" ? 0 : kind === "pen" ? 32 : 1, isPrimary: true, bubbles: true, clientX: q.x, clientY: q.y });
         el.dispatchEvent(ev("pointerdown", ps[0]!));
         for (const q of ps.slice(1)) el.dispatchEvent(ev("pointermove", q));
         el.dispatchEvent(ev("pointerup", ps[ps.length - 1]!));
