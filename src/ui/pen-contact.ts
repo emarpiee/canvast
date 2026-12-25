@@ -25,6 +25,9 @@ function again(e: PointerEvent, to: Element): void {
     bubbles: true, cancelable: e.cancelable, composed: true,
   };
   const ev = new PointerEvent(e.type, init);
+  // (the points the pen sent between two frames go with it: without them a quick stroke is drawn as straight lines between frames)
+  if (typeof e.getCoalescedEvents === "function") Object.defineProperty(ev, "getCoalescedEvents", { value: () => e.getCoalescedEvents() });
+  if (typeof e.getPredictedEvents === "function") Object.defineProperty(ev, "getPredictedEvents", { value: () => e.getPredictedEvents() });
   sent.add(ev);
   // (what is asked not to happen, a text selection or a scroll, is not done for the press as it came either)
   if (!to.dispatchEvent(ev) && e.cancelable) e.preventDefault();

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.401 — Smooth strokes with a pen passed on as its eraser (2026-12-26)
+
+- **Fixed before release:** with a pen whose tip the system passes on as its eraser button, strokes were drawn as straight lines with corners: the points the pen sends between two frames were left out. They are kept now ([Painting](MANUAL.md#painting)).
+
 ## 1.4.400 — A pen tip passed on as the eraser button works (2026-12-26)
 
 - **Fixed:** on a system that passes a pen's tip on as its eraser button, a press did nothing in most of the app: painting drew nothing, the colour picker and sliders did not drag, panels' and tabs' edges did not move. From its press to its lift such a pen now counts as pressed with its tip, everywhere ([Painting](MANUAL.md#painting)).
