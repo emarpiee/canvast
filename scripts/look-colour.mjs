@@ -49,9 +49,15 @@ try {
     }
     await run("painting.showPanel", { panel: "layers", on: true });
     await run("painting.showPanel", { panel: "colour", on: true });
+    await pick("wheel");
     await page.waitForTimeout(400);
-    const split = page.locator(".pt-area .pt-dsplit[data-split]").first();
-    const sb = await split.boundingBox();
+    // (the splitter right under the Colour panel's row)
+    const sb = await panel.evaluate((p) => {
+      const row = p.closest(".pt-drow"), s = row?.nextElementSibling;
+      if (!s || !s.matches(".pt-dsplit")) return null;
+      const r = s.getBoundingClientRect();
+      return { x: r.x, y: r.y, width: r.width, height: r.height };
+    });
     if (!sb) throw new Error("no splitter between the Colour panel and the next row");
     const x = sb.x + sb.width / 2;
     let y = sb.y + sb.height / 2;
@@ -72,6 +78,13 @@ try {
       console.log(`resize ${k}: group ${Math.round(g?.height ?? 0)} px tall, layout changes over a second: ${changes}${changes ? " (NOT AT REST: " + [...new Set(states)].join(" / ") + ")" : ""}`);
       await page.locator(".pt-area").filter({ has: panel }).screenshot({ path: `look-colour-resize-${k}.png` }).catch((e) => console.log("resize shot", String(e).slice(0, 120)));
     }
+    // (the top bar's Opacity and Size: off, then each pressure switch on, its slider split in two at its own width)
+    const values = page.locator("[data-tb=values]").first();
+    await values.screenshot({ path: "look-press-off.png" }).catch((e) => console.log("press off", String(e).slice(0, 120)));
+    for (const w of ["opacity", "size"]) await page.locator(`[data-press="${w}"]`).first().click().catch((e) => console.log("press", w, String(e).slice(0, 120)));
+    await page.waitForTimeout(300);
+    await values.screenshot({ path: "look-press-on.png" }).catch((e) => console.log("press on", String(e).slice(0, 120)));
+    console.log("press widths:", await values.evaluate((v) => [...v.querySelectorAll("[data-press-value]")].map((b) => `${b.dataset.pressValue} ${Math.round(b.getBoundingClientRect().width)}`).join(", ")));
     // (the wheel on the strip lying down scrolls it sideways)
     const lying = panel.locator('.pt-strip[data-align="horizontal"] .pt-strip-cells').first();
     if (await lying.count()) {

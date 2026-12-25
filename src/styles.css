@@ -4264,6 +4264,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-btn:disabled { opacity: var(--disabled-opacity); cursor: default; }
 .pt-value { display: flex; align-items: center; gap: var(--s-2); color: var(--hud-muted); }
 .pt-value input[type="range"] { width: var(--size-slider-w); }
+/* (a pressure switch on: the slider splits in two at its own width, the value and the part left at the lightest pressure) */
+.pt-press-value[data-split] input[type="range"] { width: calc((var(--size-slider-w) - var(--s-2)) / 2); }
 .pt-value output { min-width: 4.5em; color: var(--hud-fg); font-variant-numeric: tabular-nums; }
 .pt-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--canvas-bg); isolation: isolate; }
 .pt-surface { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: var(--pt-cursor, crosshair); outline: none; }

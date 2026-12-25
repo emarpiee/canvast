@@ -1068,8 +1068,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         ${actBtn("wrapAround", 'aria-pressed="false"')}
       </div>
       <div class="pt-group pt-values" data-tb="values">
-        <label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"><output data-opacity-out></output></label>
-        <label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"><output data-size-out></output></label>
+        <div class="pt-value pt-press-value" data-press-value="opacity"><label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"></label><input type="range" data-opacity-min min="0" max="100" step="1" aria-label="Lightest opacity" hidden><output data-opacity-out></output><button type="button" class="pt-btn" data-press="opacity" aria-pressed="false" aria-label="Pressure for opacity" title="Pressure for opacity: the slider splits in two, the opacity and the lightest opacity at the lightest pressure">${I("chartSpline")}</button></div>
+        <div class="pt-value pt-press-value" data-press-value="size"><label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"></label><input type="range" data-size-min min="0" max="100" step="1" aria-label="Smallest size" hidden><output data-size-out></output><button type="button" class="pt-btn" data-press="size" aria-pressed="false" aria-label="Pressure for size" title="Pressure for size: the slider splits in two, the size and the smallest size at the lightest pressure">${I("chartSpline")}</button></div>
       </div>
       <span class="pt-bar-fill"></span>
       <div class="pt-group" role="group" aria-label="Tool options" data-tool-opts-bar hidden>${actBtn("toolOptionsPop", 'aria-haspopup="dialog"')}</div>
@@ -1408,10 +1408,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const own = brushById(brush().id) ?? brush();
     return [
       // (each pressure switch at the end of its value's row, as the original's top bar: compact; the part left at the lightest pressure under it while on)
-      { k: "size", t: "range", label: "Size", min: 1, max: maxSize(), step: 0.1, def: own.size, usual: [1, maxSize()], exp: 3, tip: "Brush size ([ and ], or Shift and drag)", switch: { k: "sizePressure", label: "Pressure for size", icon: "chartSpline" } },
-      { k: "sizeMin", t: "range", label: "Smallest size", min: 0, max: 100, step: 1, def: Math.round((own.sizePressure ?? 0) * 100), usual: [0, 100], tip: "The part of the size left at the lightest pressure, %", when: ["sizePressure", "true"] },
-      { k: "opacity", t: "range", label: "Opacity", min: 1, max: 100, step: 1, def: Math.round(own.opacity * 100), usual: [1, 100], tip: "Brush opacity (O and I)", switch: { k: "opacityPressure", label: "Pressure for opacity", icon: "chartSpline" } },
-      { k: "opacityMin", t: "range", label: "Lightest opacity", min: 0, max: 100, step: 1, def: Math.round((own.opacityPressure ?? 0) * 100), usual: [0, 100], tip: "The part of the opacity left at the lightest pressure, %", when: ["opacityPressure", "true"] },
+      { k: "size", t: "range", label: "Size", min: 1, max: maxSize(), step: 0.1, def: own.size, usual: [1, maxSize()], exp: 3, tip: "Brush size ([ and ], or Shift and drag)" },
+      { k: "opacity", t: "range", label: "Opacity", min: 1, max: 100, step: 1, def: Math.round(own.opacity * 100), usual: [1, 100], tip: "Brush opacity (O and I)" },
     ];
   };
   function syncBrushRows(): void {
@@ -2699,15 +2697,24 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const valueInputs = (): HTMLInputElement[] => [...root.querySelectorAll<HTMLInputElement>("[data-size], [data-opacity]")].filter((i) => !panels.brushes.contains(i));
   const onValueInput = (e: Event): void => {
     const t = e.target as HTMLInputElement;
-    const out = t.parentElement?.querySelector("output");
+    const out = (t.closest(".pt-press-value") ?? t.parentElement)?.querySelector("output");
     if (!out) return;
-    out.textContent = t.matches("[data-size]") ? `${fromSlider(Number(t.value))} px` : `${t.value} %`;
+    // (a pressure's half shows its part while dragged, then the value again)
+    out.textContent = t.matches("[data-size-min], [data-opacity-min]") ? `${t.value} %` : t.matches("[data-size]") ? `${fromSlider(Number(t.value))} px` : `${t.value} %`;
   };
   const onValueChange = (e: Event): void => {
     const t = e.target as HTMLInputElement;
     if (t.matches("[data-size]")) host.runCommand("size", { px: fromSlider(Number(t.value)) });
     else if (t.matches("[data-opacity]")) host.runCommand("opacity", { value: Number(t.value) / 100 });
+    else if (t.matches("[data-size-min], [data-opacity-min]")) host.runCommand("brushPressure", { what: t.matches("[data-size-min]") ? "size" : "opacity", on: true, min: Number(t.value) / 100 });
   };
+  // (the top bar's pressure switches, beside Opacity and Size as the original's: on, the slider splits in two at its own width, the value and
+  // the part left at the lightest pressure)
+  // commands: painting.brushPressure (a pressure switch)
+  root.querySelector("[data-tb=values]")?.addEventListener("click", (e) => {
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-press]");
+    if (b) host.runCommand("brushPressure", { what: b.dataset["press"] === "size" ? "size" : "opacity", on: b.getAttribute("aria-pressed") !== "true" });
+  });
   for (const box of [root]) {
     // view-state: (a value shown as it is dragged; it is kept on change)
     box.addEventListener("input", onValueInput);
@@ -2754,8 +2761,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
         i.value = String(Math.round(opacityOf(b) * 100));
         i.dataset["default"] = String(Math.round(own.opacity * 100));
       }
-      const out = i.parentElement?.querySelector("output");
+      const out = (i.closest(".pt-press-value") ?? i.parentElement)?.querySelector("output");
       if (out) out.textContent = i.matches("[data-size]") ? `${sizeOf(b)} px` : i.matches("[data-opacity]") ? `${Math.round(opacityOf(b) * 100)} %` : `${i.value} %`;
+    }
+    for (const box of root.querySelectorAll<HTMLElement>("[data-press-value]")) {
+      const size = box.dataset["pressValue"] === "size", p = size ? b.sizePressure : b.opacityPressure, on = p !== null && p !== undefined;
+      box.toggleAttribute("data-split", on);
+      box.querySelector("[data-press]")?.setAttribute("aria-pressed", String(on));
+      const half = box.querySelector<HTMLInputElement>("[data-size-min], [data-opacity-min]")!;
+      half.hidden = !on;
+      if (document.activeElement !== half) half.value = String(Math.round((p ?? 0) * 100));
+      half.title = `${size ? "Smallest size" : "Lightest opacity"}: ${half.value} %`;
     }
     for (const x of [...root.querySelectorAll<HTMLElement>("[data-tool]"), ...panels.tools.querySelectorAll<HTMLElement>("[data-tool]")]) x.setAttribute("aria-pressed", String(x.dataset["tool"] === tool));
     syncBrushRows();
@@ -9827,7 +9843,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const el = panels.colour, ring = el.querySelector<HTMLElement>(".cp-wheel, .cp-disc, .cp-plane");
         const group = el.closest<HTMLElement>(".pt-dgroup, .pt-float"), chrome = group ? Math.max(0, group.offsetHeight - el.clientHeight) : 0;
         const ringH = ring && ring.offsetHeight ? ring.offsetHeight : 0;
-        return { w: 220, h: Math.ceil(chrome + el.scrollHeight - ringH + (ringH ? COLOUR_RING_MIN : 0)) };
+        // (as wide as its title's buttons and the colour code's row need)
+        return { w: 300, h: Math.ceil(chrome + el.scrollHeight - ringH + (ringH ? COLOUR_RING_MIN : 0)) };
       },
     },
     toolbox: {
