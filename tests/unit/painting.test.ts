@@ -6,7 +6,7 @@ import { TileBank, tileDiff, tilesIn, TILE } from "../../src/painting/tiles";
 import { encodeGif, makePalette } from "../../src/painting/gif";
 import { readStack, stackXml, parseXml } from "../../src/painting/ora";
 import { STARTER_BRUSHES, brushById, dabLook, dabOpacity, dabSize, makeBrush, rotationAt, sizeLike, spacingOf, withPressure, type DabInput } from "../../src/painting/brushes";
-import { adjustedGreys, autoShape, autoTip, colourTip, pictureShape, type Shape } from "../../src/painting/tip";
+import { addTipPicture, adjustedGreys, autoShape, autoTip, colourTip, pictureShape, tipApplication, tipPicture, type Shape } from "../../src/painting/tip";
 import { parseCurve, spline } from "../../src/painting/curve";
 import { PAINTING_ACTIONS, ACTION_IDS } from "../../src/painting/actions";
 import { ICONS } from "../../src/ui/icons";
@@ -484,6 +484,12 @@ describe("brush tips, as brush files describe them", () => {
     expect(mask.a[0]!).toBeCloseTo(1 - 87 / 255, 5);
     // (contrast 1 turns the greys to black or white round the middle)
     expect([...adjustedGreys(pic, { type: "image", file: "", scale: 1, angle: 0, contrast: 1 })]).toEqual([0, 0]);
+    // (a picture of greys kept with its pixels, as the original's: it paints by its Application, a lightness map too; with none named, a mask)
+    addTipPicture("greys", 1, 1, new Float32Array(1), new Uint8ClampedArray([60, 60, 60, 255]));
+    const greys = tipPicture("greys")!;
+    expect(greys.rgba).toBeDefined();
+    expect(tipApplication({ type: "image", file: "greys", scale: 1, angle: 0 }, greys)).toBe("mask");
+    expect(colourTip(greys, { type: "image", file: "greys", scale: 1, angle: 0, application: "lightness" }, [0, 0, 255], null).rgb![2]!).toBeLessThan(255);
   });
   test("a dab coloured pixel by pixel (a random or pattern colour source) keeps each pixel's colour", () => {
     withImageData();

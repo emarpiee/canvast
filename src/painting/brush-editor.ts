@@ -11,7 +11,7 @@ import { type Curve, parseCurve } from "./curve";
 import { drawCurve } from "./curve-view";
 import { editCurve } from "./curve-view";
 import type { Canvas } from "./engine";
-import { TEXT_TIP_FONT, TEXT_TIP_TEXT, TIP_APPLICATIONS, autoTip, hasTipPicture, tipPicture, tipPictureNames } from "./tip";
+import { TEXT_TIP_FONT, TEXT_TIP_TEXT, TIP_APPLICATIONS, autoTip, hasTipPicture, tipHasColour, tipPicture, tipPictureNames } from "./tip";
 import { colourWays } from "./brush-file";
 import { CURVE_PRESETS, ENGINE_NAMES, ENGINE_PAGES, SENSOR_LENGTH, SENSOR_RANGE, TICK_CHOICES, type BrushPage } from "./brush-pages";
 import { SENSORS, bool, curveText, num, readCurveOption, writeCurveOption, writeTip, yes, type CurveOption, type PresetSettings, type SensorState } from "./preset";
@@ -310,7 +310,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       case "kind": return tipKind();
       case "file": return brush["filename"] ?? "";
       // (a picture's way of painting and its adjustments, as the original reads them, older files' too)
-      case "application": return colourWays(brush).application ?? (tipPicture(brush["filename"] ?? "")?.rgba ? "stamp" : "mask");
+      case "application": return colourWays(brush).application ?? (tipHasColour(tipPicture(brush["filename"] ?? "")) ? "stamp" : "mask");
       case "brightness": return Math.round((colourWays(brush).brightness ?? 0) * 100);
       case "contrast": return Math.round((colourWays(brush).contrast ?? 0) * 100);
       case "mid": return Math.round(colourWays(brush).midPoint ?? 127);

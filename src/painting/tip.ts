@@ -162,21 +162,26 @@ export interface TipPicture {
   w: number;
   h: number;
   a: Float32Array;
-  /** Its own colours (RGBA, 0 to 255) when it has any (a picture of greys has none). */
+  /** Its own pixels (RGBA, 0 to 255) when it was kept with them, greys too: as the original's, such a tip paints by its Application
+   * (its greys can be a lightness map) */
   rgba?: Uint8ClampedArray;
+  /** Its pixels are all greys (no colour of its own). */
+  grey?: boolean;
   /** The colour each pixel paints (RGB, 0 to 255), in a tip made ready for a stroke by `colourTip`. */
   rgb?: Float32Array;
   smaller?: TipPicture;
 }
 const pictures = new Map<string, TipPicture>();
-/** A tip picture made known by its name (from a brush file or the resource folder); its colours kept when it is not all greys. */
+/** A tip picture made known by its name (from a brush file or the resource folder), with its RGBA pixels when it has them. */
 export function addTipPicture(name: string, w: number, h: number, a: Float32Array, rgba?: Uint8ClampedArray): void {
   let colour = false;
   if (rgba) for (let i = 0; i < rgba.length && !colour; i += 4) colour = rgba[i] !== rgba[i + 1] || rgba[i] !== rgba[i + 2];
-  pictures.set(name, withSmaller(colour && rgba ? { w, h, a, rgba } : { w, h, a }));
+  pictures.set(name, withSmaller(rgba ? { w, h, a, rgba, ...(colour ? {} : { grey: true }) } : { w, h, a }));
 }
+/** Whether a tip picture has colours of its own. */
+export const tipHasColour = (pic: TipPicture | undefined): boolean => !!pic?.rgba && !pic.grey;
 /** How a picture tip paints: as it says, or the picture itself when it has colour, else the mask. */
-export const tipApplication = (tip: ImageTip, pic: TipPicture): TipApplication => tip.application ?? (pic.rgba ? "stamp" : "mask");
+export const tipApplication = (tip: ImageTip, pic: TipPicture): TipApplication => tip.application ?? (tipHasColour(pic) ? "stamp" : "mask");
 
 const grey = (r: number, g: number, b: number): number => (r * 11 + g * 16 + b * 5) >> 5;
 /** A colour picture's greys after its brightness and contrast (the original's), 0 to 255. */

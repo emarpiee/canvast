@@ -615,8 +615,14 @@ export async function addTipFile(name: string, bytes: Uint8Array): Promise<boole
     return true;
   }
   const a = new Float32Array(pic.w * pic.h);
-  for (let i = 0; i < a.length; i++) a[i] = pictureCoverage(pic.px[i * 4]!, pic.px[i * 4 + 1]!, pic.px[i * 4 + 2]!, pic.px[i * 4 + 3]!);
-  addTipPicture(name, pic.w, pic.h, a, pic.px);
+  let kept = false;
+  for (let i = 0; i < a.length; i++) {
+    const o = i * 4;
+    a[i] = pictureCoverage(pic.px[o]!, pic.px[o + 1]!, pic.px[o + 2]!, pic.px[o + 3]!);
+    kept ||= pic.px[o + 3]! < 255 || pic.px[o] !== pic.px[o + 1] || pic.px[o] !== pic.px[o + 2];
+  }
+  // (a picture of greys with nothing see-through is only a mask, as the original's; any other keeps its pixels for its Application)
+  addTipPicture(name, pic.w, pic.h, a, kept ? pic.px : undefined);
   return true;
 }
 /** A GIMP pattern (.pat): its size and RGBA pixels; null when it is not one. */

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.383 — Grey lightness brush tips (2026-12-26)
+
+- **Fixed:** a brush tip of greys kept with colour channels (as many lightness brushes are, such as palette-knife brushes) paints by its Brush mode, lightness map included, as in the original; it was painted as a plain mask, so those brushes came out thin and patchy ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.382 — Texture strength as the original's (2026-12-26)
 
 - **Fixed:** a brush whose texture strength is switched off (such as the RGBA Rock brush) paints its texture at full strength, as in the original; it was tied to pen pressure, so a light stroke lost most of its paint to the texture ([Painting brushes](MANUAL.md#painting-brushes)).

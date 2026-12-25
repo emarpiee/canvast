@@ -4644,8 +4644,8 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 595, 300))![1]).toBeLessThan(50);
     expect((await pixel(p, 605, 300))![1]).toBe(255);
     await command(p, "painting.brush", { id: "file:Dot_Stamp.kpp" });
-    // the brush editor's Predefined page, as the original's: the tip picture chosen among those brought in; a grey picture has no
-    // Brush mode (only a colour picture paints as itself or by its greys); Auto, then Predefined again, takes the first picture
+    // the brush editor's Predefined page, as the original's: the tip picture chosen among those brought in; a one-channel grey picture
+    // has no Brush mode (only a picture kept with its pixels paints as itself or by its greys); Auto, then Predefined again, takes the first picture
     await command(p, "painting.brushEditor", { open: true });
     const ted = p.getByTestId("painting-brush-editor");
     await ted.getByRole("button", { name: "Brush Tip" }).first().click();
