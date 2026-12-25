@@ -4436,23 +4436,6 @@ test.describe("the Painting view", () => {
         return (window.__canvastDebug.painting() as unknown as { strokes: number }).strokes;
       }, [kind, id] as const);
     const strokes = async (): Promise<number> => (await state(p)).strokes;
-    // (a pen on a system that passes it on as hovering while it is pressed, no button and no pressure: it paints as a mouse does, not nothing)
-    const at = async (kind: string, id: number, y: number, pressure: number): Promise<void> => {
-      const pts = await Promise.all([100, 150, 200, 250, 300].map((x) => screenOf(p, x, y)));
-      const n0 = await strokes();
-      await p.evaluate(([kind, id, pts, pressure]) => {
-        const el = document.querySelector<HTMLCanvasElement>(".pt-surface")!, ps = pts as { x: number; y: number }[];
-        const ev = (type: string, q: { x: number; y: number }): PointerEvent => new PointerEvent(type, { pointerId: id as number, pointerType: kind as string, pressure: type === "pointerup" ? 0 : (pressure as number), button: 0, buttons: type === "pointerup" || kind === "pen" ? 0 : 1, isPrimary: true, bubbles: true, clientX: q.x, clientY: q.y });
-        el.dispatchEvent(ev("pointerdown", ps[0]!));
-        for (const q of ps.slice(1)) el.dispatchEvent(ev("pointermove", q));
-        el.dispatchEvent(ev("pointerup", ps[ps.length - 1]!));
-      }, [kind, id, pts, pressure] as const);
-      await expect.poll(strokes).toBe(n0 + 1);
-    };
-    await at("pen", 40, 150, 0);
-    await at("mouse", 41, 250, 0.5);
-    expect(await pixel(p, 200, 150)).toEqual(await pixel(p, 200, 250));
-    expect(await pixel(p, 200, 150)).not.toEqual(await pixel(p, 200, 350));
     const s0 = await strokes();
     await line("touch", 31);
     await expect.poll(strokes).toBe(s0 + 1);
@@ -4473,6 +4456,23 @@ test.describe("the Painting view", () => {
     const s1 = await strokes();
     await line("touch", 39);
     await expect.poll(strokes).toBe(s1 + 1);
+    // (a pen on a system that passes it on as hovering while it is pressed, no button and no pressure: it paints as a mouse does, not nothing)
+    const at = async (kind: string, id: number, y: number, pressure: number): Promise<void> => {
+      const pts = await Promise.all([100, 150, 200, 250, 300].map((x) => screenOf(p, x, y)));
+      const n0 = await strokes();
+      await p.evaluate(([kind, id, pts, pressure]) => {
+        const el = document.querySelector<HTMLCanvasElement>(".pt-surface")!, ps = pts as { x: number; y: number }[];
+        const ev = (type: string, q: { x: number; y: number }): PointerEvent => new PointerEvent(type, { pointerId: id as number, pointerType: kind as string, pressure: type === "pointerup" ? 0 : (pressure as number), button: 0, buttons: type === "pointerup" || kind === "pen" ? 0 : 1, isPrimary: true, bubbles: true, clientX: q.x, clientY: q.y });
+        el.dispatchEvent(ev("pointerdown", ps[0]!));
+        for (const q of ps.slice(1)) el.dispatchEvent(ev("pointermove", q));
+        el.dispatchEvent(ev("pointerup", ps[ps.length - 1]!));
+      }, [kind, id, pts, pressure] as const);
+      await expect.poll(strokes).toBe(n0 + 1);
+    };
+    await at("pen", 40, 150, 0);
+    await at("mouse", 41, 250, 0.5);
+    expect(await pixel(p, 200, 150)).toEqual(await pixel(p, 200, 250));
+    expect(await pixel(p, 200, 150)).not.toEqual(await pixel(p, 200, 350));
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "auto"));
     // Settings › Tablet Tester: a pen line drawn in its box is written in its log, with its pressure and tilt
     await command(p, "painting.tabletTester");
