@@ -52,11 +52,23 @@ export class ExactPixels {
     this.rows(r, (t, ti, i, n) => out.set(t.subarray(ti, ti + n), i));
     return out;
   }
+  /** Every square over the rectangle made (as `read` makes them), for reading pixels of it one at a time with `pixel`. */
+  touch(r: Rect): void {
+    this.rows(r, () => {});
+  }
+  /** Pixel (x, y)'s four numbers into `out`, as `read` gives them. */
+  pixel(x: number, y: number, out: Float32Array): void {
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), t = this.tile(tx, ty), i = ((y - ty * TILE) * TILE + (x - tx * TILE)) * 4;
+    out[0] = t[i]!;
+    out[1] = t[i + 1]!;
+    out[2] = t[i + 2]!;
+    out[3] = t[i + 3]!;
+  }
   write(r: Rect, data: Float32Array): void {
     this.rows(r, (t, ti, i, n) => t.set(data.subarray(i, i + n), ti));
   }
   /** Each row of the rectangle inside each tile: the tile, where the row starts in it and in the rectangle's pixels, and its length (×4). */
-  private rows(r: Rect, f: (t: Float32Array, ti: number, i: number, n: number) => void): void {
+  rows(r: Rect, f: (t: Float32Array, ti: number, i: number, n: number) => void): void {
     for (let ty = Math.floor(r.y / TILE); ty <= Math.floor((r.y + r.h - 1) / TILE); ty++)
       for (let tx = Math.floor(r.x / TILE); tx <= Math.floor((r.x + r.w - 1) / TILE); tx++) {
         const t = this.tile(tx, ty), bx = tx * TILE, by = ty * TILE;
@@ -218,20 +230,23 @@ export function sampleColour(src: ExactPixels, r: Rect, radius: number, mask: Fl
   const minimal = centreOf(r);
   for (;;) {
     const sr = radius > 0 ? unite(blow(r, 0.5 * (radius - 1)), minimal) : minimal;
-    const px = src.read(sr), n = sr.w * sr.h;
+    // (only the pixels sampled are read, from the squares a whole copy would have been made from)
+    src.touch(sr);
+    const px = new Float32Array(4), n = sr.w * sr.h;
     const hx = new Halton(2), hy = new Halton(3);
     let c0 = 0, c1 = 0, c2 = 0, ta = 0, norm = 0;
     const take = (): void => {
-      const x = hx.next(sr.w - 1), y = hy.next(sr.h - 1), i = (y * sr.w + x) * 4;
+      const x = hx.next(sr.w - 1), y = hy.next(sr.h - 1);
       let w = 1;
       if (mask) {
         const mx = sr.x + x - r.x, my = sr.y + y - r.y;
         w = Math.round((mask[my * r.w + mx] ?? 0) * 255);
       }
-      c0 += px[i]! * w;
-      c1 += px[i + 1]! * w;
-      c2 += px[i + 2]! * w;
-      ta += px[i + 3]! * w;
+      src.pixel(sr.x + x, sr.y + y, px);
+      c0 += px[0]! * w;
+      c1 += px[1]! * w;
+      c2 += px[2]! * w;
+      ta += px[3]! * w;
       norm += w;
     };
     const result = (): void => {
@@ -301,7 +316,40 @@ export interface SmudgeDab {
  * mode, where the paint is taken from the whole picture). `source` is where the paint is taken from. Returns nothing: the caller puts
  * `dst` back on the layer.
  */
-/** A dab's working pixels, kept for the next dab (each fully written before it is read): slot 0 the blend, 1 the source moved, 2 a target's. */
+/**
+ * `op(d, i, s, each ? i : 0, rate)` for every pixel of `d` (`len` numbers): the copy and over modes in loops of their own (the same
+ * arithmetic, without a call a pixel), any other mode pixel by pixel.
+ */
+function mixAll(op: Composite, d: Float32Array, s: Float32Array, each: boolean, rate: number, len: number): void {
+  if (op === copyOp) {
+    if (rate <= 0) return;
+    if (rate >= 1) {
+      if (each) d.set(s.subarray(0, len));
+      else for (let i = 0; i < len; i += 4) (d[i] = s[0]!), (d[i + 1] = s[1]!), (d[i + 2] = s[2]!), (d[i + 3] = s[3]!);
+      return;
+    }
+    for (let i = 0; i < len; i += 4) {
+      const j = each ? i : 0;
+      for (let k = 0; k < 4; k++) d[i + k] = d[i + k]! + (s[j + k]! - d[i + k]!) * rate;
+    }
+    return;
+  }
+  if (op === overOp) {
+    for (let i = 0; i < len; i += 4) {
+      const j = each ? i : 0, sa = s[j + 3]! * rate;
+      if (sa <= 0) continue;
+      const k = 1 - sa;
+      d[i] = s[j]! * rate + d[i]! * k;
+      d[i + 1] = s[j + 1]! * rate + d[i + 1]! * k;
+      d[i + 2] = s[j + 2]! * rate + d[i + 2]! * k;
+      d[i + 3] = sa + d[i + 3]! * k;
+    }
+    return;
+  }
+  for (let i = 0; i < len; i += 4) op(d, i, s, each ? i : 0, rate);
+}
+
+/** A dab's working pixels, kept for the next dab (each fully written before it is read): slot 0 the blend, 1 the source moved. */
 const pool: Float32Array<ArrayBuffer>[] = [];
 const scratch = (k: number, len: number): Float32Array<ArrayBuffer> => {
   let b = pool[k];
@@ -331,7 +379,7 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
     if (smearOp === copyOp && near1(dullingRate)) blend = fill(mixed);
     else {
       blend = source.read(dst, scratch(0, n * 4));
-      for (let i = 0; i < n * 4; i += 4) smearOp(blend, i, mixed, 0, dullingRate);
+      mixAll(smearOp, blend, mixed, false, dullingRate, n * 4);
     }
   } else {
     if (!e.dulling) {
@@ -340,37 +388,40 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
       else {
         blend = source.read(dst, scratch(0, n * 4));
         const from = source.read(src, scratch(1, n * 4));
-        for (let i = 0; i < n * 4; i += 4) smearOp(blend, i, from, i, rate);
+        mixAll(smearOp, blend, from, true, rate, n * 4);
       }
     } else if (smearOp === copyOp && near1(dullingRate)) blend = fill(dulled);
     else {
       blend = source.read(dst, scratch(0, n * 4));
-      for (let i = 0; i < n * 4; i += 4) smearOp(blend, i, dulled, 0, dullingRate);
+      mixAll(smearOp, blend, dulled, false, dullingRate, n * 4);
     }
     if (colourRateOpacity > 0) {
       const st = dab.stamp;
-      for (let i = 0; i < n * 4; i += 4) e.colourOp(blend, i, st ?? colour, st ? i : 0, colourRateOpacity);
+      mixAll(e.colourOp, blend, st ?? colour, !!st, colourRateOpacity, n * 4);
     }
   }
   // (laid in the dab's shape: copied in the new way, and in the older way copied or put over, by the smudge length)
   const finalOp: Composite = e.legacy && !e.smearAlpha ? overOp : copyOp;
-  const finalOpacity = e.legacy ? clamp01(smudgeRate * opacity) : 1;
-  for (const t of targets) {
-    const px = t.read(dst, scratch(2, n * 4));
-    for (let i = 0, j = 0; j < n; i += 4, j++) {
+  const finalOpacity = e.legacy ? clamp01(smudgeRate * opacity) : 1, copy = finalOp === copyOp;
+  for (const t of targets) t.rows(dst, (px, ti, bi, len) => {
+    // (mixed straight into the squares the pixels are kept in, a row at a time: `px` at `i`, the dab's pixel at `b`)
+    for (let i = ti, b = bi, j = bi >> 2; i < ti + len; i += 4, b += 4, j++) {
       const m = mask[j]! * finalOpacity;
       if (m <= 0) continue;
       if (alphaLocked) {
         const a = px[i + 3]!;
-        if (blend[i + 3]! <= 0) continue;
-        finalOp(px, i, blend, i, m);
+        if (blend[b + 3]! <= 0) continue;
+        finalOp(px, i, blend, b, m);
         const na = px[i + 3]!;
         if (na > 0) for (let k = 0; k < 3; k++) px[i + k] = (px[i + k]! / na) * a;
         px[i + 3] = a;
-      } else finalOp(px, i, blend, i, m);
+      } else if (copy) {
+        // (copyOp, written out)
+        if (m >= 1) (px[i] = blend[b]!), (px[i + 1] = blend[b + 1]!), (px[i + 2] = blend[b + 2]!), (px[i + 3] = blend[b + 3]!);
+        else for (let k = 0; k < 4; k++) px[i + k] = px[i + k]! + (blend[b + k]! - px[i + k]!) * m;
+      } else finalOp(px, i, blend, b, m);
     }
-    t.write(dst, px);
-  }
+  });
 }
 
 /**

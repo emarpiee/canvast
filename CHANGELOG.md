@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.418 — Wet paint mixes in place (2026-12-26)
+
+- **Changed:** in the painting tool, brushes that smear and mix the paint lay each dab straight into the pixels they keep, mix in the two plainest modes without a step per pixel, and read only the pixels they sample for the colour they pick up: large smearing dabs about 1.8 times faster, colour-picking ones up to 2 times. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.417 — Square and picture tips skip what they cannot reach (2026-12-26)
 
 - **Changed:** in the painting tool, square tips and picture tips (turned at an angle) work out each row only where the tip can reach, not across the whole square around it: picture brushes about 15% faster at large sizes. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
