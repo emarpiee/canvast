@@ -4609,7 +4609,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-tip-rows { border-collapse: collapse; }
 .pt-tip-rows th { padding: var(--s-1) var(--s-4) var(--s-1) 0; font-weight: 400; color: var(--hud-muted); text-align: right; white-space: nowrap; }
 .pt-tip-rows td { padding: var(--s-1) 0; text-align: left; white-space: nowrap; }
-.pt-layer-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+/* (a deep layer in a narrow panel keeps a few letters of its name: the indent gives way first) */
+.pt-layer-text { flex: 1; min-width: 5ch; display: flex; flex-direction: column; }
 .pt-layers.is-inline .pt-layer-text { flex-direction: row; align-items: baseline; gap: var(--s-4); }
 .pt-layer-name { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 /* (a layer's opacity and blending mode, as the panel's settings ask: fainter than its name) */
@@ -4631,7 +4632,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* (the tree: the tick and the eye keep their column whatever the depth; the arrow, the picture and the name step in after them, and a line
    runs under each group's arrow down past what is in it, as the canvas Layers panel's guides) */
 .pt-layer { --pt-step: max(var(--row-btn), var(--pt-indent, var(--tree-indent, var(--s-10)))); }
-.pt-indent { flex: none; align-self: stretch; width: calc(var(--pt-depth, 0) * var(--pt-step)); margin: calc(var(--s-1) * -1) calc(var(--s-2) * -1) calc(var(--s-1) * -1) 0; pointer-events: none;
+.pt-indent { flex: 0 1 auto; min-width: 0; align-self: stretch; width: calc(var(--pt-depth, 0) * var(--pt-step)); margin: calc(var(--s-1) * -1) calc(var(--s-2) * -1) calc(var(--s-1) * -1) 0; pointer-events: none;
   background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--row-btn) / 2 - var(--line-w) / 2), color-mix(in oklch, var(--hud-fg) 24%, transparent) calc(var(--row-btn) / 2 - var(--line-w) / 2), color-mix(in oklch, var(--hud-fg) 24%, transparent) calc(var(--row-btn) / 2 + var(--line-w) / 2), transparent calc(var(--row-btn) / 2 + var(--line-w) / 2), transparent var(--pt-step)); }
 .pt-btn.pt-arrow { width: calc(var(--row-btn) * 0.6); margin-left: calc(var(--s-1) * -1); }
 .pt-layer-find { display: grid; gap: var(--s-4); }
