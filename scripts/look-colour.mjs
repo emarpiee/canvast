@@ -107,6 +107,18 @@ try {
   for (let i = 0; i < 6; i++) await run("painting.docClose", { discard: true }).catch(() => {});
   await page.waitForTimeout(400);
   await page.locator("[data-stage]").screenshot({ path: "look-home.png" }).catch((e) => console.log("home shot", String(e).slice(0, 120)));
+  // (the app's tooltip and the hover over the painting's bars: what a pointer resting on a button shows)
+  try {
+    await run("painting.docNew", {}).catch(() => {});
+    await page.waitForTimeout(500);
+    for (const [name, q] of [["bar", ".pt-bar button[title]"], ["tools", ".pt-toolbox button[title]"]]) {
+      const b = page.locator(q).nth(2);
+      await b.hover();
+      await page.waitForTimeout(900);
+      const r = await b.boundingBox();
+      await page.screenshot({ path: `look-tip-${name}.png`, clip: { x: Math.max(0, r.x - 120), y: Math.max(0, r.y - 60), width: 420, height: 160 } });
+    }
+  } catch (err) { console.log("tips", String(err).slice(0, 160)); }
   // (Settings > Painting: the Pies card, and its list with a pie of your own)
   try {
     await run("painting.pieNew", { kind: "opacity", name: "Inking" });

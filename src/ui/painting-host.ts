@@ -1139,7 +1139,10 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const ap = await ensure();
     const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
     // (the pies of the person's own, from Settings or an agent: made, renamed, deleted and listed by the pies' own code)
-    if (a === "pieList") return { ok: true, value: ap.quick.pies.map((p) => ({ id: p.id, name: p.name, kind: p.kind, made: !!p.made })) };
+    if (a === "pieList") {
+      const { PIE_KINDS } = await import("../painting");
+      return { ok: true, value: ap.quick.pies.map((p) => ({ id: p.id, name: p.name, kind: p.kind, kindName: PIE_KINDS.find(([k]) => k === p.kind)?.[1] ?? p.kind, made: !!p.made })) };
+    }
     if (a === "pieNew") {
       let kind = typeof o["kind"] === "string" ? o["kind"] : null, name = typeof o["name"] === "string" ? o["name"] : undefined;
       if (o["ask"] === true && ctx.caller !== "agent") {

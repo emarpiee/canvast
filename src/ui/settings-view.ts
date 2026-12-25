@@ -55,7 +55,7 @@ function madePies(raw: unknown): number {
 }
 /** Every pie, the fixed ones and your own (yours renamed or deleted here), in a list of its own: a list that grows is never on the page. */
 function showPies(): void {
-  let list: Array<{ id: string; name: string; kind: string; made: boolean }> = [];
+  let list: Array<{ id: string; name: string; kindName: string; made: boolean }> = [];
   const load = (refresh: () => void): void => void runCommand("painting.pieList").then((r) => {
     if (r.ok && Array.isArray(r.value)) (list = r.value as typeof list), refresh();
   });
@@ -63,7 +63,7 @@ function showPies(): void {
     title: "Pies",
     testid: "pies-dialog",
     lines: ["The fixed pies first, then yours. Give a pie a key in Settings > Shortcuts; its values are set in the pie itself."],
-    body: () => `<ul class="set-errors">${list.map((p) => `<li><span>${esc(p.name)}</span>${p.made ? `<span class="set-control"><button type="button" class="set-reset" data-pie-rename="${esc(p.id)}">Rename</button><button type="button" class="set-reset" data-pie-del="${esc(p.id)}">Delete</button></span>` : ""}</li>`).join("")}</ul>`,
+    body: () => list.map((p) => plainRowHtml({ label: esc(p.name), help: `${esc(p.kindName)}${p.made ? " · yours" : " · fixed"}`, control: p.made ? `<button type="button" class="set-reset" data-pie-rename="${esc(p.id)}">Rename</button><button type="button" class="set-reset" data-pie-del="${esc(p.id)}">Delete</button>` : "" })).join(""),
     onClick: (target, refresh) => {
       const ren = target.closest<HTMLElement>("[data-pie-rename]"), del = target.closest<HTMLElement>("[data-pie-del]");
       const pie = list.find((p) => p.id === (ren?.dataset["pieRename"] ?? del?.dataset["pieDel"]));
@@ -748,7 +748,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
           : t.id === "notes" && backup?.repairNoteLinks
           ? `<div class="set-card"><h3>Links in notes</h3>${plainRowHtml({ label: "Repair note links", help: "Links to pictures and files that find nothing, written again to the item they meant.", control: `<button type="button" class="set-reset" data-repair-links data-testid="repair-note-links">Repair</button>` })}<p class="set-help" data-repair-note role="status" hidden></p></div>`
           : t.id === "painting"
-          ? `<div class="set-card" data-pies-card><h3>Pies</h3>${plainRowHtml({ label: "Your pies", help: `${plural(madePies(settings.get("painting.quick")), "pie")} of your own, beside the fixed ones; a key for each in Shortcuts.`, control: `<button type="button" class="set-reset" data-pies-new data-testid="pies-new">New pie</button><button type="button" class="set-reset" data-pies-show data-testid="pies-show">Show all</button>` })}</div>`
+          ? `<div class="set-card" data-pies-card><h3>Pies</h3>${plainRowHtml({ label: "Your pies", help: `<span data-pies-n></span> of your own, beside the fixed ones; a key for each in Shortcuts.`, control: `<button type="button" class="set-reset" data-pies-new data-testid="pies-new">New pie</button><button type="button" class="set-reset" data-pies-show data-testid="pies-show">Show all</button>` })}</div>`
           : t.id === "photocraft"
           ? `<div class="set-info set-card" data-photocraft><h3>About PhotoCraft</h3>
              <p>PhotoCraft is the photo editor of ArtCraft, open source (MIT or Apache-2.0). canvast carries its released web build unchanged${photoCraftVersion() ? ` (version <span data-testid="photocraft-version">${esc(photoCraftVersion())}</span>)` : ""} and opens it from its tab beside Library, from selected pictures or a sheet (Edit in PhotoCraft on the Actions bar: a sheet becomes a layered project), from a library item of any kind it reads (PSD, Krita, OpenRaster, camera raw…), or from the command list. Its File > Open takes files from the library; what it saves comes back to the library. It makes no network requests: its help links and update check are hidden.</p>
@@ -1244,6 +1244,9 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     const nConcealed = (JSON.parse(settings.get("library.concealed")) as string[]).length;
     const nEl = root.querySelector<HTMLElement>("[data-concealed-n]");
     if (nEl) nEl.textContent = nConcealed ? plural(nConcealed, "folder") : "None";
+    // Painting › Pies: how many of your own (the list opens in a dialog)
+    const piesEl = root.querySelector<HTMLElement>("[data-pies-n]");
+    if (piesEl) piesEl.textContent = plural(madePies(settings.get("painting.quick")), "pie");
     const showEl = root.querySelector<HTMLButtonElement>("[data-concealed-show]");
     if (showEl) showEl.disabled = !nConcealed || !backup?.concealedFolders;
     for (const r of all) {
