@@ -4452,7 +4452,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-history-pic { flex: none; display: grid; place-items: center; width: var(--ctl); height: var(--ctl); }
 /* Brush Preset History: each brush's picture (48 px, as the original's) and name */
 .pt-presets { list-style: none; margin: 0; padding: var(--s-1); display: grid; gap: var(--s-1); }
-.pt-preset-row { display: flex; align-items: center; gap: var(--s-3); padding: var(--s-1); border-radius: var(--r-sm); cursor: pointer; }
+.pt-preset-row { display: flex; align-items: center; gap: var(--s-4); padding: var(--s-1); border-radius: var(--r-sm); cursor: pointer; }
 .pt-preset-row:hover { background: var(--hud-hover); }
 .pt-preset-row.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }
 .pt-preset-pic { width: calc(var(--ctl) * 1.5); height: calc(var(--ctl) * 1.5); flex: none; display: grid; place-items: center; overflow: hidden; border-radius: var(--r-sm); }

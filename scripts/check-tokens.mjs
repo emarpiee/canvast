@@ -85,5 +85,12 @@ if (hasRules.length) {
   bad = true;
   console.error(`FAIL tokens: ${hasRules.length} :has() rule(s); set a class from the code instead (ui/class-when.ts), or say why on the line with /* has-ok: … */\n  ${hasRules.join("\n  ")}`);
 }
+// A spacing step that does not exist (`--s-3`) is no space at all: every one used must be one of :root's steps.
+const steps = new Set([...css.matchAll(/(--s-\d+)\s*:/g)].map((m) => m[1]));
+const missing = css.split("\n").flatMap((l, i) => [...l.matchAll(/var\((--s-\d+)\)/g)].filter((m) => !steps.has(m[1])).map((m) => `styles.css:${i + 1}: ${m[1]}`));
+if (missing.length) {
+  bad = true;
+  console.error(`FAIL tokens: ${missing.length} spacing step(s) that :root does not define (it has ${[...steps].join(", ")}):\n  ${missing.join("\n  ")}`);
+}
 if (!bad) console.log(`PASS tokens: ${Object.entries(counts).map(([k, v]) => `${k} ${v}`).join(", ")}`);
 process.exit(bad ? 1 : 0);
