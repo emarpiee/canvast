@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.387 — Transform masks and moved clones by the box (2026-12-26)
+
+- **Changed:** a layer with a transform mask, and a moved clone layer, are drawn only where a change shows, as in the original (the part of the layer that lands there, worked back through the move); each change of a painting with them redrew all of it, so every stroke of a big painting waited ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `needBox` (the part of a layer to make for a box: its style's and filter masks' reach, and its transform masks worked back) replaces `needOf` in `drawStack`; `grown` adds where transform masks and moved clones carry a change; `wide()` keeps only filter layers that read round. Test: the kept-picture test paints on a layer with a transform mask and compares with the whole painting drawn again.
+
 ## 1.4.386 — Quick layer thumbnails (2026-12-26)
 
 - **Changed:** the Layers panel's small pictures of groups, clone, fill and filter layers (and a checkpoint's picture) are made from a small copy of the painting, as the original makes them from what it keeps; in a big painting they were put together at full size after each change, which froze the app for many seconds after a stroke or on opening ([Painting layers](MANUAL.md#painting-layers)).

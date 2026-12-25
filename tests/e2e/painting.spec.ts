@@ -239,6 +239,28 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: styled, visible: true });
     await command(p, "painting.layerSet", { layer: styled, visible: false });
     expect(await Promise.all(grouped.map(([x, y]) => pixel(p, x, y))), `${grouped.map(String).join(" | ")}`).toEqual(inGroup);
+    // a transform mask (moved, turned, scaled) on the layer painted: each step draws where the stroke lands once moved, and each layer
+    // from where its pixels come: the same pixels as the whole painting drawn again
+    await command(p, "painting.layerPick", { layer: over });
+    await command(p, "painting.maskNew", { mask: "transform", transform: { dx: 40, dy: -60, sx: 1.2, sy: 0.9, angle: 20 } });
+    await command(p, "painting.layerPick", { layer: over });
+    const m0 = await screenOf(p, 200, 300), m1 = await screenOf(p, 600, 330);
+    await p.mouse.move(m0.x, m0.y);
+    await p.mouse.down();
+    await p.mouse.move(m1.x, m1.y, { steps: 8 });
+    await p.mouse.up();
+    // (where the stroke lands once moved, and round it, with a coarse grid over the rest)
+    const { width: W, height: H } = await state(p), r = (20 * Math.PI) / 180;
+    const fwd = (x: number, y: number): [number, number] => {
+      const u = (x - W / 2) * 1.2, v = (y - H / 2) * 0.9;
+      return [Math.round(W / 2 + 40 + u * Math.cos(r) - v * Math.sin(r)), Math.round(H / 2 - 60 + u * Math.sin(r) + v * Math.cos(r))];
+    };
+    const along = Array.from({ length: 21 }, (_, i) => fwd(200 + 20 * i, 300 + 1.5 * i)).flatMap(([x, y]) => [[x, y], [x, y - 6], [x, y + 6]] as const);
+    const grid = [...along, ...Array.from({ length: 99 }, (_, i) => [100 + (i % 11) * 60, 150 + Math.floor(i / 11) * 50] as const)].filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H);
+    const moved = await Promise.all(grid.map(([x, y]) => pixel(p, x, y)));
+    await command(p, "painting.layerSet", { layer: styled, visible: true });
+    await command(p, "painting.layerSet", { layer: styled, visible: false });
+    expect(await Promise.all(grid.map(([x, y]) => pixel(p, x, y)))).toEqual(moved);
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {

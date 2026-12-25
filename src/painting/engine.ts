@@ -21,7 +21,7 @@ import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } fr
 import type { Composition } from "./compositions";
 import { type Shape, type TipPicture, autoShape, autoTip, colourTip, lightnessBy, pictureShape, tipApplication, tipFrame, tipPicture, tipPictureOf } from "./tip";
 import type { ColorizeMeta } from "./colorize";
-import { drawProjective, isAffine, isFullMove, moveMatrix, toAffine } from "./transform";
+import { applyP, drawProjective, invertP, isAffine, isFullMove, moveMatrix, toAffine, type Projective } from "./transform";
 
 /**
  * A painting: layers of pixels, a selection, and the history of what was done. Pixels are drawn with the browser's 2D canvas, which the
@@ -1841,8 +1841,7 @@ export class Painting {
       }
       const made: Canvas[] = [];
       // (a layer with effects is made over the box and their reach round it: its style and its filter masks read the layer there)
-      const r = this.needOf(n);
-      const img = this.layerImage(n, r ? { x0: Math.max(0, b.x0 - r), y0: Math.max(0, b.y0 - r), x1: Math.min(this.width, b.x1 + r), y1: Math.min(this.height, b.y1 + r) } : b, x, made);
+      const img = this.layerImage(n, this.needBox(n, b), x, made);
       const flags = img && n.channels?.some((on) => !on) ? n.channels : null;
       const under = flags && w > 0 && h > 0 ? x.getImageData(b.x0, b.y0, w, h) : null;
       // (a layer with effects: its style draws it, as the original's)
@@ -2032,18 +2031,49 @@ export class Painting {
     return c;
   }
 
-  /** Whether what is drawn in a box depends on pixels outside it (a blur, a transform mask): then all of it is drawn again. */
+  /** Whether what is drawn in a box depends on pixels outside it that cannot be worked out (a filter layer reading round what is under
+   *  it): then all of it is drawn again. */
   private wide(): boolean {
     for (const n of walk(this.nodes)) {
       if (!n.visible) continue;
-      if (n.kind === "mask" && n.mask === "transform") return true;
       // (a filter layer reaching round reads what is under it past the box)
       if (n.kind === "filter" && n.filter && filterReach(n.filter) > 0) return true;
       if (this.needOf(n) === Infinity) return true;
-      // (a moved clone shows a change of its source somewhere else)
-      if (n.kind === "clone" && (n.cloneAt?.x || n.cloneAt?.y)) return true;
     }
     return false;
+  }
+  /** A transform mask's matrix in the painting's pixels (its whole free transform, or a move, scale and turn about the centre). */
+  private maskMatrix(t: NonNullable<LayerMeta["transform"]>): Projective {
+    if (isFullMove(t)) return moveMatrix(t, this.width, this.height);
+    const r = (t.angle * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r), a = c * t.sx, b = -sn * t.sy, d = sn * t.sx, e = c * t.sy;
+    const cx = this.width / 2, cy = this.height / 2;
+    return [a, b, cx + t.dx - (a * cx + b * cy), d, e, cy + t.dy - (d * cx + e * cy), 0, 0, 1];
+  }
+  /** Where a box goes through a matrix, a pixel more round it for smoothing, inside the painting (all of it when it goes to infinity). */
+  private boxThrough(h: Projective | null, b: Box): Box {
+    const all = { x0: 0, y0: 0, x1: this.width, y1: this.height };
+    if (!h) return all;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity, sign = 0;
+    for (const [px, py] of [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]] as const) {
+      const w = h[6] * px + h[7] * py + h[8], q = applyP(h, [px, py]);
+      if (!q || (sign && Math.sign(w) !== sign)) return all;
+      sign = Math.sign(w);
+      (x0 = Math.min(x0, q[0])), (y0 = Math.min(y0, q[1])), (x1 = Math.max(x1, q[0])), (y1 = Math.max(y1, q[1]));
+    }
+    return { x0: Math.max(0, Math.floor(x0) - 2), y0: Math.max(0, Math.floor(y0) - 2), x1: Math.min(this.width, Math.ceil(x1) + 2), y1: Math.min(this.height, Math.ceil(y1) + 2) };
+  }
+  /** The part of a layer to make so that it is right in the box: the box, as far as its style and filter masks reach round it, and
+   *  where its transform masks take their pixels from (worked back from the last mask to the first). */
+  private needBox(n: LayerMeta, b: Box): Box {
+    const grow = (x: Box, r: number): Box => ({ x0: Math.max(0, x.x0 - r), y0: Math.max(0, x.y0 - r), x1: Math.min(this.width, x.x1 + r), y1: Math.min(this.height, x.y1 + r) });
+    let out = hasEffects(n.style) && !n.inherit ? grow(b, styleReach(n.style!)) : b;
+    const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
+    for (let i = masks.length - 1; i >= 0; i--) {
+      const m = masks[i]!;
+      if (m.mask === "filter" && m.filter) out = grow(out, Math.ceil(filterReach(m.filter)));
+      else if (m.mask === "transform" && m.transform) out = union(out, this.boxThrough(invertP(this.maskMatrix(m.transform)), out));
+    }
+    return out;
   }
   /** How far round a box a layer's own effects read it: its style's reach and its filter masks' (each filter loses its reach). */
   private needOf(n: LayerMeta): number {
@@ -2051,11 +2081,32 @@ export class Painting {
     for (const m of n.masks ?? []) if (m.visible && m.mask === "filter" && m.filter) r += Math.ceil(filterReach(m.filter));
     return r;
   }
-  /** A changed box grown by how far the effects carry a change: the sum of every shown layer's reach (never less than needed). */
+  /** A changed box grown by how far the effects carry a change: the sum of every shown layer's reach, and where a transform mask or a
+   *  moved clone shows it (never less than needed). */
   private grown(box: Box): Box {
     let r = 0;
-    for (const n of walk(this.nodes)) if (n.visible && n.kind !== "mask") r += this.needOf(n);
-    return r ? { x0: Math.max(0, box.x0 - r), y0: Math.max(0, box.y0 - r), x1: Math.min(this.width, box.x1 + r), y1: Math.min(this.height, box.y1 + r) } : box;
+    const moves: Array<(b: Box) => Box> = [];
+    for (const n of walk(this.nodes)) {
+      if (!n.visible || n.kind === "mask") continue;
+      r += this.needOf(n);
+      for (const m of n.masks ?? []) if (m.visible && m.mask === "transform" && m.transform) moves.push((b) => this.boxThrough(this.maskMatrix(m.transform!), b));
+      const dx = Math.round(n.cloneAt?.x ?? 0), dy = Math.round(n.cloneAt?.y ?? 0);
+      if (n.kind === "clone" && (dx || dy)) moves.push((b) => ({ x0: Math.max(0, b.x0 + dx), y0: Math.max(0, b.y0 + dy), x1: Math.min(this.width, b.x1 + dx), y1: Math.min(this.height, b.y1 + dy) }));
+    }
+    const grow = (x: Box): Box => (r ? { x0: Math.max(0, x.x0 - r), y0: Math.max(0, x.y0 - r), x1: Math.min(this.width, x.x1 + r), y1: Math.min(this.height, x.y1 + r) } : x);
+    let out = grow(box);
+    // (a change moved, then reached round, a few times over for moves inside moves)
+    for (let pass = 0; pass < 3 && moves.length; pass++) {
+      let next = out;
+      for (const f of moves) {
+        const m = f(out);
+        if (m.x1 > m.x0 && m.y1 > m.y0) next = union(next, m);
+      }
+      next = grow(next);
+      if (next.x0 === out.x0 && next.y0 === out.y0 && next.x1 === out.x1 && next.y1 === out.y1) break;
+      out = next;
+    }
+    return out;
   }
 
   /** The colour of the picture at a point ("#rrggbb"), or null outside it. */
@@ -2198,6 +2249,8 @@ export interface Box {
   y1: number;
 }
 const unite = (a: Box | null, b: Box): Box => (a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : { ...b });
+/** The smallest box holding both. */
+const union = (a: Box, b: Box): Box => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
 const clampBox = (b: Box, w: number, h: number): Box | null => {
   const r = { x0: Math.max(0, b.x0), y0: Math.max(0, b.y0), x1: Math.min(w, b.x1), y1: Math.min(h, b.y1) };
   return r.x1 > r.x0 && r.y1 > r.y0 ? r : null;
