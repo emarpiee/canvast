@@ -225,6 +225,9 @@ try {
       await page.mouse.up();
     }
     await page.keyboard.press("v");
+    // (long lists for Bookmarks and Tags too: twenty-five of each, the tags on the selected shape)
+    for (let i = 1; i <= 25; i++) await run("bookmark.add", { name: `Place ${i}` }).catch((e) => console.log(String(e).slice(0, 120)));
+    for (let i = 1; i <= 25; i++) await run("tag.add", { tag: `study ${i}` }).catch((e) => console.log(String(e).slice(0, 120)));
     for (const name of ["layers", "bookmarks", "styles", "tags", "adjust"]) {
       await run(`panel.${name}`).catch(() => {});
       await page.waitForTimeout(500);
