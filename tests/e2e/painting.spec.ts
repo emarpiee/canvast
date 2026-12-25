@@ -1810,6 +1810,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.showPanel", { panel: "colour", on: true });
     const colourPanel = p.getByTestId("painting-colour");
     await expect(colourPanel.getByRole("button", { name: "Gamut mask" })).toBeHidden();
+    const wheelW = (): Promise<number> => colourPanel.locator(".cp-wheel").evaluate((w) => Math.round((w as HTMLElement).offsetWidth));
+    const wheelBefore = await wheelW();
     await colourPanel.locator("select[data-view-select]").selectOption("circle");
     await expect(colourPanel.getByRole("button", { name: "Gamut mask" })).toHaveAttribute("aria-pressed", "true");
     const dk = (await colourPanel.locator("[data-disc]").boundingBox())!, before = (await state(p)).colour;
@@ -1836,6 +1838,8 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await gm()).rotation).toBeGreaterThan(0);
     await command(p, "painting.gamutMask", { rotation: 0 });
     await colourPanel.locator("select[data-view-select]").selectOption("wheel");
+    // (back from the disc, the wheel is its own size again: it kept the disc's smaller one until the panel was resized)
+    await expect.poll(wheelW).toBe(wheelBefore);
     // the On-Canvas Brush Editor: the preset's name and the pixel engine's properties as the original chooses them; a change is the brush's own until Reload
     await command(p, "painting.showPanel", { panel: "brushHud", on: true });
     const hud = p.locator("[data-hud-rows]");
@@ -1871,10 +1875,15 @@ test.describe("the Painting view", () => {
     await expect(rm.locator("[data-res-facts]")).toContainText("Right_Half.kgm");
     await rm.getByRole("button", { name: "Undelete Resources" }).click();
     await expect.poll(async () => (await gm()).masks).toEqual(expect.arrayContaining(["Left_Half.kgm", "Right_Half.kgm"]));
-    await expect(rm.getByRole("button", { name: "Delete Resources" })).toBeVisible();
+    await expect(rm.getByRole("button", { name: "Delete Resources" })).toBeEnabled();
+    // what comes with the app is never deleted: a built-in mask and a built-in brush say so, their Delete greyed out
+    await rm.locator('[data-res="Complementary.kgm"]').click();
+    await expect(rm.getByRole("button", { name: "Delete Resources" })).toBeDisabled();
+    await expect(rm.locator("[data-res-facts]")).toContainText("Built in");
     // a brush preset's tags: Add tag gives it one of the tags, its remove button takes it away
     await rm.getByRole("combobox", { name: "Resource type" }).selectOption("presets");
     await rm.locator('[data-res="file:b)_Basic-5_Size_default.kpp"]').click();
+    await expect(rm.getByRole("button", { name: "Delete Resources" })).toBeDisabled();
     await rm.getByRole("combobox", { name: "Add tag" }).selectOption("Textures");
     await expect(rm.locator("[data-res-tags] .tag-chip", { hasText: "Textures" })).toBeVisible();
     await rm.getByRole("button", { name: "Remove tag Textures" }).click();

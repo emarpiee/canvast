@@ -262,6 +262,18 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         prefs: () => settings.get("painting.prefs"),
         keepPrefs: (json) => setSetting("painting.prefs", json),
         loadBrush: (id) => loadBrush(id),
+        builtIns: async () => {
+          // (what comes with the app, its default bundle: kept in every list, never deleted, as the original's own resources)
+          const pkg = await import("../painting"), mine = (src: { hash: string }): boolean => src.hash.startsWith("default-brushes:");
+          if (!index) return { presets: [], patterns: [], gradients: [], palettes: [], gamutmasks: [] };
+          return {
+            presets: pkg.indexedPresets(index).filter((x) => mine(x.src)).map((x) => x.id),
+            patterns: pkg.indexedPatterns(index).filter((x) => mine(x.src)).map((x) => x.name),
+            gradients: pkg.indexedGradients(index).filter((x) => mine(x.src)).map((x) => x.id),
+            palettes: pkg.indexedPalettes(index).filter((x) => mine(x.src)).map((x) => x.name),
+            gamutmasks: pkg.indexedGamutMasks(index).filter((x) => mine(x.src)).map((x) => x.file),
+          };
+        },
         gradientFiles: async () => {
           const pkg = await import("../painting");
           return index ? pkg.indexedGradients(index).map((g) => ({ id: g.id, name: g.name, file: g.file, bytes: () => readSource(g.src) })) : [];

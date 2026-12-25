@@ -20,6 +20,8 @@ export interface ResourceItem {
   about?: string;
   /** Its picture drawn into an element (none: its name only). */
   thumb?(el: HTMLElement): void;
+  /** Why it cannot be deleted (it comes with the app). */
+  kept?: string;
   /** Its tags can be changed here (a brush preset's). */
   tagsEditable?: boolean;
 }
@@ -92,7 +94,8 @@ export function openResourceManager(ctx: ImageWindowCtx, d: ResourceManagerDeps,
     th.innerHTML = it ? "" : `<span class="is-off">${none}</span>`;
     if (it?.thumb) it.thumb(th);
     const del = $<HTMLButtonElement>("[data-res-delete]");
-    del.disabled = !it;
+    del.disabled = !it || (!!it.kept && !it.removed);
+    del.title = it?.kept && !it.removed ? it.kept : "";
     del.textContent = it?.removed ? "Undelete Resources" : "Delete Resources";
   }
   function grid(): void {

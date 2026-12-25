@@ -199,6 +199,8 @@ export interface PaintingHost {
   /** Read a brought-in brush listed from the resource index, when it is picked (the error, or null once it can be used). */
   loadBrush(id: string): Promise<string | null>;
   /** The gradients of the resource folder (and its bundles): each one's id, name, file name, and its bytes when wanted. */
+  /** What comes with the app, by kind (each by the id its list uses): never deleted. */
+  builtIns(): Promise<Record<"presets" | "patterns" | "gradients" | "palettes" | "gamutmasks", string[]>>;
   gradientFiles(): Promise<Array<{ id: string; name: string; file: string; bytes: () => Promise<Uint8Array | null> }>>;
   /** The patterns of the resource folder (and its bundles): each one's id, file name, and its bytes when wanted. */
   patternFiles(): Promise<Array<{ id: string; name: string; bytes: () => Promise<Uint8Array | null> }>>;
@@ -1378,7 +1380,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     host.menu(anchor, "Tags", [
       { name: "New tag…", icon: "tagPlus", hint: "A tag of your own", does: ["brushTagNew", { ask: true }] },
       { name: "Rename tag…", icon: "textCursorInput", hint: "The tag shown", does: ["brushTagRename", { ask: true }], ...off },
-      { name: "Delete tag", icon: "tagX", hint: "The tag only: its brushes stay", does: ["brushTagDelete", {}], ...off },
+      { name: "Delete tag", icon: "tagX", hint: "The tag only: its brushes stay", does: ["brushTagDelete", {}], ...(builtInWhy("tags", t) ? { off: BUILT_IN } : off) },
       { name: "Undo deletion", icon: "undo", hint: tagDeleted ? `“${tagDeleted.name}” back` : "The tag deleted last", does: ["brushTagUndo", {}], ...(tagDeleted ? {} : { off: "No tag deleted yet" }) },
     ]);
   }
@@ -1526,7 +1528,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let gamutMask: GamutMask | null = null;
   /** The mask being edited, as the original's: its file ("" until saved), its painting, its title and description, and its shapes previewed. */
   let maskEdit: { file: string; title: string; description: string; p: Painting; preview: GamutMask | null } | null = null;
-  const gamutPanel = createGamutPanel({ el: panels.gamut, bar: bars.gamut!, list: () => host.gamutMaskFiles(), state: () => prefs.gamut, run: (o) => host.runCommand("gamutMask", o), edit: (o) => host.runCommand("gamutMaskEdit", o), editing: () => maskEdit, icon: I });
+  const gamutPanel = createGamutPanel({ el: panels.gamut, bar: bars.gamut!, list: () => host.gamutMaskFiles(), kept: (file) => builtInWhy("gamutmasks", file), state: () => prefs.gamut, run: (o) => host.runCommand("gamutMask", o), edit: (o) => host.runCommand("gamutMaskEdit", o), editing: () => maskEdit, icon: I });
   /** The mask the selectors show: the one being edited (its preview), else the one picked, with its switch and turn. */
   const maskShown = (): { mask: GamutMask | null; on: boolean; rotation: number; preview?: MaskShape[] } =>
     maskEdit?.preview ? { mask: maskEdit.preview, on: true, rotation: prefs.gamut.rotation } : { mask: gamutMask, on: prefs.gamut.on, rotation: prefs.gamut.rotation };
@@ -2284,12 +2286,29 @@ export function createPainting(host: PaintingHost): PaintingApp {
       el.replaceChildren(img);
     });
   };
+  /** What comes with the app, by kind (read again whenever the brushes are listed): never deleted, as the original's own resources. */
+  let builtIns: Record<string, ReadonlySet<string>> = {};
+  const BUILT_IN = "Built in: comes with the app";
+  /** Why a resource cannot be deleted (it comes with the app), or null. One rule for every delete: the panels, menus and Manage Resources. */
+  const builtInWhy = (type: string, id: string | undefined): string | null => {
+    if (!id) return null;
+    // (a tag is the app's own when a brush that comes with the app carries it in its file)
+    if (type === "tags") return allBrushes().some((b) => builtIns["presets"]?.has(b.id) && b.tags.includes(id) && !ownTag(id).brushes.includes(b.id)) ? BUILT_IN : null;
+    return builtIns[type]?.has(id) ? BUILT_IN : null;
+  };
   const fileParts = (from: string | undefined): { file: string; location: string } => {
     if (!from) return { file: "", location: "Built in" };
     const b = /^(.*?\.bundle)/i.exec(from);
     return { file: from.split(/[\/#]/).pop() ?? from, location: b ? b[1]! : "Resource folder" };
   };
+  /** Manage Resources' list of a kind: what comes with the app says so, and cannot be deleted. */
   async function resourceList(t: ResourceType): Promise<ResourceItem[]> {
+    return (await resourceListOf(t)).map((i) => {
+      const kept = builtInWhy(t, i.id);
+      return kept ? { ...i, kept, location: "Built in" } : i;
+    });
+  }
+  async function resourceListOf(t: ResourceType): Promise<ResourceItem[]> {
     if (t === "presets")
       return allBrushes()
         .filter((b) => !isEngineDefault(b.id))
@@ -6516,7 +6535,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             ...files.map((f): PaintMenuRow => ({ name: f.name, icon: "palette", hint: f.file, does: ["paletteLoad", { name: f.name }], checked: f.name === cur })),
             { name: "Add new palette", icon: "squarePlus", hint: "An empty palette", does: ["paletteNew"], sep: files.length > 0 },
             { name: "Import palette", icon: "arrowDownToLine", hint: "Palette files into resources", does: ["palettesImport"] },
-            ...(cur ? [{ name: "Remove palette", icon: "x", hint: "Out of the lists (its file is kept)", does: ["paletteDelete", { name: cur }] } as PaintMenuRow, { name: "Export palette", icon: "download", hint: "Its file, downloaded", does: ["paletteExport", { name: cur }] } as PaintMenuRow] : []),
+            ...(cur ? [{ name: "Remove palette", icon: "x", hint: "Out of the lists (its file is kept)", does: ["paletteDelete", { name: cur }], ...(builtInWhy("palettes", cur) ? { off: BUILT_IN } : {}) } as PaintMenuRow, { name: "Export palette", icon: "download", hint: "Its file, downloaded", does: ["paletteExport", { name: cur }] } as PaintMenuRow] : []),
           ]);
         });
         return { ok: true, what: "Palettes" };
@@ -6544,6 +6563,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "paletteDelete": {
         const name = str(o["name"]) ?? palDoc?.name;
         if (!name) return fail("Load a palette first.");
+        const kept = builtInWhy("palettes", name);
+        if (kept) return fail(kept);
         if (!prefs.palettesRemoved.includes(name)) prefs.palettesRemoved = [...prefs.palettesRemoved, name];
         keep();
         if (palDoc?.name === name) {
@@ -8576,6 +8597,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (as the original's Delete and Undelete Resources: out of the lists or back, the file kept)
         const t = str(o["type"]), id = str(o["id"]), on = o["active"] === true;
         if (!id) return fail('"id" is the resource\'s id.');
+        const kept = on ? null : builtInWhy(t ?? "", id);
+        if (kept) return fail(kept);
         const toggle = (list: string[]): string[] => (on ? list.filter((x) => x !== id) : list.includes(id) ? list : [...list, id]);
         if (t === "presets") {
           if (!brushById(id) || isEngineDefault(id)) return fail("There is no such brush preset.");
@@ -8697,6 +8720,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (remove !== undefined) {
           const it = gamutPanel.items().find((x) => x.file === remove);
           if (!it) return fail("There is no such gamut mask.");
+          const kept = builtInWhy("gamutmasks", remove);
+          if (kept) return fail(kept);
           if (o["ask"] === true) {
             openAsk(imageCtx, "Delete mask", `Are you sure you want to delete mask \u201c${it.name}\u201d?`, () => host.runCommand("gamutMask", { remove }));
             return { ok: true, what: "Asked" };
@@ -9488,6 +9513,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             brush: baseBrush,
             settings: () => settingsOf(baseBrush()),
             dirty: () => edited.has(prefs.brush),
+            kept: () => builtInWhy("presets", prefs.brush),
             size: () => sizeOf(brush()),
             opacity: () => opacityOf(brush()),
             blend: () => blendOf(brush()),
@@ -9578,6 +9604,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (as the original's Delete preset: taken out of the lists; its file is kept)
         const id = str(o["brush"]) ?? prefs.brush;
         if (!brushById(id) || isEngineDefault(id)) return fail("There is no such brush in the lists.");
+        const kept = builtInWhy("presets", id);
+        if (kept) return fail(kept);
         if (!prefs.removed.includes(id)) prefs.removed.push(id);
         edited.delete(id);
         keep();
@@ -9856,6 +9884,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         // (as the original's: no question asked, Undo deletion brings it back)
         const tag = str(o["tag"]) ?? prefs.tag;
         if (!tag || !brushTags().includes(tag)) return fail("Choose a tag first.");
+        const kept = builtInWhy("tags", tag);
+        if (kept) return fail(kept);
         tagDeleted = { ...ownTag(tag) };
         prefs.ownTags = prefs.ownTags.filter((t) => t.name !== tag);
         if (!prefs.hiddenTags.includes(tag) && allBrushes().some((b) => b.tags.includes(tag))) prefs.hiddenTags.push(tag);
@@ -10096,6 +10126,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     brushesChanged() {
       // (a brush kept as chosen that has just been listed is read; previews of brushes gone are dropped)
       previews.clear();
+      void host.builtIns().then((b) => void (builtIns = Object.fromEntries(Object.entries(b).map(([k, v]) => [k, new Set(v)])))).catch(() => undefined);
       void host.tipFiles().then((l) => void (tipNames = l.map((t) => t.name))).catch(() => undefined);
       if (brushById(prefs.brush)?.stub) readBrush(prefs.brush);
       for (const fn of styleWatch) fn();

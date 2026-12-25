@@ -57,6 +57,8 @@ export interface GamutPanelCtx {
   el: HTMLElement;
   bar: HTMLElement;
   list(): Promise<MaskItem[]>;
+  /** Why a mask cannot be deleted (it comes with the app), or null. */
+  kept(file: string): string | null;
   state(): GamutState;
   /** Run the panel's command (pick, delete). */
   run(o: Record<string, unknown>): void;
@@ -99,7 +101,7 @@ export function createGamutPanel(ctx: GamutPanelCtx): { draw(): Promise<void>; r
     const btn = (data: string, label: string, icon: string, off = ""): string => `<button type="button" class="pt-btn" ${data} aria-label="${label}" title="${off ? "Pick a mask first" : label}"${off}>${ctx.icon(icon)}</button>`;
     ctx.bar.innerHTML = ctx.editing()
       ? btn('data-mask-do="cancel"', "Cancel", "x") + btn('data-mask-do="preview"', "Preview", "eye") + btn('data-mask-do="save"', "Save", "save")
-      : btn('data-mask-do="new"', "Create new mask", "plus") + btn('data-mask-do="edit"', "Edit selected mask", "filePenLine", why) + btn('data-mask-do="duplicate"', "Duplicate selected mask", "copyPlus", why) + btn("data-mask-delete", "Delete selected mask", "trash", why);
+      : btn('data-mask-do="new"', "Create new mask", "plus") + btn('data-mask-do="edit"', "Edit selected mask", "filePenLine", why) + btn('data-mask-do="duplicate"', "Duplicate selected mask", "copyPlus", why) + (has && ctx.kept(s.file) ? `<button type="button" class="pt-btn" data-mask-delete aria-label="Delete selected mask" title="${esc(ctx.kept(s.file)!)}" disabled>${ctx.icon("trash")}</button>` : btn("data-mask-delete", "Delete selected mask", "trash", why));
   }
   /** The title and description fields while a mask is edited, as the original's Edit the gamut mask box. */
   function form(): string {

@@ -29,6 +29,8 @@ export interface BrushEditorCtx {
   settings(): PresetSettings;
   /** Whether its settings were changed since it was read. */
   dirty(): boolean;
+  /** Why the brush in use cannot be deleted (it comes with the app), or null. */
+  kept(): string | null;
   /** The brush's size, opacity and blending, as the bar shows them (the tip's diameter, the opacity option's strength, the mode). */
   size(): number;
   opacity(): number;
@@ -517,6 +519,9 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
     q("[data-b-dirty]").hidden = !ctx.dirty();
     q<HTMLButtonElement>("[data-b-overwrite]").disabled = !ctx.dirty();
     q("[data-b-reload]").hidden = !ctx.dirty();
+    const del = q<HTMLButtonElement>("[data-b-remove]"), kept = ctx.kept();
+    del.disabled = !!kept;
+    del.title = kept ?? "Delete the brush preset";
     // (the presets panel, as the original's: hidden, only its toggle stays; its arrow pointing right while shown)
     const pp = ctx.panels(), pshown = pp.presets;
     for (const el of dlg.querySelectorAll<HTMLElement>("[data-b-presets-part]")) el.hidden = !pshown;

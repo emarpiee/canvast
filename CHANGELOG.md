@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.370 — Built-in resources kept; the wheel's size (2026-12-25)
+
+- **Fixed:** the brushes, palettes, gamut masks, patterns, gradients and brush tags that come with the app could be deleted; their Delete is greyed out with why, everywhere it shows ([Painting](MANUAL.md#the-painting-view))
+- **Fixed:** the Colour panel's wheel came back smaller after switching to the disc and back, until the panel was resized; every wheel keeps its size ([Painting](MANUAL.md#the-painting-view))
+
 ## 1.4.369 — Painting panels and shared looks (2026-12-25)
 
 - **Fixed:** on a vector layer in the painting, the tool rail showed the canvas's tool (Select stayed lit while the Shape tool drew) and the shape and pen groups never opened; the rail follows the vector layer's tools now ([Painting](MANUAL.md#the-painting-view))

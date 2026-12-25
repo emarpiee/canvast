@@ -1320,7 +1320,9 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const w = Math.min(within, box.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)) - padX;
     const h = box.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) - (parseFloat(rs.paddingTop) || 0) - (parseFloat(rs.paddingBottom) || 0);
     if (w <= 0 || h <= 0) return;
-    const key = `${Math.round(w)}x${Math.round(h)}`;
+    // (the layouts tried are this shape's at this size: another shape (the disc, its slider under it) has other parts, so coming back to the
+    // wheel never keeps the size the disc settled on)
+    const key = `${Math.round(w)}x${Math.round(h)}|${ring.className}|${[...root.children].filter((k) => k instanceof HTMLElement && k.offsetHeight > 0).length}`;
     if (key !== fitKey) (fitKey = key), (fitTried = []), (fitSettled = false);
     if (fitSettled) return;
     // (what else the box holds above or under the picker: from the picker up to the box, each part beside its way that shares its columns,
