@@ -276,6 +276,32 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: styled, visible: true });
     await command(p, "painting.layerSet", { layer: styled, visible: false });
     expect(await Promise.all(blurred.map(([x, y]) => pixel(p, x, y)))).toEqual(soft);
+    // a layer with a filter mask (a blur) over the one painted: its blurred picture kept between steps, made again only when it or its
+    // mask changes: the same pixels as the whole painting drawn again
+    await command(p, "painting.layerPick", { layer: over });
+    await command(p, "painting.layerNew");
+    const masked = (await state(p)).active;
+    await stroke(p, [[200, 250, 1], [600, 380, 1]]);
+    await command(p, "painting.maskNew", { mask: "filter", filter: { id: "blur", values: { halfWidth: 5, halfHeight: 5 } } });
+    await command(p, "painting.layerPick", { layer: over });
+    const o0 = await screenOf(p, 200, 380), o1 = await screenOf(p, 600, 250);
+    await p.mouse.move(o0.x, o0.y);
+    await p.mouse.down();
+    await p.mouse.move(o1.x, o1.y, { steps: 8 });
+    await p.mouse.up();
+    const crossing = Array.from({ length: 21 }, (_, i) => [200 + 20 * i, 380 - Math.round(6.5 * i)] as const).flatMap(([x, y]) => [[x, y], [x, y - 8], [x, y + 8]] as const);
+    const kept2 = await Promise.all(crossing.map(([x, y]) => pixel(p, x, y)));
+    expect(kept2.some((px) => px![3]! > 0)).toBe(true);
+    await command(p, "painting.layerSet", { layer: styled, visible: true });
+    await command(p, "painting.layerSet", { layer: styled, visible: false });
+    expect(await Promise.all(crossing.map(([x, y]) => pixel(p, x, y)))).toEqual(kept2);
+    // (the masked layer changed: its kept picture made again, its new paint blurred where it shows)
+    await command(p, "painting.layerPick", { layer: masked });
+    await stroke(p, [[300, 500, 1], [500, 500, 1]]);
+    const fresh = await Promise.all([[400, 500], [400, 506], [400, 512]].map(([x, y]) => pixel(p, x!, y!)));
+    await command(p, "painting.layerSet", { layer: styled, visible: true });
+    await command(p, "painting.layerSet", { layer: styled, visible: false });
+    expect(await Promise.all([[400, 500], [400, 506], [400, 512]].map(([x, y]) => pixel(p, x!, y!)))).toEqual(fresh);
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {

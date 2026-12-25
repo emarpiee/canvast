@@ -401,6 +401,9 @@ export function readDocInfo(raw: unknown): DocInfo {
 // for the part needed: the layers let go cost a stroke nothing, so this stays low)
 /** The size of the pieces the painting is drawn in where it is drawn a piece at a time (larger than a layer's squares: fewer draws). */
 const BLOCK = 256;
+/** The side of a masked layer's kept squares, px, and how many of them are kept at most (about 256 MB of RGBA). */
+const MASKED_SQ = 512;
+const MASKED_MOST = 256;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
@@ -1919,6 +1922,100 @@ export class Painting {
    * it so far). Sheets it makes are put in `made`, to be given back once it is drawn.
    */
   private layerImage(n: LayerMeta, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
+    const kept = this.maskedKey(n);
+    return kept ? this.maskedKept(n, kept, b, under, made) : this.layerImageOwn(n, b, under, made);
+  }
+  /**
+   * A paint layer whose masks read only it (filter and transparency masks) and that is not being painted: its picture with its masks, kept
+   * in squares and made again only when the layer, a mask or how they show changes, as the original keeps a layer's projection (a stroke
+   * under it no longer filters it again at each step). The key says what it was made from; null: it is made each time.
+   */
+  private maskedKey(n: LayerMeta): string | null {
+    if (n.kind !== "paint" || !n.tiles || this.stand?.id === n.id) return null;
+    const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
+    if (!masks.some((m) => m.mask === "filter") || masks.some((m) => (m.mask !== "filter" && m.mask !== "transparency" && m.mask !== "selection") || this.stand?.id === m.id)) return null;
+    let key = `${this.epoch}|${this.revOf(n.id)}|${this.tileIds.get(n.tiles) ?? this.tileIds.set(n.tiles, ++this.tileIdCount).get(n.tiles)}`;
+    for (const m of masks) key += `|${m.id}:${m.mask}:${this.revOf(m.id)}:${m.opacity}:${m.tiles ? (this.tileIds.get(m.tiles) ?? this.tileIds.set(m.tiles, ++this.tileIdCount).get(m.tiles)) : 0}:${JSON.stringify(m.filter ?? null)}`;
+    return key;
+  }
+  private readonly tileIds = new WeakMap<object, number>();
+  private tileIdCount = 0;
+  /** The kept squares of masked layers (each layer's made from one key; a square with nothing in it kept as null), the oldest let go first. */
+  private readonly masked = new Map<string, { key: string; sq: Map<string, Canvas | null> }>();
+  private maskedCount = 0;
+  private maskedKept(n: LayerMeta, key: string, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
+    let k = this.masked.get(n.id);
+    if (!k || k.key !== key) {
+      if (k) this.dropMasked(n.id);
+      this.masked.set(n.id, (k = { key, sq: new Map() }));
+    }
+    // (the squares of the box: those not made yet are made together, from one run of the masks over all of them and as far round as they
+    // read, so a filter that reads the whole layer runs once)
+    const sqs: Box[] = [];
+    for (let y = Math.max(0, Math.floor(b.y0 / MASKED_SQ) * MASKED_SQ); y < Math.min(this.height, b.y1); y += MASKED_SQ)
+      for (let x = Math.max(0, Math.floor(b.x0 / MASKED_SQ) * MASKED_SQ); x < Math.min(this.width, b.x1); x += MASKED_SQ)
+        sqs.push({ x0: x, y0: y, x1: Math.min(this.width, x + MASKED_SQ), y1: Math.min(this.height, y + MASKED_SQ) });
+    const missing = sqs.filter((q) => !k.sq.has(`${q.x0},${q.y0}`));
+    if (missing.length) {
+      const u = missing.reduce((a, q) => ({ x0: Math.min(a.x0, q.x0), y0: Math.min(a.y0, q.y0), x1: Math.max(a.x1, q.x1), y1: Math.max(a.y1, q.y1) }));
+      const inner: Canvas[] = [], img = this.layerImageOwn(n, this.needBox(n, u), under, inner);
+      const ix = img ? ctxOf(img) : null;
+      for (const q of missing) {
+        const w = q.x1 - q.x0, h = q.y1 - q.y0;
+        let pic: Canvas | null = null;
+        if (ix) {
+          const px = ix.getImageData(q.x0, q.y0, w, h);
+          let any = false;
+          for (let i = 3; i < px.data.length && !any; i += 4) any = px.data[i] !== 0;
+          if (any) {
+            pic = makeCanvas(w, h);
+            ctxOf(pic).putImageData(px, 0, 0);
+            this.maskedCount++;
+          }
+        }
+        k.sq.set(`${q.x0},${q.y0}`, pic);
+      }
+      for (const t of inner) this.give(t);
+      while (this.maskedCount > MASKED_MOST) if (!this.dropOldestMasked(n.id)) break;
+    }
+    const c = this.take(), cx = ctxOf(c);
+    made.push(c);
+    cx.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    cx.save();
+    cx.beginPath();
+    cx.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    cx.clip();
+    for (const q of sqs) {
+      const pic = k.sq.get(`${q.x0},${q.y0}`);
+      if (pic) cx.drawImage(pic, q.x0, q.y0);
+    }
+    cx.restore();
+    return c;
+  }
+  /** One square of the least recently used other layer let go (false: none left but this layer's). */
+  private dropOldestMasked(keep: string): boolean {
+    for (const [id, k] of this.masked) {
+      if (id === keep) continue;
+      for (const [at, pic] of k.sq) {
+        k.sq.delete(at);
+        if (pic) {
+          freeCanvas(pic);
+          this.maskedCount--;
+          return true;
+        }
+      }
+      this.masked.delete(id);
+    }
+    return false;
+  }
+  private dropMasked(id?: string): void {
+    for (const [lid, k] of this.masked) {
+      if (id !== undefined && lid !== id) continue;
+      for (const pic of k.sq.values()) if (pic) (freeCanvas(pic), this.maskedCount--);
+      this.masked.delete(lid);
+    }
+  }
+  private layerImageOwn(n: LayerMeta, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
     const w = b.x1 - b.x0, h = b.y1 - b.y0;
     const sheet = (): [Canvas, Ctx] => {
       const c = this.take(), cx = ctxOf(c);
@@ -2243,6 +2340,7 @@ export class Painting {
     for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
     this.under = null;
     this.inner.clear();
+    this.dropMasked();
     this.small?.p.dispose();
     this.small = null;
     this.scratchPair = null;
@@ -2258,6 +2356,7 @@ export class Painting {
     for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
     this.under = null;
     this.inner.clear();
+    this.dropMasked();
     this.small?.p.dispose();
     this.small = null;
     this.unheal();

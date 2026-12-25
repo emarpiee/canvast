@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.404 — Filter masks kept between strokes (2026-12-26)
+
+- **Changed:** in the painting tool, a layer with filter masks keeps its filtered picture, in squares, and makes it again only when the layer, a mask or their settings change, as the original keeps a layer's look: a stroke on another layer no longer runs every filter mask again at each step. Same pixels ([Painting layers](MANUAL.md#painting-layers)).
+
 ## 1.4.403 — Brushes picked at once (2026-12-26)
 
 - **Changed:** in the painting tool, a brush in the Brushes panel is picked on its press, as the original's list, not when the button is let go; and picking one no longer draws the whole painting again (a brush changes none of its pixels), which made picks lag on big paintings ([Painting](MANUAL.md#painting-brushes)).
