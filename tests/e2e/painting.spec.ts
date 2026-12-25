@@ -5229,8 +5229,8 @@ test.describe("the Painting view", () => {
     // its float button again (now "Dock"): back in the group it came from
     await win.getByRole("button", { name: "Dock Timelapse" }).click();
     await expect.poll(async () => (await dk()).dock["recorder"]).toBe("right 2");
-    // a double-click on a title bar floats it too, and again docks it
-    await right.getByTestId("painting-title-recorder").getByRole("heading").dblclick();
+    // a double-click on its tab floats it too (in tabs the tab names it, not its title bar), and on its title bar docks it again
+    await right.getByTestId("painting-tab-recorder").dblclick();
     await expect.poll(async () => (await dk()).dock["recorder"]).toMatch(/^float/);
     await p.getByTestId("painting-title-recorder").getByRole("heading").dblclick();
     await expect.poll(async () => (await dk()).dock["recorder"]).toBe("right 2");
