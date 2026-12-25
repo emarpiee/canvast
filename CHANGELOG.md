@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.377 — Deep layers keep their buttons (2026-12-25)
+
+- **Fixed:** in a narrow Layers panel, layers deep in groups keep their name and their buttons (lock, pass-through, alpha lock): the indent narrows instead of pushing them out of sight ([Painting layers](MANUAL.md#painting-layers)).
+
 ## 1.4.376 — The modified mark on a painting's tab (2026-12-25)
 
 - **Fixed:** the Brush Preset History has room between each brush's picture and its name ([The Painting view](MANUAL.md#the-painting-view)).
