@@ -591,6 +591,8 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
 const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
 const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna", "line", "rectangle", "oval", "smartPatch", "colorize"]);
 /** The tools that paint freehand strokes with the brush. */
+/** The shape tools that paint their outline with the brush (Shift and a drag before one is begun sizes it). */
+const BRUSH_SHAPES: ReadonlySet<Tool> = new Set<Tool>(["line", "rectangle", "oval", "polygon", "polyline", "bezier", "path"]);
 const freehand = (t: Tool): boolean => t === "brush" || t === "multibrush" || t === "dyna" || t === "colorize";
 /** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
 const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
@@ -5304,7 +5306,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return;
       }
     }
-    if (freehand(tool) && e.shiftKey) {
+    // (Shift held as the press begins sizes the brush, as the original's, on the tools that paint with it: the brushes and, before a shape is
+    // begun, the shape tools; Shift pressed during a shape's drag still keeps it square or straight)
+    if (e.shiftKey && (freehand(tool) || (BRUSH_SHAPES.has(tool) && !figure))) {
       sizing = { x: e.clientX, size: sizeOf(brush()) };
       surface.classList.add("is-sizing");
       return;

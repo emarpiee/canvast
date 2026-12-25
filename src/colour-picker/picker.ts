@@ -1179,13 +1179,6 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     if (t.closest("[data-sliders-toggle]")) setSliders(!withSliders, true);
     if (t.closest("[data-turn-reset]")) setTurn(0, 0, true);
   });
-  if (options.bar) {
-    // (the lists where the host asked, the bar gone from above the ring: their own listeners go with them)
-    const row = root.querySelector<HTMLElement>(".cp-bar-row")!;
-    row.classList.add("cp-bar-out");
-    options.bar.append(row);
-    root.querySelector(".cp-bar")?.remove();
-  }
   if (options.tools) {
     // (the tool buttons where the host asked: their own clicks, as they are no longer in the picker)
     const tools = root.querySelector<HTMLElement>(".cp-tools")!;
@@ -1201,6 +1194,14 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     syncResets();
     // view-state: (the sliders' switch: what is shown in the picker; its choice goes to onSliders like the one in the bar)
     slidersBtn.addEventListener("click", () => setSliders(!withSliders, true));
+  }
+  // (after the tools: they leave the row first, wherever they go)
+  if (options.bar) {
+    // (the lists where the host asked, the bar gone from above the ring: their own listeners go with them)
+    const row = root.querySelector<HTMLElement>(".cp-bar-row")!;
+    row.classList.add("cp-bar-out");
+    options.bar.append(row);
+    root.querySelector(".cp-bar")?.remove();
   }
 
   // Unique ids so a slider's label can name it.
