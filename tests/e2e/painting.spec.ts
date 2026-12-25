@@ -5031,6 +5031,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.dockPanel", { panel: "layers", area: "top" });
     expect((await where())["layers"]).toBe("top 0");
     await expect(p.getByTestId("painting-area-top").getByTestId("painting-panel-layers")).toBeVisible();
+    // (as tall as its size, not as what it shows)
+    expect((await p.getByTestId("painting-area-top").boundingBox())!.height).toBeGreaterThan(200);
     await expect(right.locator(".pt-drow").filter({ has: p.getByTestId("painting-panel-brushes") }).locator(".pt-dgroup")).toHaveCount(1);
     await command(p, "painting.workspace", { load: "Default" });
     // also a file of our own in the resource folder: Manage Resources lists it; deleted there, it is out of the lists, the file kept,

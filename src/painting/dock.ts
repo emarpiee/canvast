@@ -453,7 +453,8 @@ export class Dock {
         c.append(re);
       });
       const size = `${this.areaSize(a)}px`;
-      if (across(a)) c.style.height = size;
+      // (above and below, its height is its size: the column it sits in would otherwise make it as tall as what it shows)
+      if (across(a)) c.style.flex = `0 0 ${size}`;
       else c.style.width = size;
       const split = this.areaSplitter(a);
       el.append(...(a === "right" ? [split, c] : [c, split]));
