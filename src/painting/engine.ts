@@ -1932,11 +1932,30 @@ export class Painting {
    * under it no longer filters it again at each step). The key says what it was made from; null: it is made each time.
    */
   private maskedKey(n: LayerMeta): string | null {
+    if (n.kind === "group") return this.groupKey(n);
     if (n.kind !== "paint" || !n.tiles || this.stand?.id === n.id) return null;
     const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
     if (!masks.some((m) => m.mask === "filter") || masks.some((m) => (m.mask !== "filter" && m.mask !== "transparency" && m.mask !== "selection") || this.stand?.id === m.id)) return null;
     let key = `${this.epoch}|${this.revOf(n.id)}|${this.tileIds.get(n.tiles) ?? this.tileIds.set(n.tiles, ++this.tileIdCount).get(n.tiles)}`;
     for (const m of masks) key += `|${m.id}:${m.mask}:${this.revOf(m.id)}:${m.opacity}:${m.tiles ? (this.tileIds.get(m.tiles) ?? this.tileIds.set(m.tiles, ++this.tileIdCount).get(m.tiles)) : 0}:${JSON.stringify(m.filter ?? null)}`;
+    return key;
+  }
+  /**
+   * A group that is not being painted in, as the original keeps a group's projection: its picture kept in squares and made again only
+   * when one of its layers or masks, or how one shows, changes (a stroke on a layer outside it no longer draws all its layers again at
+   * each step). Null, made each time: pass-through, or it holds the layer being painted, a layer copying another, a vector being edited,
+   * a layer style or a mask other than transparency, filter, selection and transform.
+   */
+  private groupKey(n: LayerMeta): string | null {
+    if (n.passThrough) return null;
+    const id = (o: object | undefined): number => (o ? (this.tileIds.get(o) ?? this.tileIds.set(o, ++this.tileIdCount).get(o)!) : 0);
+    let key = `${this.epoch}|group|${this.clipToLayer ? 1 : 0}`;
+    for (const m of walk([n])) {
+      if (this.stand?.id === m.id || m.kind === "clone" || m.id === this.vectorEditing || (m !== n && hasEffects(m.style))) return null;
+      if (m.kind === "mask" && m.mask !== "transparency" && m.mask !== "filter" && m.mask !== "selection" && m.mask !== "transform") return null;
+      const img = m.kind === "file" || m.kind === "vector" ? (this.images.get(m.id) ?? undefined) : undefined;
+      key += `|${m.id}:${m.kind}:${this.revOf(m.id)}:${m.visible ? 1 : 0}:${m.opacity}:${m.blend}:${m.inherit ? 1 : 0}:${m.passThrough ? 1 : 0}:${this.peek.has(m.id) ? 1 : 0}:${m.channels?.map(Number).join("") ?? ""}:${id(m.tiles)}:${id(img)}:${m.fill ?? ""}:${m.mask ?? ""}:${JSON.stringify([m.gen ?? null, m.filter ?? null, m.transform ?? null])}`;
+    }
     return key;
   }
   private readonly tileIds = new WeakMap<object, number>();

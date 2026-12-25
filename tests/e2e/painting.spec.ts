@@ -302,6 +302,32 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: styled, visible: true });
     await command(p, "painting.layerSet", { layer: styled, visible: false });
     expect(await Promise.all([[400, 500], [400, 506], [400, 512]].map(([x, y]) => pixel(p, x!, y!)))).toEqual(fresh);
+    // a group not painted in (a layer and one over it inheriting its alpha): its picture kept between the steps of a stroke elsewhere:
+    // the same pixels as the whole painting drawn again
+    await command(p, "painting.layerNew");
+    const base = (await state(p)).active;
+    await stroke(p, [[180, 450, 1], [620, 450, 1]]);
+    await command(p, "painting.layerGroup");
+    await command(p, "painting.layerPick", { layer: base });
+    await command(p, "painting.layerNew");
+    const clip = (await state(p)).active;
+    await command(p, "painting.layerSet", { inherit: true, blend: "multiply" });
+    await stroke(p, [[300, 380, 1], [500, 520, 1]]);
+    const s = await state(p);
+    const group = s.layers.find((l) => l.id === clip)!.parent;
+    expect(group).toBe(s.layers.find((l) => l.id === base)!.parent);
+    expect(s.layers.find((l) => l.id === over)!.parent).not.toBe(group);
+    await command(p, "painting.layerPick", { layer: over });
+    const q0 = await screenOf(p, 200, 430), q1 = await screenOf(p, 600, 470);
+    await p.mouse.move(q0.x, q0.y);
+    await p.mouse.down();
+    await p.mouse.move(q1.x, q1.y, { steps: 8 });
+    await p.mouse.up();
+    const across = Array.from({ length: 21 }, (_, i) => [200 + 20 * i, 430 + 2 * i] as const).flatMap(([x, y]) => [[x, y], [x, y - 8], [x, y + 8], [x, y + 20]] as const);
+    const keptGroup = await Promise.all(across.map(([x, y]) => pixel(p, x, y)));
+    await command(p, "painting.layerSet", { layer: styled, visible: true });
+    await command(p, "painting.layerSet", { layer: styled, visible: false });
+    expect(await Promise.all(across.map(([x, y]) => pixel(p, x, y)))).toEqual(keptGroup);
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {

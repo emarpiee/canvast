@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.411 — Groups kept between strokes (2026-12-26)
+
+- **Changed:** in the painting tool, a group that is not painted in keeps its picture, in squares, and makes it again only when one of its layers or masks, or how one shows, changes, as the original keeps a group's picture: a stroke on a layer outside it no longer draws all its layers again at each step (large files with layers inheriting alpha painted 52 s a stroke in the big-file test). Not for pass-through groups, nor groups holding a layer copying another, a layer style or a colorize mask. Same pixels ([Painting layers](MANUAL.md#painting-layers)).
+
 ## 1.4.410 — Wet paint brushes faster (2026-12-26)
 
 - **Changed:** in the painting tool, brushes that smear and mix the paint (wet paint, smudge) take their dab's shape from the Rust loops and copy the paint they move a row at a time, not a pixel at a time. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
