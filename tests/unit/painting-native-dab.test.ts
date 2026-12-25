@@ -47,7 +47,7 @@ describe("compiled dab loops", () => {
     for (const hard of [false, true]) {
       flowMode.hard = hard;
       for (const size of [2, 30, 300]) for (const shape of shapes(size)) {
-        const a = new Coverage(600, 400), b = new Coverage(600, 400), plain = { ...shape, native: undefined } as Shape;
+        const a = new Coverage(600, 400), b = new Coverage(600, 400), { native: _n, ...rest } = shape, plain: Shape = rest;
         expect(shape.native).toBeDefined();
         for (let d = 0; d < 5; d++) {
           const look = { ...plainLook(0.2 + rnd() * 0.8, 0.3 + rnd() * 0.7), angle: rnd() * 7, flipX: rnd() < 0.5, wash: rnd() < 0.6, average: rnd(), threshold: rnd() < 0.4 ? rnd() : null, soften: Math.floor(rnd() * 100) };
