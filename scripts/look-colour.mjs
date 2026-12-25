@@ -40,6 +40,13 @@ try {
   }
   await run("painting.dockPanel", { panel: "colour", float: false });
   await page.waitForTimeout(400);
+  // (title bars off: the panel's own buttons keep a thin row)
+  await run("painting.workspace", { titles: false });
+  await page.waitForTimeout(400);
+  await page.locator(".pt-dgroup").filter({ has: panel }).screenshot({ path: "look-colour-notitles.png" }).catch((e) => console.log("notitles", String(e).slice(0, 120)));
+  await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-layers") }).screenshot({ path: "look-layers-notitles.png" }).catch(() => {});
+  await run("painting.workspace", { titles: true });
+  await page.waitForTimeout(400);
   // (the menus: the colour model list with its words, and the Filter menu: names over descriptions, one line a row)
   await panel.locator(".cp-model").click().catch((e) => console.log("model list", String(e).slice(0, 120)));
   await page.waitForTimeout(400);

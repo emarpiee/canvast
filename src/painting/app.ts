@@ -145,7 +145,8 @@ export interface PaintingHost {
    * the painting is under the pointer) and keeps its settings there. Gives back a way to show another colour in it, and to draw its
    * settings again.
    */
-  colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void, eye: PickerEye): { show(hex: string): void; refresh(): void };
+  /** `tools`: where the picker's own buttons go (the Colour panel's title bar, as every panel's own buttons). */
+  colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void, eye: PickerEye, tools: HTMLElement): { show(hex: string): void; refresh(): void };
   /** A sampled colour mixed into `current` as the original's colour sampler does: `blend` % of it, by its alpha (the picker's own maths). */
   blendSample(current: string, c: readonly [number, number, number, number], blend: number): string;
   /** The main colours of a picture's pixels, the most common first (for the Colour panel's colours from the image). */
@@ -1223,7 +1224,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions"), taskSets: actionBar("taskSets", "Task set actions"), artistic: actionBar("artistic", "Selector settings"), gamut: actionBar("gamut", "Mask actions"), brushHud: actionBar("brushHud", "Brush preset") };
   bars.toolOptions!.hidden = true;
   /** Panels' own buttons in their title bars (the Layers panel's filter and settings). */
-  const tools: Partial<Record<PanelId, HTMLElement>> = { layers: Object.assign(document.createElement("span"), { className: "pt-title-tools" }) };
+  const tools: Partial<Record<PanelId, HTMLElement>> = {
+    layers: Object.assign(document.createElement("span"), { className: "pt-title-tools" }),
+    colour: Object.assign(document.createElement("span"), { className: "pt-title-tools" }),
+  };
   for (const t of Object.values(tools)) t.dataset["titleTools"] = "";
 
   // brushes
@@ -1470,7 +1474,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // colour
   panels.colour.classList.add("pt-colour-panel");
-  panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}<span class="pt-colour-tools" data-picker-tools></span></div><div class="pt-colour-main"><div class="pt-picker" data-picker></div><div class="pt-strip" data-strip="history" role="group" aria-label="Colour history"><div class="pt-strip-cells"></div>${actBtn("historyClear")}</div><div class="pt-strip" data-strip="common" role="group" aria-label="Colours from image"><div class="pt-strip-cells"></div>${actBtn("commonColours")}</div></div>`;
+  panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}</div><div class="pt-colour-main"><div class="pt-picker" data-picker></div><div class="pt-strip" data-strip="history" role="group" aria-label="Colour history"><div class="pt-strip-cells"></div>${actBtn("historyClear")}</div><div class="pt-strip" data-strip="common" role="group" aria-label="Colours from image"><div class="pt-strip-cells"></div>${actBtn("commonColours")}</div></div>`;
   // (its eyedropper, as the original's colour sampler: the painting under the pointer, all visible layers or the current one; elsewhere
   // in the window, the window's picture)
   const pickerEye: PickerEye = {
@@ -1491,7 +1495,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     ],
   };
   for (const cells of panels.colour.querySelectorAll<HTMLElement>(".pt-strip-cells")) host.copySwatches(cells);
-  const pickerView = host.colourPicker(panels.colour.querySelector<HTMLElement>("[data-picker]")!, prefs.colour, (hex) => host.runCommand("colour", { hex }), pickerEye);
+  const pickerView = host.colourPicker(panels.colour.querySelector<HTMLElement>("[data-picker]")!, prefs.colour, (hex) => host.runCommand("colour", { hex }), pickerEye, tools.colour!);
   // commands: painting.swap, painting.colour (the second colour, a colour used lately)
   panels.colour.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;

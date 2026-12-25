@@ -488,6 +488,16 @@ export class Dock {
     }
     if (strip) sec.append(this.stripEl(active));
     else if (this.titles) sec.append(this.titleEl(active, !!ref && "float" in ref, shown.length > 1));
+    else if (this.byId.get(active)!.tools) {
+      // (title bars off: a panel's own buttons (the Layers filter, the colour picker's tools) keep a thin row of their own, at its right)
+      const row = document.createElement("div");
+      row.className = "panel-head pt-dtitle is-bare";
+      const at = document.createElement("span");
+      at.className = "layers-tools";
+      at.append(this.byId.get(active)!.tools!);
+      row.append(at);
+      sec.append(row);
+    }
     const body = document.createElement("div");
     body.className = "pt-dbody";
     body.setAttribute("role", "tabpanel");

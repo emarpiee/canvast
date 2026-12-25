@@ -160,6 +160,8 @@ export interface PickerOptions {
   /** A place outside the picker for its tool buttons (sliders, eyedropper, settings), as a corner of the panel it is in that its bar
    *  would leave empty; they keep working there. Left out: in its bar. */
   tools?: HTMLElement | null | undefined;
+  /** With `tools`: the class its buttons take there, to look as the host's own buttons beside them (its panel's title buttons). */
+  toolClass?: string | undefined;
   groups?: readonly SwatchGroup[];
   labels?: Partial<Labels>;
   /** "light" or "dark" whatever the system prefers (default "auto": it follows `prefers-color-scheme`). The same as `data-cp-theme` on the picker or on anything around it. */
@@ -1181,6 +1183,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     for (const b of resets.splice(1)) b.remove();
     back.classList.replace("cp-turn-reset", "cp-tool");
     tools.prepend(back);
+    if (options.toolClass) for (const b of tools.querySelectorAll<HTMLElement>(".cp-tool")) b.className = options.toolClass;
     // view-state: (turning back what was turned: how the picker is shown, its choice goes to onTurn like the one in the ring)
     back.addEventListener("click", () => setTurn(0, 0, true));
     syncResets();

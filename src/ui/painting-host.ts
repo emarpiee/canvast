@@ -202,13 +202,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         treeGuides: (d, l, c) => treeGuides(d, l, c),
         treeSlot: (at, attrs) => treeSlot(at, attrs),
         chooseColour: (anchor, name, value, pick) => openColourPopover(anchor, { name, value, onInput: pick }),
-        colourPicker: (el, value, pick, eye) => {
+        colourPicker: (el, value, pick, eye, tools) => {
           // (as the original's colour selector, the wheel takes the panel's room, laid out again as the panel is sized; its eyedropper is
           // the painting's colour sampler, with the painting's settings)
           const p = createColourPicker({
             // (no recent colours of its own: the panel's colour history beside it is that list)
             ...pickerPrefs(() => undefined, { recent: false }), screen: windowPicture, value, alpha: false, onChange: pick, sliders: false, fit: () => el.closest<HTMLElement>(".pt-panel") ?? el,
-            tools: el.closest(".pt-panel")?.querySelector<HTMLElement>("[data-picker-tools]"),
+            tools, toolClass: "layer-btn",
             sampler: eye.sampler(), onSampler: (s) => eye.onSampler(s), sample: (x, y, r) => eye.sample(x, y, r), onSample: (hex) => eye.onSample(hex), settings: eye.rows(),
           });
           el.append(p.el);
@@ -1191,7 +1191,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           if (how === "save" && !(await save(ap))) return { ok: false, error: "The painting was not saved, so it stays open." };
         }
         const r = ap.act("docClose", { ...(i >= 0 && o["discard"] === true ? { index: i } : {}), discard: true }, allowPaint);
-        if (r.ok && !ap.painting) await blank(ap);
+        // (the last painting closed: the start page shows, nothing new is made by itself)
         return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
       }
       case "splitAlphaSave":
@@ -1438,7 +1438,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       }
       case "docCloseAll": {
         // (as the original's Close All: each painting closed in turn, its changes asked about; Cancel keeps the rest open)
-        // (as many as were open: closing the last opens a blank one, which stays)
+        // (as many as were open: with the last one closed, the start page shows)
         const open = (ap.state()["docs"] as string[]).length;
         let n = 0;
         while (n < open) {

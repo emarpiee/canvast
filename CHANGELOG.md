@@ -2,13 +2,14 @@
 
 ## 1.4.364 — Your colour panel and menu feedback (2026-12-25)
 
-- **Changed:** the Colour panel's tools (sliders, eyedropper, settings, and the turn-back button while something is turned) sit in its top right corner beside the two colour squares; the history's colours are spaced as the saved ones and never cut at the edges; the square and the parts under it are one column in the middle ([Painting](MANUAL.md#painting))
+- **Changed:** the Colour panel's history's colours are spaced as the saved ones and never cut at the edges; the square and the parts under it are one column in the middle ([Painting](MANUAL.md#painting))
 - **Fixed:** HSY' showed its third number as L; it is Y (luma). Every colour model's letters are its own now, and a test checks each model's letters and what its third number measures ([Colour picker](MANUAL.md#the-colour-picker))
 - **Added:** each colour model in the list has a few words after its name and, on hover, what it is good for ([Colour picker](MANUAL.md#the-colour-picker))
 - **Added:** Settings › Painting › Clipping: a layer that inherits alpha shows through everything under it in its group (the original's way) or only the layer right under it, as most painting programs and PSD files ([Painting](MANUAL.md#painting))
 - **Fixed:** a menu that stays open (the Layers panel's settings) jumped to the window's corner when one of its switches was clicked ([Painting](MANUAL.md#painting))
 - **Changed:** a panel in tabs shows its name once, on its tab ([Painting](MANUAL.md#painting))
 - **Changed:** one tick for what is chosen in every list of the app (menus and dropdowns, in painting, the canvas, notes and the Library): at the row's right end in the accent; a chosen row no longer looks like the row under the pointer, and a check fails on any other tick ([The interface](MANUAL.md#the-interface-settings-and-keys))
+- **Changed:** the Colour panel's buttons (sliders, eyedropper, settings, turn back) sit in its title bar, as the Layers panel's, in the same size and colour as every panel's own buttons; with title bars off, a panel's own buttons keep a thin row instead of disappearing ([Painting](MANUAL.md#painting))
 - **Added:** with no painting open, a start page: a new painting, one to open, and the paintings opened lately ([Painting](MANUAL.md#painting))
 - **Fixed:** the only open painting could not be closed: its tab stays, with its ×; its name is no longer shown a second time in the top bar ([Painting](MANUAL.md#painting))
 - **Changed:** the Panels menu shows each panel's own icon and what it is for ([Painting](MANUAL.md#painting))
