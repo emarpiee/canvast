@@ -114,19 +114,21 @@ export class Coverage {
     const rough = look.randomness > 0 || look.density < 1;
     // (a dab with no noise or colour of its own, and no texture or one the compiled stamp reads, is laid down whole by the tip's compiled
     // loop, square by square)
-    const own = shape.colourAt, each = look.pixelColour, coloured = !!(look.colour || own || each);
+    const own = shape.colourAt, each = look.pixelColour;
     const tex = texture ? ((texture as { native?: NativeTexture }).native ?? null) : null;
-    const lay: NativeLay | null = shape.native && !rough && (!texture || tex) && !coloured ? { reach: shape.round ? reach : -1, wash, hard, cap, avg, flow, threshold: threshold ?? -1, soften: look.soften, texture: tex } : null;
+    // (its colour: the tip's own when it is a colour picture, else one colour; a colour for each pixel only here)
+    const tint = own ? (shape.native?.rgb ? "tip" : undefined) : each ? undefined : (look.colour ?? null);
+    const lay: NativeLay | null = shape.native && !rough && (!texture || tex) && tint !== undefined ? { reach: shape.round ? reach : -1, wash, hard, cap, avg, flow, threshold: threshold ?? -1, soften: look.soften, texture: tex, tint } : null;
     for (let ty = Math.floor(y0 / TILE); ty <= Math.floor((y1 - 1) / TILE); ty++) {
       for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x1 - 1) / TILE); tx++) {
         const t = this.tile(tx, ty), bx = tx * TILE, by = ty * TILE;
         const ya = Math.max(y0, by), yb = Math.min(y1, by + TILE), xa = Math.max(x0, bx), xb = Math.min(x1, bx + TILE);
-        if (lay && nativeStamp(shape.native!, t, TILE, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay)) continue;
         const ck = ty * this.cols + tx, col = look.colour;
         let ct = col || own || each ? this.colours.get(ck) : undefined;
+        if ((col || own || each) && !ct) this.colours.set(ck, (ct = new Float32Array(TILE * TILE * 3)));
+        if (lay && nativeStamp(shape.native!, t, TILE, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay, ct ?? null)) continue;
         // (the tip's coverage over this square's part of the box, from its compiled loop when it has one)
         const bw = xb - xa, nat = shape.native ? nativeDab(shape.native, xa, ya, bw, yb - ya, n, cx, cy, cos, sin, fx, fy) : null;
-        if ((col || own || each) && !ct) this.colours.set(ck, (ct = new Float32Array(TILE * TILE * 3)));
         for (let y = ya; y < yb; y++) {
           const row = (y - by) * TILE - bx;
           // (a round dab reaches no pixel past its circle: each row is read only across it)

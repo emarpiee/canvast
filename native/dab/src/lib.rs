@@ -18,6 +18,19 @@ static mut O: [f64; OUT] = [0.0; OUT];
 /// A part of a stroke's coverage, copied in and out around `stamp`.
 const PIECE_LEN: usize = 256 * 256;
 static mut PIECE: [f32; PIECE_LEN] = [0.0; PIECE_LEN];
+/// The stroke's colour over the box (three numbers a pixel, as `Coverage`'s colour squares), when the dab has one.
+static mut TINT: [f32; PIECE_LEN * 3] = [0.0; PIECE_LEN * 3];
+/// A colour picture tip's colours (three numbers a pixel of its picture).
+static mut RGB: Vec<f32> = Vec::new();
+#[no_mangle]
+pub extern "C" fn tint() -> *mut f32 { core::ptr::addr_of_mut!(TINT) as *mut f32 }
+/// Room for a colour picture of `len` numbers; its address.
+#[no_mangle]
+pub extern "C" fn rgb_room(len: u32) -> *mut f32 {
+    let t = unsafe { &mut *core::ptr::addr_of_mut!(RGB) };
+    if t.len() < len as usize { t.resize(len as usize, 0.0); }
+    t.as_mut_ptr()
+}
 
 #[no_mangle]
 pub extern "C" fn params() -> *mut f64 { core::ptr::addr_of_mut!(P) as *mut f64 }
@@ -118,14 +131,15 @@ fn edge2d<B: Fn(f64, f64) -> f64>(x: f64, y: f64, hw: f64, hh: f64, aa: bool, ba
 
 /// The dab's coverage over the box, for tip `kind` (its numbers in `params`, its table in `table`). Returns 0 for a kind it does not know.
 #[inline(always)]
-fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, sink: &mut S) -> u32 {
+fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, mut sink: S) -> u32 {
+    let sink = &mut sink;
     let p = unsafe { &*core::ptr::addr_of!(P) };
     let t = unsafe { &*core::ptr::addr_of!(T) };
     match kind {
         // the default edge, round
         1 => {
             let (xc, yc, sfx, sfy, aa) = (p[0], p[1], p[2], p[3], p[4]);
-            fill(|xr, yr| {
+            fill(#[inline(always)] |xr, yr| {
                 let nn = sq(xr * xc) + sq(yr * yc);
                 if nn > 1.0 { return 0.0; }
                 let (ax, ay) = (abs(xr) + aa, abs(yr) + aa);
@@ -137,7 +151,7 @@ fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, sink: &mut S) -> u32 {
         // the default edge, square
         2 => {
             let (xc, yc, sfx, sfy, aa) = (p[0], p[1], p[2], p[3], p[4]);
-            fill(|xr, yr| {
+            fill(#[inline(always)] |xr, yr| {
                 let (mut ax, mut ay) = (abs(xr), abs(yr));
                 let (nx, ny) = (ax * xc, ay * yc);
                 if nx > 1.0 || ny > 1.0 { return 0.0; }
@@ -154,7 +168,7 @@ fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, sink: &mut S) -> u32 {
         // the gaussian edge, round: its bell from the table by distance
         3 => {
             let (hw, yc, steps, ln, start, start_value, coeff, aa) = (p[0], p[1], p[2], p[3] as usize, p[4], p[5], p[6], p[7] != 0.0);
-            fill(|xr, yr| {
+            fill(#[inline(always)] |xr, yr| {
                 let d = sqrt(xr * xr + sq(yr * yc));
                 if d > hw { return 0.0; }
                 if aa && d > start { return 1.0 - clamp01(start_value + (d - start) * coeff); }
@@ -167,7 +181,7 @@ fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, sink: &mut S) -> u32 {
         4 => {
             let (xc, yc, res, start, start_value, coeff, aa) = (p[0], p[1], p[2], p[3], p[4], p[5], p[6] != 0.0);
             let resi = res as usize;
-            fill(|xr, yr| {
+            fill(#[inline(always)] |xr, yr| {
                 let d = sq(xr * xc) + sq(yr * yc);
                 if d > 1.0 { return 0.0; }
                 if aa && d > start { return clamp01(start_value - (d - start) * coeff); }
@@ -186,14 +200,14 @@ fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, sink: &mut S) -> u32 {
                 if s > resi || u > resi { return 0.0; }
                 clamp01(t[s] as f64 * (1.0 - t[resi - s] as f64) * t[u] as f64 * (1.0 - t[resi - u] as f64))
             };
-            fill(|xr, yr| edge2d(xr, yr, hw, hh, aa, &base), b, sink);
+            fill(#[inline(always)] |xr, yr| edge2d(xr, yr, hw, hh, aa, &base), b, sink);
         }
         // a picture, read smoothly between its pixels
         6 => {
             let (wh, hh, k, ky, pw, ph) = (p[0], p[1], p[2], p[3], p[4], p[5]);
             let (pwi, phi) = (pw as i64, ph as i64);
             let px = |ix: i64, iy: i64| -> f64 { if ix < 0 || iy < 0 || ix >= pwi || iy >= phi { 0.0 } else { t[(iy * pwi + ix) as usize] as f64 } };
-            fill(|x, y| {
+            fill(#[inline(always)] |x, y| {
                 let u = (x + wh) * k - 0.5;
                 let v = (y + hh) * ky - 0.5;
                 if u < -1.0 || v < -1.0 || u > pw || v > ph { return 0.0; }
@@ -222,13 +236,17 @@ pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f
     if b.w * b.h > OUT { return 0; }
     let o = unsafe { &mut *core::ptr::addr_of_mut!(O) };
     let w = b.w;
-    read(kind, &b, &mut |i, j, v| o[j * w + i] = v)
+    read(kind, &b, #[inline(always)] |i, j, v| o[j * w + i] = v)
 }
 
 /// The stroke's coverage of the box (`piece`, f32, `w` a row) after one dab, laid down as `Coverage.stamp` lays it (washing toward
 /// `cap` and `avg`, or building up; Hard flow; Sharpness when `threshold` ≥ 0; a texture), step for step. `reach` ≥ 0 for a round dab.
 #[no_mangle]
-pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64, wash: u32, hard: u32, cap: f64, avg: f64, flow: f64, threshold: f64, soften: f64, tex_mode: i32, tex_soft: u32, tex_k: f64, tex_w: f64, tex_h: f64, tex_ox: f64, tex_oy: f64) -> u32 {
+pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64, wash: u32, hard: u32, cap: f64, avg: f64, flow: f64, threshold: f64, soften: f64, tex_mode: i32, tex_soft: u32, tex_k: f64, tex_w: f64, tex_h: f64, tex_ox: f64, tex_oy: f64, tint_kind: u32, tr: f64, tg: f64, tb: f64) -> u32 {
+    // (the dab's colour, mixed into `tint`: tint_kind 1 one colour (tr, tg, tb), 2 a colour picture tip's own (in `rgb_room`, at the tip's
+    // place of each pixel's middle, as its `colourAt`))
+    let (p, rgb, ct) = unsafe { (&*core::ptr::addr_of!(P), &*core::ptr::addr_of!(RGB), &mut *core::ptr::addr_of_mut!(TINT)) };
+    let (pwh, phh, pk, pky, pw, ph) = (p[0], p[1], p[2], p[3], p[4], p[5]);
     // (a texture, when tex_mode ≥ 0: its pattern in `tex_room`)
     let mut tex = if tex_mode >= 0 { Some(texture::Texture::new(tex_w, tex_h, tex_ox, tex_oy, tex_mode, tex_soft != 0, tex_k)) } else { None };
     let (tx0, ty0) = (x0 as i64, y0 as i64);
@@ -240,7 +258,7 @@ pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx:
     let tol = trunc(255.0 - threshold * 255.0);
     let low = trunc(((100.0 - soften) * tol) / 100.0);
     let w = b.w;
-    read(kind, &b, &mut |i, j, a0| {
+    read(kind, &b, #[inline(always)] |i, j, a0| {
         let mut a = a0;
         if a <= 0.0 { return; }
         if sharp {
@@ -251,6 +269,27 @@ pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx:
         if a <= 0.0 { return; }
         let k = j * w + i;
         let dst = t[k] as f64;
+        if tint_kind != 0 {
+            let (r, g, bl) = if tint_kind == 1 { (tr, tg, tb) } else {
+                let dx = x0 + i as f64 + 0.5 - cx;
+                let dy = y0 + j as f64 + 0.5 - cy;
+                let (xr, yr) = ((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+                let pi = floor((xr + pwh) * pk);
+                let pj = floor((yr + phh) * pky);
+                let pi = if pi > pw - 1.0 { pw - 1.0 } else { pi };
+                let pj = if pj > ph - 1.0 { ph - 1.0 } else { pj };
+                let pi = if pi > 0.0 { pi } else { 0.0 };
+                let pj = if pj > 0.0 { pj } else { 0.0 };
+                let o = ((pj * pw + pi) * 3.0) as usize;
+                (rgb[o] as f64, rgb[o + 1] as f64, rgb[o + 2] as f64)
+            };
+            let f = if dst <= 0.0 { 1.0 } else if wash { a * cap } else { (a * cap * flow) / (dst + (1.0 - dst) * a * cap * flow) };
+            let c = k * 3;
+            let (c0, c1, c2) = (ct[c] as f64, ct[c + 1] as f64, ct[c + 2] as f64);
+            ct[c] = (c0 + (r - c0) * f) as f32;
+            ct[c + 1] = (c1 + (g - c1) * f) as f32;
+            ct[c + 2] = (c2 + (bl - c2) * f) as f32;
+        }
         if !wash { t[k] = (dst + (1.0 - dst) * a * cap * flow) as f32; return; }
         let full = if avg > cap { if avg > dst { a * cap + (avg - a * cap) * (dst / avg) } else { dst } } else if cap > dst { dst + (cap - dst) * a } else { dst };
         let zero = if hard { a * cap + dst - a * cap * dst } else { dst };

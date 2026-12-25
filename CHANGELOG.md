@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.416 — Coloured dabs in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, dabs that carry a colour of their own (a colour picture tip, as impasto and other colour brushes, or a stroke's colour mixed in) lay that colour in Rust too, and every dab's inner loop is now one piece: colour picture tips about 1.5 times faster, all other tips 10–15% faster. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
+### For developers
+
+- `stamp` of `native/dab/src/lib.rs` mixes the colour squares (`tint`, `rgb_room`); `NativeTip.rgb` carries a colour picture's colours. The per-pixel closures are `#[inline(always)]` (the sink passed by value). `painting-native-dab.test.ts` compares the colours both ways.
+
 ## 1.4.415 — Textured brushes in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, brushes with a texture (charcoal, chalk, paper grain) lay their dabs in Rust with the texture, in every texture mode: about 1.6 times faster at large sizes. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).

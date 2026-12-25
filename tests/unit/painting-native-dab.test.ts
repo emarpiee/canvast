@@ -76,6 +76,26 @@ describe("compiled dab loops", () => {
     }
     flowMode.hard = false;
   });
+  it("mix a dab's colour as the JavaScript does, one colour or a colour picture's own", async () => {
+    await startNativeDab();
+    const W = 23, H = 19, pic = { w: W, h: H, a: new Float32Array(W * H).map((_, i) => ((i * 2246822519) >>> 24) / 255), rgb: new Float32Array(W * H * 3).map((_, i) => (i * 37) % 255) };
+    for (const own of [false, true]) for (const wash of [false, true]) {
+      const shape = own ? pictureShape(pic as never, 9) : autoShape(autoTip({ edge: "soft" }), 160, 1), { native: _n, ...rest } = shape, plain: Shape = rest;
+      const a = new Coverage(400, 300), b = new Coverage(400, 300);
+      for (const [cx, cy, c] of [[120, 100, [200, 40, 10]], [190, 150, [5, 90, 250]], [260, 130, [120, 120, 30]]] as const) {
+        const look = { ...plainLook(0.6, 0.9), wash, angle: cx / 70, colour: c };
+        a.stamp(cx, cy, shape, look);
+        b.stamp(cx, cy, plain, look);
+      }
+      const ca = (a as unknown as { colours: Map<number, Float32Array> }).colours, cb = (b as unknown as { colours: Map<number, Float32Array> }).colours;
+      let wrong = 0;
+      for (let y = 0; y < 300; y++) for (let x = 0; x < 400; x++) if (a.at(x, y) !== b.at(x, y)) wrong++;
+      expect([...ca.keys()]).toEqual([...cb.keys()]);
+      for (const [k, v] of ca) wrong += v.filter((c, i) => c !== cb.get(k)![i]).length;
+      expect(wrong, `${own ? "picture" : "one colour"}, wash ${wash}`).toBe(0);
+      expect([...ca.values()].some((v) => v.some((c) => c > 0))).toBe(true);
+    }
+  });
   it("lay a texture as the JavaScript does, in every mode", async () => {
     await startNativeDab();
     const shape = autoShape(autoTip({ edge: "soft" }), 120, 1), { native: _n, ...rest } = shape, plain: Shape = rest;

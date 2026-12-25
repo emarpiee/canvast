@@ -10,6 +10,8 @@ export interface NativeTip {
   readonly kind: number;
   readonly p: readonly number[];
   readonly table?: Float32Array;
+  /** A colour picture tip's colours (three numbers a pixel of its picture), for its own colour in the stroke. */
+  readonly rgb?: Float32Array;
 }
 interface Exports {
   memory: WebAssembly.Memory;
@@ -29,7 +31,9 @@ interface Exports {
   sep_idx(): number;
   sep_num(): number;
   sep_run(w: number, h: number, kx: number, ky: number, strip: number, fInv: number, sw: number): number;
-  stamp(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, reach: number, wash: number, hard: number, cap: number, avg: number, flow: number, threshold: number, soften: number, texMode: number, texSoft: number, texK: number, texW: number, texH: number, texOx: number, texOy: number): number;
+  stamp(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, reach: number, wash: number, hard: number, cap: number, avg: number, flow: number, threshold: number, soften: number, texMode: number, texSoft: number, texK: number, texW: number, texH: number, texOx: number, texOy: number, tintKind: number, tr: number, tg: number, tb: number): number;
+  tint(): number;
+  rgb_room(len: number): number;
   tex_room(len: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
 }
@@ -106,6 +110,8 @@ export interface NativeLay {
   soften: number;
   /** The brush's texture, worked out by the compiled stamp (`native/dab/src/texture.rs`); null: none. */
   texture: NativeTexture | null;
+  /** The dab's colour: one colour, the tip's own (its `rgb`), or none. */
+  tint: readonly [number, number, number] | "tip" | null;
 }
 /** A brush texture as `textureFn` reads it: its pattern's greys (`w` × `h`, repeated from (ox, oy), whole pixels), its mode's place in
  *  `TEXTURE_MODES`, soft or not, and its strength. */
@@ -119,14 +125,14 @@ export interface NativeTexture {
   readonly soft: boolean;
   readonly k: number;
 }
-let texIn: Float32Array | null = null;
+let texIn: Float32Array | null = null, rgbIn: Float32Array | null = null;
 /**
  * One dab laid on the box from (xa, ya) to (xb, yb) of a stroke's square `tile` (`size` px a side, its corner at (bx, by)), as
  * `Coverage.stamp` lays a dab with no texture, noise or colour of its own: the same values. False when it cannot (then lay it there).
  */
-export function nativeStamp(tip: NativeTip, tile: Float32Array, size: number, bx: number, by: number, xa: number, ya: number, xb: number, yb: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, lay: NativeLay): boolean {
-  const e = ready(), w = xb - xa, h = yb - ya;
-  if (!e || w * h > pieceLen || (tip.table && tip.table.length > tableLen)) return false;
+export function nativeStamp(tip: NativeTip, tile: Float32Array, size: number, bx: number, by: number, xa: number, ya: number, xb: number, yb: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, lay: NativeLay, colours: Float32Array | null = null): boolean {
+  const e = ready(), w = xb - xa, h = yb - ya, tint = lay.tint;
+  if (!e || w * h > pieceLen || (tip.table && tip.table.length > tableLen) || (tint && !colours) || (tint === "tip" && !tip.rgb)) return false;
   if (Q.buffer !== e.memory.buffer) views(e);
   for (let i = 0; i < tip.p.length; i++) P[i] = tip.p[i]!;
   if (tip.table && tip.table !== tableIn) {
@@ -141,12 +147,25 @@ export function nativeStamp(tip: NativeTip, tile: Float32Array, size: number, bx
     texIn = tx.v;
     if (Q.buffer !== e.memory.buffer) views(e);
   }
+  if (tint === "tip" && tip.rgb !== rgbIn) {
+    const at = e.rgb_room(tip.rgb!.length);
+    new Float32Array(e.memory.buffer, at, tip.rgb!.length).set(tip.rgb!);
+    rgbIn = tip.rgb!;
+    if (Q.buffer !== e.memory.buffer) views(e);
+  }
   for (let j = 0; j < h; j++) {
     const o = (ya - by + j) * size + xa - bx;
     Q.set(tile.subarray(o, o + w), j * w);
   }
-  if (!e.stamp(tip.kind, xa, ya, w, h, n, cx, cy, cos, sin, fx, fy, lay.reach, lay.wash ? 1 : 0, lay.hard ? 1 : 0, lay.cap, lay.avg, lay.flow, lay.threshold, lay.soften, tx ? tx.mode : -1, tx?.soft ? 1 : 0, tx?.k ?? 0, tx?.w ?? 0, tx?.h ?? 0, tx?.ox ?? 0, tx?.oy ?? 0)) return false;
+  const C = tint ? new Float32Array(e.memory.buffer, e.tint(), w * h * 3) : null;
+  if (C) for (let j = 0; j < h; j++) {
+    const o = ((ya - by + j) * size + xa - bx) * 3;
+    C.set(colours!.subarray(o, o + w * 3), j * w * 3);
+  }
+  const one = tint && tint !== "tip" ? tint : null;
+  if (!e.stamp(tip.kind, xa, ya, w, h, n, cx, cy, cos, sin, fx, fy, lay.reach, lay.wash ? 1 : 0, lay.hard ? 1 : 0, lay.cap, lay.avg, lay.flow, lay.threshold, lay.soften, tx ? tx.mode : -1, tx?.soft ? 1 : 0, tx?.k ?? 0, tx?.w ?? 0, tx?.h ?? 0, tx?.ox ?? 0, tx?.oy ?? 0, tint === "tip" ? 2 : one ? 1 : 0, one?.[0] ?? 0, one?.[1] ?? 0, one?.[2] ?? 0)) return false;
   for (let j = 0; j < h; j++) tile.set(Q.subarray(j * w, j * w + w), (ya - by + j) * size + xa - bx);
+  if (C) for (let j = 0; j < h; j++) colours!.set(C.subarray(j * w * 3, (j + 1) * w * 3), ((ya - by + j) * size + xa - bx) * 3);
   return true;
 }
 

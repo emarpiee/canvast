@@ -481,7 +481,7 @@ export function pictureShape(p: TipPicture, scale: number, ratio = 1): Shape {
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
     return (px(i, j) * (1 - fu) + px(i + 1, j) * fu) * (1 - fv) + (px(i, j + 1) * (1 - fu) + px(i + 1, j + 1) * fu) * fv;
   };
-  const rgb = pic.rgb, native: NativeTip = { kind: 6, p: [w / 2, h / 2, k, ky, pw, ph], table: a };
+  const rgb = pic.rgb, native: NativeTip = rgb ? { kind: 6, p: [w / 2, h / 2, k, ky, pw, ph], table: a, rgb } : { kind: 6, p: [w / 2, h / 2, k, ky, pw, ph], table: a };
   if (!rgb) return { at, native, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1 };
   const out: [number, number, number] = [0, 0, 0];
   const colourAt = (x: number, y: number): readonly [number, number, number] => {
