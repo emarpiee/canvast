@@ -209,6 +209,17 @@ try {
       if (spill.length) console.log(layout, name, "outside:", spill.join(" "));
     }
   }
+  // (the canvas's side panels: where their scrollbar sits beside what they show)
+  try {
+    await page.getByRole("button", { name: /^Canvas/ }).first().click();
+    await page.waitForTimeout(600);
+    for (const name of ["layers", "bookmarks", "styles", "tags", "adjust"]) {
+      await run(`panel.${name}`).catch(() => {});
+      await page.waitForTimeout(500);
+      await page.screenshot({ path: `look-canvas-panel-${name}.png` });
+      await run(`panel.${name}`).catch(() => {});
+    }
+  } catch (err) { console.log("canvas panels", String(err).slice(0, 160)); }
 } finally {
   await close();
 }
