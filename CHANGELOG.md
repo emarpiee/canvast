@@ -8,6 +8,7 @@
 - **Added:** Settings › Painting › Clipping: a layer that inherits alpha shows through everything under it in its group (the original's way) or only the layer right under it, as most painting programs and PSD files ([Painting](MANUAL.md#painting))
 - **Fixed:** a menu that stays open (the Layers panel's settings) jumped to the window's corner when one of its switches was clicked ([Painting](MANUAL.md#painting))
 - **Changed:** a panel in tabs shows its name once, on its tab ([Painting](MANUAL.md#painting))
+- **Changed:** the Layers panel's find row is at its top: the colour labels, then the name to find, then the layer's blending and opacity ([Painting](MANUAL.md#painting))
 - **Changed:** curves (pressure, a brush's sensors, a filter's) show their end points whole; the Filter menu's groups name their first filter and how many more, on one line; every menu's names stand out from their descriptions ([Painting](MANUAL.md#painting))
 
 ## 1.4.363 — Less memory between strokes (2026-12-25)

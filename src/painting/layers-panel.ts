@@ -152,7 +152,8 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
   };
   // (over the list: the blending mode, then the opacity, on the app's own rows, each on one line; the filter and the panel's settings are
   // in its title bar; the rows stay while the list is drawn again, so a slider being dragged keeps its place)
-  const propsEl = document.createElement("div"), restEl = document.createElement("div");
+  // (top to bottom, as asked: the find row (colour labels, then the name to find), the layer's blending and opacity, then the layers)
+  const findEl = document.createElement("div"), propsEl = document.createElement("div"), restEl = document.createElement("div");
   propsEl.className = "pt-layer-props";
   restEl.className = "pt-layer-rest";
   let propRows: { build(): void; sync(): void } | null = null, rowsKey = "";
@@ -220,7 +221,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
         ${n.kind === "paint" ? `<button type="button" class="pt-btn" data-alpha aria-pressed="${n.alphaLock}" aria-label="Lock alpha of ${esc(n.name)}" title="Alpha lock: paint only where it has paint">${I("droplet")}</button>` : ""}
       </li>`;
     };
-    if (el.firstElementChild !== propsEl) el.replaceChildren(propsEl, restEl);
+    if (el.firstElementChild !== findEl) el.replaceChildren(findEl, propsEl, restEl);
     const filtering = showFilter || !!find || labels.size > 0, key = `${act?.kind === "mask"}|${filtering}`;
     if (!propRows || key !== rowsKey) {
       rowsKey = key;
@@ -246,8 +247,10 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       });
       propRows.build();
     } else propRows.sync();
+    findEl.hidden = !(showFilter || find || labels.size);
+    findEl.className = "pt-layer-find";
+    findEl.innerHTML = findEl.hidden ? "" : `<span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}">`;
     restEl.innerHTML = `
-      ${showFilter || find || labels.size ? `<div class="pt-layer-find"><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}"><span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span></div>` : ""}
       <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${p.showGlobalSelection ? selectionRow(p) : ""}${c.rootShown() ? rootRow() : ""}${rows(p).map(row).join("")}</ul>`;
     // (the action bar, as the original's bottom row: Add with its menu, Duplicate, Move down, Move up, Properties with its menu, and Delete at the far end)
     c.bar.hidden = false;

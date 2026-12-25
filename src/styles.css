@@ -4590,7 +4590,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-layer .pt-tick[aria-checked="false"] { opacity: var(--mark-opacity, 0.5); }
 .pt-btn.pt-fold { flex: none; }
 .pt-btn.pt-arrow { width: calc(var(--row-btn) * 0.6); margin-left: calc(var(--s-1) * -1); }
-.pt-layer-find { display: grid; gap: var(--s-2); }
+.pt-layer-find { display: grid; gap: var(--s-4); }
+.pt-layer-find[hidden] { display: none; }
 .pt-labels { display: flex; flex-wrap: wrap; gap: var(--s-1); }
 .pt-label-chip { width: var(--chip-btn, var(--row-btn)); height: var(--chip-btn, var(--row-btn)); padding: 0; border: var(--line-w) solid var(--hud-border); border-radius: var(--r-xs); background: var(--pt-label); cursor: pointer; }
 .pt-label-chip[aria-pressed="true"] { outline: var(--state-w) solid var(--hud-accent); outline-offset: var(--line-w); }
