@@ -33,6 +33,8 @@ interface Exports {
   sep_run(w: number, h: number, kx: number, ky: number, strip: number, fInv: number, sw: number): number;
   stamp(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, reach: number, wash: number, hard: number, cap: number, avg: number, flow: number, threshold: number, soften: number, texMode: number, texSoft: number, texK: number, texW: number, texH: number, texOx: number, texOy: number, tintKind: number, tr: number, tg: number, tb: number): number;
   tint(): number;
+  blend_room(n: number): number;
+  sep_layer(n: number, op8: number): number;
   rgb_room(len: number): number;
   tex_room(len: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
@@ -251,5 +253,24 @@ export function nativeSeparable(src: Uint8ClampedArray, sw: number, w: number, h
   }
   if (!e.sep_run(w, h, kx, ky, strip, fInv, pw)) return false;
   dst.set(new Uint8Array(e.memory.buffer, e.sep_dst(), w * h * 4));
+  return true;
+}
+
+let lutIn: Uint8Array | null = null, lutAt = -1;
+/**
+ * `blendLayer` of `composite-ops.ts` for a separable mode in the compiled code (`native/dab/src/comp.rs`): `src` composited onto `dst`
+ * (RGBA bytes, the same size) at `op8` (0 to 255), the mode given as its table `lut` (`lut[s × 256 + d]`). The same bytes; false when it
+ * cannot (then work it out in JavaScript).
+ */
+export function nativeSepLayer(dst: Uint8ClampedArray, src: Uint8ClampedArray, lut: Uint8Array, op8: number): boolean {
+  const e = ready(), n = dst.length >> 2;
+  if (!e || n === 0) return false;
+  const at = e.blend_room(n), b = new Uint8Array(e.memory.buffer, at, n * 8 + 65536);
+  // (the table copied in only when it changed and did not move)
+  if (lut !== lutIn || at !== lutAt) b.set(lut, n * 8), (lutIn = lut), (lutAt = at);
+  b.set(dst, 0);
+  b.set(src, n * 4);
+  if (!e.sep_layer(n, op8)) return false;
+  dst.set(new Uint8Array(e.memory.buffer, at, n * 4));
   return true;
 }

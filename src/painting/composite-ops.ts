@@ -13,6 +13,7 @@
  * Modes the 8-bit RGB colour space does not have (the four HDR ones) run as Normal, as the original falls back when asked for a missing mode.
  */
 
+import { nativeSepLayer } from "./native-dab";
 const F = Math.fround;
 /** float epsilon (the original's std::numeric_limits<float>::epsilon()). */
 const FEPS = 1.1920928955078125e-7;
@@ -831,7 +832,29 @@ export const changesUnderClear = (id: string): boolean => {
   const k = compositeId(id);
   return k === "copy" || k === "destination-in" || k === "destination-atop";
 };
+/** A separable mode as a table of every pair of bytes (`[s × 256 + d]`), made from its own function; null when a value is not a byte. */
+const SEP_TABLES = new Map<string, Uint8Array | null>();
+function sepTable(k: string): Uint8Array | null {
+  if (SEP_TABLES.has(k)) return SEP_TABLES.get(k)!;
+  const f = SEP[k];
+  let t: Uint8Array | null = f ? new Uint8Array(65536) : null;
+  if (f && t)
+    for (let s = 0; s < 256 && t; s++)
+      for (let d = 0; d < 256; d++) {
+        const v = f(s, d);
+        if (!(Number.isInteger(v) && v >= 0 && v <= 255)) {
+          t = null;
+          break;
+        }
+        t[s * 256 + d] = v;
+      }
+  SEP_TABLES.set(k, t);
+  return t;
+}
 export function blendLayer(dst: Uint8ClampedArray, src: Uint8ClampedArray, id: string, opacity: number): void {
+  // (a separable mode in the compiled code, from its table: the same bytes)
+  const k = compositeId(id), lut = SEP[k] && !HSL_MODES[k] ? sepTable(k) : null;
+  if (lut && nativeSepLayer(dst, src, lut, u8f(opacity))) return;
   // (the modes that take what is under away where the layer is clear run on every pixel; the rest only where the layer has paint)
   const op = layerOp(id), op8 = u8f(opacity), every = changesUnderClear(id);
   for (let i = 0; i < dst.length; i += 4) if (every || src[i + 3]) op(dst, src, i, op8);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { COMPOSITE_DEFAULT, COMPOSITE_GROUPS, COMPOSITE_LIST, LAYER_BLEND_NAMES, blendLayer, compositeId, compositePixel } from "../../src/painting/composite-ops";
+import { COMPOSITE_DEFAULT, COMPOSITE_GROUPS, COMPOSITE_LIST, LAYER_BLEND_NAMES, LAYER_BLEND_OPTS, blendLayer, compositeId, compositePixel } from "../../src/painting/composite-ops";
+import { native, startNativeDab } from "../../src/painting/native-dab";
 import type { FilterIO, FilterValues } from "../../src/painting/filter-kit";
 import { MAP_FILTERS } from "../../src/painting/filter-map";
 
@@ -192,5 +193,30 @@ describe("a layer composited by its mode (alpha unlocked)", () => {
     expect(LAYER_BLEND_NAMES.has("dodge")).toBe(false);
     expect(LAYER_BLEND_NAMES.has("dodge_hdr")).toBe(false);
     expect(LAYER_BLEND_NAMES.get("behind")).toBe("Behind");
+  });
+});
+
+describe("blend modes: a whole layer in the compiled code", () => {
+  it("gives every mode's bytes as the JavaScript does", async () => {
+    await startNativeDab();
+    let seed = 7;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    // (every alpha case: clear, solid and between, under and over)
+    const byte = (): number => { const r = rnd(); return r < 0.15 ? 0 : r < 0.3 ? 255 : Math.floor(rnd() * 256); };
+    const n = 4096, under = new Uint8ClampedArray(n * 4).map(byte), layer = new Uint8ClampedArray(n * 4).map(byte);
+    // (Dissolve picks a random number for each pixel: it never gives the same bytes twice)
+    const ids = LAYER_BLEND_OPTS.map(([id]) => id).filter((id) => id !== "dissolve");
+    let modes = 0;
+    for (const id of ids)
+      for (const opacity of [1, 0.6, 0.02]) {
+        const a = under.slice(), b = under.slice();
+        native.on = false;
+        blendLayer(a, layer, id, opacity);
+        native.on = true;
+        blendLayer(b, layer, id, opacity);
+        expect(b.filter((v, i) => v !== a[i]).length, `${id} at ${opacity}`).toBe(0);
+        modes++;
+      }
+    expect(modes).toBe(ids.length * 3);
   });
 });

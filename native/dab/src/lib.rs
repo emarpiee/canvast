@@ -8,6 +8,7 @@
 mod fft;
 mod separable;
 mod texture;
+mod comp;
 
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;

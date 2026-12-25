@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.422 — Blend modes in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, layers in a blend mode the browser cannot draw itself (the separable ones: Divide, Vivid Light, Hard Mix, Glow, Heat, the logic modes, p-norm and the others) are composited in Rust, from a table each mode fills once: about 8 times faster, up to 30 times for the slowest. Same pixels ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `native/dab/src/comp.rs`: `sepLayer`'s integer maths (`blend_room`, `sep_layer`), the mode a 256 × 256 table made from its own function (`sepTable` in `composite-ops.ts`; a mode with a value that is not a byte stays in JavaScript). `painting-composite-ops.test.ts` composites every mode both ways.
+
 ## 1.4.421 — Wet paint picks up colour faster (2026-12-26)
 
 - **Changed:** in the painting tool, brushes that pick up the colour under them find each sampled pixel through a grid of the squares made once a dab: the widest colour-picking dabs about 15% faster. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
