@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.414 — Wet paint without new memory each dab (2026-12-26)
+
+- **Changed:** in the painting tool, brushes that smear and mix the paint reuse their working pixels from one dab to the next and turn them back into the layer's pixels straight from where they are kept: no new memory of the dab's size at each dab (about 16 MB each at 1000 px). Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.413 — Gaussian blurs in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, the gaussian blurs (the Gaussian Blur filter and filter masks, and the shadows, glows and strokes of layer styles) run whole in Rust: about 2 times faster. Same pixels ([Painting layers](MANUAL.md#painting-layers)).

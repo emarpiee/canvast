@@ -67,15 +67,18 @@ export class ExactPixels {
   }
   /** A rectangle's pixels as 8-bit ones (not premultiplied), for the layer. */
   bytes(r: Rect): Uint8ClampedArray {
-    const f = this.read(r), out = new Uint8ClampedArray(r.w * r.h * 4);
-    for (let i = 0; i < f.length; i += 4) {
-      const a = f[i + 3]!;
-      if (a <= 0) continue;
-      out[i] = Math.round((f[i]! / a) * 255);
-      out[i + 1] = Math.round((f[i + 1]! / a) * 255);
-      out[i + 2] = Math.round((f[i + 2]! / a) * 255);
-      out[i + 3] = Math.round(a * 255);
-    }
+    // (straight from the squares, a row at a time: no copy of the rectangle's numbers first)
+    const out = new Uint8ClampedArray(r.w * r.h * 4);
+    this.rows(r, (f, ti, i, n) => {
+      for (let k = 0; k < n; k += 4) {
+        const a = f[ti + k + 3]!;
+        if (a <= 0) continue;
+        out[i + k] = Math.round((f[ti + k]! / a) * 255);
+        out[i + k + 1] = Math.round((f[ti + k + 1]! / a) * 255);
+        out[i + k + 2] = Math.round((f[ti + k + 2]! / a) * 255);
+        out[i + k + 3] = Math.round(a * 255);
+      }
+    });
     return out;
   }
 }
@@ -298,6 +301,13 @@ export interface SmudgeDab {
  * mode, where the paint is taken from the whole picture). `source` is where the paint is taken from. Returns nothing: the caller puts
  * `dst` back on the layer.
  */
+/** A dab's working pixels, kept for the next dab (each fully written before it is read): slot 0 the blend, 1 the source moved, 2 a target's. */
+const pool: Float32Array<ArrayBuffer>[] = [];
+const scratch = (k: number, len: number): Float32Array<ArrayBuffer> => {
+  let b = pool[k];
+  if (!b || b.length < len) pool[k] = b = new Float32Array(len);
+  return b.subarray(0, len);
+};
 export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonly ExactPixels[], dab: SmudgeDab, alphaLocked: boolean, dulled: Float32Array): void {
   const { dst, src, mask, colour, opacity, smudgeRate } = dab;
   const n = dst.w * dst.h;
@@ -309,7 +319,7 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
   const dullingRate = e.legacy ? 1 : 0.8 * smudgeRate * opacity;
   let blend: Float32Array;
   const fill = (c: Float32Array): Float32Array => {
-    const b = new Float32Array(n * 4);
+    const b = scratch(0, n * 4);
     for (let i = 0; i < n * 4; i += 4) b.set(c, i);
     return b;
   };
@@ -320,21 +330,21 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
     e.colourOp(mixed, 0, colour, 0, colourRateOpacity);
     if (smearOp === copyOp && near1(dullingRate)) blend = fill(mixed);
     else {
-      blend = source.read(dst);
+      blend = source.read(dst, scratch(0, n * 4));
       for (let i = 0; i < n * 4; i += 4) smearOp(blend, i, mixed, 0, dullingRate);
     }
   } else {
     if (!e.dulling) {
       const rate = e.legacy ? 1 : smudgeRate * opacity;
-      if (smearOp === copyOp && near1(rate)) blend = source.read(src);
+      if (smearOp === copyOp && near1(rate)) blend = source.read(src, scratch(1, n * 4));
       else {
-        blend = source.read(dst);
-        const from = source.read(src);
+        blend = source.read(dst, scratch(0, n * 4));
+        const from = source.read(src, scratch(1, n * 4));
         for (let i = 0; i < n * 4; i += 4) smearOp(blend, i, from, i, rate);
       }
     } else if (smearOp === copyOp && near1(dullingRate)) blend = fill(dulled);
     else {
-      blend = source.read(dst);
+      blend = source.read(dst, scratch(0, n * 4));
       for (let i = 0; i < n * 4; i += 4) smearOp(blend, i, dulled, 0, dullingRate);
     }
     if (colourRateOpacity > 0) {
@@ -346,7 +356,7 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
   const finalOp: Composite = e.legacy && !e.smearAlpha ? overOp : copyOp;
   const finalOpacity = e.legacy ? clamp01(smudgeRate * opacity) : 1;
   for (const t of targets) {
-    const px = t.read(dst);
+    const px = t.read(dst, scratch(2, n * 4));
     for (let i = 0, j = 0; j < n; i += 4, j++) {
       const m = mask[j]! * finalOpacity;
       if (m <= 0) continue;
