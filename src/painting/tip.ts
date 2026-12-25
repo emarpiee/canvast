@@ -432,7 +432,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
         }
         return value(xr, yr);
       }
-    : (x: number, y: number): number => value(x, Math.abs(y));
+    : value; // (every edge above reads y by its size alone, so it needs no turning to y ≥ 0)
   // (spikes reach as far as the width in every direction)
   const reachY = fold ? hw : hh;
   return { at, hw: hw + 1, hh: reachY + 1, samples, round: t.shape === "circle" && !fold && Math.abs(w - h) < 1e-9 };
@@ -464,11 +464,11 @@ export function pictureShape(p: TipPicture, scale: number, ratio = 1): Shape {
     s *= 2;
   }
   const r = Math.max(1e-3, ratio), w = p.w * scale, h = p.h * scale * r, k = 1 / s, ky = r === 1 ? k : 1 / (s * r), pw = pic.w, ph = pic.h, a = pic.a;
+  const px = (ix: number, iy: number): number => (ix < 0 || iy < 0 || ix >= pw || iy >= ph ? 0 : a[iy * pw + ix]!);
   const at = (x: number, y: number): number => {
     const u = (x + w / 2) * k - 0.5, v = (y + h / 2) * ky - 0.5;
     if (u < -1 || v < -1 || u > pw || v > ph) return 0;
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
-    const px = (ix: number, iy: number): number => (ix < 0 || iy < 0 || ix >= pw || iy >= ph ? 0 : a[iy * pw + ix]!);
     return (px(i, j) * (1 - fu) + px(i + 1, j) * fu) * (1 - fv) + (px(i, j + 1) * (1 - fu) + px(i + 1, j + 1) * fu) * fv;
   };
   const rgb = pic.rgb;

@@ -120,16 +120,30 @@ export class Coverage {
         if ((col || own || each) && !ct) this.colours.set(ck, (ct = new Float32Array(TILE * TILE * 3)));
         for (let y = ya; y < yb; y++) {
           const row = (y - by) * TILE - bx;
-          for (let x = xa; x < xb; x++) {
+          // (a round dab reaches no pixel past its circle: each row is read only across it)
+          let xs = xa, xe = xb;
+          if (shape.round) {
+            const ey = Math.max(0, Math.abs(y + 0.5 - cy) - 0.5), r2 = reach * reach - ey * ey;
+            if (r2 < 0) continue;
+            const across = Math.sqrt(r2) + 1;
+            xs = Math.max(xa, Math.floor(cx - across));
+            xe = Math.min(xb, Math.ceil(cx + across));
+          }
+          for (let x = xs; x < xe; x++) {
             let a = 0;
-            for (let sy = 0; sy < n; sy++) {
-              const dy = y + (sy + 0.5) * step - cy;
-              for (let sx = 0; sx < n; sx++) {
-                const dx = x + (sx + 0.5) * step - cx;
-                a += shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+            if (n === 1) {
+              const dx = x + 0.5 - cx, dy = y + 0.5 - cy, xr = (dx * cos + dy * sin) * fx, yr = (-dx * sin + dy * cos) * fy;
+              a = shape.at(xr, yr);
+            } else {
+              for (let sy = 0; sy < n; sy++) {
+                const dy = y + (sy + 0.5) * step - cy;
+                for (let sx = 0; sx < n; sx++) {
+                  const dx = x + (sx + 0.5) * step - cx;
+                  a += shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+                }
               }
+              a *= w8;
             }
-            a *= w8;
             if (a <= 0) continue;
             if (rough) {
               if (look.randomness > 0) a *= 1 - look.randomness + look.randomness * look.random();

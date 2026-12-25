@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.407 — Big brushes paint faster (2026-12-26)
+
+- **Changed:** in the painting tool, each dab of a brush reads its tip only across its own circle (not the corners of its box) and with one step less a pixel: round tips paint 1.6 to 1.9 times faster and picture tips (textured, impasto) about 1.2 times, most felt with big brushes. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.406 — Brush bench in three jobs at once (2026-12-26)
 
 ### For developers
