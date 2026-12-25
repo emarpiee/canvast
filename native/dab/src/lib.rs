@@ -7,6 +7,7 @@
 /// The parts the page writes into (a tip's numbers and its table) and the box's coverage, one f64 a pixel.
 mod fft;
 mod separable;
+mod texture;
 
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;
@@ -225,9 +226,12 @@ pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f
 }
 
 /// The stroke's coverage of the box (`piece`, f32, `w` a row) after one dab, laid down as `Coverage.stamp` lays it (washing toward
-/// `cap` and `avg`, or building up; Hard flow; Sharpness when `threshold` ≥ 0), step for step. `reach` ≥ 0 for a round dab.
+/// `cap` and `avg`, or building up; Hard flow; Sharpness when `threshold` ≥ 0; a texture), step for step. `reach` ≥ 0 for a round dab.
 #[no_mangle]
-pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64, wash: u32, hard: u32, cap: f64, avg: f64, flow: f64, threshold: f64, soften: f64) -> u32 {
+pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64, wash: u32, hard: u32, cap: f64, avg: f64, flow: f64, threshold: f64, soften: f64, tex_mode: i32, tex_soft: u32, tex_k: f64, tex_w: f64, tex_h: f64, tex_ox: f64, tex_oy: f64) -> u32 {
+    // (a texture, when tex_mode ≥ 0: its pattern in `tex_room`)
+    let mut tex = if tex_mode >= 0 { Some(texture::Texture::new(tex_w, tex_h, tex_ox, tex_oy, tex_mode, tex_soft != 0, tex_k)) } else { None };
+    let (tx0, ty0) = (x0 as i64, y0 as i64);
     let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach };
     if b.w * b.h > PIECE_LEN { return 0; }
     let t = unsafe { &mut *core::ptr::addr_of_mut!(PIECE) };
@@ -243,6 +247,7 @@ pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx:
             let a8 = a * 255.0;
             a = if a8 > tol { 1.0 } else if a8 <= low { 0.0 } else { a };
         }
+        if let Some(t) = &mut tex { a = t.at(tx0 + i as i64, ty0 + j as i64, a); }
         if a <= 0.0 { return; }
         let k = j * w + i;
         let dst = t[k] as f64;

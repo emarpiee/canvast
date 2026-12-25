@@ -2,7 +2,8 @@
  * Patterns for brush textures: pictures repeated over the painting, whose lightness lets paint through or holds it back. "grain" is the
  * app's own paper grain; others come with brush files or from the painting resource folder.
  */
-import type { Texture, TextureMode } from "./brushes";
+import { TEXTURE_MODES, type Texture, type TextureMode } from "./brushes";
+import type { NativeTexture } from "./native-dab";
 import { grainAt } from "./raster";
 import { lightnessBy } from "./tip";
 
@@ -200,6 +201,8 @@ export function textureFn(t: Texture, strength: number, ox: number, oy: number):
   if (!m) return null;
   const { w, h, v } = m;
   const f = textureMode(t.mode, !!t.soft, strength);
-  return (x, y, a) => f(v[((((y - oy) % h) + h) % h) * w + ((((x - ox) % w) + w) % w)]!, a);
+  const at = (x: number, y: number, a: number): number => f(v[((((y - oy) % h) + h) % h) * w + ((((x - ox) % w) + w) % w)]!, a);
+  // (what the compiled stamp needs to work it out itself, for a pattern placed on whole pixels)
+  return Number.isInteger(ox) && Number.isInteger(oy) ? Object.assign(at, { native: { v, w, h, ox, oy, mode: TEXTURE_MODES.indexOf(t.mode), soft: !!t.soft, k: strength } satisfies NativeTexture }) : at;
 }
 /** Whether the graphics card paints this texture (its two plainest modes). */

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.415 — Textured brushes in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, brushes with a texture (charcoal, chalk, paper grain) lay their dabs in Rust with the texture, in every texture mode: about 1.6 times faster at large sizes. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
+### For developers
+
+- `native/dab/src/texture.rs`: `textureMode`'s sixteen modes, the pattern read a step at a time along a row; `textureFn` gives the stamp its pattern (`native`) when it sits on whole pixels. `painting-native-dab.test.ts` lays every mode both ways.
+
 ## 1.4.414 — Wet paint without new memory each dab (2026-12-26)
 
 - **Changed:** in the painting tool, brushes that smear and mix the paint reuse their working pixels from one dab to the next and turn them back into the layer's pixels straight from where they are kept: no new memory of the dab's size at each dab (about 16 MB each at 1000 px). Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).

@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { nativeBox, nativeDab, startNativeDab } from "../../src/painting/native-dab";
 import { Coverage, flowMode, plainLook } from "../../src/painting/raster";
 import { autoShape, autoTip, pictureShape, type Shape } from "../../src/painting/tip";
+import { TEXTURE_MODES } from "../../src/painting/brushes";
+import { textureFn } from "../../src/painting/resources";
 
 // The compiled tip loops (ADR 0213) give each pixel the very value its tip's `at` gives, read as Coverage.stamp reads it.
 describe("compiled dab loops", () => {
@@ -73,5 +75,26 @@ describe("compiled dab loops", () => {
       }
     }
     flowMode.hard = false;
+  });
+  it("lay a texture as the JavaScript does, in every mode", async () => {
+    await startNativeDab();
+    const shape = autoShape(autoTip({ edge: "soft" }), 120, 1), { native: _n, ...rest } = shape, plain: Shape = rest;
+    let m = 0, painted = 0;
+    for (const mode of TEXTURE_MODES) for (const soft of [false, true]) {
+      const k = [0.35, 1][m++ % 2]!;
+      const t = textureFn({ pattern: "grain", scale: 1.7, brightness: 0, contrast: 1, invert: false, mode, soft, cutoff: [0, 255, 0], offset: [0, 0], random: [false, false], maxOffset: [0, 0] }, k, -37, 12)!;
+      expect((t as { native?: unknown }).native, mode).toBeDefined();
+      const a = new Coverage(300, 200), b = new Coverage(300, 200);
+      for (const [cx, cy] of [[90, 80], [150, 110], [210, 95]] as const) {
+        const look = { ...plainLook(0.7, 0.8), wash: mode !== "multiply", texture: t };
+        a.stamp(cx, cy, shape, look);
+        b.stamp(cx, cy, plain, look);
+      }
+      let wrong = 0, some = 0;
+      for (let y = 0; y < 200; y++) for (let x = 0; x < 300; x++) (a.at(x, y) !== b.at(x, y) && wrong++, a.at(x, y) > 0 && some++);
+      expect(wrong, `${mode}${soft ? " soft" : ""}`).toBe(0);
+      if (some > 0) painted++;
+    }
+    expect(painted).toBeGreaterThan(TEXTURE_MODES.length);
   });
 });

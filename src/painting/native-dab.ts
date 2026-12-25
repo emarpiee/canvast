@@ -29,7 +29,8 @@ interface Exports {
   sep_idx(): number;
   sep_num(): number;
   sep_run(w: number, h: number, kx: number, ky: number, strip: number, fInv: number, sw: number): number;
-  stamp(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, reach: number, wash: number, hard: number, cap: number, avg: number, flow: number, threshold: number, soften: number): number;
+  stamp(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, reach: number, wash: number, hard: number, cap: number, avg: number, flow: number, threshold: number, soften: number, texMode: number, texSoft: number, texK: number, texW: number, texH: number, texOx: number, texOy: number): number;
+  tex_room(len: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
 }
 let made: Exports | null = null;
@@ -103,7 +104,22 @@ export interface NativeLay {
   /** Sharpness's threshold, or −1 for none, and its Soften edge. */
   threshold: number;
   soften: number;
+  /** The brush's texture, worked out by the compiled stamp (`native/dab/src/texture.rs`); null: none. */
+  texture: NativeTexture | null;
 }
+/** A brush texture as `textureFn` reads it: its pattern's greys (`w` × `h`, repeated from (ox, oy), whole pixels), its mode's place in
+ *  `TEXTURE_MODES`, soft or not, and its strength. */
+export interface NativeTexture {
+  readonly v: Float32Array;
+  readonly w: number;
+  readonly h: number;
+  readonly ox: number;
+  readonly oy: number;
+  readonly mode: number;
+  readonly soft: boolean;
+  readonly k: number;
+}
+let texIn: Float32Array | null = null;
 /**
  * One dab laid on the box from (xa, ya) to (xb, yb) of a stroke's square `tile` (`size` px a side, its corner at (bx, by)), as
  * `Coverage.stamp` lays a dab with no texture, noise or colour of its own: the same values. False when it cannot (then lay it there).
@@ -117,11 +133,19 @@ export function nativeStamp(tip: NativeTip, tile: Float32Array, size: number, bx
     T.set(tip.table);
     tableIn = tip.table;
   }
+  const tx = lay.texture;
+  if (tx && tx.v !== texIn) {
+    // (the pattern copied in once; making room may move the memory, so the views are made again)
+    const at = e.tex_room(tx.v.length);
+    new Float32Array(e.memory.buffer, at, tx.v.length).set(tx.v);
+    texIn = tx.v;
+    if (Q.buffer !== e.memory.buffer) views(e);
+  }
   for (let j = 0; j < h; j++) {
     const o = (ya - by + j) * size + xa - bx;
     Q.set(tile.subarray(o, o + w), j * w);
   }
-  if (!e.stamp(tip.kind, xa, ya, w, h, n, cx, cy, cos, sin, fx, fy, lay.reach, lay.wash ? 1 : 0, lay.hard ? 1 : 0, lay.cap, lay.avg, lay.flow, lay.threshold, lay.soften)) return false;
+  if (!e.stamp(tip.kind, xa, ya, w, h, n, cx, cy, cos, sin, fx, fy, lay.reach, lay.wash ? 1 : 0, lay.hard ? 1 : 0, lay.cap, lay.avg, lay.flow, lay.threshold, lay.soften, tx ? tx.mode : -1, tx?.soft ? 1 : 0, tx?.k ?? 0, tx?.w ?? 0, tx?.h ?? 0, tx?.ox ?? 0, tx?.oy ?? 0)) return false;
   for (let j = 0; j < h; j++) tile.set(Q.subarray(j * w, j * w + w), (ya - by + j) * size + xa - bx);
   return true;
 }
