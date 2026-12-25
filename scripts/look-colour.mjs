@@ -190,6 +190,14 @@ try {
     await page.waitForTimeout(300);
     console.log("quick pick:", before.join(" "), "->", await sw("main"), await sw("second"), "pie open:", await page.locator(".pt-pie, [data-pie]").count());
   } catch (err) { console.log("quick pick", String(err).slice(0, 160)); }
+  // (the default brushes: the original's own presets, listed with their pictures; the Blender Blur picked and painted with)
+  try {
+    await run("painting.showPanel", { panel: "brushes", on: true });
+    await page.waitForFunction(() => document.querySelectorAll(".pt-brush[data-brush^='file:']").length > 50, null, { timeout: 30000 }).catch(() => {});
+    console.log("default brushes:", await page.locator(".pt-brush[data-brush^='file:']").count(), "first-made shown:", await page.locator(".pt-brush[data-brush='ink']").count());
+    await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-brushes") }).screenshot({ path: "look-default-brushes.png" }).catch((e) => console.log("brushes shot", String(e).slice(0, 120)));
+    console.log("blur pick:", JSON.stringify(await run("painting.brush", { id: "file:k)_Blender_Blur.kpp" })));
+  } catch (err) { console.log("default brushes", String(err).slice(0, 160)); }
   // (every action in the palette: a tool, a blending mode, a filter, a menu row; a value asked for)
   try {
     for (const q of ["fill", "multiply", "gaussian", "snap to grid", "brush size"]) {

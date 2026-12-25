@@ -1,6 +1,6 @@
 import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
 import { drawCurve as paintCurve, editCurve } from "./curve-view";
-import { STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, withPressure, type Brush } from "./brushes";
+import { FIRST_BRUSH, OLD_BRUSH_IDS, STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, withPressure, type Brush } from "./brushes";
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, flowMode, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
@@ -408,7 +408,7 @@ function cleanCumulative(o: unknown): Prefs["cumulative"] {
 }
 /** The largest Maximum brush size can be set to (the original's). */
 const MAX_BRUSH_SIZE = 10000;
-const DEFAULT_PREFS: Prefs = { v: 2, ownTags: [], hiddenTags: [], brush: "round-hard", sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, ownTags: [], hiddenTags: [], brush: FIRST_BRUSH, sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -419,9 +419,22 @@ function lineOf<L extends { colour: string; type: LineType }>(v: unknown, d: L, 
   const x = (v && typeof v === "object" ? v : {}) as { colour?: unknown; type?: unknown };
   return { colour: typeof x.colour === "string" && /^#[0-9a-f]{6}$/i.test(x.colour) ? x.colour.toLowerCase() : d.colour, type: types.includes(x.type as L["type"]) ? (x.type as L["type"]) : d.type } as L;
 }
+/** Saved settings with the app's first brushes' ids put as the presets that took their place (its brush, and what is kept by brush). */
+function newBrushIds(o: Record<string, unknown>): void {
+  const id = (v: unknown): unknown => (typeof v === "string" ? (OLD_BRUSH_IDS[v] ?? v) : v);
+  const keys = (r: unknown): unknown => (r && typeof r === "object" && !Array.isArray(r) ? Object.fromEntries(Object.entries(r).map(([k, v]) => [id(k) as string, v])) : r);
+  o["brush"] = id(o["brush"]);
+  o["last"] = id(o["last"]);
+  for (const k of ["sizes", "opacities", "blends", "angles", "pressure"]) o[k] = keys(o[k]);
+  if (Array.isArray(o["removed"])) o["removed"] = o["removed"].map(id);
+  const h = o["presetHistory"] as { ids?: unknown } | undefined;
+  if (h && Array.isArray(h.ids)) h.ids = h.ids.map(id);
+  if (Array.isArray(o["ownTags"])) for (const t of o["ownTags"] as Array<{ brushes?: unknown }>) if (t && Array.isArray(t.brushes)) t.brushes = t.brushes.map(id);
+}
 function readPrefs(raw: string): Prefs {
   try {
     const o = JSON.parse(raw || "{}") as Partial<Prefs>;
+    newBrushIds(o as Record<string, unknown>);
     const nums = (r: unknown, lo: number, hi: number): Record<string, number> => Object.fromEntries(Object.entries(typeof r === "object" && r ? r : {}).filter(([k, v]) => knownBrush(k) && typeof v === "number" && v >= lo && v <= hi)) as Record<string, number>;
     const old = o.v !== 2; // (kept by the first version: its stabilizer and curve made short strokes late and light ones thin)
     return {
@@ -1316,7 +1329,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let brushFind = "";
   /** Every tag a brush has, in order of first use. */
   /** The brushes the lists show: not an engine's own preset, not one taken out with Delete preset. */
-  const listedBrushes = (): Brush[] => allBrushes().filter((x) => !isEngineDefault(x.id) && !prefs.removed.includes(x.id));
+  // (the app's first brushes are not listed: the original's own presets took their place)
+  const listedBrushes = (): Brush[] => allBrushes().filter((x) => !isEngineDefault(x.id) && !STARTER_BRUSHES.includes(x) && !prefs.removed.includes(x.id));
   /** A brush's tags: its bundle's (those not deleted, nor made your own) and yours. */
   const tagsOf = (b: Brush): string[] => [...b.tags.filter((t) => !prefs.hiddenTags.includes(t) && !prefs.ownTags.some((o) => o.name === t)), ...prefs.ownTags.filter((o) => o.brushes.includes(b.id)).map((o) => o.name)];
   /** Every tag, in order of first use (yours with no brush yet too). */

@@ -698,8 +698,12 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 - Package: `three` 0.187.0 (draws 3D models)
 - Licence: MIT
 
-## PhotoCraft
+## Krita (the Painting view)
 
-- Package: PhotoCraft's released web build (`photocraft-web-<version>.zip` from https://github.com/storytold/photocraft/releases, the version in `scripts/artcraft/photocraft/release.json`), carried unmodified: the photo editor that opens from canvast (Settings > ArtCraft > PhotoCraft)
-- Licence: MIT OR Apache-2.0, at your option. Copyright (c) 2026 ArtCraft Team and the PhotoCraft contributors. Its NOTICE (the third-party material it bundles: Inter and JetBrains Mono fonts under the SIL OFL 1.1, Lucide icons under ISC, the SCOWL word list, libfacedetection under BSD-3-Clause, and others) and both licence texts travel inside the built file, in its notices comment.
-- The ArtCraft name, wordmark and logos are trademarks of the ArtCraft Team, not covered by the licence; canvast uses the names only to say what the tool is, and carries none of the logos.
+- The Painting view's first implementation is based on Krita (krita.org): its tools, brush engines, panels, file formats and behaviour follow Krita's, read from its source. Krita is free software under the GNU General Public License (version 2 or later for most of its code, version 3 or later as a whole), and is copyright the Krita developers and contributors. canvast is under the GNU GPL version 3 or later, so the parts that follow Krita's code are under that licence too.
+- Krita's name is used only to say where the Painting view comes from; canvast is not made or endorsed by the Krita project or the KDE community.
+
+## Krita's default brush presets
+
+- `src/painting/default-brushes.bundle`, carried in the built file: 82 brush presets and the 26 brush tips they use, taken from Krita's `Krita_4_Default_Resources.bundle` (its settings unchanged, each preset's picture made 96 px by `scripts/painting/default-brushes.mjs`).
+- Licence: CC0 1.0 (public domain dedication), as the bundle's `meta.xml` says. By David Revoy (Deevad), with derivations of the brushes of Ramon Miranda, Razvanc, Radian, Wolthera, Storm, Scottyp and others, for the Krita Foundation.

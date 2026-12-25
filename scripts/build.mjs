@@ -54,7 +54,7 @@ const result = await build({
     __CANVAST_INTEGRATIONS__: JSON.stringify(edition.integrations.join(",")),
     "import.meta.url": '""', // (only in pdf.js' branch for Node)
   },
-  loader: { ".svg": "text", ".ttf": "binary", ".woff2": "binary", ".md": "text", ".wasm": "binary" },
+  loader: { ".svg": "text", ".ttf": "binary", ".woff2": "binary", ".md": "text", ".wasm": "binary", ".bundle": "binary" },
   // pdf.js' worker, as the text of a plain script: a page opened from a file cannot start a module worker in every browser.
   plugins: [{
     name: "pdf-worker",
@@ -106,7 +106,8 @@ const notices =
   `codemirror-vim (@replit/codemirror-vim ${vimPkg.version}, Vim keys in notes)\n${await licence("@replit/codemirror-vim/LICENSE")}\n\n` +
   `codemirror-helix (codemirror-helix ${helixPkg.version}, Helix keys in notes, unmodified), Mozilla Public License 2.0; its source: https://gitlab.com/_rvidal/codemirror-helix\n${await licence("codemirror-helix/LICENSE")}\n\n` +
   `pdf.js (pdfjs-dist ${pdfjs.version}, draws PDFs), Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0\n\n` +
-  `three.js (three ${threejs.version}, draws 3D models)\n${await licence("three/LICENSE")}\n` +
+  `three.js (three ${threejs.version}, draws 3D models)\n${await licence("three/LICENSE")}\n\n` +
+  `The Painting view is based on Krita (krita.org), free software under the GNU General Public License (version 2 or later for most of its code, version 3 or later as a whole), copyright the Krita developers and contributors; canvast is under the GNU GPL version 3 or later. Its default brushes are 82 presets and 26 tips of Krita's Krita_4_Default_Resources bundle, CC0 1.0 (public domain), by David Revoy (Deevad) with derivations of the brushes of Ramon Miranda, Razvanc, Radian, Wolthera, Storm, Scottyp and others.\n` +
   `-->\n`;
 const html = template
   .replaceAll("__CANVAST_VERSION__", pkg.version)

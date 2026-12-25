@@ -1028,6 +1028,8 @@ Recolour a drawing from a palette, and offset a path for a sticker's edge.
 
 Paint with pixels in a view of its own, with brushes that follow the pen and paint that mixes; the painting is kept in the Library and goes on a canvas as a picture.
 
+Its first implementation is based on [Krita](https://krita.org), the free painting program: its tools, brushes, panels and keys follow Krita's, and its default brushes are Krita's own (see [Licence](#licence)). Where this manual says "the original's", it means Krita's.
+
 | Section | What is in it |
 | --- | --- |
 | [The Painting view](#the-painting-view) | Its tab, a new painting ready at once, the bar, moving and turning the view, its panels |
@@ -1271,7 +1273,7 @@ Keep your eyes and your hand on the painting: change brush, colour, a value or t
 | Rotation dial | Hold its key and point: inside the ring the canvas, or the brush's tip, turns in steps of 15°, outside it exactly where you point |
 | Panels under the pointer | Each panel can have a key: it opens at the pointer, works as it does in its place, and goes back when the pointer leaves it or the key is pressed again |
 | Keys | Only `Q` and `W` have a key at first: give the others theirs in Settings › Shortcuts, in the groups Painting: pies, quick keys and panels under the pointer |
-| Every choice a command | Each pie value, key and button runs a command, so they are in the command palette (`/`) and in macros too |
+| Every choice a command | Each pie value, key and button runs a command, so they are in the command palette (`Ctrl`+`Enter`) and in macros too |
 | Every action in the palette | The command palette (`Ctrl`+`Enter` here, as the original's action search, since `/` is the previous preset; `/` elsewhere) finds every action of the Painting view by its name: each row of its menus (*Gaussian Blur*, *Snap To Grid*), each tool (*Painting tool: Fill*), brush preset and blending mode, and asks for a value a command needs (*Brush size*). Outside the Painting view, type `@painting` first |
 
 ### Checkpoints
@@ -3465,7 +3467,7 @@ Change any shortcut, with a warning when two clash.
 | Bring to front · send to back | `Ctrl/⌘+]` · `Ctrl/⌘+[` |
 | Bookmarks | `[` previous · `]` next · `Alt+1` … `Alt+9` go to bookmark 1 to 9 |
 | Previous view · next view | `Alt+Shift+←` · `Alt+Shift+→` |
-| Command palette | `/` (anywhere but in a field), or **Find** at the end of the Actions bar (`@kind` narrows it; commands can take a value; macros record and replay) |
+| Command palette | `/` (anywhere but in a field; `Ctrl`+`Enter` too, the one key in the Painting view), or **Find** at the end of the Actions bar (`@kind` narrows it; commands can take a value; macros record and replay) |
 | Context menu | Right-click the canvas |
 | Search | `Ctrl+F` (library: `Ctrl+Shift+F`); on the canvas `#` searches tags and `@` bookmarks; `/` is the command palette and `?` the shortcut list |
 | Focus on selection · fit everything | `F` · `F` again |
@@ -4227,6 +4229,8 @@ The colour picker in `src/colour-picker/` is also published on its own and keeps
 | codemirror-helix (Helix keys in notes), in the built file, unmodified ([its source](https://gitlab.com/_rvidal/codemirror-helix)) | MPL-2.0 |
 | pdf.js (draws PDFs), in the built file | Apache-2.0 |
 | three.js (draws 3D models), in the built file | MIT |
+| The Painting view, based on Krita (its tools, brush engines, panels and file formats follow Krita's source) | GNU GPL, as Krita's (version 2 or later for most of its code, 3 or later as a whole); canvast's GPL v3 or later covers it |
+| Krita's default brush presets and their tips (82 and 26, from its default bundle), in the built file | CC0 1.0, by David Revoy (Deevad) with derivations of the brushes of Ramon Miranda and others |
 | Electron and Chromium, in the desktop packages | MIT and Chromium's licences (inside the packaged app) |
 | Space Grotesk, two library files in `showcase.canvast` | SIL Open Font License 1.1, copyright 2020 The Space Grotesk Project Authors ([OFL.txt](scripts/showcase/fonts/OFL.txt)) |
 | The studies in `scripts/showcase/art/`, shown in the manual's and the website's pictures | By @emarpiee, shown with the artist's permission, all rights reserved; not under canvast's licence; see [CREDITS.md](docs/screenshots/CREDITS.md) |

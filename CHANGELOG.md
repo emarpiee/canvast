@@ -12,13 +12,18 @@
 
 - **Added:** every action of the Painting view is in the command palette, as the original's action search: each menu row, each tool, brush preset and blending mode, and the commands that need a value ask for it ([Painting](MANUAL.md#the-painting-view))
 
+- **Changed:** the Painting view's default brushes are Krita's own default presets (82 of them, with their pictures and tags: Basic, Pencil, Ink, Marker, Bristles, Wet, Blender Blur and Smear, Adjust, Pixel Art, Textures, Stamps…), in place of the 12 made for the app, so Blur, Smear and the others paint as Krita's do ([Painting](MANUAL.md#painting))
+- **Docs:** the Painting view is said to be based on Krita, with Krita's licence and the default brushes' CC0 licence in the notices ([Licence](MANUAL.md#licence))
+
 ### Before you update
 
-- PhotoCraft is gone: a document open in it is lost, so save it first. Its own preferences and presets kept in the workspace are no longer used; files it saved stay in the Library.
+- PhotoCraft is gone
+- The 12 brushes made for the app are no longer listed: a brush you had picked, and its size, opacity and blending, go to the nearest Krita preset.: a document open in it is lost, so save it first. Its own preferences and presets kept in the workspace are no longer used; files it saved stay in the Library.
 - `canvast.html` and `canvast-lite.html` are now the same app; both are still released so links keep working.
 
 ### For developers
 
+- `src/painting/default-brushes.bundle` is made once by `scripts/painting/default-brushes.mjs` from Krita's `Krita_4_Default_Resources.bundle` (CC0) and carried in the built file (about 1.1 MB); the host reads it as a bundle of the resource index.
 - `src/artcraft/`, `scripts/artcraft/`, the PhotoCraft workflow, specs, unit tests and pictures are removed; the editions list no integration; the `artcraft` test group is gone and `tests/shots/artcraft.shot.ts` is `interface-bars.shot.ts` (its view buttons picture is taken again).
 
 ## 1.4.367 — Colour panel and docks (2026-12-25)

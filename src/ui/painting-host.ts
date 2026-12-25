@@ -1011,7 +1011,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   let index: ResourceIndex | null = null;
   const openBundles = new Map<string, Promise<BundleReader | null>>();
   type Report = { listed: number; left: Array<{ name: string; why: string }> };
+  /** The default brushes (the original's own default presets, CC0), carried in the app: a bundle read as one in the library is. */
+  const DEFAULT_BRUSHES = "Default brushes.bundle";
+  let defaults: Promise<{ hash: string; bytes: Uint8Array }> | null = null;
+  const defaultBrushes = (): Promise<{ hash: string; bytes: Uint8Array }> =>
+    (defaults ??= import("../painting/default-brushes.bundle").then((m) => ({ hash: `default-brushes:${m.default.length}`, bytes: m.default })));
   async function bytesOf(hash: string): Promise<Uint8Array | null> {
+    if (hash.startsWith("default-brushes:")) return (await defaultBrushes()).bytes;
     const r = await assets.record(hash).catch(() => undefined);
     return r ? new Uint8Array(await r.blob.arrayBuffer()) : null;
   }
@@ -1026,30 +1032,34 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   async function readResources(a: PaintingApp): Promise<Report | null> {
     const pkg = await import("../painting");
     const where = await resourceFolders(false);
-    if (!where) return null;
-    const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients" || k === "palettes" || k === "gamutmasks" || k === "asl").map(([k, id]) => [id, k as ResourceFile["kind"]]));
-    const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
     const files: ResourceFile[] = [];
+    // (the default brushes first, read as any bundle; Manage Resource Libraries turns them off as one)
+    const dflt = await defaultBrushes();
+    if (!a.bundlesOff().includes(DEFAULT_BRUSHES)) files.push({ hash: dflt.hash, name: DEFAULT_BRUSHES, kind: "bundles", tags: [], bytes: async () => dflt.bytes });
     let kept: { hash: string } | undefined;
-    for (const e of list) {
-      if (!e.present || meta(e).hidden || e.deletedAt) continue;
-      if (e.name === INDEX_FILE && (e.folderIds ?? []).includes(where.get("")!)) kept = e;
-      const kind = (e.folderIds ?? []).map((id) => kindOf.get(id)).find((k) => !!k);
-      // (a bundle turned off in Manage Resource Libraries is not read, as the original's deactivated storage)
-      if (kind && !(kind === "bundles" && a.bundlesOff().includes(e.name))) files.push({ hash: e.hash, name: e.name, kind, tags: e.tags ?? [], bytes: () => bytesOf(e.hash) });
-    }
-    if (!index && kept) {
-      const raw = await bytesOf(kept.hash);
-      try {
-        const o = raw ? (JSON.parse(new TextDecoder().decode(raw)) as ResourceIndex) : null;
-        if (o?.v === 5 && o.files) index = o;
-      } catch {
-        /* (unreadable: made again) */
+    if (where) {
+      const kindOf = new Map([...where].filter(([k]) => k === "bundles" || k === "brushes" || k === "paintoppresets" || k === "patterns" || k === "gradients" || k === "palettes" || k === "gamutmasks" || k === "asl").map(([k, id]) => [id, k as ResourceFile["kind"]]));
+      const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];
+      for (const e of list) {
+        if (!e.present || meta(e).hidden || e.deletedAt) continue;
+        if (e.name === INDEX_FILE && (e.folderIds ?? []).includes(where.get("")!)) kept = e;
+        const kind = (e.folderIds ?? []).map((id) => kindOf.get(id)).find((k) => !!k);
+        // (a bundle turned off in Manage Resource Libraries is not read, as the original's deactivated storage)
+        if (kind && !(kind === "bundles" && a.bundlesOff().includes(e.name))) files.push({ hash: e.hash, name: e.name, kind, tags: e.tags ?? [], bytes: () => bytesOf(e.hash) });
+      }
+      if (!index && kept) {
+        const raw = await bytesOf(kept.hash);
+        try {
+          const o = raw ? (JSON.parse(new TextDecoder().decode(raw)) as ResourceIndex) : null;
+          if (o?.v === 5 && o.files) index = o;
+        } catch {
+          /* (unreadable: made again) */
+        }
       }
     }
     const got = await pkg.indexResources(files, openBundle, index ?? pkg.emptyIndex());
     index = got.index;
-    if (got.changed) {
+    if (got.changed && where) {
       const file = new File([JSON.stringify(index)], INDEX_FILE, { type: "application/json" });
       if (kept) await session.saveVersion(kept.hash, file);
       else {

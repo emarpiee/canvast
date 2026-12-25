@@ -508,6 +508,26 @@ export function addBrushes(list: readonly Brush[], replace = false): void {
   for (const b of list) added.set(b.id, b);
 }
 export const extraBrushes = (): Brush[] => [...added.values()];
+/**
+ * The app's first brushes, from before the default brushes were the original's own presets: each id goes to the nearest of those
+ * (read from the saved settings once). The first brushes stay for the app's own use (a stroke while a preset is read), not listed.
+ */
+export const OLD_BRUSH_IDS: Readonly<Record<string, string>> = {
+  "round-hard": "file:b)_Basic-5_Size_default.kpp",
+  "round-soft": "file:b)_Airbrush_Soft.kpp",
+  pencil: "file:c)_Pencil-2.kpp",
+  ink: "file:d)_Ink-2_Fineliner.kpp",
+  airbrush: "file:b)_Airbrush_Soft.kpp",
+  marker: "file:e)_Marker_Details.kpp",
+  flat: "file:f)_Bristles-5_Flat.kpp",
+  chalk: "file:f)_Charcoal_Rock_Soft.kpp",
+  wet: "file:i)_Wet_Paint.kpp",
+  smear: "file:k)_Blender_Smear.kpp",
+  blend: "file:k)_Blender_Basic.kpp",
+  blur: "file:k)_Blender_Blur.kpp",
+};
+/** The first brush the Painting view paints with, the original's own first one. */
+export const FIRST_BRUSH = OLD_BRUSH_IDS["round-hard"]!;
 export const allBrushes = (): Brush[] => [...STARTER_BRUSHES, ...added.values()];
 export const brushById = (id: string): Brush | undefined => STARTER_BRUSHES.find((b) => b.id === id) ?? added.get(id);
 /** An engine's own preset, as a new preset starts from (not listed among the brushes). */

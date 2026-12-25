@@ -161,7 +161,7 @@ export function defaultPies(): Pie[] {
 export const FIXED: readonly Fixed[] = [
   { id: "cycle.opacity", name: "Cycle painting opacity", type: "cycle", what: "opacity", values: NUMS([70, 50, 30, 100]), first: "100" },
   { id: "cycle.selection", name: "Cycle selection tools", type: "cycle", what: "tool", values: ["lasso", "rect", "ellipse"], first: "brush" },
-  { id: "cycle.brushes", name: "Cycle brush presets", type: "cycle", what: "brush", values: ["round-soft", "airbrush", "pencil"], first: "round-hard" },
+  { id: "cycle.brushes", name: "Cycle brush presets", type: "cycle", what: "brush", values: ["file:b)_Basic-2_Opacity.kpp", "file:b)_Airbrush_Soft.kpp", "file:c)_Pencil-2.kpp"], first: "file:b)_Basic-5_Size_default.kpp" },
   { id: "track.undo", name: "Scroll undo stack", type: "tracker", press: "undo", x: { what: "undo", min: -Infinity, max: Infinity, deadzone: 100 } },
   { id: "track.layers", name: "Scroll isolated layers", type: "tracker", press: "isolate", y: { what: "layers", min: 0, max: 0 } },
   { id: "track.sizeOpacity", name: "Scroll brush size or opacity", type: "tracker", x: { what: "size", min: 1, max: Infinity, exponent: 2, scale: 2 }, y: { what: "opacity", min: 10, max: 100, scale: 10 } },
