@@ -129,6 +129,8 @@ export interface PickerEye {
 export interface PaintingHost {
   /** Run an action as its command (`painting.<action>`); it comes back to `act`. */
   runCommand(action: PaintingAction, options?: Record<string, unknown>): void;
+  /** The app's command palette opened, to find any action by its name (the original's action search). */
+  findCommand(): void;
   /** An icon's markup, by its name. */
   icon(name: string): string;
   /** The app's own rows of settings in `el` (a range and its number, a tick, a choice), as its other panels of settings draw them. */
@@ -5689,6 +5691,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     redrawOver();
     if (live) moveStroke(e);
   });
+  /** A held quick pick let go: its colour taken (into the second colour with the right button). */
+  const takeSample = (): void => {
+    const { px, py, from, second } = sampling!;
+    sampling = null;
+    redrawOver();
+    host.runCommand("pickColour", { x: px, y: py, ...(from ? { from, update: true } : {}), ...(second ? { into: "background" } : {}) });
+  };
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
     if (mirrorAxes.up(e)) return;
@@ -5710,6 +5719,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       selectMenuPress = false;
       return selectMenu(e);
     }
+    if (e.button === 2 && sampling) return takeSample(); // (Ctrl and the right button: the second colour, never the pie)
     if (e.button === 2 || (e.pointerType === "touch" && quick.showing().startsWith("pie."))) {
       // (the right button or the finger let go over a pie: it picks)
       quick.release();
@@ -5776,13 +5786,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand("size", { px: sizeOf(brush()) });
       return;
     }
-    if (sampling) {
-      const { px, py, from, second } = sampling;
-      sampling = null;
-      redrawOver();
-      host.runCommand("pickColour", { x: px, y: py, ...(from ? { from, update: true } : {}), ...(second ? { into: "background" } : {}) });
-      return;
-    }
+    if (sampling) return takeSample();
     if (figure) return upFigure(e);
     if (cropDrag) return cropUp(e);
     if (patchPts) {
@@ -6133,6 +6137,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!ours(e)) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     e.stopPropagation();
+    // commands: find.palette (Ctrl+Enter, the original's action search: every action found by its name)
+    if (k === "enter" && mod && !e.altKey && !e.shiftKey && !(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) {
+      e.preventDefault();
+      return host.findCommand();
+    }
     // view-state: (Ctrl held while a magnetic path is made: a line to the pointer; let go, the path is selected, as the original's)
     if (k === "control" && tool === "magnetic" && mag && !e.repeat) {
       mag.continued = true;

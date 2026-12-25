@@ -198,6 +198,11 @@ try {
     await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-brushes") }).screenshot({ path: "look-default-brushes.png" }).catch((e) => console.log("brushes shot", String(e).slice(0, 120)));
     console.log("blur pick:", JSON.stringify(await run("painting.brush", { id: "file:k)_Blender_Blur.kpp" })));
   } catch (err) { console.log("default brushes", String(err).slice(0, 160)); }
+  try {
+    await run("painting.tabletSettings");
+    await page.getByTestId("painting-tablet-settings").screenshot({ path: "look-tablet-settings.png" });
+    await page.keyboard.press("Escape");
+  } catch (err) { console.log("tablet settings", String(err).slice(0, 160)); }
   // (every action in the palette: a tool, a blending mode, a filter, a menu row; a value asked for)
   try {
     for (const q of ["fill", "multiply", "gaussian", "snap to grid", "brush size"]) {

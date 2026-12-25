@@ -241,6 +241,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         askText: (title, label, value) => promptDialog({ title, lines: [label], value, confirmLabel: "OK" }),
         panelHere: (id) => panelHere(id),
+        findCommand: () => void commands.press("find.palette", {}, "key"),
         panelTo: (id, left, top) => dock?.floatTo(id, left, top),
         panelWindow: (id) => (dock?.isBorrowed(id) ? dock.windowOf(id) : null),
         panelMark: (id, pin) => dock?.mark(id, pin),
