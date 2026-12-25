@@ -7,9 +7,9 @@ import os, struct, zlib, traceback
 from krita import Krita, Extension, ManagedColor
 
 try:
-    from PyQt5.QtCore import QTimer, QPointF
+    from PyQt5.QtCore import QTimer, QPointF, QPoint
 except ImportError:
-    from PyQt6.QtCore import QTimer, QPointF
+    from PyQt6.QtCore import QTimer, QPointF, QPoint
 
 W, H = 1000, 300
 STRIPES = [(500, (208, 48, 48)), (600, (240, 208, 64)), (700, (48, 80, 192)), (800, (48, 160, 80)), (900, (32, 32, 32))]
@@ -78,7 +78,11 @@ def run():
             view.setCurrentBrushPreset(r)
             view.setForeGroundColor(black)
             (x0, y0), (x1, y1), p0, p1 = LINE
-            node.paintLine(QPointF(x0, y0), QPointF(x1, y1), p0, p1)
+            # (5.3 takes whole pixels, older versions points: whichever this one takes)
+            try:
+                node.paintLine(QPointF(x0, y0), QPointF(x1, y1), p0, p1)
+            except TypeError:
+                node.paintLine(QPoint(int(x0), int(y0)), QPoint(int(x1), int(y1)), p0, p1)
             doc.waitForDone()
             doc.refreshProjection()
             write_png(os.path.join(OUT, name.replace(".kpp", ".png")), bytes(node.pixelData(0, 0, W, H)))
