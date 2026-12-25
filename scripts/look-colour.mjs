@@ -213,6 +213,18 @@ try {
   try {
     await run("go.canvas");
     await page.waitForTimeout(600);
+    // (the colour pictures' box away; thirty shapes, so the Layers panel has a list long enough to scroll)
+    await page.evaluate(() => document.getElementById("look-box")?.remove());
+    await page.mouse.click(700, 500);
+    await page.keyboard.press("u");
+    for (let i = 0; i < 30; i++) {
+      const x = 420 + (i % 6) * 70, y = 300 + Math.floor(i / 6) * 70;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + 40, y + 40, { steps: 3 });
+      await page.mouse.up();
+    }
+    await page.keyboard.press("v");
     for (const name of ["layers", "bookmarks", "styles", "tags", "adjust"]) {
       await run(`panel.${name}`).catch(() => {});
       await page.waitForTimeout(500);
