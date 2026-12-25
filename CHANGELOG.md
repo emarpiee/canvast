@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.391 — Ratio squashes picture tips (2026-12-26)
+
+- **Fixed:** a brush's Ratio option now squashes a picture tip as it does a round one, as in the original; picture tips kept their full height, so brushes such as the RGBA Impasto ones painted taller dabs and scattered them further ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.390 — Faster layer style outlines (2026-12-26)
 
 - **Changed:** a layer style's Stroke is worked out with plain loops, same pixels, less waiting in a painting with styled layers ([Painting layers](MANUAL.md#painting-layers)).

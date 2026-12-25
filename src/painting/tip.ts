@@ -455,16 +455,17 @@ function edge2d(x: number, y: number, hw: number, hh: number, aa: boolean, base:
   return base(x, y);
 }
 
-/** A picture tip `scale` × its size: its pixels read smoothly between them (from a smaller copy when it is much smaller). */
-export function pictureShape(p: TipPicture, scale: number): Shape {
+/** A picture tip `scale` × its size, its height also × `ratio` (as the original's: squashed, then turned): its pixels read smoothly
+ *  between them (from a smaller copy when it is much smaller). */
+export function pictureShape(p: TipPicture, scale: number, ratio = 1): Shape {
   let pic = p, s = scale;
   while (pic.smaller && s * 2 <= 1) {
     pic = pic.smaller;
     s *= 2;
   }
-  const w = p.w * scale, h = p.h * scale, k = 1 / s, pw = pic.w, ph = pic.h, a = pic.a;
+  const r = Math.max(1e-3, ratio), w = p.w * scale, h = p.h * scale * r, k = 1 / s, ky = r === 1 ? k : 1 / (s * r), pw = pic.w, ph = pic.h, a = pic.a;
   const at = (x: number, y: number): number => {
-    const u = (x + w / 2) * k - 0.5, v = (y + h / 2) * k - 0.5;
+    const u = (x + w / 2) * k - 0.5, v = (y + h / 2) * ky - 0.5;
     if (u < -1 || v < -1 || u > pw || v > ph) return 0;
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
     const px = (ix: number, iy: number): number => (ix < 0 || iy < 0 || ix >= pw || iy >= ph ? 0 : a[iy * pw + ix]!);
@@ -474,7 +475,7 @@ export function pictureShape(p: TipPicture, scale: number): Shape {
   if (!rgb) return { at, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1 };
   const out: [number, number, number] = [0, 0, 0];
   const colourAt = (x: number, y: number): readonly [number, number, number] => {
-    const i = Math.max(0, Math.min(pw - 1, Math.floor((x + w / 2) * k))), j = Math.max(0, Math.min(ph - 1, Math.floor((y + h / 2) * k))), o = (j * pw + i) * 3;
+    const i = Math.max(0, Math.min(pw - 1, Math.floor((x + w / 2) * k))), j = Math.max(0, Math.min(ph - 1, Math.floor((y + h / 2) * ky))), o = (j * pw + i) * 3;
     out[0] = rgb[o]!; out[1] = rgb[o + 1]!; out[2] = rgb[o + 2]!;
     return out;
   };

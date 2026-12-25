@@ -465,6 +465,12 @@ describe("brush tips, as brush files describe them", () => {
     const sh = pictureShape({ w: 4, h: 4, a }, 10);
     expect(sh.at(0, 0)).toBeCloseTo(1, 2);
     expect(sh.at(18, 18)).toBeCloseTo(0, 2);
+    // (the Ratio option squashes it, as the original's: half as tall, as wide)
+    const half = pictureShape({ w: 4, h: 4, a }, 10, 0.5);
+    expect(half.hh).toBe(11);
+    expect(half.at(5, 0)).toBeCloseTo(1, 2);
+    expect(sh.at(0, 7)).toBeCloseTo(0.8, 2);
+    expect(half.at(0, 7)).toBeCloseTo(0.1, 2);
   });
   test("a colour picture tip: itself, its greys as the paint's lightness, or as a mask", () => {
     // (a 2×1 picture: an opaque red pixel and a clear one)

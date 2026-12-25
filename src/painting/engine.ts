@@ -2597,9 +2597,10 @@ export class StrokeSession {
     let shape: Shape, w: number, h: number;
     if (pic) {
       const k = size / Math.max(1, (tip.type === "text" ? tipPictureOf(tip, 0) ?? pic : pic).w);
-      shape = pictureShape(pic, k);
+      // (the Ratio option squashes a picture tip too, as the original's)
+      shape = pictureShape(pic, k, look.ratio);
       w = pic.w * k;
-      h = pic.h * k;
+      h = pic.h * k * Math.max(1e-3, look.ratio);
     } else {
       const t = tip.type === "auto" ? tip : autoTip();
       const ratio = t.ratio * look.ratio;
