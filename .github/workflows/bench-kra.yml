@@ -1,0 +1,46 @@
+# The big test painting (scripts/bench-kra/make.mjs: every kind of layer and every way of setting one, each many times, a group per kind)
+# opened in canvast and timed (scripts/bench-kra/run.mjs): the open, the cursor over it, the app at rest, a stroke, the memory, and each
+# kind hidden in turn to show which one makes a big file slow. CPU profiles of every step in the artifact. Run by pushing a branch named
+# bench/kra…, or by hand.
+name: Bench KRA
+
+on:
+  push:
+    branches: ["bench/kra*"]
+  workflow_dispatch:
+    inputs:
+      size:
+        description: The painting's size, width x height
+        default: "6000x4000"
+
+permissions:
+  contents: read
+
+jobs:
+  big-kra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build (readable names, for the profiles)
+        run: node scripts/build.mjs --readable
+      - name: Make the big test painting
+        env:
+          SIZE: ${{ inputs.size || '6000x4000' }}
+        run: node scripts/bench-kra/make.mjs big-test.kra ${SIZE%x*} ${SIZE#*x}
+      - name: Open it and time it
+        env:
+          PROF: "1"
+        run: timeout 3000 node scripts/bench-kra/run.mjs big-test.kra
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kra-profiles
+          path: "*.cpuprofile"
+          if-no-files-found: ignore
