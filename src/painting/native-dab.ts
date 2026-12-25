@@ -43,6 +43,8 @@ interface Exports {
   adjust_params(): number;
   hsv_adjust(n: number): number;
   color_balance(n: number): number;
+  rand_salt(): number;
+  rand2d(seed: number, x: number, y: number): number;
   rgb_room(len: number): number;
   tex_room(len: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
@@ -324,4 +326,18 @@ export function nativeAdjust(kind: "hsv" | "balance", px: Uint8ClampedArray, par
   px.set(new Uint8Array(e.memory.buffer, at, n * 4));
   t3.set(new Float64Array(e.memory.buffer, e.adjust_params(), 24).subarray(21, 24));
   return true;
+}
+
+let saltSent: Exports | null = null;
+/**
+ * The filters' per-pixel random value (`Random2D.at` of `filter-random.ts`) in the compiled code (`native/dab/src/random.rs`), its
+ * shuffle table `salt` sent once: a function of the seed and the place (whole 32-bit numbers), giving the page's value; null when it
+ * cannot.
+ */
+export function nativeRandom(salt: Uint8Array): ((seed: number, x: number, y: number) => number) | null {
+  const e = ready();
+  if (!e || salt.length !== 65536) return null;
+  // (sent to this instance: a new start makes another)
+  if (saltSent !== e) new Uint8Array(e.memory.buffer, e.rand_salt(), 65536).set(salt), (saltSent = e);
+  return e.rand2d;
 }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.426 — Random filters in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, the random values of Random Noise, Random Pick and the dither's Noise threshold are made in Rust: Random Noise about 8 times faster and Random Pick 6 times, the same speckles for the same seed ([Painting filters](MANUAL.md#painting-filters)).
+
+### For developers
+
+- `native/dab/src/random.rs`: `Random2D.at`'s two 64-bit hashes in native 64-bit numbers (`nativeRandom`); `painting-filters-art.test.ts` compares both ways over seeds and places from −2³¹ to 2³¹.
+- `vitest.config.ts`: the module cache's key of a `.wasm` file is its bytes' hash (the cache read it as text, so a rebuilt `dab.wasm` could be served stale to local runs).
+
 ## 1.4.425 — Colour filters in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, the HSV Adjustment and Color Balance filters run in Rust: 2 to 3 times faster, same pixels ([Painting filters](MANUAL.md#painting-filters)).

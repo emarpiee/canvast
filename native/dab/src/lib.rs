@@ -12,6 +12,7 @@ mod comp;
 mod hsl;
 mod morph;
 mod adjust;
+mod random;
 
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;

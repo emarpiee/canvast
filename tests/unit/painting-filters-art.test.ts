@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Random2D, SeededRandom } from "../../src/painting/filter-random";
+import { native, startNativeDab } from "../../src/painting/native-dab";
 
 describe("random generators", () => {
   it("per-pixel values match the original's (reference values from its formula and table)", () => {
@@ -8,6 +9,15 @@ describe("random generators", () => {
       [0, 1000, 250, 0.64708516593454279], [12345, -2, 5, 0.11409623995993853], [-7, 3, 7, 0.46565642342558589], [-7, 1000, 250, 0.29270801361776549],
     ];
     for (const [s, x, y, v] of cases) expect(new Random2D(s).at(x, y)).toBe(v);
+  });
+  it("per-pixel values in the compiled code are the same, every seed and place", async () => {
+    await startNativeDab();
+    const seeds = [0, 1, -1, 7, -7, 12345, 1804289383, 2147483647, -2147483648], places = [-2147483648, -100000, -14, -13, -8, -7, -6, -5, -1, 0, 1, 2, 255, 256, 4095, 99999, 2147483000];
+    native.on = false;
+    const js = seeds.map((s) => { const r = new Random2D(s); return places.flatMap((x) => places.map((y) => r.at(x, y))); });
+    native.on = true;
+    const rs = seeds.map((s) => { const r = new Random2D(s); return places.flatMap((x) => places.map((y) => r.at(x, y))); });
+    expect(rs).toEqual(js);
   });
   it("seeded generator matches the Mersenne Twister seeded through the seed sequence", () => {
     const r0 = new SeededRandom(0);

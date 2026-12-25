@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
@@ -16,6 +17,10 @@ export default defineConfig({
       // (and .wasm files as their bytes, as the build does)
       name: "wasm-bytes",
       enforce: "pre",
+      // (the module cache on disk reads a file as text, where two builds of a binary can read the same: its key takes the bytes' hash)
+      configureVitest({ defineCacheKeyGenerator }) {
+        defineCacheKeyGenerator(({ id }) => (id.endsWith(".wasm") ? createHash("sha256").update(readFileSync(id)).digest("hex") : undefined));
+      },
       load(id) {
         if (!id.endsWith(".wasm")) return null;
         return `export default Uint8Array.from(atob(${JSON.stringify(readFileSync(id).toString("base64"))}), (c) => c.charCodeAt(0));`;
