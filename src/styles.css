@@ -4529,7 +4529,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 
 /* layers */
 .pt-layers { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-1); }
-.pt-layer { display: flex; align-items: center; gap: var(--s-2); min-height: var(--tree-row-h); padding: var(--s-1) var(--s-2) var(--s-1) calc(var(--s-2) + var(--pt-depth, 0) * var(--pt-indent, var(--tree-indent, var(--s-10)))); border-radius: var(--r-sm); cursor: pointer; min-width: 0; overflow: hidden; }
+.pt-layer { display: flex; align-items: center; gap: var(--s-2); min-height: var(--tree-row-h); padding: var(--s-1) var(--s-2); border-radius: var(--r-sm); cursor: pointer; min-width: 0; overflow: hidden; }
 .pt-layer:hover { background: var(--hud-hover); }
 .pt-layer.is-active { background: var(--hud-accent); color: var(--hud-accent-fg); }
 /* the Compositions panel: a row each, its export tick and its name; the one picked as a picked layer. The Channels panel's rows are the same:
@@ -4626,6 +4626,11 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-thumb { width: var(--pt-thumb, var(--row-btn)); height: var(--pt-thumb, var(--row-btn)); }
 .pt-layer .pt-tick[aria-checked="false"] { opacity: var(--mark-opacity, 0.5); }
 .pt-btn.pt-fold { flex: none; }
+/* (the tree: the tick and the eye keep their column whatever the depth; the arrow, the picture and the name step in after them, and a line
+   runs under each group's arrow down past what is in it, as the canvas Layers panel's guides) */
+.pt-layer { --pt-step: max(var(--row-btn), var(--pt-indent, var(--tree-indent, var(--s-10)))); }
+.pt-indent { flex: none; align-self: stretch; width: calc(var(--pt-depth, 0) * var(--pt-step)); margin: calc(var(--s-1) * -1) calc(var(--s-2) * -1) calc(var(--s-1) * -1) 0; pointer-events: none;
+  background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--row-btn) / 2 - var(--line-w) / 2), color-mix(in oklch, var(--hud-fg) 24%, transparent) calc(var(--row-btn) / 2 - var(--line-w) / 2), color-mix(in oklch, var(--hud-fg) 24%, transparent) calc(var(--row-btn) / 2 + var(--line-w) / 2), transparent calc(var(--row-btn) / 2 + var(--line-w) / 2), transparent var(--pt-step)); }
 .pt-btn.pt-arrow { width: calc(var(--row-btn) * 0.6); margin-left: calc(var(--s-1) * -1); }
 .pt-layer-find { display: grid; gap: var(--s-4); }
 .pt-layer-find[hidden] { display: none; }

@@ -131,6 +131,16 @@ try {
   await page.waitForTimeout(400);
   await page.locator(".pop-menu").last().screenshot({ path: "look-menu-panels.png" }).catch((e) => console.log("panels shot", String(e).slice(0, 120)));
   await page.keyboard.press("Escape");
+  // (nested groups: the tick and the eye in their columns, the guides under each group's arrow)
+  try {
+    await run("painting.layerNew", { name: "Sketch" });
+    await run("painting.layerGroup", {});
+    await run("painting.layerGroup", {});
+    await run("painting.layerGroup", {});
+    await run("painting.showPanel", { panel: "layers", on: true });
+    await page.waitForTimeout(400);
+    await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-layers") }).screenshot({ path: "look-layers-nested.png" });
+  } catch (e) { console.log("nested", String(e).slice(0, 160)); }
   // (the Layers panel with its find row open: colour labels, the name to find, then blending and opacity)
   await run("painting.showPanel", { panel: "layers", on: true });
   await page.getByRole("button", { name: "Filter the layers" }).first().click().catch((e) => console.log("layers filter", String(e).slice(0, 120)));
