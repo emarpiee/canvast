@@ -13,7 +13,7 @@
  * Modes the 8-bit RGB colour space does not have (the four HDR ones) run as Normal, as the original falls back when asked for a missing mode.
  */
 
-import { nativeSepLayer } from "./native-dab";
+import { nativeHslLayer, nativeSepLayer } from "./native-dab";
 const F = Math.fround;
 /** float epsilon (the original's std::numeric_limits<float>::epsilon()). */
 const FEPS = 1.1920928955078125e-7;
@@ -393,6 +393,14 @@ const lambert = (k: number, knee: number): Hsl => (S, D) => {
   toneMap(HSI, D);
 };
 
+/** The hue, saturation and lightness modes in the compiled code's order (`mode` of `native/dab/src/hsl.rs`): each model's eight, then the rest. */
+const HSL_ORDER: readonly string[] = [
+  "color", "hue", "saturation", "luminize", "inc_saturation", "dec_saturation", "inc_luminosity", "dec_luminosity",
+  "color_hsi", "hue_hsi", "saturation_hsi", "intensity", "inc_saturation_hsi", "dec_saturation_hsi", "inc_intensity", "dec_intensity",
+  "color_hsl", "hue_hsl", "saturation_hsl", "lightness", "inc_saturation_hsl", "dec_saturation_hsl", "inc_lightness", "dec_lightness",
+  "color_hsv", "hue_hsv", "saturation_hsv", "value", "inc_saturation_hsv", "dec_saturation_hsv", "inc_value", "dec_value",
+  "tint", "darker color", "lighter color", "lambert_lighting", "lambert_lighting_gamma2.2", "tangent_normalmap", "combine_normal",
+];
 const HSL_MODES: Record<string, Hsl> = {
   ...hsxModes(HSY, ["color", "hue", "saturation", "luminize", "inc_saturation", "dec_saturation", "inc_luminosity", "dec_luminosity"]),
   ...hsxModes(HSI, ["color_hsi", "hue_hsi", "saturation_hsi", "intensity", "inc_saturation_hsi", "dec_saturation_hsi", "inc_intensity", "dec_intensity"]),
@@ -852,9 +860,10 @@ function sepTable(k: string): Uint8Array | null {
   return t;
 }
 export function blendLayer(dst: Uint8ClampedArray, src: Uint8ClampedArray, id: string, opacity: number): void {
-  // (a separable mode in the compiled code, from its table: the same bytes)
-  const k = compositeId(id), lut = SEP[k] && !HSL_MODES[k] ? sepTable(k) : null;
+  // (a separable mode, from its table, or a hue, saturation or lightness one, in the compiled code: the same bytes)
+  const k = compositeId(id), h = HSL_MODES[k] ? HSL_ORDER.indexOf(k) : -1, lut = SEP[k] && h < 0 ? sepTable(k) : null;
   if (lut && nativeSepLayer(dst, src, lut, u8f(opacity))) return;
+  if (h >= 0 && nativeHslLayer(dst, src, h, u8f(opacity))) return;
   // (the modes that take what is under away where the layer is clear run on every pixel; the rest only where the layer has paint)
   const op = layerOp(id), op8 = u8f(opacity), every = changesUnderClear(id);
   for (let i = 0; i < dst.length; i += 4) if (every || src[i + 3]) op(dst, src, i, op8);

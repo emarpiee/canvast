@@ -35,6 +35,7 @@ interface Exports {
   tint(): number;
   blend_room(n: number): number;
   sep_layer(n: number, op8: number): number;
+  hsl_layer(n: number, m: number, op8: number): number;
   rgb_room(len: number): number;
   tex_room(len: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
@@ -263,14 +264,22 @@ let lutIn: Uint8Array | null = null, lutAt = -1;
  * cannot (then work it out in JavaScript).
  */
 export function nativeSepLayer(dst: Uint8ClampedArray, src: Uint8ClampedArray, lut: Uint8Array, op8: number): boolean {
+  return blendIn(dst, src, lut, (e, n) => e.sep_layer(n, op8));
+}
+/** The same for a hue, saturation or lightness mode (`native/dab/src/hsl.rs`), by its place `m` in `HSL_ORDER` of `composite-ops.ts`. */
+export function nativeHslLayer(dst: Uint8ClampedArray, src: Uint8ClampedArray, m: number, op8: number): boolean {
+  return blendIn(dst, src, null, (e, n) => e.hsl_layer(n, m, op8));
+}
+/** The pixels under and the layer's copied in (and a separable mode's table), `run`, and the pixels under copied back. */
+function blendIn(dst: Uint8ClampedArray, src: Uint8ClampedArray, lut: Uint8Array | null, run: (e: Exports, n: number) => number): boolean {
   const e = ready(), n = dst.length >> 2;
   if (!e || n === 0) return false;
   const at = e.blend_room(n), b = new Uint8Array(e.memory.buffer, at, n * 8 + 65536);
   // (the table copied in only when it changed and did not move)
-  if (lut !== lutIn || at !== lutAt) b.set(lut, n * 8), (lutIn = lut), (lutAt = at);
+  if (lut && (lut !== lutIn || at !== lutAt)) b.set(lut, n * 8), (lutIn = lut), (lutAt = at);
   b.set(dst, 0);
   b.set(src, n * 4);
-  if (!e.sep_layer(n, op8)) return false;
+  if (!run(e, n)) return false;
   dst.set(new Uint8Array(e.memory.buffer, at, n * 4));
   return true;
 }

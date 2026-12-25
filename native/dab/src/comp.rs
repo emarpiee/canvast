@@ -2,7 +2,7 @@
 //! `src/painting/composite-ops.ts`): the original's 8-bit integer maths step for step, the mode itself a 256 × 256 table the page
 //! fills from its own function (so every mode gives the very bytes it gives).
 
-static mut BUF: Vec<u8> = Vec::new();
+pub(crate) static mut BUF: Vec<u8> = Vec::new();
 
 /// Room for `n` pixels under (first), `n` of the layer (next) and the mode's table (last, 65536 bytes); its address.
 #[no_mangle]
@@ -18,18 +18,18 @@ pub extern "C" fn blend_room(n: u32) -> *mut u8 {
 fn mul(a: i32, b: i32) -> i32 { let c = a * b + 0x80; ((c >> 8) + c) >> 8 }
 /// a × b × c / 65025 rounded (UINT8_MULT3), in unsigned 32 bits as the page's `>>>`.
 #[inline(always)]
-fn mul3(a: i32, b: i32, c: i32) -> i32 { let t = (a * b * c + 0x7f5b) as u32; (((t >> 7) + t) >> 16) as i32 }
+pub(crate) fn mul3(a: i32, b: i32, c: i32) -> i32 { let t = (a * b * c + 0x7f5b) as u32; (((t >> 7) + t) >> 16) as i32 }
 /// a × 255 / b rounded (UINT8_DIVIDE), a and b not negative, b not 0.
 #[inline(always)]
 fn div(a: i32, b: i32) -> i32 { (a * 255 + (b >> 1)) / b }
 #[inline(always)]
-fn div_c(a: i32, b: i32) -> i32 { let v = div(a, b); if v < 255 { v } else { 255 } }
+pub(crate) fn div_c(a: i32, b: i32) -> i32 { let v = div(a, b); if v < 255 { v } else { 255 } }
 #[inline(always)]
 fn lerp(a: i32, b: i32, t: i32) -> i32 { let c = (b - a) * t + 0x80; let c = ((c >> 8) + c) >> 8; (c + a) & 255 }
 #[inline(always)]
-fn union(a: i32, b: i32) -> i32 { a + b - mul(a, b) }
+pub(crate) fn union(a: i32, b: i32) -> i32 { a + b - mul(a, b) }
 #[inline(always)]
-fn blend3(s: i32, sa: i32, d: i32, da: i32, cf: i32) -> i32 { mul3(255 - sa, da, d) + mul3(255 - da, sa, s) + mul3(sa, da, cf) }
+pub(crate) fn blend3(s: i32, sa: i32, d: i32, da: i32, cf: i32) -> i32 { mul3(255 - sa, da, d) + mul3(255 - da, sa, s) + mul3(sa, da, cf) }
 
 /// The `n` pixels under composited with the layer's by the table's mode at opacity `op8` (0 to 255), in place.
 #[no_mangle]

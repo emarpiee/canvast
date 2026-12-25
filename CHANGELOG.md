@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.423 — Colour blend modes in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, layers in a hue, saturation, lightness or colour blend mode (of every colour model), Tint, Darker and Lighter Color, the lighting and the normal-map modes are composited in Rust: about 2.5 times faster. Same pixels ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `native/dab/src/hsl.rs`: `HSL_MODES` and `hslLayer` expression for expression (64-bit sums rounded to 32 bits where the page rounds), by their place in `HSL_ORDER`; the same comparison test covers them.
+
 ## 1.4.422 — Blend modes in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, layers in a blend mode the browser cannot draw itself (the separable ones: Divide, Vivid Light, Hard Mix, Glow, Heat, the logic modes, p-norm and the others) are composited in Rust, from a table each mode fills once: about 8 times faster, up to 30 times for the slowest. Same pixels ([Painting layers](MANUAL.md#painting-layers)).
