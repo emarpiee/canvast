@@ -64,6 +64,22 @@ export function nativeDab(tip: NativeTip, x0: number, y0: number, w: number, h: 
   return e.dab(tip.kind, x0, y0, w, h, n, cx, cy, cos, sin, fx, fy) ? O : null;
 }
 
+let whole = new Float64Array(0);
+/**
+ * As `nativeDab`, for a box of any size (made a band of rows at a time). The array is reused by the next call; null when it cannot.
+ */
+export function nativeBox(tip: NativeTip, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): Float64Array | null {
+  if (!ex || w <= 0 || h <= 0 || w > outLen) return null;
+  if (whole.length < w * h) whole = new Float64Array(w * h);
+  const band = Math.max(1, Math.floor(outLen / w));
+  for (let y = 0; y < h; y += band) {
+    const rows = Math.min(band, h - y), got = nativeDab(tip, x0, y0 + y, w, rows, n, cx, cy, cos, sin, fx, fy);
+    if (!got) return null;
+    whole.set(got.subarray(0, w * rows), y * w);
+  }
+  return whole;
+}
+
 /** How a dab is laid down by `nativeStamp`, as `Coverage.stamp` works it out (its `cap` and `avg` with Hard flow already in them). */
 export interface NativeLay {
   reach: number;

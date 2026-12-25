@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.410 — Wet paint brushes faster (2026-12-26)
+
+- **Changed:** in the painting tool, brushes that smear and mix the paint (wet paint, smudge) take their dab's shape from the Rust loops and copy the paint they move a row at a time, not a pixel at a time. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.409 — Whole dabs laid down in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, a dab with no texture, noise or colour of its own is laid down whole by the Rust loops (washing or building up, Flow, Sharpness), not only its shape worked out there: a 1000 px dab is now 4.8 times faster than in 1.4.406 for hard round tips, about 3 times for soft ones and 1.9 times for picture tips. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).

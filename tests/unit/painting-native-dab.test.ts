@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeDab, startNativeDab } from "../../src/painting/native-dab";
+import { nativeBox, nativeDab, startNativeDab } from "../../src/painting/native-dab";
 import { Coverage, flowMode, plainLook } from "../../src/painting/raster";
 import { autoShape, autoTip, pictureShape, type Shape } from "../../src/painting/tip";
 
@@ -38,6 +38,18 @@ describe("compiled dab loops", () => {
     expect(kinds).toBe(5 * 2 * (tips.length + 1));
   });
 
+  it("read a box bigger than one call's, a band of rows at a time", async () => {
+    await startNativeDab();
+    const shape = autoShape(autoTip({ edge: "soft" }), 700, 0.8), w = 720, h = 600, cx = 361.3, cy = 299.6, cos = Math.cos(0.4), sin = Math.sin(0.4);
+    const got = nativeBox(shape.native!, 0, 0, w, h, 1, cx, cy, cos, sin, 1, -1);
+    expect(got).not.toBeNull();
+    let wrong = 0;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const dx = x + 0.5 - cx, dy = y + 0.5 - cy;
+      if (got![y * w + x] !== shape.at(dx * cos + dy * sin, -(-dx * sin + dy * cos))) wrong++;
+    }
+    expect(wrong).toBe(0);
+  });
   it("lay a dab down as JavaScript does: washing, building up, Hard flow, Sharpness", async () => {
     await startNativeDab();
     let seed = 5;

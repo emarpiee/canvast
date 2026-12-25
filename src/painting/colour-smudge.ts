@@ -49,29 +49,20 @@ export class ExactPixels {
   }
   /** The pixels of a rectangle, a row after another (outside the picture: what the stroke left there, else nothing). */
   read(r: Rect, out = new Float32Array(r.w * r.h * 4)): Float32Array {
-    this.each(r, (t, ti, i) => {
-      out[i] = t[ti]!;
-      out[i + 1] = t[ti + 1]!;
-      out[i + 2] = t[ti + 2]!;
-      out[i + 3] = t[ti + 3]!;
-    });
+    this.rows(r, (t, ti, i, n) => out.set(t.subarray(ti, ti + n), i));
     return out;
   }
   write(r: Rect, data: Float32Array): void {
-    this.each(r, (t, ti, i) => {
-      t[ti] = data[i]!;
-      t[ti + 1] = data[i + 1]!;
-      t[ti + 2] = data[i + 2]!;
-      t[ti + 3] = data[i + 3]!;
-    });
+    this.rows(r, (t, ti, i, n) => t.set(data.subarray(i, i + n), ti));
   }
-  private each(r: Rect, f: (t: Float32Array, ti: number, i: number) => void): void {
+  /** Each row of the rectangle inside each tile: the tile, where the row starts in it and in the rectangle's pixels, and its length (×4). */
+  private rows(r: Rect, f: (t: Float32Array, ti: number, i: number, n: number) => void): void {
     for (let ty = Math.floor(r.y / TILE); ty <= Math.floor((r.y + r.h - 1) / TILE); ty++)
       for (let tx = Math.floor(r.x / TILE); tx <= Math.floor((r.x + r.w - 1) / TILE); tx++) {
         const t = this.tile(tx, ty), bx = tx * TILE, by = ty * TILE;
         const ya = Math.max(r.y, by), yb = Math.min(r.y + r.h, by + TILE), xa = Math.max(r.x, bx), xb = Math.min(r.x + r.w, bx + TILE);
-        for (let y = ya; y < yb; y++)
-          for (let x = xa; x < xb; x++) f(t, ((y - by) * TILE + (x - bx)) * 4, ((y - r.y) * r.w + (x - r.x)) * 4);
+        if (xa >= xb) continue;
+        for (let y = ya; y < yb; y++) f(t, ((y - by) * TILE + (xa - bx)) * 4, ((y - r.y) * r.w + (xa - r.x)) * 4, (xb - xa) * 4);
       }
   }
   /** A rectangle's pixels as 8-bit ones (not premultiplied), for the layer. */

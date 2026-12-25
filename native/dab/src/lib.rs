@@ -195,7 +195,15 @@ fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, sink: &mut S) -> u32 {
                 if u < -1.0 || v < -1.0 || u > pw || v > ph { return 0.0; }
                 let (fi, fj) = (floor(u), floor(v));
                 let (i, j, fu, fv) = (fi as i64, fj as i64, u - fi, v - fj);
-                (px(i, j) * (1.0 - fu) + px(i + 1, j) * fu) * (1.0 - fv) + (px(i, j + 1) * (1.0 - fu) + px(i + 1, j + 1) * fu) * fv
+                // (well inside the picture its four pixels are read with no check at its edges)
+                let (a00, a10, a01, a11) = if i >= 0 && j >= 0 && i + 1 < pwi && j + 1 < phi {
+                    let o = (j * pwi + i) as usize;
+                    let q = &t[o..o + pwi as usize + 2];
+                    (q[0] as f64, q[1] as f64, q[pwi as usize] as f64, q[pwi as usize + 1] as f64)
+                } else {
+                    (px(i, j), px(i + 1, j), px(i, j + 1), px(i + 1, j + 1))
+                };
+                (a00 * (1.0 - fu) + a10 * fu) * (1.0 - fv) + (a01 * (1.0 - fu) + a11 * fu) * fv
             }, b, sink);
         }
         _ => return 0,

@@ -10,6 +10,7 @@ import { fillOutline } from "./shape-fill";
 import { healPatch } from "./heal";
 import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslToRgb, myPaintMappings, rgbToHsl } from "./mypaint";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
+import { nativeBox } from "./native-dab";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
 import { SpeedSmoother } from "./smoothing";
@@ -4019,17 +4020,22 @@ export class StrokeSession {
     const cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1, mx = rect.x + ox, my = rect.y + oy;
     const tex = this.tex && look.texture > 0 ? textureFn(this.tex, look.texture, this.texOffset[0], this.texOffset[1]) : null;
     const sel = this.p.selectionAlpha();
+    // (the shape from the tip's compiled loop when it has one: the same values)
+    const cov = sh.native ? nativeBox(sh.native, rect.x, rect.y, rect.w, rect.h, n, mx, my, cos, sin, fx, fy) : null;
     for (let y = 0; y < rect.h; y++)
       for (let x = 0; x < rect.w; x++) {
         let a = 0;
-        for (let sy = 0; sy < n; sy++) {
-          const dy = rect.y + y + (sy + 0.5) * step - my;
-          for (let sx = 0; sx < n; sx++) {
-            const dx = rect.x + x + (sx + 0.5) * step - mx;
-            a += sh.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+        if (cov) a = cov[y * rect.w + x]!;
+        else {
+          for (let sy = 0; sy < n; sy++) {
+            const dy = rect.y + y + (sy + 0.5) * step - my;
+            for (let sx = 0; sx < n; sx++) {
+              const dx = rect.x + x + (sx + 0.5) * step - mx;
+              a += sh.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+            }
           }
+          a *= k8;
         }
-        a *= k8;
         if (look.sharpness !== null) a = sharpen(a, look.sharpness, b.sharpSoftness);
         if (tex) a = tex(rect.x + x, rect.y + y, a);
         if (sel) {
