@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.385 — Painting inside groups (2026-12-26)
+
+- **Changed:** painting on a layer inside a group draws the group's layers under it once, then only the painted layer and those over it, as the original keeps each group's own picture; a big painting with many layers in a group no longer slows each stroke down ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `Painting.inner`: what is kept under the painted layer one level down (two groups at most, warmed while idle); `innerUsed` and the state's `under.inner` count its use. Test: the kept-picture test paints inside a group and compares with the whole painting drawn again.
+
 ## 1.4.384 — Faster layer styles and blurs (2026-12-26)
 
 - **Changed:** layer styles (shadows, glows, strokes) and blurs skip the empty parts of a layer, with the same pixels: a big painting with styled layers opens and paints with less waiting ([Painting layers](MANUAL.md#painting-layers)).

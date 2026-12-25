@@ -544,7 +544,7 @@ export class Painting {
   /** Where the painting's memory goes, in MB: its squares (with undo's), the whole layers kept ready, and the sheets of its own size. */
   memoryParts(): { squares: number; history: number; ready: number; sheets: number } {
     const mb = (b: number): number => Math.round(b / 1048576), one = this.width * this.height * 4;
-    const sheets = 1 + (this.scratchPair ? 2 : 0) + (this.under ? 1 : 0) + this.groupPool.length;
+    const sheets = 1 + (this.scratchPair ? 2 : 0) + (this.under ? 1 : 0) + this.inner.size + this.groupPool.length;
     return { squares: mb(this.bank.bytes + this.selBank.bytes), history: mb(this.historyBytes()), ready: mb(this.canvases.size * one), sheets: mb(sheets * one) };
   }
   historyBytes(): number {
@@ -1610,17 +1610,53 @@ export class Painting {
   /** Where the top layer holding `id` is, and the revisions of all under it; null when nothing can be kept (nothing under it, or a clone
    *  under it shows what is painted). */
   private underOf(id: string): { top: string; i: number; revs: number } | null {
-    let i = this.nodes.findIndex((n) => [...walk([n])].some((m) => m.id === id));
+    return this.levelOf(this.nodes, id);
+  }
+  /** In a list of layers (the painting's, or a group's), the one holding `id` and the revisions of all under it; null when nothing
+   *  under it can be kept. */
+  private levelOf(list: readonly LayerMeta[], id: string): { top: string; i: number; revs: number } | null {
+    let i = list.findIndex((n) => [...walk([n])].some((m) => m.id === id));
     // (clipped to the layer under: that layer and those clipped to it are drawn together, so what is kept under ends below that layer)
-    while (this.clipToLayer && i > 0 && this.nodes[i]!.inherit) i--;
+    while (this.clipToLayer && i > 0 && list[i]!.inherit) i--;
     if (i <= 0) return null;
-    const inTop = new Set([...walk([this.nodes[i]!])].map((m) => m.id));
+    const inTop = new Set([...walk([list[i]!])].map((m) => m.id));
     let revs = 0;
-    for (const n of walk(this.nodes.slice(0, i))) {
+    for (const n of walk(list.slice(0, i))) {
       if (n.kind === "clone" && n.source && inTop.has(n.source)) return null;
       revs += this.revOf(n.id);
     }
-    return { top: this.nodes[i]!.id, i, revs };
+    return { top: list[i]!.id, i, revs };
+  }
+  /**
+   * The same one level down, as the original keeps each group's own picture: inside a group that holds the painted layer, its layers
+   * under that layer kept in one picture made a square at a time, so a step of a stroke draws only the painted layer and those over it
+   * in that group. Kept for two groups at most (the nearest the painted layer), each the painting's size.
+   */
+  private inner = new Map<string, NonNullable<Painting["under"]>>();
+  /** How many groups were drawn from what is kept inside them (for tests). */
+  innerUsed = 0;
+  private innerFor(g: LayerMeta, id: string, begin: boolean): NonNullable<Painting["under"]> | null {
+    const at = this.levelOf(g.children ?? [], id), u = this.inner.get(g.id);
+    if (!at) return null;
+    if (u && u.epoch === this.epoch && at.top === u.top && at.i === u.i && at.revs === u.revs) return u;
+    if (!begin) return null;
+    if (!u)
+      for (const [k, v] of this.inner)
+        if (this.inner.size >= 2 && !this.find(k)?.node.children?.some((c) => [...walk([c])].some((m) => m.id === id))) {
+          freeCanvas(v.canvas);
+          this.inner.delete(k);
+        }
+    if (!u && this.inner.size >= 2) return null;
+    const canvas = u?.canvas.width === this.width && u.canvas.height === this.height ? u.canvas : makeCanvas(this.width, this.height);
+    const lv = { ...at, epoch: this.epoch, canvas, done: new Set<string>() };
+    this.inner.set(g.id, lv);
+    return lv;
+  }
+  /** The groups (not passing through) holding `id`, from the outermost. */
+  private groupsTo(id: string, list: readonly LayerMeta[] = this.nodes): LayerMeta[] {
+    for (const n of list)
+      if (n.kind === "group" && [...walk([n])].some((m) => m.id === id) && n.id !== id) return [n, ...this.groupsTo(id, n.children ?? [])];
+    return [];
   }
   /** What is kept under `id` if it is still good (made or not), else a new one begun empty; null when nothing can be kept. */
   private underFor(id: string, begin = false): NonNullable<Painting["under"]> | null {
@@ -1632,8 +1668,8 @@ export class Painting {
     return (this.under = { ...at, epoch: this.epoch, canvas, done: new Set() });
   }
   /** The squares of `b` in what is kept under made where they are not yet: the background and the layers under, once each. */
-  private underIn(u: NonNullable<Painting["under"]>, b: Box): void {
-    const cx = ctxOf(u.canvas);
+  private underIn(u: NonNullable<Painting["under"]>, b: Box, list: readonly LayerMeta[] = this.nodes): void {
+    const cx = ctxOf(u.canvas), top = list === this.nodes;
     for (const sq of this.blocksIn(b)) {
       const k = `${sq.x0},${sq.y0}`;
       if (u.done.has(k)) continue;
@@ -1643,8 +1679,8 @@ export class Painting {
       cx.rect(sq.x0, sq.y0, sq.x1 - sq.x0, sq.y1 - sq.y0);
       cx.clip();
       cx.clearRect(sq.x0, sq.y0, sq.x1 - sq.x0, sq.y1 - sq.y0);
-      this.fillBackground(cx, sq);
-      this.drawStack(cx, this.nodes.slice(0, u.i), sq);
+      if (top) this.fillBackground(cx, sq);
+      this.drawStack(cx, list.slice(0, u.i), sq);
       cx.restore();
     }
   }
@@ -1664,14 +1700,20 @@ export class Painting {
     const step = (d: { timeRemaining(): number }): void => {
       this.warmWait = 0;
       if (this.disposed || this.stand) return;
+      const levels: Array<[NonNullable<Painting["under"]>, readonly LayerMeta[]]> = [];
       const u = this.underFor(this.active, true);
-      if (!u) return;
-      const t0 = performance.now();
-      for (const sq of this.blocksIn({ x0: 0, y0: 0, x1: this.width, y1: this.height })) {
-        if (u.done.has(`${sq.x0},${sq.y0}`)) continue;
-        if (Math.min(d.timeRemaining(), 12 - (performance.now() - t0)) <= 4) return void (this.warmWait = later(step));
-        this.underIn(u, sq);
+      if (u) levels.push([u, this.nodes]);
+      for (const g of this.groupsTo(this.active)) {
+        const lv = g.passThrough ? null : this.innerFor(g, this.active, true);
+        if (lv) levels.push([lv, g.children ?? []]);
       }
+      const t0 = performance.now();
+      for (const [lv, list] of levels)
+        for (const sq of this.blocksIn({ x0: 0, y0: 0, x1: this.width, y1: this.height })) {
+          if (lv.done.has(`${sq.x0},${sq.y0}`)) continue;
+          if (Math.min(d.timeRemaining(), 12 - (performance.now() - t0)) <= 4) return void (this.warmWait = later(step));
+          this.underIn(lv, sq, list);
+        }
     };
     this.warmWait = later(step);
   }
@@ -1834,7 +1876,14 @@ export class Painting {
     if (n.kind === "paint") src = this.pixels(n.id, b, made);
     else if (n.kind === "group") {
       const [c, cx] = sheet();
-      this.drawStack(cx, n.children ?? [], b);
+      const kids = n.children ?? [], lv = this.stand ? this.innerFor(n, this.stand.id, true) : null;
+      if (lv) {
+        // (a stroke's step inside this group: its layers under the painted one drawn once, then only the painted one and those over it)
+        this.underIn(lv, b, kids);
+        cx.drawImage(lv.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        this.innerUsed++;
+        this.drawStack(cx, kids.slice(lv.i), b);
+      } else this.drawStack(cx, kids, b);
       src = c;
     } else if (n.kind === "fill" && n.gen) src = this.fillPicture(n);
     else if (n.kind === "fill") {
@@ -2081,8 +2130,9 @@ export class Painting {
   rest(): void {
     if (this.stand) return;
     for (const id of this.canvases.byUse()) if (!this.dirty.has(id) && this.find(id)?.node.tiles) this.canvases.cool(id);
-    for (const c of [this.under?.canvas, ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
+    for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool]) freeCanvas(c);
     this.under = null;
+    this.inner.clear();
     this.scratchPair = null;
     this.groupPool.length = 0;
     this.tileSheet = null;
@@ -2093,8 +2143,9 @@ export class Painting {
     clearTimeout(this.poolWait);
     clearTimeout(this.scratchWait);
     // (its pictures given back at once, not when the browser next cleans up)
-    for (const c of [this.under?.canvas, ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
+    for (const c of [this.under?.canvas, ...[...this.inner.values()].map((v) => v.canvas), ...(this.scratchPair ?? []), ...this.groupPool, ...[...this.canvases.values()], this.compCanvas]) freeCanvas(c);
     this.under = null;
+    this.inner.clear();
     this.unheal();
     for (const s of [...this.undoSteps, ...this.redoSteps]) this.dropStep(s);
     this.undoSteps.length = 0;

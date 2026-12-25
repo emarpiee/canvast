@@ -189,7 +189,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { blend: "multiply", opacity: 0.6 });
     await command(p, "painting.layerNew");
     await command(p, "painting.layerSet", { opacity: 0.7 });
-    const kept = async (): Promise<{ ready: boolean; used: number }> => ((await state(p)) as unknown as { under: { ready: boolean; used: number } }).under;
+    const over = (await state(p)).active;
+    const kept = async (): Promise<{ ready: boolean; used: number; inner: number }> => ((await state(p)) as unknown as { under: { ready: boolean; used: number; inner: number } }).under;
     await expect.poll(async () => (await kept()).ready).toBe(true);
     const used = (await kept()).used, e = await screenOf(p, 200, 400), f = await screenOf(p, 600, 420);
     await p.mouse.move(e.x, e.y);
@@ -220,6 +221,24 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: styled, visible: false });
     const whole = await Promise.all(near.map(([x, y]) => pixel(p, x, y)));
     expect(whole, `${near.map(String).join(" | ")}`).toEqual(stroked);
+    // inside a group, as the original keeps a group's own picture: its layers under the painted one drawn once, then each step only the
+    // painted one: the same pixels as the whole painting drawn again
+    await command(p, "painting.layerPick", { layer: over });
+    await command(p, "painting.layerGroup");
+    await command(p, "painting.layerPick", { layer: over });
+    await command(p, "painting.layerNew");
+    await command(p, "painting.layerSet", { blend: "multiply" });
+    const inner = (await kept()).inner, k = await screenOf(p, 250, 400), l = await screenOf(p, 550, 430);
+    await p.mouse.move(k.x, k.y);
+    await p.mouse.down();
+    await p.mouse.move(l.x, l.y, { steps: 8 });
+    await p.mouse.up();
+    expect((await kept()).inner).toBeGreaterThan(inner);
+    const grouped = [[260, 400], [400, 412], [400, 418], [540, 428], [300, 405]] as const;
+    const inGroup = await Promise.all(grouped.map(([x, y]) => pixel(p, x, y)));
+    await command(p, "painting.layerSet", { layer: styled, visible: true });
+    await command(p, "painting.layerSet", { layer: styled, visible: false });
+    expect(await Promise.all(grouped.map(([x, y]) => pixel(p, x, y))), `${grouped.map(String).join(" | ")}`).toEqual(inGroup);
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {

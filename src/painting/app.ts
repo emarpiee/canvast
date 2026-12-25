@@ -10236,7 +10236,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         layersView: prefs.layers,
         smoothing: prefs.smoothing,
         view: !gl ? "2d" : "graphics card",
-        under: { ready: !!p?.underReady, used: p?.underUsed ?? 0 },
+        under: { ready: !!p?.underReady, used: p?.underUsed ?? 0, inner: p?.innerUsed ?? 0 },
         memory: p?.memoryParts() ?? null,
         selectAction: prefs.selectAction,
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
