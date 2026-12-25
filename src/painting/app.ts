@@ -18,7 +18,7 @@ import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHis
 import { GlView, channelShow, checkLook } from "./gl-view";
 import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
 import { type Done } from "./ops";
-import { createQuick, type QuickItem } from "./quick";
+import { createQuick, type Quick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, LABEL_COLOURS, type LayersLook, type PaintMenuRow } from "./layers-panel";
 import type { Pixels } from "./fill";
 import { FILTERS, FILTER_IDS, GENERATOR_DEFS, GENERATOR_IDS, applyFilter, asks, cleanValues, filterIdOf, setFilterResources, type FilterRun } from "./filters";
@@ -593,7 +593,7 @@ const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
 /** The toolbox's icon size at first, by the screen's width, as the original's. */
 const defaultToolIcon = (w: number): number => (w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22);
 /** The actions a pie of actions can hold: what each is called, its icon, and what it runs. */
-const PIE_ACTIONS: ReadonlyArray<{ id: string; name: string; icon: string; does: [PaintingAction, Record<string, unknown>?] | "alphaLock" | "layerVisible" | "layerInherit" | "layerLock" }> = [
+const PIE_ACTIONS: ReadonlyArray<{ id: string; name: string; icon: string; does: [PaintingAction, Record<string, unknown>?] | "alphaLock" | "layerVisible" | "layerInherit" | "layerLock"; then?: [PaintingAction, Record<string, unknown>] }> = [
   { id: "mirror", name: "Mirror view", icon: "mirrorView", does: ["mirror"] },
   { id: "eraser", name: "Eraser mode", icon: "eraser", does: ["eraser"] },
   { id: "alphaLock", name: "Preserve alpha", icon: "lock", does: "alphaLock" },
@@ -615,6 +615,10 @@ const PIE_ACTIONS: ReadonlyArray<{ id: string; name: string; icon: string; does:
   { id: "swap", name: "Swap colours", icon: "arrowLeftRight", does: ["swap"] },
   { id: "clear", name: "Clear", icon: "eraser", does: ["clear"] },
   { id: "fill", name: "Fill", icon: "paintBucket", does: ["fill"] },
+  // (the Transform tool in one of its modes, as the original's transform mode actions: the tool, then its mode)
+  ...([["free", "Free transform", "scaling"], ["perspective", "Perspective", "perspective"], ["warp", "Warp", "warpGrid"], ["cage", "Cage", "cage"], ["liquify", "Liquify", "push"], ["mesh", "Mesh", "bezierMesh"]] as const).map(
+    ([mode, name, icon]) => ({ id: `transform.${mode}`, name, icon, does: ["tool", { tool: "transform" }] as [PaintingAction, Record<string, unknown>], then: ["transformOptions", { mode }] as [PaintingAction, Record<string, unknown>] }),
+  ),
 ];
 
 const esc = (s: string): string => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -666,6 +670,8 @@ export interface PaintingApp {
   readonly unsaved: boolean;
   /** Whether the painting shown has another view open (closing this one then loses nothing). */
   readonly otherView: boolean;
+  /** The quick keys: the pies, made, renamed and deleted by their own code. */
+  readonly quick: Quick;
   /** The pies' values kept with this painting (its own pies: pie id → values). */
   localPies: Record<string, string[]>;
   /** Run an action (the command's `exec`). File actions are the host's: this answers false for them. */
@@ -5927,6 +5933,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         else if (x.does === "layerInherit") n && host.runCommand("layerSet", { inherit: !n.inherit });
         else if (x.does === "layerLock") n && host.runCommand("layerSet", { locked: !n.locked });
         else host.runCommand(x.does[0], x.does[1] ?? {});
+        if (x.then) host.runCommand(x.then[0], x.then[1]);
       }
     },
     get: (n) => (n === "size" ? sizeOf(brush()) : n === "opacity" ? opacityOf(brush()) : n === "zoom" ? pose.zoom : n === "angle" ? pose.angle : angleOf(brush())),
@@ -9812,6 +9819,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     get painting() {
       return painting;
+    },
+    get quick() {
+      return quick;
     },
     get otherView() {
       return !!current && viewsOf(current).length > 0;

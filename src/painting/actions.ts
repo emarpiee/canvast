@@ -694,6 +694,10 @@ export const PAINTING_ACTIONS = {
   },
   zoomMode: { title: "Zoom tool mode", hint: "The Zoom tool zooms in or out", kind: "view", icon: "zoomIn", options: [{ name: "mode", type: "choice", doc: "in or out", choices: ["in", "out"], required: true }] },
   quick: { title: "Quick key", hint: "A pie, dial or held key, pressed or let go", kind: "view", icon: "tabShortcuts", keys: "Settings > Shortcuts", options: [{ name: "id", type: "text", doc: "its id: pie.brushes, cycle.opacity, track.sizeOpacity, dock.layers…", required: true }, { name: "down", type: "boolean", doc: "pressed (true) or let go (false); default: pressed and let go" }] },
+  pieNew: { title: "New pie", hint: "A pie of your own, of a kind", kind: "edit", icon: "plus", options: [{ name: "kind", type: "choice", doc: "brush, tool, blend, layerBlend, action, colour, opacity or size", choices: ["brush", "tool", "blend", "layerBlend", "action", "colour", "opacity", "size"] }, { name: "name", type: "text", doc: "its name (default: My pie N)" }, { name: "ask", type: "boolean", doc: "ask its kind and name in a window" }] },
+  pieRename: { title: "Rename pie", hint: "A pie of your own", kind: "edit", icon: "textCursorInput", options: [{ name: "id", type: "text", doc: "its id (pie.made1…)", required: true }, { name: "name", type: "text", doc: "its new name", required: true }] },
+  pieDelete: { title: "Delete pie", hint: "A pie of your own", kind: "edit", icon: "trash", options: [{ name: "id", type: "text", doc: "its id (pie.made1…)", required: true }] },
+  pieList: { title: "List pies", hint: "Every pie, its kind, yours or fixed", kind: "read", icon: "list" },
   // the Edit menu
   editCut: { title: "Cut", hint: "The selected pixels, or the picked layers", kind: "paint", icon: "scissors", keys: "Ctrl+X", options: [{ name: "sharp", type: "boolean", doc: "sharp: laid back over its place it leaves no seam (only with a selection)" }] },
   editCopy: { title: "Copy", hint: "The selected pixels, or the picked layers", kind: "view", icon: "clipboardCopy", keys: "Ctrl+C", options: [{ name: "sharp", type: "boolean", doc: "sharp (only with a selection)" }] },

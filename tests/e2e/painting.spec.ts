@@ -3724,6 +3724,18 @@ test.describe("the Painting view", () => {
     expect(local["pie.colours"]?.length).toBe(1);
     const ws = await p.evaluate(() => JSON.parse(window.__canvastDebug.getSetting("painting.quick") as string) as { pies: Array<{ id: string; values: string[] }> });
     expect(ws.pies.find((x) => x.id === "pie.colours")!.values).toEqual([]);
+    // a pie of your own of any kind, made, renamed and deleted by its commands (Settings' Pies card runs them); the original plugin's
+    // fixed pies are there, Pick transform tool modes among them
+    const list = async () => ((await p.evaluate(() => window.__canvastDebug.runCommand("painting.pieList", {}, "test"))) as { value?: unknown }).value as Array<{ id: string; name: string; kind: string; made: boolean }>;
+    expect((await list()).find((x) => x.id === "pie.transformModes")?.kind).toBe("action");
+    const made = (await p.evaluate(() => window.__canvastDebug.runCommand("painting.pieNew", { kind: "opacity", name: "Inking" }, "test"))) as { ok: boolean; value?: string };
+    expect(made.ok).toBe(true);
+    expect((await list()).find((x) => x.id === made.value)).toMatchObject({ name: "Inking", kind: "opacity", made: true });
+    await p.evaluate((id) => window.__canvastDebug.runCommand("painting.pieRename", { id, name: "Inks" }, "test"), made.value as string);
+    expect((await list()).find((x) => x.id === made.value)?.name).toBe("Inks");
+    expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.pieDelete", { id: "pie.brushes" }, "test"))).ok).toBe(false);
+    await p.evaluate((id) => window.__canvastDebug.runCommand("painting.pieDelete", { id }, "test"), made.value as string);
+    expect((await list()).some((x) => x.id === made.value)).toBe(false);
   });
 
   test("quick keys: a cycling key steps through opacities and a long press goes back; a held eraser; the size tracker; the rotation dial; a panel under the pointer", async ({ app }) => {

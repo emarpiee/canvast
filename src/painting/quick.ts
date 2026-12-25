@@ -15,6 +15,8 @@
 import type { PaintSetting, SettingRowsOptions } from "./tool-options";
 
 export type PieKind = "brush" | "tool" | "blend" | "layerBlend" | "action" | "colour" | "opacity" | "size";
+/** The kinds of pie, by name, for a new one (each its own catalogue of values, as the original plugin's pies). */
+export const PIE_KINDS: ReadonlyArray<[PieKind, string]> = [["brush", "Brush presets"], ["tool", "Tools"], ["blend", "Blending modes"], ["layerBlend", "New layer with blending"], ["action", "Actions"], ["colour", "Colours"], ["opacity", "Opacity"], ["size", "Brush size"]];
 type Deadzone = "nothing" | "top" | "previous";
 
 export interface Pie {
@@ -139,7 +141,8 @@ export function defaultPies(): Pie[] {
   const p = (id: string, name: string, kind: PieKind, values: string[], more: Partial<Pie> = {}): Pie => ({ id, name, kind, values, deadzone: "nothing", scale: 1, iconScale: 1, lines: 2, signs: 8, dot: true, ...more });
   const red = { override: true, bg: TINTS.red.bg, active: TINTS.red.active }, green = { override: true, bg: TINTS.green.bg, active: TINTS.green.active }, blue = { override: true, bg: TINTS.blue.bg, active: TINTS.blue.active };
   return [
-    p("pie.misc", "Pick misc tools", "tool", ["pan", "move"], { scale: 0.9 }),
+    // (as the original plugin's fixed pies, in its order)
+    p("pie.misc", "Pick misc tools", "tool", ["crop", "refImages", "gradient", "multibrush", "assistant"], { scale: 0.9 }),
     p("pie.actions", "Activate action (red)", "action", ["eraser", "alphaLock", "mirror"], red),
     p("pie.actions2", "Activate action (green)", "action", ["record"], green),
     p("pie.actions3", "Activate action (blue)", "action", ["layerNew", "layerVisible", "layerInherit", "alphaLock", "layerLock"], blue),
@@ -149,6 +152,7 @@ export function defaultPies(): Pie[] {
     p("pie.brushes2", "Pick brush presets (green)", "brush", [], { deadzone: "previous", tag: "sketch", ...green }),
     p("pie.brushes3", "Pick brush presets (blue)", "brush", [], { deadzone: "previous", tag: "smudge", ...blue }),
     p("pie.brushesLocal", "Pick local brush presets", "brush", [], { deadzone: "previous", local: true, override: true, active: "rgb(234 172 0)" }),
+    p("pie.transformModes", "Pick transform tool modes", "action", ["transform.free", "transform.perspective", "transform.warp", "transform.cage", "transform.liquify", "transform.mesh"]),
     p("pie.colours", "Pick foreground colour", "colour", [], { local: true }),
   ];
 }
@@ -250,6 +254,11 @@ function readCycles(raw: string): Record<string, { values: string[]; first: stri
 export interface Quick {
   readonly pies: readonly Pie[];
   readonly fixed: readonly Fixed[];
+  /** A pie of the person's own: a copy of a pie, or an empty one of a kind; its error in words. */
+  makePie(from: Pie | PieKind, name?: string): Pie | string;
+  /** A pie of the person's own deleted, or renamed; false for a fixed pie or an unknown one. */
+  removePie(id: string): boolean;
+  renamePie(id: string, name: string): boolean;
   /** A quick key was pressed (`down`) or let go, with the pointer at x, y (client px). Answers whether it was one. */
   key(id: string, down: boolean, x: number, y: number): boolean;
   /** A panel floated under a button (its right edge at the point), or put back when it already floats, as its key does. */
@@ -679,15 +688,8 @@ export function createQuick(h: QuickHost): Quick {
       if (d) pie.values = d.values.slice();
       drawPie();
     } else if (t.closest("[data-pie-new]")) {
-      let i = 1;
-      while (pies.some((p) => p.id === `pie.made${i}`)) i++;
-      if (i > 24) return h.say("There are already 24 pies of your own.");
-      const made: Pie = { ...pie, id: `pie.made${i}`, name: `My pie ${i}`, values: pie.values.slice(), made: true };
-      delete made.tag;
-      delete made.local;
-      pies.push(made);
-      keep();
-      h.piesChanged();
+      const made = makePie(pie);
+      if (typeof made === "string") return h.say(made);
       const { x, y } = open;
       closePie();
       openPieAt(made.id, x, y);
@@ -696,13 +698,42 @@ export function createQuick(h: QuickHost): Quick {
       drawSettings();
       h.say(`“${made.name}” made: give it a key in Settings > Shortcuts.`);
     } else if (t.closest("[data-pie-delete]") && pie.made) {
-      pies = pies.filter((p) => p !== pie);
-      keep();
-      h.piesChanged();
       closePie();
+      removePie(pie.id);
       h.say(`“${pie.name}” deleted.`);
     }
   });
+
+  /** A pie of the person's own (up to 24): a copy of `from` (its kind, values and look), or an empty one of `kind`; its error in words. */
+  function makePie(from: Pie | PieKind, name?: string): Pie | string {
+    let i = 1;
+    while (pies.some((p) => p.id === `pie.made${i}`)) i++;
+    if (i > 24) return "There are already 24 pies of your own.";
+    const base: Pie = typeof from === "string" ? { id: "", name: "", kind: from, values: [], deadzone: "nothing", scale: 1, iconScale: 1, lines: 2, signs: 8, dot: true } : { ...from, values: from.values.slice() };
+    const made: Pie = { ...base, id: `pie.made${i}`, name: name?.trim().slice(0, 60) || `My pie ${i}`, made: true };
+    delete made.tag;
+    delete made.local;
+    pies.push(made);
+    keep();
+    h.piesChanged();
+    return made;
+  }
+  function removePie(id: string): boolean {
+    const pie = pies.find((p) => p.id === id);
+    if (!pie?.made) return false;
+    pies = pies.filter((p) => p !== pie);
+    keep();
+    h.piesChanged();
+    return true;
+  }
+  function renamePie(id: string, name: string): boolean {
+    const pie = pies.find((p) => p.id === id);
+    if (!pie?.made || !name.trim()) return false;
+    pie.name = name.trim().slice(0, 60);
+    keep();
+    h.piesChanged();
+    return true;
+  }
 
   // ---- cursor trackers
   // With two axes, the first move of more than 25 px picks the one that moved more; that axis alone changes then. The value follows the
@@ -1091,6 +1122,9 @@ export function createQuick(h: QuickHost): Quick {
     },
     fixed: FIXED,
     key,
+    makePie,
+    removePie,
+    renamePie,
     float: (id, x, y) => toggleUnder(id, x, y, true),
     openPie(id, x, y) {
       held = { id, at: Date.now() };

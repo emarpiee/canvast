@@ -2,7 +2,7 @@ import { PEN_NAMES, TAPER_NAMES } from "./pen-names";
 import { mountSharing } from "./share-panel";
 import { VIEWS, VIEW_LABELS } from "../colour-picker";
 import { integrated, type IntegrationId } from "../integrations";
-import { confirmDialog, listDialog } from "./confirm";
+import { confirmDialog, listDialog, promptDialog } from "./confirm";
 import { EXPORT_WORDS } from "./export-words";
 import type { SettingRow } from "./share-panel";
 import { DOCK_PANEL_IDS } from "../settings/panels";
@@ -44,6 +44,40 @@ export function errorsDialog(): void {
 export const plainRowHtml: SettingRow = (o) =>
   `<div class="set-row is-plain"><div class="set-words"><label${o.id ? ` for="${o.id}"` : ""}><span class="set-label">${o.label}</span><span class="set-help">${o.help}</span></label></div><div class="set-control">${o.control}</div></div>`;
 const DESKTOP = !!desktopBridge();
+/** How many pies of your own there are (the painting's quick keys, kept in their setting). */
+function madePies(raw: unknown): number {
+  try {
+    const q = JSON.parse(String(raw ?? "")) as { pies?: Array<{ made?: boolean }> };
+    return (q.pies ?? []).filter((p) => p.made).length;
+  } catch {
+    return 0;
+  }
+}
+/** Every pie, the fixed ones and your own (yours renamed or deleted here), in a list of its own: a list that grows is never on the page. */
+function showPies(): void {
+  let list: Array<{ id: string; name: string; kind: string; made: boolean }> = [];
+  const load = (refresh: () => void): void => void runCommand("painting.pieList").then((r) => {
+    if (r.ok && Array.isArray(r.value)) (list = r.value as typeof list), refresh();
+  });
+  const d = listDialog({
+    title: "Pies",
+    testid: "pies-dialog",
+    lines: ["The fixed pies first, then yours. Give a pie a key in Settings > Shortcuts; its values are set in the pie itself."],
+    body: () => `<ul class="set-errors">${list.map((p) => `<li><span>${esc(p.name)}</span>${p.made ? `<span class="set-control"><button type="button" class="set-reset" data-pie-rename="${esc(p.id)}">Rename</button><button type="button" class="set-reset" data-pie-del="${esc(p.id)}">Delete</button></span>` : ""}</li>`).join("")}</ul>`,
+    onClick: (target, refresh) => {
+      const ren = target.closest<HTMLElement>("[data-pie-rename]"), del = target.closest<HTMLElement>("[data-pie-del]");
+      const pie = list.find((p) => p.id === (ren?.dataset["pieRename"] ?? del?.dataset["pieDel"]));
+      if (!pie) return;
+      if (ren) void promptDialog({ title: "Rename pie", lines: ["Its name, as Settings > Shortcuts shows it."], value: pie.name, confirmLabel: "Rename" }).then((n) => {
+        if (n?.trim()) void runCommand("painting.pieRename", { id: pie.id, name: n }).then(() => load(refresh));
+      });
+      if (del) void confirmDialog({ title: `Delete “${pie.name}”?`, lines: ["The pie and its key go; the fixed pies stay."], confirmLabel: "Delete", danger: true }).then((yes) => {
+        if (yes) void runCommand("painting.pieDelete", { id: pie.id }).then(() => load(refresh));
+      });
+    },
+  });
+  load(d.refresh);
+}
 /** A setting's words as the desktop build needs them (it has an app window, not a tab or an address). */
 const forDesktop = (text: string): string =>
   DESKTOP ? text.replace(/until the tab closes/g, "until the app closes").replace(/until this tab is closed or reloaded/g, "until the app is closed or reloaded").replace(/ An address ending in #debug turns it on for one session\./g, "") : text;
@@ -713,6 +747,8 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
                 pwCard("hidden", "Password for the Hidden items", "A password asked before the Hidden items open and before an export that includes them. The same limits apply: it does not encrypt the files. It cannot be recovered either."))
           : t.id === "notes" && backup?.repairNoteLinks
           ? `<div class="set-card"><h3>Links in notes</h3>${plainRowHtml({ label: "Repair note links", help: "Links to pictures and files that find nothing, written again to the item they meant.", control: `<button type="button" class="set-reset" data-repair-links data-testid="repair-note-links">Repair</button>` })}<p class="set-help" data-repair-note role="status" hidden></p></div>`
+          : t.id === "painting"
+          ? `<div class="set-card" data-pies-card><h3>Pies</h3>${plainRowHtml({ label: "Your pies", help: `${plural(madePies(settings.get("painting.quick")), "pie")} of your own, beside the fixed ones; a key for each in Shortcuts.`, control: `<button type="button" class="set-reset" data-pies-new data-testid="pies-new">New pie</button><button type="button" class="set-reset" data-pies-show data-testid="pies-show">Show all</button>` })}</div>`
           : t.id === "photocraft"
           ? `<div class="set-info set-card" data-photocraft><h3>About PhotoCraft</h3>
              <p>PhotoCraft is the photo editor of ArtCraft, open source (MIT or Apache-2.0). canvast carries its released web build unchanged${photoCraftVersion() ? ` (version <span data-testid="photocraft-version">${esc(photoCraftVersion())}</span>)` : ""} and opens it from its tab beside Library, from selected pictures or a sheet (Edit in PhotoCraft on the Actions bar: a sheet becomes a layered project), from a library item of any kind it reads (PSD, Krita, OpenRaster, camera raw…), or from the command list. Its File > Open takes files from the library; what it saves comes back to the library. It makes no network requests: its help links and update check are hidden.</p>
@@ -1313,6 +1349,10 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     if (t.closest("[data-reload]")) location.reload();
     if (t.closest<HTMLButtonElement>("[data-photocraft-reset]")) pressCommand("photocraft.resetPrefs");
     if (t.closest<HTMLButtonElement>("[data-repair-links]")) pressCommand("notes.repairLinks");
+    // commands: painting.pieNew (a pie of your own: its kind and name asked)
+    if (t.closest<HTMLButtonElement>("[data-pies-new]")) pressCommand("painting.pieNew", { ask: true });
+    // view-state: (every pie listed; renaming and deleting one runs its command)
+    if (t.closest<HTMLButtonElement>("[data-pies-show]")) showPies();
     if (t.closest<HTMLElement>("[data-switch-workspace]")) pressCommand("workspace.switch");
   });
   /** Stop waiting for keys (focus moved away, another tab, or the view closed): nothing changes. */

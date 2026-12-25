@@ -1138,6 +1138,25 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   async function exec(a: PaintingAction, o: Record<string, unknown>, ctx: RunContext): Promise<Result> {
     const ap = await ensure();
     const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
+    // (the pies of the person's own, from Settings or an agent: made, renamed, deleted and listed by the pies' own code)
+    if (a === "pieList") return { ok: true, value: ap.quick.pies.map((p) => ({ id: p.id, name: p.name, kind: p.kind, made: !!p.made })) };
+    if (a === "pieNew") {
+      let kind = typeof o["kind"] === "string" ? o["kind"] : null, name = typeof o["name"] === "string" ? o["name"] : undefined;
+      if (o["ask"] === true && ctx.caller !== "agent") {
+        const { PIE_KINDS } = await import("../painting");
+        // (its kind first, each a catalogue of its own, as the original plugin's pies; then its name)
+        kind = await chooseDialog({ title: "New pie", lines: ["What the pie holds. Its values are chosen in the pie itself (its settings, at its corner)."], choices: PIE_KINDS.map(([v, l]) => ({ value: v, label: l, help: "" })), confirmLabel: "Next" });
+        if (!kind) return { ok: true, unseen: true };
+        const n = await promptDialog({ title: "New pie", lines: ["Its name, as Settings > Shortcuts shows it."], value: "", confirmLabel: "Make" });
+        if (n === null) return { ok: true, unseen: true };
+        name = n;
+      }
+      if (!kind) return { ok: false, error: '"kind" is brush, tool, blend, layerBlend, action, colour, opacity or size.' };
+      const made = ap.quick.makePie(kind as Parameters<typeof ap.quick.makePie>[0], name);
+      return typeof made === "string" ? { ok: false, error: made } : { ok: true, value: made.id, note: `“${made.name}” made: give it a key in Settings > Shortcuts.` };
+    }
+    if (a === "pieRename") return ap.quick.renamePie(String(o["id"] ?? ""), String(o["name"] ?? "")) ? { ok: true } : { ok: false, error: "Only a pie of your own is renamed, with a name." };
+    if (a === "pieDelete") return ap.quick.removePie(String(o["id"] ?? "")) ? { ok: true } : { ok: false, error: "Only a pie of your own is deleted." };
     // (Save Group Layers' window is the painting's own; it then comes back here without "ask")
     if (a === "groupsSave" && o["ask"] !== true) return saveGroups(ap, o);
     if (a === "docExport" && o["ask"] !== true) return exportPicture(ap, o);
@@ -1755,7 +1774,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!on()) return [];
     return ACTION_IDS.filter((a) => a !== "photocraft" || !!d.photoCraft).map((a): Command => {
       const s = PAINTING_ACTIONS[a];
-      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" || a === "brushTagDelete" || a === "sessionDelete" || a === "resourceActive" ? "confirm" : RISK[s.kind];
+      const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" || a === "brushTagDelete" || a === "sessionDelete" || a === "resourceActive" || a === "pieDelete" ? "confirm" : RISK[s.kind];
       return {
         id: `painting.${a}`, title: s.title, group: "Painting", kind: "painting", hint: s.hint, icon: (ICONS as Record<string, string>)[s.icon] ?? ICONS.painting, risk,
         ...("keys" in s && s.keys ? { keys: s.keys } : {}),

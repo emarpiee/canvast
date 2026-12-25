@@ -25,3 +25,4 @@ export type { PaintMenuRow } from "./layers-panel";
 export { Dock, AREAS } from "./dock";
 export type { Area, DockPanel, Layout } from "./dock";
 export { readPaletteDoc, readPaletteFile } from "./palette-file";
+export { PIE_KINDS } from "./quick";
