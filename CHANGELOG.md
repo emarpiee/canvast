@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.375 — Brush pictures in the pies, a steady Brushes panel (2026-12-25)
+
+- **Fixed:** the pies and the Brush Preset History show each brush's own picture, as the Brushes panel does, instead of a stroke in the colour in use (one of them was blank) ([Painting brushes](MANUAL.md#painting-brushes)).
+- **Fixed:** the Brushes panel no longer blinks and jumps back to the top when a brush is picked for the first time; any redraw keeps its scroll ([Painting brushes](MANUAL.md#painting-brushes)).
+- **Fixed:** a short list of brushes (one tag) keeps its cards' size from the top, instead of stretching them tall to fill the panel ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.374 — Rename a painting, clear its recent list, the brush in use in the theme's colour (2026-12-25)
 
 - **Added:** **File › Rename…** in the painting gives the open painting a new name; a saved one is renamed in the Library, as the Library's Rename does ([Saving paintings](MANUAL.md#saving-paintings)).

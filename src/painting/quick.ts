@@ -50,7 +50,7 @@ export interface QuickItem {
   value: string;
   label: string;
   icon?: string;
-  pic?: () => HTMLCanvasElement;
+  pic?: () => HTMLElement;
   swatch?: string;
   text?: string;
   /** A brush's tags (a tag pie shows the brushes with its tag). */

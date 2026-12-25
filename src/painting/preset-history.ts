@@ -72,7 +72,7 @@ export interface PresetHistoryCtx {
   /** The row picked (the brush in use when it is in the list). */
   current(): number;
   name(id: string): string;
-  picture(id: string): HTMLCanvasElement;
+  picture(id: string): HTMLElement;
   run(action: PaintingAction, options?: Record<string, unknown>): void;
   /** The right-click menu, at a row (or the panel). */
   menu(anchor: HTMLElement, rows: readonly PaintMenuRow[]): void;

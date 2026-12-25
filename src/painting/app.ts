@@ -1032,7 +1032,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (err) host.say(err);
       else if (prefs.brush === id) {
         for (const k of [...previews.keys()]) if (k.startsWith(`${id}|`)) previews.delete(k);
-        drawBrushes();
+        // (only its own pictures drawn again, in place: the list never blinks nor loses its scroll when a brush is read on its first pick)
+        for (const c of root.querySelectorAll<HTMLElement>(`[data-pic="${CSS.escape(id)}"]`)) {
+          c.replaceChildren();
+          drawPic(c);
+        }
         syncValues();
       }
     });
@@ -1407,21 +1411,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
         }
       })
     : null;
-  function drawPic(c: HTMLElement): void {
-    const x = brushById(c.dataset["pic"]!);
-    if (!x || c.firstChild) return;
-    // (a brought-in preset shows its own picture, as its file holds it)
+  /** A brush's picture wherever it is shown (the Brushes panel, the pies): a preset's own, as its file holds it, or else its stroke. */
+  function brushPicture(x: Brush, w: number, h: number): HTMLElement {
     if (x.icon) {
       const img = document.createElement("img");
       img.className = "pt-brush-icon";
       img.alt = "";
       img.src = x.icon;
-      c.append(img);
-      return;
+      return img;
     }
-    const pic = brushPreview(x, 120, 40);
+    const pic = brushPreview(x, w, h);
     pic.className = "pt-brush-canvas";
-    c.append(pic);
+    return pic;
+  }
+  function drawPic(c: HTMLElement): void {
+    const x = brushById(c.dataset["pic"]!);
+    if (!x || c.firstChild) return;
+    c.append(brushPicture(x, 120, 40));
   }
   /** A list of brushes as the Brushes panel shows them (the brush editor's presets too), their pictures drawn as they come into sight. */
   const brushCards = (list: readonly Brush[], empty: string): string =>
@@ -1437,13 +1443,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function drawBrushGrid(): void {
     const grid = panels.brushes.querySelector<HTMLElement>("[data-brush-grid]");
     if (!grid) return;
+    const top = grid.scrollTop;
     grid.innerHTML = brushCards(shownBrushes(), `No brush has that name${prefs.tag ? " in this tag" : ""}.`);
     watchPics(grid);
+    grid.scrollTop = top;
   }
   function drawBrushes(): void {
     const b = brush();
     const el = panels.brushes;
-    const tags = brushTags();
+    const tags = brushTags(), top = el.querySelector<HTMLElement>("[data-brush-grid]")?.scrollTop ?? 0;
     el.innerHTML = `
       <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" class="pt-btn" data-tag-menu aria-haspopup="menu" aria-label="Tags" title="Tags: new, rename, delete">${I("tag")}</button><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
       <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}"></div>`;
@@ -1451,6 +1459,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!bars.brushes!.firstChild) bars.brushes!.innerHTML = `<input type="search" class="pt-brush-find" data-brush-find placeholder="Search" aria-label="Find brushes by name">`;
     bars.brushes!.querySelector<HTMLInputElement>("[data-brush-find]")!.value = brushFind;
     drawBrushGrid();
+    // (drawn again, the list stays where it was scrolled to)
+    const grid = el.querySelector<HTMLElement>("[data-brush-grid]");
+    if (grid) grid.scrollTop = top;
     syncValues();
   }
   // (the brush's size and opacity, and its pressure switches each with the part left at the lightest pressure: the app's own rows; made
@@ -2133,9 +2144,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     current: () => prefs.presetHistory.ids.indexOf(prefs.brush),
     name: (id) => brushById(id)?.name ?? id,
     picture: (id) => {
-      const b = brushById(id), c = makeCanvas(48, 48) as HTMLCanvasElement;
-      if (b) ctxOf(c).drawImage(brushPreview(b, 48, 48), 0, 0);
-      return c;
+      const b = brushById(id);
+      return b ? brushPicture(b, 48, 48) : document.createElement("span");
     },
     run: (a, o) => host.runCommand(a, o),
     menu: (anchor, rows) => host.menu(anchor, "Brush Preset History", rows),
@@ -5999,7 +6009,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     catalogue: (kind): QuickItem[] => {
       switch (kind) {
         case "brush":
-          return listedBrushes().map((b) => ({ value: b.id, label: b.name, tags: tagsOf(b), pic: () => brushPreview(b, 64, 64) }));
+          return listedBrushes().map((b) => ({ value: b.id, label: b.name, tags: tagsOf(b), pic: () => brushPicture(b, 64, 64) }));
         case "tool":
           return TOOLS.map((t) => ({ value: t.id, label: t.name, icon: t.icon }));
         case "blend":

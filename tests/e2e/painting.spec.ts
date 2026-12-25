@@ -2780,8 +2780,15 @@ test.describe("the Painting view", () => {
   test("the brush editor, as the original's: the engine's options in their categories, each option's sensors and curve; changes kept as the brush's own until Reload", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
-    // (a preset the Brushes panel lists, for its tile)
+    // (a preset the Brushes panel lists, for its tile; read on its first pick, which draws only its own picture again: the list scrolled
+    // down keeps its place and its cards, it was made again before, blinking and back at the top)
+    const grid = p.locator("[data-brush-grid]");
+    await grid.evaluate((g) => ((g.scrollTop = 200), ((g as HTMLElement & { kept?: boolean }).kept = true)));
+    const scrolled = await grid.evaluate((g) => g.scrollTop);
     await command(p, "painting.brush", { id: "file:b)_Basic-5_Size_default.kpp" });
+    await expect.poll(async () => (await state(p)).brush).toBe("file:b)_Basic-5_Size_default.kpp");
+    await p.waitForTimeout(500);
+    expect(await grid.evaluate((g) => [(g as HTMLElement & { kept?: boolean }).kept === true, g.scrollTop])).toEqual([true, scrolled]);
     await p.locator(".pt-bar").getByRole("button", { name: /^Edit brush settings/ }).click(); // (the top bar's; the Brushes panel has one too)
     const ed = p.getByTestId("painting-brush-editor");
     // (the brush's picture in the editor's head is a copy: the Brushes panel's tile of it keeps its own, it went blank before; a tile is drawn when it comes into view)
@@ -4579,6 +4586,9 @@ test.describe("the Painting view", () => {
     // by tag, and by name
     await panel.getByRole("combobox", { name: "Brush tag" }).selectOption("Stamps");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Dot Stamp"]);
+    // (a short list keeps its cards' size, from the top: they never stretch to fill the panel)
+    const card = (await panel.locator(".pt-brush").first().boundingBox())!;
+    expect(card.height).toBeLessThan(card.width * 1.5);
     // tags of your own, as the original's: New tag (shown at once, empty), a brush's menu puts it in; Rename; Delete and Undo deletion
     await command(p, "painting.brushTagNew", { name: "Inks" });
     await expect(panel.getByRole("combobox", { name: "Brush tag" })).toHaveValue("Inks");
