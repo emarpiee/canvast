@@ -6,6 +6,7 @@
 import { type FilterDef, type FilterIO, type FilterValues, bool, clamp, num, rgbOf, str, u16To8, u8To16 } from "./filter-kit";
 import { Random2D, SeededRandom } from "./filter-random";
 import { lab16Into, rgb8OfLab16Into } from "./lab";
+import { nativeIndexPicker } from "./native-dab";
 
 /** The index in `io.src` of the painting's pixel (X, Y), or -1 outside what the filter was given. */
 function srcAt(io: FilterIO, X: number, Y: number): number {
@@ -436,6 +437,61 @@ function indexColors(io: FilterIO): void {
   const rgb = pal.map(rgbOfLab16), steps = Math.trunc(num(v, "alphaSteps"));
   const astep = steps > 0 ? Math.trunc(65535 / steps) : 0, ahalf = Math.trunc(astep / 2);
   let last = -1, pick = 0;
+  // (the palette searched in the compiled code when it is ready, a row's new colours at a time: the same picks)
+  const picker = nativeIndexPicker(pal, f);
+  if (picker) {
+    const labs = new Float64Array(io.w * 3), run = new Int32Array(io.w), keys = new Int32Array(io.w);
+    // (the picks of colours already seen, by colour: a pick depends on the colour alone)
+    const seenKey = new Int32Array(4096).fill(-1), seenPick = new Int32Array(4096);
+    let rows = true;
+    for (let by = 0, o = 0; by < io.h && rows; by++) {
+      const s0 = ((io.oy + by) * io.sw + io.ox) * 4;
+      let n = 0;
+      for (let bx = 0, s = s0; bx < io.w; bx++, s += 4) {
+        const key = (io.src[s]! << 16) | (io.src[s + 1]! << 8) | io.src[s + 2]!;
+        if (key !== last) {
+          last = key;
+          const h = (key ^ (key >>> 12)) & 4095;
+          if (seenKey[h] === key) {
+            // (-2 - pick: a pick known)
+            run[bx] = -2 - seenPick[h]!;
+            continue;
+          }
+          keys[n] = key;
+          lab16Into(io.src[s]!, io.src[s + 1]!, io.src[s + 2]!, labs, 3 * n++);
+          run[bx] = n - 1;
+        } else run[bx] = bx ? run[bx - 1]! : -1;
+        // (-1: the colour of the row before's last pixel, as the one loop of the original carries it)
+      }
+      const picks = n ? picker(labs, n) : null;
+      if (n && !picks) {
+        rows = false;
+        break;
+      }
+      for (let k = 0; k < n; k++) {
+        const h = (keys[k]! ^ (keys[k]! >>> 12)) & 4095;
+        seenKey[h] = keys[k]!;
+        seenPick[h] = picks![k]!;
+      }
+      for (let bx = 0, s = s0; bx < io.w; bx++, s += 4, o += 4) {
+        const r = run[bx]!;
+        if (r >= 0) pick = picks![r]!;
+        else if (r <= -2) pick = -2 - r;
+        const c = rgb[pick]!;
+        io.out[o] = c[0];
+        io.out[o + 1] = c[1];
+        io.out[o + 2] = c[2];
+        let a16 = u8To16(io.src[s + 3]!);
+        if (astep) {
+          const m = a16 % astep;
+          a16 += m > ahalf ? astep - m : -m;
+        }
+        io.out[o + 3] = u16To8(a16);
+      }
+    }
+    if (rows) return;
+    last = -1;
+  }
   boxDo(io, (s, o) => {
     const key = (io.src[s]! << 16) | (io.src[s + 1]! << 8) | io.src[s + 2]!;
     if (key !== last) {

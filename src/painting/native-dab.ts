@@ -44,6 +44,9 @@ interface Exports {
   hsv_adjust(n: number): number;
   color_balance(n: number): number;
   rand_salt(): number;
+  index_room(np: number, nl: number): number;
+  index_picks(): number;
+  index_pick(np: number, nl: number): number;
   rand2d(seed: number, x: number, y: number): number;
   rgb_room(len: number): number;
   tex_room(len: number): number;
@@ -340,4 +343,26 @@ export function nativeRandom(salt: Uint8Array): ((seed: number, x: number, y: nu
   // (sent to this instance: a new start makes another)
   if (saltSent !== e) new Uint8Array(e.memory.buffer, e.rand_salt(), 65536).set(salt), (saltSent = e);
   return e.rand2d;
+}
+
+/**
+ * Index Colors' nearest palette colour (`indexColors` of `filter-art.ts`) in the compiled code (`native/dab/src/palette.rs`): for the
+ * palette `pal` (16-bit Lab, three numbers a colour) and the factors `f`, a function giving each of `n` colours of `labs` (the same
+ * form) its palette place, in an array reused by the next call; null when it cannot.
+ */
+export function nativeIndexPicker(pal: readonly (readonly number[])[], f: readonly number[]): ((labs: Float64Array, n: number) => Uint32Array | null) | null {
+  const e = ready();
+  if (!e || !pal.length) return null;
+  const np = pal.length, flat = new Float64Array(3 + 3 * np);
+  flat.set(f.slice(0, 3));
+  pal.forEach((c, i) => flat.set(c.slice(0, 3), 3 + 3 * i));
+  return (labs, n) => {
+    if (!native.on || made !== e) return null;
+    const at = e.index_room(np, n);
+    const b = new Float64Array(e.memory.buffer, at, 3 + 3 * (np + n));
+    b.set(flat);
+    b.set(labs.subarray(0, 3 * n), 3 + 3 * np);
+    if (!e.index_pick(np, n)) return null;
+    return new Uint32Array(e.memory.buffer, e.index_picks(), n);
+  };
 }

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.427 — Index Colors in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, the Index Colors filter searches its palette in Rust and remembers the colours it has already matched: 2 to 3 times faster, the same colours ([Painting filters](MANUAL.md#painting-filters)).
+
+### For developers
+
+- `native/dab/src/palette.rs`: `indexColors`' similarity search a row's new colours at a time (`nativeIndexPicker`), the pick carried across rows as the original's one loop; a 4096-entry memory of picks by colour. `painting-filters-art.test.ts` compares both ways (runs across rows, colours coming back, an inner box, every palette option).
+
 ## 1.4.426 — Random filters in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, the random values of Random Noise, Random Pick and the dither's Noise threshold are made in Rust: Random Noise about 8 times faster and Random Pick 6 times, the same speckles for the same seed ([Painting filters](MANUAL.md#painting-filters)).

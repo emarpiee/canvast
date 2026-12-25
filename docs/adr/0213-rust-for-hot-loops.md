@@ -2,7 +2,7 @@
 
 - Status: accepted (1.4.408)
 - Related: ADR 0211 (the painting tool)
-- Code: `native/dab/` (Rust: the dab loops in `lib.rs`, the filters' FFT in `fft.rs`, the gaussians' two passes in `separable.rs`, brush textures in `texture.rs`, separable blend modes in `comp.rs`, the hue, saturation and lightness ones in `hsl.rs`, layer styles' dilate in `morph.rs`, HSV Adjustment and Color Balance in `adjust.rs`, the filters' per-pixel random value in `random.rs` (its shuffle table sent to each instance), its remainders exact without the library call within one period), `src/painting/native/dab.wasm` (built from it), `src/painting/native-dab.ts`, `scripts/build-native.mjs`
+- Code: `native/dab/` (Rust: the dab loops in `lib.rs`, the filters' FFT in `fft.rs`, the gaussians' two passes in `separable.rs`, brush textures in `texture.rs`, separable blend modes in `comp.rs`, the hue, saturation and lightness ones in `hsl.rs`, layer styles' dilate in `morph.rs`, HSV Adjustment and Color Balance in `adjust.rs`, the filters' per-pixel random value in `random.rs` (its shuffle table sent to each instance), Index Colors' palette search in `palette.rs` (the Lab, with its cube roots, from the page), its remainders exact without the library call within one period), `src/painting/native/dab.wasm` (built from it), `src/painting/native-dab.ts`, `scripts/build-native.mjs`
 
 ## Context
 

@@ -127,4 +127,20 @@ describe("Artistic and Other filters", () => {
     expect(run("indexcolors", [W], 1, two)).toEqual([[64, 64, 64, 255]]);
     expect(run("indexcolors", [W], 1, { ...two, LFactor: 200, aFactor: 200, bFactor: 200 })).toEqual([K]);
   });
+  it("index colors in the compiled code picks the same colours, a run of one colour carried across rows, colours coming back", async () => {
+    await startNativeDab();
+    let seed = 3;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    // (runs of a colour, some longer than a row, so a row starts on the colour the one before ended with)
+    const img: number[][] = [];
+    // (and half of them from a few colours, so colours come back after others)
+    const few = Array.from({ length: 9 }, () => [0, 0, 0, 0].map(() => Math.floor(rnd() * 256)));
+    while (img.length < 37 * 23) { const c = rnd() < 0.5 ? few[Math.floor(rnd() * 9)]! : [0, 0, 0].map(() => Math.floor(rnd() * 256)).concat(Math.floor(rnd() * 256)); for (let k = Math.floor(rnd() * 60); k >= 0 && img.length < 37 * 23; k--) img.push(c); }
+    for (const over of [{}, { reduce: true, colorLimit: 7 }, { diag: true, LFactor: 30, aFactor: 170, bFactor: 90, alphaSteps: 3 }, { inbetween: 2, steps0: 3, alphaSteps: 0 }]) for (const box of [undefined, { x: 3, y: 2, w: 29, h: 17 }]) {
+      native.on = false;
+      const js = run("indexcolors", img, 37, over, box);
+      native.on = true;
+      expect(run("indexcolors", img, 37, over, box), JSON.stringify(over)).toEqual(js);
+    }
+  });
 });
