@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.420 — Hatching brushes' shape in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, hatching brushes cut their lines to the brush's shape from Rust too, through the one shared step the filter brushes use. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.419 — Filter brushes' shape in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, filter brushes (blur, sharpen and the others) work out the brush's shape for each dab in Rust: the step that took a third of a large blur dab is several times faster. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).

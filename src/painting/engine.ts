@@ -3235,21 +3235,28 @@ export class StrokeSession {
     if (k.healing) healPatch(patch, this.cloneRead(box.x0, box.y0, bw, bh).data, bw, bh);
     this.layDab(this.throughTip(patch, box, x, y, ds), box, look.opacity * this.style.opacity);
   }
+  /**
+   * The tip at (x, y) over the `w` × `h` pixels from (x0, y0), at each pixel's middle, a row after another: from its compiled loop when
+   * it has one (the same values; valid until the next call), else from its own reading.
+   */
+  private tipBox(ds: DabShape, x0: number, y0: number, w: number, h: number, x: number, y: number): Float64Array {
+    const cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1;
+    const got = ds.shape.native ? nativeBox(ds.shape.native, x0, y0, w, h, 1, x, y, cos, sin, fx, fy) : null;
+    if (got) return got;
+    const out = new Float64Array(w * h);
+    for (let yy = 0; yy < h; yy++)
+      for (let xx = 0; xx < w; xx++) {
+        const dx = x0 + xx + 0.5 - x, dy = y0 + yy + 0.5 - y;
+        out[yy * w + xx] = ds.shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+      }
+    return out;
+  }
   /** Pixels of a box seen through the tip at (x, y): premultiplied, ready for `layDab`. */
   private throughTip(patch: Uint8ClampedArray, box: Box, x: number, y: number, ds: DabShape): Float32Array {
-    const bw = box.x1 - box.x0, bh = box.y1 - box.y0;
-    const dab = new Float32Array(bw * bh * 4), cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1;
-    // (the tip at each pixel's middle, from its compiled loop when it has one: the same values)
-    const cov = ds.shape.native ? nativeBox(ds.shape.native, box.x0, box.y0, bw, bh, 1, x, y, cos, sin, fx, fy) : null;
+    const bw = box.x1 - box.x0, bh = box.y1 - box.y0, dab = new Float32Array(bw * bh * 4), tip = this.tipBox(ds, box.x0, box.y0, bw, bh, x, y);
     for (let yy = 0; yy < bh; yy++)
       for (let xx = 0; xx < bw; xx++) {
-        const i = (yy * bw + xx) * 4;
-        let m: number;
-        if (cov) m = cov[yy * bw + xx]!;
-        else {
-          const dx = box.x0 + xx + 0.5 - x, dy = box.y0 + yy + 0.5 - y;
-          m = ds.shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
-        }
+        const i = (yy * bw + xx) * 4, m = tip[yy * bw + xx]!;
         if (m <= 0) continue;
         const a = (patch[i + 3]! / 255) * m;
         dab[i] = (patch[i]! / 255) * a;
@@ -3528,10 +3535,10 @@ export class StrokeSession {
     if (o.hatchAngle) hatch(spin(angleV * 360 + h.angle));
     if (style !== 4 && !o.hatchAngle) hatch(h.angle);
     // (cut to the brush tip, as the original's dab through its mask)
-    const cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1;
+    const tip = this.tipBox(ds, ox, oy, bw, bh, x, y);
     for (let yy = 0; yy < bh; yy++)
       for (let xx = 0; xx < bw; xx++) {
-        const dx = ox + xx + 0.5 - x, dy = oy + yy + 0.5 - y, m = ds.shape.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy), i = (yy * bw + xx) * 4;
+        const m = tip[yy * bw + xx]!, i = (yy * bw + xx) * 4;
         if (m >= 1) continue;
         dab[i] = dab[i]! * m;
         dab[i + 1] = dab[i + 1]! * m;
