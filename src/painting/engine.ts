@@ -1586,13 +1586,35 @@ export class Painting {
   private drawComp(box: Box | null): void {
     const wide = this.wide();
     const b = box && !wide ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
-    const x = ctxOf(this.compCanvas);
+    // (a filter layer reading round, as the original's: all drawn as far round the box as the filters reach, on a sheet of its own, and
+    // only the box put on the picture: what is round it is right only for the filters under it)
+    const reach = box && !wide ? this.filterLayersReach() : 0;
+    if (reach > 0) {
+      const g = { x0: Math.max(0, b.x0 - reach), y0: Math.max(0, b.y0 - reach), x1: Math.min(this.width, b.x1 + reach), y1: Math.min(this.height, b.y1 + reach) };
+      const sheet = this.take();
+      this.composeInto(ctxOf(sheet), g, !!box);
+      const x = ctxOf(this.compCanvas), w = b.x1 - b.x0, h = b.y1 - b.y0;
+      x.clearRect(b.x0, b.y0, w, h);
+      x.drawImage(sheet, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+      this.give(sheet);
+      return;
+    }
+    this.composeInto(ctxOf(this.compCanvas), b, !!box && !wide);
+  }
+  /** How far round a box the shown filter layers read what is under them, all together. */
+  private filterLayersReach(): number {
+    let r = 0;
+    for (const n of walk(this.nodes)) if (n.visible && n.kind === "filter" && n.filter) r += Math.ceil(filterReach(n.filter));
+    return r;
+  }
+  /** The layers drawn into `x` in the box `b` (cleared first); `keep`: what is kept under the painted layer may be used. */
+  private composeInto(x: Ctx, b: Box, keep: boolean): void {
     x.save();
     x.beginPath();
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     x.clip();
     x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    const kept = box && !wide && this.stand ? this.underFor(this.stand.id, true) : null;
+    const kept = keep && this.stand ? this.underFor(this.stand.id, true) : null;
     if (kept) {
       this.underIn(kept, b);
       // (a stroke's step: what is under its layer, drawn once, then only its layer and those over it: the same pixels, a few layers)
@@ -1691,19 +1713,31 @@ export class Painting {
   /** The squares of `b` in what is kept under made where they are not yet: the background and the layers under, once each. */
   private underIn(u: NonNullable<Painting["under"]>, b: Box, list: readonly LayerMeta[] = this.nodes): void {
     const cx = ctxOf(u.canvas), top = list === this.nodes;
+    // (with filter layers reading round under it: each square drawn as far round as they reach on a sheet of its own, only it kept)
+    let reach = 0;
+    for (const n of walk(list.slice(0, u.i))) if (n.visible && n.kind === "filter" && n.filter) reach += Math.ceil(filterReach(n.filter));
+    const sheet = reach ? this.take() : null;
     for (const sq of this.blocksIn(b)) {
       const k = `${sq.x0},${sq.y0}`;
       if (u.done.has(k)) continue;
       u.done.add(k);
-      cx.save();
-      cx.beginPath();
-      cx.rect(sq.x0, sq.y0, sq.x1 - sq.x0, sq.y1 - sq.y0);
-      cx.clip();
-      cx.clearRect(sq.x0, sq.y0, sq.x1 - sq.x0, sq.y1 - sq.y0);
-      if (top) this.fillBackground(cx, sq);
-      this.drawStack(cx, list.slice(0, u.i), sq);
-      cx.restore();
+      const g = reach ? { x0: Math.max(0, sq.x0 - reach), y0: Math.max(0, sq.y0 - reach), x1: Math.min(this.width, sq.x1 + reach), y1: Math.min(this.height, sq.y1 + reach) } : sq;
+      const x = sheet ? ctxOf(sheet) : cx;
+      x.save();
+      x.beginPath();
+      x.rect(g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0);
+      x.clip();
+      x.clearRect(g.x0, g.y0, g.x1 - g.x0, g.y1 - g.y0);
+      if (top) this.fillBackground(x, g);
+      this.drawStack(x, list.slice(0, u.i), g);
+      x.restore();
+      if (sheet) {
+        const w = sq.x1 - sq.x0, h = sq.y1 - sq.y0;
+        cx.clearRect(sq.x0, sq.y0, w, h);
+        cx.drawImage(sheet, sq.x0, sq.y0, w, h, sq.x0, sq.y0, w, h);
+      }
     }
+    if (sheet) this.give(sheet);
   }
   /** The pieces of `BLOCK` px of the painting that `b` reaches (what is kept under the painted layer is made a piece at a time). */
   private blocksIn(b: Box): Box[] {
@@ -2036,9 +2070,7 @@ export class Painting {
   private wide(): boolean {
     for (const n of walk(this.nodes)) {
       if (!n.visible) continue;
-      // (a filter layer reaching round reads what is under it past the box)
-      if (n.kind === "filter" && n.filter && filterReach(n.filter) > 0) return true;
-      if (this.needOf(n) === Infinity) return true;
+      if (this.needOf(n) === Infinity || (n.kind === "filter" && n.filter && filterReach(n.filter) === Infinity)) return true;
     }
     return false;
   }
@@ -2067,6 +2099,12 @@ export class Painting {
   private needBox(n: LayerMeta, b: Box): Box {
     const grow = (x: Box, r: number): Box => ({ x0: Math.max(0, x.x0 - r), y0: Math.max(0, x.y0 - r), x1: Math.min(this.width, x.x1 + r), y1: Math.min(this.height, x.y1 + r) });
     let out = hasEffects(n.style) && !n.inherit ? grow(b, styleReach(n.style!)) : b;
+    if (n.kind === "group") {
+      // (its filter layers read what is under them in it round the box)
+      let r = 0;
+      for (const m of walk(n.children ?? [])) if (m.visible && m.kind === "filter" && m.filter) r += Math.ceil(filterReach(m.filter));
+      if (r) out = grow(out, r);
+    }
     const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
     for (let i = masks.length - 1; i >= 0; i--) {
       const m = masks[i]!;
@@ -2088,7 +2126,7 @@ export class Painting {
     const moves: Array<(b: Box) => Box> = [];
     for (const n of walk(this.nodes)) {
       if (!n.visible || n.kind === "mask") continue;
-      r += this.needOf(n);
+      r += this.needOf(n) + (n.kind === "filter" && n.filter ? Math.ceil(filterReach(n.filter)) : 0);
       for (const m of n.masks ?? []) if (m.visible && m.mask === "transform" && m.transform) moves.push((b) => this.boxThrough(this.maskMatrix(m.transform!), b));
       const dx = Math.round(n.cloneAt?.x ?? 0), dy = Math.round(n.cloneAt?.y ?? 0);
       if (n.kind === "clone" && (dx || dy)) moves.push((b) => ({ x0: Math.max(0, b.x0 + dx), y0: Math.max(0, b.y0 + dy), x1: Math.min(this.width, b.x1 + dx), y1: Math.min(this.height, b.y1 + dy) }));

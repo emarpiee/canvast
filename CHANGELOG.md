@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.389 — Blur and sharpen layers by the box (2026-12-26)
+
+- **Changed:** a filter layer that reads round each pixel (a blur, a sharpen) is worked out only round a change, as far as it reads, as in the original; each change of a painting with one redrew all of it, so a big painting froze on opening and at every stroke ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `drawComp` draws on a sheet as far round the box as the filter layers reach (`filterLayersReach`) and puts only the box on the picture; `underIn` makes each kept square the same way; `needBox` grows a group by its filter layers' reach; `grown` adds their reach. Test: the kept-picture test paints under a blur layer and compares with the whole painting drawn again.
+
 ## 1.4.388 — Brush curves read as the original's (2026-12-26)
 
 - **Fixed:** a brush setting whose sensors each have their own curve now gives a sensor without one a straight curve, as the original does; it took the shared curve, so a setting mixing, say, random and pressure (such as the RGBA Impasto-details size) came out different ([Painting brushes](MANUAL.md#painting-brushes)).

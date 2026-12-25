@@ -261,6 +261,21 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: styled, visible: true });
     await command(p, "painting.layerSet", { layer: styled, visible: false });
     expect(await Promise.all(grid.map(([x, y]) => pixel(p, x, y)))).toEqual(moved);
+    // a filter layer reading round (a blur) over it: each step drawn as far round as the blur reads, only the box put on the picture:
+    // the same pixels as the whole painting drawn again
+    await command(p, "painting.layerNew");
+    await command(p, "painting.layerKind", { kind: "filter", filter: { id: "blur", values: { halfWidth: 6, halfHeight: 6 } } });
+    await command(p, "painting.layerPick", { layer: over });
+    const n0 = await screenOf(p, 220, 330), n1 = await screenOf(p, 580, 300);
+    await p.mouse.move(n0.x, n0.y);
+    await p.mouse.down();
+    await p.mouse.move(n1.x, n1.y, { steps: 8 });
+    await p.mouse.up();
+    const blurred = Array.from({ length: 19 }, (_, i) => fwd(220 + 20 * i, 330 - (30 * i) / 18)).flatMap(([x, y]) => [[x, y], [x, y - 5], [x, y + 5], [x, y - 10], [x, y + 10]] as const).filter(([x, y]) => x >= 0 && y >= 0 && x < W && y < H);
+    const soft = await Promise.all(blurred.map(([x, y]) => pixel(p, x, y)));
+    await command(p, "painting.layerSet", { layer: styled, visible: true });
+    await command(p, "painting.layerSet", { layer: styled, visible: false });
+    expect(await Promise.all(blurred.map(([x, y]) => pixel(p, x, y)))).toEqual(soft);
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {
