@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.397 — Tablet Tester shows the pen's number and hold (2026-12-26)
+
+- **Changed:** the Tablet Tester's log also says each pointer's number and whether the app still holds it while pressed, to tell why a pen's drags stop when it leaves what it pressed ([Painting](MANUAL.md#painting)).
+
 ## 1.4.396 — A pen with no pressure paints (2026-12-26)
 
 - **Fixed:** in the painting tool, a pen that sends a pressure of 0 while pressed (on some systems no pressure reaches the app) paints at full pressure, as a mouse does, until it sends a pressure; its strokes painted nothing ([Painting](MANUAL.md#painting)).

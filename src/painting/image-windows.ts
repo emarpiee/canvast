@@ -446,11 +446,11 @@ export function openTabletTester(ctx: ImageWindowCtx): void {
     }
     const s = speed.next(x, y, e.timeStamp);
     if (e.pointerType === "pen") {
-      report(`Stylus ${kind} X=${x.toFixed(2)} Y=${y.toFixed(2)} B=${e.buttons} P=${(e.pressure * 100).toFixed(1)}% TX=${e.tiltX} TY=${e.tiltY} S=${s.toFixed(1)}${kind === "move" ? (down ? " (DRAW)" : " (HOVER)") : ""}`);
+      report(`Stylus ${kind} X=${x.toFixed(2)} Y=${y.toFixed(2)} B=${e.buttons} P=${(e.pressure * 100).toFixed(1)}% TX=${e.tiltX} TY=${e.tiltY} S=${s.toFixed(1)}${kind === "move" ? (down ? " (DRAW)" : " (HOVER)") : ""} ID=${e.pointerId} HELD=${pad.hasPointerCapture(e.pointerId) ? "yes" : "no"}`);
       if (kind === "move" && down) pen.push([x, y]);
     } else if (kind === "release") report(`${e.pointerType === "touch" ? "Touch" : "Mouse"} release`);
     else if (down) {
-      report(`${e.pointerType === "touch" ? "Touch" : "Mouse"} ${kind} X=${Math.round(x)} Y=${Math.round(y)} B=${e.buttons} S=${s.toFixed(1)}`);
+      report(`${e.pointerType === "touch" ? "Touch" : "Mouse"} ${kind} X=${Math.round(x)} Y=${Math.round(y)} B=${e.buttons} S=${s.toFixed(1)} ID=${e.pointerId} HELD=${pad.hasPointerCapture(e.pointerId) ? "yes" : "no"}`);
       if (kind === "move") mouse.push([x, y]);
     }
     if (kind !== "release" || e.pointerType === "pen") draw();
