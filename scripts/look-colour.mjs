@@ -138,8 +138,13 @@ try {
     await run("painting.layerGroup", {});
     await run("painting.layerGroup", {});
     await run("painting.showPanel", { panel: "layers", on: true });
-    await page.waitForTimeout(400);
-    await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-layers") }).screenshot({ path: "look-layers-nested.png" });
+    await run("painting.dockPanel", { panel: "layers", float: true });
+    await page.waitForTimeout(500);
+    const lp = page.getByTestId("painting-panel-layers");
+    await lp.evaluate((p) => { const f = p.closest(".pt-float"); if (f) f.style.height = "560px"; });
+    await page.waitForTimeout(300);
+    await page.locator(".pt-float").filter({ has: lp }).screenshot({ path: "look-layers-nested.png" });
+    await run("painting.dockPanel", { panel: "layers", float: false });
   } catch (e) { console.log("nested", String(e).slice(0, 160)); }
   // (the Layers panel with its find row open: colour labels, the name to find, then blending and opacity)
   await run("painting.showPanel", { panel: "layers", on: true });

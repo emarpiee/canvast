@@ -3314,6 +3314,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let zoomMode: "in" | "out" = "in";
   let ctrlHeld = false;
   let ants: { of: Uint8Array; path: Path2D } | null = null;
+  /** The Move tool's drag: where it began, how far, and the layers as they were. */
+  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas> } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
   /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
@@ -3783,6 +3785,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (!ants || ants.of !== a) ants = { of: a, path: edgePath(outline(a, p.width, p.height)) };
       const z = pose.zoom, phase = (performance.now() / 120) % 8;
       ox.save();
+      // (while the Move tool drags the selected pixels, their selection goes with them, as it is when let go)
+      if (moving) ox.translate(moving.dx, moving.dy);
       ox.lineWidth = 1 / z;
       ox.setLineDash([4 / z, 4 / z]);
       ox.strokeStyle = "#1b1b1f";
@@ -5427,7 +5431,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** What a drag of the Fill tool keeps: the reference pixels it began with, the regions filled, the first colour, its undo step. */
   let fillRun: { ref: Pixels; drag: FillDrag; key: string } | null = null;
   // ---- the move tool: the active layer's pixels (or the selected ones) follow the drag; let go, it is one step to undo
-  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas> } | null = null;
   function startMove(e: PointerEvent): void {
     const p = painting;
     const f = p?.find(p.active);
