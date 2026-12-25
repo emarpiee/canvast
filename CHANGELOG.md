@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.405 — Brushes benchmarked at every size (2026-12-26)
+
+### For developers
+
+- `Bench brushes` (push a `bench/brushes…` branch, `scripts/bench-brushes.mjs`): six of the original's presets (hard and soft round, blur, wet paint, a textured one, impasto) at 20 to 1000 px on a 4000 × 3000 painting, timed in canvast (the whole stroke, and dragged at hand speed), in the original (`krita-plugin/brushbench`, run by `run-krita.sh` with `PLUGIN=brushbench`) and in another painting app, on one runner.
+
 ## 1.4.404 — Filter masks kept between strokes (2026-12-26)
 
 - **Changed:** in the painting tool, a layer with filter masks keeps its filtered picture, in squares, and makes it again only when the layer, a mask or their settings change, as the original keeps a layer's look: a stroke on another layer no longer runs every filter mask again at each step. Same pixels ([Painting layers](MANUAL.md#painting-layers)).

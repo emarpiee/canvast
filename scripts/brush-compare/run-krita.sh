@@ -3,6 +3,7 @@
 # home folder): the newest stable Krita 5 AppImage, the default presets of src/painting/default-brushes.bundle given to it as loose
 # resources (named cmp_<file>, so its own copies of them are not picked), its plugin (krita-plugin/) turned on, run under xvfb.
 # Writes compare-out/krita/<preset>.png and compare-out/krita/log.txt.
+# PLUGIN=<folder of krita-plugin/>: another plugin run in its place (brushbench: scripts/bench-brushes.mjs's timings, in log.txt).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
@@ -55,19 +56,20 @@ for f in "$work/tmp/x-"*/paintoppresets/*.kpp; do
   cp "$f" "$res/paintoppresets/cmp_$n"
   echo "$n" >> "$work/tmp/list.txt"
 done
-cp -r "$here/krita-plugin/brushcompare" "$res/pykrita/"
-cat > "$res/pykrita/brushcompare.desktop" <<'EOF'
+plugin="${PLUGIN:-brushcompare}"
+cp -r "$here/krita-plugin/$plugin" "$res/pykrita/"
+cat > "$res/pykrita/$plugin.desktop" <<EOF
 [Desktop Entry]
 Type=Service
 ServiceTypes=Krita/PythonPlugin
-X-KDE-Library=brushcompare
+X-KDE-Library=$plugin
 X-Python-2-Compatible=false
-Name=brushcompare
-Comment=Reference strokes for a comparison
+Name=$plugin
+Comment=Run on a GitHub runner by scripts/brush-compare/run-krita.sh
 EOF
-cat > "$HOME/.config/kritarc" <<'EOF'
+cat > "$HOME/.config/kritarc" <<EOF
 [python]
-enable_brushcompare=true
+enable_$plugin=true
 
 [General]
 showSplash=false

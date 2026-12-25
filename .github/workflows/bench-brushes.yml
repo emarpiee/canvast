@@ -1,0 +1,52 @@
+# Brushes at every size, beside the original and another painting app, all on the same runner (scripts/bench-brushes.mjs): the time a
+# stroke takes at each brush size, the goal being the same time whatever the size. Run by pushing a branch named bench/brushes….
+name: Bench brushes
+
+on:
+  push:
+    branches: ["bench/brushes*"]
+
+permissions:
+  contents: read
+
+jobs:
+  brushes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libfuse2 libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-render-util0 libxcb-image0 libopengl0 libgl1 libglx0 libegl-mesa0 libxcb-xinerama0 libxcb-randr0 libxcb-xfixes0 libxkbcommon0 libdbus-1-3
+      - run: mkdir -p compare-out/tmp && node scripts/bench-brushes.mjs path > compare-out/tmp/path.json
+      - name: The original
+        env:
+          PLUGIN: brushbench
+          BENCH_PATH: ${{ github.workspace }}/compare-out/tmp/path.json
+          BENCH_PRESETS: "b)_Basic-1.kpp,b)_Airbrush_Soft.kpp,x)_Filter_Blur.kpp,i)_Wet_Paint.kpp,f)_Charcoal_Rock_Soft.kpp,m)_RGBA_04_Impasto.kpp"
+          BENCH_SIZES: "20,100,300,600,1000"
+        run: bash scripts/brush-compare/run-krita.sh
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: canvast
+        env:
+          PROF: "1"
+        run: timeout 3000 node scripts/bench-brushes.mjs
+      - name: Another app (only served, never built into canvast)
+        continue-on-error: true
+        run: |
+          git clone --depth 1 https://github.com/seelnon/concept-brute /tmp/other
+          (cd /tmp/other && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 2
+          SIZES=20,100,300,500 URL=http://127.0.0.1:8765/index.html timeout 1200 node scripts/bench-brushes.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: brushes
+          path: |
+            compare-out/krita/log.txt
+            *.cpuprofile
+          if-no-files-found: ignore
