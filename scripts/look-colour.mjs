@@ -107,6 +107,24 @@ try {
   for (let i = 0; i < 6; i++) await run("painting.docClose", { discard: true }).catch(() => {});
   await page.waitForTimeout(400);
   await page.locator("[data-stage]").screenshot({ path: "look-home.png" }).catch((e) => console.log("home shot", String(e).slice(0, 120)));
+  // (Settings > Painting: the Pies card, and its list with a pie of your own)
+  try {
+    await run("painting.pieNew", { kind: "opacity", name: "Inking" });
+    await page.getByTestId("view-settings").click();
+    await page.getByRole("tablist", { name: "Settings" }).getByRole("tab", { name: "Painting", exact: true }).click();
+    const card = page.locator("[data-pies-card]");
+    await card.scrollIntoViewIfNeeded();
+    await card.screenshot({ path: "look-pies-card.png" });
+    await page.getByTestId("pies-show").click();
+    await page.waitForTimeout(500);
+    await page.getByTestId("pies-dialog").screenshot({ path: "look-pies-list.png" });
+    await page.keyboard.press("Escape");
+    await page.getByTestId("pies-new").click();
+    await page.waitForTimeout(300);
+    await page.locator("dialog[open], .modal").last().screenshot({ path: "look-pies-new.png" });
+    await page.keyboard.press("Escape");
+    await page.getByTestId("view-painting").click().catch(() => {});
+  } catch (err) { console.log("pies", String(err).slice(0, 160)); }
   // (the panel put in a box of each size, as a docked or floated panel of that size is: what it does with the room it is given)
   await panel.evaluate((p) => {
     const host = document.createElement("div");
