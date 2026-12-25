@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.367 — Colour panel and docks (2026-12-25)
+
+- **Changed:** the painting Colour panel's model and layout lists sit beside the two colour squares; its numbers and saved colours take the panel's width; the image colours' ⟳ comes before them ([Painting brushes](MANUAL.md#painting-brushes))
+- **Fixed:** the Colour panel's strips were cut at their edges (the standing one under its scrollbar, the lying one against it); a strip that scrolls sideways, and the saved colours, scroll with the plain mouse wheel ([Painting brushes](MANUAL.md#painting-brushes))
+- **Fixed:** at some panel sizes the colour picker kept changing its layout without stopping; it settles on the smaller of the two layouts ([Painting brushes](MANUAL.md#painting-brushes))
+- **Fixed:** a docked panel could be made smaller than its content (the Colour panel cut under its ring); each keeps its least size and a short dock scrolls ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** a panel dropped at a dock's edge beside docked panels went under them; it sits beside the one at that height, as the preview shows ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** `Shift` and a drag sized the brush only with the brush tools; the shape tools on a paint layer size it too ([Painting brushes](MANUAL.md#painting-brushes))
+- **Fixed:** the canvas Bookmarks and Tags lists end as far from the right as they start from the left, as Layers; the painting Layers panel's colour labels are spaced ([Painting layers](MANUAL.md#painting-layers))
+
 ## 1.4.366 — Brush textures and the colour square (2026-12-25)
 
 - **Fixed:** in the painting Colour panel, *Square and slider* fills its room as the original's (the panel's width and the height left), with no empty sides or gaps; the numbers and the colour code beside it keep one row each ([Colour picker](MANUAL.md#the-colour-picker))
