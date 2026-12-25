@@ -8,7 +8,7 @@
  * convolution, with its centre at (size − 1) / 2. Large kernels go through an FFT and separable ones (the gaussians) through two 1D passes:
  * both give the same sums as the direct loop (only floating-point rounding differs).
  */
-import { nativeFftSpace, nativeSeparable } from "./native-dab";
+import { nativeConvolver, nativeFftSpace, nativeSeparable } from "./native-dab";
 import { type FilterDef, type FilterIO, type FilterValues, bool, num, f2i, str } from "./filter-kit";
 import type { PaintSetting } from "./tool-options";
 import { lab16Into, rgb8OfLab16Into } from "./lab";
@@ -102,7 +102,7 @@ function convolve(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
   else convolveFFT(io, K, dst);
 }
 
-function convolveDirect(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
+function convolveDirect(io: FilterIO, K: Kernel, dst: Uint8ClampedArray, plain = false): void {
   const { w, h } = io, kw = K.w, kh = K.h, hx = (kw - 1) >> 1, hy = (kh - 1) >> 1, pw = w + kw - 1, band = 64;
   const cols = colsOf(io, io.x0 - hx, pw), fInv = factorInv(K.factor), off = 255 * K.offset;
   // the taps: weight and where its pixel is in the band, the kernel mirrored (a true convolution)
@@ -113,13 +113,22 @@ function convolveDirect(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
       if (v !== 0) wt.push(v), at.push(((kh - 1 - r) * pw + (kw - 1 - q)) * 4);
     }
   const n = wt.length, W = Float64Array.from(wt), A = Int32Array.from(at);
-  const buf = new Float64Array(pw * (band + kh - 1) * 4);
+  // (the band read straight into the compiled code's memory and summed there when it is ready: the same bytes)
+  const nb = pw * (band + kh - 1) * 4, nat = plain ? null : nativeConvolver(nb, W, A, w, band);
+  const buf = nat ? nat.buf : new Float64Array(nb);
   for (let y0 = 0; y0 < h; y0 += band) {
     const bh = Math.min(band, h - y0);
     readWeighted(io, cols, rowsOf(io, io.y0 + y0 - hy, bh + kh - 1), buf);
     // (a band with nothing under it: no sums to make)
     if (emptyRead(buf, pw * (bh + kh - 1) * 4)) {
       finishEmpty(dst, w, 0, y0, w, bh, fInv, off);
+      continue;
+    }
+    if (nat) {
+      const got = nat.run(bh, pw, fInv, off);
+      // (its memory changed under the band: all of it again in JavaScript)
+      if (!got) return convolveDirect(io, K, dst, true);
+      dst.set(got, y0 * w * 4);
       continue;
     }
     for (let y = 0; y < bh; y++)

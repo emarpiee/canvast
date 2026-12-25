@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.429 — Blur and edge filters in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, the filters made from a small kernel (Blur, Lens Blur, Motion Blur, Edge Detection, Emboss, Sharpen, Mean Removal and others) add up their pixels in Rust: Blur and Lens Blur about 6 times faster, the others 1.5 to 3 times, same pixels ([Painting filters](MANUAL.md#painting-filters)).
+
+### For developers
+
+- `native/dab/src/conv.rs`: `convolveDirect`'s sums and `finish` (`nativeConvolver`), the band read into the compiled code's memory; all of it again in JavaScript if that memory changes. `painting-filters-convolve.test.ts` compares both ways over kernels with zero and negative taps, factors and offsets.
+
 ## 1.4.428 — Oilpaint in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, the Oilpaint filter runs in Rust: twice as fast at every brush size, same pixels ([Painting filters](MANUAL.md#painting-filters)).

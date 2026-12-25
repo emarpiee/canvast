@@ -46,6 +46,11 @@ interface Exports {
   rand_salt(): number;
   index_room(np: number, nl: number): number;
   oil_room(n: number, m: number): number;
+  conv_room(nb: number, nt: number, no: number): number;
+  conv_taps(): number;
+  conv_at(): number;
+  conv_out(): number;
+  conv_direct(w: number, bh: number, pw: number, nt: number, fInv: number, off: number): number;
   oil_band(): number;
   oil_out(): number;
   oilpaint(sw: number, sh: number, ox: number, oy: number, w: number, h: number, r: number, smooth: number): number;
@@ -385,4 +390,22 @@ export function nativeOilpaint(src: Uint8ClampedArray, band: Int16Array, sw: num
   if (!e.oilpaint(sw, sh, ox, oy, w, h, r, smooth)) return false;
   out.set(new Uint8Array(e.memory.buffer, e.oil_out(), w * h * 4));
   return true;
+}
+
+/**
+ * The filters' 2D convolution by taps (`convolveDirect` of `filter-convolve.ts`) in the compiled code (`native/dab/src/conv.rs`): room
+ * for a band of `nb` numbers (read into `buf`, in its memory) and the taps' weights `wt` and places `at`; `run` sums a band of `bh` rows
+ * of `w` pixels (read `pw` wide) and gives its bytes, as the page's `finish` writes them (null: it could not). Null when it cannot.
+ */
+export function nativeConvolver(nb: number, wt: Float64Array, at: Int32Array, w: number, rows: number): { buf: Float64Array; run(bh: number, pw: number, fInv: number, off: number): Uint8Array | null } | null {
+  const e = ready();
+  if (!e || !wt.length || wt.length !== at.length) return null;
+  const b = e.conv_room(nb, wt.length, w * rows * 4);
+  const mem = e.memory.buffer;
+  new Float64Array(mem, e.conv_taps(), wt.length).set(wt);
+  new Int32Array(mem, e.conv_at(), at.length).set(at);
+  return {
+    buf: new Float64Array(mem, b, nb),
+    run: (bh, pw, fInv, off) => (e.memory.buffer === mem && made === e && e.conv_direct(w, bh, pw, wt.length, fInv, off) ? new Uint8Array(mem, e.conv_out(), w * bh * 4) : null),
+  };
 }

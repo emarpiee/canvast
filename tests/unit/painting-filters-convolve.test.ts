@@ -86,6 +86,17 @@ describe("the convolution core (the original's spatial worker)", () => {
       expect(two.some((v) => v > 0)).toBe(true);
       expect(two.filter((v, i) => v !== one[i]).length, `radii ${hr}, ${vr}`).toBe(0);
     }
+    // and the direct sums (up to 121 taps: zero, negative, a factor, an offset), several bands of a box of a bigger picture
+    for (const [kw, kh, factor, offset] of [[3, 3, 0, 0], [11, 11, 0, 0.5], [7, 5, 40, 0], [1, 9, 17, -0.25], [5, 1, 0, 0]] as const) {
+      const kk = Float64Array.from({ length: kw * kh }, (_, i) => (i % 4 === 1 ? 0 : ((i * 31) % 11) - 2)), K3 = T.kernelOf(kw, kh, kk, factor, offset), box = { x0: 5, y0: 3, w: 281, h: 150 };
+      const one = new Uint8ClampedArray(box.w * box.h * 4), two = new Uint8ClampedArray(one.length);
+      native.on = false;
+      T.convolveDirect(io(300, 260, px2, box), K3, one);
+      native.on = true;
+      T.convolveDirect(io(300, 260, px2, box), K3, two);
+      expect(two.some((v) => v > 0), `${kw} × ${kh}`).toBe(true);
+      expect(two.filter((v, i) => v !== one[i]).length, `${kw} × ${kh}`).toBe(0);
+    }
     // a column times a row: the two passes match the full kernel
     const hk = Float64Array.of(1, 4, 6, 4, 1), vk = Float64Array.of(1, 2, 1), full = new Float64Array(15);
     for (let r = 0; r < 3; r++) for (let q = 0; q < 5; q++) full[r * 5 + q] = vk[r]! * hk[q]!;
