@@ -2970,7 +2970,7 @@ test.describe("the Painting view", () => {
     // the colour sampler, held with Alt over a brush, samples where it goes and takes the colour when let go (its ring shown meanwhile)
     await command(p, "painting.colour", { hex: "#ff0000" });
     await command(p, "painting.tool", { tool: "brush" });
-    const off = await screenOf(p, 550, 600), on = await screenOf(p, 550, 450);
+    const off = await screenOf(p, 550, 560), on = await screenOf(p, 550, 450); // (off the blue stroke, on the stage at 100 %)
     await p.mouse.move(off.x, off.y);
     await p.keyboard.down("Alt");
     await p.mouse.down();
