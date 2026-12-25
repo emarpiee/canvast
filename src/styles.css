@@ -4459,9 +4459,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-curve-head { display: flex; align-items: center; justify-content: space-between; color: var(--hud-muted); }
 .pt-curve { width: 100%; height: auto; aspect-ratio: 5 / 3; border-radius: var(--r-sm); background: var(--hud-hover); color: var(--hud-accent); cursor: pointer; touch-action: none; --pt-grid: var(--hud-border); }
 /* colours */
-.pt-colours { display: flex; align-items: center; gap: var(--s-4); }
+.pt-colours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
 /* (the Colour panel's two squares: the one swatch rule, below with the Palette's, sized here) */
-.pt-colours > .pt-swatch { width: var(--ctl); }
+.pt-colours > .pt-swatch { flex: none; width: var(--ctl); }
 /* (the picker's tool buttons in the panel's top right corner, where its row of squares leaves room) */
 .pt-colour-tools { margin-inline-start: auto; }
 .pt-colours > .pt-swatch.is-main { width: calc(var(--ctl) * 1.4); box-shadow: var(--hud-lift); }

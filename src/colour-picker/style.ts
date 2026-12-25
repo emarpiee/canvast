@@ -72,6 +72,7 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp-model { flex: 1 1 5.5em; }
 .cp-bar-row { flex-wrap: wrap; }
 .cp-tools { display: flex; gap: var(--cp-gap-sm); flex: none; }
+.cp-tools [hidden] { display: none; } /* (also where the host put them, outside the picker) */
 .cp-tool { flex: none; display: grid; place-items: center; width: 28px; min-height: var(--cp-field-h, 0px); padding: 0; background: var(--cp-field); border: 0; border-radius: var(--cp-radius-sm); cursor: pointer; color: var(--cp-muted); }
 .cp-tool:hover { background: var(--cp-hover); color: var(--cp-fg); }
 

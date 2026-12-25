@@ -8,10 +8,17 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** Draw the curve (`at`: how its line is worked out, by default the pressure curves' own spline; `under`: drawn first, as a filter's
  *  histogram behind its curve). */
+/** The room kept round the curve inside its canvas, canvas px: a point at a corner is drawn whole. */
+const EDGE = 7;
+
 export function drawCurve(c: HTMLCanvasElement, cur: Curve, at: (cur: Curve, x: number) => number = curveAt, under?: (x: CanvasRenderingContext2D, w: number, h: number) => void): void {
-  const x = c.getContext("2d")!, w = c.width, h = c.height;
+  const x = c.getContext("2d")!;
   const css = getComputedStyle(c);
-  x.clearRect(0, 0, w, h);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.clearRect(0, 0, c.width, c.height);
+  // (drawn inside the room kept round it: 0 and 1 are EDGE in from the canvas's sides)
+  x.translate(EDGE, EDGE);
+  const w = c.width - 2 * EDGE, h = c.height - 2 * EDGE;
   under?.(x, w, h);
   x.strokeStyle = css.getPropertyValue("--pt-grid") || "rgba(128,128,128,.35)";
   x.lineWidth = 1;
@@ -42,8 +49,8 @@ export function drawCurve(c: HTMLCanvasElement, cur: Curve, at: (cur: Curve, x: 
 
 /** Where a pointer is on the curve's canvas, 0 to 1 across and up. */
 export function curvePoint(c: HTMLCanvasElement, e: PointerEvent): [number, number] {
-  const r = c.getBoundingClientRect();
-  return [clamp01((e.clientX - r.left) / r.width), clamp01(1 - (e.clientY - r.top) / r.height)];
+  const r = c.getBoundingClientRect(), ex = (EDGE / c.width) * r.width, ey = (EDGE / c.height) * r.height;
+  return [clamp01((e.clientX - r.left - ex) / (r.width - 2 * ex)), clamp01(1 - (e.clientY - r.top - ey) / (r.height - 2 * ey))];
 }
 
 /** The point a press at (x, y) picks, or a new one there when none is near (at most `max` points); -1 when none. */
