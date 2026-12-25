@@ -137,6 +137,9 @@ const TINTS = {
 } as const;
 
 /** The pies as they come, before the person changes them. */
+/** The tags the brush pies followed before the default brushes were the original's presets, and the original's tag each follows now. */
+const OLD_PIE_TAGS: Record<string, string> = { paint: "★ My Favorites", sketch: "Sketch", smudge: "Paint" };
+
 export function defaultPies(): Pie[] {
   const p = (id: string, name: string, kind: PieKind, values: string[], more: Partial<Pie> = {}): Pie => ({ id, name, kind, values, deadzone: "nothing", scale: 1, iconScale: 1, lines: 2, signs: 8, dot: true, ...more });
   const red = { override: true, bg: TINTS.red.bg, active: TINTS.red.active }, green = { override: true, bg: TINTS.green.bg, active: TINTS.green.active }, blue = { override: true, bg: TINTS.blue.bg, active: TINTS.blue.active };
@@ -148,9 +151,9 @@ export function defaultPies(): Pie[] {
     p("pie.actions3", "Activate action (blue)", "action", ["layerNew", "layerVisible", "layerInherit", "alphaLock", "layerLock"], blue),
     p("pie.blends", "Pick painting blending modes", "blend", ["normal", "overlay", "color", "multiply", "add", "screen", "darken", "lighten"], { deadzone: "top", lines: 1, signs: 3, dot: false }),
     p("pie.layerBlends", "Create painting layer with blending mode", "layerBlend", ["normal", "erase", "overlay", "color", "multiply", "add", "screen", "darken", "lighten"], { lines: 1, signs: 4, dot: false }),
-    p("pie.brushes", "Pick brush presets (red)", "brush", [], { deadzone: "previous", tag: "paint", ...red }),
-    p("pie.brushes2", "Pick brush presets (green)", "brush", [], { deadzone: "previous", tag: "sketch", ...green }),
-    p("pie.brushes3", "Pick brush presets (blue)", "brush", [], { deadzone: "previous", tag: "smudge", ...blue }),
+    p("pie.brushes", "Pick brush presets (red)", "brush", [], { deadzone: "previous", tag: "★ My Favorites", ...red }),
+    p("pie.brushes2", "Pick brush presets (green)", "brush", [], { deadzone: "previous", tag: "Sketch", ...green }),
+    p("pie.brushes3", "Pick brush presets (blue)", "brush", [], { deadzone: "previous", tag: "Paint", ...blue }),
     p("pie.brushesLocal", "Pick local brush presets", "brush", [], { deadzone: "previous", local: true, override: true, active: "rgb(234 172 0)" }),
     p("pie.transformModes", "Pick transform tool modes", "action", ["transform.free", "transform.perspective", "transform.warp", "transform.cage", "transform.liquify", "transform.mesh"]),
     p("pie.colours", "Pick foreground colour", "colour", [], { local: true }),
@@ -225,7 +228,7 @@ export function readPies(raw: string, defaults: Pie[]): Pie[] {
         ...(typeof o.bg === "string" ? { bg: o.bg.slice(0, 40) } : d?.bg ? { bg: d.bg } : {}),
         ...(typeof o.active === "string" ? { active: o.active.slice(0, 40) } : d?.active ? { active: d.active } : {}),
         ...(typeof o.opacity === "number" ? { opacity: clamp(o.opacity, 10, 100) } : {}),
-        ...("tag" in o ? (typeof o.tag === "string" && o.tag ? { tag: o.tag.slice(0, 40) } : {}) : d?.tag ? { tag: d.tag } : {}),
+        ...("tag" in o ? (typeof o.tag === "string" && o.tag ? { tag: OLD_PIE_TAGS[o.tag] ?? o.tag.slice(0, 40) } : {}) : d?.tag ? { tag: d.tag } : {}),
         ...((typeof o.local === "boolean" ? o.local : d?.local) ? { local: true } : {}),
         ...(o.made === true ? { made: true } : {}),
       });

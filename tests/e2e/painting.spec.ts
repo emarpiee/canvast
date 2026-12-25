@@ -1840,20 +1840,23 @@ test.describe("the Painting view", () => {
     // Delete: asked first, then out of the list and no mask used
     await p.getByRole("button", { name: "Delete selected mask" }).click();
     await p.getByTestId("painting-ask").getByRole("button", { name: "OK" }).click();
-    await expect.poll(gm).toMatchObject({ file: "", on: false, loaded: null, masks: ["Left_Half.kgm"] });
+    // (the original's six default masks are there too)
+    await expect.poll(gm).toMatchObject({ file: "", on: false, loaded: null });
+    expect((await gm()).masks).toEqual(expect.arrayContaining(["Left_Half.kgm", "Complementary.kgm"]));
+    expect((await gm()).masks).not.toContain("Right_Half.kgm");
     // Manage Resources: the deleted mask listed on demand, its details, and Undelete Resources puts it back
     await command(p, "painting.resources", { type: "gamutmasks" });
     const rm = p.getByTestId("painting-resources");
-    await expect(rm.locator("[data-res]")).toHaveCount(1);
+    await expect(rm.locator("[data-res]")).toHaveCount(7);
     await rm.getByRole("checkbox", { name: "Show deleted resources" }).check();
     await rm.locator('[data-res="Right_Half.kgm"]').click();
     await expect(rm.locator("[data-res-facts]")).toContainText("Right_Half.kgm");
     await rm.getByRole("button", { name: "Undelete Resources" }).click();
-    await expect.poll(async () => (await gm()).masks.sort()).toEqual(["Left_Half.kgm", "Right_Half.kgm"]);
+    await expect.poll(async () => (await gm()).masks).toEqual(expect.arrayContaining(["Left_Half.kgm", "Right_Half.kgm"]));
     await expect(rm.getByRole("button", { name: "Delete Resources" })).toBeVisible();
     // a brush preset's tags: Add tag gives it one of the tags, its remove button takes it away
     await rm.getByRole("combobox", { name: "Resource type" }).selectOption("presets");
-    await rm.locator('[data-res="round-hard"]').click();
+    await rm.locator('[data-res="file:b)_Basic-5_Size_default.kpp"]').click();
     await rm.getByRole("combobox", { name: "Add tag" }).selectOption("sketch");
     await expect(rm.locator("[data-res-tags] .tag-chip", { hasText: "sketch" })).toBeVisible();
     await rm.getByRole("button", { name: "Remove tag sketch" }).click();
@@ -2746,11 +2749,15 @@ test.describe("the Painting view", () => {
   test("the brush editor, as the original's: the engine's options in their categories, each option's sensors and curve; changes kept as the brush's own until Reload", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
+    // (a preset the Brushes panel lists, for its tile)
+    await command(p, "painting.brush", { id: "file:b)_Basic-5_Size_default.kpp" });
     await p.locator(".pt-bar").getByRole("button", { name: /^Edit brush settings/ }).click(); // (the top bar's; the Brushes panel has one too)
     const ed = p.getByTestId("painting-brush-editor");
     // (the brush's picture in the editor's head is a copy: the Brushes panel's tile of it keeps its own, it went blank before)
     await expect(p.locator('[data-brush-grid] [aria-selected="true"] .pt-brush-pic > *')).toHaveCount(1);
     await expect(ed).toBeVisible();
+    // (then the built-in hard round, whose options are known: the editor follows the brush in use)
+    await command(p, "painting.brush", { id: "round-hard" });
     await expect(ed.getByText("Pixel Engine")).toBeVisible();
     await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Flow", "Size", "Ratio", "Spacing", "Mirror", "Softness", "Rotation", "Sharpness", "Lightness Strength", "Scatter", "Source", "Darken", "Mix", "Hue", "Saturation", "Value", "Airbrush", "Rate", "Painting Mode", "Pattern", "Strength", "Brush Tip", "Opacity", "Flow", "Size", "Ratio", "Rotation", "Mirror", "Scatter"]);
     // the Size page: on, with pen settings and its pressure sensor
@@ -3177,11 +3184,11 @@ test.describe("the Painting view", () => {
     const presets = ed.getByRole("listbox", { name: "Presets" });
     await expect(presets).toBeVisible();
     await ed.getByRole("combobox", { name: "Engine" }).selectOption("colorsmudge");
-    await expect(presets.getByRole("option", { name: "Smear wet" })).toBeVisible();
-    await expect(presets.locator('[data-brush="round-hard"]')).toHaveCount(0);
+    await expect(presets.getByRole("option", { name: "Blender Smear" })).toBeVisible();
+    await expect(presets.locator('[data-brush="file:b)_Basic-5_Size_default.kpp"]')).toHaveCount(0);
     await ed.getByRole("combobox", { name: "Engine" }).selectOption("all");
-    await presets.locator('[data-brush="round-hard"]').click();
-    await expect.poll(async () => (await state(p)).brush).toBe("round-hard");
+    await presets.locator('[data-brush="file:b)_Basic-5_Size_default.kpp"]').click();
+    await expect.poll(async () => (await state(p)).brush).toBe("file:b)_Basic-5_Size_default.kpp");
     await ed.getByRole("button", { name: "New preset from an engine" }).click();
     await p.getByRole("menu", { name: "New preset" }).getByRole("menuitem", { name: "Pixel" }).click();
     await expect.poll(async () => (await state(p)).brush).toBe("default:paintbrush");
@@ -3200,10 +3207,12 @@ test.describe("the Painting view", () => {
     await expect(ed).toBeHidden();
   });
 
-  test("pressure for size and for opacity: each brush's own switches at the end of its Size and Opacity rows in the Brushes panel (held down while on), with the part left at the lightest pressure, kept per brush", async ({ app }) => {
+  test("pressure for size and for opacity: each brush's own switches beside Size and Opacity on the bar (held down while on), with the part left at the lightest pressure, kept per brush", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
-    const tools = p.getByTestId("painting-brushes");
+    // (the built-in hard round, whose pressure is known: the Brushes panel lists the original's presets)
+    await command(p, "painting.brush", { id: "round-hard" });
+    const tools = p.locator('[data-tb="values"]');
     const sizeSw = tools.getByRole("button", { name: "Pressure for size" }), opSw = tools.getByRole("button", { name: "Pressure for opacity" });
     await expect(sizeSw).toHaveAttribute("aria-pressed", "true"); // (the hard round's own: size follows pressure, opacity not)
     await expect(opSw).toHaveAttribute("aria-pressed", "false");
@@ -3241,8 +3250,8 @@ test.describe("the Painting view", () => {
     test.skip(browserName === "firefox", "a pen's input is sent through Chromium's own protocol");
     const p = app.page;
     await openPainting(app);
-    const op = p.getByTestId("painting-brushes").getByRole("slider", { name: "Opacity" });
-    await op.scrollIntoViewIfNeeded();
+    await command(p, "painting.brush", { id: "round-hard" });
+    const op = p.locator('[data-tb="values"]').getByRole("slider", { name: "Brush opacity" });
     const b = (await op.boundingBox())!;
     const cdp = await p.context().newCDPSession(p);
     const pen = (type: "mousePressed" | "mouseMoved" | "mouseReleased", x: number, y: number): Promise<unknown> => cdp.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1, pointerType: "pen", force: 0.5 });
@@ -3258,7 +3267,7 @@ test.describe("the Painting view", () => {
     // the opacity kept as the brush's, by its command
     await expect.poll(() => p.evaluate(() => (JSON.parse(window.__canvastDebug.getSetting("painting.prefs") as string) as { opacities: Record<string, number> }).opacities["round-hard"])).toBeLessThan(0.6);
     // a double-click on its name: the hard round's own 100 %
-    await op.locator("xpath=..").locator(".adj-label").dblclick();
+    await p.locator('[data-tb="values"]').getByText("Opacity", { exact: true }).dblclick();
     await expect(op).toHaveValue("100");
   });
 
@@ -3656,7 +3665,7 @@ test.describe("the Painting view", () => {
     // the original's Recorder settings and Export window: the pictures' size and quality kept; Export asks first, then makes it with the
     // options given (a 200 px GIF at 10 a second into its own folder), kept for next time
     await command(p, "painting.record", { resolution: 2, quality: 60 });
-    await p.getByTestId("painting-recorder-bar").getByRole("button", { name: /Export timelapse/ }).click();
+    await command(p, "painting.exportTimelapse", { ask: true });
     const win = p.getByTestId("painting-timelapse-export");
     await expect(win).toBeVisible();
     await win.getByRole("button", { name: "Cancel" }).click();
@@ -3675,35 +3684,35 @@ test.describe("the Painting view", () => {
     await p.keyboard.down("y");
     await p.keyboard.up("y");
     await expect(pie).toBeHidden();
-    // the right button held: the red brush pie, its tag's brushes; moved toward Airbrush and let go: Airbrush
+    // the right button held: the red brush pie, the brushes of its tag (the original's ★ My Favorites); toward Airbrush Soft and let go: it
     await p.mouse.down({ button: "right" });
     await expect(pie).toBeVisible();
     expect(await pie.getAttribute("data-pie")).toBe("pie.brushes");
-    await expect(pie.locator("[data-pie-i]")).toHaveCount(7);
-    await expect(pie.locator('[data-pie-i][aria-label="Pencil"]')).toHaveCount(0);
-    const air = (await pie.locator('[data-pie-i][aria-label="Airbrush"]').boundingBox())!;
+    await expect(pie.locator("[data-pie-i]")).toHaveCount(11);
+    await expect(pie.locator('[data-pie-i][aria-label="Basic-1"]')).toHaveCount(0);
+    const air = (await pie.locator('[data-pie-i][aria-label="Airbrush Soft"]').boundingBox())!;
     await p.mouse.move(air.x + air.width / 2, air.y + air.height / 2, { steps: 5 });
     await expect(pie.locator(".pt-pie-on")).toBeVisible();
     await p.mouse.up({ button: "right" });
     await expect(pie).toBeHidden();
-    expect((await state(p)).brush).toBe("airbrush");
-    // the green pie given Y (as in Settings > Shortcuts): held, toward Ink pen, let go
+    expect((await state(p)).brush).toBe("file:b)_Airbrush_Soft.kpp");
+    // the green pie (the Sketch tag) given Y (as in Settings > Shortcuts): held, toward Pencil-1 Hard, let go
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.keys", JSON.stringify({ "painting.pie.brushes2": ["Y"] })));
     await p.mouse.move(mid.x, mid.y);
     await p.keyboard.down("y");
     await expect(pie).toBeVisible();
     expect(await pie.getAttribute("data-pie")).toBe("pie.brushes2");
-    const ink = (await pie.locator('[data-pie-i][aria-label="Ink pen"]').boundingBox())!;
+    const ink = (await pie.locator('[data-pie-i][aria-label="Pencil-1 Hard"]').boundingBox())!;
     await p.mouse.move(ink.x + ink.width / 2, ink.y + ink.height / 2, { steps: 5 });
     await p.keyboard.up("y");
     await expect(pie).toBeHidden();
-    expect((await state(p)).brush).toBe("ink");
-    // let go in the middle: the brush picked before (Airbrush)
+    expect((await state(p)).brush).toBe("file:c)_Pencil-1_Hard.kpp");
+    // let go in the middle: the brush picked before (Airbrush Soft)
     await p.mouse.move(mid.x + 200, mid.y);
     await p.keyboard.down("y");
     await expect(pie).toBeVisible();
     await p.keyboard.up("y");
-    expect((await state(p)).brush).toBe("airbrush");
+    expect((await state(p)).brush).toBe("file:b)_Airbrush_Soft.kpp");
     // the blending modes pie: names cut to three letters, as it is set
     await command(p, "painting.quick", { id: "pie.blends", down: true });
     await expect(pie.locator('[data-pie-i][aria-label="Multiply"] .pt-pie-text')).toHaveText("Mul");
@@ -3751,7 +3760,7 @@ test.describe("the Painting view", () => {
     await pie.getByRole("button", { name: "Edit the pie" }).click();
     await command(p, "painting.quick", { id: "pie.brushes", down: false });
     const n = (await values()).length;
-    const air = (await pie.locator('[data-pie-i][aria-label="Airbrush"]').boundingBox())!;
+    const air = (await pie.locator('[data-pie-i][aria-label="Airbrush Soft"]').boundingBox())!;
     await p.mouse.move(air.x + air.width / 2, air.y + air.height / 2);
     await p.mouse.down();
     await p.mouse.move(mid.x - 600, mid.y - 300, { steps: 8 });
@@ -4511,7 +4520,8 @@ test.describe("the Painting view", () => {
     // (an engine this app does not have is left out, and said)
     expect((await state(p)).brushes.some((b) => b.id === "file:Other.kpp")).toBe(false);
     // listed from the resource index by their own pictures, not read yet: each is read when it is picked
-    expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).map((b) => [b.read, b.picture])).toEqual([[false, true], [false, true], [false, true]]);
+    // (those brought in here: the default presets, named as the original's "a)_" to "z)_", are listed too)
+    expect((await state(p)).brushes.filter((b) => /^file:(?![a-z]\)_)/.test(b.id)).map((b) => [b.read, b.picture])).toEqual([[false, true], [false, true], [false, true]]);
     // (as the original's, a picture is drawn when its brush comes into view)
     await panel.locator('.pt-brush[data-brush="file:Test_Square.kpp"]').scrollIntoViewIfNeeded();
     await expect(panel.locator('.pt-brush[data-brush="file:Test_Square.kpp"] img.pt-brush-icon')).toBeVisible();
@@ -5239,6 +5249,8 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     await command(p, "painting.showPanel", { panel: "presetHistory", on: true });
     const ids = (): Promise<string[]> => p.locator("[data-brush-preset]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["brushPreset"] ?? ""));
+    // (from an empty history: the first preset the painting started with is in it already)
+    await command(p, "painting.presetHistory", { clear: true });
     for (const id of ["round-soft", "round-hard"]) await command(p, "painting.brush", { id });
     const brushes = (await state(p)).brushes.map((b: { id: string }) => b.id).filter((id: string) => id !== "round-soft" && id !== "round-hard");
     const [a, b] = [brushes[0]!, brushes[1]!];
