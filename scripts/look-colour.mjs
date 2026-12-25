@@ -66,6 +66,33 @@ try {
   await page.getByRole("button", { name: "Filter the layers" }).first().click().catch((e) => console.log("layers filter", String(e).slice(0, 120)));
   await page.waitForTimeout(400);
   await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-layers") }).screenshot({ path: "look-layers-find.png" }).catch((e) => console.log("layers shot", String(e).slice(0, 120)));
+  // (a reference image picked: canvast's box, square handles, the round turn handle, and the tag over the turn handle)
+  try {
+    const screenOf = async (x, y) => {
+      const st = await page.evaluate(() => window.__canvastDebug.painting());
+      const r = await page.locator(".pt-stage").boundingBox();
+      const dx = (x - st.pose.cx) * st.pose.zoom, dy = (y - st.pose.cy) * st.pose.zoom;
+      return { x: r.x + r.width / 2 + dx, y: r.y + r.height / 2 + dy };
+    };
+    await run("painting.tool", { tool: "refImages" });
+    await page.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Create Reference Image from Visible Canvas" }).click();
+    await page.waitForTimeout(500);
+    await run("painting.referenceTransform", { act: "cw" }).catch(() => {});
+    const st = await page.evaluate(() => window.__canvastDebug.painting());
+    const c = await screenOf(st.width / 2, st.height / 2);
+    await page.mouse.click(c.x, c.y);
+    await page.waitForTimeout(300);
+    await run("painting.referenceTransform", { act: "cw" });
+    await page.waitForTimeout(300);
+    const ref = (await page.evaluate(() => window.__canvastDebug.painting())).references.list[0];
+    const xs = [0, ref.w].flatMap((x) => [0, ref.h].map((y) => ref.m[0] * x + ref.m[2] * y + ref.m[4]));
+    const ys = [0, ref.w].flatMap((x) => [0, ref.h].map((y) => ref.m[1] * x + ref.m[3] * y + ref.m[5]));
+    const e = await screenOf(Math.max(...xs), (Math.min(...ys) + Math.max(...ys)) / 2);
+    await page.mouse.move(e.x + 26, e.y);
+    await page.waitForTimeout(300);
+    await page.locator(".pt-stage").screenshot({ path: "look-ref-gizmo.png" });
+    await run("painting.tool", { tool: "brush" });
+  } catch (err) { console.log("ref gizmo", String(err).slice(0, 160)); }
   // (a dropdown's tick and a menu's: the same, at the right end; then every painting closed: the start page, and the tabs gone)
   await panel.locator(".cp-model").click().catch(() => {});
   await page.waitForTimeout(300);
