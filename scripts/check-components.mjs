@@ -133,6 +133,51 @@ for (const f of all) {
   if (/(shiftKey|keys\(e\)\.shift)[^\n]*(ANGLE_STEP|45°|7\.5°|Math\.PI \/ 4 \/ 6)/.test(text)) failed.push(`Selection box: ${f} keeps a turn step of its own. Use gizmoKeys (interaction/tool-geometry.ts).`);
 }
 console.log("Selection box: one look and one key rule (render/gizmo.ts, gizmoKeys) for every selection box");
+// Hovered active is not hovered (the owner's rule): every look of a button, tab or row that is on (an accent fill on aria-pressed, -checked or
+// -selected "true") has its hover in the one shared rule at the end of src/styles.css, so no pressed button turns dark under the pointer.
+{
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const shared = plain.match(/([^{}]*)\{\s*color: var\(--hud-accent-fg\); background: var\(--hud-accent-hover\); \}\s*$/)?.[1] ?? "";
+  const parts = (sel) => { const out = []; let depth = 0, cur = ""; for (const ch of sel) { if (ch === "(") depth++; if (ch === ")") depth--; if (ch === "," && !depth) { out.push(cur.trim()); cur = ""; } else cur += ch; } out.push(cur.trim()); return out; };
+  const want = new Set(parts(shared).map((x) => x.replace(/\s+/g, " ")));
+  for (const [, sel, body] of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!/background(?:-color)?:\s*var\(--hud-accent\)/.test(body)) continue;
+    for (const part of parts(sel.replace(/\s+/g, " "))) {
+      if (!/\[aria-(?:pressed|checked|selected)="true"\](?::not\([^)]*\))?$/.test(part) || part.includes(":hover")) continue;
+      if (!want.has(`${part}:hover:not(:disabled)`)) failed.push(`Hovered active: "${part}" is on with the accent but has no hover in the shared rule at the end of src/styles.css. Add "${part}:hover:not(:disabled)" to it.`);
+    }
+  }
+}
+console.log("Hovered active: one shared look for every on button under the pointer");
+// A size or an amount is a slider, never a list of its values (the owner's rule): a menu row made for each number of a list of numbers fails.
+{
+  const NUMS = String.raw`\[(?:\s*-?\d+(?:\.\d+)?\s*,){2,}\s*-?\d+(?:\.\d+)?\s*\](?:\s*as\s*const)?`;
+  for (const f of all) {
+    const text = readFileSync(f, "utf8");
+    const names = [...text.matchAll(new RegExp(String.raw`const\s+(\w+)\s*(?::[^=]+)?=\s*${NUMS}`, "g"))].map((m) => m[1]);
+    const lists = [new RegExp(String.raw`${NUMS}\)?\s*\.map\(`, "g"), ...names.map((n) => new RegExp(String.raw`\b${n}\.map\(`, "g"))];
+    for (const re of lists)
+      for (const m of text.matchAll(re)) {
+        const body = text.slice(m.index + m[0].length, m.index + m[0].length + 300);
+        if (/\b(?:label|name)\s*:\s*`[^`]*\$\{/.test(body) && /checked|command:|does:|menuitem/.test(body))
+          failed.push(`Slider, not a list: ${f}:${text.slice(0, m.index).split("\n").length} makes a menu row for each number of a list. Use one row with a slider (range).`);
+      }
+  }
+}
+console.log("Sliders: no menu lists a size's values as rows");
+// A plain wheel scrolls whatever scrolls sideways only, everywhere (the owner's rule): one listener for the whole app (src/ui/wheel-sideways.ts,
+// installed at start). It must stay installed, and no row turns the wheel sideways on its own.
+if (!/^\s*installWheelSideways\(\);/m.test(readFileSync("src/app/main.ts", "utf8"))) failed.push("Wheel sideways: src/app/main.ts no longer installs installWheelSideways(): a row that scrolls sideways would need Shift+wheel.");
+for (const f of all) {
+  if (f === "src/ui/wheel-sideways.ts") continue;
+  const text = readFileSync(f, "utf8");
+  if (/addEventListener\(\s*"wheel"[\s\S]{0,600}?scrollLeft\s*(?:\+=|=)[^;\n]*delta[XY]/.test(text)) failed.push(`Wheel sideways: ${f} turns the wheel into a sideways scroll on its own. Leave it to src/ui/wheel-sideways.ts.`);
+}
+console.log("Wheel sideways: one listener, every row that scrolls sideways");
+// Every number of the app is dragged to change it (the owner's rule): the scrub is installed once on the whole page, and works from a field
+// with no name as from a named one, so no number field is left out.
+if (!/^\s*scrubNumbers\(document\.body\);/m.test(readFileSync("src/app/main.ts", "utf8"))) failed.push("Scrub: src/app/main.ts no longer installs scrubNumbers(document.body): a number field outside the places that call it would not drag.");
+console.log("Scrub: every number field drags");
 for (const c of RETIRED_CSS) if (css.includes(c)) failed.push(`src/styles.css still styles ${c}, which the shared component replaced.`);
 if (failed.length) {
   console.error(`\ncheck:components failed:\n${failed.map((f) => `  ${f}`).join("\n")}`);

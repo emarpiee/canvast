@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.4.369 — Painting panels and shared looks (2026-12-25)
+
+- **Fixed:** on a vector layer in the painting, the tool rail showed the canvas's tool (Select stayed lit while the Shape tool drew) and the shape and pen groups never opened; the rail follows the vector layer's tools now ([Painting](MANUAL.md#the-painting-view))
+- **Fixed:** the Brushes panel's list stopped after a few rows and left the panel empty; it fills the panel and scrolls ([Painting](MANUAL.md#the-painting-view))
+- **Changed:** the brush in use is marked by a thick blue ring and a blue tint, clear among the white cards in any theme ([Painting](MANUAL.md#the-painting-view))
+- **Changed:** a group in the Layers panel folds or opens from its arrow, the gap after it or its picture; a deep layer keeps its indent when the panel is narrow, its name gives way ([Painting](MANUAL.md#the-painting-view))
+- **Changed:** the toolbox's Icon size is one slider in its right-click menu, in place of a list of sizes ([Painting](MANUAL.md#the-painting-view))
+- **Changed:** the pressure switches of Opacity and Size stand before their own names on the bar ([Painting](MANUAL.md#the-painting-view))
+- **Fixed:** a pressed button under the pointer turned dark with a dark icon; every button, tab and row that is on keeps its fill, a step deeper, everywhere in the app ([The interface](MANUAL.md#the-interface-settings-and-keys))
+- **Fixed:** a row that scrolls sideways (a panel's tabs, a strip of colours) needed Shift and the wheel; the plain wheel scrolls every such row in the app ([The interface](MANUAL.md#the-interface-settings-and-keys))
+- **Fixed:** some number fields (the gamut mask's turn) could only be typed in; every number field in the app is dragged left or right to change it, and the mask's turn is named ([The interface](MANUAL.md#the-interface-settings-and-keys))
+- **Fixed:** a drag on the Colour disc stopped where it left a gamut mask's shapes; it follows the pointer along their nearest edge ([Painting](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `npm run check:components` (run by the build) fails on a button that is on with the accent and has no hover in the shared rule, on a menu that lists a size's values as rows in place of a slider, and when the app-wide wheel or number scrub is no longer installed or a row adds its own sideways wheel.
+- Brush compare (`.github/workflows/brush-compare.yml`, on a push of a `compare/…` branch): each default preset painted in the original and in canvast over the same picture, side by side and measured (`scripts/brush-compare/`).
+- `scripts/look-docks.mjs`: each painting panel in its dock at an ordinary window height, and the Layers panel narrow with groups five deep.
+
 ## 1.4.368 — PhotoCraft removed (2026-12-25)
 
 - **Removed:** PhotoCraft, the photo editor built into the full edition and the desktop app, with its tab, *Edit in PhotoCraft* buttons and menu rows, its commands and its Settings tab (ArtCraft › PhotoCraft), so canvast's own painting tool is the one place to paint ([The Painting view](MANUAL.md#the-painting-view))

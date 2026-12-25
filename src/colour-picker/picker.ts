@@ -127,6 +127,26 @@ export interface SwatchGroup {
  * across it from its middle (y down), with hue 0 along +x and the hues going clockwise: the picker turns the limit with the disc's hues,
  * so it always covers the same colours.
  */
+/**
+ * The place nearest to (`ux`, `uy`) (-1 to 1 across the disc, as shown) that `limit` allows, the disc shown turned by `a` radians from the
+ * limit's own: the point itself when allowed; else a coarse search over the disc, then a fine one round the best place. Null: it allows none.
+ */
+function nearestAllowed(limit: DiscLimit, ux: number, uy: number, a: number): [number, number] | null {
+  const c = Math.cos(a), s = Math.sin(a), ok = (x: number, y: number): boolean => limit.allows(x * c - y * s, x * s + y * c);
+  if (ok(ux, uy)) return [ux, uy];
+  let best: [number, number] | null = null, bd = Infinity;
+  const look = (r: number, t: number): void => {
+    if (r < 0 || r > 1) return;
+    const x = r * Math.cos(t), y = r * Math.sin(t), dd = (x - ux) ** 2 + (y - uy) ** 2;
+    if (dd < bd && ok(x, y)) (bd = dd), (best = [x, y]);
+  };
+  for (let i = 0; i <= 24; i++) for (let j = 0; j < 72; j++) look(i / 24, (j / 72) * 2 * Math.PI);
+  if (!best) return null;
+  const [bx, by] = best as [number, number], br = Math.hypot(bx, by), bt = Math.atan2(by, bx);
+  for (let i = -4; i <= 4; i++) for (let j = -10; j <= 10; j++) look(br + i / 96, bt + ((j / 10) * 5 * Math.PI) / 180);
+  return best;
+}
+
 export interface DiscLimit {
   /** Whether the colour at this place may be taken. */
   allows(ux: number, uy: number): boolean;
@@ -855,14 +875,16 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     } else if (mode === "disc") {
       const r = disc.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
-      const out = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
-      // (a limit on the disc: a place it does not allow takes nothing, and the colour stays as it was)
+      let out = Math.min(1, Math.hypot(dx, dy) / (r.width / 2)), hx = dx, hy = dy;
+      // (a limit on the disc: the pick follows the pointer anywhere, held to the nearest place the limit allows, so a drag outside it slides
+      // along its edge rather than stopping)
       if (discLimit) {
-        const d = Math.hypot(dx, dy) || 1, k = (out * (r.width / 2)) / d / (r.width / 2), a = (-turn.hue * Math.PI) / 180;
-        const ux = dx * k, uy = dy * k;
-        if (!discLimit.allows(ux * Math.cos(a) - uy * Math.sin(a), ux * Math.sin(a) + uy * Math.cos(a))) return;
+        const d = Math.hypot(dx, dy) || 1, near = nearestAllowed(discLimit, (dx / d) * out, (dy / d) * out, (-turn.hue * Math.PI) / 180);
+        if (!near) return;
+        [hx, hy] = near;
+        out = Math.min(1, Math.hypot(hx, hy));
       }
-      setTriple(axisNow() === 2 ? { h: hueFrom(dx, dy), s: out } : { h: hueFrom(dx, dy), x: out });
+      setTriple(axisNow() === 2 ? { h: hueFrom(hx, hy), s: out } : { h: hueFrom(hx, hy), x: out });
     } else if (mode === "area" && activeArea === area) {
       const [u, v] = inSquare(localOf(e, wheel));
       setTriple(svOf(clamp(u, 0, 1), 1 - clamp(v, 0, 1)));

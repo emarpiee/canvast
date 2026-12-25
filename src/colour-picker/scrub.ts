@@ -111,9 +111,11 @@ export function scrubNumbers(root: HTMLElement, hint = "Drag the field left or r
     // Only the field scrubs (a press on its name is just a label: it focuses the field).
     if (!(t instanceof HTMLInputElement)) return; // (the field scrubs, under a finger too; its name is only a label, so a bar that scrolls sideways scrolls from it)
     const own = t.labels?.[0] ?? t.closest<HTMLElement>("label");
-    const label = mark(own) ?? (own?.matches("label[data-scrubbable]") ? own : null);
+    // (a number field with no label scrubs from itself: no number of the app is left out)
+    const label = mark(own) ?? (own?.matches("label[data-scrubbable]") ? own : null) ?? (t.type === "number" && !own ? t : null);
     if (!label || e.button !== 0 || label.closest("[data-scrub-root]") !== root) return; // (a nested root handles its own)
-    const input = numberOf(label)!;
+    const input = label instanceof HTMLInputElement ? label : numberOf(label)!;
+    if (label === input && !input.title) input.title = hint;
     if (input.disabled || input.readOnly) return;
     // The field itself scrubs too, until it is being typed in: a press that does not move goes into it (see `end`).
     if (t.tagName === "INPUT" && document.activeElement === input) return;

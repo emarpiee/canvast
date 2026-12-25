@@ -1813,12 +1813,28 @@ test.describe("the Painting view", () => {
     await colourPanel.locator("select[data-view-select]").selectOption("circle");
     await expect(colourPanel.getByRole("button", { name: "Gamut mask" })).toHaveAttribute("aria-pressed", "true");
     const dk = (await colourPanel.locator("[data-disc]").boundingBox())!, before = (await state(p)).colour;
-    await p.mouse.click(dk.x + dk.width * 0.1, dk.y + dk.height / 2);
-    expect((await state(p)).colour).toBe(before);
+    const spread = (hex: string): number => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return Math.max(...c) - Math.min(...c); };
     await p.mouse.click(dk.x + dk.width * 0.9, dk.y + dk.height / 2);
     await expect.poll(async () => (await state(p)).colour).not.toBe(before);
     const discRed = (await state(p)).colour;
     expect(parseInt(discRed.slice(1, 3), 16)).toBeGreaterThan(parseInt(discRed.slice(3, 5), 16));
+    // a drag from inside out past the mask's edge, and on outside the disc: the pick follows the pointer, held at the mask's nearest place
+    // (the half's edge runs through the middle: a place far out to the left is held near the middle, a pale colour), never stuck where it left
+    await p.mouse.move(dk.x + dk.width * 0.9, dk.y + dk.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(dk.x + dk.width * 0.1, dk.y + dk.height / 2, { steps: 6 });
+    await p.mouse.move(dk.x - dk.width * 0.6, dk.y + dk.height / 2, { steps: 4 });
+    await expect.poll(async () => spread((await state(p)).colour)).toBeLessThan(spread(discRed) / 3);
+    await p.mouse.up();
+    // the mask's Turn, named, and dragged as every number of the app (it was a bare field that only took typing)
+    const turnField = colourPanel.getByRole("spinbutton", { name: "Mask rotation" }), tb = (await turnField.boundingBox())!;
+    await expect(colourPanel.locator(".pt-mask-turn-row")).toContainText("Turn");
+    await p.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(tb.x + tb.width / 2 + 60, tb.y + tb.height / 2, { steps: 6 });
+    await p.mouse.up();
+    await expect.poll(async () => (await gm()).rotation).toBeGreaterThan(0);
+    await command(p, "painting.gamutMask", { rotation: 0 });
     await colourPanel.locator("select[data-view-select]").selectOption("wheel");
     // the On-Canvas Brush Editor: the preset's name and the pixel engine's properties as the original chooses them; a change is the brush's own until Reload
     await command(p, "painting.showPanel", { panel: "brushHud", on: true });
@@ -1980,6 +1996,10 @@ test.describe("the Painting view", () => {
     await expect(p.getByText(/is one of brush/)).toHaveCount(0);
     const own = async (): Promise<{ tool: string; items: number }> => ((await state(p)) as unknown as { vector: { tool: string; items: number } }).vector;
     await expect.poll(async () => (await own()).tool).toBe("shape"); // (the toolbar's tool is the vector layer's, not the canvas's behind)
+    // (and the rail shows it: Shape lit, Select not, and its kinds open beside it; it showed the canvas's tool and never opened before)
+    await expect(tools.locator('.rail-tools [data-tool="shape"]')).toHaveAttribute("aria-checked", "true");
+    await expect(tools.locator('.rail-tools [data-tool="select"]')).toHaveAttribute("aria-checked", "false");
+    await expect(tools.locator('[data-fly="shape"]')).toBeVisible();
     const a = await screenOf(p, 200, 150), b = await screenOf(p, 400, 300);
     await p.mouse.move(a.x, a.y);
     await p.mouse.down();
@@ -4976,13 +4996,14 @@ test.describe("the Painting view", () => {
     await p.mouse.move(sb.x + sb.width / 2 + 3 * (icon + 10), sb.y + sb.height / 2, { steps: 5 });
     await p.mouse.up();
     await expect.poll(async () => { const q = await rects(); return q[2]!.y === q[0]!.y; }).toBe(true);
-    // the right-click menu: Icon Size, then Layout
+    // the right-click menu: the icon size, a slider (never a list of sizes), then Layout
     await box.getByRole("button", { name: /^Move/ }).click({ button: "right" });
     const menu = p.getByRole("menu", { name: "Toolbox" });
-    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Default", "12x12", "14x14", "16x16", "22x22", "32x32", "48x48", "64x64", "Automatic", "Left-to-right", "Right-to-left"]);
-    await expect(menu.locator(".menu-heading")).toHaveText(["Icon Size", "Layout"]);
-    await menu.getByRole("menuitemradio", { name: "32x32" }).click();
+    await expect.poll(() => namesOf(menu.locator('[role^="menuitem"]'))).toEqual(["Automatic", "Left-to-right", "Right-to-left"]);
+    await expect(menu.locator(".menu-heading")).toHaveText(["Layout"]);
+    await menu.getByRole("slider", { name: "Icon size" }).fill("32");
     await expect.poll(async () => (await rects())[0]!.w).toBe(42);
+    await p.keyboard.press("Escape");
     await command(p, "painting.toolbox", { icon: 0 });
     await expect.poll(async () => (await rects())[0]!.w).toBe(icon + 10);
     // Right-to-left: its rows fill from the right

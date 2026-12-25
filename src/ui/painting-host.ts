@@ -39,7 +39,6 @@ import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, ty
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 import { addTipBody } from "./tooltip";
 import { paintingGizmo } from "./painting-gizmo";
-import { wheelScrollsSideways } from "./wheel-sideways";
 
 /**
  * The painting tool in canvast (src/painting/, a package that knows nothing of the app): this file is its one link. It gives the package
@@ -218,15 +217,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           // (the panel says when its selector is the disc: the gamut mask's toolbar is shown with the disc only, as the original's with its wheel)
           const panel = el.closest<HTMLElement>(".pt-panel");
           if (panel) classWhen(panel, "is-disc", () => p.el.dataset["view"] === "circle", [p.el], ["data-view"]);
-          // (its saved colours, one row that scrolls sideways in a panel: the plain wheel scrolls it too)
-          for (const row of p.el.querySelectorAll<HTMLElement>(".cp-swatches")) wheelScrollsSideways(row);
           return { show: (hex) => p.setValue(hex), refresh: () => (p.setSampler(eye.sampler()), p.setSettings(eye.rows())), limit: (l) => p.setDiscLimit(l) };
         },
         blendSample: (current, c, blend) => blendSample(current, c, blend),
         mainColours: (rgba, count) => extractPalette(rgba, count),
         swatchHtml: (hex) => swatchHtml(hex),
         copySwatches: (area) => void copySwatches(area),
-        wheelSideways: (row) => wheelScrollsSideways(row),
         menu: (anchor, title, rows, again) => openMoreMenu(anchor, menuItems(rows), title, again ? { keepOpen: true, refresh: () => menuItems(again()) } : {}),
         pickPicture: async (anchor) => {
           const list = (await session.catalog?.list().catch(() => undefined))?.entries ?? [];

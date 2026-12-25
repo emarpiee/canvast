@@ -1332,9 +1332,6 @@ input[type="radio"]:checked::before { content: ""; width: var(--sp-3); height: v
 .view-settings button:hover { background: var(--hud-hover); }
 /* A pressed button of a bar is filled with the accent: one rule for every bar (what a bar adds to it is kept with the bar). */
 :is(.rail, .dock, .toolbar, .ctx-bar, .hud-controls, .view-settings, .adj-layers, .hud-dev) button[aria-pressed="true"], .rail button[aria-checked="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); }
-/* A pressed, checked or selected button under the pointer stays filled, a step deeper, so its icon and words keep their colour on it (a bar's
-   hover background would otherwise take the fill away and leave a light icon on a light ground). One rule for every bar and segmented control. */
-:is(.rail, .dock, .toolbar, .ctx-bar, .hud-controls, .view-switch, .view-settings, .seg, .adj-layers, .hud-dev) button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]):hover:not(:disabled) { color: var(--hud-accent-fg); background: var(--hud-accent-hover); }
 /* The window with no frame (src/ui/window-frame.ts): a row over the top of the app, which comes from the very top edge and takes no room. Its drag area exists only while it shows. */
 /* (both in the top layer, as popovers: the bare look of one is undone here) */
 .win-edge { position: fixed; inset: 0 0 auto; width: auto; height: var(--edge); margin: 0; padding: 0; background: transparent; border: 0; }
@@ -3826,7 +3823,6 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 /* An icon button that is on (the Library's details, the sort's direction, a file's Properties in the viewer or on a canvas, a panel's toggles): filled
    with the accent, the one look of a pressed button in every bar; favourite and hide show theirs in the icon itself (a filled star, an eye). */
 :is(.assets-btn.is-icon:not([data-action^="favorite"], [data-action^="hide"]), .viewer-head > .vbtn.viewer-details, .panel-head .layer-btn, .adj-row > .adj-switch)[aria-pressed="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); box-shadow: none; }
-:is(.assets-btn.is-icon:not([data-action^="favorite"], [data-action^="hide"]), .viewer-head > .vbtn.viewer-details, .panel-head .layer-btn, .adj-row > .adj-switch)[aria-pressed="true"]:hover:not(:disabled) { color: var(--hud-accent-fg); background: var(--hud-accent-hover); }
 :is(.panel-head, .asset-sec h3) .layer-btn[aria-pressed="false"] { opacity: 1; } /* (an off switch is shown by its colour here, not faded as a layer's eye) */
 
 /* An AI agent's pointer (ADR 0205, ui/agent-pointer.ts): it glides to the control of each command an agent runs and presses it, its command's
@@ -4260,6 +4256,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-value { display: flex; align-items: center; gap: var(--s-2); color: var(--hud-muted); }
 .pt-value input[type="range"] { width: var(--size-slider-w); }
 /* (a pressure switch on: the slider splits in two at its own width, the value and the part left at the lightest pressure) */
+/* (each pressure switch starts its own value, before its name; a wider gap between the two values keeps each switch with its own) */
+.pt-values { gap: var(--s-10); }
 .pt-press-value[data-split] input[type="range"] { width: calc((var(--size-slider-w) - var(--s-2)) / 2); }
 .pt-value output { min-width: 4.5em; color: var(--hud-fg); font-variant-numeric: tabular-nums; }
 .pt-stage { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--canvas-bg); isolation: isolate; }
@@ -4480,6 +4478,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* (the brush in use: its card tinted and a thick vivid ring, the panel's own colour between them, so it stands out among the white cards
    in any theme and accent; the list has room round its cards for it) */
 .pt-brush[aria-selected="true"] { position: relative; border-color: var(--brush-ring); box-shadow: 0 0 0 var(--ring-w) var(--paper), 0 0 0 calc(var(--ring-w) + var(--ring-w-strong)) var(--brush-ring); background: var(--brush-chosen); }
+.pt-brush[aria-selected="true"]:hover { background: color-mix(in oklch, var(--brush-ring) 55%, var(--white)); }
 .pt-brush-pic canvas { display: block; width: 100%; height: auto; }
 .pt-brush-name { font-size: var(--text-xs); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pt-brush-icon { display: block; width: 100%; height: 100%; object-fit: contain; }
@@ -4569,6 +4568,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-mask-edit textarea { resize: vertical; }
 .pt-art-mask-note { color: var(--hud-muted); font-size: var(--text-sm); white-space: nowrap; }
 .adj-num.pt-mask-turn { flex: 0 0 auto; width: calc(var(--ctl) * 2); } /* (the mask's turn: three digits, never the bar's width) */
+.pt-mask-turn-row { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--hud-muted); cursor: ew-resize; } /* (its name and its unit beside it, as every number) */
 /* (the mask toolbar over the Colour panel's selector, as the original's over its wheel: shown only with the disc) */
 .pt-colour-mask { display: none; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); }
 .pt-panel.is-disc .pt-colour-mask { display: flex; }
@@ -4601,6 +4601,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-layer .pt-btn { width: var(--row-btn); height: var(--row-btn); }
 .pt-layer .pt-btn[aria-pressed="false"]:not(.pt-eye) { opacity: var(--mark-opacity, 0.5); }
 .pt-layer .pt-btn[aria-pressed="true"]:not(.pt-eye) { background: transparent; color: inherit; }
+/* (a layer's marks are marks, not filled buttons: under the pointer the plain hover, whether on or off) */
+.pt-layer .pt-btn[aria-pressed="true"]:not(.pt-eye):hover:not(:disabled) { background: var(--hud-hover); color: inherit; }
 .pt-thumb { flex: none; display: grid; place-items: center; width: calc(var(--row-btn) * 1.6); height: var(--row-btn); border-radius: var(--r-xs); background-image: conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0); background-size: var(--s-6) var(--s-6); overflow: hidden; }
 .pt-thumb canvas { max-width: 100%; max-height: 100%; }
 /* a layer row's tip, as the original's: the name over the picture (framed, on the checks) and the layer's switches beside it */
@@ -4792,3 +4794,33 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 
 /* the Colorize mask tool's transparent key stroke: its colour crossed out */
 .pt-label-chip[data-transparent] { background: linear-gradient(to top right, var(--pt-label) calc(50% - var(--line-w)), var(--hud-border) 50%, var(--pt-label) calc(50% + var(--line-w))); }
+
+/* (shared: hovered active) Every button, tab or row that is on (pressed, checked, selected: filled with the accent) keeps that fill under the
+   pointer, a step deeper, and its icon and words keep their colour on it: hovered active is not hovered (a plain hover's wash would take
+   the fill away and leave a dark icon on a dark ground). One rule for the whole app, after every on look: a new on look joins this list
+   (npm run check:components fails otherwise). */
+.toolbar button[aria-checked="true"]:hover:not(:disabled),
+.view-switch button[aria-selected="true"]:hover:not(:disabled),
+.set-tabs button[aria-selected="true"]:hover:not(:disabled),
+.set-keys-bar [data-keys-press][aria-pressed="true"]:hover:not(:disabled),
+:is(.rail, .dock, .toolbar, .ctx-bar, .hud-controls, .view-settings, .adj-layers, .hud-dev) button[aria-pressed="true"]:hover:not(:disabled),
+.rail button[aria-checked="true"]:hover:not(:disabled),
+.me .me-btn[aria-pressed="true"]:hover:not(:disabled),
+.vbtn[data-act="play"][aria-pressed="true"]:hover:not(:disabled),
+.cs-modes button[aria-selected="true"]:hover:not(:disabled),
+.seg button[aria-checked="true"]:hover:not(:disabled),
+.seg button[aria-selected="true"]:hover:not(:disabled),
+.ex-chip[aria-pressed="true"]:hover:not(:disabled),
+.choice-tabs [aria-selected="true"]:hover:not(:disabled),
+.choice-bar [aria-pressed="true"]:hover:not(:disabled),
+.list-dialog .choice-row[aria-selected="true"]:hover:not(:disabled),
+.view-bar .layer-btn[aria-pressed="true"]:hover:not(:disabled),
+.archive-row[aria-selected="true"]:hover:not(:disabled),
+:is(.assets-btn.is-icon:not([data-action^="favorite"], [data-action^="hide"]), .viewer-head > .vbtn.viewer-details, .panel-head .layer-btn, .adj-row > .adj-switch)[aria-pressed="true"]:hover:not(:disabled),
+.layers-only[aria-pressed="true"]:hover:not(:disabled),
+.pl-tabs button[aria-selected="true"]:hover:not(:disabled),
+.tag-chip.is-filter[aria-pressed="true"]:hover:not(:disabled),
+.pt-btn[aria-pressed="true"]:hover:not(:disabled),
+.pt-toolbox .pt-btn[aria-pressed="true"]:hover:not(:disabled),
+.pt-anchors .layer-btn[aria-pressed="true"]:hover:not(:disabled),
+.pt-levels .layer-btn[aria-pressed="true"]:hover:not(:disabled) { color: var(--hud-accent-fg); background: var(--hud-accent-hover); }

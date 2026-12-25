@@ -191,7 +191,7 @@ test("the kinds of the Pen and Shape tools open beside their rail button, centre
   }
 });
 
-test("a plain wheel over a bar's row that is wider than the window scrolls it sideways (every bar: bar.ts syncScroll), not the canvas", async ({ app }) => {
+test("a plain wheel over a row that scrolls sideways scrolls it (every bar, and any row: ui/wheel-sideways.ts), not the canvas", async ({ app }) => {
   const p = app.page;
   await p.setViewportSize({ width: 380, height: 800 });
   const row = p.locator(".hud-controls[data-scroll]"); // (the view controls: wider than a narrow window)
@@ -202,5 +202,17 @@ test("a plain wheel over a bar's row that is wider than the window scrolls it si
   await p.mouse.wheel(0, 200);
   await expect.poll(() => row.evaluate((r) => r.scrollLeft)).toBeGreaterThan(0);
   expect(await p.evaluate(() => window.__canvastDebug.camera()), "the canvas did not move or zoom").toEqual(before);
+  // (any row that scrolls sideways only, not just the bars: one listener for the whole app, a new row needs nothing; it was Shift+wheel there)
+  await p.evaluate(() => {
+    const r = document.createElement("div");
+    r.id = "sideways-row";
+    r.style.cssText = "position:fixed;left:0;top:300px;width:200px;overflow-x:auto;white-space:nowrap;z-index:2147483647";
+    r.textContent = "tab ".repeat(200);
+    document.body.append(r);
+  });
+  const any = p.locator("#sideways-row"), ab = (await any.boundingBox())!;
+  await p.mouse.move(ab.x + 50, ab.y + ab.height / 2);
+  await p.mouse.wheel(0, 200);
+  await expect.poll(() => any.evaluate((r) => r.scrollLeft)).toBeGreaterThan(0);
   expect(app.consoleErrors).toEqual([]);
 });

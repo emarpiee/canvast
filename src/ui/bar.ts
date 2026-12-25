@@ -1,5 +1,4 @@
 import { uiScale } from "./near-selection";
-import { wheelScrollsSideways } from "./wheel-sideways";
 
 /**
  * The one way every bar of the app is built (ADR 0128): a row of `.tb-group`s, each a set of controls that go together. A group shows when
@@ -101,6 +100,5 @@ export function syncScroll(row: HTMLElement): void {
     row.dataset["scrollBound"] = "1";
     row.addEventListener("scroll", () => measureScroll(row), { passive: true });
     // (a plain wheel scrolls the row sideways too, on every bar that uses this)
-    wheelScrollsSideways(row);
   }
 }

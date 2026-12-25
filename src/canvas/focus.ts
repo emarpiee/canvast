@@ -108,16 +108,22 @@ function forward<T extends object>(of: (v: Pick<View, "editor" | "doc">) => T, s
     },
   });
 }
+/** The main view's editor, or the held view's (a vector layer being edited): what the floating toolbar and the Layers read; they hear
+ *  every view's changes and the change of view. */
+export const stagedEditorOf = (main: EditorState): EditorState => mainOrStaged(main, (v) => v.editor, { subscribe: heard.editor, subscribeRedraw: heard.redraw });
 /** The editor of the view in use (its selection, its tool's state); its panels' flags are the main view's. */
 export const editorInUse: EditorState = forward((v) => v.editor, { subscribe: heard.editor, subscribeRedraw: heard.redraw });
 /** The document of the view in use. */
 export const docInUse: DocumentStore = forward((v) => v.doc, { subscribe: heard.doc as Set<(...a: never[]) => void> });
 
 /** One part of the main view, or of the view an AI agent's command runs on: for what never follows a pinned view (the Properties bar, the Layers). */
-export function mainOrStaged<T extends object>(main: T, of: (v: CanvasView) => T): T {
+export function mainOrStaged<T extends object>(main: T, of: (v: CanvasView) => T, subs: Record<string, Set<(...a: never[]) => void>> = {}): T {
   const now = (k: string | symbol): Record<string | symbol, unknown> => (stage && !(typeof k === "string" && APP_FLAGS.has(k)) ? of(stage) : main) as Record<string | symbol, unknown>;
   return new Proxy(main, {
     get: (_t, k) => {
+      // (what listens to it hears the view it reads, whichever that is: a held view's changes, and the change of view, not the main one's alone)
+      const set = typeof k === "string" ? subs[k] : undefined;
+      if (set) return (fn: (...a: never[]) => void) => (set.add(fn), () => void set.delete(fn));
       const target = now(k), v = target[k];
       return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(target) : v;
     },

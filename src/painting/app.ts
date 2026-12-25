@@ -161,8 +161,6 @@ export interface PaintingHost {
   /** A colour's swatch as the colour picker draws it, and a list of them copied as its own are (long press, right click, Ctrl+C). */
   swatchHtml(hex: string): string;
   copySwatches(area: HTMLElement): void;
-  /** A row that scrolls sideways scrolls with the plain mouse wheel too, as the app's bars do (a strip of colours lying down). */
-  wheelSideways(row: HTMLElement): void;
   /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
   /** canvast's selection box (its look, its round turn handle, the tag naming a handle), for the reference images. */
@@ -482,7 +480,7 @@ function readPrefs(raw: string): Prefs {
       cumulative: cleanCumulative(o.cumulative),
       layers: cleanLook(o.layers as Partial<Record<keyof LayersLook, unknown>> | undefined),
       filterPreview: o.filterPreview !== false,
-      toolbox: { icon: (TOOL_ICON_SIZES as readonly unknown[]).includes(o.toolbox?.icon) ? o.toolbox!.icon : 0, dir: o.toolbox?.dir === "ltr" || o.toolbox?.dir === "rtl" ? o.toolbox.dir : "auto" },
+      toolbox: { icon: toolIconOk(o.toolbox?.icon) ? o.toolbox!.icon : 0, dir: o.toolbox?.dir === "ltr" || o.toolbox?.dir === "rtl" ? o.toolbox.dir : "auto" },
       fill: cleanFill(o.fill as Partial<Record<keyof FillOptions, unknown>> | undefined),
       selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, cleanSelect(t, (o.selectTools as Record<string, Partial<Record<keyof SelectToolOptions, unknown>>> | undefined)?.[t])])) as Record<SelectTool, SelectToolOptions>,
       shapes: Object.fromEntries(
@@ -627,8 +625,9 @@ const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna",
 /** The shape tools that paint their outline with the brush (Shift and a drag before one is begun sizes it). */
 const BRUSH_SHAPES: ReadonlySet<Tool> = new Set<Tool>(["line", "rectangle", "oval", "polygon", "polyline", "bezier", "path"]);
 const freehand = (t: Tool): boolean => t === "brush" || t === "multibrush" || t === "dyna" || t === "colorize";
-/** The toolbox's icon sizes, px (its right-click menu); a button is its icon and 10 px. */
-const TOOL_ICON_SIZES = [12, 14, 16, 22, 32, 48, 64] as const;
+/** The toolbox's icon size, px (its right-click menu's slider), from the original's smallest to its largest; a button is its icon and 10 px. */
+const TOOL_ICON_MIN = 12, TOOL_ICON_MAX = 64;
+const toolIconOk = (v: unknown): v is number => typeof v === "number" && Number.isInteger(v) && v >= TOOL_ICON_MIN && v <= TOOL_ICON_MAX;
 /** The toolbox's icon size at first, by the screen's width, as the original's. */
 const defaultToolIcon = (w: number): number => (w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22);
 /** The actions a pie of actions can hold: what each is called, its icon, and what it runs. */
@@ -1121,8 +1120,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         ${actBtn("wrapAround", 'aria-pressed="false"')}
       </div>
       <div class="pt-group pt-values" data-tb="values">
-        <div class="pt-value pt-press-value" data-press-value="opacity"><label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"></label><input type="range" data-opacity-min min="0" max="100" step="1" aria-label="Lightest opacity" hidden><output data-opacity-out></output><button type="button" class="pt-btn" data-press="opacity" aria-pressed="false" aria-label="Pressure for opacity" title="Pressure for opacity: the slider splits in two, the opacity and the lightest opacity at the lightest pressure">${I("chartSpline")}</button></div>
-        <div class="pt-value pt-press-value" data-press-value="size"><label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"></label><input type="range" data-size-min min="0" max="100" step="1" aria-label="Smallest size" hidden><output data-size-out></output><button type="button" class="pt-btn" data-press="size" aria-pressed="false" aria-label="Pressure for size" title="Pressure for size: the slider splits in two, the size and the smallest size at the lightest pressure">${I("chartSpline")}</button></div>
+        <div class="pt-value pt-press-value" data-press-value="opacity"><button type="button" class="pt-btn" data-press="opacity" aria-pressed="false" aria-label="Pressure for opacity" title="Pressure for opacity: the slider splits in two, the opacity and the lightest opacity at the lightest pressure">${I("chartSpline")}</button><label class="pt-value" title="Brush opacity (O)"><span>Opacity</span><input type="range" data-opacity min="1" max="100" step="1" aria-label="Brush opacity"></label><input type="range" data-opacity-min min="0" max="100" step="1" aria-label="Lightest opacity" hidden><output data-opacity-out></output></div>
+        <div class="pt-value pt-press-value" data-press-value="size"><button type="button" class="pt-btn" data-press="size" aria-pressed="false" aria-label="Pressure for size" title="Pressure for size: the slider splits in two, the size and the smallest size at the lightest pressure">${I("chartSpline")}</button><label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"></label><input type="range" data-size-min min="0" max="100" step="1" aria-label="Smallest size" hidden><output data-size-out></output></div>
       </div>
       <span class="pt-bar-fill"></span>
       <div class="pt-group" role="group" aria-label="Tool options" data-tool-opts-bar hidden>${actBtn("toolOptionsPop", 'aria-haspopup="dialog"')}</div>
@@ -1512,7 +1511,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       { name: "Add to palette", hint: "Each sample to the Palette panel's palette", type: "switch", value: prefs.sampler.palette, onChange: (on) => host.runCommand("samplerOptions", { palette: on }) },
     ],
   };
-  for (const cells of panels.colour.querySelectorAll<HTMLElement>(".pt-strip-cells")) (host.copySwatches(cells), host.wheelSideways(cells));
+  for (const cells of panels.colour.querySelectorAll<HTMLElement>(".pt-strip-cells")) host.copySwatches(cells);
   const pickerView = host.colourPicker(panels.colour.querySelector<HTMLElement>("[data-picker]")!, prefs.colour, (hex) => host.runCommand("colour", { hex }), pickerEye, tools.colour!);
   // commands: painting.swap, painting.colour (the second colour, a colour used lately)
   panels.colour.addEventListener("click", (e) => {
@@ -2705,9 +2704,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     e.preventDefault();
     const icon = toolIcon(), d = prefs.toolbox.dir;
     host.menu((e.target as HTMLElement).closest<HTMLElement>("button") ?? panels.tools, "Toolbox", [
-      { name: "Icon Size", icon: "imageUpscale", hint: "", does: ["toolbox"], heading: true },
-      { name: "Default", icon: "imageUpscale", hint: "By the screen's width", does: ["toolbox", { icon: 0 }] },
-      ...TOOL_ICON_SIZES.map((n): PaintMenuRow => ({ name: `${n}x${n}`, icon: "imageUpscale", hint: `Icons ${n} px`, does: ["toolbox", { icon: n }], checked: icon === n })),
+      // (a size is a slider, never a list of sizes; a double-click on it puts back the size the screen's width gives, the original's Default)
+      { name: "Icon size", icon: "imageUpscale", hint: "Its icons, px", does: ["toolbox"], range: { min: TOOL_ICON_MIN, max: TOOL_ICON_MAX, step: 1, value: icon, default: defaultToolIcon(screen.availWidth), option: "icon" } },
       { name: "Layout", icon: "arrowLeftRight", hint: "", does: ["toolbox"], heading: true, sep: true },
       { name: "Automatic", icon: "arrowLeftRight", hint: "From the side it is docked on", does: ["toolbox", { dir: "auto" }], checked: d === "auto" },
       { name: "Left-to-right", icon: "arrowLeftRight", hint: "Its rows fill from the left", does: ["toolbox", { dir: "ltr" }], checked: d === "ltr" },
@@ -7243,7 +7241,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "toolbox": {
         const icon = num(o["icon"]), dir = str(o["dir"]);
         if (icon !== undefined) {
-          if (icon !== 0 && !(TOOL_ICON_SIZES as readonly number[]).includes(icon)) return fail(`"icon" is 0 (by the screen's width) or one of ${TOOL_ICON_SIZES.join(", ")}.`);
+          if (icon !== 0 && !toolIconOk(icon)) return fail(`"icon" is 0 (by the screen's width) or a whole number of px from ${TOOL_ICON_MIN} to ${TOOL_ICON_MAX}.`);
           // (as the original: Default picks the size the screen's width gives, and that size is kept)
           prefs.toolbox.icon = icon || defaultToolIcon(screen.availWidth);
         }

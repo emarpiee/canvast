@@ -7,6 +7,8 @@ import { withStyleLinks } from "../doc/style-links";
 import type { PenStyle } from "../assets/styles";
 import type { Taper } from "../doc/pen-line";
 import { installDoubleReset } from "../ui/double-reset";
+import { installWheelSideways } from "../ui/wheel-sideways";
+import { scrubNumbers } from "../colour-picker/scrub";
 import { installRangeDrag } from "../ui/range-drag";
 import { typingIn } from "../ui/typing";
 import { calmly } from "../ui/redraw";
@@ -18,7 +20,7 @@ import { setCodeNumbers } from "../markdown-editor";
 import { moodboardsToCanvases } from "../pins/migrate";
 import { createCanvasView } from "../canvas/canvas-view";
 import { LIBRARY_DRAG } from "../ui/assets-view";
-import { addCanvasView, type CanvasView, docInUse, holdStage, editorInUse, focusCanvasView, focusedCanvasView, keepStage, mainOrStaged, onStage, partsInUse, routedActions, routedBarActions, setBarActions, setViewActions, staged } from "../canvas/focus";
+import { addCanvasView, type CanvasView, docInUse, holdStage, editorInUse, focusCanvasView, focusedCanvasView, keepStage, mainOrStaged, onStage, stagedEditorOf, partsInUse, routedActions, routedBarActions, setBarActions, setViewActions, staged } from "../canvas/focus";
 import { PINS_MENU_ROWS, mountPins } from "../pins/pins";
 import { FrameIndex } from "../scene/frame-index";
 import type { Choice } from "../canvas/canvas-view";
@@ -294,6 +296,8 @@ async function start(): Promise<void> {
   // (the page read to its end first)
   if (document.readyState === "loading") await new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));
   installCombobox(); // (every dropdown of the app opens the one list: ui/combobox.ts, ADR 0198)
+  scrubNumbers(document.body); // (every number of the app is dragged left or right to change it: one place for all, a nested place keeps its own)
+  installWheelSideways(); // (a plain wheel scrolls whatever scrolls sideways only, everywhere)
   installDoubleReset(); // (a double-click on a value's name puts it back: before the tooltips, so a name says so in its tip)
   installRangeDrag(); // (a slider held with a pen follows it outside the slider, as with a mouse)
   installTooltips(() => settings.get("ui.hints") === "all"); // (every title shows as the app's own tip, whole inside the window: ui/tooltip.ts, B45)
@@ -1374,7 +1378,7 @@ async function start(): Promise<void> {
       return ((!v || v.id === "main" ? main : (made.get(v) ?? made.set(v, make(v.doc, v.editor, v.view, v.index)).get(v)!)) as Record<string | symbol, unknown>)[k];
     } });
   };
-  const stagedEditor = mainOrStaged(editor, (v) => v.editor), stagedDoc = mainOrStaged(doc, (v) => v.doc);
+  const stagedEditor = stagedEditorOf(editor), stagedDoc = mainOrStaged(doc, (v) => v.doc);
   mountLayersPanel(side, stagedEditor, stagedDoc, byView((doc, editor) => ({
     setFlagOn: (ids, flag, on) => setFlagOn(doc, editor, ids, flag, on),
     setClip: (id, clip) => setSheetClip(doc, editor, id, clip),
