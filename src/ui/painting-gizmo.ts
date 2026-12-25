@@ -42,13 +42,31 @@ export const paintingGizmo: RefGizmo = {
     drawBoxOutline(x, frameOf(q).corners, look());
     x.restore();
   },
-  draw(x, q, handle) {
+  draw(x, q, handle, points) {
     const f = frameOf(q), l = look();
     x.save();
     drawBoxOutline(x, f.corners, l);
     handleStyle(x, l);
-    drawSquares(x, boxHandles(f.corners));
+    drawSquares(x, points ?? boxHandles(f.corners));
     if (handle) drawTurnHandle(x, f, handle, l);
+    x.restore();
+  },
+  mark(x, at) {
+    const l = look();
+    x.save();
+    handleStyle(x, l);
+    x.beginPath();
+    x.arc(at[0], at[1], 4, 0, Math.PI * 2);
+    x.fill();
+    x.stroke();
+    x.beginPath();
+    for (const [dx, dy] of [[1, 0], [0, 1]] as const) {
+      x.moveTo(at[0] - dx * 8, at[1] - dy * 8);
+      x.lineTo(at[0] - dx * 5, at[1] - dy * 5);
+      x.moveTo(at[0] + dx * 5, at[1] + dy * 5);
+      x.lineTo(at[0] + dx * 8, at[1] + dy * 8);
+    }
+    x.stroke();
     x.restore();
   },
   keys: (e) => gizmoKeys({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey }),

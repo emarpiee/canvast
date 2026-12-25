@@ -11,6 +11,7 @@
 - **Changed:** one tick for what is chosen in every list of the app (menus and dropdowns, in painting, the canvas, notes and the Library): at the row's right end in the accent; a chosen row no longer looks like the row under the pointer, and a check fails on any other tick ([The interface](MANUAL.md#the-interface-settings-and-keys))
 - **Changed:** the Colour panel's buttons (sliders, eyedropper, settings, turn back) sit in its title bar, as the Layers panel's, in the same size and colour as every panel's own buttons; with title bars off, a panel's own buttons keep a thin row instead of disappearing ([Painting](MANUAL.md#painting))
 - **Changed:** the painting's Reference Images tool has canvast's own selection box: the same square handles and round turn handle, turning just outside a corner, the tag naming what a handle does, a double-click on the turn handle straightening it, and the canvas's keys (`Shift` turns in 15° steps and keeps the shape, `Alt` sizes from the middle; one shared drawing and one key rule for every selection box) ([Painting](MANUAL.md#painting))
+- **Changed:** the painting's Transform tool (Free) draws canvast's one selection box: the same handles, a round turn handle, and its turn point in the same colours; `Shift` turns in the canvas's 15° steps ([Painting](MANUAL.md#painting))
 - **Added:** a double-click on the rotate handle turns what is selected straight again ([Keyboard and pointer reference](MANUAL.md#keyboard-and-pointer-reference))
 - **Added:** with no painting open, a start page: a new painting, one to open, and the paintings opened lately ([Painting](MANUAL.md#painting))
 - **Fixed:** the only open painting could not be closed: its tab stays, with its ×; its name is no longer shown a second time in the top bar ([Painting](MANUAL.md#painting))
@@ -20,6 +21,7 @@
 
 ### Before you update
 
+- The painting's Transform tool (Free) turns in 15° steps with `Shift` (was 7.5°), as the canvas.
 - In the painting's Reference Images tool, `Shift` now turns in 15° steps (was `Alt` or `Ctrl`, 45°) and `Alt` sizes from the middle (was `Ctrl`), as on the canvas.
 
 ## 1.4.363 — Less memory between strokes (2026-12-25)

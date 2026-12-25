@@ -49,13 +49,15 @@ describe("free transform", () => {
     near(apply(matrixOf(r), [200, 150]), [200, 150]);
     expect(r.sx).toBeCloseTo(2, 6);
   });
-  it("turns about the pivot, and with Shift in steps of 7.5°", () => {
+  it("turns about the pivot, and with Shift in canvast's whole 15° steps of its own angle", () => {
     const a = freeArgs(b);
     const r = drag("rotate", a, b, [400, 150], [200, 350], none, opts);
     expect(r.az).toBeCloseTo(Math.PI / 2, 6);
     near(apply(matrixOf(r), [200, 150]), [200, 150]);
     const s = drag("rotate", a, b, [400, 150], [400, 166], { shift: true, alt: false }, opts);
-    expect(s.az / (Math.PI / 24)).toBeCloseTo(Math.round(s.az / (Math.PI / 24)), 6);
+    expect(s.az / (Math.PI / 12)).toBeCloseTo(Math.round(s.az / (Math.PI / 12)), 6);
+    const t = drag("rotate", { ...a, az: Math.PI / 12 }, b, [400, 150], [400, 166], { shift: true, alt: false, turnStep: 15 }, opts);
+    expect(t.az / (Math.PI / 12)).toBeCloseTo(Math.round(t.az / (Math.PI / 12)), 6);
   });
   it("shears along an edge, the pivot kept", () => {
     const a = freeArgs(b), r = drag("bottomShear", a, b, [200, 200], [250, 200], none, opts);

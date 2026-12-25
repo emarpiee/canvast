@@ -136,7 +136,6 @@ export function handleAt(a: FreeArgs, b: Bounds, p: Pt, r: number): Handle {
   return fn;
 }
 
-const SNAP = Math.PI / 4 / 6; // 7.5°
 /** The shortest turn from one angle to another, signed. */
 function shortest(from: number, to: number): number {
   let d = (to - from) % (2 * Math.PI);
@@ -226,6 +225,8 @@ const normAngle = (v: number): number => ((v % (2 * Math.PI)) + 2 * Math.PI) % (
 export interface Keys {
   shift: boolean;
   alt: boolean;
+  /** Degrees a turn steps by while Shift is held: canvast's one rule for every selection box (15°), from the host. */
+  turnStep?: number | null;
 }
 export interface DragOptions {
   /** Scale and the like turn about the pivot (Alt turns it the other way while held). */
@@ -267,7 +268,11 @@ export function drag(fn: Handle, click: FreeArgs, b: Bounds, from: Pt, to: Pt, k
       const det = click.sx * click.sy;
       const theta = (det < 0 ? -1 : 1) * (a2 - a1);
       return keeping(click, anchor, (x) => {
-        if (keys.shift) return { ...x, az: Math.trunc(theta / SNAP + 0.5) * SNAP };
+        if (keys.shift) {
+          // (whole steps of its own angle, as everything turned in canvast)
+          const step = ((keys.turnStep ?? 15) * Math.PI) / 180;
+          return { ...x, az: Math.round((click.az + theta) / step) * step };
+        }
         const clockwise = (theta <= Math.PI && theta >= 0) || theta < -Math.PI;
         const d = Math.abs(shortest(x.az, x.az + theta));
         return { ...x, az: x.az + (clockwise ? d : -d) };

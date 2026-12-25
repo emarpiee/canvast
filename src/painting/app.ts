@@ -4773,33 +4773,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (warping()) return drawWarp(t);
     if (liquifying()) return drawLiquify(t);
     if (meshing()) return drawMesh(t);
-    const z = pose.zoom, m = tfm.matrixOf(t.args), b = t.bounds;
-    const sx = Math.hypot(m[0], m[1]) * z || 1, sy = Math.hypot(m[2], m[3]) * z || 1, maxD = 0.2 * Math.max(1, Math.min(b.x1 - b.x0, b.y1 - b.y0));
-    const dX = Math.min(maxD, 12 / sx), dY = Math.min(maxD, 12 / sy);
-    const path = new Path2D(), map = (q: tfm.Pt): [number, number] => tfm.applyP(t.persp, tfm.mapA(t.args, q)) ?? [0, 0];
-    const poly = (pts: tfm.Pt[]): void => {
-      pts.forEach((q, i) => (i ? path.lineTo(...map(q)) : path.moveTo(...map(q))));
-      path.closePath();
-    };
-    poly([[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]);
-    for (const [, [hx, hy]] of tfm.handles(b)) poly([[hx - dX / 2, hy - dY / 2], [hx + dX / 2, hy - dY / 2], [hx + dX / 2, hy + dY / 2], [hx - dX / 2, hy + dY / 2]]);
-    const [px, py] = tfm.pivotAt(t.args), rx = dX / 2, ry = dY / 2;
-    for (let i = 0; i <= 24; i++) {
-      const a = (i / 24) * Math.PI * 2, q = map([px + rx * Math.cos(a), py + ry * Math.sin(a)]);
-      i ? path.lineTo(q[0], q[1]) : path.moveTo(q[0], q[1]);
-    }
-    for (const [q0, q1] of [[[px - dX - 3 / sx, py], [px + dX + 3 / sx, py]], [[px, py - dY - 3 / sy], [px, py + dY + 3 / sy]]] as Array<[tfm.Pt, tfm.Pt]>) {
-      path.moveTo(...map(q0));
-      path.lineTo(...map(q1));
-    }
+    // (canvast's one selection box: its outline, square handles, round turn handle and the turn point; a press outside it turns it, so the
+    // round handle turns it too)
+    const b = t.bounds, map = (q: tfm.Pt): Pt => toStage(tfm.applyP(t.persp, tfm.mapA(t.args, q)) ?? [0, 0]);
+    const quad = [map([b.x0, b.y0]), map([b.x1, b.y0]), map([b.x1, b.y1]), map([b.x0, b.y1])] as const;
     ox.save();
+    ox.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
     if (t.drag) ox.globalAlpha = 0.1;
-    ox.lineWidth = 2 / z;
-    ox.strokeStyle = "#c0c0c0";
-    ox.stroke(path);
-    ox.lineWidth = 1 / z;
-    ox.strokeStyle = "#000000";
-    ox.stroke(path);
+    host.gizmo.draw(ox, quad, t.drag ? null : host.gizmo.turnAt(quad), tfm.handles(b).map(([, q]) => map(q)));
+    host.gizmo.mark(ox, map(tfm.pivotAt(t.args)));
     ox.restore();
   }
   /** Perspective mode's box, its eight handles (squares in the painting, bent with it) and its vanishing points (red), as the original's. */
@@ -5534,7 +5516,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (tf?.drag) {
       const d = tf.drag;
-      tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, prePersp(tf, at(e)), { shift: e.shiftKey, alt: e.altKey }, prefs.transformTool);
+      tf.args = tfm.drag(d.fn, d.click, tf.bounds, d.from, prePersp(tf, at(e)), { shift: e.shiftKey, alt: e.altKey, turnStep: host.gizmo.keys(e).turnStep ?? 15 }, prefs.transformTool);
       transformPreview();
       return redrawOver();
     }

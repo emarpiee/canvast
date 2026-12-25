@@ -40,8 +40,11 @@ export interface RefGizmo {
   inTurn(at: Pt, box: StageQuad, handle: Pt | null): boolean;
   /** An outline (a picked image's own, dashed when several are picked). */
   outline(x: CanvasRenderingContext2D, box: StageQuad, dashed?: boolean): void;
-  /** The box: outline, square handles, and the turn handle on its stem. */
-  draw(x: CanvasRenderingContext2D, box: StageQuad, handle: Pt | null): void;
+  /** The box: outline, square handles (at `points` when given: a box bent by perspective; else its corners and sides' middles), and the
+   *  turn handle on its stem. */
+  draw(x: CanvasRenderingContext2D, box: StageQuad, handle: Pt | null, points?: readonly Pt[]): void;
+  /** The point a box turns round (a pivot, a hot point): a small ring with a cross, in the box's colours. */
+  mark(x: CanvasRenderingContext2D, at: Pt): void;
   /** The keys held while a handle is dragged, read by canvast's one rule (Shift keeps the shape and turns in 15° steps, Alt from the
    *  middle, Ctrl no snapping). */
   keys(e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): { keepShape: boolean; fromMiddle: boolean; noSnap: boolean; turnStep: number | null };
@@ -281,11 +284,7 @@ export function createRefTool(c: RefToolCtx) {
     if (b) {
       const q = onStage(b);
       c.gizmo.draw(x, q, drag && drag.kind !== "rotate" ? null : c.gizmo.turnAt(q));
-      const hs = c.toStage(hotPoint(b));
-      x.save();
-      x.fillStyle = "#000000";
-      x.fillRect(hs[0] - 3, hs[1] - 3, 6, 6);
-      x.restore();
+      c.gizmo.mark(x, c.toStage(hotPoint(b)));
     }
     if (drag?.kind === "rotate") {
       // (the point it turns round, in red, as the original's)
