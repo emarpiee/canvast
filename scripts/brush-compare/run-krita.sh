@@ -29,6 +29,7 @@ cp -n "$work/tmp/bundle/brushes/"* "$res/brushes/" 2>/dev/null || true
 cp -n "$work/tmp/bundle/patterns/"* "$res/patterns/" 2>/dev/null || true
 # (the original's other bundles it comes with: the RGBA brushes (Impasto and the other thick paints) and the Krita 4 resources their
 # tips and textures come from; their presets compared too, and the bundles kept in compare-out/tmp/extra for canvast to bring in)
+# (and any other bundle already put in compare-out/tmp/extra before this runs: a brush set of its own, its presets compared too)
 extra="$work/tmp/extra"
 mkdir -p "$extra"
 for b in RGBA_brushes Krita_4_Default_Resources; do
@@ -42,8 +43,9 @@ for b in "$extra"/*.bundle; do
   cp -n "$d/brushes/"* "$res/brushes/" 2>/dev/null || true
   cp -n "$d/patterns/"* "$res/patterns/" 2>/dev/null || true
 done
-for f in "$work/tmp/x-RGBA_brushes/paintoppresets/"*.kpp; do
+for f in "$work/tmp/x-"*/paintoppresets/*.kpp; do
   [ -f "$f" ] || continue
+  case "$f" in *x-Krita_4_Default_Resources/*) continue ;; esac
   n="$(basename "$f")"
   cp "$f" "$res/paintoppresets/cmp_$n"
   echo "$n" >> "$work/tmp/list.txt"

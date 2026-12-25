@@ -37,8 +37,8 @@ try {
   if (bundles.length) {
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("painting-brushes").getByRole("button", { name: /Import brushes/ }).click()]);
     await chooser.setFiles(bundles);
-    const want = names.filter((n) => n.startsWith("m)_RGBA")).map((n) => `file:${n}`);
-    await page.waitForFunction((w) => w.every((id) => (window.__canvastDebug.painting()?.brushes ?? []).some((b) => b.id === id)), want, { timeout: 120000 }).catch(() => console.log("canvast: not every RGBA preset came in"));
+    const want = names.map((n) => `file:${n}`);
+    await page.waitForFunction((w) => w.every((id) => (window.__canvastDebug.painting()?.brushes ?? []).some((b) => b.id === id)), want, { timeout: 180000 }).catch(() => console.log("canvast: not every preset of the bundles came in"));
   }
   for (const name of names) {
     const id = `file:${name}`;
