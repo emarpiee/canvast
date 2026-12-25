@@ -1481,11 +1481,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (t.matches("[data-brush-tag]")) host.runCommand("brushTag", { tag: (t as HTMLSelectElement).value });
   });
 
-  // commands: painting.brush (a brush picked)
+  // commands: painting.brush (a brush picked on its press, as the original's list: not when it is let go)
+  panels.brushes.addEventListener("pointerdown", (e) => {
+    if (e.button !== 0) return;
+    const b = (e.target as HTMLElement).closest<HTMLElement>("[data-brush]");
+    if (b && b.dataset["brush"] !== prefs.brush) host.runCommand("brush", { id: b.dataset["brush"] });
+  });
+  // commands: painting.brush (a brush picked with the keys: Enter or Space on it)
   panels.brushes.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const b = t.closest<HTMLElement>("[data-brush]");
-    if (b) host.runCommand("brush", { id: b.dataset["brush"] });
+    if (b && e.detail === 0) host.runCommand("brush", { id: b.dataset["brush"] });
     const bm = t.closest<HTMLElement>("[data-brush-menu]");
     if (bm) brushListMenu(bm);
     const tm = t.closest<HTMLElement>("[data-tag-menu]");
@@ -6839,7 +6845,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
         presetHistory.draw();
         keep();
         syncValues();
-        redraw();
+        // (a brush changes no pixel of the painting: only what is drawn over it, the brush's outline)
+        redrawOver();
         return { ok: true, what: b.name };
       }
       case "size": {

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.403 — Brushes picked at once (2026-12-26)
+
+- **Changed:** in the painting tool, a brush in the Brushes panel is picked on its press, as the original's list, not when the button is let go; and picking one no longer draws the whole painting again (a brush changes none of its pixels), which made picks lag on big paintings ([Painting](MANUAL.md#painting-brushes)).
+
 ## 1.4.402 — Each pressure slider shows its own number (2026-12-26)
 
 - **Changed:** in the painting tool, with pressure on for opacity or size, each of the two sliders has its number right after it (the brush's value, then the lightest pressure's part); the one number stood after the second slider but was the first one's ([Painting](MANUAL.md#painting)).

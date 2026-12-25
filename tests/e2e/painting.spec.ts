@@ -4720,6 +4720,12 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushTag", { tag: "" });
     await p.getByTestId("painting-brushes-bar").getByRole("searchbox", { name: "Find brushes by name" }).fill("test square");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Test Square"]);
+    // a brush is picked on its press, as the original's list, before it is let go
+    const sq = panel.locator(".pt-brush", { hasText: "Test Square" }), sb = (await sq.boundingBox())!;
+    await p.mouse.move(sb.x + sb.width / 2, sb.y + sb.height / 2);
+    await p.mouse.down();
+    await expect(sq).toHaveAttribute("aria-selected", "true");
+    await p.mouse.up();
     // the square tip paints its corners (a round one would not reach them)
     await command(p, "painting.brush", { id: "file:Test_Square.kpp" });
     await expect.poll(async () => (await state(p)).brushes.find((b) => b.id === "file:Test_Square.kpp")?.read).toBe(true);
