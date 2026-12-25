@@ -4,7 +4,7 @@
 //   node scripts/brush-compare/compare.mjs
 // Writes compare-out/sheet-NN.png (the original above, canvast below, each pair named and measured) and compare-out/report.md (every
 // preset by how far apart they are: the line's width and darkness along it, and how much of the stripes it moved).
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { openApp } from "../lib/bench-app.mjs";
 
@@ -32,6 +32,14 @@ try {
   await run("go.painting");
   await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });
   await page.waitForFunction(() => (window.__canvastDebug.painting()?.brushes ?? []).some((b) => b.id.startsWith("file:b)_")), null, { timeout: 60000 });
+  // (the original's other bundles, kept by run-krita.sh: brought in as a person does, by the Brushes panel's Import)
+  const extra = join(out, "tmp", "extra"), bundles = existsSync(extra) ? readdirSync(extra).filter((f) => f.endsWith(".bundle")).map((f) => join(extra, f)) : [];
+  if (bundles.length) {
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("painting-brushes").getByRole("button", { name: /Import brushes/ }).click()]);
+    await chooser.setFiles(bundles);
+    const want = names.filter((n) => n.startsWith("m)_RGBA")).map((n) => `file:${n}`);
+    await page.waitForFunction((w) => w.every((id) => (window.__canvastDebug.painting()?.brushes ?? []).some((b) => b.id === id)), want, { timeout: 120000 }).catch(() => console.log("canvast: not every RGBA preset came in"));
+  }
   for (const name of names) {
     const id = `file:${name}`;
     try {

@@ -27,6 +27,27 @@ for f in "$work/tmp/bundle/paintoppresets/"*.kpp; do
 done
 cp -n "$work/tmp/bundle/brushes/"* "$res/brushes/" 2>/dev/null || true
 cp -n "$work/tmp/bundle/patterns/"* "$res/patterns/" 2>/dev/null || true
+# (the original's other bundles it comes with: the RGBA brushes (Impasto and the other thick paints) and the Krita 4 resources their
+# tips and textures come from; their presets compared too, and the bundles kept in compare-out/tmp/extra for canvast to bring in)
+extra="$work/tmp/extra"
+mkdir -p "$extra"
+for b in RGBA_brushes Krita_4_Default_Resources; do
+  f="$work/tmp/squashfs-root/usr/share/krita/bundles/$b.bundle"
+  if [ -f "$f" ]; then cp "$f" "$extra/"; else echo "no $b.bundle in this Krita"; fi
+done
+for b in "$extra"/*.bundle; do
+  [ -f "$b" ] || continue
+  d="$work/tmp/x-$(basename "$b" .bundle)"
+  rm -rf "$d" && mkdir -p "$d" && (cd "$d" && unzip -q "$b")
+  cp -n "$d/brushes/"* "$res/brushes/" 2>/dev/null || true
+  cp -n "$d/patterns/"* "$res/patterns/" 2>/dev/null || true
+done
+for f in "$work/tmp/x-RGBA_brushes/paintoppresets/"*.kpp; do
+  [ -f "$f" ] || continue
+  n="$(basename "$f")"
+  cp "$f" "$res/paintoppresets/cmp_$n"
+  echo "$n" >> "$work/tmp/list.txt"
+done
 cp -r "$here/krita-plugin/brushcompare" "$res/pykrita/"
 cat > "$res/pykrita/brushcompare.desktop" <<'EOF'
 [Desktop Entry]

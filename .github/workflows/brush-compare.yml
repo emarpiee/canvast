@@ -1,6 +1,6 @@
 # The painting tool's default brushes painted in the original and in canvast, side by side (scripts/brush-compare/), to fix how each
-# brush paints by what is drawn. Run by pushing a branch named compare/… (a workflow not yet on main cannot be run by hand). To
-# compare a few presets only, set COMPARE_ONLY below to a pattern of their file names.
+# brush paints by what is drawn. Run by pushing a branch named compare/… (a workflow not yet on main cannot be run by hand). The
+# original's RGBA brushes are compared too; the branch compare/rgba compares only them.
 name: Brush compare
 
 on:
@@ -27,7 +27,8 @@ jobs:
       - run: npm run build
       - run: node scripts/brush-compare/compare.mjs
         env:
-          COMPARE_ONLY: ""
+          # (a branch compare/rgba compares the RGBA brushes alone; any other compare/… every preset)
+          COMPARE_ONLY: ${{ github.ref_name == 'compare/rgba' && 'RGBA' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
