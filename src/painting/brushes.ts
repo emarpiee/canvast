@@ -319,7 +319,8 @@ export interface Texture {
   /** 0 to 255: outside it the pattern is cut (1: no paint, 2: full paint). */
   cutoff: readonly [left: number, right: number, policy: 0 | 1 | 2];
   offset: readonly [x: number, y: number];
-  /** Per stroke, a random offset up to `maxOffset` on each axis that is on. */
+  /** Per stroke, a random offset across the whole pattern in place of `offset`, on each axis that is on (`maxOffset` only bounds the
+   * offset's slider, as the original's). */
   random: readonly [x: boolean, y: boolean];
   maxOffset: readonly [x: number, y: number];
 }

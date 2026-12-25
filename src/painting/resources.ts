@@ -56,13 +56,15 @@ export function maskOf(t: Texture): Mask | null {
   if (had) return had;
   const p = t.pattern === "grain" ? (patterns.get("grain") ?? (patterns.set("grain", grainPattern()), patterns.get("grain")!)) : patterns.get(t.pattern);
   if (!p) return null;
-  const k = t.scale > 0 ? t.scale : 1, w = Math.max(2, Math.round(p.w * k)), h = Math.max(2, Math.round(p.h * k)), v = new Float32Array(w * h);
+  const k = t.scale > 0 ? t.scale : 1, same = Math.abs(k - 1) < 1e-9;
+  const w = same ? p.w : Math.max(2, Math.round(p.w * k)), h = same ? p.h : Math.max(2, Math.round(p.h * k)), v = new Float32Array(w * h);
+  // (the picture at this size smoothly, as the original scales it: an average of what each pixel covers going down, blended going up)
+  const px = same ? p.px : smoothResize(p.px, p.w, p.h, w, h);
   const [lo, hi, policy] = t.cutoff;
   for (let y = 0; y < h; y++)
     for (let x = 0; x < w; x++) {
-      // (read from the picture at this size: the pixel under the middle of this one)
-      const sx = Math.min(p.w - 1, Math.floor(((x + 0.5) * p.w) / w)), sy = Math.min(p.h - 1, Math.floor(((y + 0.5) * p.h) / h)), o = (sy * p.w + sx) * 4;
-      const gray = Math.floor((p.px[o]! * 11 + p.px[o + 1]! * 16 + p.px[o + 2]! * 5) / 32), alpha = p.px[o + 3]! / 255;
+      const o = (y * w + x) * 4;
+      const gray = Math.floor((px[o]! * 11 + px[o + 1]! * 16 + px[o + 2]! * 5) / 32), alpha = px[o + 3]! / 255;
       let m = (gray / 255) * alpha + (1 - alpha);
       m -= t.brightness;
       m = (m - 0.5) * t.contrast + 0.5;
@@ -77,6 +79,47 @@ export function maskOf(t: Texture): Mask | null {
   const out = { w, h, v };
   if (masks.size > 16) masks.delete(masks.keys().next().value!);
   masks.set(key, out);
+  return out;
+}
+
+/** RGBA pixels at another size, smoothly: each axis in turn, a box average of what an output pixel covers when it shrinks and a
+ * straight blend of its two nearest when it grows; colours weighed by their alpha so clear pixels lend no colour. */
+export function smoothResize(src: Uint8ClampedArray, w: number, h: number, W: number, H: number): Uint8ClampedArray {
+  // (one axis: `n` cells of `stride` apart become `N`, for each of `lines` lines `step` apart)
+  const pass = (a: Float32Array, n: number, N: number, lines: number, stride: number, step: number, outStride: number, outStep: number): Float32Array => {
+    const out = new Float32Array(Math.max(lines * outStep, N * outStride) + 4);
+    const f = n / N;
+    for (let l = 0; l < lines; l++)
+      for (let i = 0; i < N; i++) {
+        const o = l * outStep + i * outStride;
+        if (f > 1) {
+          const s0 = i * f, s1 = s0 + f;
+          let r = 0, g = 0, b = 0, al = 0;
+          for (let s = Math.floor(s0); s < Math.min(n, Math.ceil(s1)); s++) {
+            const wgt = Math.min(s + 1, s1) - Math.max(s, s0), q = l * step + s * stride;
+            r += a[q]! * wgt; g += a[q + 1]! * wgt; b += a[q + 2]! * wgt; al += a[q + 3]! * wgt;
+          }
+          out[o] = r / f; out[o + 1] = g / f; out[o + 2] = b / f; out[o + 3] = al / f;
+        } else {
+          const c = Math.max(0, Math.min(n - 1, (i + 0.5) * f - 0.5)), s = Math.floor(c), t = c - s, s2 = Math.min(n - 1, s + 1);
+          const q = l * step + s * stride, q2 = l * step + s2 * stride;
+          for (let ch = 0; ch < 4; ch++) out[o + ch] = a[q + ch]! * (1 - t) + a[q2 + ch]! * t;
+        }
+      }
+    return out;
+  };
+  const pre = new Float32Array(w * h * 4);
+  for (let i = 0; i < w * h; i++) {
+    const al = src[i * 4 + 3]! / 255;
+    pre[i * 4] = src[i * 4]! * al; pre[i * 4 + 1] = src[i * 4 + 1]! * al; pre[i * 4 + 2] = src[i * 4 + 2]! * al; pre[i * 4 + 3] = src[i * 4 + 3]!;
+  }
+  const across = pass(pre, w, W, h, 4, w * 4, 4, W * 4);
+  const down = pass(across, h, H, W, W * 4, 4, W * 4, 4);
+  const out = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < W * H; i++) {
+    const al = down[i * 4 + 3]!, k = al > 0 ? 255 / al : 0;
+    out[i * 4] = Math.round(down[i * 4]! * k); out[i * 4 + 1] = Math.round(down[i * 4 + 1]! * k); out[i * 4 + 2] = Math.round(down[i * 4 + 2]! * k); out[i * 4 + 3] = Math.round(al);
+  }
   return out;
 }
 

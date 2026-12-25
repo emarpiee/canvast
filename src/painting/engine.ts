@@ -2452,7 +2452,9 @@ export class StrokeSession {
       const [x, y] = points[0]!;
       this.rand = seeded(Math.round(x * 131) * 7919 + Math.round(y * 137) * 104729 + this.style.brush.id.length);
       const t = this.style.brush.texture;
-      if (t) this.texOffset = [t.offset[0] + (t.random[0] ? Math.floor(this.rand() * t.maxOffset[0]) : 0), t.offset[1] + (t.random[1] ? Math.floor(this.rand() * t.maxOffset[1]) : 0)];
+      // (as the original's: a random offset takes the fixed one's place, anywhere across the pattern at its size, once a stroke)
+      const m = t ? maskOf(t) : null;
+      if (t) this.texOffset = [t.random[0] && m ? Math.floor(this.rand() * m.w) : t.offset[0], t.random[1] && m ? Math.floor(this.rand() * m.h) : t.offset[1]];
     }
     this.points.push(...points);
     this.added = null;

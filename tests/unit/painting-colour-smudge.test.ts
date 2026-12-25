@@ -159,6 +159,14 @@ describe("texturing modes, as the original's masking modes", () => {
     expect(r(textureMode("height-photoshop", false, 0.1)(0.5, 1))).toBe(0.5);
     expect(textureMode("linear-dodge", false, 1)(0.5, 0)).toBe(0);
   });
+  it("scales its pattern smoothly, as the original: halved, two pixels become their average; doubled, a blend between them", async () => {
+    const { smoothResize } = await import("../../src/painting/resources");
+    const px = new Uint8ClampedArray([0, 0, 0, 255, 200, 200, 200, 255]);
+    expect([...smoothResize(px, 2, 1, 1, 1)]).toEqual([100, 100, 100, 255]);
+    expect([...smoothResize(px, 2, 1, 4, 1)].filter((_, i) => i % 4 === 0)).toEqual([0, 50, 150, 200]);
+    // (a clear pixel lends no colour to its neighbour)
+    expect([...smoothResize(new Uint8ClampedArray([255, 0, 0, 0, 0, 0, 255, 255]), 2, 1, 1, 1)]).toEqual([0, 0, 255, 128]);
+  });
   it("colours a pixel brush's dab in the Lightness Map and Gradient Map modes", async () => {
     const { textureColour } = await import("../../src/painting/resources");
     const red = [200, 40, 40] as const, light = (c: readonly number[]): number => c[0]! + c[1]! + c[2]!;
