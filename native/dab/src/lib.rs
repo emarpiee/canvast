@@ -16,6 +16,8 @@ mod random;
 mod palette;
 mod oil;
 mod conv;
+mod jsmath;
+mod fill;
 
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;

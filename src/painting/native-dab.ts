@@ -47,6 +47,15 @@ interface Exports {
   index_room(np: number, nl: number): number;
   oil_room(n: number, m: number): number;
   conv_room(nb: number, nt: number, no: number): number;
+  fill_room(n: number): number;
+  fill_within(): number;
+  fill_share(): number;
+  fill_out(): number;
+  fill_k(): number;
+  fill_shares(n: number, mode: number, r0: number, g0: number, b0: number, a0: number, threshold: number, spread: number, until: number, within: number): number;
+  fill_flood(w: number, h: number, sx: number, sy: number, gaps: number): number;
+  fill_gaps(w: number, h: number, gap: number): number;
+  lab_of(r: number, g: number, b: number): number;
   conv_taps(): number;
   conv_at(): number;
   conv_out(): number;
@@ -408,4 +417,44 @@ export function nativeConvolver(nb: number, wt: Float64Array, at: Int32Array, w:
     buf: new Float64Array(mem, b, nb),
     run: (bh, pw, fInv, off) => (e.memory.buffer === mem && made === e && e.conv_direct(w, bh, pw, wt.length, fInv, off) ? new Uint8Array(mem, e.conv_out(), w * bh * 4) : null),
   };
+}
+
+/**
+ * Filling (`floodRegion` and `similarRegion` of `fill.ts`) in the compiled code (`native/dab/src/fill.rs`): the pixels `d` (`w` × `h`)
+ * read in with the Lab constants `k` (LIN, the RGB to XYZ matrix, WX, WZ, fLab's line); `shares` gives each pixel's share as the page's
+ * `opacity` (`mode` 0 the difference, 1 the difference or clear), `flood` the region a click reaches (gaps up to `gap` px closed, from the shares).
+ * Each array is the compiled code's, read before the next call. Null when it cannot.
+ */
+export function nativeFill(d: ArrayLike<number> & { length: number }, w: number, h: number, k: readonly number[]): {
+  shares(mode: number, ref: readonly number[], threshold: number, spread: number, until: boolean, within: Uint8Array | null): Uint8Array | null;
+  flood(sx: number, sy: number, gap: number): Uint8Array | null;
+} | null {
+  const e = ready(), n = w * h;
+  if (!e || !n || d.length < n * 4 || k.length !== 270) return null;
+  const at = e.fill_room(n);
+  new Uint8Array(e.memory.buffer, at, n * 4).set(d instanceof Uint8Array || d instanceof Uint8ClampedArray ? d.subarray(0, n * 4) : Array.from({ length: n * 4 }, (_, i) => d[i]!));
+  new Float64Array(e.memory.buffer, e.fill_k(), 270).set(k);
+  // (its memory may grow in a call, keeping what is in it: every view is made at its use)
+  return {
+    shares: (mode, ref, threshold, spread, until, within) => {
+      if (made !== e) return null;
+      if (within) new Uint8Array(e.memory.buffer, e.fill_within(), n).set(within.subarray(0, n));
+      return e.fill_shares(n, mode, ref[0]!, ref[1]!, ref[2]!, ref[3]!, threshold, spread, until ? 1 : 0, within ? 1 : 0) ? new Uint8Array(e.memory.buffer, e.fill_share(), n) : null;
+    },
+    flood: (sx, sy, gap) => {
+      if (made !== e || (gap > 0 && !e.fill_gaps(w, h, gap))) return null;
+      return e.fill_flood(w, h, sx, sy, gap > 0 ? 1 : 0) ? new Uint8Array(e.memory.buffer, e.fill_out(), n) : null;
+    },
+  };
+}
+
+/** One colour's Lab in the compiled code (its own cube root, the engines'), with the Lab constants `k` of `nativeFill`; null when it
+ *  cannot. */
+export function nativeLab(r: number, g: number, b: number, k: readonly number[]): [number, number, number] | null {
+  const e = ready();
+  if (!e || k.length !== 270) return null;
+  e.fill_room(1);
+  new Float64Array(e.memory.buffer, e.fill_k(), 270).set(k);
+  const o = new Float64Array(e.memory.buffer, e.lab_of(r, g, b), 3);
+  return [o[0]!, o[1]!, o[2]!];
 }

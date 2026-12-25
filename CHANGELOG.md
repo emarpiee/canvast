@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.431 — Bucket fill and magic wand in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, the Fill tool, the magic wand, Select Similar and Enclose and fill find their region in Rust: 3 to 5 times faster on a big painting (a 12-megapixel page fills in under a fifth of a second, with gap closing in under a third), the same region ([Painting brushes](MANUAL.md#painting-brushes)).
+
+### For developers
+
+- `native/dab/src/fill.rs`: `floodRegion`'s shares, `gapMap` and its scanline and gap-closing fills, and `similarRegion` (`nativeFill`); `native/dab/src/jsmath.rs`: the engines' cube root (fdlibm), so colour work in Lab can run in the compiled code with the page's numbers. `painting-fill.test.ts` compares both ways (every option, gaps, a boundary, a selection) and the Lab to the last bit; `differencer` keeps its colours in a table in place of a `Map`.
+
 ## 1.4.430 — Unsharp Mask faster (2026-12-26)
 
 - **Changed:** in the painting tool, Unsharp Mask with Lightness Only works out each pixel's colours once instead of twice: about 1.6 times faster, same pixels ([Painting filters](MANUAL.md#painting-filters)).

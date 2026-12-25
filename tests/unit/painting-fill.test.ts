@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { adjustRegion, antiAliasMask, differencer, floodRegion, opacityOf, similarRegion, type Pixels } from "../../src/painting/fill";
+import { LAB_K, adjustRegion, antiAliasMask, differencer, floodRegion, opacityOf, similarRegion, type Pixels } from "../../src/painting/fill";
 import { labOf } from "../../src/painting/lab";
+import { native, nativeLab, startNativeDab } from "../../src/painting/native-dab";
 
 const pic = (w: number, h: number, at: (x: number, y: number) => readonly [number, number, number, number]): Pixels => {
   const d = new Uint8ClampedArray(w * h * 4);
@@ -61,6 +62,38 @@ describe("the flood fill", () => {
     const closed = floodRegion(open, 20, 20, { threshold: 8, spread: 100, closeGap: 5 });
     expect(closed[0]).toBe(0);
     expect(count(closed)).toBeGreaterThan(200);
+  });
+  it("in the compiled code finds the very same regions: every option, gaps closed, a boundary, a selection", async () => {
+    await startNativeDab();
+    // (its Lab, made with the engines' cube root, is the page's to the last bit: every grey and a spread of colours)
+    for (let i = 0; i < 40000; i++) {
+      const [r, g, b] = i < 256 ? [i, i, i] : [(i * 37) & 255, (i * 101) & 255, (i * 59) & 255];
+      expect(nativeLab(r, g, b, LAB_K), `${r} ${g} ${b}`).toEqual(labOf(r, g, b));
+    }
+    let seed = 4;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    // (rings of line art with gaps, soft shading, speckles of other colours and clear pixels)
+    const art = pic(181, 137, (x, y) => {
+      const line = Math.abs(Math.hypot((x % 60) - 30, (y % 60) - 30) - 22) < 1.5 && (x + y) % 41 > 4, v = line ? 20 : 200 + ((x * 7 + y * 3) % 40);
+      return [v, rnd() < 0.05 ? Math.floor(rnd() * 256) : v, line ? 20 : 180, rnd() < 0.03 ? 0 : rnd() < 0.05 ? 128 : 255];
+    });
+    const sel = Uint8Array.from({ length: 181 * 137 }, (_, i) => ((i % 181) < 150 ? 255 : 0));
+    const both = <T,>(f: () => T): [T, T] => {
+      native.on = false;
+      const js = f();
+      native.on = true;
+      return [js, f()];
+    };
+    for (const o of [{ threshold: 1, spread: 0 }, { threshold: 10, spread: 0 }, { threshold: 30, spread: 60 }, { threshold: 25, spread: 0, closeGap: 6 }, { threshold: 40, spread: 100, closeGap: 3, within: sel }, { threshold: 15, spread: 30, boundary: [20, 20, 20, 255] as const, orTransparent: true }, { threshold: 15, spread: 0, boundary: [20, 20, 20, 255] as const }])
+      for (const [sx, sy] of [[5, 5], [30, 30], [100, 77]] as const) {
+        const [js, rs] = both(() => floodRegion(art, sx, sy, o));
+        expect(count(rs), JSON.stringify({ ...o, within: !!o.within })).toBeGreaterThan(0);
+        expect(rs, `${sx}, ${sy}`).toEqual(js);
+      }
+    for (const [t, spread] of [[1, 0], [8, 20], [40, 100]] as const) {
+      const [js, rs] = both(() => similarRegion(art, [200, 200, 180, 255], t, spread, t === 8 ? sel : null));
+      expect(rs).toEqual(js);
+    }
   });
   it("finds every region of a similar colour", () => {
     const m = similarRegion(ring, BLACK, 8, 100);

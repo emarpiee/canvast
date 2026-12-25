@@ -4,7 +4,12 @@
  * and the region grown, shrunk, softened or smoothed after. A region is a byte a pixel (0 not taken, 255 taken).
  */
 import { featherMask, growMask, shrinkMask, type SelMask } from "./select-filters";
-import { labOf } from "./lab";
+import { LAB_LINE, LIN, RGB_XYZ, WX, WZ, labOf } from "./lab";
+import { nativeFill } from "./native-dab";
+
+/** The Lab constants the compiled code reads (its order: LIN, the matrix, WX, WZ, fLab's line). */
+export const LAB_K: readonly number[] = [...LIN, ...RGB_XYZ.flat(), WX, WZ, ...LAB_LINE];
+const byteColour = (c: readonly number[]): boolean => c.length === 4 && c.every((v) => Number.isInteger(v) && v >= 0 && v <= 255);
 
 /** A picture's pixels, four bytes each (red, green, blue, alpha, not premultiplied), `w` by `h`. */
 export interface Pixels {
@@ -15,13 +20,33 @@ export interface Pixels {
 
 // ---- how different two colours are: their distance in Lab (and in alpha), 0 to 255
 
-/** How different a colour is from the reference: exactly the same or not with a threshold of 1, else their distance. */
-export function differencer(ref: readonly [number, number, number, number], threshold: number): (d: ArrayLike<number>, i: number) => number {
-  const [r0, g0, b0, a0] = ref, lab0 = labOf(r0, g0, b0), cache = new Map<number, number>();
+/**
+ * A difference of each colour worked out once: the last colour asked, then a table of 65536 places by colour (a colour sharing its place
+ * with another is worked out again). `of` gives 0 to 255.
+ */
+function byColour(of: (r: number, g: number, b: number, a: number) => number): (d: ArrayLike<number>, i: number) => number {
+  const keys = new Uint32Array(65536), vals = new Int16Array(65536).fill(-1);
+  let lastKey = -1, lastV = 0;
   return (d, i) => {
     const r = d[i]!, g = d[i + 1]!, b = d[i + 2]!, a = d[i + 3]!, key = ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
-    let v = cache.get(key);
-    if (v !== undefined) return v;
+    if (key === lastKey) return lastV;
+    const at = (key ^ (key >>> 15) ^ (key >>> 26)) & 0xffff;
+    let v = vals[at]!;
+    if (v < 0 || keys[at] !== key) {
+      v = of(r, g, b, a);
+      keys[at] = key;
+      vals[at] = v;
+    }
+    lastKey = key;
+    return (lastV = v);
+  };
+}
+
+/** How different a colour is from the reference: exactly the same or not with a threshold of 1, else their distance. */
+export function differencer(ref: readonly [number, number, number, number], threshold: number): (d: ArrayLike<number>, i: number) => number {
+  const [r0, g0, b0, a0] = ref, lab0 = labOf(r0, g0, b0);
+  return byColour((r, g, b, a) => {
+    let v: number;
     if (threshold === 1) v = (a0 === 0 && a === 0) || (r === r0 && g === g0 && b === b0 && a === a0) ? 0 : 255;
     else if (a0 === 0 || a === 0) v = Math.round((100 / 255) * Math.abs(a0 - a));
     else {
@@ -29,26 +54,22 @@ export function differencer(ref: readonly [number, number, number, number], thre
       const diff = Math.sqrt((lab[0] - lab0[0]) ** 2 + (lab[1] - lab0[1]) ** 2 + (lab[2] - lab0[2]) ** 2 + da * da);
       v = diff > 255 ? 255 : Math.floor(diff);
     }
-    cache.set(key, v);
     return v;
-  };
+  });
 }
 
 /** How different a colour is from the reference or from clear, whichever is nearer (the reference's alpha left out). */
 export function orTransparentDiff(ref: readonly [number, number, number, number], threshold: number): (d: ArrayLike<number>, i: number) => number {
-  const [r0, g0, b0, a0] = ref, lab0 = labOf(r0, g0, b0), cache = new Map<number, number>();
-  return (d, i) => {
-    const r = d[i]!, g = d[i + 1]!, b = d[i + 2]!, a = d[i + 3]!, key = ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
-    let v = cache.get(key);
-    if (v !== undefined) return v;
+  const [r0, g0, b0, a0] = ref, lab0 = labOf(r0, g0, b0);
+  return byColour((r, g, b, a) => {
+    let v: number;
     if (threshold === 1) v = a === 0 || (r === r0 && g === g0 && b === b0 && a === a0) ? 0 : 255;
     else {
       const lab = labOf(r, g, b);
       v = Math.min(Math.min(255, Math.floor(Math.sqrt((lab[0] - lab0[0]) ** 2 + (lab[1] - lab0[1]) ** 2 + (lab[2] - lab0[2]) ** 2))), Math.trunc((a * 100) / 255));
     }
-    cache.set(key, v);
     return v;
-  };
+  });
 }
 
 /**
@@ -143,8 +164,16 @@ export function floodRegion(src: Pixels, sx: number, sy: number, o: FloodOptions
   if (sx < 0 || sy < 0 || sx >= w || sy >= h) return out;
   const s = (sy * w + sx) * 4;
   const ref = o.boundary ?? ([d[s]!, d[s + 1]!, d[s + 2]!, d[s + 3]!] as const);
-  const diff = o.boundary && o.orTransparent ? orTransparentDiff(ref, o.threshold) : differencer(ref, o.threshold), take = opacityOf(o.threshold, o.spread, !!o.boundary);
   const within = o.within ?? null;
+  const gap = Math.max(0, Math.min(32, Math.round(o.closeGap ?? 0)));
+  // (in the compiled code when it is ready: every pixel's share, then the fill; the same region)
+  const nat = byteColour(ref) && (!within || within.length >= w * h) ? nativeFill(d, w, h, LAB_K) : null;
+  const shares = nat?.shares(o.boundary && o.orTransparent ? 1 : 0, ref, o.threshold, o.spread, !!o.boundary, within);
+  if (nat && shares) {
+    const got = nat.flood(sx, sy, gap);
+    if (got) return got.slice();
+  }
+  const diff = o.boundary && o.orTransparent ? orTransparentDiff(ref, o.threshold) : differencer(ref, o.threshold), take = opacityOf(o.threshold, o.spread, !!o.boundary);
   // (each pixel's share, worked out once)
   const share = new Int16Array(w * h).fill(-1);
   const opacity = (i: number): number => {
@@ -155,7 +184,6 @@ export function floodRegion(src: Pixels, sx: number, sy: number, o: FloodOptions
     }
     return v;
   };
-  const gap = Math.max(0, Math.min(32, Math.round(o.closeGap ?? 0)));
   let dist: Uint16Array | null = null;
   if (gap > 0) {
     const wall = new Uint8Array(w * h);
@@ -281,7 +309,11 @@ export function floodRegion(src: Pixels, sx: number, sy: number, o: FloodOptions
 
 /** Every pixel of a colour like `ref` (only where `within` is selected, if given). */
 export function similarRegion(src: Pixels, ref: readonly [number, number, number, number], threshold: number, spread: number, within?: Uint8Array | null): Uint8Array {
-  const { w, h, d } = src, out = new Uint8Array(w * h);
+  const { w, h, d } = src;
+  // (in the compiled code when it is ready: the same shares)
+  const got = byteColour(ref) && (!within || within.length >= w * h) ? nativeFill(d, w, h, LAB_K)?.shares(0, ref, threshold, spread, false, within ?? null) : null;
+  if (got) return got.slice();
+  const out = new Uint8Array(w * h);
   const diff = differencer(ref, threshold), take = opacityOf(threshold, spread, false);
   for (let i = 0; i < w * h; i++) if (!within || within[i]) out[i] = take(diff(d, i * 4));
   return out;

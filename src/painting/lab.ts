@@ -19,14 +19,16 @@ const XYZ_RGB = (() => {
     [(b[0] * c[1] - b[1] * c[0]) / det, (a[1] * c[0] - a[0] * c[1]) / det, (a[0] * b[1] - a[1] * b[0]) / det],
   ];
 })();
-const WX = 0.9642, WZ = 0.8249;
+export const WX = 0.9642, WZ = 0.8249;
+/** fLab's bound, slope and offset (below the bound it is a line). */
+export const LAB_LINE = [(24 / 116) ** 3, 841 / 108, 16 / 116] as const;
 /** Each 8-bit value through the profile's tone curve (to linear light). */
 export const LIN = Float64Array.from({ length: 256 }, (_, i) => {
   const v = i / 255;
   return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
 });
 const enc = (l: number): number => (l <= 0.0031308 ? l * 12.92 : 1.055 * l ** (1 / 2.4) - 0.055);
-const fLab = (t: number): number => (t <= (24 / 116) ** 3 ? (841 / 108) * t + 16 / 116 : Math.cbrt(t));
+const fLab = (t: number): number => (t <= LAB_LINE[0] ? LAB_LINE[1] * t + LAB_LINE[2] : Math.cbrt(t));
 const fLabInv = (t: number): number => (t <= 24 / 116 ? (108 / 841) * (t - 16 / 116) : t * t * t);
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
