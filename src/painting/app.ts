@@ -93,8 +93,8 @@ import { BAR_DEFAULT, cleanBar, openToolbarConfig, SEPARATOR } from "./toolbar-c
 import type { BundleInfo } from "./brush-file";
 import { openResourceManager, type ResourceItem, type ResourceType } from "./resource-manager";
 import { artHex, artisticStart, cleanArtistic, createArtistic, type ArtisticState } from "./artistic-panel";
-import { cleanGamut, createGamutPanel, maskThumb, gamutStart, type GamutState, type MaskItem } from "./gamut-panel";
-import { type GamutMask, maskShapesOf, maskSvg, readMaskSvg } from "./gamut-mask";
+import { cleanGamut, createGamutPanel, maskBarHtml, maskThumb, gamutStart, syncMaskBar, wireMaskBar, type GamutState, type MaskItem } from "./gamut-panel";
+import { type GamutMask, type MaskShape, drawMask, maskClear, maskShapesOf, maskSvg, readMaskSvg } from "./gamut-mask";
 import { cleanTaskSets, createTaskSets, type TaskAction, type TaskSet } from "./task-sets";
 import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
 import { GRID_DEFAULTS, GRID_LOOK, GUIDES_LOOK, PIXEL_GRID_FROM, SNAP_DEFAULTS, guidesTitle, stageMid, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
@@ -126,6 +126,11 @@ export interface PickerEye {
   rows(): ReadonlyArray<{ name: string; hint: string } & ({ type: "switch"; value: boolean; onChange: (on: boolean) => void } | { type: "choice"; value: string; choices: ReadonlyArray<readonly [string, string]>; onChange: (v: string) => void })>;
 }
 
+/** A limit on the Colour panel's disc (the gamut mask): places -1 to 1 across it, hue 0 along +x, hues clockwise. */
+export interface DiscLimit {
+  allows(ux: number, uy: number): boolean;
+  draw(g: CanvasRenderingContext2D, px: number): void;
+}
 export interface PaintingHost {
   /** Run an action as its command (`painting.<action>`); it comes back to `act`. */
   runCommand(action: PaintingAction, options?: Record<string, unknown>): void;
@@ -148,7 +153,7 @@ export interface PaintingHost {
    * settings again.
    */
   /** `tools`: where the picker's own buttons go (the Colour panel's title bar, as every panel's own buttons). */
-  colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void, eye: PickerEye, tools: HTMLElement): { show(hex: string): void; refresh(): void };
+  colourPicker(el: HTMLElement, value: string, pick: (hex: string) => void, eye: PickerEye, tools: HTMLElement): { show(hex: string): void; refresh(): void; limit(l: DiscLimit | null): void };
   /** A sampled colour mixed into `current` as the original's colour sampler does: `blend` % of it, by its alpha (the picker's own maths). */
   blendSample(current: string, c: readonly [number, number, number, number], blend: number): string;
   /** The main colours of a picture's pixels, the most common first (for the Colour panel's colours from the image). */
@@ -1470,7 +1475,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // colour
   panels.colour.classList.add("pt-colour-panel");
-  panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}</div><div class="pt-colour-main"><div class="pt-picker" data-picker></div><div class="pt-strip" data-strip="history" role="group" aria-label="Colour history"><div class="pt-strip-cells"></div>${actBtn("historyClear")}</div><div class="pt-strip" data-strip="common" role="group" aria-label="Colours from image"><div class="pt-strip-cells"></div>${actBtn("commonColours")}</div></div>`;
+  panels.colour.innerHTML = `<div class="pt-colours"><button type="button" class="pt-swatch is-main" data-swatch="main" aria-label="Paint colour" title="Paint colour"></button><button type="button" class="pt-swatch is-second" data-swatch="second" aria-label="Second colour: swap (X)" title="Second colour: swap (X)"></button>${actBtn("swap")}</div><div class="pt-colour-mask" data-colour-mask>${maskBarHtml(I)}</div><div class="pt-colour-main"><div class="pt-picker" data-picker></div><div class="pt-strip" data-strip="history" role="group" aria-label="Colour history"><div class="pt-strip-cells"></div>${actBtn("historyClear")}</div><div class="pt-strip" data-strip="common" role="group" aria-label="Colours from image"><div class="pt-strip-cells"></div>${actBtn("commonColours")}</div></div>`;
   // (its eyedropper, as the original's colour sampler: the painting under the pointer, all visible layers or the current one; elsewhere
   // in the window, the window's picture)
   const pickerEye: PickerEye = {
@@ -1506,10 +1511,29 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The mask being edited, as the original's: its file ("" until saved), its painting, its title and description, and its shapes previewed. */
   let maskEdit: { file: string; title: string; description: string; p: Painting; preview: GamutMask | null } | null = null;
   const gamutPanel = createGamutPanel({ el: panels.gamut, bar: bars.gamut!, list: () => host.gamutMaskFiles(), state: () => prefs.gamut, run: (o) => host.runCommand("gamutMask", o), edit: (o) => host.runCommand("gamutMaskEdit", o), editing: () => maskEdit, icon: I });
+  /** The mask the selectors show: the one being edited (its preview), else the one picked, with its switch and turn. */
+  const maskShown = (): { mask: GamutMask | null; on: boolean; rotation: number; preview?: MaskShape[] } =>
+    maskEdit?.preview ? { mask: maskEdit.preview, on: true, rotation: prefs.gamut.rotation } : { mask: gamutMask, on: prefs.gamut.on, rotation: prefs.gamut.rotation };
+  const colourMaskBar = panels.colour.querySelector<HTMLElement>("[data-colour-mask]")!;
+  wireMaskBar(colourMaskBar, () => prefs.gamut.on, (o) => host.runCommand("gamutMask", o));
+  /**
+   * The mask over the Colour panel's disc, as the original's over its colour wheel (its toolbar shown with the disc only): only the colours
+   * inside it are taken there. Its hues start at the left as the original's wheel's, half a turn from the disc's own.
+   */
+  const syncDiscMask = (): void => {
+    const gm = maskShown(), m = gm.on ? gm.mask : null, turn = gm.rotation + 180;
+    syncMaskBar(colourMaskBar, gm);
+    pickerView.limit(m ? { allows: (ux, uy) => maskClear(m, turn, ux, uy, gm.preview), draw: (g, px) => drawMask(g, m, turn, px / 2, px / 2, px / 2, gm.preview) } : null);
+  };
+  /** The mask changed (picked, switched, turned, previewed): every selector that shows it drawn again. */
+  const gamutChanged = (): void => {
+    artisticPanel.draw();
+    syncDiscMask();
+  };
   const loadGamut = async (): Promise<void> => {
     const f = prefs.gamut.file;
     gamutMask = f ? await gamutPanel.mask(f) : null;
-    artisticPanel.draw();
+    gamutChanged();
   };
   const brushHud = createBrushHud({
     el: panels.brushHud,
@@ -1525,7 +1549,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pic: (el) => drawPic(el),
     icon: (n) => I(n),
   });
-  const artisticPanel = createArtistic({ el: panels.artistic, bar: bars.artistic!, state: () => prefs.artistic, colours: () => ({ fg: prefs.colour, bg: prefs.second }), run: (a, o) => host.runCommand(a, o), menu: (at, t, rows) => host.menu(at, t, rows(), rows), icon: (n) => I(n), gamut: () => (maskEdit?.preview ? { mask: maskEdit.preview, on: true, rotation: prefs.gamut.rotation } : { mask: gamutMask, on: prefs.gamut.on, rotation: prefs.gamut.rotation }) });
+  const artisticPanel = createArtistic({ el: panels.artistic, bar: bars.artistic!, state: () => prefs.artistic, colours: () => ({ fg: prefs.colour, bg: prefs.second }), run: (a, o) => host.runCommand(a, o), menu: (at, t, rows) => host.menu(at, t, rows(), rows), icon: (n) => I(n), gamut: maskShown });
   /** The mask's page in the editor, in px (its SVG's units). */
   const MASK_PAGE = 600;
   /**
@@ -8599,7 +8623,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           const got = maskFromEditor(maskEdit.title, maskEdit.description);
           if (!got) return fail("There are no shapes on the mask's vector layer (maskShapesLayer).");
           maskEdit.preview = got.mask;
-          artisticPanel.draw();
+          gamutChanged();
           return { ok: true, what: "Preview" };
         }
         if (what === "cancel") {

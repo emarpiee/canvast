@@ -2,7 +2,7 @@
 // The Painting view's default brushes: made once from the original's own default bundle (public domain, CC0: its meta.xml says so),
 // written to src/painting/default-brushes.bundle, which the build carries. Not part of the build: run it again only to change the set.
 //
-//   node scripts/painting/default-brushes.mjs <Krita_4_Default_Resources.bundle>
+//   node scripts/painting/default-brushes.mjs <Krita_4_Default_Resources.bundle> <krita/data/gamutmasks>
 //
 // It keeps every preset whose own tips are small (at most 120 KB) and whose settings are not huge (the few that carry whole textures
 // in their settings are left out, to keep the app small), with the tips they use; each preset's picture is made 96 px (its settings
@@ -14,9 +14,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { crc32, deflateRawSync, inflateSync } from "node:zlib";
 
-const src = process.argv[2];
+const src = process.argv[2], masksDir = process.argv[3];
 if (!src) {
-  console.error("Give the original's default bundle: node scripts/painting/default-brushes.mjs <bundle>");
+  console.error("Give the original's default bundle, and its folder of default gamut masks (data/gamutmasks): node scripts/painting/default-brushes.mjs <bundle> [masks folder]");
   process.exit(1);
 }
 const out = resolve(import.meta.dirname, "../../src/painting/default-brushes.bundle");
@@ -77,6 +77,8 @@ for (const f of readdirSync(join(dir, "paintoppresets")).sort()) {
   kept.push(f);
 }
 for (const n of [...tips].sort()) files.push({ path: `brushes/${n}`, bytes: readFileSync(join(tipsDir, n)), type: "brushes", tags: [] });
+// (the original's default gamut masks, as it ships them beside its bundle: GPL, as canvast)
+if (masksDir) for (const f of readdirSync(masksDir).filter((n) => n.endsWith(".kgm")).sort()) files.push({ path: `gamutmasks/${f}`, bytes: readFileSync(join(masksDir, f)), type: "gamutmasks", tags: [] });
 
 const md5 = (b) => createHash("md5").update(b).digest("hex");
 const entry = (f) => ` <manifest:file-entry manifest:media-type="${f.type}" manifest:full-path="${f.path}" manifest:md5sum="${md5(f.bytes)}"${f.tags.length ? `>\n  <manifest:tags>\n${f.tags.map((t) => `   <manifest:tag>${t}</manifest:tag>`).join("\n")}\n  </manifest:tags>\n </manifest:file-entry>` : "/>"}`;

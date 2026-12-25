@@ -1802,6 +1802,22 @@ test.describe("the Painting view", () => {
     await command(p, "painting.gamutMask", { rotation: 180 });
     await p.mouse.click(x2 + (s2 / 2) * 0.93, y2);
     await expect.poll(async () => (await art()).piece).toBe(6);
+    // the Colour panel's disc shows the same mask, as the original's wheel (its toolbar with the disc only); its hues start half a turn from
+    // the original's, so the mask is turned with them: the left half of the original's wheel (the reds) is the disc's right half
+    await command(p, "painting.gamutMask", { rotation: 0 });
+    await command(p, "painting.showPanel", { panel: "colour", on: true });
+    const colourPanel = p.getByTestId("painting-colour");
+    await expect(colourPanel.getByRole("button", { name: "Gamut mask" })).toBeHidden();
+    await colourPanel.locator("select[data-view-select]").selectOption("circle");
+    await expect(colourPanel.getByRole("button", { name: "Gamut mask" })).toHaveAttribute("aria-pressed", "true");
+    const dk = (await colourPanel.locator("[data-disc]").boundingBox())!, before = (await state(p)).colour;
+    await p.mouse.click(dk.x + dk.width * 0.1, dk.y + dk.height / 2);
+    expect((await state(p)).colour).toBe(before);
+    await p.mouse.click(dk.x + dk.width * 0.9, dk.y + dk.height / 2);
+    await expect.poll(async () => (await state(p)).colour).not.toBe(before);
+    const discRed = (await state(p)).colour;
+    expect(parseInt(discRed.slice(1, 3), 16)).toBeGreaterThan(parseInt(discRed.slice(3, 5), 16));
+    await colourPanel.locator("select[data-view-select]").selectOption("wheel");
     // the On-Canvas Brush Editor: the preset's name and the pixel engine's properties as the original chooses them; a change is the brush's own until Reload
     await command(p, "painting.showPanel", { panel: "brushHud", on: true });
     const hud = p.locator("[data-hud-rows]");

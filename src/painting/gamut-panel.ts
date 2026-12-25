@@ -25,6 +25,34 @@ export function cleanGamut(v: unknown): GamutState {
   return { file: typeof o["file"] === "string" ? o["file"].slice(0, 500) : "", on: o["on"] === true, rotation: r, removed: Array.isArray(o["removed"]) ? o["removed"].filter((x): x is string => typeof x === "string").slice(0, 5000) : [] };
 }
 
+/**
+ * The mask toolbar, as the original's (over its colour wheel and its artistic selector): the mask switched on or off, a note while it is
+ * off, and its turn. One toolbar for every selector that shows the mask.
+ */
+export function maskBarHtml(icon: (name: string) => string): string {
+  return `<button type="button" class="pt-btn" data-art-mask aria-label="Gamut mask">${icon("gamutMask")}</button><span class="pt-art-mask-note" data-art-mask-note></span><input type="number" class="adj-num" data-art-rot min="0" max="359" step="1" aria-label="Mask rotation" title="The mask's turn, in degrees clockwise">`;
+}
+/** The toolbar shown as the mask is: off without a mask, its turn only while it is on. */
+export function syncMaskBar(bar: HTMLElement, gm: { mask: GamutMask | null; on: boolean; rotation: number }): void {
+  const on = gm.on && !!gm.mask, b = bar.querySelector<HTMLButtonElement>("[data-art-mask]")!, rot = bar.querySelector<HTMLInputElement>("[data-art-rot]")!;
+  b.disabled = !gm.mask;
+  b.setAttribute("aria-pressed", String(on));
+  b.title = gm.mask ? (on ? "Gamut mask on" : "Gamut mask off") : "Select a mask in \u201cGamut Masks\u201d docker";
+  bar.querySelector<HTMLElement>("[data-art-mask-note]")!.textContent = gm.mask && !on ? "Mask is disabled" : "";
+  rot.hidden = !on;
+  if (rot !== document.activeElement) rot.value = String(gm.rotation);
+}
+/** The toolbar's switch and turn run the mask's command. */
+export function wireMaskBar(bar: HTMLElement, on: () => boolean, run: (o: Record<string, unknown>) => void): void {
+  // commands: painting.gamutMask (the mask switched on or off)
+  bar.querySelector("[data-art-mask]")!.addEventListener("click", () => run({ on: !on() }));
+  // commands: painting.gamutMask (the mask's turn)
+  bar.querySelector("[data-art-rot]")!.addEventListener("change", (e) => {
+    const v = Number((e.target as HTMLInputElement).value);
+    if (Number.isFinite(v)) run({ rotation: ((Math.round(v) % 360) + 360) % 360 });
+  });
+}
+
 export interface GamutPanelCtx {
   el: HTMLElement;
   bar: HTMLElement;

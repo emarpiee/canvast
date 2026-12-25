@@ -701,6 +701,7 @@ Exhibit B - "Incompatible With Secondary Licenses" Notice
 ## Krita (the Painting view)
 
 - The Painting view's first implementation is based on Krita (krita.org): its tools, brush engines, panels, file formats and behaviour follow Krita's, read from its source. Krita is free software under the GNU General Public License (version 2 or later for most of its code, version 3 or later as a whole), and is copyright the Krita developers and contributors. canvast is under the GNU GPL version 3 or later, so the parts that follow Krita's code are under that licence too.
+- Krita's six default gamut masks (`gamutmasks/*.kgm` from Krita's `krita/data/gamutmasks`) are carried in `src/painting/default-brushes.bundle`, unchanged, under the GNU General Public License as Krita's other data, like canvast itself.
 - Krita's name is used only to say where the Painting view comes from; canvast is not made or endorsed by the Krita project or the KDE community.
 
 ## Krita's default brush presets

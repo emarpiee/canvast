@@ -19,6 +19,10 @@
 
 - **Changed:** the Brushes panel holds only the tags, the brushes and the search, as Krita's: size and opacity are on the bar, a brush's curves in the brush editor, and the pressure curve for every brush in the new **Tablet Settings** (the Settings menu) ([Painting brushes](MANUAL.md#painting-brushes))
 
+- **Fixed:** the gamut mask works as Krita's: it is shown over the Colour panel's *Colour disc* too (only the colours inside it can be taken there, with the mask's switch and turn over the disc, shown with the disc only), turned with the disc's hues so it always covers the same colours, and Krita's six default masks come with the app ([The Painting view](MANUAL.md#the-painting-view))
+- **Fixed:** the pressure curves (Tablet Settings, the brush editor, Curves) are drawn sharp at any size ([Painting brushes](MANUAL.md#painting-brushes))
+- **Fixed:** Ctrl+Enter opens the command palette in the Painting view too, and Ctrl with the right button takes the second colour instead of opening the pie ([Painting](MANUAL.md#painting))
+
 ### Before you update
 
 - PhotoCraft is gone

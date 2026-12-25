@@ -1,6 +1,6 @@
 /**
  * A curve drawn to be bent: a grid of quarters, the curve, and its points as dots. A press near a point picks it; a press on the line
- * elsewhere adds a point there. Used by the pressure curve (Tool options) and by Curves (filters).
+ * elsewhere adds a point there. Used by the pressure curve (Tablet Settings), the brush editor's curves and Curves (filters).
  */
 import { type Curve, curveAt, movePoint } from "./curve";
 
@@ -8,17 +8,21 @@ const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
 
 /** Draw the curve (`at`: how its line is worked out, by default the pressure curves' own spline; `under`: drawn first, as a filter's
  *  histogram behind its curve). */
-/** The room kept round the curve inside its canvas, canvas px: a point at a corner is drawn whole. */
+/** The room kept round the curve inside its canvas, in the canvas's shown px: a point at a corner is drawn whole. */
 const EDGE = 7;
 
 export function drawCurve(c: HTMLCanvasElement, cur: Curve, at: (cur: Curve, x: number) => number = curveAt, under?: (x: CanvasRenderingContext2D, w: number, h: number) => void): void {
   const x = c.getContext("2d")!;
   const css = getComputedStyle(c);
-  x.setTransform(1, 0, 0, 1, 0, 0);
-  x.clearRect(0, 0, c.width, c.height);
+  // (as sharp as the screen shows it: its pixels as many as its shown size has, drawn in its shown px; not laid out yet, in its own)
+  const sw = c.clientWidth, sh = c.clientHeight, dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1;
+  if (sw > 0 && sh > 0 && (c.width !== Math.round(sw * dpr) || c.height !== Math.round(sh * dpr))) (c.width = Math.round(sw * dpr)), (c.height = Math.round(sh * dpr));
+  const W = sw > 0 ? sw : c.width, H = sh > 0 ? sh : c.height;
+  x.setTransform(c.width / W, 0, 0, c.height / H, 0, 0);
+  x.clearRect(0, 0, W, H);
   // (drawn inside the room kept round it: 0 and 1 are EDGE in from the canvas's sides)
   x.translate(EDGE, EDGE);
-  const w = c.width - 2 * EDGE, h = c.height - 2 * EDGE;
+  const w = W - 2 * EDGE, h = H - 2 * EDGE;
   under?.(x, w, h);
   x.strokeStyle = css.getPropertyValue("--pt-grid") || "rgba(128,128,128,.35)";
   x.lineWidth = 1;
@@ -49,7 +53,7 @@ export function drawCurve(c: HTMLCanvasElement, cur: Curve, at: (cur: Curve, x: 
 
 /** Where a pointer is on the curve's canvas, 0 to 1 across and up. */
 export function curvePoint(c: HTMLCanvasElement, e: PointerEvent): [number, number] {
-  const r = c.getBoundingClientRect(), ex = (EDGE / c.width) * r.width, ey = (EDGE / c.height) * r.height;
+  const r = c.getBoundingClientRect(), ex = (EDGE / (c.clientWidth || c.width)) * r.width, ey = (EDGE / (c.clientHeight || c.height)) * r.height;
   return [clamp01((e.clientX - r.left - ex) / (r.width - 2 * ex)), clamp01(1 - (e.clientY - r.top - ey) / (r.height - 2 * ey))];
 }
 

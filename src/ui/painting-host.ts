@@ -32,6 +32,7 @@ import { resizeEdges, resized } from "./resize-edges";
 import { openMoreMenu, type MenuItem } from "./more-menu";
 import { openLibraryPicker } from "./library-picker";
 import { openColourPopover, pickerPrefs, windowPicture } from "./colour-popover";
+import { classWhen } from "./class-when";
 import { blendSample, copySwatches, createColourPicker, swatchHtml } from "../colour-picker";
 import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
 import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor } from "../painting";
@@ -214,9 +215,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
             sampler: eye.sampler(), onSampler: (s) => eye.onSampler(s), sample: (x, y, r) => eye.sample(x, y, r), onSample: (hex) => eye.onSample(hex), settings: eye.rows(),
           });
           el.append(p.el);
+          // (the panel says when its selector is the disc: the gamut mask's toolbar is shown with the disc only, as the original's with its wheel)
+          const panel = el.closest<HTMLElement>(".pt-panel");
+          if (panel) classWhen(panel, "is-disc", () => p.el.dataset["view"] === "circle", [p.el], ["data-view"]);
           // (its saved colours, one row that scrolls sideways in a panel: the plain wheel scrolls it too)
           for (const row of p.el.querySelectorAll<HTMLElement>(".cp-swatches")) wheelScrollsSideways(row);
-          return { show: (hex) => p.setValue(hex), refresh: () => (p.setSampler(eye.sampler()), p.setSettings(eye.rows())) };
+          return { show: (hex) => p.setValue(hex), refresh: () => (p.setSampler(eye.sampler()), p.setSettings(eye.rows())), limit: (l) => p.setDiscLimit(l) };
         },
         blendSample: (current, c, blend) => blendSample(current, c, blend),
         mainColours: (rgba, count) => extractPalette(rgba, count),

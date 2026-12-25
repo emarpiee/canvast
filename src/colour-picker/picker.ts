@@ -122,6 +122,18 @@ export interface SwatchGroup {
   colours: readonly string[];
 }
 
+/**
+ * A limit on the colour disc (a painter's gamut mask): what may be taken, drawn over the disc. Places are in the disc's own units, -1 to 1
+ * across it from its middle (y down), with hue 0 along +x and the hues going clockwise: the picker turns the limit with the disc's hues,
+ * so it always covers the same colours.
+ */
+export interface DiscLimit {
+  /** Whether the colour at this place may be taken. */
+  allows(ux: number, uy: number): boolean;
+  /** Draw the limit over the disc on a square canvas `px` wide (its middle at px / 2, the disc's edge at px / 2 from it). */
+  draw(g: CanvasRenderingContext2D, px: number): void;
+}
+
 export interface PickerOptions {
   value?: string;
   model?: Model;
@@ -187,6 +199,8 @@ export interface PickerOptions {
   square?: SquareKind;
   onSquare?: (kind: SquareKind) => void;
   onSliders?: (on: boolean) => void;
+  /** A limit on the colour disc (default none): only the colours it allows are taken there, and it is drawn over the disc. */
+  discLimit?: DiscLimit | null;
   /** How far the shape inside the wheel (the square, the triangle) and the hues are turned, in degrees clockwise (default 0, 0). */
   turn?: { shape: number; hue: number };
   onTurn?: (turn: { shape: number; hue: number }) => void;
@@ -214,6 +228,8 @@ export interface ColourPicker {
   setGroups(groups: readonly SwatchGroup[]): void;
   /** A new side for the hue ring, in CSS px (at least 120): every layout is laid out and painted again at it (for a picker that fills a panel). */
   setSize(px: number): void;
+  /** A limit on the colour disc from outside (null: none), drawn again at once. */
+  setDiscLimit(limit: DiscLimit | null): void;
   destroy(): void;
 }
 
@@ -387,6 +403,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     <div class="cp-disc" data-disc title="${esc(L.spinHint)}">
       <button type="button" class="cp-turn-reset" data-turn-reset hidden title="${esc(L.turnReset)}" aria-label="${esc(L.turnReset)}">${UNDO_TURN}</button>
       <canvas class="cp-disc-box" data-disc-box width="${SHAPE_MAX}" height="${SHAPE_MAX}"></canvas>
+      <canvas class="cp-disc-limit" data-disc-limit hidden></canvas>
       <span class="cp-thumb" data-disc-thumb></span>
     </div>
     <div class="cp-plane" data-plane>
@@ -427,6 +444,24 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   const disc = q<HTMLElement>("[data-disc]");
   const discBox = q<HTMLCanvasElement>("[data-disc-box]");
   const discThumb = q<HTMLElement>("[data-disc-thumb]");
+  const discLimitBox = q<HTMLCanvasElement>("[data-disc-limit]");
+  let discLimit: DiscLimit | null = options.discLimit ?? null;
+  /** The disc's limit drawn over it, as finely as the screen shows it (again when the disc is sized or the limit changes). */
+  const paintDiscLimit = (): void => {
+    discLimitBox.hidden = !discLimit;
+    if (!discLimit) return;
+    const px = Math.max(32, Math.round(size * (typeof devicePixelRatio === "number" ? devicePixelRatio : 1)));
+    if (discLimitBox.width !== px) discLimitBox.width = discLimitBox.height = px;
+    const g = discLimitBox.getContext("2d");
+    if (!g) return;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, px, px);
+    // (turned with the hues, about the middle)
+    g.translate(px / 2, px / 2);
+    g.rotate((turn.hue * Math.PI) / 180);
+    g.translate(-px / 2, -px / 2);
+    discLimit.draw(g, px);
+  };
   const plane = q<HTMLElement>("[data-plane]");
   const planeBox = q<HTMLCanvasElement>("[data-plane-box]");
   const planeArea = q<HTMLElement>("[data-plane-area]");
@@ -798,6 +833,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     place();
     scheduleBox();
     show();
+    paintDiscLimit();
     if (notify) options.onTurn?.({ ...turn });
   };
   const apply = (e: PointerEvent): void => {
@@ -820,6 +856,12 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       const r = disc.getBoundingClientRect();
       const dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
       const out = Math.min(1, Math.hypot(dx, dy) / (r.width / 2));
+      // (a limit on the disc: a place it does not allow takes nothing, and the colour stays as it was)
+      if (discLimit) {
+        const d = Math.hypot(dx, dy) || 1, k = (out * (r.width / 2)) / d / (r.width / 2), a = (-turn.hue * Math.PI) / 180;
+        const ux = dx * k, uy = dy * k;
+        if (!discLimit.allows(ux * Math.cos(a) - uy * Math.sin(a), ux * Math.sin(a) + uy * Math.cos(a))) return;
+      }
       setTriple(axisNow() === 2 ? { h: hueFrom(dx, dy), s: out } : { h: hueFrom(dx, dy), x: out });
     } else if (mode === "area" && activeArea === area) {
       const [u, v] = inSquare(localOf(e, wheel));
@@ -1234,6 +1276,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     place();
     boxKey = "";
     show();
+    paintDiscLimit();
   };
   // ---- fit: the box's room decides the ring's size and whether the other parts are under it or beside it
   let fitBox: HTMLElement | null = null, fitSeen: ResizeObserver | null = null;
@@ -1307,6 +1350,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     fitSeen.observe(root);
   }
 
+  paintDiscLimit();
   const api: ColourPicker = {
     el: root,
     setSampler(s) {
@@ -1347,6 +1391,10 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
       show();
     },
     setSize: (px) => resize(px, MIN_SIZE),
+    setDiscLimit(limit) {
+      discLimit = limit;
+      paintDiscLimit();
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;

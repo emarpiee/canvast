@@ -347,7 +347,8 @@ export function openTabletSettings(ctx: ImageWindowCtx, curve: { get(): Curve; k
   const c = dlg.querySelector<HTMLCanvasElement>("[data-curve]")!;
   const show = (): void => drawCurve(c, curve.get());
   editCurve(dlg, "[data-curve]", () => curve.get(), drawCurve, (points) => curve.keep(points));
-  show();
+  // (drawn again at its shown size: once laid out, and as the window is sized)
+  new ResizeObserver(show).observe(c);
 }
 
 export function openTabletTester(ctx: ImageWindowCtx): void {

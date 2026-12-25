@@ -4563,6 +4563,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-mask-edit { display: grid; gap: var(--s-2); margin: 0 0 var(--s-4); padding: 0; border: 0; min-width: 0; }
 .pt-mask-edit textarea { resize: vertical; }
 .pt-art-mask-note { color: var(--hud-muted); font-size: var(--text-sm); white-space: nowrap; }
+/* (the mask toolbar over the Colour panel's selector, as the original's over its wheel: shown only with the disc) */
+.pt-colour-mask { display: none; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); }
+.pt-panel.is-disc .pt-colour-mask { display: flex; }
 .pt-artistic { display: block; width: 100%; aspect-ratio: 1; touch-action: none; border-radius: var(--r-sm); }
 .pt-mixer { display: grid; grid-template-columns: auto repeat(6, minmax(0, 1fr)); gap: var(--s-2); align-items: stretch; }
 .pt-mixer-current { grid-row: 1; inline-size: calc(var(--ctl) * 1.4); block-size: 100%; aspect-ratio: auto; cursor: default; }

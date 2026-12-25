@@ -6,6 +6,7 @@
  */
 import type { PaintingAction } from "./actions";
 import { type GamutMask, type MaskShape, MASK_CLEAR, MASK_FILL, drawMask, maskClear } from "./gamut-mask";
+import { maskBarHtml, syncMaskBar, wireMaskBar } from "./gamut-panel";
 import type { PaintMenuRow } from "./layers-panel";
 
 export type ArtModel = "hsy" | "hsv" | "hsl" | "hsi";
@@ -138,7 +139,7 @@ const GREY = "#808080", DARK = "#323232", LIGHT = "#c8c8c8", SEL_DARK = "#1e1e1e
 const QT_GRAY = "#a0a0a4";
 
 export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: number; s: number; x: number; piece: number; ring: number; light: number } } {
-  c.bar.innerHTML = `<button type="button" class="pt-btn" data-art-mask aria-label="Gamut mask">${c.icon("gamutMask")}</button><span class="pt-art-mask-note" data-art-mask-note></span><input type="number" class="adj-num" data-art-rot min="0" max="359" step="1" aria-label="Mask rotation" title="The mask's turn, in degrees clockwise"><button type="button" class="pt-btn" data-art-wheel data-view-state aria-haspopup="menu" aria-label="Color wheel preferences" title="Color wheel preferences">${c.icon("target")}</button><button type="button" class="pt-btn" data-art-dock data-view-state aria-haspopup="menu" aria-label="Docker settings" title="Docker settings">${c.icon("settings")}</button>`;
+  c.bar.innerHTML = `${maskBarHtml(c.icon)}<button type="button" class="pt-btn" data-art-wheel data-view-state aria-haspopup="menu" aria-label="Color wheel preferences" title="Color wheel preferences">${c.icon("target")}</button><button type="button" class="pt-btn" data-art-dock data-view-state aria-haspopup="menu" aria-label="Docker settings" title="Docker settings">${c.icon("settings")}</button>`;
   c.el.innerHTML = `<canvas class="pt-artistic" data-artistic aria-label="Artistic color selector: a click on a piece takes its colour, the strip at the left its value; the right button sets the background colour"></canvas>`;
   const cv = c.el.querySelector<HTMLCanvasElement>("[data-artistic]")!;
   // (the colour shown, its piece, ring and value step, as the original keeps them while it is used)
@@ -169,13 +170,7 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
   const allowed = (h: number, sat: number): boolean => !st().enforce || clear(h, sat);
   /** The mask's switch and turn on the bar, as the original's mask toolbar. */
   function syncBar(): void {
-    const gm = c.gamut(), on = gm.on && !!gm.mask, b = c.bar.querySelector<HTMLButtonElement>("[data-art-mask]")!, rot = c.bar.querySelector<HTMLInputElement>("[data-art-rot]")!;
-    b.disabled = !gm.mask;
-    b.setAttribute("aria-pressed", String(on));
-    b.title = gm.mask ? (on ? "Gamut mask on" : "Gamut mask off") : "Select a mask in \u201cGamut Masks\u201d docker";
-    c.bar.querySelector<HTMLElement>("[data-art-mask-note]")!.textContent = gm.mask && !on ? "Mask is disabled" : "";
-    rot.hidden = !on;
-    if (rot !== document.activeElement) rot.value = String(gm.rotation);
+    syncMaskBar(c.bar, c.gamut());
   }
 
   function syncFg(): void {
@@ -456,13 +451,7 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
       { name: "Value Scale Steps", icon: "target", hint: "1: continuous", does: ["artistic"], range: { min: 1, max: 30, step: 1, value: s.defaults[2], default: 11, option: "defValue" } },
     ];
   };
-  // commands: painting.gamutMask (the mask switched on or off)
-  c.bar.querySelector("[data-art-mask]")!.addEventListener("click", () => c.run("gamutMask", { on: !c.gamut().on }));
-  // commands: painting.gamutMask (the mask's turn)
-  c.bar.querySelector("[data-art-rot]")!.addEventListener("change", (e) => {
-    const v = Number((e.target as HTMLInputElement).value);
-    if (Number.isFinite(v)) c.run("gamutMask", { rotation: ((Math.round(v) % 360) + 360) % 360 });
-  });
+  wireMaskBar(c.bar, () => c.gamut().on, (o) => c.run("gamutMask", o));
   // view-state: (opens the panel's menus; their rows run painting.artistic)
   c.bar.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, w = t.closest<HTMLElement>("[data-art-wheel]"), d = t.closest<HTMLElement>("[data-art-dock]");

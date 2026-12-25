@@ -199,6 +199,20 @@ try {
     console.log("blur pick:", JSON.stringify(await run("painting.brush", { id: "file:k)_Blender_Blur.kpp" })));
   } catch (err) { console.log("default brushes", String(err).slice(0, 160)); }
   try {
+    // (a default mask picked: shown over the Colour panel's disc, with its toolbar)
+    await run("painting.showPanel", { panel: "gamut", on: true });
+    await page.locator("[data-mask]").first().waitFor({ timeout: 15000 });
+    console.log("default masks", await page.locator("[data-mask]").count());
+    await page.locator('[data-mask="Complementary.kgm"]').click();
+    await run("painting.showPanel", { panel: "colour", on: true });
+    const cp = page.getByTestId("painting-colour");
+    await cp.locator("select[data-view-select]").selectOption("circle");
+    await page.waitForTimeout(500);
+    await cp.screenshot({ path: "look-disc-mask.png" });
+    await page.getByTestId("painting-gamut").screenshot({ path: "look-gamut-panel.png" });
+    await cp.locator("select[data-view-select]").selectOption("wheel");
+  } catch (err) { console.log("disc mask", String(err).slice(0, 200)); }
+  try {
     await run("painting.tabletSettings");
     await page.getByTestId("painting-tablet-settings").screenshot({ path: "look-tablet-settings.png" });
     await page.keyboard.press("Escape");
