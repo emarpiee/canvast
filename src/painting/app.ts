@@ -4817,9 +4817,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const quad = [map([b.x0, b.y0]), map([b.x1, b.y0]), map([b.x1, b.y1]), map([b.x0, b.y1])] as const;
     ox.save();
     ox.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
-    if (t.drag) ox.globalAlpha = 0.1;
+    // (shown whole while dragged, as the canvas's box; with a tag at the pointer: the angle while turning, the size in px while sizing, as
+    // the canvas's tags (the painting has a size of its own, so px, where the endless canvas shows a ratio))
     host.gizmo.draw(ox, quad, t.drag ? null : host.gizmo.turnAt(quad), tfm.handles(b).map(([, q]) => map(q)));
     host.gizmo.mark(ox, map(tfm.pivotAt(t.args)));
+    const fn = t.drag?.fn;
+    if (fn && cursor && fn !== "move" && fn !== "pivot" && !fn.endsWith("Shear")) {
+      const deg = ((((t.args.az * 180) / Math.PI) % 360) + 360) % 360;
+      const text = fn === "rotate" || fn === "perspective" ? `${Number(deg.toFixed(1))}°` : `${Math.round(Math.abs((b.x1 - b.x0) * t.args.sx))} × ${Math.round(Math.abs((b.y1 - b.y0) * t.args.sy))} px`;
+      host.gizmo.tag(ox, [cursor.x, cursor.y], text);
+    }
     ox.restore();
   }
   /** Perspective mode's box, its eight handles (squares in the painting, bent with it) and its vanishing points (red), as the original's. */
@@ -4972,11 +4979,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (tf && meshing()) {
       const h = tf.mdrag?.h ?? tf.mhover, k = h?.mode;
       if (k === "split") return h!.seg ? (h!.seg.horiz ? "col-resize" : "row-resize") : h!.ctl && (h!.ctl.r === 0 || h!.ctl.r === meshOf(tf).h - 1) ? "col-resize" : "row-resize";
-      return !k ? "default" : k === "point" || k === "node" || k === "segment" ? "pointer" : k === "multi" ? "crosshair" : k === "move" ? "move" : k === "rotate" ? "alias" : k === "scale" ? "ns-resize" : "grab";
+      return !k ? "default" : k === "point" || k === "node" || k === "segment" ? "pointer" : k === "multi" ? "crosshair" : k === "move" ? "move" : k === "rotate" ? "var(--rotate-cursor)" : k === "scale" ? "ns-resize" : "grab";
     }
     if (tf && warping()) {
       const k = (tf.wdrag?.fn ?? tf.whover)?.kind;
-      return k === "point" ? "pointer" : k === "multi" ? "crosshair" : k === "move" ? "move" : k === "rotate" ? "alias" : k === "scale" ? "ns-resize" : "default";
+      return k === "point" ? "pointer" : k === "multi" ? "crosshair" : k === "move" ? "move" : k === "rotate" ? "var(--rotate-cursor)" : k === "scale" ? "ns-resize" : "default";
     }
     if (tf && prefs.transformTool.mode === "perspective") {
       const ph = tf.pdrag?.fn ?? tf.phover;
@@ -4986,8 +4993,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!h) return host.toolCursor("scaling");
     if (h === "move") return "move";
     if (h === "pivot") return "pointer";
-    if (h === "rotate") return "alias";
-    if (h === "perspective") return "alias";
+    // (the turn cursor of every gizmo, the canvas's: never the system's arrow with its mark)
+    if (h === "rotate") return "var(--rotate-cursor)";
+    if (h === "perspective") return "var(--rotate-cursor)";
     const b = tf!.bounds, c = tfm.mapA(tf!.args, [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2]);
     const at: Record<string, [number, number]> = { top: [0.5, 0], bottom: [0.5, 1], left: [0, 0.5], right: [1, 0.5], topLeft: [0, 0], topRight: [1, 0], bottomLeft: [0, 1], bottomRight: [1, 1], topShear: [0.5, 0], bottomShear: [0.5, 1], leftShear: [0, 0.5], rightShear: [1, 0.5] };
     const q = tfm.mapA(tf!.args, tfm.handlePoint(b, ...at[h]!));

@@ -1,4 +1,5 @@
 :root {
+  --rotate-cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'><g stroke='white' stroke-width='4'><path d='M20 12a8 8 0 1 1-2.5-5.8'/><path d='M20 3v5h-5'/></g><g stroke='black' stroke-width='2'><path d='M20 12a8 8 0 1 1-2.5-5.8'/><path d='M20 3v5h-5'/></g></svg>") 12 12, grab; /* (a gizmo's turn: the canvas's and the painting's) */
   --disabled-opacity: 0.38;
   --pt-histogram-ground: oklch(0.2 0 0); /* (the painting Histogram's dark ground, fixed: its colours are added onto it) */
   --pt-histogram-grid: oklch(0.42 0 0);
@@ -418,7 +419,8 @@ input[type="range"], .media-scrub, .tb-count[data-scrub] input, input[data-scrub
 .canvas-surface[data-hover="nwse"] { cursor: nwse-resize; }
 .canvas-surface[data-hover="nesw"] { cursor: nesw-resize; }
 /* Over a rotate zone of the selection box: a turning-arrow cursor. */
-.canvas-surface.is-rotate { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke-linecap='round' stroke-linejoin='round'><g stroke='white' stroke-width='4'><path d='M20 12a8 8 0 1 1-2.5-5.8'/><path d='M20 3v5h-5'/></g><g stroke='black' stroke-width='2'><path d='M20 12a8 8 0 1 1-2.5-5.8'/><path d='M20 3v5h-5'/></g></svg>") 12 12, alias; }
+/* (the one turn cursor of every gizmo, the canvas's and the painting's: --rotate-cursor in :root) */
+.canvas-surface.is-rotate { cursor: var(--rotate-cursor); }
 .canvas-surface.is-add { cursor: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M4 3v15l4.5-4 3 7 2.5-1-3-7h6z' fill='white' stroke='black' stroke-width='1.2' stroke-linejoin='round'/><circle cx='18' cy='18' r='5' fill='black' stroke='white' stroke-width='1.2'/><path d='M18 15.5v5M15.5 18h5' stroke='white' stroke-width='1.6' stroke-linecap='round'/></svg>") 4 3, copy; }
 .canvas-surface.is-node { cursor: move; }
 .canvas-surface.is-copy { cursor: copy; } /* (Alt: a drag makes a copy, the system's + cursor) */

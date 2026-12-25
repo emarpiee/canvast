@@ -347,7 +347,7 @@ export function createRefTool(c: RefToolCtx) {
     /** The cursor over the box, as the original's: sizing on a handle, turning on the round handle or outside a corner, slanting outside a side. */
     cursor(): string {
       const b = box();
-      if (hoverTurn && b) return "alias";
+      if (hoverTurn && b) return "var(--rotate-cursor)";
       if (!hover || !b) return "default";
       const m = boxPoint(b, [0.5, 0.5]), q = boxPoint(b, HANDLE_AT[hover]), s0 = c.toStage(m), s1 = c.toStage(q);
       let ang = Math.atan2(s1[1] - s0[1], s1[0] - s0[0]);
