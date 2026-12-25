@@ -75,9 +75,8 @@ try {
       return { x: r.x + r.width / 2 + dx, y: r.y + r.height / 2 + dy };
     };
     await run("painting.tool", { tool: "refImages" });
-    await page.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Create Reference Image from Visible Canvas" }).click();
+    await run("painting.referenceAdd", { from: "visible" });
     await page.waitForTimeout(500);
-    await run("painting.referenceTransform", { act: "cw" }).catch(() => {});
     const st = await page.evaluate(() => window.__canvastDebug.painting());
     const c = await screenOf(st.width / 2, st.height / 2);
     await page.mouse.click(c.x, c.y);
