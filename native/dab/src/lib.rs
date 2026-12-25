@@ -6,6 +6,7 @@
 
 /// The parts the page writes into (a tip's numbers and its table) and the box's coverage, one f64 a pixel.
 mod fft;
+mod separable;
 
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;

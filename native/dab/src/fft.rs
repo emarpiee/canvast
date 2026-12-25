@@ -2,7 +2,7 @@
 //! to the last bit; its tables (bit-reversed places, cosines, sines) come from the page. Its numbers live in one space the page asks
 //! for (`fft_space`) and reads through views made after asking.
 
-static mut SPACE: Vec<f64> = Vec::new();
+pub(crate) static mut SPACE: Vec<f64> = Vec::new();
 
 /// A space of `len` numbers (kept and grown as needed); its address. Views of it made before are no longer valid after it grows.
 #[no_mangle]
@@ -12,51 +12,57 @@ pub extern "C" fn fft_space(len: u32) -> *mut f64 {
     s.as_mut_ptr()
 }
 
-/// One line of `n` (`re`, `im`), its tables at `tab`: n places, then n/2 cosines, then n/2 sines (one each when n < 2). Every place it
-/// reads is inside the space: `fft2` and the page lay them out.
+/// One line of `n` (`re`, `im`), its tables at `tab`: n places, then n/2 cosines, then n/2 sines (one each when n < 2).
+///
+/// # Safety
+/// `re`, `im` hold n numbers each and `tab` n + 2·max(1, n/2).
+#[inline(always)]
+pub unsafe fn fft_at(re: *mut f64, im: *mut f64, tab: *const f64, n: usize, inverse: bool) {
+    if n < 2 { return; }
+    let half_n = n >> 1;
+    let (rev, cos, sin) = (tab, tab.add(n), tab.add(n + half_n));
+    for i in 0..n {
+        let j = *rev.add(i) as usize;
+        if j > i {
+            core::ptr::swap(re.add(i), re.add(j));
+            core::ptr::swap(im.add(i), im.add(j));
+        }
+    }
+    let mut size = 2;
+    while size <= n {
+        let half = size >> 1;
+        let step = n / size;
+        let mut i = 0;
+        while i < n {
+            let mut k = 0;
+            for j in 0..half {
+                let wr = *cos.add(k);
+                let wi = if inverse { *sin.add(k) } else { -*sin.add(k) };
+                let (a, b) = (i + j, i + j + half);
+                let (rb, ib) = (*re.add(b), *im.add(b));
+                let xr = rb * wr - ib * wi;
+                let xi = rb * wi + ib * wr;
+                let (ra, ia) = (*re.add(a), *im.add(a));
+                *re.add(b) = ra - xr;
+                *im.add(b) = ia - xi;
+                *re.add(a) = ra + xr;
+                *im.add(a) = ia + xi;
+                k += step;
+            }
+            i += size;
+        }
+        size <<= 1;
+    }
+}
+
+/// `fft_at` on places of one slice, checked.
 #[inline(always)]
 fn fft(s: &mut [f64], re: usize, im: usize, n: usize, inverse: bool, tab: usize) {
     if n < 2 { return; }
-    let half_n = n >> 1;
-    assert!(tab + n + 2 * half_n <= s.len() && re + n <= s.len() && im + n <= s.len());
+    assert!(tab + n + 2 * (n >> 1) <= s.len() && re + n <= s.len() && im + n <= s.len());
     let p = s.as_mut_ptr();
-    // (safe: every place below is under the lengths checked above)
-    unsafe {
-        let (rev, cos, sin) = (p.add(tab), p.add(tab + n), p.add(tab + n + half_n));
-        let (re, im) = (p.add(re), p.add(im));
-        for i in 0..n {
-            let j = *rev.add(i) as usize;
-            if j > i {
-                core::ptr::swap(re.add(i), re.add(j));
-                core::ptr::swap(im.add(i), im.add(j));
-            }
-        }
-        let mut size = 2;
-        while size <= n {
-            let half = size >> 1;
-            let step = n / size;
-            let mut i = 0;
-            while i < n {
-                let mut k = 0;
-                for j in 0..half {
-                    let wr = *cos.add(k);
-                    let wi = if inverse { *sin.add(k) } else { -*sin.add(k) };
-                    let (a, b) = (i + j, i + j + half);
-                    let (rb, ib) = (*re.add(b), *im.add(b));
-                    let xr = rb * wr - ib * wi;
-                    let xi = rb * wi + ib * wr;
-                    let (ra, ia) = (*re.add(a), *im.add(a));
-                    *re.add(b) = ra - xr;
-                    *im.add(b) = ia - xi;
-                    *re.add(a) = ra + xr;
-                    *im.add(a) = ia + xi;
-                    k += step;
-                }
-                i += size;
-            }
-            size <<= 1;
-        }
-    }
+    // (safe: the lengths are checked above)
+    unsafe { fft_at(p.add(re), p.add(im), p.add(tab), n, inverse) }
 }
 
 /// As `fft`, for two lines at once laid side by side (`re`: a₀ b₀ a₁ b₁ …, `im` the same), each with the very same operations as `fft`

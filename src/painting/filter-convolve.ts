@@ -8,7 +8,7 @@
  * convolution, with its centre at (size − 1) / 2. Large kernels go through an FFT and separable ones (the gaussians) through two 1D passes:
  * both give the same sums as the direct loop (only floating-point rounding differs).
  */
-import { nativeFftSpace } from "./native-dab";
+import { nativeFftSpace, nativeSeparable } from "./native-dab";
 import { type FilterDef, type FilterIO, type FilterValues, bool, num, f2i, str } from "./filter-kit";
 import type { PaintSetting } from "./tool-options";
 import { lab16Into, rgb8OfLab16Into } from "./lab";
@@ -327,6 +327,8 @@ function convolveSeparable(io: FilterIO, hk: Float64Array, vk: Float64Array, fac
   if (w <= 0 || h <= 0) return;
   let S = kx <= 32 ? 256 : pow2(Math.max(2 * kx, 256 + kx - 1)) - kx + 1;
   S = Math.max(1, Math.min(S, w, Math.max(64, Math.floor(16e6 / (4 * ih)))));
+  // (in the compiled code when it is ready: the same bytes)
+  if (nativeSeparable(io.src, io.sw, w, h, hk, vk, fInv, S, colsOf(io, io.x0 - hx, w + kx - 1), rowsOf(io, io.y0 - hy, ih), dst, tablesFor)) return;
   const rows = rowsOf(io, io.y0 - hy, ih), mid = new Float64Array(ih * S * 4), col = new Float64Array(ih * 4), outCol = new Float64Array(h * 4);
   const vconv = lineConvolver(vk, ih);
   for (let cs = 0; cs < w; cs += S) {

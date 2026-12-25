@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.413 — Gaussian blurs in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, the gaussian blurs (the Gaussian Blur filter and filter masks, and the shadows, glows and strokes of layer styles) run whole in Rust: about 2 times faster. Same pixels ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `native/dab/src/separable.rs`: `convolveSeparable` with its `lineConvolver`, `readWeighted` and `finish`, step for step (`sep_room`, `sep_run`), through `nativeSeparable`; `painting-filters-convolve.test.ts` compares it with the JavaScript for short and long kernels.
+
 ## 1.4.412 — Large blurs and filters faster (2026-12-26)
 
 - **Changed:** in the painting tool, the large convolutions of filters, filter masks and adjustment layers (blurs and the like) run their FFT in Rust, two columns at a time: about 2 times faster, which shortens opening large files with many filters. Same pixels ([Painting layers](MANUAL.md#painting-layers)).

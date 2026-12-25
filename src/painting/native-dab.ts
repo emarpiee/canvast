@@ -23,6 +23,12 @@ interface Exports {
   fft_space(len: number): number;
   fft2(re: number, im: number, nx: number, ny: number, inverse: number, r0: number, r1: number, tx: number, ty: number, col: number): void;
   fft_times(re: number, im: number, kr: number, ki: number, n: number): void;
+  sep_room(src: number, dst: number, idx: number, num: number): number;
+  sep_src(): number;
+  sep_dst(): number;
+  sep_idx(): number;
+  sep_num(): number;
+  sep_run(w: number, h: number, kx: number, ky: number, strip: number, fInv: number, sw: number): number;
   stamp(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, reach: number, wash: number, hard: number, cap: number, avg: number, flow: number, threshold: number, soften: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
 }
@@ -156,4 +162,51 @@ export function nativeFftSpace(count: number, nx: number, ny: number, tables: (n
     fft2: (re, im, inverse, r0, r1) => e.fft2(re * n, im * n, nx, ny, inverse ? 1 : 0, r0, r1, tx, ty, col),
     times: (re, im, kr, ki) => e.fft_times(re * n, im * n, kr * n, ki * n, n),
   };
+}
+
+const pow2 = (n: number): number => (n <= 1 ? 1 : 2 ** Math.ceil(Math.log2(n)));
+/**
+ * `convolveSeparable` of `filter-convolve.ts` in the compiled code (`native/dab/src/separable.rs`): the box `w` × `h` convolved with
+ * `hk` then `vk` in strips of `strip`, reading the source `src` (`sw` a row) at `cols` × `rows` (as `colsOf` and `rowsOf` give them),
+ * into `dst`: the same bytes. False when it cannot (then work it out in JavaScript).
+ */
+export function nativeSeparable(src: Uint8ClampedArray, sw: number, w: number, h: number, hk: Float64Array, vk: Float64Array, fInv: number, strip: number, cols: Int32Array, rows: Int32Array, dst: Uint8ClampedArray, tables: (n: number) => FftTables): boolean {
+  const e = ready();
+  if (!e || w <= 0 || h <= 0) return false;
+  const kx = hk.length, ky = vk.length, ih = h + ky - 1;
+  // (only the part of the source read is copied in)
+  let c0 = Infinity, c1 = -1, r0 = Infinity, r1 = -1;
+  for (const c of cols) (c0 = Math.min(c0, c)), (c1 = Math.max(c1, c));
+  for (const r of rows) (r0 = Math.min(r0, r)), (r1 = Math.max(r1, r));
+  const pw = c1 - c0 + 1, ph = r1 - r0 + 1;
+  // (the FFT sizes it needs: each strip's row length and the column's)
+  const sizes = new Set<number>();
+  if (kx > 32) for (let cs = 0; cs < w; cs += strip) sizes.add(pow2(Math.min(strip, w - cs) + kx - 1));
+  if (ky > 32) sizes.add(pow2(ih));
+  const tab = (n: number): number => n + 2 * Math.max(1, n >> 1);
+  let numLen = 1 + 2 * sizes.size + kx + ky;
+  for (const n of sizes) numLen += tab(n);
+  e.sep_room(pw * ph * 4, w * h * 4, cols.length + rows.length, numLen);
+  const b = e.memory.buffer, into = new Uint8Array(b, e.sep_src(), pw * ph * 4);
+  for (let y = 0; y < ph; y++) into.set(src.subarray(((r0 + y) * sw + c0) * 4, ((r0 + y) * sw + c0 + pw) * 4), y * pw * 4);
+  const idx = new Int32Array(b, e.sep_idx(), cols.length + rows.length);
+  for (let i = 0; i < cols.length; i++) idx[i] = cols[i]! - c0;
+  for (let i = 0; i < rows.length; i++) idx[cols.length + i] = rows[i]! - r0;
+  const num = new Float64Array(b, e.sep_num(), numLen);
+  num[0] = sizes.size;
+  let at = 1 + 2 * sizes.size + kx + ky, d = 1;
+  num.set(hk, d + 2 * sizes.size);
+  num.set(vk, d + 2 * sizes.size + kx);
+  for (const n of sizes) {
+    const t = tables(n), half = Math.max(1, n >> 1);
+    num[d++] = n;
+    num[d++] = at;
+    for (let i = 0; i < n; i++) num[at + i] = t.rev[i]!;
+    num.set(t.cos.subarray(0, half), at + n);
+    num.set(t.sin.subarray(0, half), at + n + half);
+    at += tab(n);
+  }
+  if (!e.sep_run(w, h, kx, ky, strip, fInv, pw)) return false;
+  dst.set(new Uint8Array(e.memory.buffer, e.sep_dst(), w * h * 4));
+  return true;
 }

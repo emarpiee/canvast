@@ -75,6 +75,17 @@ describe("the convolution core (the original's spatial worker)", () => {
     T.convolveFFT(io(300, 260, px2), K2, rs);
     expect(rs.some((v) => v > 0)).toBe(true);
     expect(rs.filter((v, i) => v !== js[i]).length).toBe(0);
+    // and its two-pass blur, short kernels summed and long ones by FFT, in a box of a bigger picture
+    for (const [hr, vr] of [[2, 3], [14, 1], [25, 31]] as const) {
+      const hk2 = T.gaussLine(hr), vk2 = T.gaussLine(vr), box = { x0: 37, y0: 21, w: 230, h: 190 };
+      const one = new Uint8ClampedArray(box.w * box.h * 4), two = new Uint8ClampedArray(one.length);
+      native.on = false;
+      T.convolveSeparable(io(300, 260, px2, box), hk2, vk2, 0, one);
+      native.on = true;
+      T.convolveSeparable(io(300, 260, px2, box), hk2, vk2, 0, two);
+      expect(two.some((v) => v > 0)).toBe(true);
+      expect(two.filter((v, i) => v !== one[i]).length, `radii ${hr}, ${vr}`).toBe(0);
+    }
     // a column times a row: the two passes match the full kernel
     const hk = Float64Array.of(1, 4, 6, 4, 1), vk = Float64Array.of(1, 2, 1), full = new Float64Array(15);
     for (let r = 0; r < 3; r++) for (let q = 0; q < 5; q++) full[r * 5 + q] = vk[r]! * hk[q]!;
