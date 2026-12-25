@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.398 — A pen is pressed until it is lifted, everywhere (2026-12-26)
+
+- **Fixed:** on a system that passes a tablet's pen on as hovering while it is pressed (no button held, no pressure), drags with the pen stopped once it left what it pressed (sliders, the colour picker's hue, a panel's or tab's edge) or did nothing at all (the colour picker, painting): from its press to its lift a pen now counts as pressed and is followed wherever it goes, in the whole app ([Painting](MANUAL.md#painting)).
+
 ## 1.4.397 — Tablet Tester shows the pen's number and hold (2026-12-26)
 
 - **Changed:** the Tablet Tester's log also says each pointer's number and whether the app still holds it while pressed, to tell why a pen's drags stop when it leaves what it pressed ([Painting](MANUAL.md#painting)).

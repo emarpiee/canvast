@@ -10,6 +10,7 @@ import { installDoubleReset } from "../ui/double-reset";
 import { installWheelSideways } from "../ui/wheel-sideways";
 import { scrubNumbers } from "../colour-picker/scrub";
 import { installRangeDrag } from "../ui/range-drag";
+import { installPenContact } from "../ui/pen-contact";
 import { typingIn } from "../ui/typing";
 import { calmly } from "../ui/redraw";
 import { finishReset } from "../storage/reset";
@@ -299,6 +300,7 @@ async function start(): Promise<void> {
   scrubNumbers(document.body); // (every number of the app is dragged left or right to change it: one place for all, a nested place keeps its own)
   installWheelSideways(); // (a plain wheel scrolls whatever scrolls sideways only, everywhere)
   installDoubleReset(); // (a double-click on a value's name puts it back: before the tooltips, so a name says so in its tip)
+  installPenContact(); // (a pen is pressed from its press to its lift, whatever the system says meanwhile)
   installRangeDrag(); // (a slider held with a pen follows it outside the slider, as with a mouse)
   installTooltips(() => settings.get("ui.hints") === "all"); // (every title shows as the app's own tip, whole inside the window: ui/tooltip.ts, B45)
   const host = document.getElementById("canvas-host")!;
