@@ -12,6 +12,8 @@ export interface ModalOptions {
   locked?: boolean;
   /** A window over the page (shown with `show()`): moved by its title (its first `h2`), sized from every side and corner. */
   movable?: boolean;
+  /** Where a movable window stays whole, moved or sized (the view it belongs to: the painting's); the window itself when left out. */
+  within?: () => DOMRect;
 }
 
 export function makeModal(o: ModalOptions): HTMLDialogElement {
@@ -28,7 +30,7 @@ export function makeModal(o: ModalOptions): HTMLDialogElement {
   markIconButtons(dlg);
   if (o.movable) {
     oneLayout(dlg);
-    movable(dlg);
+    movable(dlg, o.within ?? (() => new DOMRect(0, 0, innerWidth, innerHeight)));
   }
   return dlg;
 }
@@ -48,9 +50,9 @@ function oneLayout(dlg: HTMLDialogElement): void {
   dlg.classList.add("list-dialog");
 }
 
-/** The least a movable window is sized to, and how much of it stays in the window when moved, px. */
-const MIN = { w: 320, h: 200 }, KEEP = 80;
-function movable(dlg: HTMLDialogElement): void {
+/** The least a movable window is sized to, px. */
+const MIN = { w: 320, h: 200 };
+function movable(dlg: HTMLDialogElement, within: () => DOMRect): void {
   dlg.classList.add("is-movable");
   const now = (): { x: number; y: number; w: number; h: number } => {
     const r = dlg.getBoundingClientRect();
@@ -58,8 +60,10 @@ function movable(dlg: HTMLDialogElement): void {
   };
   // (placed by its corner from then on: the page's centring let go)
   const place = (r: { x: number; y: number; w: number; h: number }): void => {
-    const x = Math.min(Math.max(r.x, KEEP - r.w), innerWidth - KEEP), y = Math.min(Math.max(r.y, 0), innerHeight - KEEP);
-    Object.assign(dlg.style, { inset: "auto", margin: "0", left: `${x}px`, top: `${y}px`, width: `${r.w}px`, height: `${r.h}px`, maxWidth: "none", maxHeight: "none" });
+    // (kept whole inside its view: never past its edges; a window bigger than the view is made to fit it)
+    const v = within(), w = Math.min(r.w, v.width), h = Math.min(r.h, v.height);
+    const x = Math.min(Math.max(r.x, v.left), v.right - w), y = Math.min(Math.max(r.y, v.top), v.bottom - h);
+    Object.assign(dlg.style, { inset: "auto", margin: "0", left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, maxWidth: "none", maxHeight: "none" });
   };
   // view-state: (the window moved by its title)
   dlg.addEventListener("pointerdown", (e) => {

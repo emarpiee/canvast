@@ -74,6 +74,14 @@ const EDGE = 44;
 const DRAG_PX = 5;
 
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+/** A floating window kept whole inside the painting view, never past its edges (a window bigger than the view: its top left in it). */
+const keepInside = (g: { x: number; y: number; w: number; h: number }, view: { width: number; height: number }): void => {
+  if (view.width <= 0) return;
+  g.w = Math.min(g.w, Math.round(view.width));
+  g.h = Math.min(g.h, Math.round(view.height));
+  g.x = Math.round(clamp(g.x, 0, Math.max(0, view.width - g.w)));
+  g.y = Math.round(clamp(g.y, 0, Math.max(0, view.height - g.h)));
+};
 
 export interface DockOptions {
   /** The view: floating windows and the drop preview go in it. */
@@ -276,6 +284,15 @@ export class Dock {
     const w = this.byId.get(id)?.el.closest<HTMLElement>(".pt-float");
     return w && this.floatLayer.contains(w) ? w : null;
   }
+  /** A window being sized stops at the view's edges (its size, not its place, gives way). */
+  private sizeInside(g: { x: number; y: number; w: number; h: number }): void {
+    const v = this.o.root.getBoundingClientRect();
+    if (v.width <= 0) return;
+    g.x = Math.max(0, g.x);
+    g.y = Math.max(0, g.y);
+    g.w = Math.round(Math.min(g.w, v.width - g.x));
+    g.h = Math.round(Math.min(g.h, v.height - g.y));
+  }
   /** A floating panel's window to a place of the page (its top left, client px). */
   floatTo(id: string, left: number, top: number): void {
     const at = this.find(id);
@@ -283,6 +300,7 @@ export class Dock {
     const g = this.layout.floats[at.ref.float]!, r = this.o.root.getBoundingClientRect();
     g.x = Math.round(left - r.left);
     g.y = Math.round(top - r.top);
+    keepInside(g, r);
     this.render();
     this.changed();
   }
@@ -412,11 +430,8 @@ export class Dock {
     const root = this.o.root.getBoundingClientRect();
     this.layout.floats.forEach((g, f) => {
       if (!g.panels.some((id) => this.on(id))) return;
-      // (kept inside the view, its title bar in reach, after the window got smaller)
-      if (root.width > 0) {
-        g.x = clamp(g.x, 0, Math.max(0, root.width - 80));
-        g.y = clamp(g.y, 0, Math.max(0, root.height - 40));
-      }
+      // (kept whole inside the view, after the window got smaller too)
+      keepInside(g, root);
       const win = document.createElement("div");
       win.className = "pt-float";
       win.dataset["float"] = String(f);
@@ -430,7 +445,7 @@ export class Dock {
       place();
       win.append(this.groupEl(g, { float: f }));
       // (every side and corner sizes it, as a window's)
-      this.o.edges?.(win, { get: () => ({ x: g.x, y: g.y, w: g.w, h: g.h }), set: (r) => ((g.x = Math.round(r.x)), (g.y = Math.round(r.y)), (g.w = Math.round(Math.min(r.w, 1600))), (g.h = Math.round(Math.min(r.h, 1600))), place()), min: this.minOf(g.panels), end: () => this.changed() });
+      this.o.edges?.(win, { get: () => ({ x: g.x, y: g.y, w: g.w, h: g.h }), set: (r) => ((g.x = Math.round(r.x)), (g.y = Math.round(r.y)), (g.w = Math.round(Math.min(r.w, 1600))), (g.h = Math.round(Math.min(r.h, 1600))), this.sizeInside(g), place()), min: this.minOf(g.panels), end: () => this.changed() });
       this.floatLayer.append(win);
     });
   }
@@ -644,8 +659,9 @@ export class Dock {
     }
     if (d.mode === "window") {
       const f = (d.from as { float: number }).float, g = this.layout.floats[f]!, root = this.o.root.getBoundingClientRect();
-      g.x = Math.round(clamp(d.win!.x + e.clientX - d.x, 0, Math.max(0, root.width - 80)));
-      g.y = Math.round(clamp(d.win!.y + e.clientY - d.y, 0, Math.max(0, root.height - 40)));
+      g.x = d.win!.x + e.clientX - d.x;
+      g.y = d.win!.y + e.clientY - d.y;
+      keepInside(g, root);
       Object.assign(d.win!.el.style, { left: `${g.x}px`, top: `${g.y}px` });
       const t = this.targetAt(e.clientX, e.clientY, d.win!.el);
       d.target = t.kind === "float" ? null : t;

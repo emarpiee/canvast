@@ -195,7 +195,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         settingRows: (el, o) => mountSettings(el, { ...o, idPrefix: "pt-n-" }),
         dialog: (o) => {
           // (the painting's windows sit over it as the original's: moved by their title, sized from their edges)
-          const dlg = makeModal({ ...o, movable: true });
+          const dlg = makeModal({ ...o, movable: true, within: () => section!.getBoundingClientRect() });
           dlg.addEventListener("close", () => dlg.remove());
           dlg.show();
           return dlg;

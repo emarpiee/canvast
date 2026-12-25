@@ -15,6 +15,8 @@
 - **Changed:** the Brushes panel's pressure switches are small buttons at the end of the Size and Opacity rows, as compact as the top bar ([Painting](MANUAL.md#painting))
 - **Changed:** tooltips are the theme turned over (light on the dark theme, dark on the light one), so they stand out over any bar or canvas ([Painting](MANUAL.md#painting))
 - **Changed:** a painting panel's scrollbar sits in its edge's spacing: the words end as far from the right edge as they start from the left ([Painting](MANUAL.md#painting))
+- **Changed:** every window of the Painting view has one layout: its title and buttons stay, what is between them scrolls; Configure Toolbars and Resource libraries' lists look as every list ([Painting](MANUAL.md#painting))
+- **Changed:** floating panels and the Painting view's windows stay whole inside the view, moved or sized, never past its edges ([Painting](MANUAL.md#painting))
 - **Added:** the Brushes panel's title bar has the Brush editor button, as the top bar ([Painting](MANUAL.md#painting))
 - **Added:** pies of your own from Settings › Painting › Pies: **New pie** of any kind (brush presets, tools, blending modes, actions, colours, opacity, brush size) with its name, and **Show all** to rename or delete yours ([Painting](MANUAL.md#painting))
 - **Added:** the Pick transform tool modes pie (the Transform tool in Free, Perspective, Warp, Cage, Liquify or Mesh), and the Pick misc tools pie holds Crop, Reference Images, Gradient, Multibrush and Assistant, as the original plugin's fixed pies ([Painting](MANUAL.md#painting))
