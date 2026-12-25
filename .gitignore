@@ -20,3 +20,4 @@ docs/media/
 
 # Claude Code settings of one person, for this repo only
 .claude/settings.local.json
+/compare-out/

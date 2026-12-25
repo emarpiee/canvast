@@ -1,0 +1,40 @@
+# The painting tool's default brushes painted in the original and in canvast, side by side (scripts/brush-compare/), to fix how each
+# brush paints by what is drawn. Run by pushing a branch named compare/… (a workflow not yet on main cannot be run by hand). To
+# compare a few presets only, set COMPARE_ONLY below to a pattern of their file names.
+name: Brush compare
+
+on:
+  push:
+    branches: ["compare/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libfuse2 libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-keysyms1 libxcb-shape0 libxcb-render-util0 libxcb-image0
+      - run: bash scripts/brush-compare/run-krita.sh
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: node scripts/brush-compare/compare.mjs
+        env:
+          COMPARE_ONLY: ""
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: compare
+          path: |
+            compare-out/sheet-*.png
+            compare-out/report.md
+            compare-out/krita/log.txt
+            compare-out/krita/*.png
+            compare-out/canvast/*.png
