@@ -8,6 +8,7 @@
  * convolution, with its centre at (size − 1) / 2. Large kernels go through an FFT and separable ones (the gaussians) through two 1D passes:
  * both give the same sums as the direct loop (only floating-point rounding differs).
  */
+import { nativeFftSpace } from "./native-dab";
 import { type FilterDef, type FilterIO, type FilterValues, bool, num, f2i, str } from "./filter-kit";
 import type { PaintSetting } from "./tool-options";
 import { lab16Into, rgb8OfLab16Into } from "./lab";
@@ -204,11 +205,14 @@ function convolveFFT(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
   const nx = pow2(Math.min(w, Math.max(256, 2 * kw)) + kw - 1), ny = pow2(Math.min(h, Math.max(256, 2 * kh)) + kh - 1);
   const tw = nx - kw + 1, th = ny - kh + 1, n = nx * ny, scale = 1 / n, fInv = factorInv(K.factor), off = 255 * K.offset;
   const cr = new Float64Array(ny), ci = new Float64Array(ny);
-  const kr = new Float64Array(n), ki = new Float64Array(n);
+  // (in the compiled code's memory, worked by its FFT when it is ready: the same values; grid k of six: kernel, then two channels' pairs)
+  const sp = nativeFftSpace(6, nx, ny, tablesFor), g6 = sp ? sp.grid : Array.from({ length: 6 }, () => new Float64Array(n));
+  const [kr, ki, ar, ai, br, bi] = g6 as [Float64Array, Float64Array, Float64Array, Float64Array, Float64Array, Float64Array];
+  const f2 = (k: number, inverse: boolean, r0: number, r1: number): void => (sp ? sp.fft2(k, k + 1, inverse, r0, r1) : fft2(g6[k]!, g6[k + 1]!, nx, ny, inverse, r0, r1, cr, ci));
+  kr.fill(0), ki.fill(0);
   for (let r = 0; r < kh; r++) for (let q = 0; q < kw; q++) kr[r * nx + q] = K.k[r * kw + q]!;
-  fft2(kr, ki, nx, ny, false, 0, kh, cr, ci);
+  f2(0, false, 0, kh);
   // two channels a grid (real, imaginary): the kernel is real, so each comes back on its own
-  const ar = new Float64Array(n), ai = new Float64Array(n), br = new Float64Array(n), bi = new Float64Array(n);
   const buf = new Float64Array((tw + kw - 1) * 4 * (th + kh - 1));
   for (let ty = 0; ty < h; ty += th)
     for (let tx = 0; tx < w; tx += tw) {
@@ -228,9 +232,10 @@ function convolveFFT(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
           br[g] = buf[s + 2]!;
           bi[g] = buf[s + 3]!;
         }
-      fft2(ar, ai, nx, ny, false, 0, ih, cr, ci);
-      fft2(br, bi, nx, ny, false, 0, ih, cr, ci);
-      for (let g = 0; g < n; g++) {
+      f2(2, false, 0, ih);
+      f2(4, false, 0, ih);
+      if (sp) sp.times(2, 3, 0, 1), sp.times(4, 5, 0, 1);
+      else for (let g = 0; g < n; g++) {
         const xr = kr[g]!, xi = ki[g]!;
         let p = ar[g]!, q = ai[g]!;
         ar[g] = p * xr - q * xi;
@@ -240,8 +245,8 @@ function convolveFFT(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
         br[g] = p * xr - q * xi;
         bi[g] = p * xi + q * xr;
       }
-      fft2(ar, ai, nx, ny, true, kh - 1, kh - 1 + bh, cr, ci);
-      fft2(br, bi, nx, ny, true, kh - 1, kh - 1 + bh, cr, ci);
+      f2(2, true, kh - 1, kh - 1 + bh);
+      f2(4, true, kh - 1, kh - 1 + bh);
       for (let y = 0; y < bh; y++)
         for (let x = 0; x < bw; x++) {
           const g = (y + kh - 1) * nx + x + kw - 1;

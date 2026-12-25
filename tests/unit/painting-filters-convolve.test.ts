@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FilterDef, FilterIO, FilterValues } from "../../src/painting/filter-kit";
 import { CONVOLVE_FILTERS, __test } from "../../src/painting/filter-convolve";
+import { native, startNativeDab } from "../../src/painting/native-dab";
 
 const T = __test;
 const filter = (id: string): FilterDef => CONVOLVE_FILTERS.find((f) => f.id === id)!;
@@ -51,7 +52,7 @@ describe("the convolution core (the original's spatial worker)", () => {
     expect(Array.from(run("mean removal", io(3, 3, px, { x0: 1, y0: 1, w: 1, h: 1 })))).toEqual(grey(140));
   });
 
-  it("gives the same result directly, by FFT and in two passes", () => {
+  it("gives the same result directly, by FFT and in two passes", async () => {
     let s = 7;
     const rnd = (): number => ((s = (s * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
     const px = Array.from({ length: 23 * 17 }, () => [rnd() * 255, rnd() * 255, rnd() * 255, rnd() < 0.2 ? 0 : rnd() * 255].map(Math.floor));
@@ -64,6 +65,16 @@ describe("the convolution core (the original's spatial worker)", () => {
     for (let i = 0; i < a.length; i++) off = Math.max(off, Math.abs(a[i]! - b[i]!));
     expect(off).toBeLessThanOrEqual(1);
     expect(a.filter((v, i) => v !== b[i]).length).toBeLessThan(a.length / 200);
+    // the FFT in the compiled code (ADR 0213) gives the very values of the JavaScript one
+    await startNativeDab();
+    const big = Float64Array.from({ length: 41 * 37 }, (_, i) => ((i * 7919) % 23) - 6), K2 = T.kernelOf(41, 37, big, big.reduce((x, y) => x + y)), px2 = Array.from({ length: 300 * 260 }, (_, i) => [(i * 37) & 255, (i * 101) & 255, (i * 53) & 255, i % 7 ? 255 : 0]);
+    const js = new Uint8ClampedArray(300 * 260 * 4), rs = new Uint8ClampedArray(js.length);
+    native.on = false;
+    T.convolveFFT(io(300, 260, px2), K2, js);
+    native.on = true;
+    T.convolveFFT(io(300, 260, px2), K2, rs);
+    expect(rs.some((v) => v > 0)).toBe(true);
+    expect(rs.filter((v, i) => v !== js[i]).length).toBe(0);
     // a column times a row: the two passes match the full kernel
     const hk = Float64Array.of(1, 4, 6, 4, 1), vk = Float64Array.of(1, 2, 1), full = new Float64Array(15);
     for (let r = 0; r < 3; r++) for (let q = 0; q < 5; q++) full[r * 5 + q] = vk[r]! * hk[q]!;

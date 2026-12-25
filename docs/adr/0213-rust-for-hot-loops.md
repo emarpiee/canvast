@@ -2,7 +2,7 @@
 
 - Status: accepted (1.4.408)
 - Related: ADR 0211 (the painting tool)
-- Code: `native/dab/` (Rust), `src/painting/native/dab.wasm` (built from it), `src/painting/native-dab.ts`, `scripts/build-native.mjs`
+- Code: `native/dab/` (Rust: the dab loops in `lib.rs`, the filters' FFT in `fft.rs`), `src/painting/native/dab.wasm` (built from it), `src/painting/native-dab.ts`, `scripts/build-native.mjs`
 
 ## Context
 
@@ -14,6 +14,7 @@ The brush-size benchmark (`Bench brushes`, 1.4.405) showed canvast 7 to 30 times
 - **Its built file is kept in the repository** beside the code that loads it, and packed into the single file as bytes by the build (as pdf.js's): the app's build needs no Rust. `npm run check:native` (CI) builds it again with the pinned toolchain (`rust-toolchain.toml`) and fails when the kept file is not what the source makes.
 - **The same values to the last bit**: the Rust loop does the JavaScript's arithmetic step for step, with only operations that are exact in both (`+ − × ÷`, `sqrt`, `floor`, a half-up `round`); what needs `exp`, `atan2` or such (the gaussian square tip, spikes) stays in JavaScript. A unit test compares every kind with its JavaScript.
 - **JavaScript stays the fallback**: the module is made at start without waiting; until it is ready, if it cannot be made, or for a tip with no loop, the JavaScript reads the tip as before, with the same pixels.
+- **What is ported**: each dab's coverage and its laying down (1.4.408, 1.4.409), and the FFT of the large convolutions (blurs and the like in filters, filter masks, adjustment layers; 1.4.412), its tables still made in JavaScript (`Math.cos`, `Math.sin`). `native.on` turns it off, for tests comparing the two.
 - **No threads** for now: WebAssembly threads need `SharedArrayBuffer`, which a page opened from `file://` does not have.
 
 ## Given up

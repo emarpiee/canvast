@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.412 — Large blurs and filters faster (2026-12-26)
+
+- **Changed:** in the painting tool, the large convolutions of filters, filter masks and adjustment layers (blurs and the like) run their FFT in Rust, two columns at a time: about 2 times faster, which shortens opening large files with many filters. Same pixels ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `native/dab/src/fft.rs`: the FFT of `filter-convolve.ts` step for step (`fft_space`, `fft2`, `fft_times`), used by `convolveFFT` through `nativeFftSpace`; `native.on` (`native-dab.ts`) turns the compiled code off, and `painting-filters-convolve.test.ts` compares the two.
+
 ## 1.4.411 — Groups kept between strokes (2026-12-26)
 
 - **Changed:** in the painting tool, a group that is not painted in keeps its picture, in squares, and makes it again only when one of its layers or masks, or how one shows, changes, as the original keeps a group's picture: a stroke on a layer outside it no longer draws all its layers again at each step (large files with layers inheriting alpha painted 52 s a stroke in the big-file test). Not for pass-through groups, nor groups holding a layer copying another, a layer style or a colorize mask. Same pixels ([Painting layers](MANUAL.md#painting-layers)).

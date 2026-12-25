@@ -5,6 +5,8 @@
 //! never `exp`, `atan2` or the like, which a tip needing them keeps in JavaScript. One loop is compiled per kind, with no call a pixel.
 
 /// The parts the page writes into (a tip's numbers and its table) and the box's coverage, one f64 a pixel.
+mod fft;
+
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;
 const OUT: usize = 256 * 256;
