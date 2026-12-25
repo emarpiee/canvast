@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cageMap, gridCoords, gridWarp, insidePoly, liquifyDab, liquifyGrid, liquifyMap, liquifyMoved, warpFnAt, warpGrid, warpPoint, warpStep, type Pt } from "../../src/painting/grid-warp";
+import { cageMap, gridCoords, gridWarp, insidePoly, warpCells, liquifyDab, liquifyGrid, liquifyMap, liquifyMoved, warpFnAt, warpGrid, warpPoint, warpStep, type Pt } from "../../src/painting/grid-warp";
 
 describe("the shared grid warp", () => {
   it("lays its places as the original's: the start, each multiple of the step, the end", () => {
@@ -16,6 +16,26 @@ describe("the shared grid warp", () => {
     gridWarp(src, w, h, { x0: 0, y0: 0, x1: w, y1: h }, (x, y) => [x + 5, y + 3], 8, moved);
     expect([...moved.slice(((3 + 4) * w + 5 + 4) * 4, ((3 + 4) * w + 5 + 4) * 4 + 4)]).toEqual([200, 50, 10, 255]);
     expect(moved[(5 * w + 5) * 4 + 3]).toBe(0);
+  });
+  it("paints a folded warp and a cage warp to the very bytes it always has (edges, folds, the nearest place)", () => {
+    // (the bytes' fingerprints were taken from the code before its cells were made faster)
+    const w = 64, h = 48, src = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < src.length; i++) src[i] = i % 4 === 3 ? ((i * 7) % 5 ? 255 : (i * 13) & 255) : (i * 37 + (i >> 6)) & 255;
+    const hash = (a: Uint8ClampedArray): number => a.reduce((x, v) => Math.imul(x ^ v, 16777619) >>> 0, 2166136261);
+    const box = { x0: 2, y0: 3, x1: 60, y1: 44 }, folded = new Uint8ClampedArray(src.length), cage = new Uint8ClampedArray(src.length);
+    gridWarp(src, w, h, box, (x, y) => [x + 14 * Math.sin(y / 3), y - 10 * Math.cos(x / 2.5)], 5, folded);
+    gridWarp(src, w, h, box, (x, y) => [x + 0.3 * y, y + 2], 4, cage, (x, y) => (x - 32) ** 2 + (y - 24) ** 2 < 18 ** 2);
+    // (and cells bent every way, folded over themselves too, as a Mesh can bend them)
+    let s = 5;
+    const rnd = (): number => ((s = (Math.imul(s, 1103515245) + 12345) >>> 0), s / 2 ** 32);
+    const cells: Array<[Pt[], Pt[]]> = [];
+    for (let k = 0; k < 120; k++) {
+      const x = rnd() * w, y = rnd() * h, z = 3 + rnd() * 12;
+      cells.push([[[x, y], [x + z, y], [x + z, y + z], [x, y + z]], [0, 1, 2, 3].map((): Pt => [x + (rnd() - 0.3) * 25, y + (rnd() - 0.3) * 25])]);
+    }
+    const bent = new Uint8ClampedArray(src.length);
+    warpCells(src, w, h, cells, bent);
+    expect([hash(folded), hash(cage), hash(bent)]).toEqual([1640923049, 3779660215, 1604138483]);
   });
 });
 

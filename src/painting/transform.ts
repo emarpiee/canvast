@@ -518,8 +518,9 @@ export function drawProjective(x: CanvasRenderingContext2D, from: HTMLCanvasElem
       if (u <= -1 || v <= -1 || u >= sw || v >= sh) continue;
       const iu = Math.floor(u), iv = Math.floor(v), fu = u - iu, fv = v - iv;
       let r = 0, g = 0, b = 0, a = 0;
-      for (const [dx, dy, wt] of [[0, 0, (1 - fu) * (1 - fv)], [1, 0, fu * (1 - fv)], [0, 1, (1 - fu) * fv], [1, 1, fu * fv]] as const) {
-        const sx = iu + dx, sy = iv + dy;
+      // (the four pixels round, in turn: the top left, the top right, the bottom left, the bottom right)
+      for (let n = 0; n < 4; n++) {
+        const sx = iu + (n & 1), sy = iv + (n >> 1), wt = (n & 1 ? fu : 1 - fu) * (n >> 1 ? fv : 1 - fv);
         if (sx < 0 || sy < 0 || sx >= sw || sy >= sh || !wt) continue;
         const k = (sy * sw + sx) * 4, al = src[k + 3]! * wt;
         r += src[k]! * al;

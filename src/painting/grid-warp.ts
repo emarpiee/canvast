@@ -20,7 +20,7 @@ export function gridCoords(start: number, end: number, step: number): number[] {
 }
 
 /** The original's backward four-point interpolator: a point of the destination quad (A, B, D, C) back to its cell (a rectangle). */
-function backward(src: readonly Pt[], dst: readonly Pt[]): ((x: number, y: number) => [number, number]) | null {
+function backward(src: readonly Pt[], dst: readonly Pt[]): ((x: number, y: number, to: Float64Array) => void) | null {
   const ax = dst[1]![0] - dst[0]![0], ay = dst[1]![1] - dst[0]![1]; // AB
   const bx = dst[2]![0] - dst[1]![0], by = dst[2]![1] - dst[1]![1]; // BD
   const cx = dst[3]![0] - dst[0]![0], cy = dst[3]![1] - dst[0]![1]; // AC
@@ -30,10 +30,10 @@ function backward(src: readonly Pt[], dst: readonly Pt[]): ((x: number, y: numbe
   // (too thin to read back: the original leaves such a cell out)
   const tol = 0.01;
   if (Math.abs(qBc) + Math.abs(bx * (cy - by + ay) - by * (cx - bx + ax)) <= 2 * tol) return null;
-  const good = (v: number): boolean => v >= 0 && v <= 1, eps = 1e-6, cen: [number, number] = [sx + 0.5 * xCo, sy + 0.5 * yCo];
-  const res = (nu: number, mu: number): [number, number] => [sx + mu * xCo, sy + nu * yCo];
-  return (x0, y0) => {
-    const px = x0 - dst[0]![0], py = y0 - dst[0]![1];
+  const good = (v: number): boolean => v >= 0 && v <= 1, eps = 1e-6, cen0 = sx + 0.5 * xCo, cen1 = sy + 0.5 * yCo;
+  const ax0 = dst[0]![0], ay0 = dst[0]![1];
+  return (x0, y0, to) => {
+    const px = x0 - ax0, py = y0 - ay0;
     const qB = qBc - px * dy + py * dx, qC = -px * ay + py * ax;
     let nu = 0, sqD = 0, only = false;
     if (Math.abs(qA) < eps) (nu = -qC / qB), (only = true);
@@ -42,30 +42,33 @@ function backward(src: readonly Pt[], dst: readonly Pt[]): ((x: number, y: numbe
       if (D > 0) (sqD = Math.sqrt(D)), (nu = (-qB - sqD) * qDdiv);
       else (nu = 0), (only = true);
     }
-    const xd = (n: number): number => ax + n * dx, yd = (n: number): number => ay + n * dy;
-    const xm = (n: number, d: number): number => (px - n * cx) / d, ym = (n: number, d: number): number => (py - n * cy) / d;
-    const nu1 = nu, xd1 = xd(nu1), xm1 = xm(nu1, xd1);
-    if (good(nu1) && good(xm1)) return res(nu1, xm1);
-    const yd1 = yd(nu1), ym1 = ym(nu1, yd1);
-    if (good(nu1) && good(ym1)) return res(nu1, ym1);
+    // (the place in the cell: mu along x, nu along y)
+    const put = (n: number, mu: number): void => void ((to[0] = sx + mu * xCo), (to[1] = sy + n * yCo));
+    const nu1 = nu, xd1 = ax + nu1 * dx, xm1 = (px - nu1 * cx) / xd1;
+    if (good(nu1) && good(xm1)) return put(nu1, xm1);
+    const yd1 = ay + nu1 * dy, ym1 = (py - nu1 * cy) / yd1;
+    if (good(nu1) && good(ym1)) return put(nu1, ym1);
     let nu2 = nu1, xd2 = xd1, xm2 = xm1, yd2 = yd1, ym2 = ym1;
     if (!only) {
       nu2 = (-qB + sqD) * qDdiv;
-      xd2 = xd(nu2);
-      xm2 = xm(nu2, xd2);
-      if (good(nu2) && good(xm2)) return res(nu2, xm2);
-      yd2 = yd(nu2);
-      ym2 = xm(nu2, yd2); // (the original reads this one by x too)
-      if (good(nu2) && good(ym2)) return res(nu2, ym2);
+      xd2 = ax + nu2 * dx;
+      xm2 = (px - nu2 * cx) / xd2;
+      if (good(nu2) && good(xm2)) return put(nu2, xm2);
+      yd2 = ay + nu2 * dy;
+      ym2 = (px - nu2 * cx) / yd2; // (the original reads this one by x too)
+      if (good(nu2) && good(ym2)) return put(nu2, ym2);
     }
-    const dens = [xd1, yd1, xd2, yd2], mus = [xm1, ym1, xm2, ym2], nus = [nu1, nu1, nu2, nu2];
-    let best: [number, number] | null = null, bd = 0;
+    // (none fits: the one nearest the cell's middle)
+    let found = false, bd = 0, bu = cen0, bv = cen1;
     for (let i = 0; i < (only ? 2 : 4); i++) {
-      if (Math.abs(dens[i]!) < eps) continue;
-      const r = res(nus[i]!, mus[i]!), d = (cen[0] - r[0]) ** 2 + (cen[1] - r[1]) ** 2;
-      if (!best || d < bd) (bd = d), (best = r);
+      const den = i === 0 ? xd1 : i === 1 ? yd1 : i === 2 ? xd2 : yd2;
+      if (Math.abs(den) < eps) continue;
+      const n = i < 2 ? nu1 : nu2, mu = i === 0 ? xm1 : i === 1 ? ym1 : i === 2 ? xm2 : ym2;
+      const ru = sx + mu * xCo, rv = sy + n * yCo, d = (cen0 - ru) ** 2 + (cen1 - rv) ** 2;
+      if (!found || d < bd) (found = true), (bd = d), (bu = ru), (bv = rv);
     }
-    return best ?? cen;
+    to[0] = bu;
+    to[1] = bv;
   };
 }
 
@@ -149,24 +152,38 @@ export function warpCells(src: Uint8ClampedArray, w: number, h: number, cells: I
     out[o + 2] = b / a;
     out[o + 3] = a;
   };
+  const uv = new Float64Array(2);
+  let cross = new Float64Array(4);
   for (const [s, d] of cells) {
-    const xs = d.map((p) => p[0]), ys = d.map((p) => p[1]);
-    const bx0 = Math.max(0, Math.floor(Math.min(...xs))), by0 = Math.max(0, Math.floor(Math.min(...ys)));
-    const bx1 = Math.min(w - 1, Math.ceil(Math.max(...xs))), by1 = Math.min(h - 1, Math.ceil(Math.max(...ys)));
+    let mx = Infinity, my = Infinity, Mx = -Infinity, My = -Infinity;
+    for (const p of d) (mx = Math.min(mx, p[0])), (my = Math.min(my, p[1])), (Mx = Math.max(Mx, p[0])), (My = Math.max(My, p[1]));
+    const bx0 = Math.max(0, Math.floor(mx)), by0 = Math.max(0, Math.floor(my));
+    const bx1 = Math.min(w - 1, Math.ceil(Mx)), by1 = Math.min(h - 1, Math.ceil(My));
     if (bx1 < bx0 || by1 < by0) continue;
     const same = s.every((p, i) => Math.abs(p[0] - d[i]![0]) < 1e-3 && Math.abs(p[1] - d[i]![1]) < 1e-3);
     const back = same ? null : backward(s, d);
     if (!same && !back) continue;
-    for (let y = by0; y <= by1; y++)
+    if (cross.length < d.length) cross = new Float64Array(d.length);
+    for (let y = by0; y <= by1; y++) {
+      // (where each edge crosses the row, worked out once for the row as `insidePoly` works it out: the same test for every pixel)
+      let nc = 0;
+      for (let i = 0, j = d.length - 1; i < d.length; j = i++) {
+        const a = d[i]!, b = d[j]!;
+        if (a[1] > y !== b[1] > y) cross[nc++] = ((b[0] - a[0]) * (y - a[1])) / (b[1] - a[1]) + a[0];
+      }
+      if (!nc) continue;
       for (let x = bx0; x <= bx1; x++) {
-        if (!insidePoly(d, x, y)) continue;
+        let on = false;
+        for (let k = 0; k < nc; k++) if (x < cross[k]!) on = !on;
+        if (!on) continue;
         const o = (y * w + x) * 4;
         if (same) for (let k = 0; k < 4; k++) out[o + k] = src[o + k]!;
         else {
-          const [u, v] = back!(x, y);
-          read(u, v, o);
+          back!(x, y, uv);
+          read(uv[0]!, uv[1]!, o);
         }
       }
+    }
   }
 }
 

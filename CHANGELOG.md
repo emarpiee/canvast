@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.433 — Faster warp, mesh, cage, liquify and perspective (2026-12-26)
+
+- **Changed:** in the painting tool, the Transform tool's Warp, Cage, Mesh and Liquify modes repaint a big layer 1.6 to 1.9 times faster (3.9 times where the paint stays put), and Perspective about 3 times faster, with the same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `warpCells` works out where each cell's edges cross a row once for the row (the same test as `insidePoly`) and writes the four-point map's place into one pair instead of making one per pixel; `drawProjective` reads its four pixels in a loop instead of a list made per pixel. Old and new give the same bytes (a wavy, folded, still, squashed and off-picture grid, a cage, and random cells). `painting-grid-warp.test.ts` pins a folded warp's, a cage's and random bent cells' bytes. A Rust port of the cells was written, gave the same bytes and was slower than this, so it was not kept.
+
 ## 1.4.432 — A faster gradient tool (2026-12-26)
 
 - **Changed:** in the painting tool, the Gradient tool paints a big picture 1.3 to 2.6 times faster (a 12-megapixel Linear gradient in under half a second), with the same pixels ([The Painting view](MANUAL.md#the-painting-view)).
