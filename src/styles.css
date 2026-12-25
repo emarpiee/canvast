@@ -991,6 +991,9 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .adj-group-head h4 { margin: 0; }
 .adj-group h4 { margin: 0 0 var(--s-1); font: var(--weight-semibold) var(--text-xs) var(--font-ui); color: var(--hud-muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .adj-row { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr) 3.75rem; align-items: center; gap: var(--s-4); font: var(--font-meta); color: var(--hud-muted); }
+.adj-row.has-switch { grid-template-columns: 5.25rem minmax(0, 1fr) 3.75rem var(--row-btn); } /* (a switch at its end: pressure beside a brush's size) */
+.adj-group.is-names-over .adj-row.has-switch { grid-template-columns: minmax(0, 1fr) 3.75rem var(--row-btn); }
+.adj-row > .adj-switch { width: var(--row-btn); height: var(--row-btn); }
 .adj-row.is-changed .adj-label { color: var(--hud-fg); font-weight: var(--weight-semibold); }
 /* (a group whose names stand over their controls, the whole width: a narrow panel with long names, as a menu's slider rows) */
 .adj-group.is-names-over .adj-row { grid-template-columns: minmax(0, 1fr) 3.75rem; row-gap: var(--s-2); }
@@ -4393,7 +4396,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-dbody { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 /* (each panel scrolls itself, so its place in the list stays with it when its group is drawn again; it keeps its scrollbar's room, as the
    app's own panels do, so the action bar under it stops at the same edge) */
-.pt-dbody > .pt-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; align-content: start; scrollbar-gutter: stable; }
+.pt-dbody > .pt-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; align-content: start; scrollbar-gutter: stable; padding-inline-end: max(0px, var(--s-6) - var(--scroll-size)); } /* (the scrollbar's room is part of the edge's: the words end as far from the right edge as they start from the left, and nothing moves when it shows) */
 /* A panel's three parts, as the app's own panels (ui/panel.ts): its title bar, its content that scrolls, and its action bar fixed under it
    for its important buttons, the whole width of the panel; a panel needs only the parts it has. The content's edge is the title's. */
 .pt-actionbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); padding: var(--s-2) calc(var(--s-4) + var(--scroll-size)) var(--s-2) var(--s-4); }

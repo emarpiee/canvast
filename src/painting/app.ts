@@ -1396,11 +1396,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const BRUSH_ROWS = (): PaintSetting[] => {
     const own = brushById(brush().id) ?? brush();
     return [
-      { k: "size", t: "range", label: "Size", min: 1, max: maxSize(), step: 0.1, def: own.size, usual: [1, maxSize()], exp: 3, tip: "Brush size ([ and ], or Shift and drag)" },
-      { k: "opacity", t: "range", label: "Opacity", min: 1, max: 100, step: 1, def: Math.round(own.opacity * 100), usual: [1, 100], tip: "Brush opacity (O and I)" },
-      { k: "sizePressure", t: "toggle", label: "Pressure for size", def: own.sizePressure !== null, tip: "Pen pressure changes the size" },
+      // (each pressure switch at the end of its value's row, as the original's top bar: compact; the part left at the lightest pressure under it while on)
+      { k: "size", t: "range", label: "Size", min: 1, max: maxSize(), step: 0.1, def: own.size, usual: [1, maxSize()], exp: 3, tip: "Brush size ([ and ], or Shift and drag)", switch: { k: "sizePressure", label: "Pressure for size", icon: "chartSpline" } },
       { k: "sizeMin", t: "range", label: "Smallest size", min: 0, max: 100, step: 1, def: Math.round((own.sizePressure ?? 0) * 100), usual: [0, 100], tip: "The part of the size left at the lightest pressure, %", when: ["sizePressure", "true"] },
-      { k: "opacityPressure", t: "toggle", label: "Pressure for opacity", def: own.opacityPressure !== null, tip: "Pen pressure changes the opacity" },
+      { k: "opacity", t: "range", label: "Opacity", min: 1, max: 100, step: 1, def: Math.round(own.opacity * 100), usual: [1, 100], tip: "Brush opacity (O and I)", switch: { k: "opacityPressure", label: "Pressure for opacity", icon: "chartSpline" } },
       { k: "opacityMin", t: "range", label: "Lightest opacity", min: 0, max: 100, step: 1, def: Math.round((own.opacityPressure ?? 0) * 100), usual: [0, 100], tip: "The part of the opacity left at the lightest pressure, %", when: ["opacityPressure", "true"] },
     ];
   };

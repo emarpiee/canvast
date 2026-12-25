@@ -23,7 +23,7 @@ import { ASSISTANT_KINDS, EDITOR_BUTTONS, LOCAL_KINDS, type AssistantKind, type 
 
 /** A row of settings as the app's rows draw them (a range, a tick, a choice), and their groups. */
 export type PaintSetting = { readonly k: string; readonly label: string; readonly tip?: string; readonly when?: readonly string[]; /** The group title it is shown under (a filter's rows, as the original groups them). */ readonly section?: string } & (
-  | { readonly t: "range"; readonly min: number; readonly max: number; readonly step: number; readonly def: number; readonly usual: readonly [number, number]; readonly exp?: number }
+  | { readonly t: "range"; readonly min: number; readonly max: number; readonly step: number; readonly def: number; readonly usual: readonly [number, number]; readonly exp?: number; /** A switch at the end of its row (another setting's on or off: an icon button held down while on). */ readonly switch?: { readonly k: string; readonly label: string; readonly icon: string } }
   | { readonly t: "choice"; readonly opts: readonly (readonly [string, string, string?])[]; readonly def: string; readonly dropdown?: true }
   | { readonly t: "toggle"; readonly def: boolean }
   | { readonly t: "colour"; readonly def: string }

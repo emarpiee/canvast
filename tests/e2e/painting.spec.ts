@@ -3160,13 +3160,13 @@ test.describe("the Painting view", () => {
     await expect(ed).toBeHidden();
   });
 
-  test("pressure for size and for opacity: each brush's own switches in the Brushes panel, on the app's own rows, with the part left at the lightest pressure, kept per brush", async ({ app }) => {
+  test("pressure for size and for opacity: each brush's own switches at the end of its Size and Opacity rows in the Brushes panel (held down while on), with the part left at the lightest pressure, kept per brush", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
     const tools = p.getByTestId("painting-brushes");
-    const sizeSw = tools.getByRole("checkbox", { name: "Pressure for size" }), opSw = tools.getByRole("checkbox", { name: "Pressure for opacity" });
-    await expect(sizeSw).toBeChecked(); // (the hard round's own: size follows pressure, opacity not)
-    await expect(opSw).not.toBeChecked();
+    const sizeSw = tools.getByRole("button", { name: "Pressure for size" }), opSw = tools.getByRole("button", { name: "Pressure for opacity" });
+    await expect(sizeSw).toHaveAttribute("aria-pressed", "true"); // (the hard round's own: size follows pressure, opacity not)
+    await expect(opSw).toHaveAttribute("aria-pressed", "false");
     // (a switch off: its value is not shown)
     await expect(tools.getByRole("slider", { name: "Lightest opacity" })).toHaveCount(0);
     await expect(tools.getByRole("slider", { name: "Smallest size" })).toBeVisible();
@@ -3177,7 +3177,7 @@ test.describe("the Painting view", () => {
     // size off, opacity on at 20 %: as wide as the brush at any pressure, and light where it was pressed lightly
     await sizeSw.click();
     await opSw.click();
-    await expect(opSw).toBeChecked();
+    await expect(opSw).toHaveAttribute("aria-pressed", "true");
     const min = tools.getByRole("slider", { name: "Lightest opacity" });
     await min.fill("20");
     await stroke(p, [[100, 300, 0.1], [300, 300, 0.1]]);
@@ -3189,11 +3189,11 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 200, 400))!.slice(0, 3)).toEqual([255, 0, 0]);
     // kept per brush: another brush has its own; back on the hard round, its switches are as set
     await command(p, "painting.brush", { id: "smear" });
-    await expect(sizeSw).not.toBeChecked();
-    await expect(opSw).not.toBeChecked();
+    await expect(sizeSw).toHaveAttribute("aria-pressed", "false");
+    await expect(opSw).toHaveAttribute("aria-pressed", "false");
     await command(p, "painting.brush", { id: "round-hard" });
-    await expect(sizeSw).not.toBeChecked();
-    await expect(opSw).toBeChecked();
+    await expect(sizeSw).toHaveAttribute("aria-pressed", "false");
+    await expect(opSw).toHaveAttribute("aria-pressed", "true");
     await expect(tools.getByRole("slider", { name: "Lightest opacity" })).toHaveValue("20");
   });
 

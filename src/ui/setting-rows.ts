@@ -26,7 +26,7 @@ export type SettingValue = number | string | boolean;
  * its name (a lock). Double-click on the name or the range: its usual value.
  */
 export function settingRowHtml(s: Setting, v: SettingValue, extra = "", /** Unique among the panels that can be open together. */ idPrefix = "pg-n-"): string {
-  if (s.t === "range") return `<div class="adj-row" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label>${s.exp ? `<input type="range" min="0" max="${PLACES}" step="1" value="${placeOf(s, Number(v))}" aria-label="${esc(s.label)}">` : `<input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)}">`}<input type="number" class="adj-num" id="${idPrefix}${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)} value"></div>`;
+  if (s.t === "range") return `<div class="adj-row${s.switch ? " has-switch" : ""}" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label>${s.exp ? `<input type="range" min="0" max="${PLACES}" step="1" value="${placeOf(s, Number(v))}" aria-label="${esc(s.label)}">` : `<input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)}">`}<input type="number" class="adj-num" id="${idPrefix}${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)} value">${s.switch ? `<button type="button" class="layer-btn adj-switch" data-switch="${esc(s.switch.k)}" aria-pressed="false" title="${esc(s.switch.label)}" aria-label="${esc(s.switch.label)}">${(ICONS as Record<string, string>)[s.switch.icon] ?? ""}</button>` : ""}</div>`;
   if (s.t === "toggle") return `<div class="adj-row pg-line" data-k="${s.k}"><label class="pg-check"><input type="checkbox"${v ? " checked" : ""}> <span>${esc(s.label)}</span>${extra}</label></div>`;
   // (more than a few: a dropdown, one line, however many there are)
   if (s.t === "choice" && (s.opts.length > MOST_BUTTONS || s.dropdown)) return `<div class="adj-row has-select" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><select data-choice aria-label="${esc(s.label)}">${optionsHtml(s.opts, v)}</select></div>`;
@@ -173,7 +173,13 @@ export function mountSettings(host: HTMLElement, o: {
       const s = all.find((x) => x.k === r.dataset["k"])!;
       o.bound?.(r, s);
       bindSettingRow(r, s, o.get, setRow, () => resetRows([s]));
+      syncSwitch(r);
     }
+  };
+  /** A row's switch held down while its setting is on. */
+  const syncSwitch = (r: HTMLElement): void => {
+    const sw = r.querySelector<HTMLElement>("[data-switch]");
+    if (sw) sw.setAttribute("aria-pressed", String(o.get(sw.dataset["switch"]!) === true));
   };
   /**
    * The values again, in the rows already there: a row is made again only when the rows shown change. Call this on every change the rows
@@ -194,11 +200,17 @@ export function mountSettings(host: HTMLElement, o: {
       if (line && line !== document.activeElement) line.value = String(v);
       const tick = r.querySelector<HTMLInputElement>("input[type=checkbox]");
       if (tick) tick.checked = !!v;
+      syncSwitch(r);
     }
     syncResets();
   };
-  // commands: (a group's Reset runs the owner's reset command)
+  // commands: (a group's Reset runs the owner's reset command; a row's switch sets its setting, as its own row would)
   host.addEventListener("click", (e) => {
+    const sw = (e.target as HTMLElement).closest<HTMLElement>("[data-switch]");
+    if (sw) {
+      setNow(sw.dataset["switch"]!, o.get(sw.dataset["switch"]!) !== true);
+      return sync();
+    }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-group-reset]");
     const sec = b && o.sections().find((x) => x.title === b.dataset["groupReset"]);
     if (!sec) return;
