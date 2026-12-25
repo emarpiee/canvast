@@ -117,7 +117,7 @@ describe("the per-pixel filters, against the original's maths", () => {
       expect(run(id, px, v), `${id} ${JSON.stringify(v)}`).toEqual(js);
     };
     for (const type of ["0", "1", "2", "3", "4"]) for (const colorize of [false, true]) for (const compatibilityMode of [false, true])
-      for (const [h, s, v] of [[0, 0, 0], [37, 40, -30], [-180, -100, 100], [180, 100, -100], [90, 63, 17]]) both("hsvadjustment", { type, colorize, compatibilityMode, h, s, v, yb: h, gr: s, ly: v, l: v, i: v, y: v });
+      for (const [h, s, v] of [[0, 0, 0], [37, 40, -30], [-180, -100, 100], [180, 100, -100], [90, 63, 17]] as const) both("hsvadjustment", { type, colorize, compatibilityMode, h, s, v, yb: h, gr: s, ly: v, l: v, i: v, y: v });
     for (const preserve_luminosity of [false, true]) for (const k of [0, 30, -100, 100]) both("colorbalance", { preserve_luminosity, cyan_red_shadows: k, magenta_green_midtones: -k, yellow_blue_highlights: k / 2, cyan_red_highlights: k, yellow_blue_shadows: -k });
   });
   it("HSV/HSL Adjustment's window: Colorize switched moves each slider to the same place along its new range, cut; coloured sliders", () => {
