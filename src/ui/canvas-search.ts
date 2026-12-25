@@ -64,7 +64,7 @@ export function mountCanvasSearch(host: HTMLElement, deps: SearchDeps): { open(p
     <div class="cs-recent" data-testid="search-recent" hidden></div>
     <div class="cs-bar" hidden><label><input type="checkbox" class="cs-check" data-all> <span>Select all shown</span></label><span class="cs-count" aria-live="polite"></span></div>
     <ul id="cs-list" role="listbox" aria-label="Results" aria-multiselectable="true"></ul>
-    ${searchKeysHtml([["Enter", "go to it"], ["Ctrl+Enter", "check"], ["Shift+Enter", "check all"], ["Esc", "close"]])}`;
+    ${searchKeysHtml([["Enter", "go to it"], ["Alt+Enter", "check"], ["Shift+Enter", "check all"], ["Esc", "close"]])}`;
   host.appendChild(root);
   const input = root.querySelector<HTMLInputElement>("input")!;
   wireSearchHelp(root.querySelector<HTMLElement>(".search-help-btn")!, input, "Type the operators in capitals. Works after / # or @.", CANVAS_ROWS);
@@ -289,7 +289,7 @@ export function mountCanvasSearch(host: HTMLElement, deps: SearchDeps): { open(p
       if (e.shiftKey) {
         toggle(results, true); // check every result
         showChecked();
-      } else if (e.ctrlKey || e.metaKey) {
+      } else if (e.altKey) { // (Ctrl+Enter is the command palette's, everywhere)
         const r = results[active];
         if (r) toggle([r], !isChecked(r));
       } else if (deps.editor.selection.size > 1 && results.some(isChecked)) showChecked();

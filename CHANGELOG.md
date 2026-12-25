@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.371 — One key for the command palette (2026-12-25)
+
+- **Changed:** the command palette opens with `Ctrl`+`Enter` everywhere, as in the painting; `/` no longer opens it ([The interface](MANUAL.md#the-interface-settings-and-keys))
+- **Changed:** text on the canvas is finished with `Esc` (no longer `Ctrl`+`Enter`), and the canvas search ticks a result with `Alt`+`Enter` ([The interface](MANUAL.md#the-interface-settings-and-keys))
+
+### For developers
+
+- `npm run check:components` fails when a part of the app other than the palette takes `Ctrl`+`Enter`.
+
 ## 1.4.370 — Built-in resources kept; the wheel's size (2026-12-25)
 
 - **Fixed:** the brushes, palettes, gamut masks, patterns, gradients and brush tags that come with the app could be deleted; their Delete is greyed out with why, everywhere it shows ([Painting](MANUAL.md#the-painting-view))

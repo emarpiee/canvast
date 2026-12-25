@@ -178,6 +178,13 @@ console.log("Wheel sideways: one listener, every row that scrolls sideways");
 // with no name as from a named one, so no number field is left out.
 if (!/^\s*scrubNumbers\(document\.body\);/m.test(readFileSync("src/app/main.ts", "utf8"))) failed.push("Scrub: src/app/main.ts no longer installs scrubNumbers(document.body): a number field outside the places that call it would not drag.");
 console.log("Scrub: every number field drags");
+// Ctrl+Enter is the command palette's, everywhere (the owner's rule): no other part of the app reads Enter with Ctrl (src/app/main.ts opens it).
+for (const f of all) {
+  if (f === "src/app/main.ts" || f === "src/settings/keymap.ts" || !f.endsWith(".ts")) continue; // (the palette's own key and its binding)
+  const text = readFileSync(f, "utf8");
+  if (/key\s*===\s*"Enter"\s*&&\s*\(?\s*e\.(?:ctrlKey|metaKey)|e\.(?:ctrlKey|metaKey)[^;\n]{0,40}key\s*===\s*"Enter"|"(?:Ctrl|Mod)[+-]Enter"/.test(text.replace(/^\s*\/\/.*$/gm, ""))) failed.push(`Ctrl+Enter: ${f} takes Ctrl+Enter, the command palette's key everywhere. Give it another key.`);
+}
+console.log("Ctrl+Enter: the command palette's alone");
 for (const c of RETIRED_CSS) if (css.includes(c)) failed.push(`src/styles.css still styles ${c}, which the shared component replaced.`);
 if (failed.length) {
   console.error(`\ncheck:components failed:\n${failed.map((f) => `  ${f}`).join("\n")}`);

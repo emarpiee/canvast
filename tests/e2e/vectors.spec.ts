@@ -2693,7 +2693,7 @@ test("Painted mask: started from the palette over a picked shape, the Pen paints
   await key(app, "v");
   await click(app, 450, 350);
   const blue = await px(430, 330);
-  await p.keyboard.press("/");
+  await p.keyboard.press("Control+Enter");
   await p.keyboard.type("Painted mask: show everything");
   await p.keyboard.press("Enter");
   expect(await tool(app)).toBe("pen");

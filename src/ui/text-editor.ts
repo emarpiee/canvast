@@ -709,7 +709,7 @@ export function mountTextEditor(
       }
       return;
     }
-    if (e.key === "Escape" || (e.key === "Enter" && (e.ctrlKey || e.metaKey))) {
+    if (e.key === "Escape") { // (Ctrl+Enter is the command palette's, everywhere)
       e.preventDefault();
       pressCommand("text.format", { format: "done" }, "key");
       host.querySelector<HTMLElement>("canvas")?.focus({ preventScroll: true });

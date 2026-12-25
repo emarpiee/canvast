@@ -380,10 +380,10 @@ test("a tour plays the bookmarks in order: Right and Left step, the bars fade, E
   expect(app.consoleErrors).toEqual([]);
 });
 
-test("the command palette: / opens it (anywhere, not Ctrl+K) and it finds a command by its words, shows its key, offers only what can be done now, runs it with Enter and closes with Escape (ADR 0117)", async ({ app }) => {
+test("the command palette: Ctrl+Enter opens it (anywhere, the one key) and it finds a command by its words, shows its key, offers only what can be done now, runs it with Enter and closes with Escape (ADR 0117)", async ({ app }) => {
   const p = app.page;
   const palette = p.getByTestId("command-palette");
-  await p.keyboard.press("/");
+  await p.keyboard.press("Control+Enter");
   await expect(palette).toBeVisible();
   await expect(p.locator(".palette-input")).toBeFocused();
   // nothing is selected: commands that need a selection are not offered
@@ -397,7 +397,7 @@ test("the command palette: / opens it (anywhere, not Ctrl+K) and it finds a comm
   await expect(palette).toBeHidden();
   await expect.poll(async () => Number((await app.camera()).zi) + Number((await app.camera()).zf)).toBeGreaterThan(z0);
   // settings are found too, and open their tab
-  await p.keyboard.press("/");
+  await p.keyboard.press("Control+Enter");
   await p.locator(".palette-input").fill("animation");
   await p.keyboard.press("ArrowDown");
   await p.keyboard.press("ArrowUp");
@@ -407,7 +407,7 @@ test("the command palette: / opens it (anywhere, not Ctrl+K) and it finds a comm
   await p.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await p.keyboard.press("Control+k");
   await expect(palette).toBeHidden();
-  await p.keyboard.press("/");
+  await p.keyboard.press("Control+Enter");
   await expect(palette).toBeVisible();
   await p.keyboard.press("Escape");
   await expect(palette).toBeHidden();
@@ -425,7 +425,7 @@ test("the command palette has the bars' buttons and the settings as commands, an
   await p.mouse.click(600, 360);
   // A button of the Actions bar (not in any list of the app's own) is found, says which bar it is on, and does what the button does.
   // Listed once: a bar's button is the command it runs (found by either name). (Looked at while the shape is selected: a locked one is not.)
-  await p.keyboard.press("/");
+  await p.keyboard.press("Control+Enter");
   await box.fill("lock");
   await expect.poll(titles).toContain("Lock or unlock");
   expect(await titles()).not.toContain("Lock selection");
@@ -434,7 +434,7 @@ test("the command palette has the bars' buttons and the settings as commands, an
   await p.keyboard.press("Enter");
   await expect.poll(async () => ((await p.evaluate(() => window.__canvastDebug.objects())) as Array<Record<string, unknown>>).filter((o) => o["locked"] === true).length).toBe(1);
   // What is for AI agents and tests is not listed.
-  await p.keyboard.press("/");
+  await p.keyboard.press("Control+Enter");
   for (const t of ["List the items", "List selected items", "Paste clipboard", "Clear the canvas"]) {
     await box.fill(t.toLowerCase());
     await expect(palette).toBeVisible();
@@ -442,7 +442,7 @@ test("the command palette has the bars' buttons and the settings as commands, an
   }
   await p.keyboard.press("Escape");
   // Controls of the Properties bar and the view buttons are there too (a field is focused, a button pressed).
-  await p.keyboard.press("/");
+  await p.keyboard.press("Control+Enter");
   await box.fill("@toolbar object names");
   expect(await titles()).toContain("Object names");
   // @ alone offers the kinds; @kind narrows to one and the other words still apply.
@@ -470,7 +470,7 @@ test("the command palette: recents first, a command that takes a value, canvases
   const box = p.locator(".palette-input");
   const titles = () => palette.locator(".palette-title").allTextContents();
   const run = async (q: string) => {
-    await p.keyboard.press("/");
+    await p.keyboard.press("Control+Enter");
     await box.fill(q);
     await p.keyboard.press("Enter");
   };
@@ -483,7 +483,7 @@ test("the command palette: recents first, a command that takes a value, canvases
   // The canvas just named is a command, and so is a fixed shortcut; the last command used comes first when nothing is typed.
   await run("new canvas");
   await expect(p.getByTestId("workspace-chevron")).not.toContainText("Ocean");
-  await p.keyboard.press("/");
+  await p.keyboard.press("Control+Enter");
   await box.fill("@canvas ocean");
   expect((await titles()).some((t) => t.endsWith(" / Ocean"))).toBe(true);
   await box.fill("@shortcut undo");

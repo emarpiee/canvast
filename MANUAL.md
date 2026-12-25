@@ -1274,7 +1274,7 @@ Keep your eyes and your hand on the painting: change brush, colour, a value or t
 | Panels under the pointer | Each panel can have a key: it opens at the pointer, works as it does in its place, and goes back when the pointer leaves it or the key is pressed again |
 | Keys | Only `Q` and `W` have a key at first: give the others theirs in Settings › Shortcuts, in the groups Painting: pies, quick keys and panels under the pointer |
 | Every choice a command | Each pie value, key and button runs a command, so they are in the command palette (`Ctrl`+`Enter`) and in macros too |
-| Every action in the palette | The command palette (`Ctrl`+`Enter` here, as the original's action search, since `/` is the previous preset; `/` elsewhere) finds every action of the Painting view by its name: each row of its menus (*Gaussian Blur*, *Snap To Grid*), each tool (*Painting tool: Fill*), brush preset and blending mode, and asks for a value a command needs (*Brush size*). Outside the Painting view, type `@painting` first |
+| Every action in the palette | The command palette (`Ctrl`+`Enter`, as everywhere in the app and as the original's action search) finds every action of the Painting view by its name: each row of its menus (*Gaussian Blur*, *Snap To Grid*), each tool (*Painting tool: Fill*), brush preset and blending mode, and asks for a value a command needs (*Brush size*). Outside the Painting view, type `@painting` first |
 
 ### Checkpoints
 
@@ -3469,9 +3469,9 @@ Change any shortcut, with a warning when two clash.
 | Bring to front · send to back | `Ctrl/⌘+]` · `Ctrl/⌘+[` |
 | Bookmarks | `[` previous · `]` next · `Alt+1` … `Alt+9` go to bookmark 1 to 9 |
 | Previous view · next view | `Alt+Shift+←` · `Alt+Shift+→` |
-| Command palette | `/` (anywhere but in a field; `Ctrl`+`Enter` too, the one key in the Painting view), or **Find** at the end of the Actions bar (`@kind` narrows it; commands can take a value; macros record and replay) |
+| Command palette | `Ctrl`+`Enter` (anywhere but in a field), or **Find** at the end of the Actions bar (`@kind` narrows it; commands can take a value; macros record and replay) |
 | Context menu | Right-click the canvas |
-| Search | `Ctrl+F` (library: `Ctrl+Shift+F`); on the canvas `#` searches tags and `@` bookmarks; `/` is the command palette and `?` the shortcut list |
+| Search | `Ctrl+F` (library: `Ctrl+Shift+F`); on the canvas `#` searches tags and `@` bookmarks; `Ctrl`+`Enter` is the command palette and `?` the shortcut list |
 | Focus on selection · fit everything | `F` · `F` again |
 | Isolate selection · show all again | `Shift+I` · `Shift+I` |
 | Step to next object | `W` `A` `S` `D` |
