@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { native, startNativeDab } from "../../src/painting/native-dab";
 import { borderMask, featherMask, growMask, shrinkMask, smoothMask, type SelMask } from "../../src/painting/select-filters";
 
 // (a small random selection: blobs, some half selected)
@@ -106,5 +107,26 @@ describe("selection feather and smooth", () => {
     expect(m.a[12]).toBe(28);
     expect(m.a[6]).toBe(28);
     expect(m.a[0]).toBe(0);
+  });
+  it("in the compiled code gives the very same bytes: Grow, Shrink both ways, Border both ways and Feather, hard and soft, at the edge", async () => {
+    await startNativeDab();
+    const edits: Array<[string, (m: SelMask, r: number) => void]> = [
+      ["grow", (m, r) => growMask(m, r)],
+      ["shrink", (m, r) => shrinkMask(m, r, true)],
+      ["shrink, edge kept", (m, r) => shrinkMask(m, r, false)],
+      ["border", (m, r) => borderMask(m, r, false)],
+      ["border, smooth", (m, r) => borderMask(m, r, true)],
+      ["feather", (m, r) => featherMask(m, r)],
+    ];
+    for (const soft of [false, true])
+      for (const r of [1, 3, 9, 30])
+        for (const [name, edit] of edits) {
+          const js = make(70, 50, 9, soft), rs = make(70, 50, 9, soft);
+          native.on = false;
+          edit(js, r);
+          native.on = true;
+          edit(rs, r);
+          expect(rs.a, `${name} ${r}${soft ? " soft" : ""}`).toEqual(js.a);
+        }
   });
 });

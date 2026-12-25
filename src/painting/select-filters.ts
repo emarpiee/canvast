@@ -4,6 +4,8 @@
  * costs as much as the selection is big, not the painting.
  */
 
+import { nativeSelEdit } from "./native-dab";
+
 /** A selection's bytes, `w` by `h`. */
 export interface SelMask {
   readonly w: number;
@@ -132,7 +134,7 @@ export function growMask(m: SelMask, r: number): void {
   const b = exactBox(m);
   if (!b || r <= 0) return;
   const p = partOf(m, b.x0 - r, b.y0 - r, b.x1 + r, b.y1 + r);
-  putPart(m, p, roundFilter(p, r, true, false));
+  putPart(m, p, nativeSelEdit(p.a, p.w, p.h, { kind: "round", r, grow: true, edge: false }) ?? roundFilter(p, r, true, false));
 }
 
 /** Shrink Selection: the selection narrowed by `r` px all round; `fromBorder` false keeps it where it meets the painting's edge. */
@@ -142,7 +144,7 @@ export function shrinkMask(m: SelMask, r: number, fromBorder: boolean): void {
   if (!b) return;
   const p = partOf(m, b.x0, b.y0, b.x1, b.y1);
   // (from the border: outside the box nothing is selected; else the painting's edge pixels go on outward)
-  putPart(m, p, roundFilter(p, r, false, !fromBorder));
+  putPart(m, p, nativeSelEdit(p.a, p.w, p.h, { kind: "round", r, grow: false, edge: !fromBorder }) ?? roundFilter(p, r, false, !fromBorder));
 }
 
 /** Whether a pixel is on the selection's edge: selected (half or more), with a pixel round it that is not (outside: not selected). */
@@ -161,7 +163,11 @@ function edges(p: Part): Uint8Array {
 export function borderMask(m: SelMask, r: number, smooth: boolean): void {
   const b = exactBox(m);
   if (!b || r <= 0) return;
-  const p = partOf(m, b.x0 - r, b.y0 - r, b.x1 + r, b.y1 + r), { w, h } = p, t = edges(p), out = new Uint8Array(w * h);
+  const p = partOf(m, b.x0 - r, b.y0 - r, b.x1 + r, b.y1 + r), { w, h } = p;
+  // (in the compiled code when it is ready: the same bytes)
+  const fast = nativeSelEdit(p.a, w, h, { kind: "border", r, smooth });
+  if (fast) return putPart(m, p, fast);
+  const t = edges(p), out = new Uint8Array(w * h);
   if (r === 1) {
     for (let i = 0; i < t.length; i++) out[i] = t[i] ? 255 : 0;
     return putPart(m, p, out);
@@ -213,6 +219,8 @@ export function featherMask(m: SelMask, r: number): void {
   let sum = 0;
   for (let i = -r; i <= r; i++) sum += k[i + r] = Math.exp(-(i * i) / (2 * r * r));
   for (let i = 0; i < k.length; i++) k[i]! /= sum;
+  const fast = nativeSelEdit(a, w, h, { kind: "feather", r, k });
+  if (fast) return putPart(m, p, fast);
   // (across, then down; each pass kept as bytes, outside not selected)
   const mid = new Uint8Array(w * h), out = new Uint8Array(w * h);
   for (let y = 0; y < h; y++)

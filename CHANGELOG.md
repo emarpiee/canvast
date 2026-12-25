@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.434 — Faster selection edits (2026-12-26)
+
+- **Changed:** in the painting tool, Grow, Shrink, Border and Feather Selection work in Rust: on a big selection, Grow by 30 px takes about a third of a second instead of nine seconds, Shrink half a second instead of nine, Feather by 30 px under one second instead of four and a half, and Border about 2.5 times faster after its first use, with the same selection ([Painting selections](MANUAL.md#painting-selections)).
+
+### For developers
+
+- `native/dab/src/select.rs`: `roundFilter` (one loop for each of grow or shrink and the edge rule, its column windows worked a row at a time), `borderMask`'s edges and band, and `featherMask` (`nativeSelEdit`). `painting-select-filters.test.ts` compares both ways for every edit, hard and soft, at four radii.
+
 ## 1.4.433 — Faster warp, mesh, cage, liquify and perspective (2026-12-26)
 
 - **Changed:** in the painting tool, the Transform tool's Warp, Cage, Mesh and Liquify modes repaint a big layer 1.6 to 1.9 times faster (3.9 times where the paint stays put), and Perspective about 3 times faster, with the same pixels ([The Painting view](MANUAL.md#the-painting-view)).

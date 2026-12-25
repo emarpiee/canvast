@@ -18,6 +18,7 @@ mod oil;
 mod conv;
 mod jsmath;
 mod fill;
+mod select;
 
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;

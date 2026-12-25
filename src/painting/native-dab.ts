@@ -56,6 +56,12 @@ interface Exports {
   fill_flood(w: number, h: number, sx: number, sy: number, gaps: number): number;
   fill_gaps(w: number, h: number, gap: number): number;
   lab_of(r: number, g: number, b: number): number;
+  sel_room(n: number, k: number): number;
+  sel_out(): number;
+  sel_k(): number;
+  sel_round(w: number, h: number, r: number, grow: number, edge: number): number;
+  sel_border(w: number, h: number, r: number, smooth: number): number;
+  sel_feather(w: number, h: number, r: number): number;
   conv_taps(): number;
   conv_at(): number;
   conv_out(): number;
@@ -457,4 +463,20 @@ export function nativeLab(r: number, g: number, b: number, k: readonly number[])
   new Float64Array(e.memory.buffer, e.fill_k(), 270).set(k);
   const o = new Float64Array(e.memory.buffer, e.lab_of(r, g, b), 3);
   return [o[0]!, o[1]!, o[2]!];
+}
+
+/** One of the selection's edits in the compiled code (`select-filters.ts`, `native/dab/src/select.rs`). */
+export type SelEdit = { kind: "round"; r: number; grow: boolean; edge: boolean } | { kind: "border"; r: number; smooth: boolean } | { kind: "feather"; r: number; k: Float64Array };
+
+/** A part of the selection (`a`, `w` × `h` bytes) through an edit in the compiled code: the same bytes, a new array; null when it cannot. */
+export function nativeSelEdit(a: Uint8Array, w: number, h: number, edit: SelEdit): Uint8Array | null {
+  const e = ready(), n = w * h, r = edit.r;
+  if (!e || a.length !== n || !Number.isInteger(r) || r < 1 || r > 1 << 20) return null;
+  const k = edit.kind === "feather" ? edit.k : null;
+  // (the room made first: it may grow the memory)
+  const at = e.sel_room(n, k ? k.length : 0);
+  new Uint8Array(e.memory.buffer, at, n).set(a);
+  if (k) new Float64Array(e.memory.buffer, e.sel_k(), k.length).set(k);
+  const ok = edit.kind === "round" ? e.sel_round(w, h, r, edit.grow ? 1 : 0, edit.edge ? 1 : 0) : edit.kind === "border" ? e.sel_border(w, h, r, edit.smooth ? 1 : 0) : e.sel_feather(w, h, r);
+  return ok ? new Uint8Array(e.memory.buffer, e.sel_out(), n).slice() : null;
 }
