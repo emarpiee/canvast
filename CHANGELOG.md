@@ -2,6 +2,7 @@
 
 ## 1.4.367 — Colour panel and docks (2026-12-25)
 
+- **Fixed:** the Move tool left the selection's outline behind while it dragged the selected paint; the outline goes with it ([Painting selections](MANUAL.md#painting-selections))
 - **Changed:** the top button of the painting view says *Paint* ([The Painting view](MANUAL.md#the-painting-view))
 - **Changed:** in the painting Layers panel, the tick and the eye keep their column at every depth; the arrow, the picture and the name step in after them, with a line under each group's arrow down past what is in it ([Painting layers](MANUAL.md#painting-layers))
 - **Changed:** the brush's pressure switches for opacity and size are on the top bar, beside their sliders; on, the slider splits in two at its own width: the value and the part left at the lightest pressure (they were at the end of the Brushes panel's rows) ([Painting brushes](MANUAL.md#painting-brushes))
