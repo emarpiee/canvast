@@ -59,7 +59,7 @@ export function openToolbarConfig(ctx: ImageWindowCtx, now: readonly string[]): 
   const $ = <T extends HTMLElement>(s: string): T => dlg.querySelector<T>(s)!;
   let cur = [...now], pickA = "", pickC = -1;
   const all = [...BAR_DEFAULT, ...barActions().map((a) => `a:${a}`)];
-  const row = (it: string, sel: boolean, data: string): string => `<button type="button" role="option" class="choice-row" ${data} aria-selected="${sel}">${itemIcon(it) ? `<span class="pt-tb-ico">${ctx.icon(itemIcon(it))}</span>` : ""}<span>${esc(itemName(it))}</span></button>`;
+  const row = (it: string, sel: boolean, data: string): string => `<button type="button" role="option" class="tree-row choice-row" ${data} aria-selected="${sel}">${itemIcon(it) ? `<span class="pt-tb-ico">${ctx.icon(itemIcon(it))}</span>` : ""}<span>${esc(itemName(it))}</span></button>`;
   function draw(): void {
     const q = $<HTMLInputElement>("[data-tb-find]").value.trim().toLowerCase();
     const avail = [SEPARATOR, ...all.filter((it) => !cur.includes(it) && (!q || itemName(it).toLowerCase().includes(q)))];

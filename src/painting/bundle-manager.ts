@@ -25,7 +25,7 @@ export function openBundleManager(ctx: ImageWindowCtx, d: BundleManagerDeps): { 
       <div class="pt-resman-body">
         <section class="pt-resman-list">
           <div class="choice-list" role="listbox" aria-label="Resource libraries" data-bun-list></div>
-          <div class="confirm-start"><button type="button" data-bun-import title="Import a resource library">${ctx.icon("arrowDownToLine")}Import</button><button type="button" data-bun-toggle disabled title="Delete a resource library">Deactivate</button></div>
+          <div class="confirm-start"><button type="button" class="has-icon" data-bun-import title="Import a resource library">${ctx.icon("arrowDownToLine")}Import</button><button type="button" data-bun-toggle disabled title="Delete a resource library">Deactivate</button></div>
         </section>
         <section class="pt-resman-info">
           <fieldset class="pt-mask-edit"><legend class="confirm-sub" data-bun-title>(None selected)</legend><div class="pt-resman-thumb" data-bun-pic></div><dl class="pt-resman-facts" data-bun-facts></dl></fieldset>
@@ -55,7 +55,7 @@ export function openBundleManager(ctx: ImageWindowCtx, d: BundleManagerDeps): { 
     files = await d.list().catch(() => []);
     const off = d.off();
     $("[data-bun-list]").innerHTML = files.length
-      ? files.map((f) => `<button type="button" role="option" class="choice-row" data-bun="${esc(f.file)}" aria-selected="${f.file === picked}"><span>${esc(f.file.replace(/\.bundle$/i, ""))}</span>${off.includes(f.file) ? ' <span class="is-off">(off)</span>' : ""}</button>`).join("")
+      ? files.map((f) => `<button type="button" role="option" class="tree-row choice-row" data-bun="${esc(f.file)}" aria-selected="${f.file === picked}"><span>${esc(f.file.replace(/\.bundle$/i, ""))}</span>${off.includes(f.file) ? ' <span class="is-off">(off)</span>' : ""}</button>`).join("")
       : `<p class="pt-brush-empty">No resource libraries in the resource folder yet.</p>`;
     await details();
   }

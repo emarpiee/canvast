@@ -766,7 +766,7 @@ dialog.confirm::backdrop { background: var(--hud-scrim); }
 /* A list dialog (listDialog): its title and Close stay, its list scrolls between them. */
 dialog.list-dialog[open] { display: flex; flex-direction: column; }
 dialog.list-dialog [data-list-body] { flex: 1; min-height: 0; overflow-y: auto; }
-dialog.list-dialog .confirm-actions { flex: none; }
+dialog.list-dialog .confirm-actions, dialog.list-dialog > h2 { flex: none; }
 dialog.confirm .confirm-list.agent-log li { display: flex; align-items: center; gap: var(--s-6); min-height: var(--list-h); }
 .agent-log time { flex: none; color: var(--hud-muted); font-variant-numeric: tabular-nums; }
 .agent-log .agent-log-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -826,13 +826,14 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .secret-reveal svg { width: var(--icon-md); height: var(--icon-md); }
 .confirm-actions { display: flex; justify-content: flex-end; gap: var(--s-4); margin-top: var(--s-6); }
 /* (what stands at the start of a dialog's buttons, before them: a switch or a toggle of the dialog's own) */
-.confirm-actions > .confirm-start { display: flex; align-items: center; gap: var(--s-4); margin-right: auto; }
+.confirm-start { display: flex; align-items: center; gap: var(--s-4); } /* (a row of a window's own buttons: under a list too) */
+.confirm-actions > .confirm-start { margin-right: auto; }
 /* (the brush editor's three switches: they wrap above its buttons where the dialog is narrow) */
 .pt-brush-dlg .confirm-actions { flex-wrap: wrap; }
 .pt-brush-dlg .confirm-start { flex-wrap: wrap; }
 .pc-size-row { display: flex; align-items: center; gap: var(--s-4); }
 .pc-size-row input { width: calc(var(--ctl) * 3); }
-.confirm-actions button, .pt-brush-rename button, .pt-thumb-btns button {
+.confirm-actions button, .confirm-start button, .pt-brush-rename button, .pt-thumb-btns button {
   font: var(--weight-medium) var(--text-md) var(--font-ui);
   padding: var(--s-4) var(--s-6);
   color: inherit;
@@ -3345,7 +3346,7 @@ dialog.export-dlg { width: min(var(--dlg-3xl), calc(100vw - 2 * var(--edge))); m
 .ex-warn[hidden] { display: none; }
 .ex-note { min-height: var(--sp-9); margin: 0; padding: 0 var(--s-10); color: var(--hud-muted); font: var(--font-meta); }
 .ex-foot { margin-top: 0; padding: var(--s-6) var(--s-10) var(--s-8); }
-.confirm-actions button.has-icon { display: inline-flex; align-items: center; gap: var(--pair-gap); }
+:is(.confirm-actions, .confirm-start) button.has-icon { display: inline-flex; align-items: center; gap: var(--pair-gap); }
 .confirm-actions button svg { width: var(--icon-md); height: var(--icon-md); }
 dialog.export-dlg.is-busy .ex-foot button { opacity: 0.6; pointer-events: none; }
 @media (max-width: 720px) {
@@ -3594,6 +3595,8 @@ dialog.choice-dialog .confirm-actions { margin-top: var(--s-8); }
 /* the top choice (Unfiled, Top level): a line under it, what it means beside its name */
 .choice-row.is-apart { margin-bottom: var(--s-4); padding-bottom: var(--s-4); border-bottom: var(--line-w) solid var(--hud-border); }
 .choice-hint { flex: none; margin-left: var(--s-4); font-size: var(--text-sm); color: var(--hud-muted); white-space: nowrap; }
+/* (a row that is a button, for the keyboard: a list's row all the same, never the browser's button) */
+button.choice-row { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: start; }
 .choice-row:hover { background: var(--hud-hover); }
 /* a row picked in a list window (Sessions): the accent, its hint in the accent's text colour */
 .list-dialog .choice-row[aria-selected="true"], .list-dialog .choice-row[aria-selected="true"] .choice-hint { background: var(--hud-accent); color: var(--hud-accent-fg); }
@@ -4545,7 +4548,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-tb-lists { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: var(--s-8); margin-top: var(--s-8); }
 .pt-tb-moves { display: grid; gap: var(--s-2); align-content: center; }
 .pt-tb-list { height: calc(var(--list-h) * 10); overflow-y: auto; }
-.pt-tb-list .choice-row { display: flex; align-items: center; gap: var(--s-4); width: 100%; }
+.pt-tb-list .choice-row { gap: var(--s-4); }
 .pt-tb-ico { display: inline-flex; width: var(--icon-md); height: var(--icon-md); }
 .pt-mask-edit { display: grid; gap: var(--s-2); margin: 0 0 var(--s-4); padding: 0; border: 0; min-width: 0; }
 .pt-mask-edit textarea { resize: vertical; }

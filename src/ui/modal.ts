@@ -26,8 +26,26 @@ export function makeModal(o: ModalOptions): HTMLDialogElement {
   }
   document.body.appendChild(dlg);
   markIconButtons(dlg);
-  if (o.movable) movable(dlg);
+  if (o.movable) {
+    oneLayout(dlg);
+    movable(dlg);
+  }
   return dlg;
+}
+
+/** A floating window's one layout, as a list dialog's (listDialog): its title and its buttons stay, what is between them scrolls. A window
+ *  that lays itself out so already (a list dialog: the brush editor) is left as it is. */
+function oneLayout(dlg: HTMLDialogElement): void {
+  if (dlg.classList.contains("list-dialog")) return;
+  const kids = [...dlg.children], head = kids[0]?.matches("h2") ? kids[0] : null, foot = kids.at(-1)?.matches(".confirm-actions") ? kids.at(-1)! : null;
+  const middle = kids.filter((k) => k !== head && k !== foot);
+  if (!middle.length) return;
+  const body = document.createElement("div");
+  body.className = "modal-body";
+  body.dataset["listBody"] = "";
+  (foot ? foot.before(body) : dlg.append(body));
+  body.append(...middle);
+  dlg.classList.add("list-dialog");
 }
 
 /** The least a movable window is sized to, and how much of it stays in the window when moved, px. */
