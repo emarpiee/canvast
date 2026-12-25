@@ -2,7 +2,6 @@
  * canvast's selection box for the Painting view (its reference images): the same look (render/gizmo.ts), the same round turn handle and the
  * same places a press turns (interaction/tool-geometry.ts) as everything selected on the canvas, on the painting's stage.
  */
-import type { RefGizmo, StageQuad } from "../painting/ref-tool";
 import { boxHandles, drawBoxOutline, drawHandleTag, drawSquares, drawTurnHandle, handleStyle, type GizmoLook } from "../render/gizmo";
 import { ROTATE_HANDLE_OFFSET, frameIsSmall, type SelectionFrame } from "../render/selection-frame";
 import { gizmoKeys, inRotateZone } from "../interaction/tool-geometry";
@@ -22,8 +21,13 @@ function frameOf(q: StageQuad): SelectionFrame {
   };
 }
 
-export const paintingGizmo: RefGizmo = {
-  turnAt(q) {
+type Pt = readonly [number, number];
+/** A box on the painting's stage: top-left, top-right, bottom-right, bottom-left (the painting's RefGizmo, which the host passes on). */
+type StageQuad = readonly [Pt, Pt, Pt, Pt];
+type Keys = { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean };
+
+export const paintingGizmo = {
+  turnAt(q: StageQuad): [number, number] | null {
     const f = frameOf(q);
     if (frameIsSmall(f)) return null; // (a small box only resizes, as on the canvas)
     const [c0, c1, c2, c3] = f.corners;
@@ -32,17 +36,17 @@ export const paintingGizmo: RefGizmo = {
     if (top[1] >= 8) return top;
     return [(c2[0] + c3[0]) / 2 - Math.sin(f.angle) * ROTATE_HANDLE_OFFSET, (c2[1] + c3[1]) / 2 + Math.cos(f.angle) * ROTATE_HANDLE_OFFSET];
   },
-  inTurn(at, q, handle) {
+  inTurn(at: Pt, q: StageQuad, handle: Pt | null): boolean {
     const f = frameOf(q);
     return inRotateZone({ x: at[0], y: at[1] }, f, handle ?? [Infinity, Infinity]);
   },
-  outline(x, q, dashed = false) {
+  outline(x: CanvasRenderingContext2D, q: StageQuad, dashed = false): void {
     x.save();
     if (dashed) x.setLineDash([4, 3]);
     drawBoxOutline(x, frameOf(q).corners, look());
     x.restore();
   },
-  draw(x, q, handle, points) {
+  draw(x: CanvasRenderingContext2D, q: StageQuad, handle: Pt | null, points?: readonly Pt[]): void {
     const f = frameOf(q), l = look();
     x.save();
     drawBoxOutline(x, f.corners, l);
@@ -51,7 +55,7 @@ export const paintingGizmo: RefGizmo = {
     if (handle) drawTurnHandle(x, f, handle, l);
     x.restore();
   },
-  mark(x, at) {
+  mark(x: CanvasRenderingContext2D, at: Pt): void {
     const l = look();
     x.save();
     handleStyle(x, l);
@@ -69,8 +73,8 @@ export const paintingGizmo: RefGizmo = {
     x.stroke();
     x.restore();
   },
-  keys: (e) => gizmoKeys({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey }),
-  tag(x, at, text) {
+  keys: (e: Keys) => gizmoKeys({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey }),
+  tag(x: CanvasRenderingContext2D, at: Pt, text: string): void {
     drawHandleTag(x, at[0], at[1], text, look());
   },
 };
