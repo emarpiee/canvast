@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.430 — Unsharp Mask faster (2026-12-26)
+
+- **Changed:** in the painting tool, Unsharp Mask with Lightness Only works out each pixel's colours once instead of twice: about 1.6 times faster, same pixels ([Painting filters](MANUAL.md#painting-filters)).
+
 ## 1.4.429 — Blur and edge filters in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, the filters made from a small kernel (Blur, Lens Blur, Motion Blur, Edge Detection, Emboss, Sharpen, Mean Removal and others) add up their pixels in Rust: Blur and Lens Blur about 6 times faster, the others 1.5 to 3 times, same pixels ([Painting filters](MANUAL.md#painting-filters)).

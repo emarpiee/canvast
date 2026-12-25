@@ -841,21 +841,22 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
       const r = num(io.v, "halfSize"), amount = num(io.v, "amount"), threshold = Math.trunc(num(io.v, "threshold")) & 255;
       const orig = boxPixels(io), d = io.out, w0 = 128 * (1 + amount), w1 = -128 * amount;
       gaussianBlur(io, r, r, d); // (the blur is written over the box, the original's "new" pixels; `orig` holds the old ones)
-      const la = new Float64Array(3), lb = new Float64Array(3);
+      const la = new Float64Array(3), lb = new Float64Array(3), lightness = bool(io.v, "lightnessOnly");
       for (let i = 0; i < d.length; i += 4) {
-        if (bool(io.v, "lightnessOnly")) {
-          let diff: number;
+        if (lightness) {
+          let diff: number, read = false;
           if (orig[i + 3] === 0 || d[i + 3] === 0) diff = Math.floor((100 / 255) * Math.abs(orig[i + 3]! - d[i + 3]!) + 0.5);
           else {
             lab16Into(orig[i]!, orig[i + 1]!, orig[i + 2]!, la, 0);
             lab16Into(d[i]!, d[i + 1]!, d[i + 2]!, lb, 0);
+            read = true;
             const dA = Math.abs((orig[i + 3]! - d[i + 3]!) * 257) * (100 / 65535);
             const v = Math.sqrt(((la[0]! - lb[0]!) / 655.35) ** 2 + ((la[1]! - lb[1]!) / 257) ** 2 + ((la[2]! - lb[2]!) / 257) ** 2 + dA * dA);
             diff = v > 255 ? 255 : u8(v);
           }
           if (diff >= threshold) {
-            lab16Into(orig[i]!, orig[i + 1]!, orig[i + 2]!, la, 0);
-            lab16Into(d[i]!, d[i + 1]!, d[i + 2]!, lb, 0);
+            // (the two colours' Lab, unless just read for the difference: the same numbers)
+            if (!read) lab16Into(orig[i]!, orig[i + 1]!, orig[i + 2]!, la, 0), lab16Into(d[i]!, d[i + 1]!, d[i + 2]!, lb, 0);
             const L = Math.min(65535, Math.max(0, Math.trunc((la[0]! * w0 + lb[0]! * w1) * (1 / 128))));
             const A = Math.min(65535, Math.max(0, Math.trunc((orig[i + 3]! * 257 * w0 + d[i + 3]! * 257 * w1) * (1 / 128))));
             rgb8OfLab16Into(L, la[1]!, la[2]!, d, i);
