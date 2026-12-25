@@ -2086,6 +2086,14 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Escape");
     await command(p, "painting.referenceTransform", { act: "cw" });
     await expect.poll(async () => (await refs()).list[0]!.m.slice(0, 4).map(Math.round)).toEqual([0, 1, -1, 0]);
+    // (canvast's round turn handle, turned with the box: right of it now; a double-click there turns it straight again, its size kept)
+    const edge = await screenOf(p, 800, 400);
+    await p.mouse.dblclick(edge.x + 26, edge.y);
+    await expect.poll(async () => (await refs()).list[0]!.m.slice(0, 4).map(Math.round)).toEqual([1, 0, 0, 1]);
+    expect((await state(p)).undo).toBe("Straighten");
+    expect((await refs()).list[0]!.w).toBe(800);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await refs()).list[0]!.m.slice(0, 4).map(Math.round)).toEqual([0, 1, -1, 0]);
     // View: Show Reference Images
     await command(p, "painting.assistantView", { references: false });
     await expect.poll(async () => (await refs()).view).toBe(false);

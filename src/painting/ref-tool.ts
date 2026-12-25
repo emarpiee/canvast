@@ -2,8 +2,9 @@
  * The Reference Images tool, as the original's (its shape selection tool on the reference images): a click picks the image under it (Shift
  * adds or takes away, Ctrl the next one under it), a drag elsewhere picks with a rectangle (to the right: those wholly inside; to the
  * left: those it touches); the picked are moved by a drag inside, sized by their handles (Ctrl from the middle, Shift keeping their shape),
- * turned just outside a corner (Alt or Ctrl in 45° steps; with the right button round the hot point, which Ctrl+click on a handle sets)
- * and slanted just outside a side's middle. Arrow keys nudge them, Delete removes them; the right button's menu transforms and orders.
+ * turned by the round handle above the box or just outside a corner, as everything selected in canvast (Alt or Ctrl in 45° steps; with
+ * the right button round the hot point, which Ctrl+click on a handle sets; a double-click on the round handle turns them straight again)
+ * and slanted just outside a side's middle. The box, its handles and the tag naming what a handle does are canvast's one look (`RefGizmo`). Arrow keys nudge them, Delete removes them; the right button's menu transforms and orders.
  */
 import type { PaintingAction } from "./actions";
 import type { Painting } from "./engine";
@@ -29,7 +30,24 @@ import {
   type RefImage,
 } from "./ref-images";
 
+/** A box on the stage: top-left, top-right, bottom-right, bottom-left. */
+export type StageQuad = readonly [Pt, Pt, Pt, Pt];
+/** canvast's selection box, from the host: one look and one turn handle for every selection in the app. */
+export interface RefGizmo {
+  /** Where the round turn handle sits for this box (null: too small to turn, it only resizes). */
+  turnAt(box: StageQuad): Pt | null;
+  /** Whether a press there turns: on the round handle, or just outside a corner beyond its square. */
+  inTurn(at: Pt, box: StageQuad, handle: Pt | null): boolean;
+  /** An outline (a picked image's own, dashed when several are picked). */
+  outline(x: CanvasRenderingContext2D, box: StageQuad, dashed?: boolean): void;
+  /** The box: outline, square handles, and the turn handle on its stem. */
+  draw(x: CanvasRenderingContext2D, box: StageQuad, handle: Pt | null): void;
+  /** What a handle does, in a tag beside the pointer. */
+  tag(x: CanvasRenderingContext2D, at: Pt, text: string): void;
+}
+
 export interface RefToolCtx {
+  gizmo: RefGizmo;
   painting(): Painting | null;
   toPainting(cx: number, cy: number): Pt;
   toStage(p: Pt): Pt;
@@ -54,7 +72,7 @@ export function createRefTool(c: RefToolCtx) {
   /** The hot point: the handle Ctrl+click set (null: the middle). */
   let hot: Handle | null = null;
   let drag: Drag | null = null;
-  let hover: Handle | null = null, hoverInside = false;
+  let hover: Handle | null = null, hoverInside = false, hoverTurn = false;
 
   const refs = (): RefImage[] => c.painting()?.refImages ?? [];
   const setPicked = (ids: string[]): void => {
@@ -69,6 +87,14 @@ export function createRefTool(c: RefToolCtx) {
   };
   const box = (): Box | null => boxOf(refs(), picked, selT);
   const hotPoint = (b: Box): Pt => boxPoint(b, hot ? HANDLE_AT[hot] : [0.5, 0.5]);
+  const onStage = (b: Box): StageQuad => [c.toStage(boxPoint(b, [0, 0])), c.toStage(boxPoint(b, [1, 0])), c.toStage(boxPoint(b, [1, 1])), c.toStage(boxPoint(b, [0, 1]))];
+  /** Whether a press at the pointer turns the picked (the round handle, or just outside a corner). */
+  const turnsAt = (b: Box, q: Pt): boolean => {
+    const box = onStage(b);
+    return c.gizmo.inTurn(c.toStage(q), box, c.gizmo.turnAt(box));
+  };
+  /** The tag beside the pointer: what the handle under it does (null: none). */
+  let tagText: string | null = null, tagAt: Pt = [0, 0];
   const commit = (list: RefImage[], title: string): void => c.run("references", { references: list, title });
 
   function press(e: PointerEvent): void {
@@ -91,6 +117,11 @@ export function createRefTool(c: RefToolCtx) {
       }
     }
     if (!alt && picked.length && b) {
+      if (turnsAt(b, q) && !(handle && inside)) {
+        // (turned round the middle; with the right button round the hot point)
+        drag = { kind: "rotate", start: refs().map((r) => ({ ...r })), selT, centre: right ? hotPoint(b) : boxPoint(b, [0.5, 0.5]), from: q };
+        return;
+      }
       if (handle) {
         if (inside && !right) {
           drag = { kind: "resize", start: refs().map((r) => ({ ...r })), box: b, handle };
@@ -98,11 +129,6 @@ export function createRefTool(c: RefToolCtx) {
         }
         if (!inside && ["top", "right", "bottom", "left"].includes(handle) && !right) {
           drag = { kind: "shear", start: refs().map((r) => ({ ...r })), selT, box: b, handle, from: q };
-          return;
-        }
-        if (!inside && !["top", "right", "bottom", "left"].includes(handle)) {
-          // (turned round the middle; with the right button round the hot point)
-          drag = { kind: "rotate", start: refs().map((r) => ({ ...r })), selT, centre: right ? hotPoint(b) : boxPoint(b, [0.5, 0.5]), from: q };
           return;
         }
       }
@@ -160,13 +186,27 @@ export function createRefTool(c: RefToolCtx) {
     return true;
   }
   function hoverAt(e: PointerEvent): void {
-    const b = box();
-    const got = b ? handleAt(b, c.toPainting(e.clientX, e.clientY), c.toStage) : { handle: null, inside: false };
-    if (got.handle !== hover || got.inside !== hoverInside) {
+    const b = box(), q = c.toPainting(e.clientX, e.clientY);
+    const got = b ? handleAt(b, q, c.toStage) : { handle: null, inside: false };
+    const turning = !!b && picked.length > 0 && turnsAt(b, q) && !(got.handle && got.inside);
+    // (what the handle under the pointer does, named beside it as on the canvas)
+    const text = turning ? "Rotate" : got.handle && got.inside ? (got.handle === "top" || got.handle === "bottom" ? "Resize height" : got.handle === "left" || got.handle === "right" ? "Resize width" : "Resize") : got.handle ? "Slant" : null;
+    const at = c.toStage(q);
+    if (got.handle !== hover || got.inside !== hoverInside || turning !== hoverTurn || text !== tagText || (text && (at[0] !== tagAt[0] || at[1] !== tagAt[1]))) {
       hover = got.handle;
       hoverInside = got.inside;
+      hoverTurn = turning;
+      tagText = text;
+      tagAt = at;
       c.redraw();
     }
+  }
+  /** A double-click: on the round handle (or just outside a corner), the picked turn straight again; true when it was. */
+  function double(e: MouseEvent): boolean {
+    const b = box();
+    if (!b || !picked.length || !turnsAt(b, c.toPainting(e.clientX, e.clientY))) return false;
+    c.run("referenceTransform", { act: "straight" });
+    return true;
   }
   function up(): boolean {
     const p = c.painting(), d = drag;
@@ -231,33 +271,13 @@ export function createRefTool(c: RefToolCtx) {
       path.closePath();
       return path;
     };
-    const stroke = (path: Path2D, dashed = false): void => {
-      // (canvast's handles: a wide light line under a thin dark one, as the Transform tool draws its box)
-      x.save();
-      if (dashed) x.setLineDash([4, 4]);
-      x.lineWidth = 2;
-      x.strokeStyle = "#c0c0c0";
-      x.stroke(path);
-      x.lineWidth = 1;
-      x.strokeStyle = "#000000";
-      x.stroke(path);
-      x.restore();
-    };
+    // (canvast's one selection box: each picked image's outline, then the box with its square handles and its round turn handle)
     const sel = p.refImages.filter((r) => picked.includes(r.id));
-    for (const r of sel) stroke(poly(cornersOf(r)), sel.length > 1);
+    if (sel.length > 1) for (const r of sel) c.gizmo.outline(x, cornersOf(r).map((q) => c.toStage(q)) as unknown as StageQuad, true);
     const b = box();
     if (b) {
-      if (sel.length > 1) stroke(poly([[0, 0], [1, 0], [1, 1], [0, 1]].map((f) => boxPoint(b, f as Pt))));
-      for (const h of Object.keys(HANDLE_AT) as Handle[]) {
-        const s = c.toStage(boxPoint(b, HANDLE_AT[h])), on = h === hover || (!!drag && "handle" in drag && drag.handle === h);
-        x.save();
-        x.fillStyle = on ? "#c0c0c0" : "#ffffff";
-        x.strokeStyle = "#000000";
-        x.lineWidth = 1;
-        x.fillRect(s[0] - 4, s[1] - 4, 8, 8);
-        x.strokeRect(s[0] - 4, s[1] - 4, 8, 8);
-        x.restore();
-      }
+      const q = onStage(b);
+      c.gizmo.draw(x, q, drag && drag.kind !== "rotate" ? null : c.gizmo.turnAt(q));
       const hs = c.toStage(hotPoint(b));
       x.save();
       x.fillStyle = "#000000";
@@ -274,6 +294,7 @@ export function createRefTool(c: RefToolCtx) {
       x.fill();
       x.restore();
     }
+    if (tagText && (!drag || drag.kind !== "rubber")) c.gizmo.tag(x, drag?.kind === "rotate" ? tagAt : tagAt, tagText);
     if (drag?.kind === "rubber") {
       // (blue: those wholly inside; green: those it touches, as the original's)
       const cover = drag.a[0] < drag.b[0];
@@ -292,6 +313,7 @@ export function createRefTool(c: RefToolCtx) {
     press,
     move,
     hover: hoverAt,
+    double,
     up,
     key,
     draw,
@@ -310,12 +332,14 @@ export function createRefTool(c: RefToolCtx) {
     reset(): void {
       drag = null;
       hover = null;
+      hoverTurn = false;
+      tagText = null;
     },
-    /** The cursor over the box, as the original's: sizing on a handle, turning just outside a corner, slanting outside a side. */
+    /** The cursor over the box, as the original's: sizing on a handle, turning on the round handle or outside a corner, slanting outside a side. */
     cursor(): string {
       const b = box();
+      if (hoverTurn && b) return "alias";
       if (!hover || !b) return "default";
-      if (!hoverInside && !["top", "right", "bottom", "left"].includes(hover)) return "alias";
       const m = boxPoint(b, [0.5, 0.5]), q = boxPoint(b, HANDLE_AT[hover]), s0 = c.toStage(m), s1 = c.toStage(q);
       let ang = Math.atan2(s1[1] - s0[1], s1[0] - s0[0]);
       if (!hoverInside) ang += Math.PI / 2;

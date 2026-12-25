@@ -371,7 +371,7 @@ export const PAINTING_ACTIONS = {
   },
   referenceTransform: {
     title: "Transform reference images", hint: "Turn, mirror or reset the picked ones", kind: "edit", icon: "rotate3d",
-    options: [{ name: "act", type: "choice", doc: "cw, ccw, half, mirrorX, mirrorY or reset", choices: ["cw", "ccw", "half", "mirrorX", "mirrorY", "reset"], required: true }],
+    options: [{ name: "act", type: "choice", doc: "cw, ccw, half, mirrorX, mirrorY, reset, or straight (the turn taken away, the size and mirror kept)", choices: ["cw", "ccw", "half", "mirrorX", "mirrorY", "reset", "straight"], required: true }],
   },
   referenceOrder: {
     title: "Order reference images", hint: "The picked ones to the front or back", kind: "edit", icon: "bringToFront",

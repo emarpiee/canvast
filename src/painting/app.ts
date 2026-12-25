@@ -76,7 +76,7 @@ import { picturePng } from "./file";
 import { readReferencesXml, referencesXml } from "./ref-file";
 import { ASSISTANT_KINDS, SHARED_DEFAULTS, Snapper, cleanShared, drawAssistant, ensureLength, placed, readAssistants, writeAssistants, type AssistantKind, type EditorButton, type Placed, type Pt } from "./assistants";
 import { createAssistantTool } from "./assistant-tool";
-import { createRefTool } from "./ref-tool";
+import { createRefTool, type RefGizmo } from "./ref-tool";
 import { createGuidesView } from "./guides-view";
 import { createOverview } from "./overview-panel";
 import { createHistogram } from "./histogram-panel";
@@ -156,6 +156,8 @@ export interface PaintingHost {
   copySwatches(area: HTMLElement): void;
   /** The app's colour popover at `anchor` (named `name`), showing `value`; `pick` is told each colour as it changes. */
   chooseColour(anchor: HTMLElement, name: string, value: string, pick: (hex: string) => void): void;
+  /** canvast's selection box (its look, its round turn handle, the tag naming a handle), for the reference images. */
+  gizmo: RefGizmo;
   /** A menu at `anchor`: each row runs its action (`painting.<action>`) with its options. */
   /** `again`: the menu stays open after a pick, its rows read anew (a settings menu). */
   menu(anchor: HTMLElement, title: string, rows: readonly PaintMenuRow[], again?: () => readonly PaintMenuRow[]): void;
@@ -3647,6 +3649,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     run: (a, o) => host.runCommand(a, o),
     redraw: () => redrawOver(),
     picked: () => toolOptions.draw(),
+    gizmo: host.gizmo,
   });
   /** Each reference image's picture as it shows at its saturation, made once for each (a grey picture under the colour one at the
    *  saturation's opacity, as the original's). */
@@ -5167,6 +5170,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let hold = 0;
 
   // commands: painting.stroke, painting.select, painting.pickColour, painting.size (each at the end of its gesture)
+  // commands: painting.referenceTransform (a double-click on a reference image's round turn handle: straight again, as on the canvas)
+  surface.addEventListener("dblclick", (e) => {
+    if (tool === "refImages") refTool.double(e);
+  });
   surface.addEventListener("pointerdown", (e) => {
     surface.focus({ preventScroll: true });
     if (e.pointerType === "pen") penSeen = Date.now();
@@ -8128,8 +8135,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
           host.runCommand("references", { references: reordered(p!.refImages, sel, act as OrderAction), title: "Reorder shapes" });
           return ok;
         }
-        const names: Record<string, string> = { cw: "Rotate Object 90° CW", ccw: "Rotate Object 90° CCW", half: "Rotate Object 180°", mirrorX: "Mirror Object Horizontally", mirrorY: "Mirror Object Vertically", reset: "Reset Object Transformations" };
-        if (!names[act]) return fail('"act" is cw, ccw, half, mirrorX, mirrorY or reset.');
+        const names: Record<string, string> = { cw: "Rotate Object 90° CW", ccw: "Rotate Object 90° CCW", half: "Rotate Object 180°", mirrorX: "Mirror Object Horizontally", mirrorY: "Mirror Object Vertically", reset: "Reset Object Transformations" , straight: "Straighten"};
+        if (!names[act]) return fail('"act" is cw, ccw, half, mirrorX, mirrorY, reset or straight.');
         const r = transformed(p!.refImages, sel, refTool.selT(), act as TransformAction);
         host.runCommand("references", { references: r.refs, title: names[act] });
         refTool.setSelT(r.selT);

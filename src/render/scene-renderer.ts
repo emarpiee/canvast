@@ -53,7 +53,8 @@ export interface SceneTheme {
   guide: string;
 }
 
-export const HANDLE_SIZE_PX = 9;
+export { HANDLE_SIZE_PX } from "./gizmo";
+import { HANDLE_SIZE_PX, boxHandles, drawBoxOutline, drawHandleTag, drawSquares, drawTurnHandle, handleStyle } from "./gizmo";
 
 /** The outline of a round handle (a square one in sharp corners) of radius `r` about (x, y), to fill or stroke. */
 /** A handle that says what it does: `n` points round (x, y), the first at angle `a` from straight up; with `waist` (a share of `r`) a star. Filled and outlined as the context is set. */
@@ -860,15 +861,7 @@ function drawHandleLabel(ctx: CanvasRenderingContext2D, editor: EditorState, the
   if (editor.handleLabel) {
     // What is being changed, and to what, beside the handle.
     const { x, y, text } = editor.handleLabel;
-    ctx.font = "600 12px system-ui, sans-serif";
-    const w = ctx.measureText(text).width + 12;
-    ctx.fillStyle = theme.selection;
-    ctx.beginPath();
-    ctx.roundRect(x + 14, y - 26, w, 20, 5);
-    ctx.fill();
-    ctx.fillStyle = theme.handleFill;
-    ctx.textBaseline = "middle";
-    ctx.fillText(text, x + 20, y - 16);
+    drawHandleTag(ctx, x, y, text, theme);
   }
   ctx.restore();
 }
@@ -1028,45 +1021,18 @@ function drawSelection(
   if (bare) editor.selectionBoxOnScreen = null;
   if (sel && sel.frame.corners.every(finite)) {
     const { frame, handle } = sel;
-    // The box the handles sit on, always drawn: for one object in an axis-aligned box it is not the object's own outline.
-    ctx.beginPath();
-    ctx.moveTo(frame.corners[0][0], frame.corners[0][1]);
-    for (let i = 1; i < 4; i++) ctx.lineTo(frame.corners[i]![0], frame.corners[i]![1]);
-    ctx.closePath();
-    ctx.stroke();
+    // The box the handles sit on, always drawn: for one object in an axis-aligned box it is not the object's own outline (render/gizmo.ts,
+    // the one look of a selection box in the app).
+    drawBoxOutline(ctx, frame.corners, theme);
     const turnable = canRotate(visible, editor) && !frameIsSmall(frame); // (a small box only resizes)
     editor.selectionBoxOnScreen = { frame, handle, rotatable: turnable };
-    ctx.fillStyle = theme.handleFill;
-    ctx.lineWidth = 1.25;
-    const handles: Array<[number, number]> = [...frame.corners.map((c) => [c[0], c[1]] as [number, number])];
-    {
-      // The middle of each side, turned box or not, when the side is long enough to hold a handle beside the corners (tools.ts resizeHandles).
-      const [c0, c1, c2, c3] = frame.corners;
-      if (Math.hypot(c1![0] - c0![0], c1![1] - c0![1]) >= 3 * HANDLE_SIZE_PX && Math.hypot(c3![0] - c0![0], c3![1] - c0![1]) >= 3 * HANDLE_SIZE_PX) {
-        const mid = (a: readonly number[], b: readonly number[]): [number, number] => [(a[0]! + b[0]!) / 2, (a[1]! + b[1]!) / 2];
-        handles.push(mid(c0!, c1!), mid(c3!, c2!), mid(c1!, c2!), mid(c0!, c3!));
-      }
-    }
+    handleStyle(ctx, theme);
+    const handles = boxHandles(frame.corners); // (the middle of each side too when it is long enough: tools.ts resizeHandles)
     editor.drawnHandles = handles;
     const cropping = editor.cropId !== null && editor.selection.size === 1 && editor.selection.has(editor.cropId);
     if (cropping) drawCropBrackets(ctx, frame.corners, theme);
-    else
-      for (const [x, y] of handles) {
-        const h = HANDLE_SIZE_PX;
-        ctx.fillRect(x - h / 2, y - h / 2, h, h);
-        ctx.strokeRect(x - h / 2, y - h / 2, h, h);
-      }
-    if (turnable) {
-      const from = rotateStemFrom(frame, handle);
-      ctx.beginPath();
-      ctx.moveTo(handle[0], handle[1]);
-      ctx.lineTo(from[0], from[1]);
-      ctx.stroke();
-      ctx.beginPath();
-      dot(ctx, theme, handle[0], handle[1], HANDLE_SIZE_PX / 2 + 1);
-      ctx.fill();
-      ctx.stroke();
-    }
+    else drawSquares(ctx, handles);
+    if (turnable) drawTurnHandle(ctx, frame, handle, theme);
   }
   ctx.restore();
 }

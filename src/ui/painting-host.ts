@@ -37,6 +37,7 @@ import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipb
 import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 import { addTipBody } from "./tooltip";
+import { paintingGizmo } from "./painting-gizmo";
 
 /**
  * The painting tool in canvast (src/painting/, a package that knows nothing of the app): this file is its one link. It gives the package
@@ -202,6 +203,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         treeGuides: (d, l, c) => treeGuides(d, l, c),
         treeSlot: (at, attrs) => treeSlot(at, attrs),
         chooseColour: (anchor, name, value, pick) => openColourPopover(anchor, { name, value, onInput: pick }),
+        gizmo: paintingGizmo,
         colourPicker: (el, value, pick, eye, tools) => {
           // (as the original's colour selector, the wheel takes the panel's room, laid out again as the panel is sized; its eyedropper is
           // the painting's colour sampler, with the painting's settings)

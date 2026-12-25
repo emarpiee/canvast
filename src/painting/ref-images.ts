@@ -221,7 +221,7 @@ export function sheared(start: readonly RefImage[], picked: readonly string[], s
 }
 const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]];
 
-export type TransformAction = "cw" | "ccw" | "half" | "mirrorX" | "mirrorY" | "reset";
+export type TransformAction = "cw" | "ccw" | "half" | "mirrorX" | "mirrorY" | "reset" | "straight";
 /** The right-click menu's Transform actions, round the middle of the picked pictures' outline, as the original's; Reset keeps each one's
  *  middle where it is and drops its turn, slant and mirror. */
 export function transformed(start: readonly RefImage[], picked: readonly string[], selT: M, act: TransformAction): { refs: RefImage[]; selT: M } {
@@ -231,6 +231,14 @@ export function transformed(start: readonly RefImage[], picked: readonly string[
   const c: Pt = [(x0 + x1) / 2, (y0 + y1) / 2];
   const ap = act === "cw" ? rotate(90) : act === "ccw" ? rotate(-90) : act === "half" ? rotate(180) : act === "mirrorX" ? scale(-1, 1) : act === "mirrorY" ? scale(1, -1) : IDENTITY;
   const t = mul(translate(c[0], c[1]), mul(ap, translate(-c[0], -c[1])));
+  if (act === "straight") {
+    // (each one straight again round its own middle, its size, slant and mirror kept: as a double-click on the turn handle, everywhere)
+    const straight = (m: M, w: number, h: number): M => {
+      const ctr = at(m, [w / 2, h / 2]), deg = (Math.atan2(m[1], m[0]) * 180) / Math.PI;
+      return mul(translate(ctr[0], ctr[1]), mul(rotate(-deg), mul(translate(-ctr[0], -ctr[1]), m)));
+    };
+    return { refs: start.map((r) => (picked.includes(r.id) ? { ...r, m: straight(r.m, r.w, r.h) } : r)), selT: sel.length === 1 ? straight(sel[0]!.m, sel[0]!.w, sel[0]!.h) : [...IDENTITY] };
+  }
   if (act === "reset") {
     const reset = (m: M, w: number, h: number): M => {
       const ctr = at(m, [w / 2, h / 2]);
