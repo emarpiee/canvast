@@ -14,13 +14,27 @@ export type Bins = [Uint32Array, Uint32Array, Uint32Array, Uint32Array];
 
 /** The bins of RGBA pixels, counting every nth so about 1M pixels are read, as the original's (1 + size / 2^20). */
 export function histogramOf(px: Uint8ClampedArray, w: number, h: number): Bins {
+  return histogramBands(w, h, (y0, rows) => px.subarray(y0 * w * 4, (y0 + rows) * w * 4));
+}
+/**
+ * The same bins, the picture read a band of `band` rows at a time (`read(y0, rows)`: those rows' RGBA), so a big painting is never
+ * read whole at once: the very pixels `histogramOf` counts, as each band holds its share of every nth pixel.
+ */
+export function histogramBands(w: number, h: number, read: (y0: number, rows: number) => Uint8ClampedArray, band = Math.max(1, Math.floor(2 ** 20 / Math.max(1, w)))): Bins {
   const bins: Bins = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
   const step = 1 + ((w * h) >> 20);
-  for (let i = (step - 1) * 4; i < w * h * 4; i += step * 4) {
-    bins[0][px[i + 2]!]!++;
-    bins[1][px[i + 1]!]!++;
-    bins[2][px[i]!]!++;
-    bins[3][px[i + 3]!]!++;
+  let j = step - 1; // (the next pixel counted, from the picture's first)
+  for (let y0 = 0; y0 < h; y0 += band) {
+    const rows = Math.min(band, h - y0), base = y0 * w, end = base + rows * w;
+    if (j >= end) continue;
+    const px = read(y0, rows);
+    for (; j < end; j += step) {
+      const i = (j - base) * 4;
+      bins[0][px[i + 2]!]!++;
+      bins[1][px[i + 1]!]!++;
+      bins[2][px[i]!]!++;
+      bins[3][px[i + 3]!]!++;
+    }
   }
   return bins;
 }
@@ -37,7 +51,8 @@ export function createHistogram(c: HistogramCtx): { changed(): void; draw(): voi
   const pic = c.el.querySelector<HTMLCanvasElement>("[data-histogram]")!;
   let bins: Bins | null = null, of: Painting | null = null, timer = 0;
   const count = (p: Painting): void => {
-    bins = histogramOf(ctxOf(p.comp).getImageData(0, 0, p.width, p.height).data, p.width, p.height);
+    const x = ctxOf(p.comp);
+    bins = histogramBands(p.width, p.height, (y0, rows) => x.getImageData(0, y0, p.width, rows).data);
     of = p;
   };
   function draw(): void {

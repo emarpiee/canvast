@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.435 — A lighter histogram (2026-12-26)
+
+- **Changed:** in the painting tool, the Histogram panel reads a big painting a band at a time after each change instead of all at once, so it holds a few megabytes instead of the whole painting (48 MB for a 12-megapixel one) while it counts the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `histogramBands(w, h, read, band)` counts `histogramOf`'s pixels a band of rows at a time (about a million pixels a band); the panel reads each band with `getImageData`. `painting-histogram.test.ts` checks every band size gives the same bins. The counting stays in JavaScript: it reads about a million pixels, a few milliseconds.
+
 ## 1.4.434 — Faster selection edits (2026-12-26)
 
 - **Changed:** in the painting tool, Grow, Shrink, Border and Feather Selection work in Rust: on a big selection, Grow by 30 px takes about a third of a second instead of nine seconds, Shrink half a second instead of nine, Feather by 30 px under one second instead of four and a half, and Border about 2.5 times faster after its first use, with the same selection ([Painting selections](MANUAL.md#painting-selections)).
