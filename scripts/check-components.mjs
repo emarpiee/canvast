@@ -116,6 +116,23 @@ for (const rule of css.split("}")) {
 }
 if (!/\.pop-menu \.menu-tick \{[^}]*margin-left: auto/.test(css) || !/\.combo-pop \.combo-item::after \{[^}]*margin-left: auto/.test(css)) failed.push("Ticks: a menu's and a dropdown's tick both sit at the row's right end (margin-left: auto).");
 console.log("Ticks: one tick, at the right end in the accent, in menus and dropdowns alike");
+// One selection box (render/gizmo.ts): its look, its handles, its turn handle and the tag that names a handle, for the canvas and the
+// painting's reference images and Transform tool. Nothing else draws a selection box's handles or its tag; the keys held while a
+// handle is dragged are gizmoKeys (interaction/tool-geometry.ts).
+const BOX_USERS = { "src/render/scene-renderer.ts": "drawSelection", "src/painting/ref-tool.ts": "draw", "src/painting/app.ts": "drawTransform" };
+for (const [f, fn] of Object.entries(BOX_USERS)) {
+  const text = readFileSync(f, "utf8"), at = text.search(new RegExp(`function ${fn}\\(`));
+  if (at < 0) { failed.push(`Selection box: ${f} has no ${fn}() any more: update BOX_USERS in check-components.mjs.`); continue; }
+  const body = text.slice(at, text.indexOf("\n  }\n", at) + 4 > at ? text.indexOf("\n}\n", at) : undefined).split(/\n {0,2}function /)[0];
+  if (/fillRect\(|strokeRect\(|roundRect\(|"#c0c0c0"/.test(body)) failed.push(`Selection box: ${f} ${fn}() draws handles of its own. Use render/gizmo.ts (the painting: its host's gizmo).`);
+}
+for (const f of all) {
+  if (f === "src/render/gizmo.ts" || f === "src/interaction/tool-geometry.ts") continue;
+  const text = readFileSync(f, "utf8").split("\n").filter((l) => !l.includes("// gizmo:")).join("\n"); // (marked: not a box's handle)
+  if (/HANDLE_SIZE_PX\s*\/\s*2[^\n]*(fillRect|strokeRect)|(fillRect|strokeRect)[^\n]*HANDLE_SIZE_PX/.test(text)) failed.push(`Selection box: ${f} draws a handle square of its own. Use drawSquares of render/gizmo.ts.`);
+  if (/(shiftKey|keys\(e\)\.shift)[^\n]*(ANGLE_STEP|45°|7\.5°|Math\.PI \/ 4 \/ 6)/.test(text)) failed.push(`Selection box: ${f} keeps a turn step of its own. Use gizmoKeys (interaction/tool-geometry.ts).`);
+}
+console.log("Selection box: one look and one key rule (render/gizmo.ts, gizmoKeys) for every selection box");
 for (const c of RETIRED_CSS) if (css.includes(c)) failed.push(`src/styles.css still styles ${c}, which the shared component replaced.`);
 if (failed.length) {
   console.error(`\ncheck:components failed:\n${failed.map((f) => `  ${f}`).join("\n")}`);

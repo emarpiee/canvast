@@ -618,8 +618,8 @@ function drawPathNodes(ctx: CanvasRenderingContext2D, po: ProjectedObject, edito
   for (const n of nodes) {
     const on = (!!sel && n.s === sel.s && n.k === sel.k) || (picked?.has(`${n.s}:${n.k}`) ?? false);
     ctx.fillStyle = on ? theme.selection : theme.handleFill;
-    ctx.fillRect(n.p[0] - half + 1, n.p[1] - half + 1, HANDLE_SIZE_PX - 2, HANDLE_SIZE_PX - 2);
-    ctx.strokeRect(n.p[0] - half + 1, n.p[1] - half + 1, HANDLE_SIZE_PX - 2, HANDLE_SIZE_PX - 2);
+    ctx.fillRect(n.p[0] - half + 1, n.p[1] - half + 1, HANDLE_SIZE_PX - 2, HANDLE_SIZE_PX - 2); // gizmo: a path's node, not a box's handle
+    ctx.strokeRect(n.p[0] - half + 1, n.p[1] - half + 1, HANDLE_SIZE_PX - 2, HANDLE_SIZE_PX - 2); // gizmo: a path's node, not a box's handle
   }
   ctx.restore();
 }

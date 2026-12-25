@@ -90,6 +90,12 @@ try {
     await page.mouse.move(e.x + 26, e.y);
     await page.waitForTimeout(300);
     await page.locator(".pt-stage").screenshot({ path: "look-ref-gizmo.png" });
+    // (the Transform tool's box: the same look, its round turn handle and its turn point)
+    await run("painting.assistantView", { references: false }).catch(() => {});
+    await run("painting.tool", { tool: "transform" });
+    await page.waitForTimeout(500);
+    await page.locator(".pt-stage").screenshot({ path: "look-transform-gizmo.png" });
+    await page.keyboard.press("Escape");
     await run("painting.tool", { tool: "brush" });
   } catch (err) { console.log("ref gizmo", String(err).slice(0, 160)); }
   // (a dropdown's tick and a menu's: the same, at the right end; then every painting closed: the start page, and the tabs gone)
