@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.378 — Room beside names (2026-12-25)
+
+- **Fixed:** the On-Canvas Brush Editor has room between the brush's picture and its name, and shows a preset's own picture whole ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** on the painting's top bar, the word *Blending* no longer touches the gradient swatch before it ([The Painting view](MANUAL.md#the-painting-view)).
+
 ## 1.4.377 — Deep layers keep their buttons (2026-12-25)
 
 - **Fixed:** in a narrow Layers panel, layers deep in groups keep their name and their buttons (lock, pass-through, alpha lock): the indent narrows instead of pushing them out of sight ([Painting layers](MANUAL.md#painting-layers)).

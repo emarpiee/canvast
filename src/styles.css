@@ -4247,6 +4247,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-6); border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); }
 .pt-group { display: flex; align-items: center; gap: var(--s-1); padding-right: var(--s-4); border-right: var(--line-w) solid var(--hud-border); }
 .pt-group:last-child { border-right: 0; }
+.pt-group > .pt-value:not(:first-child) { margin-inline-start: var(--s-4); } /* (a named control keeps clear of the button before it) */
 .pt-group[hidden] { display: none; }
 .pt-btn { width: var(--ctl); height: var(--ctl); padding: 0; border: 0; border-radius: var(--ctl-r, var(--r-sm)); background: transparent; color: inherit; display: grid; place-items: center; cursor: pointer; flex: none; }
 .pt-btn svg { width: var(--icon-md); height: var(--icon-md); }
@@ -4546,8 +4547,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-swatch.is-empty { border-style: dashed; }
 /* the Artistic Color Selector: one canvas, square, as wide as its panel (right button: the background colour) */
 .pt-hud-pic { flex: none; width: var(--chip-btn); height: var(--chip-btn); overflow: hidden; }
-.pt-hud-pic canvas { width: 100%; height: 100%; }
-.pt-hud-name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
+.pt-hud-pic > * { width: 100%; height: 100%; object-fit: cover; }
+.pt-hud-name { flex: 1 1 auto; margin-inline-start: var(--s-4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--text-sm); }
 .pt-resman { width: min(var(--dlg-xl), calc(100vw - 2 * var(--edge))); max-width: none; }
 .pt-resman-body { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--s-12); }
 .pt-resman-list { display: grid; gap: var(--s-4); align-content: start; }
