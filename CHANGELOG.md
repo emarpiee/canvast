@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.437 — The manual's painting limits brought up to date (2026-12-26)
+
+- **Docs:** the manual's painting limits no longer list liquify, turning a layer, flood fill, gradients, text, snapping rulers, symmetry and the other brush kinds as missing (all are there; text comes with vector layers); only animation is left. Its list of brush kinds that paint now names all of them ([Brush files](MANUAL.md#brush-files), [Limitations](MANUAL.md#limitations)).
+
 ## 1.4.436 — A faster timelapse GIF (2026-12-26)
 
 - **Changed:** in the painting tool, the recorder makes its timelapse GIF more than twice as fast (300 pictures packed in under a second instead of two, for each size it tries), with the same file ([The Painting view](MANUAL.md#the-painting-view)).

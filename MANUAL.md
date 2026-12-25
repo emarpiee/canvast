@@ -1177,7 +1177,7 @@ Paint with the brushes you already have: brush files from other painting apps, a
 | Your own tags | The **Tags** button beside the tag list: **New tag…**, **Rename tag…** and **Delete tag** (the brushes stay; **Undo deletion** brings the last one back). Right-click a brush for **Assign to tag** (a tag, or a **New tag…** with it) and **Remove from this tag**. A bundle's tag can be changed the same way; your tags are kept with your painting settings |
 | How they are read | Bundles stay packed. The panel lists every brush from an index of the resource folder (`resourcecache.json` in it), made once and updated only for files that are new or changed; a brush is read from its file or its bundle only when it is picked |
 | How they look | Each brush shows the picture its preset holds; the list button switches between **Thumbnails** (the pictures alone) and **Details** (with names) |
-| What paints | Presets of the pixel brush, the colour smudge brush and the filter brush (with any filter that can paint), with their tips, textures and curves; presets of other kinds are left out, and the panel says which and why |
+| What paints | Presets of every brush kind: pixel, colour smudge, filter (with any filter that can paint), sketch, spray, curve, grid, particle, hatching, deform, quick, shape, clone, tangent normal, bristle and MyPaint, with their tips, textures and curves; a preset of a kind the app does not know is left out, and the panel says which and why |
 
 ### Painting layers
 
@@ -3503,7 +3503,7 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | 3D line art | On a model of millions of triangles, lines from its edges come a moment after the view; placed lines are paths only, without the model's surface |
 | Place in a file | A PDF's page, a comic's page or a model's view is kept when its view closes, not at each turn |
 | ZIPs | A text inside is shown up to 2 MB (a bigger one is imported to be read); one import takes at most 5,000 files; comic books as `.cbr` or `.cb7` are not read (a card says to open them in a comic reader) |
-| Painting | Not yet: liquify, turning a layer, flood fill, gradients, text, rulers that strokes snap to, symmetry, animation; brush files of other brush kinds than the pixel, colour smudge and filter brushes (see [Brush files](#brush-files)) |
+| Painting | Not yet: animation (frames on a timeline) |
 | Painting | Checkpoints last while the painting is open: they are not saved in its file |
 | Painting | Autosave keeps a copy of the painting shown only, not of the others open in tabs; unnamed autosave copies are kept in the Paintings folder, not hidden, and backups always sit beside their file (the original can also put them in your home or temporary folder) |
 | Painting | A picture or a `.psd` saved again keeps no backup of itself (its older version goes to the trash); a picture keeps 8 bits a channel and no layers, and its metadata (camera data, colour profile) is not written back |
