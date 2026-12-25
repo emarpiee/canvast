@@ -10,13 +10,17 @@
 - **Changed:** a panel in tabs shows its name once, on its tab ([Painting](MANUAL.md#painting))
 - **Changed:** one tick for what is chosen in every list of the app (menus and dropdowns, in painting, the canvas, notes and the Library): at the row's right end in the accent; a chosen row no longer looks like the row under the pointer, and a check fails on any other tick ([The interface](MANUAL.md#the-interface-settings-and-keys))
 - **Changed:** the Colour panel's buttons (sliders, eyedropper, settings, turn back) sit in its title bar, as the Layers panel's, in the same size and colour as every panel's own buttons; with title bars off, a panel's own buttons keep a thin row instead of disappearing ([Painting](MANUAL.md#painting))
-- **Changed:** the painting's Reference Images tool has canvast's own selection box: the same square handles and round turn handle, turning just outside a corner, the tag naming what a handle does, and a double-click on the turn handle straightening it (one shared drawing for the canvas and the painting) ([Painting](MANUAL.md#painting))
+- **Changed:** the painting's Reference Images tool has canvast's own selection box: the same square handles and round turn handle, turning just outside a corner, the tag naming what a handle does, a double-click on the turn handle straightening it, and the canvas's keys (`Shift` turns in 15° steps and keeps the shape, `Alt` sizes from the middle; one shared drawing and one key rule for every selection box) ([Painting](MANUAL.md#painting))
 - **Added:** a double-click on the rotate handle turns what is selected straight again ([Keyboard and pointer reference](MANUAL.md#keyboard-and-pointer-reference))
 - **Added:** with no painting open, a start page: a new painting, one to open, and the paintings opened lately ([Painting](MANUAL.md#painting))
 - **Fixed:** the only open painting could not be closed: its tab stays, with its ×; its name is no longer shown a second time in the top bar ([Painting](MANUAL.md#painting))
 - **Changed:** the Panels menu shows each panel's own icon and what it is for ([Painting](MANUAL.md#painting))
 - **Changed:** the Layers panel's find row is at its top: the colour labels, then the name to find, then the layer's blending and opacity ([Painting](MANUAL.md#painting))
 - **Changed:** curves (pressure, a brush's sensors, a filter's) show their end points whole; the Filter menu's groups name their first filter and how many more, on one line; every menu's names stand out from their descriptions ([Painting](MANUAL.md#painting))
+
+### Before you update
+
+- In the painting's Reference Images tool, `Shift` now turns in 15° steps (was `Alt` or `Ctrl`, 45°) and `Alt` sizes from the middle (was `Ctrl`), as on the canvas.
 
 ## 1.4.363 — Less memory between strokes (2026-12-25)
 

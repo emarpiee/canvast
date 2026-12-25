@@ -141,14 +141,14 @@ export function moved(start: readonly RefImage[], picked: readonly string[], fro
 }
 /** Size: a handle dragged, the opposite side or corner staying (Ctrl: the middle staying); kept to the picture's shape when it keeps its
  *  aspect ratio or Shift is held; never under one view pixel. */
-export function resized(start: readonly RefImage[], picked: readonly string[], box: Box, handle: Handle, to: Pt, keys: { shift: boolean; ctrl: boolean }, minDoc: number): RefImage[] {
+export function resized(start: readonly RefImage[], picked: readonly string[], box: Box, handle: Handle, to: Pt, keys: { keepShape: boolean; fromMiddle: boolean }, minDoc: number): RefImage[] {
   const f = HANDLE_AT[handle], w0 = box.x1 - box.x0, h0 = box.y1 - box.y0, it = inv(box.t);
   const left = f[0] === 0, right = f[0] === 1, top = f[1] === 0, bottom = f[1] === 1;
   const startPt = boxPoint(box, f);
   const sw = Math.max(w0, Number.EPSILON), sh = Math.max(h0, Number.EPSILON);
   const a = at(it, to), b = at(it, startPt);
   let dx = w0 < Number.EPSILON ? 0 : a[0] - b[0], dy = h0 < Number.EPSILON ? 0 : a[1] - b[1];
-  if (keys.ctrl) {
+  if (keys.fromMiddle) {
     dx *= 2;
     dy *= 2;
   }
@@ -157,7 +157,7 @@ export function resized(start: readonly RefImage[], picked: readonly string[], b
   if (Math.abs(nh) < minDoc) nh = (nh < 0 ? -1 : 1) * minDoc;
   let zx = Math.abs(sw) >= minDoc ? nw / sw : 1, zy = Math.abs(sh) >= minDoc ? nh / sh : 1;
   const sel = start.filter((r) => picked.includes(r.id));
-  if (keys.shift || sel.some((r) => r.keepAspect)) {
+  if (keys.keepShape || sel.some((r) => r.keepAspect)) {
     if (+left + +right + +top + +bottom === 2) {
       if (sw < sh) zy = zx;
       else zx = zy;
@@ -165,7 +165,7 @@ export function resized(start: readonly RefImage[], picked: readonly string[], b
     else zx = Math.abs(zy);
   }
   // (still point in the box's own coordinates: the opposite side's, or the middle)
-  const still: Pt = keys.ctrl ? [box.x0 + w0 / 2, box.y0 + h0 / 2] : [box.x0 + w0 * (left ? 1 : right ? 0 : 0.5), box.y0 + h0 * (top ? 1 : bottom ? 0 : 0.5)];
+  const still: Pt = keys.fromMiddle ? [box.x0 + w0 / 2, box.y0 + h0 / 2] : [box.x0 + w0 * (left ? 1 : right ? 0 : 0.5), box.y0 + h0 * (top ? 1 : bottom ? 0 : 0.5)];
   const s = mul(translate(still[0], still[1]), mul(scale(zx, zy), translate(-still[0], -still[1])));
   return start.map((r) => {
     if (!picked.includes(r.id)) return r;
@@ -179,13 +179,12 @@ export function resized(start: readonly RefImage[], picked: readonly string[], b
 }
 /** Turn: round the box's middle (the right button: round the hot point), by the angle the pointer went round it (Alt or Ctrl: in 45°
  *  steps, as the original's). Returns the pictures and the selection's transform. */
-export function rotated(start: readonly RefImage[], picked: readonly string[], selT: M, centre: Pt, from: Pt, to: Pt, steps: boolean): { refs: RefImage[]; selT: M } {
+export function rotated(start: readonly RefImage[], picked: readonly string[], selT: M, centre: Pt, from: Pt, to: Pt, step: number | null): { refs: RefImage[]; selT: M } {
   let ang = ((Math.atan2(to[1] - centre[1], to[0] - centre[0]) - Math.atan2(from[1] - centre[1], from[0] - centre[0])) * 180) / Math.PI;
-  if (steps) {
-    let mod = Math.abs(ang);
-    while (mod > 45) mod -= 45;
-    if (mod > 22.5) mod -= 45;
-    ang += (ang > 0 ? -1 : 1) * mod;
+  if (step) {
+    // (whole steps of the picked's own angle, as everything turned in canvast: Shift, 15°)
+    const own = (Math.atan2(selT[1], selT[0]) * 180) / Math.PI;
+    ang = Math.round((own + ang) / step) * step - own;
   }
   const t = mul(translate(centre[0], centre[1]), mul(rotate(ang), translate(-centre[0], -centre[1])));
   return { refs: start.map((r) => (picked.includes(r.id) ? { ...r, m: mul(t, r.m) } : r)), selT: mul(t, selT) };

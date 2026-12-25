@@ -20,6 +20,18 @@ import { bestEdgeSnap, bestFlushSnap, bestPointSnap } from "./snap-points";
 import type { Seg, SnapTargets } from "./snap-points";
 // The geometry the tools work with (moved out of tools.ts, as it was, B34): where a press turns the selection, the corners and sides of a
 // shape on the screen and in exact coordinates, what a move snaps to, and the resize handles of a selection box.
+/** The keys held while a selection box's handle is dragged, the same everywhere a box is (the canvas, the painting's reference images):
+ *  Shift keeps the shape while resizing and turns in whole 15° steps; Alt resizes about the middle; Ctrl (or Cmd) turns snapping off. */
+export interface GizmoKeys {
+  keepShape: boolean;
+  fromMiddle: boolean;
+  noSnap: boolean;
+  /** Degrees a turn steps by (null: free). */
+  turnStep: number | null;
+}
+export function gizmoKeys(k: { shift: boolean; alt: boolean; ctrl: boolean }): GizmoKeys {
+  return { keepShape: k.shift, fromMiddle: k.alt, noSnap: k.ctrl, turnStep: k.shift ? 15 : null };
+}
 /** A press this close outside a corner of the selection box (px) turns the selection. */
 export const ROTATE_ZONE_PX = 36;
 

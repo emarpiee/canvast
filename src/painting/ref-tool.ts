@@ -42,6 +42,9 @@ export interface RefGizmo {
   outline(x: CanvasRenderingContext2D, box: StageQuad, dashed?: boolean): void;
   /** The box: outline, square handles, and the turn handle on its stem. */
   draw(x: CanvasRenderingContext2D, box: StageQuad, handle: Pt | null): void;
+  /** The keys held while a handle is dragged, read by canvast's one rule (Shift keeps the shape and turns in 15° steps, Alt from the
+   *  middle, Ctrl no snapping). */
+  keys(e: { shiftKey: boolean; altKey: boolean; ctrlKey: boolean; metaKey: boolean }): { keepShape: boolean; fromMiddle: boolean; noSnap: boolean; turnStep: number | null };
   /** What a handle does, in a tag beside the pointer. */
   tag(x: CanvasRenderingContext2D, at: Pt, text: string): void;
 }
@@ -169,9 +172,9 @@ export function createRefTool(c: RefToolCtx) {
     } else if (d.kind === "move") {
       p.refImages = moved(d.start, picked, d.from, q, e.shiftKey);
       d.done ||= q[0] !== d.from[0] || q[1] !== d.from[1];
-    } else if (d.kind === "resize") p.refImages = resized(d.start, picked, d.box, d.handle, q, { shift: e.shiftKey, ctrl: e.ctrlKey || e.metaKey }, 1 / c.zoom());
+    } else if (d.kind === "resize") p.refImages = resized(d.start, picked, d.box, d.handle, q, c.gizmo.keys(e), 1 / c.zoom());
     else if (d.kind === "rotate") {
-      const r = rotated(d.start, picked, d.selT, d.centre, d.from, q, e.altKey || e.ctrlKey || e.metaKey);
+      const r = rotated(d.start, picked, d.selT, d.centre, d.from, q, c.gizmo.keys(e).turnStep);
       p.refImages = r.refs;
       selT = r.selT;
     } else {

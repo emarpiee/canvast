@@ -5,7 +5,7 @@
 import type { RefGizmo, StageQuad } from "../painting/ref-tool";
 import { boxHandles, drawBoxOutline, drawHandleTag, drawSquares, drawTurnHandle, handleStyle, type GizmoLook } from "../render/gizmo";
 import { ROTATE_HANDLE_OFFSET, frameIsSmall, type SelectionFrame } from "../render/selection-frame";
-import { inRotateZone } from "../interaction/tool-geometry";
+import { gizmoKeys, inRotateZone } from "../interaction/tool-geometry";
 
 /** The canvas theme's selection colours, read when drawn (they follow the theme and the accent). */
 function look(): GizmoLook {
@@ -51,6 +51,7 @@ export const paintingGizmo: RefGizmo = {
     if (handle) drawTurnHandle(x, f, handle, l);
     x.restore();
   },
+  keys: (e) => gizmoKeys({ shift: e.shiftKey, alt: e.altKey, ctrl: e.ctrlKey || e.metaKey }),
   tag(x, at, text) {
     drawHandleTag(x, at[0], at[1], text, look());
   },

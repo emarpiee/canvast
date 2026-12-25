@@ -38,23 +38,26 @@ describe("reference images", () => {
   });
   it("size from a handle, the opposite corner staying; keeping their shape, or from the middle with Ctrl", () => {
     const b = boxOf([one], ["a"], id)!;
-    const r = resized([one], ["a"], b, "bottomRight", [400, 250], { shift: false, ctrl: false }, 1)[0]!;
+    const r = resized([one], ["a"], b, "bottomRight", [400, 250], { keepShape: false, fromMiddle: false }, 1)[0]!;
     // (keeps its shape: a wide one's corner goes by how far it is pulled up or down, as the original's)
-    expect(resized([one], ["a"], b, "bottomRight", [400, 200], { shift: false, ctrl: false }, 1)[0]!.w).toBe(200);
+    expect(resized([one], ["a"], b, "bottomRight", [400, 200], { keepShape: false, fromMiddle: false }, 1)[0]!.w).toBe(200);
     expect([r.w, r.h]).toEqual([300, 150]);
     near(cornersOf(r)[0]!, [100, 100]);
-    const free = resized([{ ...one, keepAspect: false }], ["a"], b, "right", [400, 150], { shift: false, ctrl: false }, 1)[0]!;
+    const free = resized([{ ...one, keepAspect: false }], ["a"], b, "right", [400, 150], { keepShape: false, fromMiddle: false }, 1)[0]!;
     expect([free.w, free.h]).toEqual([300, 100]);
-    const mid = resized([{ ...one, keepAspect: false }], ["a"], b, "right", [400, 150], { shift: false, ctrl: true }, 1)[0]!;
+    const mid = resized([{ ...one, keepAspect: false }], ["a"], b, "right", [400, 150], { keepShape: false, fromMiddle: true }, 1)[0]!;
     expect(mid.w).toBe(400);
     near(cornersOf(mid)[0]!, [0, 100]);
   });
-  it("turn round the middle by the pointer's angle (45° steps with a key), slant along a side", () => {
+  it("turn round the middle by the pointer's angle (canvast's 15° steps with Shift), slant along a side", () => {
     const b = boxOf([one], ["a"], id)!, c: Pt = [200, 150];
-    const r = rotated([one], ["a"], one.m, c, [300, 150], [200, 250], false);
+    const r = rotated([one], ["a"], one.m, c, [300, 150], [200, 250], null);
     near(cornersOf(r.refs[0]!)[0]!, [250, 50]);
-    const s = rotated([one], ["a"], one.m, c, [300, 150], [300, 170], true);
-    expect(s.refs[0]!.m).toEqual(one.m);
+    // (6° goes back to 0, 11° on to 15°: whole steps of its own angle)
+    const s = rotated([one], ["a"], one.m, c, [300, 150], [300, 160.5], 15);
+    expect(s.refs[0]!.m.map((v) => Math.round(v * 1e9) / 1e9)).toEqual(one.m);
+    const t = rotated([one], ["a"], one.m, c, [300, 150], [300, 170], 15);
+    expect(Math.round((Math.atan2(t.refs[0]!.m[1], t.refs[0]!.m[0]) * 180) / Math.PI)).toBe(15);
     const sh = sheared([one], ["a"], one.m, b, "bottom", [200, 200], [250, 200])!;
     // (the top stays; the bottom goes along by 50)
     near(cornersOf(sh.refs[0]!)[0]!, [100, 100]);

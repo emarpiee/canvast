@@ -75,7 +75,7 @@ import { PanGesture } from "./navigation";
 import { showReplaced, autoLayoutOf, patchAutoLayout, drawSheetOver, finishShapeBuilder, fillGapAt, finishGapFill, attachSelection, commitCornerAt, commitCornerSet, commitCorners, commitShape as commitShapeNumbers, balloonText, setShapeText, setTextStyle, setBalloonLink, commitPaint, deleteSelection, duplicateSelection, previewPaint, redo, undo } from "../app/actions";
 import { expandToUnits, groupObjects, isInside, unitsWithin } from "../doc/groups";
 import { boolGroupsOf, isResult } from "../doc/boolean-group";
-import { cornerCursor, inRotateZone, snapAngle, snapAxis, snapStep, ANGLE_STEP, MIN_SCALE, MIN_BOX_PX, cornerIn, shapeOnScreen, shapeSnap, exactLines, boundsIn, linesOf, handleAt, type SnapContext, type CornerRef, type ExactLines, type Edge } from "./tool-geometry";
+import { cornerCursor, gizmoKeys, inRotateZone, snapAngle, snapAxis, snapStep, ANGLE_STEP, MIN_SCALE, MIN_BOX_PX, cornerIn, shapeOnScreen, shapeSnap, exactLines, boundsIn, linesOf, handleAt, type SnapContext, type CornerRef, type ExactLines, type Edge } from "./tool-geometry";
 
 /**
  * Pointer routing and tool behaviour.
@@ -2939,7 +2939,7 @@ export function attachTools(
       case "rotate": {
         let delta = angleFromRadians(Math.atan2(s.y - g.centre.y, s.x - g.centre.x) - g.start);
         editor.guides = null;
-        if (keys(e).shift) {
+        if (gizmoKeys({ shift: keys(e).shift, alt: keys(e).alt, ctrl: e.ctrlKey || e.metaKey }).turnStep) {
           // Whole 15 degree steps: of the stroke's own angle when one is selected, else of the turn.
           // (A step is TURN / 24, not a whole number; the angle stored must be one.)
           delta = Math.round(Math.round((g.rot0 + delta) / ANGLE_STEP) * ANGLE_STEP) - g.rot0;
@@ -3026,7 +3026,8 @@ export function attachTools(
         break;
       }
       case "scale": {
-        const { kx, ky, fixed } = scaleFactors(g, s, { shift: keys(e).shift, alt: keys(e).alt, noSnap: e.ctrlKey || e.metaKey });
+        const gk = gizmoKeys({ shift: keys(e).shift, alt: keys(e).alt, ctrl: e.ctrlKey || e.metaKey }); // (the one rule of every selection box)
+        const { kx, ky, fixed } = scaleFactors(g, s, { shift: gk.keepShape, alt: gk.fromMiddle, noSnap: gk.noSnap });
         // the shape of the box as it is resized, as a ratio (width : height), beside the finger or pointer
         if (editor.scaling) editor.handleLabel = { x: s.x, y: s.y, text: `${Math.round(kx * 1000) / 10}%` };
         else if (g.size0.w > 0 && g.size0.h > 0 && kx > 0 && ky > 0) showRatio(s, g.size0.w * kx, g.size0.h * ky);
