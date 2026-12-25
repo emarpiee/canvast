@@ -41,7 +41,15 @@ try {
     if (m.empty > 40 && m.capped.length) found.push(`${panel}: ${m.empty} px empty under it while ${m.capped.join(", ")} scrolls`);
     console.log(`${panel}: empty ${m.empty} px${m.capped.length ? `, scrolls: ${m.capped.join(", ")}` : ""}`);
   }
-  console.log(found.length ? `\nLISTS HELD SHORT:\n${found.join("\n")}` : "\nno list held short");
+  // the Layers panel narrow with groups five deep: the tree's lines and steps kept, the names giving way
+  for (const other of panels) await run("painting.showPanel", { panel: other, on: other === "layers" }).catch(() => {});
+  for (let i = 0; i < 5; i++) await run("painting.layerGroup").catch((e) => console.log("group", String(e).slice(0, 100)));
+  for (const w of [260, 330]) {
+    await page.evaluate((w) => { const a = document.querySelector('[data-testid="painting-area-right"]'); if (a) a.style.width = a.style.minWidth = a.style.maxWidth = `${w}px`; }, w);
+    await page.waitForTimeout(300);
+    await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-layers") }).first().screenshot({ path: `look-dock-layers-deep-${w}.png` }).catch((e) => console.log("deep", String(e).slice(0, 120)));
+  }
+    console.log(found.length ? `\nLISTS HELD SHORT:\n${found.join("\n")}` : "\nno list held short");
 } finally {
   await close();
 }

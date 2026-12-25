@@ -446,7 +446,9 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     }
     if (t.closest("[data-gsel]")) return p.onSelection ? undefined : c.run("selectMaskEdit");
     const id = layerOf(t);
-    if (t.closest("[data-fold]") && id) {
+    // (a group folds or opens from its arrow, the gap after it or its picture, as one target; Ctrl on the picture still selects its paint)
+    const groupPic = !!t.closest("[data-thumb]") && !(e.ctrlKey || e.metaKey) && !!id && p.find(id)?.node.kind === "group";
+    if ((t.closest("[data-fold]") || groupPic) && id) {
       if (shut.has(id)) shut.delete(id);
       else shut.add(id);
       return draw();
