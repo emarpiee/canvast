@@ -166,7 +166,7 @@ try {
     await page.waitForTimeout(500);
     await page.locator(".pt-stage").screenshot({ path: "look-transform-gizmo.png" });
     // (turned: a press outside the box turns it; the box stays whole, the canvas's turn cursor, the angle in a tag)
-    const o = await screenOf(st.width - 40, 40), o2 = await screenOf(st.width - 40, st.height / 2);
+    const sbx = await page.locator(".pt-stage").boundingBox(), o = { x: sbx.x + 720, y: sbx.y + 90 }, o2 = { x: sbx.x + 720, y: sbx.y + 420 };
     await page.mouse.move(o.x, o.y);
     await page.waitForTimeout(200);
     console.log("turn cursor:", await page.locator(".pt-stage canvas").first().evaluate((el) => getComputedStyle(el).cursor.slice(0, 40)));
@@ -185,7 +185,7 @@ try {
     const before = [await sw("main"), await sw("second")];
     await page.keyboard.down("Control");
     await page.mouse.click(sb.x + 330, sb.y + 340);
-    await page.mouse.click(sb.x + 800, sb.y + 600, { button: "right" });
+    await page.mouse.click(sb.x + 700, sb.y + 500, { button: "right" });
     await page.keyboard.up("Control");
     await page.waitForTimeout(300);
     console.log("quick pick:", before.join(" "), "->", await sw("main"), await sw("second"), "pie open:", await page.locator(".pt-pie, [data-pie]").count());
