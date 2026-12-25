@@ -2514,9 +2514,9 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 
 /* ---- Layers: a compact tree with elbow guide lines that stop at the last item of a group; the settings carry Rename, Hide and Lock ---- */
 .layers-panel ul[role="tree"] { padding: var(--s-1) var(--s-1) var(--s-2); }
-/* (the canvas Layers list: its rows start where the filter field above does, and the body's scrollbar sits in the right edge's room, so
-   the rows end about as far from the right as they start from the left, scrolling or not) */
-.layers-panel > .panel-body > ul[role="tree"] { padding-inline: var(--s-4) max(0px, var(--s-4) - var(--scroll-size)); }
+/* (the canvas side panels' long lists, Layers, Bookmarks and Tags: their rows start where the fields above do, and the scrollbar sits in
+   the right edge's room, so the rows end about as far from the right as they start from the left, scrolling or not) */
+:is(.layers-panel > .panel-body > ul[role="tree"], .bookmarks-panel .panel-body ul, .tags-body) { padding-inline: var(--s-4) max(0px, var(--s-4) - var(--scroll-size)); }
 .layers-panel .layer { padding: 0 var(--sp-2) 0 calc(var(--sp-3) + var(--depth, 0) * var(--tree-indent)); gap: var(--s-2); min-height: var(--tree-row-h); }
 .layers-panel .layer::before { display: none; }
 .tree-row .tree-twist { width: 16px; height: 22px; margin-left: -2px; }
