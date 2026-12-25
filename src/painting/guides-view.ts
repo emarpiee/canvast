@@ -6,7 +6,7 @@
  * is one undo step, by its command.
  */
 import type { Painting } from "./engine";
-import { GUIDE_REACH_PX, SNAP_PX, dashOf, gridLines, guideAt, snapPoint, type GridLook, type GuidesLook, type Pt, type SnapConfig } from "./guides";
+import { GUIDE_REACH_PX, SNAP_PX, stageMid, dashOf, gridLines, guideAt, snapPoint, type GridLook, type GuidesLook, type Pt, type SnapConfig } from "./guides";
 
 export interface GuidesViewCtx {
   stage: HTMLElement;
@@ -134,7 +134,7 @@ export function createGuidesView(c: GuidesViewCtx): {
     x.font = `${cs.fontSize} ${cs.fontFamily}`;
     x.lineWidth = 1;
     // (painting px along it from the view as it is, unturned: across the top, x; down the left, y)
-    const k = pose.zoom * (across && pose.mirror ? -1 : 1), mid = across ? r.width / 2 : r.height / 2, c0 = across ? pose.cx : pose.cy, off = across ? el.offsetLeft : el.offsetTop;
+    const k = pose.zoom * (across && pose.mirror ? -1 : 1), mid = stageMid(r, dpr)[across ? 0 : 1], c0 = across ? pose.cx : pose.cy, off = across ? el.offsetLeft : el.offsetTop;
     const toScreen = (v: number): number => mid + (v - c0) * k - off, fromScreen = (s: number): number => (s + off - mid) / k + c0;
     const len = across ? w : h, thick = across ? h : w;
     let step = 1;

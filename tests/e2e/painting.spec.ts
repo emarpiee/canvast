@@ -112,7 +112,9 @@ async function screenOf(p: Page, x: number, y: number): Promise<{ x: number; y: 
   const r = (await p.locator(".pt-stage").boundingBox())!;
   // (as the view's matrix: mirrored, then turned)
   const dx = (x - s.pose.cx) * s.pose.zoom * (s.pose.mirror ? -1 : 1), dy = (y - s.pose.cy) * s.pose.zoom, t = (s.pose.angle * Math.PI) / 180;
-  return { x: r.x + r.width / 2 + dx * Math.cos(t) - dy * Math.sin(t), y: r.y + r.height / 2 + dx * Math.sin(t) + dy * Math.cos(t) };
+  // (the view's centre on a whole screen pixel, as the app's stageMid)
+  const dpr = await p.evaluate(() => window.devicePixelRatio || 1), mx = Math.round((r.width / 2) * dpr) / dpr, my = Math.round((r.height / 2) * dpr) / dpr;
+  return { x: r.x + mx + dx * Math.cos(t) - dy * Math.sin(t), y: r.y + my + dx * Math.sin(t) + dy * Math.cos(t) };
 }
 
 /** A mouse drag on the painting (the app's `drag` is for the endless canvas). */
@@ -2988,9 +2990,9 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
     // its settings show the painting's own rows under the eyedropper's
-    await p.locator(".pt-panel-colour [data-settings-toggle]").click();
+    await p.getByTestId("painting-title-colour").locator("[data-settings-toggle]").click(); // (in the Colour panel's title bar)
     await expect(p.locator(".pt-panel-colour .cp-settings .cp-set-name")).toHaveText(["Square kind", "Radius", "Blend", "Update colour", "Sample", "Add to palette"]);
-    await p.locator(".pt-panel-colour [data-settings-toggle]").click();
+    await p.getByTestId("painting-title-colour").locator("[data-settings-toggle]").click(); // (in the Colour panel's title bar)
     // its options, as the original's: Blend 50 mixes the sample half into red; a wide radius takes in the white paper round the line
     // too (the picture's pixels averaged): a light blue
     await command(p, "painting.colour", { hex: "#ff0000" });

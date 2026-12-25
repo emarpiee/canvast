@@ -97,7 +97,7 @@ import { cleanGamut, createGamutPanel, maskThumb, gamutStart, type GamutState, t
 import { type GamutMask, maskShapesOf, maskSvg, readMaskSvg } from "./gamut-mask";
 import { cleanTaskSets, createTaskSets, type TaskAction, type TaskSet } from "./task-sets";
 import { MIRROR_DEFAULTS, combineHands, createMirrorAxes, wrapHands, wrapTiles, type MirrorConfig, type WrapDirection } from "./mirror-axes";
-import { GRID_DEFAULTS, GRID_LOOK, GUIDES_LOOK, PIXEL_GRID_FROM, SNAP_DEFAULTS, guidesTitle, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
+import { GRID_DEFAULTS, GRID_LOOK, GUIDES_LOOK, PIXEL_GRID_FROM, SNAP_DEFAULTS, guidesTitle, stageMid, type GridLook, type GuidesLook, type LineType, type SnapConfig } from "./guides";
 import { newRef, readRefs, reordered, transformed, type RefImage, type TransformAction, type OrderAction } from "./ref-images";
 import { cleanStyle, hasEffects, type LayerStyle } from "./layer-style";
 /** A command's "style" option: the style, or what is wrong with it (a part it does not have, or not a style at all). */
@@ -3346,7 +3346,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** Painting px → the stage's CSS px. */
   const matrix = (): DOMMatrix => {
     const r = stage.getBoundingClientRect();
-    return new DOMMatrix().translate(r.width / 2, r.height / 2).rotate(pose.angle).scale(pose.zoom * (pose.mirror ? -1 : 1), pose.zoom).translate(-pose.cx, -pose.cy);
+    const [mx, my] = stageMid(r);
+    return new DOMMatrix().translate(mx, my).rotate(pose.angle).scale(pose.zoom * (pose.mirror ? -1 : 1), pose.zoom).translate(-pose.cx, -pose.cy);
   };
   const toPainting = (clientX: number, clientY: number): [number, number] => {
     const r = stage.getBoundingClientRect();
@@ -4075,14 +4076,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const k = how === "width" ? kw : how === "height" ? kh : Math.min(kw, kh);
     pose = { ...pose, cx: p.width / 2, cy: p.height / 2, zoom: clamp(Number.isFinite(k) && k > 0 ? k : 1, 0.02, 32) };
     const d = (left + right) / 2 - (r.left + r.width / 2);
-    if (Math.abs(d) > 1) [pose.cx, pose.cy] = toPainting(r.left + r.width / 2 - d, r.top + r.height / 2);
+    if (Math.abs(d) > 1) [pose.cx, pose.cy] = toPainting(r.left + stageMid(r)[0] - d, r.top + stageMid(r)[1]);
     redraw();
   }
   /** How far the view zooms, as the original's: out until the painting's shorter side is 100 px (10 % at least), in to 9000 %. */
   const zoomLimits = (): [number, number] => [Math.min(100 / Math.max(1, Math.min(painting?.width ?? 1000, painting?.height ?? 1000)), 0.1), 90];
   const zoomAt = (k: number, clientX?: number, clientY?: number): void => {
     const r = stage.getBoundingClientRect();
-    const cx = clientX ?? r.left + r.width / 2, cy = clientY ?? r.top + r.height / 2;
+    const cx = clientX ?? r.left + stageMid(r)[0], cy = clientY ?? r.top + stageMid(r)[1];
     const [bx, by] = toPainting(cx, cy), [lo, hi] = zoomLimits();
     pose.zoom = clamp(pose.zoom * k, lo, hi);
     const [ax, ay] = toPainting(cx, cy);
@@ -5246,7 +5247,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (the original's: Space or the middle button moves the view; with Ctrl it zooms at the press, Ctrl and Alt a level at a time;
       // with Shift it turns, Shift and Alt 15 degrees at a time)
       const mode = viewMode(e, e.button === 1 || space);
-      const m = stageMid();
+      const m = stageMidOnPage();
       pan = { x: e.clientX, y: e.clientY, cx: pose.cx, cy: pose.cy, mode, zoom: pose.zoom, steps: 0, a0: Math.atan2(e.clientY - m.y, e.clientX - m.x), angle: pose.angle, snapped: false };
       capture(e.pointerId);
       placeCursor();
@@ -5456,9 +5457,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (nothing to capture)
     }
   };
-  const stageMid = (): { x: number; y: number } => {
+  const stageMidOnPage = (): { x: number; y: number } => {
     const r = stage.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    return { x: r.left + stageMid(r)[0], y: r.top + stageMid(r)[1] };
   };
   surface.addEventListener("pointermove", (e) => {
     const r = stage.getBoundingClientRect();
@@ -5475,7 +5476,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     if (pan) {
       if (pan.mode === "turn" || pan.mode === "turnStep") {
-        const m = stageMid(), a = Math.atan2(e.clientY - m.y, e.clientX - m.x);
+        const m = stageMidOnPage(), a = Math.atan2(e.clientY - m.y, e.clientX - m.x);
         let turn = ((a - pan.a0) * 180) / Math.PI;
         if (pan.mode === "turnStep") {
           // (as the original's: no step until half of one is turned; the steps fall on multiples of 15 degrees from the angle it began at)
@@ -5811,7 +5812,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function touchNav(e: PointerEvent): void {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (touches.size === 1) {
-      const m = stageMid();
+      const m = stageMidOnPage();
       pan = { x: e.clientX, y: e.clientY, cx: pose.cx, cy: pose.cy, mode: viewMode(e, true), zoom: pose.zoom, steps: 0, a0: Math.atan2(e.clientY - m.y, e.clientX - m.x), angle: pose.angle, snapped: false };
       capture(e.pointerId);
     } else if (touches.size === 2) {
@@ -7824,7 +7825,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return ok;
       case "quick": {
         const id = str(o["id"]) ?? "";
-        const at = lastPointer.x || lastPointer.y ? lastPointer : stageMid();
+        const at = lastPointer.x || lastPointer.y ? lastPointer : stageMidOnPage();
         const known = quick.pies.some((q) => q.id === id) || quick.fixed.some((q) => q.id === id) || (id.startsWith("dock.") && (id === "dock.pin" || id.slice(5) in panels));
         if (!known) return fail(`There is no quick key "${id}".`);
         if (o["down"] !== false) quick.key(id, true, at.x, at.y);

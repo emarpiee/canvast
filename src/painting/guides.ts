@@ -134,6 +134,12 @@ export interface SnapSources {
  * A point snapped as the original's snap guide does: each source that snaps offers a place, a point before a line, then the nearest wins.
  * `off` (Shift held): it stays where it is.
  */
+/** The middle of the stage, where the view's centre is drawn: on a whole screen pixel, so a painting at 100 % is drawn sharp (never
+ *  across half pixels) whatever the stage's size; the view, its rulers and picking all take it from here. */
+export function stageMid(r: { width: number; height: number }, dpr = window.devicePixelRatio || 1): [number, number] {
+  return [Math.round((r.width / 2) * dpr) / dpr, Math.round((r.height / 2) * dpr) / dpr];
+}
+
 export function snapPoint(p: Pt, s: SnapSources, off = false): Pt {
   if (off) return p;
   const hits: Hit[] = [];
