@@ -25,6 +25,8 @@ jobs:
       - run: node --experimental-strip-types scripts/look-painting.mjs
       - run: node scripts/look-colour.mjs
         if: always()
+      - run: node scripts/look-docks.mjs
+        if: always()
       - uses: actions/upload-artifact@v4
         if: always()
         with:
