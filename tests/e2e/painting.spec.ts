@@ -2431,8 +2431,9 @@ test.describe("the Painting view", () => {
     await p.keyboard.up("Alt");
     await p.mouse.up();
     const after = (await ms())!;
-    expect(Math.round(after.start[0] - before.start[0])).toBe(50);
-    expect(Math.round(after.distance)).toBe(Math.round(before.distance));
+    // (within a screen pixel: Firefox moves the pointer by whole pixels, from an end that may lie between them)
+    expect(Math.abs(after.start[0] - before.start[0] - 50)).toBeLessThan(1);
+    expect(Math.abs(after.distance - before.distance)).toBeLessThan(0.01);
     // its command: a line given by its ends, and the base line
     await command(p, "painting.measure", { x0: 0, y0: 0, x1: 30, y1: 40, base: [0, 1] });
     await expect(opts.getByLabel("Distance")).toHaveText("50.0 px");
