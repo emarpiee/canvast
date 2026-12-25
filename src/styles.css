@@ -124,6 +124,8 @@
   --r-2xs: 3px;
   --r-xs: 4px;
   --tip-w: 320px; /* (the widest a tooltip grows before its words wrap) */
+  /* A tooltip's words are the theme turned over (light on the dark theme, dark on the light one), so it stands out from any bar, panel or canvas under it */
+  --tip-bg: var(--hud-fg); --tip-fg: var(--theme-bg);
   --r-sm: 6px; --prop-key-w: 9em; /* (the name column of a note's properties, as notes apps) */
   --r-md: 8px;
   --r-lg: 12px;
@@ -2497,7 +2499,7 @@ body[data-viewing] #nav, body[data-viewing] .view-settings { display: none; }
 .layer-state[aria-pressed="true"] { color: var(--hud-accent-text); }
 .layer.is-selected .layer-state[aria-pressed="false"] { opacity: 0.6; }
 /* The app's own tooltip (ui/tooltip.ts, B45): in the top layer, placed inside the window by its script. */
-.app-tip { position: fixed; inset: auto; margin: 0; max-width: min(var(--tip-w), calc(100vw - 2 * var(--near))); padding: var(--s-2) var(--s-4); color: var(--hud-fg); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-sm); box-shadow: var(--hud-lift); font-size: var(--text-sm); line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
+.app-tip { position: fixed; inset: auto; margin: 0; max-width: min(var(--tip-w), calc(100vw - 2 * var(--near))); padding: var(--s-2) var(--s-4); color: var(--tip-fg); background: var(--tip-bg); border: var(--line-w) solid var(--tip-bg); border-radius: var(--r-sm); box-shadow: var(--hud-lift); font-size: var(--text-sm); line-height: 1.35; white-space: pre-line; overflow-wrap: anywhere; pointer-events: none; }
 .layers-panel .layer .more-btn { width: var(--row-btn); height: var(--row-btn); }
 .layers-panel .layer.is-selected .more-btn { color: inherit; }
 @media (hover: none), (max-width: 640px) { .layers-panel .layer .more-btn { width: 32px; height: 32px; } }
@@ -4575,7 +4577,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-thumb { flex: none; display: grid; place-items: center; width: calc(var(--row-btn) * 1.6); height: var(--row-btn); border-radius: var(--r-xs); background-image: conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0); background-size: var(--s-6) var(--s-6); overflow: hidden; }
 .pt-thumb canvas { max-width: 100%; max-height: 100%; }
 /* a layer row's tip, as the original's: the name over the picture (framed, on the checks) and the layer's switches beside it */
-.app-tip.is-rich { max-width: calc(100vw - 2 * var(--near)); padding: var(--s-6); white-space: normal; }
+.app-tip.is-rich { max-width: calc(100vw - 2 * var(--near)); padding: var(--s-6); white-space: normal; color: var(--hud-fg); background: var(--hud-bg); border-color: var(--hud-border); } /* (a picture with its facts: a panel's look) */
 .pt-tip-name { margin: 0 0 var(--s-4); font-size: var(--text-md); font-weight: 600; text-align: center; }
 .pt-tip-body { display: flex; align-items: center; gap: var(--s-6); }
 .pt-tip-pic { flex: none; display: grid; border: var(--line-w) solid var(--hud-border); background-image: conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0); background-size: var(--s-6) var(--s-6); }
