@@ -3,6 +3,7 @@
 # home folder): the newest stable Krita 5 AppImage, the default presets of src/painting/default-brushes.bundle given to it as loose
 # resources (named cmp_<file>, so its own copies of them are not picked), its plugin (krita-plugin/) turned on, run under xvfb.
 # Writes compare-out/krita/<preset>.png and compare-out/krita/log.txt.
+# BUNDLES_ONLY=1: only the original's own bundles it comes with (RGBA brushes, Krita 4 resources) kept in compare-out/tmp/extra.
 # PLUGIN=<folder of krita-plugin/>: another plugin run in its place (brushbench: scripts/bench-brushes.mjs's timings, in log.txt).
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -16,6 +17,12 @@ file="$(curl -fsSL "https://download.kde.org/stable/krita/$ver/" | grep -oE "kri
 echo "Krita $ver: $file"
 curl -fsSL -o "$work/tmp/krita.AppImage" "https://download.kde.org/stable/krita/$ver/$file"
 chmod +x "$work/tmp/krita.AppImage"
+if [ -n "${BUNDLES_ONLY:-}" ]; then
+  (cd "$work/tmp" && ./krita.AppImage --appimage-extract 'usr/share/krita/bundles/*' >/dev/null)
+  mkdir -p "$work/tmp/extra"
+  for b in RGBA_brushes Krita_4_Default_Resources; do cp "$work/tmp/squashfs-root/usr/share/krita/bundles/$b.bundle" "$work/tmp/extra/" || echo "no $b.bundle"; done
+  exit 0
+fi
 (cd "$work/tmp" && ./krita.AppImage --appimage-extract >/dev/null)
 
 res="$HOME/.local/share/krita"

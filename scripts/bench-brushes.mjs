@@ -9,8 +9,6 @@
 // PROF=1: a CPU profile of canvast's biggest size of each preset. Each result is a JSON line; a table at the end.
 import { writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { chromium } from "@playwright/test";
-import { openApp } from "./lib/bench-app.mjs";
 
 const W = Number(process.env.W ?? 4000), H = Number(process.env.H ?? 3000);
 const PRESETS = (process.env.PRESETS ?? "b)_Basic-1.kpp,b)_Airbrush_Soft.kpp,x)_Filter_Blur.kpp,i)_Wet_Paint.kpp,f)_Charcoal_Rock_Soft.kpp,m)_RGBA_04_Impasto.kpp").split(",");
@@ -29,6 +27,9 @@ if (process.argv[2] === "path") {
   process.exit(0);
 }
 
+// (loaded only now: the path is asked for before anything is installed)
+const { chromium } = await import("@playwright/test");
+const { openApp } = await import("./lib/bench-app.mjs");
 const other = process.env.URL;
 const { page, close } = other ? await (async () => {
   const browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });

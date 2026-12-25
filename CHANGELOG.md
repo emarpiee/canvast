@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.406 — Brush bench in three jobs at once (2026-12-26)
+
+### For developers
+
+- `Bench brushes` runs the original, canvast and the other app as three jobs at once; `run-krita.sh` with `BUNDLES_ONLY=1` fetches only the original's own bundles; the stroke's path is printed before anything is installed.
+
 ## 1.4.405 — Brushes benchmarked at every size (2026-12-26)
 
 ### For developers
