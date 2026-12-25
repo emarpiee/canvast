@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.432 — A faster gradient tool (2026-12-26)
+
+- **Changed:** in the painting tool, the Gradient tool paints a big picture 1.3 to 2.6 times faster (a 12-megapixel Linear gradient in under half a second), with the same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `paintGradient` makes each colour step's view once rather than one for every pixel; old and new give the same bytes for every shape, repeat and option. The gradient stays in JavaScript: a Rust port of Linear, Bi-Linear and Square was written, gave the same bytes and was no faster (each pixel's division, which must stay for the same pixels, is the cost), so it was not kept.
+
 ## 1.4.431 — Bucket fill and magic wand in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, the Fill tool, the magic wand, Select Similar and Enclose and fill find their region in Rust: 3 to 5 times faster on a big painting (a 12-megapixel page fills in under a fifth of a second, with gap closing in under a third), the same region ([Painting brushes](MANUAL.md#painting-brushes)).

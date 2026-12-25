@@ -632,9 +632,11 @@ export function paintGradient(g: Gradient, o: GradientPaint, start: Pt, end: Pt,
     const rx0 = Math.max(box.x0, rect.x0), ry0 = Math.max(box.y0, rect.y0), rx1 = Math.min(box.x1, rect.x1), ry1 = Math.min(box.y1, rect.y1);
     if (rx1 <= rx0 || ry1 <= ry0) return;
     const steps = Math.max(rect.x1 - rect.x0, rect.y1 - rect.y0), cache = cacheGradient(g, steps), max = Math.max(2, steps) - 1;
+    // (each step's colour a view made once, not one for every pixel)
+    const views = Array.from({ length: max + 1 }, (_, k) => cache.subarray(k * 4, k * 4 + 4)), none = [0, 0, 0, 0] as const;
     const cached = (t: number): ArrayLike<number> => {
       const k = Math.trunc(t * max + 0.5);
-      return k >= 0 && k <= max ? cache.subarray(k * 4, k * 4 + 4) : [0, 0, 0, 0];
+      return k >= 0 && k <= max ? views[k]! : none;
     };
     const hi = cached(1), lo = cached(0);
     const mixEnds = (s: number, a: ArrayLike<number>, b: ArrayLike<number>): Rgba => mix([a[0]!, a[1]!, a[2]!, a[3]!], [b[0]!, b[1]!, b[2]!, b[3]!], s);
