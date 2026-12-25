@@ -121,6 +121,19 @@ try {
   } catch (err) { console.log("tips", String(err).slice(0, 160)); }
   // (the Brushes panel: its title bar's brush editor button, and the pressure switches at the end of Size and Opacity)
   await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-brushes") }).screenshot({ path: "look-brushes-panel.png" }).catch((e) => console.log("brushes shot", String(e).slice(0, 120)));
+  // (floating windows: their title, their body and their buttons; Configure Toolbars, Resource libraries, the tablet tester, the export, Rotate image)
+  for (const [cmd, id, o] of [["toolbars", "painting-toolbars", {}], ["bundles", "painting-bundles", {}], ["tabletTester", "painting-tablet-tester", {}], ["docExport", "painting-export", { ask: true }], ["imageRotate", "painting-rotate-image", { ask: true }]]) {
+    try {
+      await run(`painting.${cmd}`, o).catch(() => {});
+      await page.waitForTimeout(500);
+      const d = page.getByTestId(id);
+      const r = await d.boundingBox();
+      console.log("window", id, r && `${Math.round(r.width)}x${Math.round(r.height)}`);
+      await page.screenshot({ path: `look-win-${cmd}.png` });
+      await page.keyboard.press("Escape");
+      await d.evaluate((x) => x.close()).catch(() => {});
+    } catch (err) { console.log("win", cmd, String(err).slice(0, 120)); }
+  }
   // (Settings > Painting: the Pies card, and its list with a pie of your own)
   try {
     await run("painting.pieNew", { kind: "opacity", name: "Inking" });
