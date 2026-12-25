@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.417 — Square and picture tips skip what they cannot reach (2026-12-26)
+
+- **Changed:** in the painting tool, square tips and picture tips (turned at an angle) work out each row only where the tip can reach, not across the whole square around it: picture brushes about 15% faster at large sizes. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.416 — Coloured dabs in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, dabs that carry a colour of their own (a colour picture tip, as impasto and other colour brushes, or a stroke's colour mixed in) lay that colour in Rust too, and every dab's inner loop is now one piece: colour picture tips about 1.5 times faster, all other tips 10–15% faster. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).

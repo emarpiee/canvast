@@ -86,6 +86,9 @@ fn fill<F: Fn(f64, f64) -> f64, S: FnMut(usize, usize, f64)>(f: F, a: &Box, sink
             let xe = -floor(-(a.cx + across)) - a.x0;
             if xs > 0.0 { i0 = if xs as usize > a.w { a.w } else { xs as usize }; }
             if xe < a.w as f64 { i1 = if xe > 0.0 { xe as usize } else { 0 }; }
+        } else if a.zx < f64::INFINITY || a.zy < f64::INFINITY {
+            (i0, i1) = span(a, y - a.cy, y + 1.0 - a.cy);
+            if i0 >= i1 { continue; }
         }
         if n == 1 {
             // (one point a pixel, at its middle: the same sums as below with n = 1)
@@ -111,7 +114,35 @@ fn fill<F: Fn(f64, f64) -> f64, S: FnMut(usize, usize, f64)>(f: F, a: &Box, sink
     }
 }
 
-struct Box { x0: f64, y0: f64, w: usize, h: usize, n: usize, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64 }
+#[derive(Clone, Copy)]
+struct Box { x0: f64, y0: f64, w: usize, h: usize, n: usize, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64, zx: f64, zy: f64 }
+
+/// The columns of a row (`dy0` to `dy1` from the middle, its sample rows) where a tip that is nothing past `zx` across and `zy` down its
+/// own axes can be anything; generously (2 pixels more each way), so no pixel left out is one with paint.
+#[inline(always)]
+fn span(a: &Box, dy0: f64, dy1: f64) -> (usize, usize) {
+    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    let (c, s) = (a.cos, a.sin);
+    // (|dx·cos + dy·sin| ≤ zx, then |−dx·sin + dy·cos| ≤ zy, at both ends of the row: each bound is linear in dy)
+    for (k, m, z) in [(c, s, a.zx + 2.0), (-s, c, a.zy + 2.0)] {
+        if !(z < f64::INFINITY) || abs(k) < 1e-9 { continue; }
+        let (mut l, mut h) = (f64::INFINITY, f64::NEG_INFINITY);
+        for dy in [dy0, dy1] {
+            let (e0, e1) = ((-z - dy * m) / k, (z - dy * m) / k);
+            let (e0, e1) = if e0 < e1 { (e0, e1) } else { (e1, e0) };
+            if e0 < l { l = e0; }
+            if e1 > h { h = e1; }
+        }
+        if l > lo { lo = l; }
+        if h < hi { hi = h; }
+    }
+    if !(lo < hi) { return (0, 0); }
+    // (a pixel's samples are from 0 to 1 past its left edge)
+    let (xs, xe) = (floor(lo + a.cx - 1.0) - 2.0 - a.x0, floor(hi + a.cx) + 3.0 - a.x0);
+    let i0 = if xs > 0.0 { if xs > a.w as f64 { a.w } else { xs as usize } } else { 0 };
+    let i1 = if xe < a.w as f64 { if xe > 0.0 { xe as usize } else { 0 } } else { a.w };
+    (i0, i1)
+}
 
 /// A rectangle's last pixel on each side fading to nothing (`edge2d`).
 #[inline(always)]
@@ -135,6 +166,19 @@ fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, mut sink: S) -> u32 {
     let sink = &mut sink;
     let p = unsafe { &*core::ptr::addr_of!(P) };
     let t = unsafe { &*core::ptr::addr_of!(T) };
+    // (how far a square tip or a picture reaches along its own axes: nothing past it)
+    let (zx, zy) = match kind {
+        2 => (1.0 / p[0], 1.0 / p[1]),
+        5 => (p[0], p[1]),
+        6 => {
+            let (wh, hh, k, ky, pw, ph) = (p[0], p[1], p[2], p[3], p[4], p[5]);
+            let (ax, bx) = (abs(-0.5 / k - wh), abs((pw + 0.5) / k - wh));
+            let (ay, by) = (abs(-0.5 / ky - hh), abs((ph + 0.5) / ky - hh));
+            (if ax > bx { ax } else { bx }, if ay > by { ay } else { by })
+        }
+        _ => (f64::INFINITY, f64::INFINITY),
+    };
+    let b = &Box { zx, zy, ..*b };
     match kind {
         // the default edge, round
         1 => {
@@ -232,10 +276,12 @@ fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, mut sink: S) -> u32 {
 /// The dab's coverage over the box into `out`, `w` a row.
 #[no_mangle]
 pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64) -> u32 {
-    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach: -1.0 };
+    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach: -1.0, zx: f64::INFINITY, zy: f64::INFINITY };
     if b.w * b.h > OUT { return 0; }
     let o = unsafe { &mut *core::ptr::addr_of_mut!(O) };
     let w = b.w;
+    // (pixels a row's reach leaves out are nothing)
+    o[..b.w * b.h].fill(0.0);
     read(kind, &b, #[inline(always)] |i, j, v| o[j * w + i] = v)
 }
 
@@ -250,7 +296,7 @@ pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx:
     // (a texture, when tex_mode ≥ 0: its pattern in `tex_room`)
     let mut tex = if tex_mode >= 0 { Some(texture::Texture::new(tex_w, tex_h, tex_ox, tex_oy, tex_mode, tex_soft != 0, tex_k)) } else { None };
     let (tx0, ty0) = (x0 as i64, y0 as i64);
-    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach };
+    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach, zx: f64::INFINITY, zy: f64::INFINITY };
     if b.w * b.h > PIECE_LEN { return 0; }
     let t = unsafe { &mut *core::ptr::addr_of_mut!(PIECE) };
     let (wash, hard, sharp) = (wash != 0, hard != 0, threshold >= 0.0);
