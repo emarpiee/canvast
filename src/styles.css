@@ -4365,6 +4365,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* (a panel's title bar: its name, and what it moves by) */
 .pt-dtitle { flex: none; cursor: grab; user-select: none; touch-action: none; }
 .pt-dtitle h2 { flex: 1 1 auto; }
+/* (a panel in tabs: its tab names it; the bar keeps its buttons, its name only read out) */
+.pt-dtitle.is-tabbed h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.pt-dtitle.is-tabbed .layers-tools { margin-inline-start: auto; }
 /* (a strip panel's strip in place of its title bar, as thin as the original's: it only moves the panel; down the left side when the panel
    is laid across) */
 .pt-dstrip { flex: none; height: var(--s-6); background: var(--hud-hover); border-bottom: var(--line-w) solid var(--hud-border); cursor: grab; touch-action: none; }

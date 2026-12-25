@@ -487,7 +487,7 @@ export class Dock {
       sec.append(bar);
     }
     if (strip) sec.append(this.stripEl(active));
-    else if (this.titles) sec.append(this.titleEl(active, !!ref && "float" in ref));
+    else if (this.titles) sec.append(this.titleEl(active, !!ref && "float" in ref, shown.length > 1));
     const body = document.createElement("div");
     body.className = "pt-dbody";
     body.setAttribute("role", "tabpanel");
@@ -511,10 +511,10 @@ export class Dock {
     return h;
   }
   /** A panel's title bar: dragged, it moves the panel (a floating window, the window); its lock keeps it in place. */
-  private titleEl(id: string, floating: boolean): HTMLElement {
+  private titleEl(id: string, floating: boolean, /** In tabs: the tab names it, so its own name is not shown again (only read out). */ tabbed = false): HTMLElement {
     const p = this.byId.get(id)!, fixed = this.isFixed(id), narrow = this.o.narrow();
     const h = document.createElement("header");
-    h.className = "panel-head pt-dtitle";
+    h.className = `panel-head pt-dtitle${tabbed ? " is-tabbed" : ""}`;
     h.dataset["dragGroup"] = "";
     h.dataset["title"] = id;
     h.dataset["testid"] = `painting-title-${id}`;

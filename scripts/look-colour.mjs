@@ -23,6 +23,23 @@ try {
   await page.evaluate(() => window.__canvastDebug.setSetting("ui.theme", "dark"));
   await page.waitForTimeout(300);
   const panel = page.getByTestId("painting-panel-colour");
+  const pick = (v) => panel.evaluate((p, v) => {
+    const s = [...p.querySelectorAll("select")].find((x) => [...x.options].some((o) => o.value === v));
+    if (s) (s.value = v, s.dispatchEvent(new Event("change", { bubbles: true })));
+  }, v);
+  // (first as it really is: in the dock beside the painting, then floated in a window of its own, the dock's edges and scrollbar room in)
+  for (const where of ["docked", "float"]) {
+    if (where === "float") await run("painting.dockPanel", { panel: "colour", float: true });
+    await page.waitForTimeout(400);
+    for (const v of ["wheel", "plane", "sliders"]) {
+      await pick(v);
+      await page.waitForTimeout(300);
+      const box = where === "float" ? page.locator(".pt-float").filter({ has: panel }) : page.locator(".pt-dgroup").filter({ has: panel });
+      await box.screenshot({ path: `look-colour-${where}-${v}.png` }).catch((e) => console.log(where, v, String(e).slice(0, 120)));
+    }
+  }
+  await run("painting.dockPanel", { panel: "colour", float: false });
+  await page.waitForTimeout(400);
   // (the panel put in a box of each size, as a docked or floated panel of that size is: what it does with the room it is given)
   await panel.evaluate((p) => {
     const host = document.createElement("div");
