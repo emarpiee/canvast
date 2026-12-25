@@ -52,7 +52,6 @@ export const PAINTING_ACTIONS = {
   saveVersion: { title: "Save incremental version", hint: "As the next numbered file: name_001", kind: "file", icon: "save" },
   saveBackup: { title: "Save incremental backup", hint: "Saved; the old file kept as name~000", kind: "file", icon: "save", keys: "F4" },
   place: { title: "Place on canvas", hint: "Saved, then on the open canvas", kind: "file", icon: "imagePlus" },
-  photocraft: { title: "Open in PhotoCraft", hint: "Saved, then in the photo editor", kind: "file", icon: "photoCraft" },
   info: { title: "Painting info", hint: "Its size, layers and memory", kind: "read", icon: "info" },
   pattern: { title: "Choose pattern", hint: "The current pattern, for pattern fills", kind: "view", icon: "grid3x3", options: [{ name: "name", type: "text", doc: "the pattern's file name (grain: the app's own)", required: true }] },
   patternsImport: { title: "Import patterns", hint: "Pattern files into resources", kind: "file", icon: "arrowDownToLine", words: "pat pattern texture resources load" },

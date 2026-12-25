@@ -1,10 +1,6 @@
 {
- "artcraft|art-pictures": "028d10a9fe27b2df",
- "artcraft|panel-buttons": "781dc5a3cc14add8",
- "artcraft|photocraft": "f2238bddce52d62b",
- "artcraft|photocraft-layers": "bb86abe9cb0c5941",
- "artcraft|photocraft-save-type": "8328a394b41fd0bb",
- "artcraft|photocraft-settings": "d7093e06cdb3af9b",
+ "interface-bars|art-pictures": "028d10a9fe27b2df",
+ "interface-bars|panel-buttons": "781dc5a3cc14add8",
  "boards|adjust-shadow": "f29998fb75bd2dd4",
  "boards|adjust-values": "a74b11d28ee55a6c",
  "boards|align": "98c3f080f1a9e228",

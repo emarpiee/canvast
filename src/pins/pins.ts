@@ -332,7 +332,7 @@ export function mountPins(deps: PinsDeps): { open(source?: PinSource): void; ref
     el.addEventListener("pointerdown", (e) => {
       here = true;
       focusCanvasView(id); // (the view in use, a canvas or the library's pictures: the main view's keys stand down)
-      // (the keys come to this page: a press the canvas takes for itself moves no focus, so a view in a frame, PhotoCraft, kept them)
+      // (the keys come to this page: a press the canvas takes for itself moves no focus, so a view in a frame kept them)
       const had = document.activeElement as HTMLElement | null;
       if (had && had !== document.body && !el.contains(had) && !(e.target as Element).closest("input, textarea, select, [contenteditable]")) had.blur();
     }, true);

@@ -7,7 +7,7 @@
  *   inside   a field's or a text button's room between its edge and its words (padding) less than --s-2
  *   around   a dialog's room between a dialog's edge and what is drawn in it less than --s-6
  * Choices side by side (`.seg`, tabs) are measured too: the one chosen never touches the next. Not measured: the canvas, a frame
- * (PhotoCraft), a note's own page, the developer panel, and a group joined on purpose (`[data-joined]`). Each problem names both parts as a
+ * a note's own page, the developer panel, and a group joined on purpose (`[data-joined]`). Each problem names both parts as a
  * person finds them (testid, name or class) and how far apart they are.
  */
 export const spacingAudit = (where: string): string[] => {

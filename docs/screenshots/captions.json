@@ -722,46 +722,10 @@
    "alt": "The right-click menu of Sketch in the Library: its download, export and other commands"
   },
   {
-   "file": "photocraft.webp",
-   "section": "#photocraft",
-   "use": "Paint over a study in a full photo editor without leaving the board: the picture opens in PhotoCraft, and Save puts the edit back into its file.",
-   "alt": "PhotoCraft open in canvast on Kit Harington: its menus, tools, layers and colour panels around the painting, the PhotoCraft tab and its close button at the top left"
-  },
-  {
-   "file": "photocraft-edit.webp",
-   "section": "#photocraft",
-   "use": "Open a picture of the board in PhotoCraft from the Actions bar.",
-   "alt": "Kit Harington selected on a canvas, the Edit in PhotoCraft button in the Files group of the Actions bar below it"
-  },
-  {
-   "file": "photocraft-layers.webp",
-   "section": "#photocraft",
-   "use": "Take two studies into PhotoCraft as layers of one document, placed as they are on the canvas.",
-   "alt": "Sketch and Austin Abrams, Resident Evil selected side by side, the Edit in PhotoCraft menu open on Separate documents and As layers"
-  },
-  {
-   "file": "photocraft-size.webp",
-   "section": "#photocraft",
-   "use": "Choose how big the layered document is, as Export chooses a picture's size.",
-   "alt": "The dialog that opens the pictures in PhotoCraft: 2 layers, a size rule and its value, the size in pixels, and the Sharpest picture, Cancel and Open in PhotoCraft buttons"
-  },
-  {
-   "file": "photocraft-save-type.webp",
-   "section": "#photocraft",
-   "use": "Choose what a new document becomes at its first save: a layered PSD, or one picture.",
-   "alt": "The Save as type dialog: PSD as PhotoCraft saved it, PNG, JPEG or WebP, with Always this type"
-  },
-  {
-   "file": "photocraft-settings.webp",
-   "section": "#photocraft",
-   "use": "Set what a new document is saved as, and reset PhotoCraft's own preferences.",
-   "alt": "Settings, ArtCraft, PhotoCraft in the light theme: Save as type, and About PhotoCraft with its version, licence and Reset PhotoCraft's own preferences"
-  },
-  {
    "file": "view-buttons.webp",
    "section": "#the-interface",
-   "use": "Go between the Library, the Notes, the canvas and PhotoCraft from the top left.",
-   "alt": "The view buttons at the top left: Library, Notes, the canvas with its name Studies, and PhotoCraft's icon with its close button"
+   "use": "Go between the Library, the Notes and the canvas from the top left.",
+   "alt": "The view buttons at the top left: Library, Notes, Paint and the canvas with its name Studies"
   },
   {
    "file": "panel-buttons.webp",

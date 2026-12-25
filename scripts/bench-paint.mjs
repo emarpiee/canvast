@@ -160,8 +160,6 @@ try {
     const other = layers[Math.floor(layers.length / 4)].id;
     await time("click and paint", async () => (await run("painting.layerPick", { layer: other }), await strokeOnce()));
     // (the big painting saved as the original's file and opened again: how long, and the longest the app stops while it opens)
-    // (the same painting as a PSD too, to open in PhotoCraft afterwards)
-    if (process.env.PHOTOCRAFT) await run("painting.saveAs", { name: "Big bench.psd" });
     await run("painting.saveAs", { name: "Big bench.kra" });
     const kraHash = async () => (await page.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Big bench.kra")?.hash;
     for (let i = 0; i < 600 && !(await kraHash()); i++) await wait(200);
@@ -209,37 +207,6 @@ try {
       gc.on("HeapProfiler.addHeapSnapshotChunk", (e) => chunks.push(e.chunk));
       await gc.send("HeapProfiler.takeHeapSnapshot", { reportProgress: false });
       writeFileSync("after-close.heapsnapshot", chunks.join(""));
-    }
-    if (process.env.PHOTOCRAFT) {
-      // (the photo editor inside the app, with the same large file as a PSD: what it takes, and by which process, as the painting's)
-      const psd = (await page.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === "Big bench.psd")?.hash;
-      const settle = async (name) => {
-        // (until its memory stops growing for 10 s, at most 3 minutes: it opens the file in its own time)
-        let last = -1, still = 0;
-        for (let i = 0; i < 90 && still < 5; i++) (await wait(2000), (still = Math.abs(memory() - last) < 20 ? still + 1 : 0), (last = memory()));
-        const heapMb = await page.evaluate(() => Math.round((performance.memory?.usedJSHeapSize ?? 0) / 1048576));
-        console.log(JSON.stringify({ action: name, mem: memory(), heapMb, procs: byProcess() }));
-      };
-      if (!psd) console.log("error no psd");
-      else {
-        const id = await page.evaluate((h) => window.__canvastDebug.placeFromLibrary(h), psd);
-        await wait(3000);
-        const sel = typeof id === "string" ? [id] : [];
-        // (selected, as a person does before Edit in PhotoCraft: the command edits the selection)
-        await page.evaluate((ids) => window.__canvastDebug.select(ids), sel);
-        console.log("placed", sel.length, "selected", (await page.evaluate(() => window.__canvastDebug.selection())).length);
-        const t0 = Date.now();
-        await run("picture.photocraft", { ids: sel }).catch((e) => console.log("error photocraft", String(e).slice(0, 200)));
-        await page.waitForFunction(() => {
-          const d = document.querySelector(".photocraft-frame")?.contentDocument;
-          return !!d?.getElementById("photocraft_canvas") && !d.getElementById("photocraft_loading");
-        }, null, { timeout: 180000 }).catch(() => console.log("error photocraft did not start"));
-        console.log(JSON.stringify({ action: "PhotoCraft started", ms: Date.now() - t0 }));
-        await settle("PhotoCraft with the PSD");
-        for (let i = 0; i < 3; i++) (await gc.send("HeapProfiler.collectGarbage"), await wait(1500));
-        await settle("PhotoCraft with the PSD, after cleanup");
-        await page.screenshot({ path: "photocraft-big.png" });
-      }
     }
     CASES.length = 0;
   }

@@ -61,7 +61,6 @@ And if you are looking for more, these are the apps, sites and references that h
 | [The Library](#the-library) | [Licence](#licence) |
 | [Notes](#notes) | |
 | [Exporting and sharing](#exporting-and-sharing) | |
-| [Integration](#integration) | |
 | [The endless canvas](#the-endless-canvas) | |
 | [Your workspace and data](#your-workspace-and-data) | |
 | [Privacy and hidden items](#privacy-and-hidden-items) | |
@@ -89,7 +88,6 @@ Collect studies on one board to compare how each handles the same thing.
 | [**The Library**](#the-library) | Every file once, in folders and tags, with a search that knows sizes, ratios, colours and dates, a viewer, previews of art files, PDFs, 3D models (lit, or drawn as line art), ZIPs and comic books, similar images and safe deletion |
 | [**Notes**](#notes) | Markdown and text notes in canvast's own editor (Live, Source and Preview), with `[[links]]`, backlinks, properties, callouts, task states, code, math and diagrams, templates, and cards on a canvas |
 | [**Exporting and sharing**](#exporting-and-sharing) | PNG, WebP, JPEG, SVG and PDF at any size; copy to other apps; share the workspace on your local network |
-| [**Integration**](#integration) | PhotoCraft, the open-source photo editor of ArtCraft, inside the app: open pictures, art files and sheets in it, and Save puts the edit back into the file. In the full edition and the desktop app; [canvast Lite](#canvast-lite-the-lightest) leaves it out |
 | [**The endless canvas**](#the-endless-canvas) | No edge and no zoom limit; bookmarks, tours and camera travel between far places; exact positions at any depth |
 | [**Your workspace and data**](#your-workspace-and-data) | Saved as you work and verified; backups of everything; in the desktop app a plain folder any sync tool can carry |
 | [**Privacy and hidden items**](#privacy-and-hidden-items) | Hidden items and passwords; in the desktop app hidden files are encrypted, and can be decrypted outside the app |
@@ -98,7 +96,7 @@ Collect studies on one board to compare how each handles the same thing.
 
 ## Installation
 
-canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, pick **[canvast Lite](#canvast-lite-the-lightest)**, the lightest: everything but the built-in apps of other projects, in a file a fifth of the size.
+canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, open **[canvast Lite](#canvast-lite-the-lightest)**.
 
 | | Browser version | Desktop app (Linux) |
 | --- | --- | --- |
@@ -113,23 +111,7 @@ To look around first, [try it in your browser](https://emarpiee.github.io/canvas
 
 ### canvast Lite: the lightest
 
-> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one small file, without the apps of other projects built into the full edition. It is about a fifth of the size, opens faster, and is the one to choose unless you want PhotoCraft inside canvast.
-
-| | **canvast Lite** (`canvast-lite.html`) | Full edition (`canvast.html`) |
-| --- | --- | --- |
-| Size | **About 10 MB** | About 55 MB |
-| Boards, drawing, comics, the Library, notes, exporting, sharing, the endless canvas, backups, hidden items | **All of it** | All of it |
-| [Integration](#integration) (PhotoCraft, the photo editor) | Not in it | In it |
-| Your work | **The same workspace and backups**: open one in the other | The same |
-| The desktop app | | The desktop packages are built from the full edition |
-
-In the lite edition nothing of an integration is left behind:
-
-| Integration | What is not there |
-| --- | --- |
-| PhotoCraft | Its tab beside Library; *Edit in PhotoCraft* on the Actions bar, in the Library's details and in its right-click menu; *Open PhotoCraft* and *Close PhotoCraft* in the command list; the ArtCraft group and its PhotoCraft tab in Settings (with *Reset PhotoCraft's preferences*) |
-
-PhotoCraft's own settings stay in your workspace when you use the lite edition, so they are there again when you open it in the full one.
+> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one file. `canvast.html` is the same app under its first name, kept so links made before still work.
 
 ### The browser version
 
@@ -596,7 +578,7 @@ Tag the studies on a canvas, and find them again.
 
 ### Pins
 
-Keep your references in sight while you work: a canvas of studies, or a folder of the library, in a simple window that floats above every view (the Library, PhotoCraft too). It is for looking and arranging; writing, editing text and searching are the main canvas's.
+Keep your references in sight while you work: a canvas of studies, or a folder of the library, in a simple window that floats above every view (the Library too). It is for looking and arranging; writing, editing text and searching are the main canvas's.
 
 ![A canvas with Austin Abrams, Resident Evil pinned in a window over a canvas with Take me back to November, NFT](docs/screenshots/pins.webp)
 
@@ -1057,7 +1039,7 @@ Paint with pixels in a view of its own, with brushes that follow the pen and pai
 | [Quick keys](#quick-keys) | Pies under the pointer, keys that cycle, keys held for a moment, keys that change a value as the pointer moves, the rotation dial, panels under the pointer |
 | [Checkpoints](#checkpoints) | A layer kept as it is, to go back to |
 | [Timelapse](#timelapse) | A small picture every few strokes, played back, as a GIF or a video |
-| [Saving paintings](#saving-paintings) | OpenRaster files in the Library, on a canvas, in PhotoCraft |
+| [Saving paintings](#saving-paintings) | OpenRaster files in the Library and on a canvas |
 | [Painting settings](#painting-settings) | General, Cursor, Tablet, Canvas input, Display, Colour and Quick keys; all kept with the workspace |
 
 ### The Painting view
@@ -1321,7 +1303,7 @@ Share how a painting grew: a small picture every few strokes, not a video of the
 
 | | |
 | --- | --- |
-| The file | OpenRaster (`.ora`), the open layered format that painting apps and PhotoCraft read: every layer with its name, blend, opacity and locks, the groups, the whole picture and a thumbnail |
+| The file | OpenRaster (`.ora`), the open layered format that painting apps read: every layer with its name, blend, opacity and locks, the groups, the whole picture and a thumbnail |
 | The original's file | A `.kra` opens as it was: its paint layers, groups, filter layers, fill layers (a colour or a generator), clone layers, transparency, selection, filter, transform and colorize masks, layer styles, vector layers (its shape layers), file layers and colour masks (as its Color Overlay) both ways, transform masks with shear, tilt and perspective, filters canvast lacks (kept and written back unchanged), CMYK and Lab colours (turned into RGB), its grid, guides and assistants, names, blend modes, opacity, visibility, locks, Inherit Alpha, Alpha Lock, colour labels, resolution and document information. **Save As…** with a name ending in `.kra` writes one the original opens the same way; the painting stays a `.kra` from then on. What the original has no words for is kept for canvast inside the file |
 | Where | The Library, in the Paintings folder (Settings › Painting), tagged `painting`. Saved again, it is a new version in its place everywhere, the older one in the trash |
 | When | Only when you save: **Save** (`Ctrl`+`S`), Save As and the File menu's other saves. Switching views keeps the painting open, unsaved |
@@ -1342,7 +1324,6 @@ Share how a painting grew: a small picture every few strokes, not a video of the
 | Reload and open as new | The same File menu: **Reload** opens the painting again as it was last saved, after asking when it has changes; **Open existing Document as Untitled Document…** opens a saved painting without tying it to its file, so Save makes a new file |
 | Open | **Open painting** lists the Library's OpenRaster, `.kra`, `.psd` and `.clip` files, those made elsewhere too, and its pictures; in the Library, a right click on one › **Open in painting**. The last one is opened again with the view |
 | Place on canvas | Saves it and puts it on the open canvas as a picture of its file: paint more and save, and every canvas that shows it shows the new version |
-| Open in PhotoCraft | `painting.photocraft` in the command palette saves it and opens it in PhotoCraft, for photo tools or a PSD |
 | AI agents | They can make, open, save, place and arrange paintings, set brushes and read what is there; painting strokes, filling and clearing are refused to them, except in a test setup |
 
 ### Painting settings
@@ -1750,7 +1731,6 @@ Keep paintings in progress from other apps beside their references: their pictur
 | Size | An art file of any size is only read in parts, also one past the import limit that lies in the desktop app's `library/`. A picture stored inside a ZIP-based file (`.kra`, `.ora`, `.procreate`, `.sketch`, `.fig`, `.figcraft`) is used up to 256 MiB unpacked; past that its next, smaller picture is used, or its tile if it has none |
 | On a canvas | A newly imported art file has its picture's shape; one imported earlier keeps a 4:3 card, its picture cropped to fit |
 | Sharp on a canvas | A Photoshop file's card shows the small picture it keeps (about 160 px), enlarged. *Settings › Performance › Art file pictures › Full size* shows its whole merged picture instead: sharp at any zoom, slower for a large file. Krita and OpenRaster files show their full-size picture either way |
-| Editing | **Edit in PhotoCraft** opens an art file; its Save writes into the same file (see [PhotoCraft](#photocraft)) |
 | Other art files | `.xcf`, `.ai`, `.sai`, `.afphoto`, `.afdesign` keep their tile |
 
 Show a Photoshop file sharp on the canvas: its whole merged picture instead of the small one it keeps.
@@ -2537,86 +2517,6 @@ Show a project on a tablet on the same network, read-only, without copying it th
 
 ---
 
-## Integration
-
-Tools of other open-source projects inside canvast, working on its library and its canvases. They are in the full edition (`canvast.html`) and the desktop app; [canvast Lite](#canvast-lite-the-lightest) leaves every one out.
-
-| Section | What is in it |
-| --- | --- |
-| [PhotoCraft](#photocraft) | ArtCraft's photo editor: open a picture, an art file or a sheet in it, and Save puts the edit back |
-
-### PhotoCraft
-
-[PhotoCraft](https://github.com/storytold/photocraft) is the open-source photo editor of ArtCraft (MIT or Apache-2.0). canvast carries its own released web build, unchanged, and connects it to the Library and the canvas, so you can paint over a study, retouch a reference or finish a page in a full photo editor without leaving the board.
-
-Paint over a study in a full photo editor without leaving the board: the picture opens in PhotoCraft, and Save puts the edit back into its file.
-
-![PhotoCraft open in canvast on Kit Harington: its menus, tools, layers and colour panels around the painting, the PhotoCraft tab and its close button at the top left](docs/screenshots/photocraft.webp)
-
-| | |
-| --- | --- |
-| Open it | Its tab at the top left, **Edit in PhotoCraft** on the Actions bar (selected pictures, or a sheet), **Edit in PhotoCraft** on a Library item, or *Open PhotoCraft* in the command palette |
-| What it opens | Pictures and art files of any kind it reads: PSD, PSB, Krita, OpenRaster, GIMP, Paint.NET, camera raw, Affinity, TIFF, OpenEXR and more. Each opens once, in a tab of its own: canvast hands them to its own *File › Open*, as you would choose them, with a spare key it gives that command while it runs (`F14`), never kept |
-| A view of its own | It keeps running with its documents while you are on the canvas or in the Library. The **×** beside its tab closes it, and asks first when something was done since its last save |
-| Its File › Open and Place | Choose from the Library, or import from this device |
-| Its keys | Its shortcuts stay in it (`Ctrl+=` zooms its document, not the page) |
-| Pasting | A picture copied on a canvas, in the Library or in another program and pasted in it (`Ctrl+V`) opens as a document of its own, through its *File › Open* (see [Limitations › PhotoCraft](#photocraft-1)) |
-| Drawing | Strokes get every move of the pointer, as smooth as in its desktop app |
-| Offline | It makes no network request: its help links and update check are hidden |
-
-Open a picture of the board in PhotoCraft from the Actions bar.
-
-![Kit Harington selected on a canvas, the Edit in PhotoCraft button in the Files group of the Actions bar below it](docs/screenshots/photocraft-edit.webp)
-
-#### Saving
-
-| You | What happens |
-| --- | --- |
-| Save a document opened from a file | Saved into that file, in its own kind, as Save does on a desktop: a PNG stays a PNG (its layers merged), a JPEG a JPEG, a PSD a PSD. Its name, folder and tags stay, every canvas that shows it shows the new version, and the older version goes to the trash (the desktop app writes over the file) |
-| Save again | A new version of the same file, never a copy |
-| Save a Copy, or Save As under another name | A new item, beside the picture on the canvas |
-| Save a new document | Its first save asks the type: PSD with its layers, or PNG, JPEG or WebP with its layers merged (**Always this type** keeps the answer). Later saves keep it |
-| Save something that is not a picture | An exported set of shortcuts or presets goes to the Library's *PhotoCraft files* folder |
-| Other types | TIFF, OpenEXR, JPEG XL, GIF, BMP, Targa, PDF: its *File › Export › Export As…*, which comes to the Library too |
-
-Choose what a new document becomes at its first save: a layered PSD, or one picture.
-
-![The Save as type dialog: PSD as PhotoCraft saved it, PNG, JPEG or WebP, with Always this type](docs/screenshots/photocraft-save-type.webp)
-
-#### Pictures and sheets as layers
-
-| | |
-| --- | --- |
-| Several pictures | **Edit in PhotoCraft** asks: each in its own document, or as layers of one document, placed as they are on the canvas |
-| A sheet | A layered project: each object a layer, drawn as the canvas draws it (crop, flip, turn, adjustments, words), in canvast's order; groups and the sheets on it become layer groups, named as in the Layers panel |
-| Its size | Asked with the Export dialog's rules: a scale of its size on the canvas, or a width, height or longest side in pixels. **Sharpest picture** keeps every pixel of its sharpest picture |
-| Saved | What PhotoCraft saves of it is placed beside the sheet or the pictures, and kept in the Library |
-| Masks and adjustment shapes | Act on what is under them, so they are in the merged picture only, not layers of their own |
-
-Take two studies into PhotoCraft as layers of one document, placed as they are on the canvas.
-
-![Sketch and Austin Abrams, Resident Evil selected side by side, the Edit in PhotoCraft menu open on Separate documents and As layers](docs/screenshots/photocraft-layers.webp)
-
-Choose how big the layered document is, as Export chooses a picture's size.
-
-![The dialog that opens the pictures in PhotoCraft: 2 layers, a size rule and its value, the size in pixels, and the Sharpest picture, Cancel and Open in PhotoCraft buttons](docs/screenshots/photocraft-size.webp)
-
-#### Its settings and preferences
-
-| | |
-| --- | --- |
-| Settings › ArtCraft › PhotoCraft | Save as type; its version and licence; *Reset preferences* (its own) |
-| Its own preferences | Its Edit › Preferences, keyboard shortcuts, menus, toolbar and panel layout are kept with the workspace: in its folder, its backups and on your other devices |
-| Its presets | Brushes, gradients, patterns and swatches you add to it, and its actions with the keys that play them, are kept as one file in the Library's *PhotoCraft* folder (concealed: listed only when the folder is opened) |
-| Its theme | The theme you choose in it (Pro or any other, its light or dark mode) comes back each time it opens, after a restart too. PhotoCraft itself switches to Pro as it starts, so canvast gives it a small action of its own, *Your theme (canvast)* in a set named *canvast*, which puts your theme back; it shows in its Actions panel while it runs and is never kept. With Pro chosen there is none |
-| What canvast hides in it | What needs a disk of its own (folders, batch, plug-ins, printing), links and its update check. The list is in `src/artcraft/photocraft/features.ts` |
-
-Set what a new document is saved as, and reset PhotoCraft's own preferences.
-
-![Settings, ArtCraft, PhotoCraft in the light theme: Save as type, and About PhotoCraft with its version, licence and Reset PhotoCraft's own preferences](docs/screenshots/photocraft-settings.webp)
-
-What its web build cannot do is in [Limitations › PhotoCraft](#photocraft-1).
-
 ## The endless canvas
 
 There is no edge and no zoom limit, in either direction. A line drawn at one scale stays sharp at any other, and what you drew a thousand zoom levels ago is still there when you come back.
@@ -3327,9 +3227,9 @@ node scripts/hidden-items.mjs encrypt ~/Art/my-workspace ~/decrypted/sketch.png
 
 ### The interface
 
-Go between the Library, the Notes, the canvas and PhotoCraft from the top left.
+Go between the Library, the Notes and the canvas from the top left.
 
-![The view buttons at the top left: Library, Notes, the canvas with its name Studies, and PhotoCraft's icon with its close button](docs/screenshots/view-buttons.webp)
+![The view buttons at the top left: Library, Notes, Paint and the canvas with its name Studies](docs/screenshots/view-buttons.webp)
 
 Open the panels from the right edge: they dock beside the column of their buttons.
 
@@ -3337,7 +3237,7 @@ Open the panels from the right edge: they dock beside the column of their button
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| **View buttons** | Top left | Three sets apart: **Library**; the canvas (its icon goes to it, its name opens the board and canvas menu); **PhotoCraft** (its tab, and its **×** while it runs). **Settings** is the gear in the top right corner |
+| **View buttons** | Top left | Two sets apart: **Library**, **Notes** and **Paint**; the canvas (its icon goes to it, its name opens the board and canvas menu). **Settings** is the gear in the top right corner |
 | **Panels' buttons** | Right edge | A column under the Settings button: Adjust, Layers, Tags, Styles, Pattern and Bookmarks. The panels docked on the right open beside it; a short window scrolls it |
 | **Tool rail** | Left | Undo and Redo, the tools (Scale after Select, Import after Note), then Screenshot and Search |
 | **Properties bar** | By the selection, or at the top (the whole top row is its own) | The options of the tool or of what is selected, as named chips just above what is selected, each showing its first value (a group of three buttons at most, as **Appearance**: Fill, Outline and Outline options, or a text's colour and outline, shows them at once, with nothing to open first); a chip opens its options as a short form, one named option a row; the menus it opens (Outline, Paragraph and box, Font, Columns and rows) are forms too, with switches for what is on or off. They never stand under the bars on the edges nor over another floating bar (a video's or a sound's player): just past or beside the one in the way, stacked. With nothing selected, or another tool picked, the chips stand at the top. On a small window the chips scroll sideways |
@@ -3430,7 +3330,7 @@ Make the app yours: theme, theme colour, density and the canvas.
 
 | Kept in | Settings |
 | --- | --- |
-| This workspace (in its folder, `.canvast/workspace.json`, on desktop) | How notes are written and named (properties, dates, names, titles, saving, their folder) and what their cards show; file names and placement (keep file names, sort files, the folder, name, tags, format and quality of saved edits, frames, screenshots, exports, patterns and SVGs); where deleted files go and for how long; property types; saved searches; pinned folders; PhotoCraft's own preferences and presets |
+| This workspace (in its folder, `.canvast/workspace.json`, on desktop) | How notes are written and named (properties, dates, names, titles, saving, their folder) and what their cards show; file names and placement (keep file names, sort files, the folder, name, tags, format and quality of saved edits, frames, screenshots, exports, patterns and SVGs); where deleted files go and for how long; property types; saved searches; pinned folders |
 | This device | Everything else: theme, density, panels, shortcuts, tools, colours, motion, media, the Hidden items' privacy settings, memory and indexing. A change in one tab is taken by the app's other tabs in that browser. These, and the Library's look, are kept in the browser's local storage with a copy in the workspace's database, which is taken back when a reload lost the newest of them |
 
 | Workspace settings | |
@@ -3453,7 +3353,6 @@ Make the app yours: theme, theme colour, density and the canvas.
 | Screenshot | Format, quality, pattern, transparency, interface, clipboard, folder, name and tags |
 | Appearance | Theme (system, light, dark), theme colour (or adaptive, from the canvas background), colourfulness, information shown, hints and tooltips, canvas pattern, object names, density (comfortable, compact, dense), round or sharp corners, Zen mode; panels: minimize inactive ones, how many stay open |
 | Performance | Adaptive quality, fixed quality level, art file pictures on the canvas (quick or full size), memory for pictures, animation and its speed |
-| ArtCraft › PhotoCraft | Save as type of a new document; its version and licence; reset its own preferences (see [PhotoCraft](#photocraft)) |
 | Storage | Space used and whether the browser keeps the data; the library folder (choose it, move files in and out, the library index and its automatic saving); how saving is going; backups (export, Advanced export, changes only, files as ZIP, import); in the desktop app, where deleted files go and when `.trash` is emptied; *Start from scratch* (delete all data, after a warning with a backup offered first) |
 | Privacy | The word that begins hidden mode, remembering the Hidden password until the tab closes, the passwords of the workspace and of the Hidden items, Lock now and New key; what stays on your machine |
 | AI agents | Whether an AI agent on this computer may use canvast, its pairing code, and whether it may only look ([AI agents](#ai-agents)) |
@@ -3778,26 +3677,6 @@ What canvast does not do today, for both versions, then each. **The limits that 
 | Rendering | The canvas is Canvas 2D, on the main thread. While a zoom moves, the last picture is shown scaled (soft) and the sharp one is drawn a band at a time once the zoom has held still for a moment; on a very full view zoomed far out, one band can still take a frame of about a tenth of a second. A 3D model draws with WebGL in its own view |
 | Collaboration | Only looking: the desktop app shares a workspace read-only on the local network. Nobody can edit together; the single file never connects anywhere |
 
-#### PhotoCraft
-
-These are limits of PhotoCraft's web build, which canvast carries unchanged.
-
-| Area | Limitation |
-| --- | --- |
-| Unsaved mark | Its `*` and `•` never clear and its own Close asks to save, as its web build cannot know a saved file was kept. *Save* in its question saves and closes; canvast's **×** does not ask when nothing was done since the last save |
-| Its tab's name | After a save its tab shows the PSD it wrote (`image.psd`); the file in the Library keeps its own name and kind |
-| Edit › Paste | Its menu's *Paste* finds the clipboard empty (its web build reads no picture from it); `Ctrl+V` opens a picture as a document of its own |
-| A picture as a layer | Its web build can place a picture on a document only when the file is dropped on it, and 0.24.6 places a dropped file twice, so a picture sent or pasted in opens as a document of its own. Several pictures as layers of one document still work through **Edit in PhotoCraft** › *As layers* |
-| Saving back | A file canvast cannot make (TIFF, BMP, GIF…) is saved as a new PSD item beside it. Saving into a PNG, JPEG or WebP needs the PSD's merged picture: keep *Maximize PSD compatibility* on (its default) |
-| ⚠️ What is not kept | Its open documents and undo history end when it closes (its web build has no autosave): save first. Its panel layout is kept only with its *Remember Workspace Changes* on. Presets changed less than a minute before the app is closed abruptly may be lost |
-| Hidden features | Folders, batch, plug-ins, printing, links and updates are hidden. A few items it never lets be hidden stay: Save, Save As, Exit, Edit › Menus, Keyboard Shortcuts and its Preferences pages |
-| Hidden items | Hidden items do not open in it (its own storage would keep their names) |
-| Screens scaled up | On a screen scaled above 100% it is drawn at 100% and scaled up with the page, so it looks a little soft (its web build drew its interface too large there and put brush strokes off the pointer) |
-| Needs | WebGPU or WebGL2: a browser without either cannot start it |
-| Browsers | Tested in Chromium only: the test machines' Firefox has neither WebGPU nor WebGL2, so its tests are skipped there |
-| Memory | It keeps running in other views, its open documents in memory and on the graphics card: close it with **×** to free them |
-| Size | It adds about 45 MB to `canvast.html` |
-
 ### The browser version
 
 | Area | Limitation |
@@ -3808,7 +3687,6 @@ These are limits of PhotoCraft's web build, which canvast carries unchanged.
 | ⚠️ Library folder | Files removed there show as missing, outside the browser's protection |
 | ⚠️ Origin | Data belongs to the browser profile: another browser, profile or private window starts empty |
 | Browsers | Tested in Chromium and Firefox on Linux; Safari is untested; touch by emulation |
-| canvast Lite | Carries no [integration](#integration): for PhotoCraft, use the full `canvast.html` or the desktop app |
 | Eyedropper | Picks only from what is drawn (the canvas, pictures, videos): not the bars, panels or text; pictures fitted inside their box are read stretched |
 | ⚠️ Passwords | Gates, not encryption: they do not stop someone with access to the storage or an export, and cannot be recovered |
 
@@ -3953,7 +3831,7 @@ src/
   gen/           the pattern generators, a standalone module that imports nothing from the app: seeded random, geometry helpers, one pure function per pattern, an SVG writer
   colour-picker/ the colour picker, a standalone module that imports nothing from the app
   painting/      the painting tool, a package that imports nothing from the app; ui/painting-host.ts is its one link
-  integrations/  which integrations this build carries (integrated(id)); artcraft/ holds PhotoCraft's own code
+  integrations/  which integrations this build carries (integrated(id)); none today
   ui/            toolbars, panels, library, settings view, menus, player
   app/           bootstrap, editor state, actions, debug hook
 scripts/         single-file build, offline check, naming and token checks
@@ -3961,7 +3839,7 @@ tests/           unit (Vitest) and end-to-end (Playwright)
 docs/            reference notes, test logs, status
 ```
 
-**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (the full edition every one, Lite none); the build writes that list into the app, and leaves out what an integration brings (PhotoCraft's 45 MB build). Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
+**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (none today: the two files are the same app); the build writes that list into the app, and leaves out what an integration brings. Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
 
 **The painting tool, on and off.** `src/painting/` holds the whole tool: its engine, brushes, view and panels ([src/painting/README.md](src/painting/README.md)). It imports nothing of the app (`npm run check:painting`), and only `src/ui/painting-host.ts` imports it, the first time its view opens; the host gives it icons, the colour picker and a dock, runs each of its actions as a command `painting.<action>`, and keeps paintings in the Library. It is switched off in one place, its line in `src/app/packages.ts` (`painting: false`), for maintenance or while it has a problem: the app then builds and runs without it, with no tab, view, panel, command or Settings page of it, and its code never loads; paintings stay in the Library. There is no switch for the person using the app. The tests run the app once that way with `#debug-no-painting` (`tests/e2e/painting.spec.ts`).
 
@@ -4281,7 +4159,6 @@ Every picture in this manual is made by code: each one is a Playwright test in `
 | `privacy.shot.ts` | The context menu, hiding, hidden mode, the padlock, the backup question, Settings > Privacy, the lock screen |
 | `workspace.shot.ts` | The showcase (home, deep, far out, a tour), boards and canvases, bookmarks, search on the canvas, the command palette, Settings, Shortcuts, the info bar, Storage, Advanced export, Delete all, a second tab, Export |
 | `tools.shot.ts` | The canvast tools' menu in a terminal |
-| `artcraft.shot.ts` | A study opened in PhotoCraft, Edit in PhotoCraft, pictures as layers and their size, Save as type, its Settings page, the view buttons, the panels' buttons, art file pictures |
 | `desktop.shot.ts` | The desktop app: a project's folder, its Trash, Sharing |
 
 ```sh
@@ -4348,7 +4225,6 @@ The colour picker in `src/colour-picker/` is also published on its own and keeps
 | codemirror-helix (Helix keys in notes), in the built file, unmodified ([its source](https://gitlab.com/_rvidal/codemirror-helix)) | MPL-2.0 |
 | pdf.js (draws PDFs), in the built file | Apache-2.0 |
 | three.js (draws 3D models), in the built file | MIT |
-| PhotoCraft (its released web build, unchanged), in the built file | MIT or Apache-2.0 |
 | Electron and Chromium, in the desktop packages | MIT and Chromium's licences (inside the packaged app) |
 | Space Grotesk, two library files in `showcase.canvast` | SIL Open Font License 1.1, copyright 2020 The Space Grotesk Project Authors ([OFL.txt](scripts/showcase/fonts/OFL.txt)) |
 | The studies in `scripts/showcase/art/`, shown in the manual's and the website's pictures | By @emarpiee, shown with the artist's permission, all rights reserved; not under canvast's licence; see [CREDITS.md](docs/screenshots/CREDITS.md) |

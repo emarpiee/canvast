@@ -1,6 +1,6 @@
 {
   "name": "canvast",
-  "version": "1.4.367",
+  "version": "1.4.368",
   "private": true,
   "description": "canvast — an offline-first endless canvas that ships as a single HTML file",
   "type": "module",
@@ -55,8 +55,7 @@
     "bench:zoom-pan": "WORKSPACE=docs/brand/canvast-brand-guidelines.canvast node scripts/bench-vectors.mjs",
     "bench:profile": "node scripts/bench-profile.mjs",
     "release": "node scripts/release.mjs",
-    "build:tools": "node scripts/tools/build-tools.mjs",
-    "photocraft:check": "node scripts/artcraft/photocraft/check.mjs"
+    "build:tools": "node scripts/tools/build-tools.mjs"
   },
   "devDependencies": {
     "@codemirror/autocomplete": "6.20.4",

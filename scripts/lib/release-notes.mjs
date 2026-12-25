@@ -150,8 +150,8 @@ export function releaseNotes({ version, section, sha256, size, previousTag, repo
     "## ⬇️ Download",
     "",
     // (the lite edition first: the app without its integrations, the lightest; scripts/lib/editions.mjs)
-    ...(lite ? [`**\`canvast-lite.html\`** (${(lite.size / 1024 / 1024).toFixed(2)} MB), recommended: the whole app in one file, without the apps built into the full edition (PhotoCraft). Save it anywhere and open it in a browser, no install and no server. SHA-256: \`${lite.sha256}\``, ""] : []),
-    `**\`canvast.html\`** (${mb} MB) is ${lite ? "the full edition: the same app with PhotoCraft, the photo editor, inside it" : "the whole app in one file: save it anywhere and open it in a browser, no install and no server"}. SHA-256: \`${sha256}\``,
+    ...(lite ? [`**\`canvast-lite.html\`** (${(lite.size / 1024 / 1024).toFixed(2)} MB), the whole app in one file. Save it anywhere and open it in a browser, no install and no server. SHA-256: \`${lite.sha256}\``, ""] : []),
+    `**\`canvast.html\`** (${mb} MB) is ${lite ? "the same app under its first name, for links made before" : "the whole app in one file: save it anywhere and open it in a browser, no install and no server"}. SHA-256: \`${sha256}\``,
     ...(desktop
       ? [
           "",

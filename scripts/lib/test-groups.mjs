@@ -12,7 +12,6 @@ export const GROUPS = {
   desktop: ["desktop"],
   interface: ["settings", "dock", "a11y", "contrast", "icon-audit", "scrub-audit", "bar-layouts", "commands", "spacing", "small-screen"],
   packages: ["colour-picker", "colour-picker-package", "patterns-package"],
-  artcraft: ["photocraft"],
   painting: ["painting"],
   smoke: ["scenarios", "release", "opens"],
 };
@@ -39,9 +38,8 @@ export const RULES = [
   [/^tests\/e2e\/(.+)\.spec\.ts$/, (m) => [groupOf(m[1])]],
   // the painting tool: its package, its host and its check
   [/^(src\/painting\/|src\/ui\/painting-host\.ts$|scripts\/check-painting\.mjs$)/, ["painting"]],
-  // ArtCraft's tools (PhotoCraft): their helpers and the release they carry
-  [/^(src|scripts)\/artcraft\//, ["artcraft"]],
-  [/^src\/integrations\/|^scripts\/lib\/editions\.mjs$/, ["artcraft"]], // (what an edition carries: photocraft.spec opens the lite one)
+  // what an edition carries (none today): the release checks open both files
+  [/^src\/integrations\/|^scripts\/lib\/editions\.mjs$/, ["smoke"]],
   // the test machinery, the build and the shared heart of the app: everything
   [/^(tests\/e2e\/|playwright\.config\.ts$|scripts\/test-snap\.mjs$|scripts\/build\.mjs$|scripts\/lib\/source-hash\.mjs$|tsconfig\.json$)/, ALL],
   [/^src\/(styles\.css|app\/(main|session|debug-hook|editor-state)\.ts|canvas\/[a-z-]+\.ts|doc\/(model|document-store)\.ts)$/, ALL], // (canvas/: the engine of every view of a canvas)

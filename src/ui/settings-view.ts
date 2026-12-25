@@ -27,8 +27,6 @@ import { logoSvg } from "./brand";
 import { desktopBridge } from "../storage/desktop-bridge";
 import { commands, pressCommand, runCommand } from "../commands/registry";
 import type { Command, OptionSpec, Risk } from "../commands/types";
-import { photoCraftVersion } from "../artcraft/photocraft/payload";
-import { PREFS_KEY as PHOTOCRAFT_PREFS } from "../artcraft/photocraft/prefs";
 import { markCommands } from "../commands/from-bars";
 import { injectStyles, renderMarkdown } from "../markdown-editor";
 import { DOC_CSS } from "../markdown-editor/style";
@@ -239,15 +237,13 @@ function cardsOf(rows: readonly Row[]): Array<{ title: string; rows: Row[] }> {
 
 /** The tabs in the sidebar, in groups. */
 /** The icon of each tab (Screenshot shares the camera of the Screenshot button). */
-const TAB_ICON: Record<string, keyof typeof ICONS> = { drawing: "tabDrawing", navigation: "tabNavigation", shortcuts: "tabShortcuts", media: "tabMedia", library: "tabLibrary", notes: "tabNotes", saving: "tabSaving", screenshot: "camera", appearance: "tabAppearance", panels: "tabPanels", performance: "tabPerformance", storage: "tabStorage", sharing: "tabSharing", privacy: "tabPrivacy", agents: "tabAgents", about: "tabAbout", develop: "tabDevelop", photocraft: "photoCraft", painting: "painting" };
+const TAB_ICON: Record<string, keyof typeof ICONS> = { drawing: "tabDrawing", navigation: "tabNavigation", shortcuts: "tabShortcuts", media: "tabMedia", library: "tabLibrary", notes: "tabNotes", saving: "tabSaving", screenshot: "camera", appearance: "tabAppearance", panels: "tabPanels", performance: "tabPerformance", storage: "tabStorage", sharing: "tabSharing", privacy: "tabPrivacy", agents: "tabAgents", about: "tabAbout", develop: "tabDevelop", painting: "painting" };
 
 const TAB_GROUPS: ReadonlyArray<readonly [title: string, ids: readonly string[]]> = [
   ["Working", ["drawing", "navigation", "shortcuts", "painting"]],
   ["Library", ["notes", "saving"]],
   ["Media", ["media", "screenshot"]],
   ["Interface", ["appearance", "performance"]],
-  // (ArtCraft's tools, each a tab: PhotoCraft today)
-  ["ArtCraft", ["photocraft"]],
   ["App", ["storage", "sharing", "privacy", "agents", "about", "develop"]],
 ];
 
@@ -592,14 +588,6 @@ const ALL_TABS: readonly Tab[] = [
     ],
   },
   { id: "shortcuts", label: "Shortcuts" },
-  {
-    id: "photocraft",
-    label: "PhotoCraft",
-    integration: "photocraft",
-    rows: [
-      { key: "photocraft.saveType", label: "Save as type", help: "What a new document is saved as, when PhotoCraft writes it as a layered file.", more: "A document opened from a file of the library or the canvas is saved into that file, in its own kind, as Save does on a desktop: a PNG stays a PNG (its layers merged), a PSD stays a PSD; the canvases that show it follow, and the older version goes to the trash. Save a Copy makes a new item beside it. A new document has no file yet: PhotoCraft in canvast writes it as PSD with its layers. Ask (the default): asked at its first save, with Always this type. Its later saves keep the type. Other types (TIFF, OpenEXR, JPEG XL…): File › Export › Export As… in PhotoCraft.", control: { kind: "select", options: [["ask", "Ask at the first save"], ["keep", "As PhotoCraft saves it (PSD)"], ["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"]] } },
-    ],
-  },
   { id: "storage", label: "Storage" },
   ...(desktopBridge()?.share ? [{ id: "sharing", label: "Sharing" }] : []),
   {
@@ -749,12 +737,6 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
           ? `<div class="set-card"><h3>Links in notes</h3>${plainRowHtml({ label: "Repair note links", help: "Links to pictures and files that find nothing, written again to the item they meant.", control: `<button type="button" class="set-reset" data-repair-links data-testid="repair-note-links">Repair</button>` })}<p class="set-help" data-repair-note role="status" hidden></p></div>`
           : t.id === "painting"
           ? `<div class="set-card" data-pies-card><h3>Pies</h3>${plainRowHtml({ label: "Your pies", help: `<span data-pies-n></span> of your own, beside the fixed ones; a key for each in Shortcuts.`, control: `<button type="button" class="set-reset" data-pies-new data-testid="pies-new">New pie</button><button type="button" class="set-reset" data-pies-show data-testid="pies-show">Show all</button>` })}</div>`
-          : t.id === "photocraft"
-          ? `<div class="set-info set-card" data-photocraft><h3>About PhotoCraft</h3>
-             <p>PhotoCraft is the photo editor of ArtCraft, open source (MIT or Apache-2.0). canvast carries its released web build unchanged${photoCraftVersion() ? ` (version <span data-testid="photocraft-version">${esc(photoCraftVersion())}</span>)` : ""} and opens it from its tab beside Library, from selected pictures or a sheet (Edit in PhotoCraft on the Actions bar: a sheet becomes a layered project), from a library item of any kind it reads (PSD, Krita, OpenRaster, camera raw…), or from the command list. Its File > Open takes files from the library; what it saves comes back to the library. It makes no network requests: its help links and update check are hidden.</p>
-             ${photoCraftVersion() ? "" : `<p class="set-help">PhotoCraft is not in this build.</p>`}
-             <div class="storage-actions"><button type="button" data-photocraft-reset data-testid="photocraft-reset">Reset preferences</button></div>
-             <p class="set-help">Its own preferences, keyboard shortcuts, menus and toolbar (Edit > Preferences in it) are kept with this workspace, so they are in its backups and go to your other devices with it; its brush and other presets too, as one file in the library's PhotoCraft folder (concealed). Resetting its preferences does not touch your files or its presets.</p></div>`
           : t.id === "develop"
           ? `<div class="set-info set-card" data-develop><dl><dt>Version</dt><dd>${esc(document.documentElement.dataset["version"] ?? "")}</dd><dt>Build</dt><dd>${DESKTOP ? "The desktop app runs the same single file as the browser build." : "One file: this page. There is no separate debug build."}</dd></dl>
              <p class="set-note" data-dev-note role="status" hidden>Reload to apply the change. <button type="button" class="set-done" data-reload>Reload now</button></p></div>`
@@ -1205,19 +1187,6 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
       }
       return { ok: true, result: r };
     }, () => (backup?.repairNoteLinks ? null : "Not in this build.")),
-    ...(!integrated("photocraft") ? [] : [setCmd("photocraft.resetPrefs", "Reset PhotoCraft's preferences", "Its own, the next time it opens", "confirm", [], (_o, ctx) => {
-      const done = (): void => {
-        settings.set("photocraft.prefs", "");
-        try { localStorage.removeItem(PHOTOCRAFT_PREFS); } catch { /* (no storage: nothing kept) */ }
-      };
-      if (ctx.caller === "agent") return done();
-      return void confirmDialog({ title: "Reset PhotoCraft's own preferences?", lines: ["Its preferences go back to their defaults the next time it opens (its brush presets stay). Your files are not touched."], confirmLabel: "Reset them", danger: false }).then((yes) => {
-        if (!yes) return;
-        done();
-        const b = root.querySelector<HTMLButtonElement>("[data-photocraft-reset]");
-        if (b) b.textContent = "Reset: they are the defaults from its next start";
-      });
-    })]),
   ]);
   const askNote = (text: string, yes: string): void => {
     note = { row: note.row, html: `<span>${esc(text)}</span> <button type="button" class="set-reset" data-key-yes>${esc(yes)}</button> <button type="button" class="set-reset" data-key-no>Cancel</button>` };
@@ -1226,7 +1195,7 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
   const all = [...SETTINGS_TABS.flatMap((t) => t.rows ?? []), ...(DESKTOP ? [DELETE_TO_ROW, TRASH_DAYS_ROW] : [])];
   /** Show the stored values in the controls (never while one is being typed into: only called on a change). */
   /** Each control of Settings and the command it runs (ADR 0205). */
-  const SETTINGS_CONTROLS: ReadonlyArray<readonly [string, string]> = [["[data-set]", "settings.set"], ["[data-colour]", "settings.set"], ["[data-adaptive]", "settings.set"], ["[data-preset]", "settings.set"], ["[data-reset]", "settings.reset"], ["[data-change-key]", "keys.set"], ["[data-key-remove]", "keys.set"], ["[data-key-yes]", "keys.set"], ["[data-key-reset]", "keys.reset"], ["[data-keys-reset-all]", "keys.resetAll"], ["[data-reset-styles]", "notes.resetStyles"], ["[data-pw]", "password.set"], ["[data-library-split]", "settings.librarySplit"], ["[data-photocraft-reset]", "photocraft.resetPrefs"], ["[data-repair-links]", "notes.repairLinks"], ["[data-switch-workspace]", "workspace.switch"]];
+  const SETTINGS_CONTROLS: ReadonlyArray<readonly [string, string]> = [["[data-set]", "settings.set"], ["[data-colour]", "settings.set"], ["[data-adaptive]", "settings.set"], ["[data-preset]", "settings.set"], ["[data-reset]", "settings.reset"], ["[data-change-key]", "keys.set"], ["[data-key-remove]", "keys.set"], ["[data-key-yes]", "keys.set"], ["[data-key-reset]", "keys.reset"], ["[data-keys-reset-all]", "keys.resetAll"], ["[data-reset-styles]", "notes.resetStyles"], ["[data-pw]", "password.set"], ["[data-library-split]", "settings.librarySplit"], ["[data-repair-links]", "notes.repairLinks"], ["[data-switch-workspace]", "workspace.switch"]];
   // The folder names a folder setting suggests (one list for all of them), read again each time Settings opens.
   const folderList = document.createElement("datalist");
   folderList.id = "set-folders";
@@ -1350,7 +1319,6 @@ export function mountSettingsView(root: HTMLElement, settings: SettingsStore, ke
     if (t.closest("[data-reset-styles]"))
       return void confirmDialog({ title: "Reset note styles?", lines: ["Headings, colours, lists, tables and checkboxes all go back to their own values. Your notes are not changed."], confirmLabel: "Reset them", danger: false }).then((yes) => void (yes && pressCommand("notes.resetStyles")));
     if (t.closest("[data-reload]")) location.reload();
-    if (t.closest<HTMLButtonElement>("[data-photocraft-reset]")) pressCommand("photocraft.resetPrefs");
     if (t.closest<HTMLButtonElement>("[data-repair-links]")) pressCommand("notes.repairLinks");
     // commands: painting.pieNew (a pie of your own: its kind and name asked)
     if (t.closest<HTMLButtonElement>("[data-pies-new]")) pressCommand("painting.pieNew", { ask: true });

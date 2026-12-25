@@ -46,7 +46,7 @@ import { wheelScrollsSideways } from "./wheel-sideways";
  * of its actions as the command `painting.<action>`, and keeps paintings in the library as OpenRaster files.
  *
  * Settings > Painting > Painting tool switches it as a whole: off, its tab, view, panels and commands are gone and its code is never
- * read (it is read the first time the view opens). Paintings stay in the library and on canvases as pictures, and PhotoCraft opens them.
+ * read (it is read the first time the view opens). Paintings stay in the library and on canvases as pictures.
  *
  * AI agents and other outside callers may make, open, save, place and arrange paintings, but not paint strokes, fill or clear: those are
  * refused to them, except in a test setup (canvast opened with #debug, as the automated tests and test builds are).
@@ -77,8 +77,6 @@ export interface PaintingDeps {
   toCanvas(): void;
   /** Whether the Painting view is the one shown. */
   inView(): boolean;
-  /** A library item opened in PhotoCraft (when it is in this build). */
-  photoCraft?: (hash: string) => void;
   /** Vector layers: the canvas's own items, drawn and edited by the canvas's own renderer, tools and floating toolbar (app/vector-layer.ts). */
   vector?: { picture(items: string, width: number, height: number): Promise<HTMLCanvasElement | null>; svg(items: string, width: number, height: number): string | null; fromSvg(svg: string, width: number, height: number): string | null; shape(items: string, alpha: Uint8Array, width: number, height: number, colour: string): string | null; edit(o: VectorEditOptions): VectorEditor | null };
 }
@@ -1548,13 +1546,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         const n = await session.placeAssets([h]);
         return n ? { ok: true, made: [h] } : { ok: false, error: "It could not be placed: open a canvas first." };
       }
-      case "photocraft": {
-        if (!d.photoCraft) return { ok: false, error: "PhotoCraft is not in this edition." };
-        const h = await save(ap);
-        if (!h) return { ok: false, error: "The painting was not saved." };
-        d.photoCraft(h);
-        return { ok: true };
-      }
       case "patternsImport":
       case "layerStylesImport":
       case "palettesImport":
@@ -1783,7 +1774,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   }
   commands.setProvider("painting", (): Command[] => {
     if (!on()) return [];
-    return ACTION_IDS.filter((a) => a !== "photocraft" || !!d.photoCraft).map((a): Command => {
+    return ACTION_IDS.map((a): Command => {
       const s = PAINTING_ACTIONS[a];
       const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" || a === "brushTagDelete" || a === "sessionDelete" || a === "resourceActive" || a === "pieDelete" ? "confirm" : RISK[s.kind];
       return {

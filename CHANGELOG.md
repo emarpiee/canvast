@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.368 — PhotoCraft removed (2026-12-25)
+
+- **Removed:** PhotoCraft, the photo editor built into the full edition and the desktop app, with its tab, *Edit in PhotoCraft* buttons and menu rows, its commands and its Settings tab (ArtCraft › PhotoCraft), so canvast's own painting tool is the one place to paint ([The Painting view](MANUAL.md#the-painting-view))
+
+### Before you update
+
+- PhotoCraft is gone: a document open in it is lost, so save it first. Its own preferences and presets kept in the workspace are no longer used; files it saved stay in the Library.
+- `canvast.html` and `canvast-lite.html` are now the same app; both are still released so links keep working.
+
+### For developers
+
+- `src/artcraft/`, `scripts/artcraft/`, the PhotoCraft workflow, specs, unit tests and pictures are removed; the editions list no integration; the `artcraft` test group is gone and `tests/shots/artcraft.shot.ts` is `interface-bars.shot.ts` (its view buttons picture is taken again).
+
 ## 1.4.367 — Colour panel and docks (2026-12-25)
 
 - **Fixed:** the Move tool left the selection's outline behind while it dragged the selected paint; the outline goes with it ([Painting selections](MANUAL.md#painting-selections))

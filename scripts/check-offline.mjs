@@ -44,11 +44,6 @@ const KNOWN = [
   /^ws:\/\/127\.0\.0\.1:47380;?$/, // the page's policy: the one address it may connect to
   /^https:\/\/fsf\.org\/$/, // the GNU GPL text
   /^https:\/\/www\.gnu\.org\/licenses\/(why-not-lgpl\.html)?$/, // the GNU GPL text
-  // PhotoCraft's NOTICE and licence texts in the notices comment (where its parts come from: text a person reads). Its own code carries
-  // no address (scripts/artcraft/photocraft/package.mjs), and its frame keeps this page's policy: connect-src 'none'.
-  /^https:\/\/github\.com\/(storytold|PolyMeilex|jslegers|LaurenzV)\/[\w./#-]*,?$/,
-  /^https:\/\/crates\.io\/crates\/[\w-]+\/[\d.]+$/, // (a dependency's source in its NOTICE, from 0.24)
-  /^http:\/\/www\.apache\.org\/licenses\/$/,
   // codemirror-helix's notice (Helix keys in notes): where its source is, and its licence's own text (MPL 2.0, exhibit A)
   /^https:\/\/gitlab\.com\/_rvidal\/codemirror-helix$/,
   /^http:\/\/mozilla\.org\/MPL\/2\.0\/\.?$/,

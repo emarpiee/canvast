@@ -26,13 +26,12 @@ const ALL = "*";
 const AREAS = [
   // the scripts that make what the pictures show: the build, the sample art, fonts and showcase, the tools, the desktop app
   [/^scripts\/(showcase\/|build(-picker|-patterns)?\.mjs$|lib\/(?!ci-test-times\.json$|test-groups\.mjs$|release-notes\.mjs$|pan-zoom-budget\.mjs$))/, [ALL]],
-  [/^scripts\/artcraft\//, ["artcraft"]],
   [/^scripts\/tools\//, ["tools"]],
   [/^scripts\/(build-desktop|package-desktop)\.mjs$/, ["desktop"]],
   // nothing a picture shows: words about the app, its tests, its CI and its other scripts (the pictures and this record themselves included)
   [/^(docs\/|website\/|metrics\/|scripts\/|[A-Z_]+\.md$|LICENSE$|\.gitignore$|\.github\/|tests\/unit\/|tests\/e2e\/(?!harness\.ts$|build-dir\.ts$|png\.ts$)|vitest\.config\.ts$|playwright\.(config|full\.config|bench\.config)\.ts$|package-lock\.json$)/, []],
   // one area of the app, one file of pictures (the app's version alone changes no picture: package.json is read without it, below)
-  [/^src\/(artcraft|integrations)\//, ["artcraft"]],
+  [/^src\/integrations\//, ["interface-bars"]],
   [/^src\/planner\//, ["planner"]],
   [/^src\/pins\//, ["pins"]],
   [/^src\/(notes|markdown-editor)\//, ["notes", "planner", "pins"]],

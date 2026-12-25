@@ -91,8 +91,6 @@ export interface ContextActions {
   pasteAdjust(): void;
   copyRendered(): void;
   bake(): void;
-  /** Edit in PhotoCraft (Settings > ArtCraft > PhotoCraft): the selected pictures or sheet (`offered`); null where it is not in the app. */
-  photoCraft: { run(anchor: HTMLElement, how?: "each" | "layers"): Promise<void> | void; offered(): boolean } | null;
   /** An SVG picture is selected: its shapes can be made into vectors, in its place (each one, when several are). */
   svgPicture(): boolean;
   vectorise(): Promise<void> | void;
@@ -226,7 +224,6 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
       btn("open", ICONS.externalLink, desktopBridge() ? "Open externally" : "Open in tab"),
       btn("copypng", ICONS.clipboardPlain, "Copy the picture to the clipboard as it looks now (crop and adjustments included)"),
       btn("bake", ICONS.copyPlus, "Make a new picture of it as it looks now, beside it"),
-      btn("photocraft", ICONS.photoCraft, "Edit in PhotoCraft: the selected pictures (each in its own document, or as layers of one) or sheet (each object a layer); what it saves comes back to the library and the canvas"),
       btn("vectorise", ICONS.vectorPolygon, "Turn the selected SVG pictures into editable vector shapes, each in its place (the files stay in the library)"),
       btn("tracemenu", ICONS.scanSearch, "Trace: flat shapes, contour lines or the outline of the subject, drawn over the picture", 'aria-haspopup="menu" aria-expanded="false"')) +
     // (the adjustments, for any picture, shape or text: one group, with their copy and paste: ADR 0198)
@@ -360,7 +357,6 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     cmd("picture.pasteAdjust", "Paste adjustments", "The copied adjustments on these pictures", ICONS.clipboardPaste, () => actions.pasteAdjust(), can(() => !!actions.pictureTools()?.canPaste, "No adjustments were copied.")),
     cmd("picture.copyRendered", "Copy as picture", "As it looks, to paste elsewhere", ICONS.clipboardPlain, () => actions.copyRendered(), can(() => !!actions.pictureTools()?.still, "Select a still picture.")),
     cmd("picture.bake", "Bake", "A new picture file with the changes in it", ICONS.copyPlus, () => actions.bake(), can(() => !!actions.pictureTools()?.still, "Select a still picture.")),
-    ...(actions.photoCraft ? [cmd("picture.photocraft", "Edit in PhotoCraft", "In the photo editor", ICONS.photoCraft, (o) => actions.photoCraft!.run(q("photocraft"), o["how"] as "each" | "layers" | undefined), can(() => actions.photoCraft!.offered(), "Select pictures or a sheet."), { options: [{ name: "how", type: "choice", doc: "several pictures: each in its own document, or as layers of one (none: asked)", choices: ["each", "layers"] }] })] : []),
     cmd("item.resetRotation", "Reset rotation", "Straight again", ICONS.rotateCcw, () => actions.resetRotation(), can(() => actions.resettable().turned, "It is not turned.")),
     cmd("item.applyRotation", "Set as upright", "Its turn becomes its base", ICONS.rotateCwSquare, () => actions.applyRotation(), can(() => actions.resettable().bakeable, "Nothing to make the upright.")),
     cmd("item.resetProportions", "Reset proportions", "Its own width and height again", ICONS.ratio, () => actions.resetProportions(), can(() => actions.resettable().stretched, "It is not stretched.")),
@@ -372,7 +368,7 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
   const CTX_COMMAND: Readonly<Record<string, string>> = {
     sourceuse: "fill.useSelected", sourceapart: "fill.useShapes", sourcecancel: "fill.cancelChoosing", builderdone: "shape.builderDone", buildercancel: "shape.builderCancel", tag: "item.tag", library: "item.showInLibrary", open: "item.open", editnote: "item.editNote", viewfile: "item.editNote",
     makenote: "item.makeNotes", attach: "item.attach", detach: "edit.detach", vectorise: "picture.vectorise", adjust: "picture.adjust", adjustreset: "picture.resetAdjust", copyadj: "picture.copyAdjust",
-    pasteadj: "picture.pasteAdjust", copypng: "picture.copyRendered", bake: "picture.bake", photocraft: "picture.photocraft", unrotate: "item.resetRotation", baserot: "item.applyRotation",
+    pasteadj: "picture.pasteAdjust", copypng: "picture.copyRendered", bake: "picture.bake", unrotate: "item.resetRotation", baserot: "item.applyRotation",
     unstretch: "item.resetProportions", duplicate: "edit.duplicate", group: "edit.group", ungroup: "edit.ungroup", front: "edit.front", back: "edit.back", lock: "item.lock", hide: "item.hide",
     delete: "edit.delete", find: "find.palette",
   };
@@ -653,7 +649,6 @@ export function mountContextBar(host: HTMLElement, editor: EditorState, doc: Doc
     q("pasteadj").disabled = !pic?.canPaste;
     q("copypng").hidden = !pic?.still;
     q("bake").hidden = !pic?.still;
-    q("photocraft").hidden = !actions.photoCraft?.offered();
     q("exportmenu").hidden = !(actions.canExport() || actions.canDownload() || actions.canExportSvg() || sel.some((o) => o!.kind === "text"));
     q("statemenu").hidden = !actions.initialState();
     q("unrotate").hidden = !reset.turned;

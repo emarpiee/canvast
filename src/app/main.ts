@@ -199,7 +199,6 @@ import { syncIndex } from "../scene/spatial-index";
 import { FontLoader, whyNotFont } from "./font-loader";
 import { fontFor, onFontsChange } from "../text/fonts";
 import { isArtFile } from "../assets/art-preview";
-import { PHOTOCRAFT_FEATURES, createPhotoCraft } from "../artcraft/photocraft/app";
 import { mountPaintingHost } from "../ui/painting-host";
 import { vectorLayers } from "./vector-layer";
 import { describeFile } from "../assets/file-kind";
@@ -292,8 +291,7 @@ const SAVE_TEXT: Record<SaveState, string> = {
 };
 
 async function start(): Promise<void> {
-  // (the page read to its end first: PhotoCraft's data block comes after this script, and a slow load could reach the PhotoCraft tab's
-  // check before it, leaving the tab out until the next start)
+  // (the page read to its end first)
   if (document.readyState === "loading") await new Promise((ok) => document.addEventListener("DOMContentLoaded", ok, { once: true }));
   installCombobox(); // (every dropdown of the app opens the one list: ui/combobox.ts, ADR 0198)
   installDoubleReset(); // (a double-click on a value's name puts it back: before the tooltips, so a name says so in its tip)
@@ -1069,30 +1067,6 @@ async function start(): Promise<void> {
   };
   /** The fonts a text can be set in, as a command names them. */
   const drawFonts = async (): Promise<FontRow[]> => fontRows(await libraryFonts(), (h) => fontFor(h).names);
-  // PhotoCraft (src/artcraft/photocraft/): ArtCraft's photo editor, its released build, a view of its own; closing it goes back where it came from.
-  let viewBeforePhotoCraft: AppView = "canvas";
-  const photoCraft = createPhotoCraft({
-    doc,
-    editor,
-    assets,
-    session,
-    settings,
-    fonts: async () => (await libraryFonts()).filter((f) => !f.unusable).map((f) => {
-      const n = fontFor(f.hash).names;
-      return { hash: f.hash, family: n.family, style: n.style, ext: (/\.(ttf|otf|ttc)$/i.exec(assetNames.get(f.hash) ?? "")?.[1] ?? "ttf").toLowerCase() };
-    }),
-    renderDeps: () => ({ doc, index, assets: filesAssets, theme }),
-    nameOf: (hash) => assetNames.get(hash),
-    enterView: () => setView("photocraft"),
-    leaveView: () => setView(viewBeforePhotoCraft),
-    runningChanged: (on) => {
-      const x = document.querySelector<HTMLButtonElement>("[data-photocraft-close]");
-      if (x) x.hidden = !on;
-    },
-  });
-  document.addEventListener("click", (e) => {
-    if ((e.target as HTMLElement).closest?.("[data-photocraft-close]")) pressCommand("artcraft.photocraft.close");
-  });
   const textEditor = mountTextEditor(host, view, doc, editor, libraryFonts, () => settings.get("ui.properties"));
   textFollow = textEditor.follow;
   const copySelectedMarkdown = (): void => {
@@ -2364,7 +2338,6 @@ async function start(): Promise<void> {
       pasteAdjust: () => pasteAdjustments(doc, editor),
       copyRendered: () => void copyAsShown(),
       bake: () => bakePicture(doc, editor, filesAssets, (shot) => storeFrame(assets, session, settings, shot)),
-      photoCraft: PHOTOCRAFT_FEATURES.entry.canvasPictures && photoCraft.available ? { run: (anchor, how) => photoCraft.editSelection(anchor, how), offered: () => photoCraft.offered() } : null,
       svgPicture: () => svgPictures().length > 0,
       palettes: () => session.styles.of("palette").map((x) => ({ id: x.id, name: x.name })),
       vectorise: async () => {
@@ -2471,7 +2444,7 @@ async function start(): Promise<void> {
     if (contextBar.wrap.parentElement !== into) into.appendChild(contextBar.wrap);
   });
   contextUpdate = contextBar.update;
-  // (a picture's file name comes a moment after it is placed: what the bar offers for it, Edit in PhotoCraft, depends on its kind)
+  // (a picture's file name comes a moment after it is placed: what the bar offers for it depends on its kind)
   assetNames.subscribe(calmly(() => contextBar.update(), () => true));
   // (where the Actions bar stands is no longer a row of Settings: a change by a command or the debug hook takes effect at once, not at the next frame)
   settings.subscribe((key) => key === "ui.actions" && contextUpdate());
@@ -2576,13 +2549,10 @@ async function start(): Promise<void> {
     if (was === "settings") away("Settings", () => settingsView.hide());
     // (at once: the view left never draws, nor takes back the sidebar it lent, under the next one; hidden whatever the view left, so it can never stay over another one)
     if (v !== "notes") away("the Notes view", () => planner()?.made()?.hide());
-    if (was === "photocraft") photoCraft.hide();
-    else if (v === "photocraft") viewBeforePhotoCraft = was;
     if (was === "painting") away("the Painting view", () => painting.hide());
     if (v === "assets") assetsView.show();
     else if (v === "settings") settingsView.show();
     else if (v === "notes") void planner()?.view().then((p) => (appView === "notes" ? p.show() : undefined), () => undefined); // (a failure is said by the planner) // (made after a switch away: not shown over that view)
-    else if (v === "photocraft") photoCraft.show();
     else if (v === "painting") painting.show();
     else {
       invalidate();
@@ -2591,7 +2561,7 @@ async function start(): Promise<void> {
     // The Settings view is not remembered: a reload opens the canvas or the Assets view.
     if (v === "canvas" || v === "assets" || v === "notes" || v === "painting") setSetting("ui.view", v);
   };
-  const markTab = mountViewSwitch(document.getElementById("view-switch")!, setView, PHOTOCRAFT_FEATURES.entry.view && photoCraft.available);
+  const markTab = mountViewSwitch(document.getElementById("view-switch")!, setView);
   // The painting tool (src/painting/): a view of its own beside Library and Notes; switched off in src/app/packages.ts, none of it shows.
   const painting = mountPaintingHost({
     settings,
@@ -2604,7 +2574,6 @@ async function start(): Promise<void> {
     enterView: () => setView("painting"),
     toCanvas: () => setView("canvas"),
     inView: () => appView === "painting",
-    ...(PHOTOCRAFT_FEATURES.entry.libraryItems && photoCraft.available ? { photoCraft: (hash: string) => void photoCraft.editItem(hash) } : {}),
     // a painting's vector layers: this canvas's own renderer, view, tools, menu and floating toolbar (app/vector-layer.ts)
     vector: vectorLayers({
       assets: () => assets, theme: () => theme, dpr: () => dpr, toolbar: document.getElementById("toolbar")!,
@@ -2642,7 +2611,7 @@ async function start(): Promise<void> {
   markTab("canvas");
   markNav("canvas");
   /** A Library view in `root` (the Library view, and a Pins window's: ADR 0208, embedded, without its details panel). */
-  const libraryIn = (root: HTMLElement, embedded = false) => mountAssetsView(root, session, assets, () => setView("canvas"), notices, settings, PHOTOCRAFT_FEATURES.entry.libraryItems && photoCraft.available ? (hash) => void photoCraft.editItem(hash) : undefined, { embedded });
+  const libraryIn = (root: HTMLElement, embedded = false) => mountAssetsView(root, session, assets, () => setView("canvas"), notices, settings, { embedded });
   const assetsView = libraryIn(assetsRoot);
   // A font's card on a canvas: the viewer's sample sentence, on its ground (a ground that follows the theme is drawn again with it).
   const fontCardsLook = (): void => {
@@ -3593,10 +3562,6 @@ async function start(): Promise<void> {
     ...settingCommands(SETTINGS_TABS, settings, (tab) => { setView("settings"); settingsView.show(tab); }, refusedToAgents),
   ]);
   registry.setProvider("bars", () => (appView === "canvas" ? barCommands() : []));
-  registry.setProvider("artcraft", () => [
-    ...(PHOTOCRAFT_FEATURES.entry.newDocument && photoCraft.available ? [{ id: "artcraft.photocraft.open", group: "ArtCraft", kind: "artcraft", title: "Open PhotoCraft", hint: "A new document in the photo editor", risk: "edit" as const, words: "photo editor new document image edit layers", exec: () => photoCraft.openBlank() }] : []),
-    ...(!photoCraft.available ? [] : [{ id: "artcraft.photocraft.close", group: "ArtCraft", kind: "artcraft", title: "Close PhotoCraft", hint: "It asks first when something is not saved", risk: "edit" as const, words: "photo editor quit", why: () => null, exec: () => photoCraft.close() }]),
-  ]);
   // Boards and canvases of the navigator, and the fixed shortcuts of Settings > Shortcuts (choosing one opens that list).
   registry.setProvider("navigator", () => {
     const tree = session.tree;
@@ -3852,13 +3817,6 @@ async function start(): Promise<void> {
   }, true);
   // (first, before anything on the page: Firefox sends the paste to a hidden editable box that holds a selection, whose own handler would take it)
   const onPaste = (e: ClipboardEvent): Promise<void> | void => {
-    // (PhotoCraft's view is shown: what is pasted is PhotoCraft's, never put on the canvas behind it)
-    if (appView === "photocraft") {
-      // (a field or dialog of the app's own, the library chooser's search, keeps its paste)
-      if (typing(clipTarget(e)) || document.querySelector("dialog:modal, .lib-pick")) return;
-      if (e.clipboardData) photoCraft.paste(e.clipboardData);
-      return void e.preventDefault();
-    }
     // (the Painting view is shown: its own Paste reads the clipboard; nothing goes into the library behind it)
     if (appView === "painting" && !typing(clipTarget(e)) && !document.querySelector("dialog:modal")) {
       e.preventDefault();
@@ -3888,10 +3846,10 @@ async function start(): Promise<void> {
     else if (appView === "canvas" && !textEditor.isOpen && pasteObjects(doc, editor, view, e.clipboardData?.getData("text/plain") ?? null)) e.preventDefault();
     else if (appView === "canvas" && !textEditor.isOpen && pasteWords(e.clipboardData?.getData("text/plain") ?? "")) e.preventDefault();
   };
-  /** A paste (its event: what is on the clipboard), as a command (ADR 0205): on a Pins window's canvas, PhotoCraft's view or the canvas;
+  /** A paste (its event: what is on the clipboard), as a command (ADR 0205): on a Pins window's canvas or the canvas;
    *  `copied`: what was copied here, when the browser sent no event for the keys. */
   const pasted = (e: ClipboardEvent): Promise<void> | void => {
-    // (a paste in a Pins window is its own, over any view, PhotoCraft's too: what was copied in the app goes on its canvas, and pictures copied in
+    // (a paste in a Pins window is its own, over any view: what was copied in the app goes on its canvas, and pictures copied in
     // another app are taken into the library and placed in its middle; never also on the main one. This listener runs first, in capture.)
     const pin = typing(clipTarget(e)) || document.querySelector("dialog:modal") ? null : pinsWindows.inUse(e.target);
     if (pin) {

@@ -5,7 +5,7 @@ import { cleanColorize, type ColorizeMeta } from "./colorize";
 import { GENERATOR_DEFS, cleanValues, defaultValues, filterIdOf } from "./filters";
 
 /**
- * OpenRaster (.ora), the open layered format that painting apps and PhotoCraft read: a ZIP with `mimetype` first, `stack.xml` (the
+ * OpenRaster (.ora), the open layered format that painting apps read: a ZIP with `mimetype` first, `stack.xml` (the
  * layers, the top one first), a PNG per layer, the merged picture and a thumbnail. canvast keeps its own extras beside them under
  * `canvast/` (the timelapse's pictures, checkpoints), which other programs skip. This file only reads and writes `stack.xml`; the host
  * zips and unzips.

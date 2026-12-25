@@ -679,7 +679,7 @@ export function mountLibraryViewer(ctx: ViewerCtx) {
   }
 
   /**
-   * An item saved again (by PhotoCraft or another program) is a new item: the viewer on it stays, on the new version. The library may list
+   * An item saved again (by another program) is a new item: the viewer on it stays, on the new version. The library may list
    * it before it says which item it replaces, so a viewer just closed for the old one opens again on the new.
    */
   const versionOf = new Map<string, string>();

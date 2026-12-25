@@ -8,7 +8,6 @@ import { dirname, resolve } from "node:path";
 import { execSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sourceHash } from "./lib/source-hash.mjs";
-import { photocraftBlock } from "./artcraft/photocraft/package.mjs";
 import { editionOf } from "./lib/editions.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -97,8 +96,6 @@ const vimPkg = await pkgOf("@replit/codemirror-vim");
 const helixPkg = await pkgOf("codemirror-helix");
 const pdfjs = await pkgOf("pdfjs-dist");
 const threejs = await pkgOf("three");
-// PhotoCraft's released web build (scripts/artcraft/photocraft/): an inert data block, read only when PhotoCraft is first opened.
-const photocraft = edition.integrations.includes("photocraft") ? await photocraftBlock(root) : null;
 const own = (await readFile(resolve(root, "LICENSE"), "utf8")).replace(/--/g, "- -").trim(); // (canvast's own licence, the GNU GPL v3, travels in the file too)
 const notices =
   `<!--\ncanvast, copyright (C) 2026 emarpiee. Free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. Source: https://github.com/emarpiee/canvast\n\n${own}\n-->\n<!--\nThird-party notices\n\nLucide icons (lucide-static ${lucide.version})\n${await licence("lucide-static/LICENSE")}\n\n` +
@@ -110,13 +107,11 @@ const notices =
   `codemirror-helix (codemirror-helix ${helixPkg.version}, Helix keys in notes, unmodified), Mozilla Public License 2.0; its source: https://gitlab.com/_rvidal/codemirror-helix\n${await licence("codemirror-helix/LICENSE")}\n\n` +
   `pdf.js (pdfjs-dist ${pdfjs.version}, draws PDFs), Apache-2.0: https://www.apache.org/licenses/LICENSE-2.0\n\n` +
   `three.js (three ${threejs.version}, draws 3D models)\n${await licence("three/LICENSE")}\n` +
-  (photocraft ? `\nPhotoCraft ${photocraft.version} (its released web build, unmodified; the photo editor opened from canvast), MIT OR Apache-2.0\n${photocraft.notice.replace(/--/g, "- -")}\n` : "") +
   `-->\n`;
 const html = template
   .replaceAll("__CANVAST_VERSION__", pkg.version)
   .replace("/*__CANVAST_STYLES__*/", () => styles)
   .replace("/*__CANVAST_SCRIPT__*/", () => script)
-  .replace("<!--__PHOTOCRAFT__-->", () => photocraft?.html ?? "")
   .replace("<html", () => `${notices}<html`);
 
 const outDir = resolve(root, process.argv.includes("--out") ? process.argv[process.argv.indexOf("--out") + 1] : "dist");

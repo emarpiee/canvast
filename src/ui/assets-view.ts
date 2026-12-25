@@ -50,7 +50,6 @@ import { typeOfName } from "../storage/workspace-names";
 import type { AssetRecord } from "../assets/asset-library";
 import { newObjectId } from "../doc/model";
 import { ICONS } from "./icons";
-import { editableInPhotoCraft } from "../artcraft/photocraft/app";
 import { clearRect, MENU_GAP, moreButton, openMoreMenu, pressAs } from "./more-menu";
 import type { MenuItem } from "./more-menu";
 import { commands, pressCommand } from "../commands/registry";
@@ -394,7 +393,7 @@ function provideLibraryCommands(root: HTMLElement, name: string, make: () => Com
   byRoot.set(root, make);
 }
 
-export function mountAssetsView(root: HTMLElement, session: Session, assets: AssetLibrary, showCanvas: () => void, notices: { subscribe(fn: (text: string) => void): void }, settings: SettingsStore, /** Edit in PhotoCraft (Settings > ArtCraft > PhotoCraft); absent where it is not offered. */ editInPhotoCraft?: (hash: string) => void, /** A second Library in a Pins window (ADR 0208): no details panel, no commands of its own (the main Library's are the app's), its keys only while it is in use. */ opts: { embedded?: boolean } = {}): AssetsView {
+export function mountAssetsView(root: HTMLElement, session: Session, assets: AssetLibrary, showCanvas: () => void, notices: { subscribe(fn: (text: string) => void): void }, settings: SettingsStore, /** A second Library in a Pins window (ADR 0208): no details panel, no commands of its own (the main Library's are the app's), its keys only while it is in use. */ opts: { embedded?: boolean } = {}): AssetsView {
   root.innerHTML = `
     <div class="assets-place-zone drop-zone" data-testid="assets-place-zone" hidden>${ICONS.mapPin}<span></span></div>
     <div class="assets-bar" role="toolbar" aria-label="Library">
@@ -2168,7 +2167,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           const e = await session.catalog?.entry(h).catch(() => undefined);
           if (vw.slideHash === h && !viewer.hidden && (!e || e.state !== "active")) {
             const next = vw.versionOf.get(h);
-            if (next) return void vw.showSlide(next); // (saved again, by PhotoCraft or another program: its new version, in its place)
+            if (next) return void vw.showSlide(next); // (saved again, by another program: its new version, in its place)
             // Deleted (here or elsewhere): the viewer stays open on the item before it in the list, else the one after; closed only when none is left.
             const now = vw.viewList().at;
             const i = was.indexOf(h);
@@ -2709,7 +2708,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
           : fileActionsOf(e.name, e.type).canOpen ? `<button type="button" class="assets-btn" data-action="open-tab" data-testid="asset-open-tab" title="Show it in a new browser tab">${ICONS.externalLink}<span>Open in tab</span></button>`
           : ""
         }
-        ${e?.present && editInPhotoCraft && !meta(e).hidden && editableInPhotoCraft(e.name, e.type) ? `<button type="button" class="assets-btn" data-action="photocraft" data-testid="asset-photocraft" title="Edit in PhotoCraft (saves a copy)">${ICONS.photoCraft}<span>Edit in PhotoCraft</span></button>` : ""}
+        
         ${e?.present ? `<button type="button" class="assets-btn" data-action="export" data-testid="asset-export" title="With its tags, notes and folder: ${EXPORT_WORDS.canvast("item").hint}">${ICONS.fileOutput}<span>${EXPORT_WORDS.canvast("item").label}</span></button>` : ""}
         ${e ? `<button type="button" class="assets-btn is-danger" data-action="${instances > 0 ? "delete-everywhere" : "delete"}" data-testid="asset-delete" title="${instances > 0 ? "Delete it from the library and from every canvas it is on" : "Delete it from the library"}"${ro}>${ICONS.trash2}<span>Delete…</span></button>` : ""}
       </div>`;
@@ -3622,8 +3621,6 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
       case "open-tab":
         return openOriginalInTab(assets, hash);
         break;
-      case "photocraft":
-        return editInPhotoCraft?.(hash);
       case "thumb":
       case "thumb-all":
         return chooseThumbnail(b, action === "thumb-all" ? pickedGroup() : [hash]);
@@ -3714,7 +3711,6 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
     "rename": ["library.rename", "Rename the item", "Give it a new name", "edit"],
     "rename-all": ["library.renameAll", "Rename them", "Enumerate, replace or add text", "edit"],
     "open-tab": ["library.openTab", "Open in tab", "The file, as the browser shows it", "edit"],
-    "photocraft": ["library.photocraft", "Edit in PhotoCraft", "The picture in the photo editor", "edit"],
     "thumb": ["library.thumbnail", "Choose a thumbnail", "A picture of your own for its card", "edit"],
     "thumb-all": ["library.thumbnailAll", "Choose thumbnails", "One picture for every selected card", "edit"],
     "open-app": ["library.openApp", "Open externally", "The file, in this computer's app for it", "confirm"],
@@ -3725,7 +3721,7 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   /** The details' commands that show the person their own dialog first (ADR 0205: an agent's run is asked there, once). */
   const ASKS = new Set(["delete", "delete-all", "delete-everywhere"]);
   const panelData: OptionSpec = { name: "data", type: "json", doc: "what the button carries: canvas (an id), tag, index" };
-  provideLibraryCommands(root, "library-panel", () => Object.entries(PANEL_COMMANDS).filter(([action]) => action !== "photocraft" || !!editInPhotoCraft).map(([action, [id, title, hint, risk]]): Command => ({
+  provideLibraryCommands(root, "library-panel", () => Object.entries(PANEL_COMMANDS).map(([action, [id, title, hint, risk]]): Command => ({
     id, group: "Library", kind: "library", title, hint, risk, ...(ASKS.has(action) ? { asks: true } : {}),
     options: [{ name: "hash", type: "id", doc: "the item (default: the one shown in the details)" }, { name: "hashes", type: "ids", doc: "the items (default: the selected)" }, panelData, { name: "on", type: "boolean", doc: "on or off (default: the other of what it is now)" }],
     // (the details lent to another view, the Notes view's beside its note: they work there as in the Library)
@@ -4900,11 +4896,11 @@ export function mountAssetsView(root: HTMLElement, session: Session, assets: Ass
   // The item rows are read from the panel's buttons (their words, icon and state) and press them, so the menu and the panel can never disagree.
   const PANEL_GROUPS: ReadonlyArray<ReadonlyArray<readonly [action: string, hint: string, icon: string, label?: string]>> = [
     [["slide", "See it large", ICONS.maximize, "Open in the viewer"], ["place", "On the canvas in view", ICONS.imagePlus], ["place-all", "On the canvas in view", ICONS.imagePlus], ["slideshow-all", "One after another", ICONS.play], ["favorite", "Find it under Favourites", ICONS.star], ["favorite-all", "Find them under Favourites", ICONS.star], ["organize", "Move to a folder, add tags", ICONS.folderTree], ["hide", "Only with the password", ICONS.eyeClosed], ["hide-all", "Only with the password", ICONS.eyeClosed]],
-    [["rename", "Give it a new name", ICONS.textCursorInput, "Rename…"], ["rename-all", "Give them new names", ICONS.textCursorInput], ["download", "Save a copy", ICONS.download, "Download"], ["photocraft", "The photo editor; saves a new item", ICONS.photoCraft], ["open-tab", "In a new browser tab", ICONS.externalLink], ["open-app", "In your usual program", ICONS.externalLink], ["show-file", "In your file manager", ICONS.folderOpen], ["export", EXPORT_WORDS.canvast("item").hint, ICONS.fileOutput], ["export-all", EXPORT_WORDS.canvast("items").hint, ICONS.fileOutput], ["export-files-all", EXPORT_WORDS.zip("items").hint, ICONS.fileArchive]],
+    [["rename", "Give it a new name", ICONS.textCursorInput, "Rename…"], ["rename-all", "Give them new names", ICONS.textCursorInput], ["download", "Save a copy", ICONS.download, "Download"], ["open-tab", "In a new browser tab", ICONS.externalLink], ["open-app", "In your usual program", ICONS.externalLink], ["show-file", "In your file manager", ICONS.folderOpen], ["export", EXPORT_WORDS.canvast("item").hint, ICONS.fileOutput], ["export-all", EXPORT_WORDS.canvast("items").hint, ICONS.fileOutput], ["export-files-all", EXPORT_WORDS.zip("items").hint, ICONS.fileArchive]],
     [["delete", "From the library", ICONS.trash2], ["delete-all", "From the library", ICONS.trash2], ["delete-everywhere", "Library and every canvas", ICONS.trash2]],
   ];
   /** The item rows a Pins window's viewer keeps (ADR 0208): favourite, copy, and open it in another program. */
-  const PINNED_ROWS = new Set(["favorite", "copy", "copy-name", "copy-file", "photocraft", "open-app", "open-tab", "show-file"]);
+  const PINNED_ROWS = new Set(["favorite", "copy", "copy-name", "copy-file", "open-app", "open-tab", "show-file"]);
   /** A Pins window's Library is for looking: of an item's rows it keeps those (what changes the library or places is left to the Library). */
   const pinnedRows = (items: MenuItem[]): MenuItem[] => (opts.embedded ? items.filter((i) => PINNED_ROWS.has(i.id ?? "")) : items);
   /** Open in painting, first, for one painting (.kra, .ora) or picture the painting view reads, when the painting view is on. */

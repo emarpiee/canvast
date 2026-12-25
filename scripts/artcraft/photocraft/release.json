@@ -1,6 +1,0 @@
-{
-  "comment": "The PhotoCraft web release canvast embeds (scripts/photocraft/package.mjs). Never built here: only this released zip is used. `npm run photocraft:check -- --latest` checks the newest release against the helpers and, with --write, moves this file to it.",
-  "version": "0.24.6",
-  "zip": "https://github.com/storytold/photocraft/releases/download/v0.24.6/photocraft-web-0.24.6.zip",
-  "sha256": "70021a1f6c209a2aed6f408faa65baafe6c84981c2ad9200513ebeefaa9348d8"
-}

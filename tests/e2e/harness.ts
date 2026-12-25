@@ -484,7 +484,7 @@ export async function outOfView(p: Page): Promise<string[]> {
  *   between  two fields, a field and its label or a button, or two text buttons, side by side or one above the other, less than --s-2 apart
  *   inside   a field's or a text button's own room between its edge and its words (padding) less than --s-2
  *   around   a dialog's room between its edge and what is in it less than --s-6
- * Not measured: what is drawn on the canvas, a frame (PhotoCraft), a note's own page, and a group joined on purpose (`.seg`, tabs,
+ * Not measured: what is drawn on the canvas, a frame, a note's own page, and a group joined on purpose (`.seg`, tabs,
  * `[data-joined]`). Each problem names both parts as a person finds them (testid, name or class) and how far apart they are.
  */
 /** The spacing audit (tests/e2e/spacing-audit.ts): room between, inside and around every part shown, by the Density's spacing. */

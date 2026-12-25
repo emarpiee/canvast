@@ -2,7 +2,7 @@
 // An integration is added to an edition by its id here and in src/integrations/index.ts; nothing else decides it.
 export const EDITIONS = {
   /** canvast with every integration. */
-  full: { file: "canvast.html", integrations: ["photocraft"] },
+  full: { file: "canvast.html", integrations: [] },
   /** canvast without integrations: the same app, a much smaller file. */
   lite: { file: "canvast-lite.html", integrations: [] },
 };
