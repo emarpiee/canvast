@@ -3,6 +3,7 @@
 ## 1.4.365 — Brushes from any bundle (2026-12-25)
 
 - **Fixed:** brought-in brushes read as the original saves them, from any bundle: MyPaint presets (kept in base64), particle, grid and deform presets with no tip, and SVG tip pictures (a round tip stood in) ([Painting brushes](MANUAL.md#painting-brushes))
+- **Fixed:** in the painting Colour panel, *Square and slider* fills its room as the original's (the panel's width and the height left), with no empty sides or gaps; the numbers and the colour code beside it keep one row each ([Colour picker](MANUAL.md#the-colour-picker))
 - **Fixed:** a brush texture paints as the original's: a scaled pattern is resized smoothly (it was blocky), and a random offset puts each stroke anywhere across the pattern in place of the set offset (it was added to it, only up to the slider's end) ([Brush texture](MANUAL.md#painting-brushes))
 - **Added:** brushes keep and paint their *Update Between Dabs* spacing setting, as the original's, for every brush that has it, with its tick on the Spacing page ([Painting brushes](MANUAL.md#painting-brushes))
 
