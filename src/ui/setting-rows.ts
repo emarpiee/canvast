@@ -173,6 +173,13 @@ export function mountSettings(host: HTMLElement, o: {
       const s = all.find((x) => x.k === r.dataset["k"])!;
       o.bound?.(r, s);
       bindSettingRow(r, s, o.get, setRow, () => resetRows([s]));
+      // commands: (a row's switch sets its setting through the owner's set, as its own row would; bound to the row, so rows made again
+      // over the same place never answer one click twice)
+      r.querySelector<HTMLElement>("[data-switch]")?.addEventListener("click", (e) => {
+        const k = (e.currentTarget as HTMLElement).dataset["switch"]!;
+        setNow(k, o.get(k) !== true);
+        sync();
+      });
       syncSwitch(r);
     }
   };
@@ -204,13 +211,8 @@ export function mountSettings(host: HTMLElement, o: {
     }
     syncResets();
   };
-  // commands: (a group's Reset runs the owner's reset command; a row's switch sets its setting, as its own row would)
+  // commands: (a group's Reset runs the owner's reset command)
   host.addEventListener("click", (e) => {
-    const sw = (e.target as HTMLElement).closest<HTMLElement>("[data-switch]");
-    if (sw) {
-      setNow(sw.dataset["switch"]!, o.get(sw.dataset["switch"]!) !== true);
-      return sync();
-    }
     const b = (e.target as HTMLElement).closest<HTMLElement>("[data-group-reset]");
     const sec = b && o.sections().find((x) => x.title === b.dataset["groupReset"]);
     if (!sec) return;

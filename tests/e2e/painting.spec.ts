@@ -102,6 +102,8 @@ async function openPainting(app: App): Promise<void> {
   await command(p, "painting.opacity", { value: 1 });
   await command(p, "painting.smoothing", { type: "none" });
   await expect.poll(async () => (await state(p)).width).toBe(800);
+  // (at 100 %: a painting fitted to a stage a little short of it is drawn at a fraction, and Firefox clicks on whole pixels only)
+  await command(p, "painting.viewZoom", { percent: 100 });
 }
 
 /** A point of the painting, on the screen (the view upright and not mirrored). */
@@ -2706,7 +2708,7 @@ test.describe("the Painting view", () => {
   test("the brush editor, as the original's: the engine's options in their categories, each option's sensors and curve; changes kept as the brush's own until Reload", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
-    await p.getByRole("button", { name: /^Edit brush settings/ }).click();
+    await p.locator(".pt-bar").getByRole("button", { name: /^Edit brush settings/ }).click(); // (the top bar's; the Brushes panel has one too)
     const ed = p.getByTestId("painting-brush-editor");
     // (the brush's picture in the editor's head is a copy: the Brushes panel's tile of it keeps its own, it went blank before)
     await expect(p.locator('[data-brush-grid] [aria-selected="true"] .pt-brush-pic > *')).toHaveCount(1);
@@ -2994,7 +2996,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.fill");
     await command(p, "painting.selectNone");
     await command(p, "painting.brush", { id: "smear" });
-    await p.getByRole("button", { name: /^Edit brush settings/ }).click();
+    await p.locator(".pt-bar").getByRole("button", { name: /^Edit brush settings/ }).click(); // (the top bar's; the Brushes panel has one too)
     const ed = p.getByTestId("painting-brush-editor");
     await expect(ed.getByText("Colour Smudge Engine")).toBeVisible();
     await expect.poll(() => namesOf(ed.locator("button[data-b-page]"))).toEqual(["Brush Tip", "Blending Mode", "Opacity", "Size", "Ratio", "Spacing", "Mirror", "Smudge Length", "Smudge Radius", "Colour Rate", "Paint Thickness", "Rotation", "Scatter", "Overlay Mode", "Gradient", "Hue", "Saturation", "Value", "Airbrush", "Rate", "Pattern", "Strength"]);
