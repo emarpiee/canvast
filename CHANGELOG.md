@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.376 — The modified mark on a painting's tab (2026-12-25)
+
+- **Fixed:** a painting's tab shows its modified mark (*) as soon as you paint; it showed only after the painting was opened again, switched to or saved ([The Painting view](MANUAL.md#the-painting-view)).
+
 ## 1.4.375 — Brush pictures in the pies, a steady Brushes panel (2026-12-25)
 
 - **Fixed:** the pies and the Brush Preset History show each brush's own picture, as the Brushes panel does, instead of a stroke in the colour in use (one of them was blank) ([Painting brushes](MANUAL.md#painting-brushes)).

@@ -3365,7 +3365,10 @@ test.describe("the Painting view", () => {
     expect([(await info()).revision, (await info()).author["nickname"]]).toEqual([rev + 1, "Ink"]);
     // Reload: as last saved, the stroke after it dropped; Open as Untitled: not tied to its file (Save makes a new one)
     await stroke(p, [[100, 400, 1], [200, 400, 1]]);
+    // (its tab shows the modified mark at once after a stroke; it was drawn only when a tab was opened or saved)
+    await expect(p.locator('[data-docs] [role="tab"][aria-selected="true"]')).toHaveText(/\*$/);
     await command(p, "painting.docReload", { discard: true });
+    await expect(p.locator('[data-docs] [role="tab"][aria-selected="true"]')).not.toHaveText(/\*$/);
     await expect.poll(async () => (await state(p)).unsaved).toBe(false);
     expect((await state(p)).name).toBe("Night study.ora");
     // File › Rename: the Library's item renamed (its type kept) and the tab with it; then back

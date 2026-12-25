@@ -973,6 +973,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let painting: Painting | null = null;
   let name = "";
   let unsaved = false;
+  /** Whether the shown painting's tab has its modified mark now. */
+  let markShown = false;
   /** The pies whose values are kept with this painting (pie id → values): read from its file, written with it. */
   let localPies: Record<string, string[]> = {};
   /** The paintings open, each in a tab above the painting: the one shown is `painting`; the others wait as they were left. */
@@ -6388,6 +6390,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     drawLayers();
     drawVersions();
     drawColours();
+    // (the tab's modified mark follows a change at once, as the original's)
+    if (unsaved !== markShown) drawDocs();
     redraw();
   }
 
@@ -6465,6 +6469,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const el = root.querySelector<HTMLElement>("[data-docs]")!;
     // (a tab for every open painting, one alone too: its name is shown there once, and its × closes it)
     el.hidden = docs.length === 0;
+    markShown = unsaved;
     drawHome();
     el.innerHTML = docs.map((d, i) => {
       const on = d === current, n = on ? name : d.name, dirty = on ? unsaved : d.unsaved;
