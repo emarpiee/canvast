@@ -9,7 +9,7 @@ root="$(cd "$here/../.." && pwd)"
 work="$root/compare-out"
 mkdir -p "$work/krita" "$work/tmp"
 
-# (the newest 5.x: 6.0's AppImage does not start its Python when unpacked, so the plugin that paints never runs)
+# (the newest 5.x, as most artists use it)
 ver="$(curl -fsSL https://download.kde.org/stable/krita/ | grep -oE 'href="5\.[0-9]+\.[0-9]+/' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)"
 file="$(curl -fsSL "https://download.kde.org/stable/krita/$ver/" | grep -oE "krita-$ver-x86_64\.AppImage\"" | head -1 | tr -d '"')"
 echo "Krita $ver: $file"
@@ -72,6 +72,8 @@ EOF
 # (any library the machine still lacks, named before it is started)
 ldd "$work/tmp/squashfs-root/usr/bin/krita" | grep "not found" || true
 export COMPARE_OUT="$work/krita" COMPARE_LIST="$work/tmp/list.txt"
+# (unpacked, its launcher sets only the library path: its Python is told where its own files are, or it stops before the plugin runs)
+export APPDIR="$work/tmp/squashfs-root" PYTHONHOME="$work/tmp/squashfs-root/usr"
 timeout 1500 xvfb-run -a -s "-screen 0 1600x1000x24" "$work/tmp/squashfs-root/AppRun" --nosplash || echo "krita ended: $?"
 cat "$work/krita/log.txt" || echo "no log"
 ls "$work/krita" | wc -l
