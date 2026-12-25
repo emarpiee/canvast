@@ -5,6 +5,8 @@
 import { AUTHOR_FIELDS, type DocInfo, type Painting } from "./engine";
 import { attachPad, type Scratchpad } from "./scratchpad";
 import { SpeedSmoother } from "./smoothing";
+import { drawCurve, editCurve } from "./curve-view";
+import type { Curve } from "./curve";
 import type { PaintingAction } from "./actions";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 import { FILTERS, autoFilter } from "./resample";
@@ -320,6 +322,34 @@ export function openSavePreset(ctx: ImageWindowCtx, o: { name: string; existing:
  * Settings › Tablet Tester, as the original's: a grid to draw on, the mouse's line red and the pen's blue, and a log of what each
  * reports (place, buttons, pressure, tilt and the pen speed the brushes see).
  */
+/**
+ * Tablet Settings, as the original's page of that name: the pressure curve every brush's pressure goes through first (each brush's own
+ * curves are in the brush editor). Its points are kept as they are let go (`keep`), Reset puts the straight line back.
+ */
+export function openTabletSettings(ctx: ImageWindowCtx, curve: { get(): Curve; keep(points: Curve): void; reset(): void }): void {
+  const dlg = openForm(ctx, {
+    title: "Tablet Settings",
+    testid: "painting-tablet-settings",
+    closeOnly: true,
+    values: {},
+    sections: () => [],
+    above: `<div class="pt-curve-box"><div class="pt-curve-head"><span>Input pressure global curve</span><button type="button" class="pt-btn" data-curve-reset aria-label="Reset the pressure curve" title="Reset the pressure curve">${ctx.icon("rotateCcw")}</button></div>
+      <canvas class="pt-curve" data-curve width="240" height="160" aria-label="Pressure curve: drag a point. Light pressure on the left, full on the right; up is more size and paint."></canvas></div>`,
+    clicked: (el) => {
+      if (el.closest("[data-curve-reset]")) {
+        curve.reset();
+        show();
+      }
+      return false;
+    },
+    ok: () => undefined,
+  });
+  const c = dlg.querySelector<HTMLCanvasElement>("[data-curve]")!;
+  const show = (): void => drawCurve(c, curve.get());
+  editCurve(dlg, "[data-curve]", () => curve.get(), drawCurve, (points) => curve.keep(points));
+  show();
+}
+
 export function openTabletTester(ctx: ImageWindowCtx): void {
   const W = 500, H = 200;
   const dlg = openForm(ctx, {

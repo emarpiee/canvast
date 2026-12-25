@@ -17,6 +17,8 @@
 
 - **Fixed:** the brush in use was hard to see in the Brushes panel; its card is tinted and ringed in the accent inside and out ([Painting](MANUAL.md#painting))
 
+- **Changed:** the Brushes panel holds only the tags, the brushes and the search, as Krita's: size and opacity are on the bar, a brush's curves in the brush editor, and the pressure curve for every brush in the new **Tablet Settings** (the Settings menu) ([Painting brushes](MANUAL.md#painting-brushes))
+
 ### Before you update
 
 - PhotoCraft is gone

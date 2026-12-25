@@ -350,7 +350,7 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.eraserOutlineWhilePainting", offWhen: ERASER_OFF, label: "Show outline while painting with an eraser", control: { kind: "toggle" } },
       { key: "painting.eraserOutlineEffectiveSize", offWhen: ERASER_OFF, label: "Effective outline size", help: EFFECTIVE_SIZE, control: { kind: "toggle" } },
       { key: "painting.eraserCursorColour", offWhen: ERASER_OFF, label: "Eraser outline colour", control: { kind: "colour" } },
-      { key: "painting.curvePreset", label: "Pressure curve", help: "How pen pressure becomes size and opacity, for every brush. Custom: the curve drawn in Tool options.", control: { kind: "select", options: [["linear", "Straight"], ["soft", "Soft (light pressure counts more)"], ["firm", "Firm (needs more pressure)"], ["custom", "Custom"]] } },
+      { key: "painting.curvePreset", label: "Pressure curve", help: "How pen pressure becomes size and opacity, for every brush. Custom: drawn in Tablet Settings.", control: { kind: "select", options: [["linear", "Straight"], ["soft", "Soft (light pressure counts more)"], ["firm", "Firm (needs more pressure)"], ["custom", "Custom"]] } },
       { key: "painting.maxBrushSpeed", label: "Maximum brush speed", help: "The pen speed read as the fastest, in px per ms.", control: { kind: "range", min: 1, max: 100, step: 1 } },
       { key: "painting.speedSmoothing", label: "Brush speed smoothing", help: "How many pen moves the speed is averaged over.", control: { kind: "range", min: 3, max: 100, step: 1 } },
       { key: "painting.tiltOffset", label: "Tilt direction offset", help: "Degrees added to the pen's tilt direction.", control: { kind: "range", min: -180, max: 180, step: 1, unit: "°" } },

@@ -42,7 +42,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openAsk, openCumulativeUndo, openTabletTester, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openAsk, openCumulativeUndo, openTabletSettings, openTabletTester, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
 import { autoFilter, exactBounds, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -1419,60 +1419,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const tags = brushTags();
     el.innerHTML = `
       <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" class="pt-btn" data-tag-menu aria-haspopup="menu" aria-label="Tags" title="Tags: new, rename, delete">${I("tag")}</button><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
-      <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}"></div>
-      <div class="pt-brush-rows" data-brush-rows role="group" aria-label="Brush values"></div>
-      <div class="pt-curve-box"><div class="pt-curve-head"><span>Pressure</span><button type="button" class="pt-btn" data-curve-reset aria-label="Reset the pressure curve" title="Reset the pressure curve">${I("rotateCcw")}</button></div>
-        <canvas class="pt-curve" data-curve width="200" height="120" aria-label="Pressure curve: drag a point. Light pressure on the left, full on the right; up is more size and paint."></canvas></div>`;
+      <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}"></div>`;
     // (the action bar: the search, as the original's under its list; drawn once, so a search being typed keeps its place)
     if (!bars.brushes!.firstChild) bars.brushes!.innerHTML = `<input type="search" class="pt-brush-find" data-brush-find placeholder="Search" aria-label="Find brushes by name">`;
     bars.brushes!.querySelector<HTMLInputElement>("[data-brush-find]")!.value = brushFind;
-    brushRowsKey = "";
     drawBrushGrid();
-    drawCurve();
     syncValues();
   }
   // (the brush's size and opacity, and its pressure switches each with the part left at the lightest pressure: the app's own rows; made
   // again when a switch shows or hides its value, otherwise only their values follow, so a slider being dragged keeps its place)
-  let brushRows: { build(): void; sync(): void } | null = null, brushRowsKey = "";
-  const BRUSH_ROWS = (): PaintSetting[] => {
-    const own = brushById(brush().id) ?? brush();
-    return [
-      // (each pressure switch at the end of its value's row, as the original's top bar: compact; the part left at the lightest pressure under it while on)
-      { k: "size", t: "range", label: "Size", min: 1, max: maxSize(), step: 0.1, def: own.size, usual: [1, maxSize()], exp: 3, tip: "Brush size ([ and ], or Shift and drag)" },
-      { k: "opacity", t: "range", label: "Opacity", min: 1, max: 100, step: 1, def: Math.round(own.opacity * 100), usual: [1, 100], tip: "Brush opacity (O and I)" },
-    ];
-  };
-  function syncBrushRows(): void {
-    const el = panels.brushes.querySelector<HTMLElement>("[data-brush-rows]"), b = brush();
-    if (!el) return;
-    const key = `${b.id}|${b.sizePressure !== null}|${b.opacityPressure !== null}`;
-    if (brushRows && key === brushRowsKey && el.firstChild) return brushRows.sync();
-    brushRowsKey = key;
-    brushRows = host.settingRows(el, {
-      sections: () => [{ title: "", items: BRUSH_ROWS() }],
-      get: (k) => {
-        const x = brush();
-        return k === "size" ? sizeOf(x) : k === "opacity" ? Math.round(opacityOf(x) * 100) : k === "sizePressure" ? x.sizePressure !== null : k === "opacityPressure" ? x.opacityPressure !== null : k === "sizeMin" ? Math.round((x.sizePressure ?? 0) * 100) : Math.round((x.opacityPressure ?? 0) * 100);
-      },
-      // commands: painting.size, painting.opacity, painting.brushPressure (a row changed)
-      set: (k, v) => {
-        if (k === "size") host.runCommand("size", { px: Number(v) });
-        else if (k === "opacity") host.runCommand("opacity", { value: Number(v) / 100 });
-        else if (k === "sizePressure" || k === "opacityPressure") host.runCommand("brushPressure", { what: k === "sizePressure" ? "size" : "opacity", on: v === true });
-        else host.runCommand("brushPressure", { what: k === "sizeMin" ? "size" : "opacity", on: true, min: Number(v) / 100 });
-      },
-      reset: (keys) => {
-        for (const st of keys) {
-          if (st.k === "size") host.runCommand("size", { px: Number(st.def) });
-          else if (st.k === "opacity") host.runCommand("opacity", { value: Number(st.def) / 100 });
-          else if (st.t === "toggle") host.runCommand("brushPressure", { what: st.k === "sizePressure" ? "size" : "opacity", on: st.def });
-          else host.runCommand("brushPressure", { what: st.k === "sizeMin" ? "size" : "opacity", on: true, min: Number(st.def) / 100 });
-        }
-      },
-      noHeads: true,
-    });
-    brushRows.build();
-  }
   // view-state: (the brushes found by name as it is typed)
   bars.brushes!.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
@@ -1486,18 +1441,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (t.matches("[data-brush-tag]")) host.runCommand("brushTag", { tag: (t as HTMLSelectElement).value });
   });
 
-  // the pressure curve's editor: kept by the command painting.curve when a point is let go
-  function drawCurve(): void {
-    const c = panels.brushes.querySelector<HTMLCanvasElement>("[data-curve]");
-    if (c) paintCurve(c, prefs.curve);
-  }
-  editCurve(panels.brushes, "[data-curve]", () => prefs.curve, paintCurve, (points) => host.runCommand("curve", { points }));
-  // commands: painting.brush, painting.curve, painting.brushPressure (a brush picked, the curve reset, a pressure switch)
+  // commands: painting.brush (a brush picked)
   panels.brushes.addEventListener("click", (e) => {
     const t = e.target as HTMLElement;
     const b = t.closest<HTMLElement>("[data-brush]");
     if (b) host.runCommand("brush", { id: b.dataset["brush"] });
-    if (t.closest("[data-curve-reset]")) host.runCommand("curve", { points: [] });
     const bm = t.closest<HTMLElement>("[data-brush-menu]");
     if (bm) brushListMenu(bm);
     const tm = t.closest<HTMLElement>("[data-tag-menu]");
@@ -2598,6 +2546,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     { name: "Manage Resource Libraries…", icon: "library", hint: "Bundles: their facts, on or off", does: ["bundles", {}] },
     { name: "Manage Resources…", icon: "library", hint: "List, delete and bring in resources", does: ["resources", {}] },
     { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
+    { name: "Tablet Settings…", icon: "tabletTest", hint: "The pressure curve for every brush", does: ["tabletSettings", {}] },
     { name: "Tablet Tester…", icon: "tabletTest", hint: "What the pen and mouse report", does: ["tabletTester", {}] },
     { name: "Themes", icon: "tabAppearance", hint: "The app's colours", sub: ([["system", "System", "As your computer"], ["light", "Light", "Light colours"], ["dark", "Dark", "Dark colours"]] as const).map(([v, name, hint]): PaintMenuRow => ({ name, icon: "tabAppearance", hint, checked: host.theme() === v, does: ["theme", { theme: v }] })) },
     {
@@ -2818,7 +2767,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
       half.title = `${size ? "Smallest size" : "Lightest opacity"}: ${half.value} %`;
     }
     for (const x of [...root.querySelectorAll<HTMLElement>("[data-tool]"), ...panels.tools.querySelectorAll<HTMLElement>("[data-tool]")]) x.setAttribute("aria-pressed", String(x.dataset["tool"] === tool));
-    syncBrushRows();
     const bb = root.querySelector<HTMLSelectElement>("[data-brush-blend]");
     if (bb) bb.value = blendOf(b);
     root.querySelector("[data-eraser]")?.setAttribute("aria-pressed", String(eraser));
@@ -7186,9 +7134,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         prefs.curve = c;
         if (host.setting("curvePreset") !== "custom") host.keepSetting("curvePreset", "custom");
         keep();
-        drawCurve();
         return ok;
       }
+      case "tabletSettings":
+        openTabletSettings(imageCtx, { get: () => prefs.curve, keep: (points) => host.runCommand("curve", { points }), reset: () => host.runCommand("curve", { points: [] }) });
+        return ok;
       case "brushPressure": {
         const what = str(o["what"]);
         if (what !== "size" && what !== "opacity") return fail('"what" is size or opacity.');
