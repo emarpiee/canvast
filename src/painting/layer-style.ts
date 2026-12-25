@@ -4,7 +4,7 @@
  * Each shadow-like effect is the layer's alpha made into a selection, spread and blurred (the original's gaussian), its range and contour
  * applied, moved by its distance and angle, then filled with the effect's colour and blended at its opacity times the layer's.
  */
-import { LAYER_BLEND_NAMES } from "./composite-ops";
+import { changesUnderClear, LAYER_BLEND_NAMES } from "./composite-ops";
 import { gaussianBlur, gaussReach } from "./filter-convolve";
 import { resolveResource, type FilterIO, type FilterImage } from "./filter-kit";
 import { paintGradient, type Gradient, type GradientShape } from "./gradient";
@@ -577,7 +577,7 @@ function replaceThrough(x: Ctx, pic: HTMLCanvasElement, a: Uint8Array, W: number
  * paint; the Stroke round its edge in place of what is there; Outer Glow over all. `blend` lays a picture of the painting's size over a
  * canvas by a mode at an opacity; `draw` draws a picture of the layer as the layer is drawn without a style (its opacity and mode).
  */
-export function drawStyled(to: Ctx, image: CanvasImageSource & { width: number; height: number }, s: LayerStyle, layer: { opacity: number }, blend: (to: Ctx, pic: HTMLCanvasElement, mode: BlendMode, opacity: number, box: Box) => void, draw: (to: Ctx, pic: CanvasImageSource, box: Box) => void, area?: Box): void {
+export function drawStyled(to: Ctx, image: CanvasImageSource & { width: number; height: number }, s: LayerStyle, layer: { opacity: number; blend?: string }, blend: (to: Ctx, pic: HTMLCanvasElement, mode: BlendMode, opacity: number, box: Box) => void, draw: (to: Ctx, pic: CanvasImageSource, box: Box) => void, area?: Box): void {
   // (the box being drawn and the effects' reach round it, as the original works out each effect only where it is needed; the whole
   // painting only when an effect depends on the whole layer: an overlay or stroke fill lined up with the layer, a bevel's texture)
   const whole = !area || wholeLayer(s);
@@ -592,6 +592,28 @@ export function drawStyled(to: Ctx, image: CanvasImageSource & { width: number; 
   if (ix1 > ix0 && iy1 > iy0) sx.drawImage(image, ix0, iy0, ix1 - ix0, iy1 - iy0, ix0 - (box.x0 - pad), iy0 - (box.y0 - pad), ix1 - ix0, iy1 - iy0);
   const pp = sx.getImageData(0, 0, w, h).data, alpha = new Uint8Array(w * h), own = new Uint8Array(W * H), px = new Uint8ClampedArray(W * H * 4);
   for (let i = 0; i < w * h; i++) alpha[i] = pp[i * 4 + 3]!;
+  // (a mode that takes what is under away where it is clear reaches past the paint)
+  const clears = [layer.blend ?? "normal", s.dropShadow.on && s.dropShadow.blend, s.outerGlow.on && s.outerGlow.blend, s.bevel.on && s.bevel.shadowBlend, s.bevel.on && s.bevel.highlightBlend].some((m) => !!m && changesUnderClear(m));
+  if (!whole && !clears) {
+    // (only round the layer's paint, as the original works out effects in the layer's own bounds: past its reach every effect is
+    // nothing, or kept only where there is paint, so the box drawn shrinks to the paint and the reach round it, the same pixels)
+    let mx0 = w, my0 = -1, mx1 = -1, my1 = -1;
+    for (let y = 0; y < h; y++) {
+      const r = y * w;
+      for (let x = 0; x < w; x++)
+        if (alpha[r + x]) {
+          if (my0 < 0) my0 = y;
+          my1 = y;
+          if (x < mx0) mx0 = x;
+          if (x > mx1) mx1 = x;
+        }
+    }
+    if (my0 < 0) return;
+    const ox = box.x0 - pad, oy = box.y0 - pad;
+    const tight: Box = { x0: Math.max(box.x0, ox + mx0 - pad), y0: Math.max(box.y0, oy + my0 - pad), x1: Math.min(box.x1, ox + mx1 + 1 + pad), y1: Math.min(box.y1, oy + my1 + 1 + pad) };
+    if (tight.x1 <= tight.x0 || tight.y1 <= tight.y0) return;
+    if (tight.x0 > box.x0 || tight.y0 > box.y0 || tight.x1 < box.x1 || tight.y1 < box.y1) return drawStyled(to, image, s, layer, blend, draw, tight);
+  }
   for (let y = 0; y < H; y++) {
     own.set(alpha.subarray((y + pad) * w + pad, (y + pad) * w + pad + W), y * W);
     px.set(pp.subarray(((y + pad) * w + pad) * 4, ((y + pad) * w + pad + W) * 4), y * W * 4);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.393 — Layer styles only round the paint (2026-12-26)
+
+- **Changed:** a layer style's effects are worked out only round the layer's paint and as far as they reach, as in the original, same pixels; a big painting with styled layers of a few strokes each worked them out over the whole painting ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `drawStyled` shrinks its box to the paint's bounds plus the style's reach (not with a whole-layer style, nor a mode that takes away what is under where it is clear: `changesUnderClear`, shared with `blendLayer`).
+- Brush compare: steady copies of Impasto-details (no scatter, size, ratio or rotation), with its masking brush steady or at full size.
+
 ## 1.4.392 — Blurs skip empty parts (2026-12-26)
 
 - **Changed:** a blur, sharpen or other kernel filter (on a filter mask, a filter layer or from the Filters menu) skips the parts of a layer with nothing in them, same pixels; a big painting with blurred layers of a few strokes each took minutes to open ([Painting layers](MANUAL.md#painting-layers)).

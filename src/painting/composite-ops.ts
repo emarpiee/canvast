@@ -826,9 +826,14 @@ function layerOp(id: string): LayerOp {
  * A layer's pixels `src` composited onto `dst` (both RGBA, the same size) by mode `id` at `opacity` (0..1), as the original composites a
  * layer onto what is under it: the mode's colour where both have paint, each one's own where only it has, the alpha joined.
  */
+/** Whether a layer mode changes what is under even where the layer is clear (it takes it away there). */
+export const changesUnderClear = (id: string): boolean => {
+  const k = compositeId(id);
+  return k === "copy" || k === "destination-in" || k === "destination-atop";
+};
 export function blendLayer(dst: Uint8ClampedArray, src: Uint8ClampedArray, id: string, opacity: number): void {
   // (the modes that take what is under away where the layer is clear run on every pixel; the rest only where the layer has paint)
-  const k = compositeId(id), op = layerOp(id), op8 = u8f(opacity), every = k === "copy" || k === "destination-in" || k === "destination-atop";
+  const op = layerOp(id), op8 = u8f(opacity), every = changesUnderClear(id);
   for (let i = 0; i < dst.length; i += 4) if (every || src[i + 3]) op(dst, src, i, op8);
 }
 

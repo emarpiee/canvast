@@ -1881,7 +1881,7 @@ export class Painting {
       // (a layer with effects: its style draws it, as the original's)
       if (img && hasEffects(n.style) && img instanceof HTMLCanvasElement && !n.inherit) {
         // (worked out in the box drawn and the effects' reach round it)
-        drawStyled(x, img, n.style!, { opacity: n.opacity }, (to, pic, mode, op, box) => drawBlended(to, pic, mode, op, box), (to, pic, box) => drawBlended(to, pic, n.blend, n.opacity, box), b);
+        drawStyled(x, img, n.style!, { opacity: n.opacity, blend: n.blend }, (to, pic, mode, op, box) => drawBlended(to, pic, mode, op, box), (to, pic, box) => drawBlended(to, pic, n.blend, n.opacity, box), b);
         if (under) keepChannels(x, under, flags!, b);
         for (const c of made) this.give(c);
         continue;

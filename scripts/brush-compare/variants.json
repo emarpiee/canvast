@@ -75,13 +75,6 @@
   },
   {
     "from": "m)_RGBA_05_Impasto-details.kpp",
-    "name": "v_Impasto-details_rotation-off.kpp",
-    "set": {
-      "PressureRotation": "false"
-    }
-  },
-  {
-    "from": "m)_RGBA_05_Impasto-details.kpp",
     "name": "v_Impasto-details_scatter-off.kpp",
     "set": {
       "PressureScatter": "false"
@@ -89,9 +82,35 @@
   },
   {
     "from": "m)_RGBA_05_Impasto-details.kpp",
-    "name": "v_Impasto-details_ratio-off.kpp",
+    "name": "v_Impasto-details_steady.kpp",
     "set": {
-      "PressureRatio": "false"
+      "PressureScatter": "false",
+      "PressureSize": "false",
+      "PressureRatio": "false",
+      "PressureRotation": "false"
+    }
+  },
+  {
+    "from": "m)_RGBA_05_Impasto-details.kpp",
+    "name": "v_Impasto-details_steady-mask-steady.kpp",
+    "set": {
+      "PressureScatter": "false",
+      "PressureSize": "false",
+      "PressureRatio": "false",
+      "PressureRotation": "false",
+      "MaskingBrush/Preset/PressureRotation": "false",
+      "MaskingBrush/Preset/PressureMirror": "false"
+    }
+  },
+  {
+    "from": "m)_RGBA_05_Impasto-details.kpp",
+    "name": "v_Impasto-details_steady-mask-1.kpp",
+    "set": {
+      "PressureScatter": "false",
+      "PressureSize": "false",
+      "PressureRatio": "false",
+      "PressureRotation": "false",
+      "MaskingBrush/MasterSizeCoeff": "1"
     }
   }
 ]
