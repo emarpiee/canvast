@@ -45,7 +45,6 @@ Everything about canvast, every tool, setting and limit, is in the manual. Read 
 | [The Library](MANUAL.md#the-library) | [Licence](MANUAL.md#licence) |
 | [Notes](MANUAL.md#notes) | |
 | [Exporting and sharing](MANUAL.md#exporting-and-sharing) | |
-| [Integration](MANUAL.md#integration) | |
 | [The endless canvas](MANUAL.md#the-endless-canvas) | |
 | [Your workspace and data](MANUAL.md#your-workspace-and-data) | |
 | [Privacy and hidden items](MANUAL.md#privacy-and-hidden-items) | |
