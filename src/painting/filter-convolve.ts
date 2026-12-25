@@ -84,6 +84,15 @@ function finish(dst: Uint8ClampedArray, di: number, r: number, g: number, b: num
   dst[di + 3] = Math.floor(al + 0.5);
 }
 const factorInv = (f: number): number => (f ? 1 / f : 1);
+/** Whether the first `n` values read are all zero (nothing under the kernel there: its sums are zero, exactly). */
+const emptyRead = (buf: Float64Array, n: number): boolean => {
+  for (let i = 0; i < n; i++) if (buf[i] !== 0) return false;
+  return true;
+};
+/** Rows `y0`..`y0 + bh` and columns `x0`..`x0 + bw` of `dst` written as zero sums would be (the same bytes the full sums give there). */
+function finishEmpty(dst: Uint8ClampedArray, w: number, x0: number, y0: number, bw: number, bh: number, fInv: number, off: number): void {
+  for (let y = 0; y < bh; y++) for (let x = 0; x < bw; x++) finish(dst, ((y0 + y) * w + x0 + x) * 4, 0, 0, 0, 0, fInv, off);
+}
 
 /** The box convolved with `K` into `dst` (`w` × `h` RGBA), as the original's spatial worker. */
 function convolve(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
@@ -107,6 +116,11 @@ function convolveDirect(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
   for (let y0 = 0; y0 < h; y0 += band) {
     const bh = Math.min(band, h - y0);
     readWeighted(io, cols, rowsOf(io, io.y0 + y0 - hy, bh + kh - 1), buf);
+    // (a band with nothing under it: no sums to make)
+    if (emptyRead(buf, pw * (bh + kh - 1) * 4)) {
+      finishEmpty(dst, w, 0, y0, w, bh, fInv, off);
+      continue;
+    }
     for (let y = 0; y < bh; y++)
       for (let x = 0; x < w; x++) {
         const b = (y * pw + x) * 4;
@@ -200,6 +214,11 @@ function convolveFFT(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
     for (let tx = 0; tx < w; tx += tw) {
       const bw = Math.min(tw, w - tx), bh = Math.min(th, h - ty), iw = bw + kw - 1, ih = bh + kh - 1;
       readWeighted(io, colsOf(io, io.x0 + tx - hx, iw), rowsOf(io, io.y0 + ty - hy, ih), buf);
+      // (a tile with nothing under it: its transforms are all zero, so are its sums)
+      if (emptyRead(buf, iw * ih * 4)) {
+        finishEmpty(dst, w, tx, ty, bw, bh, fInv, off);
+        continue;
+      }
       ar.fill(0), ai.fill(0), br.fill(0), bi.fill(0);
       for (let y = 0; y < ih; y++)
         for (let x = 0; x < iw; x++) {

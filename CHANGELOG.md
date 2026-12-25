@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.392 — Blurs skip empty parts (2026-12-26)
+
+- **Changed:** a blur, sharpen or other kernel filter (on a filter mask, a filter layer or from the Filters menu) skips the parts of a layer with nothing in them, same pixels; a big painting with blurred layers of a few strokes each took minutes to open ([Painting layers](MANUAL.md#painting-layers)).
+
 ## 1.4.391 — Ratio squashes picture tips (2026-12-26)
 
 - **Fixed:** a brush's Ratio option now squashes a picture tip as it does a round one, as in the original; picture tips kept their full height, so brushes such as the RGBA Impasto ones painted taller dabs and scattered them further ([Painting brushes](MANUAL.md#painting-brushes)).
