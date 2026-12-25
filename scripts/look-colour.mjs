@@ -40,6 +40,15 @@ try {
   }
   await run("painting.dockPanel", { panel: "colour", float: false });
   await page.waitForTimeout(400);
+  // (the menus: the colour model list with its words, and the Filter menu: names over descriptions, one line a row)
+  await panel.locator(".cp-model").click().catch((e) => console.log("model list", String(e).slice(0, 120)));
+  await page.waitForTimeout(400);
+  await page.locator(".combo-pop").screenshot({ path: "look-menu-models.png" }).catch((e) => console.log("model list shot", String(e).slice(0, 120)));
+  await page.keyboard.press("Escape");
+  await page.locator("[data-filter-menu]").first().click().catch((e) => console.log("filter menu", String(e).slice(0, 120)));
+  await page.waitForTimeout(400);
+  await page.locator(".pop-menu").last().screenshot({ path: "look-menu-filter.png" }).catch((e) => console.log("filter shot", String(e).slice(0, 120)));
+  await page.keyboard.press("Escape");
   // (the panel put in a box of each size, as a docked or floated panel of that size is: what it does with the room it is given)
   await panel.evaluate((p) => {
     const host = document.createElement("div");

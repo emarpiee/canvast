@@ -29,6 +29,7 @@ import {
   parseColour,
   rgbToHex,
   toRgb,
+  MODEL_LETTERS,
   turned,
   type Colour,
   type Harmony,
@@ -55,6 +56,10 @@ export interface Labels {
   views: Record<View, string>;
   /** Names of the three channels per model: [hue, second, third]. */
   channels: Record<Model, readonly [string, string, string]>;
+  /** Each channel's letter beside its slider and its number, as the model's own name spells it (HSY' is H, S, Y: Y for luma). */
+  letters: Record<Model, readonly [string, string, string]>;
+  /** Each model in a few words (shown after its name in the list), then what it is good for (shown when the pointer rests on it). */
+  modelHelp: Record<Model, readonly [string, string]>;
   formats: Record<TextFormat, string>;
   harmonies: Record<Harmony, string>;
   modelGroup: string;
@@ -214,6 +219,16 @@ const DEFAULT_LABELS: Labels = {
   models: { okhsl: "OKHSL", okhsv: "OKHSV", oklch: "OKLCH", hsv: "HSV", hsl: "HSL", hsi: "HSI", hsy: "HSY'" },
   views: VIEW_LABELS,
   channels: { okhsl: ["Hue", "Saturation", "Lightness"], okhsv: ["Hue", "Saturation", "Value"], oklch: ["Hue", "Chroma", "Lightness"], hsv: ["Hue", "Saturation", "Value"], hsl: ["Hue", "Saturation", "Lightness"], hsi: ["Hue", "Saturation", "Intensity"], hsy: ["Hue", "Saturation", "Luma"] },
+  letters: MODEL_LETTERS,
+  modelHelp: {
+    okhsl: ["Even lightness", "Lightness looks the same in every hue: change the hue and a value study keeps its values."],
+    okhsv: ["Even and vivid", "As HSV, but hues look evenly bright; full saturation is the strongest colour at each value. A good everyday choice."],
+    oklch: ["Chroma as seen", "Lightness, chroma (how colourful) and hue as the eye sees them; a colour no screen can show is brought back inside."],
+    hsv: ["Classic value", "The classic picker: value 100 is the brightest a hue gets. Hues at one value can look very different in brightness."],
+    hsl: ["Classic lightness", "Lightness 50 is the pure hue, 0 black and 100 white. Simple, but a yellow and a blue at one lightness look far apart."],
+    hsi: ["Average brightness", "Intensity is the plain average of red, green and blue: every pure hue has the same intensity."],
+    hsy: ["Luma brightness", "Y is luma: brightness weighted as the eye sees red, green and blue, so it follows a colour's value. Good for choosing colours by value."],
+  },
   formats: { hex: "HEX", rgb: "RGB", oklch: "OKLCH" },
   harmonies: { complementary: "Complement", split: "Split", triad: "Triad", analogous: "Analogous", tetrad: "Tetrad" },
   modelGroup: "Colour model",
@@ -344,7 +359,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   root.innerHTML = `
     <div class="cp-bar">
       <div class="cp-row cp-bar-row">
-        <select class="cp-select cp-model" data-model-select aria-label="${esc(L.modelGroup)}" title="${esc(L.modelGroup)}">${MODELS.map((m) => `<option value="${m}">${esc(L.models[m])}</option>`).join("")}</select>
+        <select class="cp-select cp-model" data-model-select aria-label="${esc(L.modelGroup)}" title="${esc(L.modelGroup)}">${MODELS.map((m) => `<option value="${m}" data-hint="${esc(L.modelHelp[m][0])}" title="${esc(L.modelHelp[m][1])}" data-title="${esc(L.modelHelp[m][1])}">${esc(L.models[m])}</option>`).join("")}</select>
         <select class="cp-select cp-view" data-view-select aria-label="${esc(L.layout)}">${views.map((v) => `<option value="${v}">${esc(L.views[v])}</option>`).join("")}</select>
         <span class="cp-tools"><button type="button" class="cp-tool" data-sliders-toggle aria-pressed="${withSliders}" title="${esc(L.sliders)}" aria-label="${esc(L.sliders)}">${SLIDERS}</button>
         ${eye ? `<button type="button" class="cp-tool" data-eye title="${esc(L.eyedropper)}" aria-label="${esc(L.eyedropper)}">${EYE}</button>` : ""}
@@ -589,7 +604,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   function showModel(): void {
     const names = L.channels[model];
     for (let i = 0; i < 3; i++) {
-      labels[i]!.textContent = stripLabels[i]!.textContent = names[i]![0]!;
+      labels[i]!.textContent = stripLabels[i]!.textContent = L.letters[model][i]!;
       labels[i]!.title = names[i]!;
       for (const el of [sliders[i]!, rowNums[i]!, stripNums[i]!]) el.setAttribute("aria-label", L.field(names[i]!));
     }

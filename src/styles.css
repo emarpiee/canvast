@@ -3095,7 +3095,9 @@ input[data-scrub-input]:focus { cursor: text; }
 .pop-menu .menu-tick { margin-left: auto; display: inline-flex; }
 .pop-menu .menu-gap { display: inline-flex; justify-content: center; width: 16px; font-size: var(--text-sm); color: var(--hud-muted); }
 .pop-menu .menu-text { display: grid; gap: 1px; padding: var(--s-2) 0; }
-.pop-menu .menu-hint { font-size: var(--text-sm); color: var(--hud-muted); }
+/* (a row's name and its description told apart at a glance: the name heavier, the description a size smaller and quieter) */
+.pop-menu .menu-text > span:first-child { font-weight: var(--weight-medium); }
+.pop-menu .menu-hint { font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--hud-muted); }
 .pop-menu button.is-checked { background: var(--hud-hover); }
 .pop-menu .menu-tick svg { color: var(--hud-accent-text); }
 

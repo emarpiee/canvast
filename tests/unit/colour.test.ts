@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHROMA_REF, MODELS, TEXT_FORMATS, colourToHex, contrastRatio, convert, formatColour, fromRgb, harmonies, hexToTriple, oklchEdge, oklchToRgb, paintPlane, parseColour, parseHex, rgbToHex, rgbToOklch, toRgb, tripleToHex } from "../../src/colour-picker/colour";
+import { CHROMA_REF, MODELS, MODEL_LETTERS, TEXT_FORMATS, colourToHex, contrastRatio, convert, formatColour, fromRgb, harmonies, hexToTriple, oklchEdge, oklchToRgb, paintPlane, parseColour, parseHex, rgbToHex, rgbToOklch, toRgb, tripleToHex } from "../../src/colour-picker/colour";
 
 const SAMPLES: [number, number, number][] = [[0, 0, 0], [255, 255, 255], [255, 0, 0], [0, 255, 0], [0, 0, 255], [255, 255, 0], [0, 255, 255], [255, 0, 255], [31, 35, 41], [37, 99, 235], [220, 38, 38], [22, 163, 74], [128, 128, 128], [250, 240, 10], [3, 2, 1]];
 
@@ -20,6 +20,20 @@ describe("colour maths", () => {
       const dark = toRgb(model, 200, 0.5, 0.2);
       const light = toRgb(model, 200, 0.5, 0.8);
       expect(light[0] + light[1] + light[2]).toBeGreaterThan(dark[0] + dark[1] + dark[2]);
+    });
+    it(`${model}: its channels' letters are its name's, and its third channel measures what its letter says`, () => {
+      // (the letters beside the sliders and numbers: HSY' is H S Y, never L; OKLCH is H C L)
+      expect([...MODEL_LETTERS[model]].sort().join("")).toBe([...model.replace(/^ok/, "").toUpperCase()].sort().join(""));
+      expect(new Set(MODEL_LETTERS[model]).size).toBe(3);
+      // (luma rates pure green far brighter than pure blue; value, lightness and intensity rate the primaries alike)
+      const third = (r: number, g: number, b: number): number => fromRgb(model, r, g, b).x;
+      const [red, green, blue] = [third(255, 0, 0), third(0, 255, 0), third(0, 0, 255)];
+      if (model === "hsy") expect(green - blue).toBeGreaterThan(0.3);
+      if (model === "hsv" || model === "hsl" || model === "hsi") {
+        expect(Math.abs(red - green)).toBeLessThan(1e-6);
+        expect(Math.abs(green - blue)).toBeLessThan(1e-6);
+      }
+      if (model.startsWith("ok")) expect(green).toBeGreaterThan(blue); // (perceptual lightness: green is lighter than blue)
     });
     it(`${model}: a grey keeps the hue it was given`, () => {
       expect(fromRgb(model, 90, 90, 90, 123).h).toBe(123);

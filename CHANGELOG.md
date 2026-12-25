@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.364 — Your colour panel and menu feedback (2026-12-25)
+
+- **Changed:** the Colour panel's tools (sliders, eyedropper, settings, and the turn-back button while something is turned) sit in its top right corner beside the two colour squares; the history's colours are spaced as the saved ones and never cut at the edges; the square and the parts under it are one column in the middle ([Painting](MANUAL.md#painting))
+- **Fixed:** HSY' showed its third number as L; it is Y (luma). Every colour model's letters are its own now, and a test checks each model's letters and what its third number measures ([Colour picker](MANUAL.md#the-colour-picker))
+- **Added:** each colour model in the list has a few words after its name and, on hover, what it is good for ([Colour picker](MANUAL.md#the-colour-picker))
+- **Added:** Settings › Painting › Clipping: a layer that inherits alpha shows through everything under it in its group (the original's way) or only the layer right under it, as most painting programs and PSD files ([Painting](MANUAL.md#painting))
+- **Fixed:** a menu that stays open (the Layers panel's settings) jumped to the window's corner when one of its switches was clicked ([Painting](MANUAL.md#painting))
+- **Changed:** a panel in tabs shows its name once, on its tab ([Painting](MANUAL.md#painting))
+- **Changed:** curves (pressure, a brush's sensors, a filter's) show their end points whole; the Filter menu's groups name their first filter and how many more, on one line; every menu's names stand out from their descriptions ([Painting](MANUAL.md#painting))
+
 ## 1.4.363 — Less memory between strokes (2026-12-25)
 
 - **Changed:** the two sheets of the painting's size a stroke paints on are given back 3 seconds after the last stroke, as the spare sheets already were: a large painting at rest holds about 75 MB less, and strokes are as fast ([Painting](MANUAL.md#painting))

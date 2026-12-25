@@ -865,7 +865,7 @@ Take a colour from anywhere on the screen, with a magnifier of the pixels under 
 
 | Feature | What it does |
 | --- | --- |
-| **Models** | Chosen in the list at the start of the bar: OKHSL, OKHSV or OKLCH (CSS `oklch()`'s own lightness, chroma and hue), made so equal steps look equal; or the classic HSV, HSL, HSI and HSY' of painting programs (HSY' weighs each channel by how light it looks) |
+| **Models** | Chosen in the list at the start of the bar: OKHSL, OKHSV or OKLCH (CSS `oklch()`'s own lightness, chroma and hue), made so equal steps look equal; or the classic HSV, HSL, HSI and HSY' of painting programs (HSY' weighs each channel by how light it looks). Each model in the list has a few words after its name, and resting the pointer on it says what it is good for; the letters beside the sliders are the model's own (HSY' shows H, S and Y) |
 | **Layouts** | *Wheel and square* (a hue wheel round a square), *Wheel and triangle* (the hue at full strength, white and black at its corners), *Colour disc* (the hue round it, the saturation out from its middle, the lightness on a slider), *Square and slider* (a square with a hue slider) and *Sliders* |
 | **Sliders** | The button beside the layout shows the three sliders under any shape (the wheel's square, the triangle, the disc), each with its number |
 | **Turning** | Drag inside the ring, round the square or the triangle (a quiet circle shows where), to turn it; hold `Ctrl` and drag the ring (or the disc) to turn the hues round it; `Shift` turns in steps of 15°. A double-click there, or the round arrow in the corner, sets them upright again. The picker keeps the turns for next time |
@@ -1359,6 +1359,7 @@ Everything the Painting view keeps is the workspace's: on every device that open
 | Canvas input | What the mouse wheel does (zoom or move), how far `4` and `6` turn the canvas, which pie the right button opens |
 | Display | Graphics acceleration; the checkers where a painting is see-through (their size in screen px, their two colours, and **Move checkers** to scroll them with the painting); the colour around the painting; the pixel grid's colour and the zoom it shows from (View › **Show Pixel Grid** turns it on or off) |
 | Colour | How many colours the colour history keeps |
+| Clipping | What a layer that inherits alpha shows through: **Whole group under** (everything under it in its group, the original's way) or **Layer under** (only the layer right under it, as most painting programs and PSD files: the clipped layers over a layer drawn together on it, with that layer's opacity and blending) |
 | Quick keys | The long press time, how fast the drag-to-change keys change a value and how far the pointer moves before they start; the pies' size, icon size, middle size, fade-in, opacity, highlight and colour |
 ## Comics and storyboards
 

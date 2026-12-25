@@ -18,6 +18,8 @@ export type Model = "okhsl" | "okhsv" | "oklch" | "hsv" | "hsl" | "hsi" | "hsy";
  * by its own formulas: HSI with equal weights on sRGB, HSY' with Rec. 709 luma on linear light and a gamma of 2.2 on the luma).
  */
 export const MODELS: readonly Model[] = ["okhsl", "okhsv", "oklch", "hsv", "hsl", "hsi", "hsy"];
+/** Each model's channels by their letters, in the order of a triple (hue, then the model's second and third): as its name spells them. */
+export const MODEL_LETTERS: Record<Model, readonly [string, string, string]> = { okhsl: ["H", "S", "L"], okhsv: ["H", "S", "V"], oklch: ["H", "C", "L"], hsv: ["H", "S", "V"], hsl: ["H", "S", "L"], hsi: ["H", "S", "I"], hsy: ["H", "S", "Y"] };
 /** The classic models: channels straight from sRGB numbers, not perceptual. */
 export const isClassic = (m: Model): m is "hsv" | "hsl" | "hsi" | "hsy" => m === "hsv" || m === "hsl" || m === "hsi" || m === "hsy";
 

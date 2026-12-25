@@ -15,6 +15,7 @@ import { placeMenu } from "./more-menu";
  * - An option's `data-style` is its row's own look (a font in its own letters), its `data-hint` a quieter word after the name.
  * - An option with `data-font` is a font (ui/font-choice.ts): the select's `data-sample` (else its name) in its letters, its name after it,
  *   its `data-title` (the file) on hover, found by either.
+ * - Any option's `data-title` shows when the pointer rests on its row (what it is for).
  */
 const DWELL_MS = 900;
 
@@ -119,8 +120,9 @@ function openFor(select: HTMLSelectElement, query = ""): void {
       it.classList.add("is-font");
       pop.classList.add("is-fonts");
       it.dataset["find"] = `${name} ${o.dataset["title"] ?? ""}`;
-      if (o.dataset["title"]) it.title = o.dataset["title"];
     } else if (o.dataset["style"]) it.style.cssText = o.dataset["style"]; // (a font shown in its own letters)
+    // (what the choice is, on hover: a font's file, a colour model's use)
+    if (o.dataset["title"]) it.title = o.dataset["title"];
     if (o.dataset["hint"]) {
       const h = document.createElement("span");
       h.className = "combo-hint";

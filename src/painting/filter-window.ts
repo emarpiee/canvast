@@ -408,7 +408,8 @@ export function filterMenuRows(last: FilterRun | null): PaintMenuRow[] {
     ...FILTER_GROUPS.map((g, i) => ({
       name: g.name,
       icon: "slidersHorizontal",
-      hint: g.ids.map((id) => FILTERS[id]!.menu).join(", "),
+      // (short, so the row stays one line: its first filter, then how many more its list beside it holds)
+      hint: g.ids.length === 1 ? FILTERS[g.ids[0]!]!.menu : `${FILTERS[g.ids[0]!]!.menu} and ${g.ids.length - 1} more`,
       ...(i === 0 ? { sep: true } : {}),
       sub: g.ids.map((id) => ({ name: FILTERS[id]!.menu + (asks(id) ? "…" : ""), icon: "slidersHorizontal", hint: FILTERS[id]!.keys ?? (asks(id) ? "Its window, with a preview" : "At once"), does: ["filter", { filter: id, ask: true }] as const })),
     })),
