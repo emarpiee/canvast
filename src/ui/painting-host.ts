@@ -105,6 +105,17 @@ const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read:
 // (the package's panels, named here so the commands list them before the package is read)
 const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"];
 const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Versions", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colors Mixer", artistic: "Artistic Color Selector", gamut: "Gamut Masks", brushHud: "On-Canvas Brush Editor", taskSets: "Task Sets", touch: "Touch" };
+/** Each panel's icon and what it is for, in the Panels menu (the icon of the same thing elsewhere in the app). */
+const PANEL_HELP: Record<PanelId, readonly [keyof typeof ICONS, string]> = {
+  tools: ["blocks", "Every tool, by its icon"], brushes: ["penBrush", "Brushes, size and pressure"], colour: ["rainbow", "The colour you paint with"],
+  toolOptions: ["toolOptions", "The tool's own settings"], layers: ["layers", "Layers, groups and masks"], versions: ["folderClock", "Saved versions to go back to"],
+  recorder: ["film", "Records the painting as it grows"], history: ["history", "Every step, to go back to"], presetHistory: ["galleryThumbnails", "Brushes used lately"],
+  patterns: ["layoutGrid", "Patterns to paint and fill with"], gridGuides: ["rulerIcon", "Grid, guides and snapping"], overview: ["scanEye", "The whole painting, small"],
+  compositions: ["squareStack", "Saved sets of shown layers"], histogram: ["activity", "How light and dark it is"], channels: ["blend", "Red, green and blue apart"],
+  palette: ["palette", "Saved colour sets"], snapshot: ["snapshot", "Copies of the painting now"], mixer: ["colourMixer", "Mix colours as paint"],
+  artistic: ["swatchBook", "Hue rings, as painters mix"], gamut: ["gamutMask", "Limit the colours you choose"], brushHud: ["sliders", "Brush settings by the cursor"],
+  taskSets: ["taskSet", "Recorded steps, run again"], touch: ["hand", "Big buttons for touch"],
+};
 /** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
@@ -474,7 +485,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         // (as the original's Settings › Dockers: every panel by its name, in the order of the alphabet, ticked when shown; a press shows or
         // hides it and the menu closes)
         const rows = ids().map((id) => ({ id, title: titleOf(id) })).sort((x, y) => x.title.localeCompare(y.title));
-        openMoreMenu(btn, rows.map(({ id, title }) => ({ label: title, icon: ICONS.panelRight, hint: "", checked: !!dock?.isShown(id), disabled: !!dock?.isFixed(id), command: "painting.showPanel", run: () => void commands.press("painting.showPanel", { panel: id }) })), "Panels");
+        openMoreMenu(btn, rows.map(({ id, title }) => ({ label: title, icon: ICONS[PANEL_HELP[id][0]], hint: PANEL_HELP[id][1], checked: !!dock?.isShown(id), disabled: !!dock?.isFixed(id), command: "painting.showPanel", run: () => void commands.press("painting.showPanel", { panel: id }) })), "Panels");
         return;
       }
       const ws = t.closest<HTMLElement>("[data-workspaces]");

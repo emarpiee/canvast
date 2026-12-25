@@ -49,6 +49,11 @@ try {
   await page.waitForTimeout(400);
   await page.locator(".pop-menu").last().screenshot({ path: "look-menu-filter.png" }).catch((e) => console.log("filter shot", String(e).slice(0, 120)));
   await page.keyboard.press("Escape");
+  // (the Panels menu: each panel's own icon and what it is for)
+  await page.locator("[data-panels]").first().click().catch((e) => console.log("panels menu", String(e).slice(0, 120)));
+  await page.waitForTimeout(400);
+  await page.locator(".pop-menu").last().screenshot({ path: "look-menu-panels.png" }).catch((e) => console.log("panels shot", String(e).slice(0, 120)));
+  await page.keyboard.press("Escape");
   // (the Layers panel with its find row open: colour labels, the name to find, then blending and opacity)
   await run("painting.showPanel", { panel: "layers", on: true });
   await page.getByRole("button", { name: "Filter the layers" }).first().click().catch((e) => console.log("layers filter", String(e).slice(0, 120)));
