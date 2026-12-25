@@ -174,6 +174,22 @@ try {
       await page.waitForFunction((n) => window.__canvastDebug.painting().layers?.length >= n, layers.length, { timeout: 120000 });
     });
     console.log(JSON.stringify({ longestStop: await longest() }));
+    // (right after the open, as a person does: the pointer only moved over the painting, nothing pressed; the cursor must follow at once,
+    // and the app at rest must not stay busy: how long the longest stop is while hovering, and how much of ten idle seconds the app works)
+    await ticks();
+    await time("hover after open", async () => {
+      for (let i = 0; i < 180; i++) { await page.mouse.move(mid.x - 300 + (i % 60) * 10, mid.y + Math.sin(i / 7) * 120); await wait(16); }
+    });
+    console.log(JSON.stringify({ hoverLongestStop: await longest() }));
+    {
+      const busy = await page.evaluate(() => new Promise((r) => {
+        let ms = 0, n = 0, worst = 0;
+        const o = new PerformanceObserver((l) => { for (const e of l.getEntries()) { ms += e.duration; n++; worst = Math.max(worst, e.duration); } });
+        o.observe({ type: "longtask" });
+        setTimeout(() => { o.disconnect(); r({ longTasks: n, busyMs: Math.round(ms), worstMs: Math.round(worst) }); }, 10000);
+      }));
+      console.log(JSON.stringify({ idleAfterOpen10s: busy }));
+    }
     await ticks();
     await time("stroke after open", strokeOnce);
     console.log(JSON.stringify({ longestStop: await longest() }));
