@@ -8,7 +8,7 @@ const run = async (id, o = {}) => {
   const r = await page.evaluate(([i, x]) => window.__canvastDebug.runCommand(i, x, "test"), [id, o]);
   if (!r?.ok) throw new Error(`${id}: ${r?.error ?? ""}`);
 };
-const SIZES = [["small", 330, 430], ["short", 330, 260], ["narrow", 240, 600], ["wide", 860, 330], ["large", 860, 760]];
+const SIZES = [["small", 330, 430], ["medium", 400, 470], ["short", 330, 260], ["narrow", 240, 600], ["wide", 860, 330], ["large", 860, 760]];
 try {
   await run("go.painting");
   await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 60000 });

@@ -197,6 +197,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const p = createColourPicker({
             // (no recent colours of its own: the panel's colour history beside it is that list)
             ...pickerPrefs(() => undefined, { recent: false }), screen: windowPicture, value, alpha: false, onChange: pick, sliders: false, fit: () => el.closest<HTMLElement>(".pt-panel") ?? el,
+            tools: el.closest(".pt-panel")?.querySelector<HTMLElement>("[data-picker-tools]"),
             sampler: eye.sampler(), onSampler: (s) => eye.onSampler(s), sample: (x, y, r) => eye.sample(x, y, r), onSample: (hex) => eye.onSample(hex), settings: eye.rows(),
           });
           el.append(p.el);

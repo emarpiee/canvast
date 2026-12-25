@@ -7,7 +7,7 @@
  *   --cp-text --cp-text-sm --cp-font --cp-mono                                                             type
  *   --cp-radius --cp-radius-sm --cp-gap --cp-gap-sm --cp-pad                                               shape and space
  *   --cp-thumb --cp-bar --cp-swatch --cp-field-h --cp-dot --cp-size (the ring, set from the `size` option)          sizes
- *   --cp-side-max (in a panel, the widest the parts beside or under the ring grow)
+ *   --cp-side-max --cp-side-min (in a panel, the widest the parts beside the ring grow; the narrowest the parts under it are)
  *
  * Light and dark: the defaults follow `prefers-color-scheme`. To choose one whatever the system says, set `data-cp-theme="light"` or
  * `data-cp-theme="dark"` on the picker, on any ancestor (the page, a panel) or on the `<colour-picker>` tag (the `theme` option and
@@ -23,7 +23,7 @@ export const PICKER_CSS = `
   --cp-accent: oklch(0.546 0.215 263); --cp-accent-fg: oklch(1 0 0); --cp-focus: oklch(0.546 0.215 263);
   --cp-text: 13px; --cp-text-sm: 11px; --cp-font: ui-sans-serif, system-ui, sans-serif; --cp-mono: ui-monospace, Menlo, Consolas, monospace;
   --cp-radius: 8px; --cp-radius-sm: 5px; --cp-gap: 10px; --cp-gap-sm: 6px; --cp-pad: 0px;
-  --cp-thumb: 16px; --cp-bar: 12px; --cp-swatch: 20px; --cp-side-max: 300px;
+  --cp-thumb: 16px; --cp-bar: 12px; --cp-swatch: 20px; --cp-side-max: 300px; --cp-side-min: 220px;
 }
 @media (prefers-color-scheme: dark) {
   :where(.cp) { ${DARK} color-scheme: dark; }
@@ -46,8 +46,10 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp[data-flow="row"] > * { grid-column: 2; margin-bottom: var(--cp-gap); }
 .cp[data-flow="row"] > :is(.cp-bar, .cp-settings) { grid-column: 1 / -1; }
 .cp[data-flow="row"] > :is(.cp-wheel, .cp-disc, .cp-plane) { grid-column: 1; grid-row: 2 / -1; margin-bottom: 0; align-self: start; }
-/* (under each other in a wide panel: the parts under the ring as wide as the ring or the cap, in the middle, as the ring is) */
-.cp[data-fit][data-flow="column"] > :not(.cp-wheel, .cp-disc, .cp-plane, .cp-bar, .cp-settings) { align-self: center; width: min(100%, max(var(--cp-size), var(--cp-side-max))); }
+/* (under each other: the ring and the parts under it in one column in the middle, the parts as wide as the ring (never narrower than their
+   numbers need): no empty block beside the ring, no empty strips beside the parts) */
+.cp[data-fit][data-flow="column"] > :is(.cp-wheel, .cp-disc, .cp-plane) { align-self: center; }
+.cp[data-fit][data-flow="column"] > :not(.cp-wheel, .cp-disc, .cp-plane, .cp-bar, .cp-settings) { align-self: center; width: min(100%, max(var(--cp-size), var(--cp-side-min))); }
 /* (in a panel: the bar's lists as wide as their names need, its tools at its right end) */
 .cp[data-fit] :is(.cp-model, .cp-view) { flex: none; }
 .cp[data-fit] .cp-tools { margin-inline-start: auto; }

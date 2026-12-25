@@ -3013,7 +3013,7 @@ button, select, input, textarea, summary, [role="tab"] { transition: background-
 .hud-bottom.no-readout > .hud-controls { margin-bottom: var(--edge); }
 
 /* The colour picker (ADR 0098): the standalone module in src/colour-picker takes its look from --cp-* properties; here they are the app's tokens. */
-.cp, .pt-strip { /* (a strip of colours takes the picker's look: its swatches are the picker's own) */
+.cp, .pt-strip, .pt-colour-tools { /* (a strip of colours and the picker's tools out of it take the picker's look: they are its own) */
   --cp-bg: var(--hud-bg); --cp-fg: var(--hud-fg); --cp-muted: var(--hud-muted); --cp-border: var(--hud-border); --cp-field: var(--hud-hover); --cp-hover: var(--hud-hover);
   --cp-accent: var(--hud-accent); --cp-accent-fg: var(--hud-accent-fg); --cp-focus: var(--hud-accent);
   --cp-text: var(--text-md); --cp-text-sm: var(--text-xs); --cp-font: var(--font-ui); --cp-mono: var(--font-mono);
@@ -4462,6 +4462,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-colours { display: flex; align-items: center; gap: var(--s-4); }
 /* (the Colour panel's two squares: the one swatch rule, below with the Palette's, sized here) */
 .pt-colours > .pt-swatch { width: var(--ctl); }
+/* (the picker's tool buttons in the panel's top right corner, where its row of squares leaves room) */
+.pt-colour-tools { margin-inline-start: auto; }
 .pt-colours > .pt-swatch.is-main { width: calc(var(--ctl) * 1.4); box-shadow: var(--hud-lift); }
 /* the colour history and the colours from the image: a strip standing beside the selector or lying under it, its squares in lines */
 /* (the panel's height all used: the selector and a standing strip take what the lying strips under them leave, the standing strip along the
@@ -4473,12 +4475,13 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-strip[hidden] { display: none; }
 .pt-strip[data-align="horizontal"] { grid-column: 1 / -1; }
 .pt-strip[data-align="vertical"] { flex-direction: column; grid-row: 1; align-self: stretch; min-height: 0; }
-.pt-strip-cells { display: grid; gap: var(--s-1); min-width: 0; min-height: 0; }
+/* (its colours spaced as the picker's saved colours, with room around them so their rings are never cut where it scrolls) */
+.pt-strip-cells { display: grid; gap: var(--cp-gap-sm); padding: var(--s-1); min-width: 0; min-height: 0; }
 .pt-strip[data-align="horizontal"] .pt-strip-cells { flex: 1; grid-auto-flow: column; grid-template-rows: repeat(var(--pt-lines), var(--pt-patch)); grid-auto-columns: var(--pt-patch); overflow-x: auto; }
 /* (its height never makes the row taller than the selector beside it: its squares take what is left there and scroll; so it holds no height of
    its own, and its width is its lines') */
 .pt-strip[data-align="vertical"] .pt-strip-cells { flex: 1; align-content: start; grid-template-columns: repeat(var(--pt-lines), var(--pt-patch)); grid-auto-rows: var(--pt-patch); overflow-y: auto; }
-.pt-strip:not(.is-fixed)[data-align="vertical"] .pt-strip-cells { contain: size; width: calc(var(--pt-lines) * var(--pt-patch) + (var(--pt-lines) - 1) * var(--s-1)); }
+.pt-strip:not(.is-fixed)[data-align="vertical"] .pt-strip-cells { contain: size; width: calc(var(--pt-lines) * var(--pt-patch) + (var(--pt-lines) - 1) * var(--cp-gap-sm) + 2 * var(--s-1)); }
 .pt-strip.is-fixed[data-align="horizontal"] .pt-strip-cells { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(auto-fill, var(--pt-patch)); grid-auto-rows: var(--pt-patch); overflow: visible; }
 .pt-strip.is-fixed[data-align="vertical"] .pt-strip-cells { max-height: none; overflow: visible; }
 

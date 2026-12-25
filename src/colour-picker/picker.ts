@@ -152,6 +152,9 @@ export interface PickerOptions {
    * picker is in the page. Other things in the box keep their room. `size` is then only the first size.
    */
   fit?: HTMLElement | (() => HTMLElement | null);
+  /** A place outside the picker for its tool buttons (sliders, eyedropper, settings), as a corner of the panel it is in that its bar
+   *  would leave empty; they keep working there. Left out: in its bar. */
+  tools?: HTMLElement | null | undefined;
   groups?: readonly SwatchGroup[];
   labels?: Partial<Labels>;
   /** "light" or "dark" whatever the system prefers (default "auto": it follows `prefers-color-scheme`). The same as `data-cp-theme` on the picker or on anything around it. */
@@ -395,6 +398,11 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   const triBox = q<HTMLCanvasElement>("[data-tri]");
   const triThumb = q<HTMLElement>("[data-tri-thumb]");
   const resets = [...root.querySelectorAll<HTMLButtonElement>("[data-turn-reset]")];
+  // (shown while something is turned; out of the picker with its tools, only while a view that turns is shown)
+  const syncResets = (): void => {
+    const turned = !!turn.shape || !!turn.hue, turns = view === "wheel" || view === "triangle" || view === "circle";
+    for (const b of resets) b.hidden = !turned || (!!options.tools && !turns);
+  };
   const slidersBtn = q<HTMLButtonElement>("[data-sliders-toggle]");
   const disc = q<HTMLElement>("[data-disc]");
   const discBox = q<HTMLCanvasElement>("[data-disc-box]");
@@ -441,7 +449,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const { H, W, B } = corners();
     const at = (p: [number, number]): string => `${p[0] - (size / 2 - r)}px ${p[1] - (size / 2 - r)}px`;
     triBox.style.clipPath = `polygon(${at(H)}, ${at(W)}, ${at(B)})`;
-    for (const b of resets) b.hidden = !turn.shape && !turn.hue;
+    syncResets();
     plane.style.height = `${planeH()}px`;
     paintRing();
   };
@@ -1133,6 +1141,7 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     root.dataset["view"] = v;
     root.dataset["axis"] = String(axisNow());
     viewSel.value = v;
+    syncResets();
     boxKey = "";
     drawSettings();
     show();
@@ -1148,6 +1157,21 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     if (t.closest("[data-sliders-toggle]")) setSliders(!withSliders, true);
     if (t.closest("[data-turn-reset]")) setTurn(0, 0, true);
   });
+  if (options.tools) {
+    // (the tool buttons where the host asked: their own clicks, as they are no longer in the picker)
+    const tools = root.querySelector<HTMLElement>(".cp-tools")!;
+    options.tools.append(tools);
+    // (the button that turns the square back goes with them, first, out of the way of the ring: one for every view that turns)
+    const back = resets[0]!;
+    for (const b of resets.splice(1)) b.remove();
+    back.classList.replace("cp-turn-reset", "cp-tool");
+    tools.prepend(back);
+    // view-state: (turning back what was turned: how the picker is shown, its choice goes to onTurn like the one in the ring)
+    back.addEventListener("click", () => setTurn(0, 0, true));
+    syncResets();
+    // view-state: (the sliders' switch: what is shown in the picker; its choice goes to onSliders like the one in the bar)
+    slidersBtn.addEventListener("click", () => setSliders(!withSliders, true));
+  }
 
   // Unique ids so a slider's label can name it.
   const uid = `cp${Math.random().toString(36).slice(2, 8)}`;
