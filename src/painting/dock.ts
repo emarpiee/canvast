@@ -275,11 +275,12 @@ export class Dock {
   }
   /**
    * A panel floated for a while (its key, at the pointer): a floating window as any other, which is moved, sized and docked or stacked as
-   * one; a docked one keeps the size it had. Its window, or null (a panel locked in place). `giveBack` puts it back as it was.
+   * one; a docked one keeps the size it had. Its window, or null (no such panel). A panel locked in place comes too: `giveBack` puts
+   * it back where it was locked, so the lock keeps its place, not the panel out of reach.
    */
   borrow(id: string): HTMLElement | null {
     const p = this.byId.get(id);
-    if (!p || this.isFixed(id)) return null;
+    if (!p) return null;
     const hidden = !this.isShown(id), at = this.find(id);
     if (!hidden && at && "float" in at.ref) {
       const { x, y, w, h } = this.layout.floats[at.ref.float]!;
