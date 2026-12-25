@@ -40,6 +40,63 @@ try {
   }
   await run("painting.dockPanel", { panel: "colour", float: false });
   await page.waitForTimeout(400);
+  // (as a person sizes it: a long colour history, Layers under the Colour panel, the splitter between them dragged up and down in steps; at
+  // each step the picker must come to rest (its layout and ring the same over a second) and nothing be cut)
+  try {
+    for (let i = 0; i < 30; i++) {
+      await run("painting.colour", { hex: `#${((i * 2654435761) >>> 8 & 0xffffff).toString(16).padStart(6, "0")}` });
+      await run("painting.stroke", { points: [[300 + i * 10, 300, 1], [320 + i * 10, 330, 1]] });
+    }
+    await run("painting.showPanel", { panel: "layers", on: true });
+    await run("painting.showPanel", { panel: "colour", on: true });
+    await page.waitForTimeout(400);
+    const split = page.locator(".pt-area .pt-dsplit[data-split]").first();
+    const sb = await split.boundingBox();
+    if (!sb) throw new Error("no splitter between the Colour panel and the next row");
+    const x = sb.x + sb.width / 2;
+    let y = sb.y + sb.height / 2;
+    for (const [k, dy] of [[1, -120], [2, -80], [3, -60], [4, 200], [5, 90]]) {
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      for (let s = 1; s <= 8; s++) await page.mouse.move(x, y + (dy * s) / 8);
+      await page.mouse.up();
+      y += dy;
+      await page.waitForTimeout(300);
+      const states = [];
+      for (let s = 0; s < 10; s++) {
+        states.push(await panel.evaluate((p) => { const c = p.querySelector(".cp"), r = p.querySelector(".cp-wheel, .cp-disc, .cp-plane"); return `${c?.dataset.flow}:${r?.offsetWidth}x${r?.offsetHeight}`; }));
+        await page.waitForTimeout(100);
+      }
+      const changes = states.filter((s, i) => i && s !== states[i - 1]).length;
+      const g = await page.locator(".pt-dgroup").filter({ has: panel }).boundingBox();
+      console.log(`resize ${k}: group ${Math.round(g?.height ?? 0)} px tall, layout changes over a second: ${changes}${changes ? " (NOT AT REST: " + [...new Set(states)].join(" / ") + ")" : ""}`);
+      await page.locator(".pt-area").filter({ has: panel }).screenshot({ path: `look-colour-resize-${k}.png` }).catch((e) => console.log("resize shot", String(e).slice(0, 120)));
+    }
+    // (the wheel on the strip lying down scrolls it sideways)
+    const lying = panel.locator('.pt-strip[data-align="horizontal"] .pt-strip-cells').first();
+    if (await lying.count()) {
+      const lb = await lying.boundingBox();
+      await page.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
+      const before = await lying.evaluate((e) => e.scrollLeft);
+      await page.mouse.wheel(0, 200);
+      await page.waitForTimeout(200);
+      console.log(`wheel on the lying strip: scrollLeft ${before} -> ${await lying.evaluate((e) => e.scrollLeft)}`);
+    }
+    // (a panel dropped at the dock's edge beside the Colour panel: it goes beside it, a new column)
+    const vt = page.getByRole("tab", { name: "Versions" }).first();
+    const tb = await vt.boundingBox().catch(() => null);
+    const cg = await page.locator(".pt-dgroup").filter({ has: panel }).boundingBox();
+    if (tb && cg) {
+      await page.mouse.move(tb.x + tb.width / 2, tb.y + tb.height / 2);
+      await page.mouse.down();
+      for (let s = 1; s <= 12; s++) await page.mouse.move(tb.x + (cg.x - 12 - tb.x) * s / 12, tb.y + (cg.y + cg.height / 2 - tb.y) * s / 12);
+      await page.locator(".pt-area").filter({ has: panel }).screenshot({ path: "look-dock-beside-preview.png" }).catch(() => {});
+      await page.mouse.up();
+      await page.waitForTimeout(400);
+      await page.locator(".pt-area").filter({ has: panel }).screenshot({ path: "look-dock-beside.png" }).catch(() => {});
+      console.log("dock beside:", await page.evaluate(() => [...document.querySelectorAll(".pt-drow")].map((r) => r.querySelectorAll(".pt-dgroup").length).join(",")));
+    } else console.log("dock beside: no Versions tab");
+  } catch (e) { console.log("resize", String(e).slice(0, 200)); }
   // (title bars off: the panel's own buttons keep a thin row)
   await run("painting.workspace", { titles: false });
   await page.waitForTimeout(400);
