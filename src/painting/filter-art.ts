@@ -6,7 +6,7 @@
 import { type FilterDef, type FilterIO, type FilterValues, bool, clamp, num, rgbOf, str, u16To8, u8To16 } from "./filter-kit";
 import { Random2D, SeededRandom } from "./filter-random";
 import { lab16Into, rgb8OfLab16Into } from "./lab";
-import { nativeIndexPicker } from "./native-dab";
+import { nativeIndexPicker, nativeOilpaint } from "./native-dab";
 
 /** The index in `io.src` of the painting's pixel (X, Y), or -1 outside what the filter was given. */
 function srcAt(io: FilterIO, X: number, Y: number): number {
@@ -50,6 +50,8 @@ function oilpaint(io: FilterIO): void {
   for (let p = 0, i = 0; p < band.length; p++, i += 4) {
     band[p] = src[i + 3] === 0 ? -1 : Math.trunc(Math.floor((src[i]! * 30 + src[i + 1]! * 59 + src[i + 2]! * 11 + 50) / 100) * scale);
   }
+  // (in the compiled code when it is ready: the same bytes)
+  if (nativeOilpaint(src, band, sw, sh, ox, oy, w, h, R, smooth, out)) return;
   const count = new Uint8Array(smooth + 1), sums = new Float32Array((smooth + 1) * 4), touched = new Int32Array((2 * R + 1) ** 2);
   for (let by = 0; by < h; by++) {
     const cy = oy + by, y0 = Math.max(0, cy - R), y1 = Math.min(sh - 1, cy + R);

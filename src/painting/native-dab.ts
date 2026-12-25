@@ -45,6 +45,10 @@ interface Exports {
   color_balance(n: number): number;
   rand_salt(): number;
   index_room(np: number, nl: number): number;
+  oil_room(n: number, m: number): number;
+  oil_band(): number;
+  oil_out(): number;
+  oilpaint(sw: number, sh: number, ox: number, oy: number, w: number, h: number, r: number, smooth: number): number;
   index_picks(): number;
   index_pick(np: number, nl: number): number;
   rand2d(seed: number, x: number, y: number): number;
@@ -365,4 +369,20 @@ export function nativeIndexPicker(pal: readonly (readonly number[])[], f: readon
     if (!e.index_pick(np, n)) return null;
     return new Uint32Array(e.memory.buffer, e.index_picks(), n);
   };
+}
+
+/**
+ * Oilpaint (`oilpaint` of `filter-art.ts`) in the compiled code (`native/dab/src/oil.rs`): the layer `src` (`sw` × `sh`, RGBA) with its
+ * brightness bands `band` (-1: transparent), the box `w` × `h` at (`ox`, `oy`) written into `out`, reach `r`, `smooth` bands. The same
+ * bytes; false when it cannot.
+ */
+export function nativeOilpaint(src: Uint8ClampedArray, band: Int16Array, sw: number, sh: number, ox: number, oy: number, w: number, h: number, r: number, smooth: number, out: Uint8ClampedArray): boolean {
+  const e = ready();
+  if (!e || r < 0 || smooth < 0 || smooth > 32767 || !(w * h) || src.length < sw * sh * 4 || out.length < w * h * 4) return false;
+  const at = e.oil_room(sw * sh, w * h);
+  new Uint8Array(e.memory.buffer, at, sw * sh * 4).set(src.subarray(0, sw * sh * 4));
+  new Int16Array(e.memory.buffer, e.oil_band(), sw * sh).set(band);
+  if (!e.oilpaint(sw, sh, ox, oy, w, h, r, smooth)) return false;
+  out.set(new Uint8Array(e.memory.buffer, e.oil_out(), w * h * 4));
+  return true;
 }

@@ -81,6 +81,21 @@ describe("Artistic and Other filters", () => {
     semi[4] = g(95, 0);
     expect(run("oilpaint", semi, 3, {}, { x: 1, y: 1, w: 1, h: 1 })).toEqual([[0, 0, 0, 0]]);
   });
+  it("oilpaint in the compiled code gives the same bytes, its counts wrapping past 255 as the original's bytes", async () => {
+    await startNativeDab();
+    let seed = 11;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    // (a few greys, so bands fill up; some see-through and transparent pixels)
+    const img = Array.from({ length: 41 * 29 }, () => { const v = rnd() < 0.6 ? 90 + Math.floor(rnd() * 4) : Math.floor(rnd() * 256); return [v, Math.min(255, v + Math.floor(rnd() * 9)), v, rnd() < 0.1 ? 0 : rnd() < 0.3 ? Math.floor(rnd() * 256) : 255]; });
+    // (and one nearly flat, where a reach of 8 sees more than 255 pixels of one band)
+    const flat = img.map((p) => (rnd() < 0.97 ? [92, 93, 92, 255] : p));
+    for (const [px, brushSize, smooth] of [[img, 1, 30], [img, 3, 10], [img, 5, 255], [flat, 8, 30]] as const) for (const box of [undefined, { x: 2, y: 3, w: 33, h: 21 }]) {
+      native.on = false;
+      const js = run("oilpaint", px, 41, { brushSize, smooth }, box);
+      native.on = true;
+      expect(run("oilpaint", px, 41, { brushSize, smooth }, box), `${brushSize} ${smooth}`).toEqual(js);
+    }
+  });
   it("random noise puts the per-pixel random colours, mixed by opacity", () => {
     const img = Array.from({ length: 40 }, () => K); // 5 × 8; pixel (3, 7)
     const seeds = { seedRed: 1804289383, seedGreen: 0, seedBlue: 12345, level: 100 };

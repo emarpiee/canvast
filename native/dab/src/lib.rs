@@ -14,6 +14,7 @@ mod morph;
 mod adjust;
 mod random;
 mod palette;
+mod oil;
 
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;

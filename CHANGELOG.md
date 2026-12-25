@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.428 — Oilpaint in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, the Oilpaint filter runs in Rust: twice as fast at every brush size, same pixels ([Painting filters](MANUAL.md#painting-filters)).
+
+### For developers
+
+- `native/dab/src/oil.rs`: `oilpaint`'s band search with its wrapping byte counts and float sums in the page's order (`nativeOilpaint`); `painting-filters-art.test.ts` compares both ways, a reach of 8 over a flat picture making the counts wrap.
+
 ## 1.4.427 — Index Colors in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, the Index Colors filter searches its palette in Rust and remembers the colours it has already matched: 2 to 3 times faster, the same colours ([Painting filters](MANUAL.md#painting-filters)).
