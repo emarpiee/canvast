@@ -8,6 +8,8 @@
 
 - **Fixed:** a panel locked in place did not open under the pointer from its key; it opens there and goes back to its locked place after ([Painting](MANUAL.md#the-painting-view))
 
+- **Fixed:** a panel opened under the pointer forgot the size it was given there and opened again at its docked size; it keeps its own size now ([Painting](MANUAL.md#the-painting-view))
+
 ### Before you update
 
 - PhotoCraft is gone: a document open in it is lost, so save it first. Its own preferences and presets kept in the workspace are no longer used; files it saved stay in the Library.

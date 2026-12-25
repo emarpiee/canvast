@@ -56,6 +56,8 @@ export interface Layout {
   hidden: string[];
   /** Panels locked in place by their own title bar's lock: they do not move, float or close. */
   fixed?: string[];
+  /** The size each panel was last given while floated at the pointer (its key): it opens there at that size again. */
+  popSizes?: Record<string, { w: number; h: number }>;
   /** Each panel's title bar shown (false: only the tabs, as the menu's "Docker title bars" off). */
   titles?: boolean;
   /** The sizes of areas holding only a strip panel are the person's (a layout from before they could be sized has none). */
@@ -165,7 +167,9 @@ export class Dock {
     }).filter((g): g is FloatGroup => !!g);
     const hidden = (Array.isArray(r.hidden) ? r.hidden : []).filter((id): id is string => typeof id === "string" && this.byId.has(id));
     const fixed = (Array.isArray(r.fixed) ? r.fixed : []).filter((id): id is string => typeof id === "string" && this.byId.has(id));
-    const out: Layout = { v: 1, areas, floats, hidden, ...(fixed.length ? { fixed } : {}), ...(r.titles === false ? { titles: false } : {}), sized: true };
+    const pops = Object.entries(r.popSizes && typeof r.popSizes === "object" ? r.popSizes : {}).filter(([id, v]) => this.byId.has(id) && v && Number(v.w) > 0 && Number(v.h) > 0);
+    const popSizes = Object.fromEntries(pops.map(([id, v]) => [id, { w: clamp(Number(v.w), MIN_STRIP, 1600), h: clamp(Number(v.h), MIN_STRIP, 1600) }]));
+    const out: Layout = { v: 1, areas, floats, hidden, ...(fixed.length ? { fixed } : {}), ...(pops.length ? { popSizes } : {}), ...(r.titles === false ? { titles: false } : {}), sized: true };
     // (a panel the saved layout does not know, a new one, goes where the default puts it)
     for (const id of this.byId.keys()) {
       if (seen.has(id)) continue;
@@ -290,10 +294,11 @@ export class Dock {
     const r = hidden ? null : (p.el.closest<HTMLElement>("[data-g]") ?? p.el).getBoundingClientRect();
     this.borrowed.set(id, { hidden });
     this.apply([id], { kind: "float", x: 0, y: 0 });
-    const g = this.find(id)?.g as FloatGroup | undefined;
-    if (g && r && r.width > 0 && r.height > 0) {
-      g.w = Math.round(r.width);
-      g.h = Math.round(r.height);
+    // (at the size it was last given there; else the size it had docked)
+    const g = this.find(id)?.g as FloatGroup | undefined, last = this.layout.popSizes?.[id];
+    if (g && (last || (r && r.width > 0 && r.height > 0))) {
+      g.w = last ? last.w : Math.round(r!.width);
+      g.h = last ? last.h : Math.round(r!.height);
       this.render();
     }
     return this.windowOf(id);
@@ -335,6 +340,11 @@ export class Dock {
     this.borrowed.delete(id);
     this.pins.delete(id);
     const at = this.find(id);
+    if (at && "float" in at.ref && !was.box) {
+      // (the size it was given at the pointer, kept for the next time)
+      const f = this.layout.floats[at.ref.float]!;
+      this.layout.popSizes = { ...this.layout.popSizes, [id]: { w: f.w, h: f.h } };
+    }
     if (was.box && at && "float" in at.ref) {
       Object.assign(this.layout.floats[at.ref.float]!, was.box);
       this.render();
