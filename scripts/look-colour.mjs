@@ -178,6 +178,18 @@ try {
     await page.keyboard.press("Escape");
     await run("painting.tool", { tool: "brush" });
   } catch (err) { console.log("ref gizmo", String(err).slice(0, 160)); }
+  // (the quick pick: Ctrl and a press on the strokes takes their colour, with the right button on the white the second colour)
+  try {
+    const sw = (w) => page.locator(`[data-swatch="${w}"]`).first().evaluate((el) => el.style.getPropertyValue("--pt-sw"));
+    const sb = (await page.locator(".pt-stage").boundingBox());
+    const before = [await sw("main"), await sw("second")];
+    await page.keyboard.down("Control");
+    await page.mouse.click(sb.x + 330, sb.y + 340);
+    await page.mouse.click(sb.x + 800, sb.y + 600, { button: "right" });
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(300);
+    console.log("quick pick:", before.join(" "), "->", await sw("main"), await sw("second"), "pie open:", await page.locator(".pt-pie, [data-pie]").count());
+  } catch (err) { console.log("quick pick", String(err).slice(0, 160)); }
   // (nested groups: the tick and the eye in their columns, the guides under each group's arrow)
   try {
     await run("painting.layerNew", { name: "Sketch" });

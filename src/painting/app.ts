@@ -5184,14 +5184,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- pointers
   let sizing: { x: number; size: number } | null = null;
   /** The colour sampler held down: where (the stage's px, and the painting's), the colour there and the one before (shown side by side). */
-  let sampling: { x: number; y: number; px: number; py: number; cur: string; base: string } | null = null;
-  const sampleAt = (e: PointerEvent): void => {
+  /** A held quick pick: where, the colour under it and the one before; `from` and `second` only for the Ctrl keys (else the Color
+   *  Sampler's own options, into the foreground). */
+  let sampling: { x: number; y: number; px: number; py: number; cur: string; base: string; from?: "merged" | "layer"; second?: boolean } | null = null;
+  const sampleAt = (e: PointerEvent, how?: { from: "merged" | "layer"; second: boolean }): void => {
     const r = stage.getBoundingClientRect(), [px, py] = toPainting(e.clientX, e.clientY);
-    const so = prefs.sampler, got = painting?.sampleAt(px, py, so.radius, so.from === "layer" ? painting.active ?? undefined : undefined);
-    const cur = got && got[3] ? sampledHex(got, so.blend) : sampling?.cur ?? prefs.colour;
-    sampling = { x: e.clientX - r.left, y: e.clientY - r.top, px, py, cur, base: sampling?.base ?? prefs.colour };
+    const so = prefs.sampler, from = how?.from ?? sampling?.from ?? so.from, second = how?.second ?? sampling?.second ?? false;
+    const got = painting?.sampleAt(px, py, so.radius, from === "layer" ? painting.active ?? undefined : undefined);
+    const base = sampling?.base ?? (second ? prefs.second : prefs.colour);
+    const cur = got && got[3] ? sampledHex(got, so.blend) : sampling?.cur ?? base;
+    sampling = { x: e.clientX - r.left, y: e.clientY - r.top, px, py, cur, base, ...(how ? { from: how.from, second: how.second } : sampling?.from ? { from: sampling.from, second: !!sampling.second } : {}) };
     redrawOver();
   };
+  /** The tools a quick pick works on, as the original's paint tools: the brushes, the shapes, Fill and Gradient. */
+  const picksColour = (t: Tool): boolean => freehand(t) || BRUSH_SHAPES.has(t) || t === "fill" || t === "gradient";
   let space = false;
   const touches = new Map<number, { x: number; y: number }>();
   let pinch: { d: number; a: number; mx: number; my: number; zoom: number; angle: number; cx: number; cy: number; at: number; moved: boolean } | null = null;
@@ -5270,6 +5276,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (while a polygon or polyline is drawn the right button takes its last point back, as the original's)
       e.preventDefault();
       host.runCommand("shapeUndoPoint");
+      return;
+    }
+    if ((e.button === 0 || e.button === 2) && (e.ctrlKey || e.metaKey) && !e.shiftKey && !space && !figure && picksColour(tool) && !(e.button === 0 && freehand(tool) && brush().kind === "clone")) {
+      // (as the original's default keys: Ctrl and a press takes the colour of the whole picture, with Alt the current layer's; the
+      // right button sets the second colour; held, it samples where it goes, taken when let go)
+      capture(e.pointerId);
+      sampleAt(e, { from: e.altKey ? "layer" : "merged", second: e.button === 2 });
+      e.preventDefault();
       return;
     }
     if (e.button === 2) {
@@ -5771,10 +5785,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (sampling) {
-      const { px, py } = sampling;
+      const { px, py, from, second } = sampling;
       sampling = null;
       redrawOver();
-      host.runCommand("pickColour", { x: px, y: py });
+      host.runCommand("pickColour", { x: px, y: py, ...(from ? { from, update: true } : {}), ...(second ? { into: "background" } : {}) });
       return;
     }
     if (figure) return upFigure(e);
@@ -6854,7 +6868,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const got = p!.sampleAt(x, y, radius, fromLayer ? p!.active ?? undefined : undefined);
         if (!got || got[3] === 0) return fail("There is no colour there.");
         const hex = sampledHex(got, blend);
-        if (o["update"] ?? so.update) {
+        if (str(o["into"]) === "background") {
+          prefs.second = hex;
+          keep();
+          drawColours();
+        } else if (o["update"] ?? so.update) {
           prefs.colour = hex;
           pickerView.show(hex);
           keep();

@@ -4,6 +4,8 @@
 
 - **Removed:** PhotoCraft, the photo editor built into the full edition and the desktop app, with its tab, *Edit in PhotoCraft* buttons and menu rows, its commands and its Settings tab (ArtCraft › PhotoCraft), so canvast's own painting tool is the one place to paint ([The Painting view](MANUAL.md#the-painting-view))
 
+- **Added:** a quick colour pick as the original's keys: `Ctrl`+click takes the colour under the pointer from the whole picture, `Ctrl`+`Alt`+click from the current layer, and the right button sets the second colour, with a brush, a shape, Fill or Gradient ([Painting](MANUAL.md#the-painting-view))
+
 ### Before you update
 
 - PhotoCraft is gone: a document open in it is lost, so save it first. Its own preferences and presets kept in the workspace are no longer used; files it saved stay in the Library.
@@ -15,6 +17,7 @@
 
 ## 1.4.367 — Colour panel and docks (2026-12-25)
 
+- **Fixed:** the Transform tool's box: the canvas's turn cursor (no small green mark), the box stays whole while dragged, and a tag shows the angle while turning or the size in pixels while scaling ([Painting](MANUAL.md#the-painting-view))
 - **Fixed:** the Move tool left the selection's outline behind while it dragged the selected paint; the outline goes with it ([Painting selections](MANUAL.md#painting-selections))
 - **Changed:** the top button of the painting view says *Paint* ([The Painting view](MANUAL.md#the-painting-view))
 - **Changed:** in the painting Layers panel, the tick and the eye keep their column at every depth; the arrow, the picture and the name step in after them, with a line under each group's arrow down past what is in it ([Painting layers](MANUAL.md#painting-layers))
