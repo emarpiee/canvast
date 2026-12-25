@@ -2961,7 +2961,7 @@ test.describe("the Painting view", () => {
     // the Colour panel's eyedropper (the Color Sampler tool's place, as the owner asked) reads the painting itself under the pointer
     await command(p, "painting.colour", { hex: "#ff0000" });
     await p.getByTestId("painting-tab-colour").click();
-    await p.locator(".pt-panel-colour [data-eye]").click();
+    await p.getByTestId("painting-title-colour").locator("[data-eye]").click(); // (the picker's tools are in the Colour panel's title bar)
     await p.mouse.move(on.x, on.y);
     await p.mouse.down();
     await p.mouse.up();
@@ -5249,7 +5249,8 @@ test.describe("the Painting view", () => {
     await p.locator("[data-workspaces]").click();
     await p.getByRole("menu", { name: "Workspaces" }).getByRole("menuitemradio", { name: "Docker title bars" }).click();
     await expect.poll(async () => (await dk()).titles).toBe(false);
-    await expect(p.locator(".pt-dtitle")).toHaveCount(0);
+    await expect(p.locator(".pt-dtitle:not(.is-bare)")).toHaveCount(0); // (a panel's own buttons keep a bare row: no name, lock, float or close)
+    await expect(p.locator(".pt-dtitle h2")).toHaveCount(0);
     await command(p, "painting.workspace", { titles: true });
     await expect(right.getByTestId("painting-title-colour")).toBeVisible();
   });

@@ -1038,10 +1038,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
     }
   }
-  const actBtn = (a: PaintingAction, extra = ""): string => {
+  const actBtn = (a: PaintingAction, extra = "", /** A panel's title bar's buttons are `layer-btn`, the bars' `pt-btn`. */ cls = "pt-btn"): string => {
     const s = PAINTING_ACTIONS[a];
     const tip = `${s.title}${"keys" in s && s.keys ? ` (${s.keys})` : ""}`;
-    return `<button type="button" class="pt-btn" data-act="${a}" ${extra} aria-label="${esc(tip)}" title="${esc(tip)}">${I(s.icon)}</button>`;
+    return `<button type="button" class="${cls}" data-act="${a}" ${extra} aria-label="${esc(tip)}" title="${esc(tip)}">${I(s.icon)}</button>`;
   };
   root.innerHTML = `
     <div class="pt-bar" role="toolbar" aria-label="Painting">
@@ -1235,8 +1235,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const tools: Partial<Record<PanelId, HTMLElement>> = {
     layers: Object.assign(document.createElement("span"), { className: "pt-title-tools" }),
     colour: Object.assign(document.createElement("span"), { className: "pt-title-tools" }),
+    brushes: Object.assign(document.createElement("span"), { className: "pt-title-tools" }),
   };
   for (const t of Object.values(tools)) t.dataset["titleTools"] = "";
+  // (the brush editor opens from the Brushes panel too, as from the top bar: the same button, held down while it is open)
+  tools.brushes!.innerHTML = actBtn("brushEditor", 'data-brush-editor aria-pressed="false"', "layer-btn");
 
   // brushes
   const previews = new Map<string, Canvas>();
@@ -2720,7 +2723,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const baseBrush = (): Brush => edited.get(prefs.brush)?.brush ?? brushById(prefs.brush) ?? STARTER_BRUSHES[0]!;
   /** The editor shows the brush as it is now (once a frame). */
   function refreshEditor(): void {
-    root.querySelector("[data-brush-editor]")?.setAttribute("aria-pressed", String(!!editor?.isOpen()));
+    for (const b of root.querySelectorAll("[data-brush-editor]")) b.setAttribute("aria-pressed", String(!!editor?.isOpen()));
     if (!editor?.isOpen() || editorFrame) return;
     editorFrame = requestAnimationFrame(() => {
       editorFrame = 0;

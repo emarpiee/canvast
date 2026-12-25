@@ -119,6 +119,8 @@ try {
       await page.screenshot({ path: `look-tip-${name}.png`, clip: { x: Math.max(0, r.x - 120), y: Math.max(0, r.y - 60), width: 420, height: 160 } });
     }
   } catch (err) { console.log("tips", String(err).slice(0, 160)); }
+  // (the Brushes panel: its title bar's brush editor button, and the pressure switches at the end of Size and Opacity)
+  await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-brushes") }).screenshot({ path: "look-brushes-panel.png" }).catch((e) => console.log("brushes shot", String(e).slice(0, 120)));
   // (Settings > Painting: the Pies card, and its list with a pie of your own)
   try {
     await run("painting.pieNew", { kind: "opacity", name: "Inking" });

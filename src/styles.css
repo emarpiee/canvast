@@ -4344,7 +4344,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-assist-grip:active { cursor: grabbing; }
 .pt-mode { position: absolute; left: 50%; bottom: var(--s-6); transform: translateX(-50%); padding: var(--s-2) var(--s-6); border-radius: var(--r-pill); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); pointer-events: none; white-space: nowrap; }
 /* the paintings open, as tabs over the painting */
-.pt-docs { display: flex; gap: var(--s-1); padding: var(--s-1) var(--s-4) 0; border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); overflow-x: auto; }
+.pt-docs { flex: none; display: flex; gap: var(--s-1); padding: var(--s-1) var(--s-4) 0; border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); overflow-x: auto; }
 .pt-docs[hidden] { display: none; }
 /* (the start page, while no painting is open: in the middle of the stage, over its empty canvas) */
 .pt-home { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: var(--s-8); background: var(--hud-bg); overflow: auto; }
@@ -4359,9 +4359,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-home-recent button { display: flex; align-items: center; gap: var(--s-4); width: 100%; min-height: var(--list-h); padding: 0 var(--s-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--hud-fg); font: var(--font-control); text-align: left; }
 .pt-home-recent button:hover { background: var(--hud-hover); }
 .pt-home-recent span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.pt-doc { display: flex; align-items: center; border-radius: var(--r-sm) var(--r-sm) 0 0; }
+.pt-doc { display: flex; align-items: center; height: var(--row-btn); border-radius: var(--r-sm) var(--r-sm) 0 0; } /* (a whole number of pixels high, whatever the font: the stage under the strip starts on a whole pixel) */
 .pt-doc.is-on { background: var(--hud-hover); }
-.pt-doc-tab { padding: var(--s-1) var(--s-4); border: 0; background: none; color: var(--hud-muted); font: inherit; white-space: nowrap; cursor: pointer; }
+.pt-doc-tab { align-self: stretch; padding: 0 var(--s-4); border: 0; background: none; color: var(--hud-muted); font: inherit; white-space: nowrap; cursor: pointer; }
 .pt-doc.is-on .pt-doc-tab { color: var(--hud-fg); }
 .pt-doc-x { width: var(--row-btn); height: var(--row-btn); }
 /* the panels' areas round the painting: columns of groups, a group's panels as tabs; windows float over the view */

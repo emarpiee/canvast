@@ -63,7 +63,7 @@ function showPies(): void {
     title: "Pies",
     testid: "pies-dialog",
     lines: ["The fixed pies first, then yours. Give a pie a key in Settings > Shortcuts; its values are set in the pie itself."],
-    body: () => list.map((p) => plainRowHtml({ label: esc(p.name), help: `${esc(p.kindName)}${p.made ? " · yours" : " · fixed"}`, control: p.made ? `<button type="button" class="set-reset" data-pie-rename="${esc(p.id)}">Rename</button><button type="button" class="set-reset" data-pie-del="${esc(p.id)}">Delete</button>` : "" })).join(""),
+    body: () => list.map((p) => plainRowHtml({ label: esc(p.name), help: `${esc(p.kindName)}${p.made ? " · yours" : " · fixed"}`, control: p.made ? `<button type="button" class="set-reset" data-pie-rename="${esc(p.id)}" aria-label="Rename ${esc(p.name)}" title="Rename">${ICONS.textCursorInput}</button><button type="button" class="set-reset" data-pie-del="${esc(p.id)}" aria-label="Delete ${esc(p.name)}" title="Delete">${ICONS.trash2}</button>` : "" })).join(""),
     onClick: (target, refresh) => {
       const ren = target.closest<HTMLElement>("[data-pie-rename]"), del = target.closest<HTMLElement>("[data-pie-del]");
       const pie = list.find((p) => p.id === (ren?.dataset["pieRename"] ?? del?.dataset["pieDel"]));
