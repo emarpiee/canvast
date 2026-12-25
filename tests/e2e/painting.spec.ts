@@ -1826,8 +1826,8 @@ test.describe("the Painting view", () => {
     await p.mouse.down();
     await p.mouse.move(dk.x + dk.width * 0.1, dk.y + dk.height / 2, { steps: 6 });
     await p.mouse.move(dk.x - dk.width * 0.6, dk.y + dk.height / 2, { steps: 4 });
+    await p.mouse.up(); // (the colour is taken when the drag is let go)
     await expect.poll(async () => spread((await state(p)).colour)).toBeLessThan(spread(discRed) / 3);
-    await p.mouse.up();
     // the mask's Turn, named, and dragged as every number of the app (it was a bare field that only took typing)
     const turnField = colourPanel.getByRole("spinbutton", { name: "Mask rotation" }), tb = (await turnField.boundingBox())!;
     await expect(colourPanel.locator(".pt-mask-turn-row")).toContainText("Turn");
