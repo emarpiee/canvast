@@ -180,6 +180,16 @@ try {
     await run("painting.tool", { tool: "transform" });
     await page.waitForTimeout(500);
     await page.locator(".pt-stage").screenshot({ path: "look-transform-gizmo.png" });
+    // (turned: a press outside the box turns it; the box stays whole, the canvas's turn cursor, the angle in a tag)
+    const o = await screenOf(st.width - 40, 40), o2 = await screenOf(st.width - 40, st.height / 2);
+    await page.mouse.move(o.x, o.y);
+    await page.waitForTimeout(200);
+    console.log("turn cursor:", await page.locator(".pt-stage canvas").first().evaluate((el) => getComputedStyle(el).cursor.slice(0, 40)));
+    await page.mouse.down();
+    for (let s2 = 1; s2 <= 10; s2++) await page.mouse.move(o.x + (o2.x - o.x) * s2 / 10, o.y + (o2.y - o.y) * s2 / 10);
+    await page.waitForTimeout(200);
+    await page.locator(".pt-stage").screenshot({ path: "look-transform-turning.png" });
+    await page.mouse.up();
     await page.keyboard.press("Escape");
     await run("painting.tool", { tool: "brush" });
   } catch (err) { console.log("ref gizmo", String(err).slice(0, 160)); }
