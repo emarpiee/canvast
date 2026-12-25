@@ -74,9 +74,67 @@ export function cssFont(f: string): string {
   return `${p[5] === "1" ? "italic " : ""}${weight} ${+px.toFixed(2)}px "${(p[0] || "sans-serif").replace(/["\\]/g, "")}", sans-serif`;
 }
 
-/** The picture a tip paints at its `dab`-th dab of a stroke: a picture tip's own, a text tip's text or (pipe) its letter in turn. */
-export function tipPictureOf(tip: Tip, dab = 0): TipPicture | undefined {
-  if (tip.type === "image") return tipPicture(tip.file);
+/**
+ * An animated picture tip (.gih) as the original reads its header: its pictures in up to four dimensions, each with how many it holds
+ * (`rank`) and how one is picked at a dab (`sel`): always the first (constant), one after another, by the stroke's direction (angular),
+ * by speed, at random, by pressure, or by the pen's tilt.
+ */
+export interface TipPipe {
+  frames: number;
+  rank: number[];
+  sel: Array<"constant" | "incremental" | "angular" | "velocity" | "random" | "pressure" | "xtilt" | "ytilt">;
+}
+/** What a dab tells an animated tip, to pick its picture (`DabInput`'s own fields). */
+export interface PipeInput {
+  pressure: number;
+  /** Radians, the stroke's direction in the painting. */
+  angle: number;
+  /** Degrees, -60 to 60. */
+  tiltX: number;
+  tiltY: number;
+  /** 0 to 1. */
+  speed: number;
+  index: number;
+  random(): number;
+}
+const pipes = new Map<string, TipPipe>();
+/** The name a picture of an animated tip is kept under (its first is the tip's own name). */
+const frameName = (name: string, k: number): string => (k === 0 ? name : `${name}\u0000#${k}`);
+/** An animated tip's pictures made known: the first under its name, the rest beside it, and how one is picked. */
+export function addTipPipe(name: string, pipe: TipPipe, pictures: ReadonlyArray<{ w: number; h: number; a: Float32Array; rgba?: Uint8ClampedArray }>): void {
+  pictures.forEach((p, k) => addTipPicture(frameName(name, k), p.w, p.h, p.a, p.rgba));
+  if (pictures.length > 1) pipes.set(name, { ...pipe, frames: pictures.length });
+  else pipes.delete(name);
+}
+/**
+ * Which picture of an animated tip a dab paints, as the original's pipe brush picks it: each dimension's index from its own way (the
+ * direction turned by 135° as GIMP's, pressure rounded, tilt round the middle; one after another and at random every dab), the
+ * dimensions together as places of one number, the first the largest, wrapped round the pictures.
+ */
+export function pipeFrame(p: TipPipe, at: PipeInput): number {
+  let count = p.frames, index = 0;
+  p.rank.forEach((rank, i) => {
+    // (as the original: how many pictures each step of this dimension skips)
+    count = rank > 0 ? Math.floor(count / rank) : count;
+    const sel = rank > 0 ? p.sel[i] : "constant";
+    let k = 0;
+    if (sel === "incremental") k = at.index % rank;
+    else if (sel === "random") k = Math.min(rank - 1, Math.floor(at.random() * rank));
+    else if (sel === "pressure") k = Math.trunc(at.pressure * (rank - 1) + 0.5);
+    else if (sel === "angular") {
+      const t = at.angle + Math.PI / 2 + Math.PI / 4, two = 2 * Math.PI;
+      k = Math.trunc((((t % two) + two) % two) / two * rank);
+    } else if (sel === "xtilt" || sel === "ytilt") k = Math.round(((sel === "xtilt" ? at.tiltX : at.tiltY) / 60 / 2) * rank) + Math.trunc(rank / 2);
+    else if (sel === "velocity") k = Math.round(Math.min(1, at.speed) * (rank - 1 + 0.5));
+    index += count * k;
+  });
+  return ((index % p.frames) + p.frames) % p.frames;
+}
+
+/** The picture a tip paints at its `dab`-th dab of a stroke: a picture tip's own (an animated one's picked by the dab, `at`), a text tip's
+ *  text or (pipe) its letter in turn. */
+export function tipPictureOf(tip: Tip, dab = 0, at?: PipeInput): TipPicture | undefined {
+  if (tip.type === "image") return tipPicture(tipFrame(tip.file, at));
   if (tip.type !== "text") return undefined;
   const letters = [...tip.text], text = tip.pipe && letters.length ? letters[dab % letters.length]! : tip.text;
   const name = `\u0000text\u0000${tip.font}\u0000${text}`;
@@ -205,9 +263,14 @@ export function colourTip(pic: TipPicture, tip: ImageTip, paint: readonly [numbe
   return withSmaller({ w: pic.w, h: pic.h, a, rgb });
 }
 export const tipPicture = (name: string): TipPicture | undefined => pictures.get(name);
+/** The name of the picture a picture tip paints at a dab: an animated tip's picked one, any other tip's own. */
+export const tipFrame = (name: string, at?: PipeInput): string => {
+  const p = at && pipes.get(name);
+  return p ? frameName(name, pipeFrame(p, at)) : name;
+};
 export const hasTipPicture = (name: string): boolean => pictures.has(name);
 /** Every tip picture made known (the resource folder's and its bundles'), by name. */
-export const tipPictureNames = (): string[] => [...pictures.keys()].sort((a, b) => a.localeCompare(b));
+export const tipPictureNames = (): string[] => [...pictures.keys()].filter((n) => !/\u0000#\d+$/.test(n)).sort((a, b) => a.localeCompare(b));
 function withSmaller(p: TipPicture): TipPicture {
   if (p.w < 4 || p.h < 4) return p;
   const w = Math.max(1, p.w >> 1), h = Math.max(1, p.h >> 1), a = new Float32Array(w * h), rgb = p.rgb ? new Float32Array(w * h * 3) : undefined;

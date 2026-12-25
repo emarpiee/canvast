@@ -19,7 +19,7 @@ import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
 import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
 import type { Composition } from "./compositions";
-import { type Shape, type TipPicture, autoShape, autoTip, colourTip, lightnessBy, pictureShape, tipApplication, tipPicture, tipPictureOf } from "./tip";
+import { type Shape, type TipPicture, autoShape, autoTip, colourTip, lightnessBy, pictureShape, tipApplication, tipFrame, tipPicture, tipPictureOf } from "./tip";
 import type { ColorizeMeta } from "./colorize";
 import { drawProjective, isAffine, isFullMove, moveMatrix, toAffine } from "./transform";
 
@@ -2346,7 +2346,9 @@ export class StrokeSession {
     // (a colour smudge brush's lightness tip keeps its greys, the paint's height: middle grey paint gives them back as they are)
     this.lightSmudge = style.brush.kind === "smudge" && it.type === "image" && !!ip?.rgba && tipApplication(it, ip) === "lightness";
     const grad = g ? (t: number): [number, number, number, number] | null => { const c = colourAt(g, t); return c && [c[0] * 255, c[1] * 255, c[2] * 255, c[3] * 255]; } : null;
-    this.ctip = it.type === "image" && ip?.rgba ? colourTip(ip, it, this.lightSmudge ? [127.5, 127.5, 127.5] : rgbOf(style.colour), grad) : null;
+    // (an animated tip's other pictures made ready as each is first painted, the same way)
+    this.ctipMake = it.type === "image" && ip?.rgba ? (pic: TipPicture, s?: number) => colourTip(pic, it, this.lightSmudge ? [127.5, 127.5, 127.5] : rgbOf(style.colour), grad, s) : null;
+    this.ctip = this.ctipMake && ip ? this.ctipMake(ip) : null;
     // (a pixel brush's lightness tip at a weaker Lightness Strength: made again for each strength, in 64 steps, and kept)
     this.ctipAt = it.type === "image" && ip?.rgba && style.brush.kind === "paint" && tipApplication(it, ip) === "lightness"
       ? (s: number) => colourTip(ip, it, rgbOf(style.colour), grad, s) : null;
@@ -2399,7 +2401,9 @@ export class StrokeSession {
     // (the brush file's angle turns counter-clockwise; the view's turn and the tip's own add to it)
     const theta = tip.angle + look.rotation + ((this.style.angle ?? 0) * Math.PI) / 180;
     // (a text tip in pipe mode: this dab's letter, all of them at the first one's scale, as the original's)
-    const pic = this.ctip && b === this.style.brush ? this.ctipFor(look.lightness) : tipPictureOf(tip, this.inputNow?.index ?? 0);
+    // (an animated picture tip: the picture this dab picks, by its way, as the original's)
+    const at = this.inputNow ?? undefined;
+    const pic = this.ctip && b === this.style.brush && tip.type === "image" ? this.ctipFor(look.lightness, tipFrame(tip.file, at)) : tipPictureOf(tip, at?.index ?? 0, at);
     let shape: Shape, w: number, h: number;
     if (pic) {
       const k = size / Math.max(1, (tip.type === "text" ? tipPictureOf(tip, 0) ?? pic : pic).w);
@@ -3563,13 +3567,21 @@ export class StrokeSession {
   private readonly dabColours: boolean;
   private readonly ctip: TipPicture | null;
   private readonly ctipAt: ((strength: number) => TipPicture) | null;
-  private readonly ctips = new Map<number, TipPicture>();
-  /** The coloured tip at a dab's Lightness Strength (the stroke's own at full strength). */
-  private ctipFor(strength: number): TipPicture | null {
-    if (!this.ctipAt || strength >= 1) return this.ctip;
-    const q = Math.max(0, Math.round(strength * 64));
-    let t = this.ctips.get(q);
-    if (!t) this.ctips.set(q, (t = this.ctipAt(q / 64)));
+  private readonly ctipMake: ((pic: TipPicture, strength?: number) => TipPicture) | null;
+  private readonly ctips = new Map<string, TipPicture>();
+  /** The coloured tip at a dab's Lightness Strength (the stroke's own at full strength); `frame`: an animated tip's picture, by its name. */
+  private ctipFor(strength: number, frame: string): TipPicture | null {
+    const own = this.style.brush.tip.type === "image" && frame === this.style.brush.tip.file;
+    const q = this.ctipAt && strength < 1 ? Math.max(0, Math.round(strength * 64)) : 64;
+    if (own && q === 64) return this.ctip;
+    const key = `${frame}\u0000${q}`;
+    let t = this.ctips.get(key);
+    if (!t) {
+      const pic = own ? null : tipPicture(frame);
+      t = own ? this.ctipAt!(q / 64) : pic && this.ctipMake ? this.ctipMake(pic, q < 64 ? q / 64 : undefined) : this.ctip ?? undefined;
+      if (!t) return this.ctip;
+      this.ctips.set(key, t);
+    }
     return t;
   }
   /** The current pattern, for a brush that takes its colours from it. */

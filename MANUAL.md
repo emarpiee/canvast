@@ -1190,6 +1190,7 @@ Paint with the brushes you already have: brush files from other painting apps, a
 | | |
 | --- | --- |
 | Bring them in | **Import brushes** in the Brushes panel: brush presets (`.kpp`), MyPaint brushes (`.myb`), bundles (`.bundle`), brush tips (`.gbr`, `.gih`, `.png`) and patterns (`.pat`) |
+| Animated tips | An animated tip (`.gih`) holds several pictures; each dab paints the one its header picks, as the original's: one after another, at random, by the stroke's direction (thick-paint brushes with their light drawn in turn their light with the stroke), by pressure, by the pen's tilt or by speed |
 | Where they go | The resource folder in the Library (Settings › Painting, *Painting resources* at first), each kind in its own folder: bundles, brushes, paintoppresets, patterns, gradients, palettes, gamutmasks, workspaces and tags. Files you put there yourself are read too (gradients: `.ggr` and `.svg` files in its gradients folder, and those in bundles); **Reload resources** reads them again |
 | Find them | By a bundle's tags, picked at the top of the panel, or by name in the search box of its action bar, at its bottom |
 | Your own tags | The **Tags** button beside the tag list: **New tag…**, **Rename tag…** and **Delete tag** (the brushes stay; **Undo deletion** brings the last one back). Right-click a brush for **Assign to tag** (a tag, or a **New tag…** with it) and **Remove from this tag**. A bundle's tag can be changed the same way; your tags are kept with your painting settings |

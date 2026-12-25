@@ -9,7 +9,7 @@ import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
 import { readPaletteFile } from "./palette-file";
-import { type AutoTip, type ImageTip, type TextTip, TEXT_TIP_FONT, TIP_APPLICATIONS, addTipPicture, autoTip, hasTipPicture, pictureCoverage, tipPicture, tipPictureOf } from "./tip";
+import { type AutoTip, type ImageTip, type TextTip, TEXT_TIP_FONT, TIP_APPLICATIONS, addTipPicture, addTipPipe, autoTip, hasTipPicture, pictureCoverage, tipPicture, tipPictureOf, type TipPipe } from "./tip";
 
 // ---- the PNG's text
 
@@ -499,13 +499,39 @@ export function readGbr(b: Uint8Array, at = 0): { w: number; h: number; a: Float
   }
   return bytes === 4 ? { w, h, a, rgba: new Uint8ClampedArray(b.subarray(start, end)), end } : { w, h, a, end };
 }
-/** A GIMP animated brush (.gih): its first picture (the rest change dab by dab, which this app does not do yet). */
-export function readGih(b: Uint8Array): ReturnType<typeof readGbr> {
+/**
+ * A GIMP animated brush (.gih): its pictures and how one is picked at each dab, as the original reads its second line (`dim`, then each
+ * dimension's `rank` and `sel`, in that order; a way it does not know is constant, a rank of 0 too); null when it is not one.
+ */
+export function readGih(b: Uint8Array): { pipe: TipPipe; pictures: Array<NonNullable<ReturnType<typeof readGbr>>> } | null {
   // (two lines of text, then the pictures one after another)
-  let i = b.indexOf(10);
-  if (i < 0) return null;
-  i = b.indexOf(10, i + 1);
-  return i < 0 ? null : readGbr(b, i + 1);
+  const first = b.indexOf(10);
+  if (first < 0) return null;
+  const second = b.indexOf(10, first + 1);
+  if (second < 0) return null;
+  const line = latin(b.subarray(first + 1, second)), n = Math.max(1, Math.min(4096, parseInt(line, 10) || 1));
+  let dim = 0;
+  const rank: number[] = [], sel: TipPipe["sel"] = [];
+  const WAYS = ["incremental", "angular", "velocity", "random", "pressure", "xtilt", "ytilt"] as const;
+  for (const token of line.slice(line.indexOf(" ") + 1).split(/\s+/)) {
+    const [k, v, more] = token.split(":");
+    if (!k || v === undefined || more !== undefined) continue;
+    if (k === "dim") {
+      dim = parseInt(v, 10);
+      if (!(dim >= 1 && dim <= 4)) dim = 1;
+    } else if (/^sel\d+$/.test(k) && +k.slice(3) < dim) sel[+k.slice(3)] = (WAYS as readonly string[]).includes(v) ? (v as TipPipe["sel"][number]) : "constant";
+    else if (/^rank\d+$/.test(k) && +k.slice(4) < dim) rank[+k.slice(4)] = Math.max(0, parseInt(v, 10) || 0);
+  }
+  const pictures: Array<NonNullable<ReturnType<typeof readGbr>>> = [];
+  for (let at = second + 1, i = 0; i < n; i++) {
+    const g = readGbr(b, at);
+    if (!g) break;
+    pictures.push(g);
+    at = g.end;
+  }
+  if (!pictures.length) return null;
+  const dims = Array.from({ length: dim }, (_, i) => i);
+  return { pipe: { frames: pictures.length, rank: dims.map((i) => rank[i] ?? 0), sel: dims.map((i) => sel[i] ?? "constant") }, pictures };
 }
 
 /** RGBA pixels of a picture file (PNG, JPEG…), or null. */
@@ -533,7 +559,7 @@ export async function addTipFile(name: string, bytes: Uint8Array): Promise<boole
   }
   if (/\.gih$/i.test(name)) {
     const g = readGih(bytes);
-    if (g) addTipPicture(name, g.w, g.h, g.a, g.rgba);
+    if (g) addTipPipe(name, g.pipe, g.pictures);
     return !!g;
   }
   const pic = await pictureOf(bytes);
