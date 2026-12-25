@@ -10,6 +10,8 @@
 
 - **Fixed:** a panel opened under the pointer forgot the size it was given there and opened again at its docked size; it keeps its own size now ([Painting](MANUAL.md#the-painting-view))
 
+- **Added:** every action of the Painting view is in the command palette, as the original's action search: each menu row, each tool, brush preset and blending mode, and the commands that need a value ask for it ([Painting](MANUAL.md#the-painting-view))
+
 ### Before you update
 
 - PhotoCraft is gone: a document open in it is lost, so save it first. Its own preferences and presets kept in the workspace are no longer used; files it saved stay in the Library.

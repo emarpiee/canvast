@@ -190,6 +190,19 @@ try {
     await page.waitForTimeout(300);
     console.log("quick pick:", before.join(" "), "->", await sw("main"), await sw("second"), "pie open:", await page.locator(".pt-pie, [data-pie]").count());
   } catch (err) { console.log("quick pick", String(err).slice(0, 160)); }
+  // (every action in the palette: a tool, a blending mode, a filter, a menu row; a value asked for)
+  try {
+    for (const q of ["fill", "multiply", "gaussian", "snap to grid", "brush size"]) {
+      await page.locator(".pt-stage").click({ position: { x: 5, y: 5 }, button: "middle" }).catch(() => {});
+      await page.keyboard.press("/");
+      await page.locator(".palette-input").fill(q);
+      await page.waitForTimeout(250);
+      const rows = await page.locator(".palette-list li").evaluateAll((ls) => ls.slice(0, 6).map((l) => l.textContent.trim()));
+      console.log(`palette "${q}":`, JSON.stringify(rows));
+      if (q === "fill") await page.screenshot({ path: "look-palette.png" });
+      await page.keyboard.press("Escape");
+    }
+  } catch (err) { console.log("palette", String(err).slice(0, 160)); }
   // (nested groups: the tick and the eye in their columns, the guides under each group's arrow)
   try {
     await run("painting.layerNew", { name: "Sketch" });

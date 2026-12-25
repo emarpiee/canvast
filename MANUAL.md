@@ -1272,6 +1272,7 @@ Keep your eyes and your hand on the painting: change brush, colour, a value or t
 | Panels under the pointer | Each panel can have a key: it opens at the pointer, works as it does in its place, and goes back when the pointer leaves it or the key is pressed again |
 | Keys | Only `Q` and `W` have a key at first: give the others theirs in Settings › Shortcuts, in the groups Painting: pies, quick keys and panels under the pointer |
 | Every choice a command | Each pie value, key and button runs a command, so they are in the command palette (`/`) and in macros too |
+| Every action in the palette | The command palette (`/`) finds every action of the Painting view by its name: each row of its menus (*Gaussian Blur*, *Snap To Grid*), each tool (*Painting tool: Fill*), brush preset and blending mode, and asks for a value a command needs (*Brush size*). Outside the Painting view, type `@painting` first |
 
 ### Checkpoints
 

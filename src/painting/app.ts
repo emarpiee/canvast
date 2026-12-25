@@ -647,10 +647,26 @@ export interface ViewPose {
   mirror: boolean;
 }
 
+/** A menu row as a command palette entry: its name, the menus it is in, and what it does. */
+export interface PaletteRow {
+  title: string;
+  hint: string;
+  icon: string;
+  /** The menus it is in ("View › Snap To"). */
+  path: string;
+  does: readonly [PaintingAction, Record<string, unknown>?];
+  /** Why it cannot run now. */
+  off?: string;
+}
+
 export interface PaintingApp {
   readonly root: HTMLElement;
   /** A command used from the interface (the host tells): the Task Sets panel keeps it while Record is on. */
   taskSeen(a: PaintingAction, o: Record<string, unknown>): void;
+  /** Every row of the menu bar that runs an action, as it is now: the command palette lists each (as the original's action search). */
+  paletteRows(): readonly PaletteRow[];
+  /** The values an action's option takes, with their names (each tool, brush, blending mode): one palette entry each; null: none. */
+  choicesOf(a: PaintingAction, option: string): readonly { value: string; label: string }[] | null;
   readonly panels: Readonly<Record<PanelId, HTMLElement>>;
   /** The panels' action bars, for those that have one. */
   readonly bars: Readonly<Partial<Record<PanelId, HTMLElement>>>;
@@ -2493,6 +2509,105 @@ export function createPainting(host: PaintingHost): PaintingApp {
   });
 
 
+  // ---- the menu bar: its rows, for its menus and for the command palette (every row is an action, as the original's)
+  /** Open Recent's list as last read. */
+  let lastRecent: readonly { name: string; hash: string }[] = [];
+  /** The original's File menu's saves. */
+  const fileRows = (recent: readonly { name: string; hash: string }[]): PaintMenuRow[] => {
+    const off = painting ? {} : { off: "Open a painting first" };
+    return [
+      { name: "Open Recent", icon: "folderClock", hint: "Paintings opened lately", ...(recent.length ? {} : { off: "Nothing opened yet" }), sub: [
+        ...recent.map((r) => ({ name: r.name, icon: "folderClock", hint: "Open it again", does: ["open", { hash: r.hash }] as [PaintingAction, Record<string, unknown>] })),
+        { name: "Clear", icon: "listX", hint: "Empty this list", does: ["recentClear", {}] as [PaintingAction, Record<string, unknown>], sep: true },
+      ] },
+      { name: "Sessions…", icon: "sessions", hint: "Sets of open paintings", does: ["sessions", {}] },
+      { name: "New From Template…", icon: "templateFile", hint: "A copy of a template", does: ["docOpenCopy", { templates: true }] },
+      { name: "Open existing Document as Untitled Document…", icon: "openAsNew", hint: "Save makes a new file", does: ["docOpenCopy"] },
+      { name: "Reload", icon: "reloadFile", hint: "As last saved", does: ["docReload"], ...(painting && tag ? {} : { off: "It was never saved" }) },
+      { name: "Save As…", icon: "save", hint: "Ctrl+Shift+S", does: ["saveAs"], sep: true, ...off },
+      { name: "Save Incremental Version", icon: "save", hint: "As name_001, then _002", does: ["saveVersion"], ...off },
+      { name: "Save Incremental Backup", icon: "save", hint: "F4", does: ["saveBackup"], ...off },
+      { name: "Export", icon: "imageDown", hint: "As a PNG in the Library", does: ["docExport"], sep: true, ...off },
+      { name: "Export Advanced…", icon: "imageDown", hint: "Its type and options first", does: ["docExport", { ask: true }], ...off },
+      { name: "Create Template From Image…", icon: "templateFile", hint: "Kept as a starting point", does: ["docTemplate"], sep: true, ...off },
+      { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
+      { name: "Document Information", icon: "info", hint: "Its title, dates and author", does: ["docInfo", { ask: true }], sep: true, ...off },
+      { name: "Close All", icon: "x", hint: "Ctrl+Shift+W", does: ["docCloseAll"], ...off },
+      { name: "Quit", icon: "quit", hint: "Ctrl+Q", does: ["quit"], sep: true },
+    ];
+  };
+  // (the original's View menu rows this app has: the assistants and their previews, ticked; it stays open as they are ticked)
+  const viewRows = (): PaintMenuRow[] => [
+    { name: "New View", icon: "newView", hint: "Another tab of this painting", does: ["docNewView", {}], sep: true },
+    { name: "Wrap Around Mode", icon: "wrapAround", hint: "Shift+W", checked: wrap.on, does: ["wrapAround", { on: !wrap.on }] },
+    {
+      name: "Wrap Around Mode Direction", icon: "wrapAround", hint: "",
+      sub: ([["both", "Wrap Around Both Directions"], ["horizontal", "Wrap Around Horizontally"], ["vertical", "Wrap Around Vertically"]] as const).map(([d, name]) => ({ name, icon: "wrapAround", hint: "", checked: wrap.dir === d, does: ["wrapAround", { direction: d }] }) as PaintMenuRow),
+    },
+    { name: "Show Canvas Only", icon: "canvasOnly", hint: "Tab", checked: canvasOnly.on, does: ["canvasOnly", { on: !canvasOnly.on }] },
+    { name: "Full Screen Mode", icon: "maximize", hint: "Ctrl+Shift+F", checked: !!document.fullscreenElement, does: ["fullScreen", {}] },
+    { name: "Show Dockers", icon: "tabPanels", hint: "Every panel, the toolbox too", checked: dockersShown, does: ["dockersShow", { on: !dockersShown }] },
+    {
+      name: "Zoom, Rotate, and Mirror", icon: "mirrorView", hint: "",
+      sub: [
+        { name: "Mirror View", icon: "mirrorView", hint: "M", checked: pose.mirror, does: ["mirror", {}] },
+        { name: "Mirror View Around Cursor", icon: "mirrorView", hint: "Alt+M", checked: pose.mirror, does: ["mirror", { around: "cursor" }] },
+        { name: "Mirror View Around Canvas", icon: "mirrorView", hint: "", checked: pose.mirror, does: ["mirror", { around: "canvas" }] },
+        { name: "Reset Display", icon: "straighten", hint: "Zoom, rotation and mirroring as they start", does: ["viewReset"], sep: true },
+        { name: "View Print Size", icon: "printSize", hint: "100% is its printed size", checked: printSize, does: ["printSize", { on: !printSize }] },
+      ],
+    },
+    { name: "Show Status Bar", icon: "info", hint: "The bar under the painting", checked: prefs.statusBar, does: ["statusBar", { on: !prefs.statusBar }] },
+    { name: "Show Rulers", icon: "rulerDimension", hint: "", checked: prefs.rulers.show, does: ["rulers", { show: !prefs.rulers.show }] },
+    { name: "Rulers Track Pointer", icon: "rulerDimension", hint: "", checked: prefs.rulers.track, does: ["rulers", { track: !prefs.rulers.track }] },
+    { name: "Show Guides", icon: "rulerIcon", hint: "", checked: !!painting?.guides.show, does: ["guides", { show: !painting?.guides.show }], ...(painting ? {} : { off: "Open a painting first" }) },
+    { name: "Lock Guides", icon: "lock", hint: "", checked: !!painting?.guides.lock, does: ["guides", { lock: !painting?.guides.lock }], ...(painting ? {} : { off: "Open a painting first" }) },
+    { name: "Show Grid", icon: "grid3x3", hint: "Ctrl+Shift+'", checked: !!painting?.grid.show, does: ["grid", { show: !painting?.grid.show }], ...(painting ? {} : { off: "Open a painting first" }) },
+    { name: "Show Pixel Grid", icon: "grid3x3", hint: "", checked: prefs.rulers.pixelGrid, does: ["rulers", { pixelGrid: !prefs.rulers.pixelGrid }] },
+    {
+      name: "Snap To", icon: "magnet", hint: "",
+      sub: [
+        { name: "Snap to Guides", icon: "magnet", hint: "", checked: !!painting?.guides.snap, does: ["guides", { snap: !painting?.guides.snap }], ...(painting ? {} : { off: "Open a painting first" }) },
+        { name: "Snap To Grid", icon: "magnet", hint: "Ctrl+Shift+;", checked: !!painting?.grid.snap && painting.grid.type === "rectangle", does: ["grid", { snap: !painting?.grid.snap }], ...(!painting ? { off: "Open a painting first" } : painting.grid.type !== "rectangle" ? { off: "A rectangular grid only" } : {}) },
+        { name: "Snap Pixel", icon: "magnet", hint: "", checked: prefs.snap.toPixel, does: ["snapTo", { pixel: !prefs.snap.toPixel }] },
+        { name: "Snap Image Bounds", icon: "magnet", hint: "", checked: prefs.snap.imageBounds, does: ["snapTo", { imageBounds: !prefs.snap.imageBounds }] },
+        { name: "Snap Image Center", icon: "magnet", hint: "", checked: prefs.snap.imageCenter, does: ["snapTo", { imageCenter: !prefs.snap.imageCenter }] },
+      ],
+    },
+    { name: "Show Painting Assistants", icon: "draftingCompass", hint: "", sep: true, checked: assistView.assistants, does: ["assistantView", { assistants: !assistView.assistants }] },
+    { name: "Show Assistant Previews", icon: "eye", hint: "", checked: assistView.previews, does: ["assistantView", { previews: !assistView.previews }] },
+    { name: "Show Reference Images", icon: "images", hint: "", checked: assistView.references, does: ["assistantView", { references: !assistView.references }] },
+  ];
+  /** The original's Settings menu rows this app has; its dockers are the Panels menu, Show Dockers is in View. */
+  const settingsRows = (): PaintMenuRow[] => [
+    { name: "Configure Toolbars…", icon: "layoutGrid", hint: "Actions on the painting's bar", does: ["toolbars", {}] },
+    { name: "Manage Resource Libraries…", icon: "library", hint: "Bundles: their facts, on or off", does: ["bundles", {}] },
+    { name: "Manage Resources…", icon: "library", hint: "List, delete and bring in resources", does: ["resources", {}] },
+    { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
+    { name: "Tablet Tester…", icon: "tabletTest", hint: "What the pen and mouse report", does: ["tabletTester", {}] },
+    { name: "Themes", icon: "tabAppearance", hint: "The app's colours", sub: ([["system", "System", "As your computer"], ["light", "Light", "Light colours"], ["dark", "Dark", "Dark colours"]] as const).map(([v, name, hint]): PaintMenuRow => ({ name, icon: "tabAppearance", hint, checked: host.theme() === v, does: ["theme", { theme: v }] })) },
+    {
+      name: "Active Author Profile", icon: "userPen", hint: "Saved into paintings",
+      sub: [
+        { name: "Anonymous", icon: "userPen", hint: "No author saved", checked: host.setting("authorActive") !== "profile", does: ["authorProfile", { profile: "anonymous" }] },
+        { name: String(host.setting("authorNickname") || "Your profile"), icon: "userPen", hint: "Settings › Painting › Author", checked: host.setting("authorActive") === "profile", does: ["authorProfile", { profile: "profile" }] },
+      ],
+    },
+    { name: "Reset All Settings", icon: "settingReset", hint: "Asked first", does: ["prefsReset", {}], sep: true },
+  ];
+  /** The original's Help menu rows this app has: both open its About and diagnostics page, which saves the report. */
+  const helpRows = (): PaintMenuRow[] => [
+    { name: "What's This?", icon: "circleHelp", hint: "Shift+F1", does: ["helpWhatsThis", {}] },
+    { name: "Tip of the Day", icon: "graduationCap", hint: "A tip on painting here", does: ["helpTip", {}], sep: true },
+    { name: "Show system information for bug reports", icon: "tabAbout", hint: "Saved as a diagnostic report", does: ["helpAbout", {}] },
+    { name: "Show canvast log for bug reports", icon: "circleAlert", hint: "This session's errors", does: ["helpLog", {}] },
+    { name: "Show color management information", icon: "info", hint: "How colours are kept", does: ["helpColour", {}] },
+    { name: "Show crash log for bug reports", icon: "circleAlert", hint: "Not in a browser", off: "A browser keeps no crash log: the errors are in the log above" },
+    { name: "About canvast", icon: "tabAbout", hint: "Its version and licences", does: ["helpAbout", {}], sep: true },
+  ];
+  /** Every menu of the bar with its rows, as they are now. */
+  const menuBar = (): readonly (readonly [string, readonly PaintMenuRow[]])[] => [["File", fileRows(lastRecent)], ["Edit", editMenuRows()], ["View", viewRows()], ["Image", imageMenuRows()], ["Select", selectMenuRows()], ["Filter", filterMenuRows(lastFilter)], ["Settings", settingsRows()], ["Help", helpRows()]];
+
   // ---- the bar and the touch bar
   // commands: painting.<action> (every button of the bars and panels that names one), painting.tool, painting.filter (the Filter menu), painting.select… (the Select menu), painting.image… (the Image menu), painting.edit… (the Edit menu), painting.assistantView (the View menu), painting.gradientPick, painting.mirrorX, painting.mirrorY (their menus)
   root.addEventListener("click", (e) => {
@@ -2511,29 +2626,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     const svm = t.closest<HTMLElement>("[data-save-menu]");
     if (svm) {
-      // (the original's File menu's saves)
-      const off = painting ? {} : { off: "Open a painting first" };
       // (Open Recent's list read first: the menu opens with it)
-      void host.recentPaintings().then((recent) => host.menu(svm, "File", [
-        { name: "Open Recent", icon: "folderClock", hint: "Paintings opened lately", ...(recent.length ? {} : { off: "Nothing opened yet" }), sub: [
-          ...recent.map((r) => ({ name: r.name, icon: "folderClock", hint: "Open it again", does: ["open", { hash: r.hash }] as [PaintingAction, Record<string, unknown>] })),
-          { name: "Clear", icon: "listX", hint: "Empty this list", does: ["recentClear", {}] as [PaintingAction, Record<string, unknown>], sep: true },
-        ] },
-        { name: "Sessions…", icon: "sessions", hint: "Sets of open paintings", does: ["sessions", {}] },
-        { name: "New From Template…", icon: "templateFile", hint: "A copy of a template", does: ["docOpenCopy", { templates: true }] },
-        { name: "Open existing Document as Untitled Document…", icon: "openAsNew", hint: "Save makes a new file", does: ["docOpenCopy"] },
-        { name: "Reload", icon: "reloadFile", hint: "As last saved", does: ["docReload"], ...(painting && tag ? {} : { off: "It was never saved" }) },
-        { name: "Save As…", icon: "save", hint: "Ctrl+Shift+S", does: ["saveAs"], sep: true, ...off },
-        { name: "Save Incremental Version", icon: "save", hint: "As name_001, then _002", does: ["saveVersion"], ...off },
-        { name: "Save Incremental Backup", icon: "save", hint: "F4", does: ["saveBackup"], ...off },
-        { name: "Export", icon: "imageDown", hint: "As a PNG in the Library", does: ["docExport"], sep: true, ...off },
-        { name: "Export Advanced…", icon: "imageDown", hint: "Its type and options first", does: ["docExport", { ask: true }], ...off },
-        { name: "Create Template From Image…", icon: "templateFile", hint: "Kept as a starting point", does: ["docTemplate"], sep: true, ...off },
-        { name: "Create Copy From Current Image", icon: "copyPlus", hint: "In a new tab, not saved", does: ["docCopy"], sep: true, ...off },
-        { name: "Document Information", icon: "info", hint: "Its title, dates and author", does: ["docInfo", { ask: true }], sep: true, ...off },
-        { name: "Close All", icon: "x", hint: "Ctrl+Shift+W", does: ["docCloseAll"], ...off },
-        { name: "Quit", icon: "quit", hint: "Ctrl+Q", does: ["quit"], sep: true },
-      ]));
+      void host.recentPaintings().then((recent) => {
+        lastRecent = recent;
+        host.menu(svm, "File", fileRows(recent));
+      });
     }
     const fm = t.closest<HTMLElement>("[data-filter-menu]");
     if (fm) host.menu(fm, "Filter", filterMenuRows(lastFilter));
@@ -2544,78 +2641,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const sm = t.closest<HTMLElement>("[data-select-menu]");
     if (sm) host.menu(sm, "Select", selectMenuRows());
     const vm = t.closest<HTMLElement>("[data-view-menu]");
-    // (the original's View menu rows this app has: the assistants and their previews, ticked; it stays open as they are ticked)
-    const viewRows = (): PaintMenuRow[] => [
-      { name: "New View", icon: "newView", hint: "Another tab of this painting", does: ["docNewView", {}], sep: true },
-      { name: "Wrap Around Mode", icon: "wrapAround", hint: "Shift+W", checked: wrap.on, does: ["wrapAround", { on: !wrap.on }] },
-      {
-        name: "Wrap Around Mode Direction", icon: "wrapAround", hint: "",
-        sub: ([["both", "Wrap Around Both Directions"], ["horizontal", "Wrap Around Horizontally"], ["vertical", "Wrap Around Vertically"]] as const).map(([d, name]) => ({ name, icon: "wrapAround", hint: "", checked: wrap.dir === d, does: ["wrapAround", { direction: d }] }) as PaintMenuRow),
-      },
-      { name: "Show Canvas Only", icon: "canvasOnly", hint: "Tab", checked: canvasOnly.on, does: ["canvasOnly", { on: !canvasOnly.on }] },
-      { name: "Full Screen Mode", icon: "maximize", hint: "Ctrl+Shift+F", checked: !!document.fullscreenElement, does: ["fullScreen", {}] },
-      { name: "Show Dockers", icon: "tabPanels", hint: "Every panel, the toolbox too", checked: dockersShown, does: ["dockersShow", { on: !dockersShown }] },
-      {
-        name: "Zoom, Rotate, and Mirror", icon: "mirrorView", hint: "",
-        sub: [
-          { name: "Mirror View", icon: "mirrorView", hint: "M", checked: pose.mirror, does: ["mirror", {}] },
-          { name: "Mirror View Around Cursor", icon: "mirrorView", hint: "Alt+M", checked: pose.mirror, does: ["mirror", { around: "cursor" }] },
-          { name: "Mirror View Around Canvas", icon: "mirrorView", hint: "", checked: pose.mirror, does: ["mirror", { around: "canvas" }] },
-          { name: "Reset Display", icon: "straighten", hint: "Zoom, rotation and mirroring as they start", does: ["viewReset"], sep: true },
-          { name: "View Print Size", icon: "printSize", hint: "100% is its printed size", checked: printSize, does: ["printSize", { on: !printSize }] },
-        ],
-      },
-      { name: "Show Status Bar", icon: "info", hint: "The bar under the painting", checked: prefs.statusBar, does: ["statusBar", { on: !prefs.statusBar }] },
-      { name: "Show Rulers", icon: "rulerDimension", hint: "", checked: prefs.rulers.show, does: ["rulers", { show: !prefs.rulers.show }] },
-      { name: "Rulers Track Pointer", icon: "rulerDimension", hint: "", checked: prefs.rulers.track, does: ["rulers", { track: !prefs.rulers.track }] },
-      { name: "Show Guides", icon: "rulerIcon", hint: "", checked: !!painting?.guides.show, does: ["guides", { show: !painting?.guides.show }], ...(painting ? {} : { off: "Open a painting first" }) },
-      { name: "Lock Guides", icon: "lock", hint: "", checked: !!painting?.guides.lock, does: ["guides", { lock: !painting?.guides.lock }], ...(painting ? {} : { off: "Open a painting first" }) },
-      { name: "Show Grid", icon: "grid3x3", hint: "Ctrl+Shift+'", checked: !!painting?.grid.show, does: ["grid", { show: !painting?.grid.show }], ...(painting ? {} : { off: "Open a painting first" }) },
-      { name: "Show Pixel Grid", icon: "grid3x3", hint: "", checked: prefs.rulers.pixelGrid, does: ["rulers", { pixelGrid: !prefs.rulers.pixelGrid }] },
-      {
-        name: "Snap To", icon: "magnet", hint: "",
-        sub: [
-          { name: "Snap to Guides", icon: "magnet", hint: "", checked: !!painting?.guides.snap, does: ["guides", { snap: !painting?.guides.snap }], ...(painting ? {} : { off: "Open a painting first" }) },
-          { name: "Snap To Grid", icon: "magnet", hint: "Ctrl+Shift+;", checked: !!painting?.grid.snap && painting.grid.type === "rectangle", does: ["grid", { snap: !painting?.grid.snap }], ...(!painting ? { off: "Open a painting first" } : painting.grid.type !== "rectangle" ? { off: "A rectangular grid only" } : {}) },
-          { name: "Snap Pixel", icon: "magnet", hint: "", checked: prefs.snap.toPixel, does: ["snapTo", { pixel: !prefs.snap.toPixel }] },
-          { name: "Snap Image Bounds", icon: "magnet", hint: "", checked: prefs.snap.imageBounds, does: ["snapTo", { imageBounds: !prefs.snap.imageBounds }] },
-          { name: "Snap Image Center", icon: "magnet", hint: "", checked: prefs.snap.imageCenter, does: ["snapTo", { imageCenter: !prefs.snap.imageCenter }] },
-        ],
-      },
-      { name: "Show Painting Assistants", icon: "draftingCompass", hint: "", sep: true, checked: assistView.assistants, does: ["assistantView", { assistants: !assistView.assistants }] },
-      { name: "Show Assistant Previews", icon: "eye", hint: "", checked: assistView.previews, does: ["assistantView", { previews: !assistView.previews }] },
-      { name: "Show Reference Images", icon: "images", hint: "", checked: assistView.references, does: ["assistantView", { references: !assistView.references }] },
-    ];
     if (vm) host.menu(vm, "View", viewRows(), viewRows);
     const stm = t.closest<HTMLElement>("[data-settings-menu]");
-    // (the original's Settings menu rows this app has; its dockers are the Panels menu, Show Dockers is in View)
-    if (stm) host.menu(stm, "Settings", [
-      { name: "Configure Toolbars…", icon: "layoutGrid", hint: "Actions on the painting's bar", does: ["toolbars", {}] },
-      { name: "Manage Resource Libraries…", icon: "library", hint: "Bundles: their facts, on or off", does: ["bundles", {}] },
-      { name: "Manage Resources…", icon: "library", hint: "List, delete and bring in resources", does: ["resources", {}] },
-      { name: "Configure canvast…", icon: "settings", hint: "The Painting page of Settings", does: ["settingsOpen", {}] },
-      { name: "Tablet Tester…", icon: "tabletTest", hint: "What the pen and mouse report", does: ["tabletTester", {}] },
-      { name: "Themes", icon: "tabAppearance", hint: "The app's colours", sub: ([["system", "System", "As your computer"], ["light", "Light", "Light colours"], ["dark", "Dark", "Dark colours"]] as const).map(([v, name, hint]): PaintMenuRow => ({ name, icon: "tabAppearance", hint, checked: host.theme() === v, does: ["theme", { theme: v }] })) },
-      {
-        name: "Active Author Profile", icon: "userPen", hint: "Saved into paintings",
-        sub: [
-          { name: "Anonymous", icon: "userPen", hint: "No author saved", checked: host.setting("authorActive") !== "profile", does: ["authorProfile", { profile: "anonymous" }] },
-          { name: String(host.setting("authorNickname") || "Your profile"), icon: "userPen", hint: "Settings › Painting › Author", checked: host.setting("authorActive") === "profile", does: ["authorProfile", { profile: "profile" }] },
-        ],
-      },
-      { name: "Reset All Settings", icon: "settingReset", hint: "Asked first", does: ["prefsReset", {}], sep: true },
-    ]);
+    if (stm) host.menu(stm, "Settings", settingsRows());
     const hm = t.closest<HTMLElement>("[data-help-menu]");
-    // (the original's Help menu rows this app has: both open its About and diagnostics page, which saves the report)
-    if (hm) host.menu(hm, "Help", [
-      { name: "What's This?", icon: "circleHelp", hint: "Shift+F1", does: ["helpWhatsThis", {}] },
-      { name: "Tip of the Day", icon: "graduationCap", hint: "A tip on painting here", does: ["helpTip", {}], sep: true },
-      { name: "Show system information for bug reports", icon: "tabAbout", hint: "Saved as a diagnostic report", does: ["helpAbout", {}] },
-      { name: "Show canvast log for bug reports", icon: "circleAlert", hint: "This session's errors", does: ["helpLog", {}] },
-      { name: "Show color management information", icon: "info", hint: "How colours are kept", does: ["helpColour", {}] },
-      { name: "Show crash log for bug reports", icon: "circleAlert", hint: "Not in a browser", off: "A browser keeps no crash log: the errors are in the log above" },
-      { name: "About canvast", icon: "tabAbout", hint: "Its version and licences", does: ["helpAbout", {}], sep: true },
-    ]);
+    if (hm) host.menu(hm, "Help", helpRows());
     if (t.closest("[data-gradient-btn]")) host.runCommand("gradientPick", { pick: true });
     // (a panel's or a bar's own buttons are theirs: judged by where the click was, as a bar can draw its buttons again before it gets here)
     if (e.composedPath().some((n) => n instanceof Element && n.matches(".pt-panel, .pt-actionbar"))) return;
@@ -9912,6 +9942,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return name;
     },
     taskSeen,
+    paletteRows: () => {
+      const out: PaletteRow[] = [];
+      const walk = (rows: readonly PaintMenuRow[], path: string): void => {
+        for (const r of rows) {
+          if (r.heading) continue;
+          if (r.sub) walk(r.sub, `${path} › ${r.name}`);
+          // (the paintings of Open Recent are files, not actions)
+          else if (r.does && r.does[0] !== "open") out.push({ title: r.name.replace(/…$/, ""), hint: r.hint || path, icon: r.icon, path, does: r.does, ...(r.off ? { off: r.off } : {}) });
+        }
+      };
+      for (const [m, rows] of menuBar()) walk(rows, m);
+      return out;
+    },
+    choicesOf: (a, option) => {
+      if (a === "tool" && option === "tool") return TOOLS.map((t) => ({ value: t.id, label: t.name }));
+      if (a === "brush" && option === "id") return listedBrushes().map((b) => ({ value: b.id, label: b.name }));
+      if (a === "blend" && option === "mode") return BLEND_MODES.filter((m) => m !== "erase").map((m) => ({ value: m, label: BLEND_NAMES[m] }));
+      if (a === "layerBlendNew" && option === "blend") return LAYER_BLEND_OPTS.map(([m, n]) => ({ value: m, label: n }));
+      return null;
+    },
     act,
     show(p, n, changed) {
       stash();

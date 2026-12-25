@@ -1774,7 +1774,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   }
   commands.setProvider("painting", (): Command[] => {
     if (!on()) return [];
-    return ACTION_IDS.map((a): Command => {
+    return [...ACTION_IDS.map((a): Command => {
       const s = PAINTING_ACTIONS[a];
       const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" || a === "brushTagDelete" || a === "sessionDelete" || a === "resourceActive" || a === "pieDelete" ? "confirm" : RISK[s.kind];
       return {
@@ -1794,8 +1794,45 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           return r;
         },
       };
-    });
+    }), ...paletteEntries()];
   });
+  /**
+   * Every action in the palette, as the original's action search: each menu row of the bar (by its name), each value of a command that
+   * needs one choice (each tool, brush, blending mode: "Painting tool: Fill"), and a command that needs one typed value asks for it.
+   * They are the palette's ways to the painting's commands (`paletteOf`), not commands of their own: an outside caller runs those.
+   */
+  function paletteEntries(): Command[] {
+    if (!app) return [];
+    const quiet = d.inView() ? {} : { quiet: true };
+    const out: Command[] = [];
+    const words = (v: string): string => v.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase().replace(/^./, (c) => c.toUpperCase());
+    // (through the command itself: its risk, its question before deleting and its checks are the same from the palette)
+    const runs = (a: PaintingAction, o: Record<string, unknown>) => (_: unknown, ctx: RunContext): Promise<Result> => commands.execute(`painting.${a}`, { ...o }, { caller: ctx.caller });
+    const UNLISTED: ReadonlySet<string> = new Set(["stroke", "layerPick", "layerSet", "checkpointBack", "checkpointDelete", "pickColour"]);
+    for (const row of app.paletteRows()) {
+      const [a, o = {}] = row.does, same = Object.keys(o).length === 0;
+      out.push({
+        id: `painting.menu:${(row.path + " " + row.title).toLowerCase().replace(/[^a-z0-9]+/g, "-")}`, title: row.title, group: "Painting", kind: "painting", hint: row.hint,
+        icon: (ICONS as Record<string, string>)[row.icon] ?? ICONS.painting, risk: "edit", paletteOnly: true, paletteOf: `painting.${a}`,
+        // (a row that runs its command as it is joins that command's entry; one with its own options is listed beside it)
+        ...(same ? {} : { paletteShows: true }), words: row.path, ...quiet,
+        why: () => row.off ?? null, exec: runs(a, o),
+      });
+    }
+    for (const a of ACTION_IDS) {
+      const s = PAINTING_ACTIONS[a], need = optionsOf(a).filter((o) => o.required);
+      if (need.length !== 1 || s.kind === "paint" || UNLISTED.has(a)) continue;
+      const opt = need[0]!, list = app.choicesOf(a, opt.name) ?? (opt.type === "choice" && opt.choices ? opt.choices.map((v) => ({ value: v, label: words(v) })) : null);
+      const base = { group: "Painting", kind: "painting" as const, hint: s.hint, icon: (ICONS as Record<string, string>)[s.icon] ?? ICONS.painting, risk: "edit" as const, paletteOnly: true, paletteOf: `painting.${a}`, paletteShows: true, ...quiet };
+      if (list) {
+        for (const c of list) out.push({ ...base, id: `painting.${a}:${c.value}`, title: `${s.title}: ${c.label}`, words: c.value, why: () => null, exec: runs(a, { [opt.name]: c.value }) });
+      } else if (opt.type === "number" || opt.type === "text") {
+        // (a point on the painting is given by the pointer, not typed: those are left to the tools)
+        out.push({ ...base, id: `painting.${a}:ask`, title: s.title, why: () => null, takes: { prompt: `${s.title}: ${opt.doc ?? opt.name}.`, option: opt.name, run: (v) => void commands.press(`painting.${a}`, { [opt.name]: opt.type === "number" ? Number(v) : v }, "palette") } });
+      }
+    }
+    return out;
+  }
   commands.setProvider("painting-view", (): Command[] => (!on() ? [] : [
     { id: "go.painting", group: "Navigate", kind: "navigate", title: "Painting view", hint: "Paint with pixels, brushes and layers", icon: ICONS.painting, risk: "edit", why: () => null, exec: () => (d.enterView(), { ok: true }) },
     {
