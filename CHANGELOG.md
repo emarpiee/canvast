@@ -1,8 +1,12 @@
 # Changelog
 
+## 1.4.380 — Brush textures found as the original finds them (2026-12-26)
+
+- **Fixed:** a brush's paper texture is found by its file's name, as in the original, so presets made on another computer (the RGBA Rock and Impasto brushes among them) paint with their real texture instead of the different copy stored inside them; that copy is used only when no texture of that name is there ([Painting brushes](MANUAL.md#painting-brushes)).
+
 ## 1.4.379 — Upright pen direction (2026-12-25)
 
-- **Fixed:** a brush that turns or mirrors by the pen's tilt direction (such as the RGBA Rock brush) now lies as in the original when the pen is held upright or a mouse paints: the direction is taken as 3 o'clock, not 6 ([Brush settings](MANUAL.md#brush-settings)).
+- **Fixed:** a brush that turns or mirrors by the pen's tilt direction (such as the RGBA Rock brush) now lies as in the original when the pen is held upright or a mouse paints: the direction is taken as 3 o'clock, not 6 ([Painting brushes](MANUAL.md#painting-brushes)).
 
 ### For developers
 

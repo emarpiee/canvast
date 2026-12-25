@@ -254,7 +254,7 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
   if (options.flow) options.flow = { ...options.flow, value: flow };
   let texture: Texture | undefined;
   if (yes(p.get("Texture/Pattern/Enabled"))) {
-    const name = p.get("Texture/Pattern/Name") || p.get("Texture/Pattern/PatternFileName")?.split(/[\\/]/).pop() || "";
+    const name = patternName(p);
     if (name && !hasPattern(name)) missing.push(`pattern:${name}`);
     const mode = TEXTURE_MODES[Math.round(num(p.get("Texture/Pattern/TexturingMode"), 0))] ?? "multiply";
     // (only the pixel brush paints the Lightness Map and Gradient Map modes, as the original's: the others mask as multiply)
@@ -639,9 +639,19 @@ export async function addPatternFile(name: string, bytes: Uint8Array): Promise<b
   if (pic) addPattern(name, pic.w, pic.h, pic.px);
   return !!pic;
 }
-/** A preset's own pattern, kept inside it (written twice over in base64). */
+/**
+ * The file name of a preset's pattern. A preset names it by where it was on its maker's computer ("bundle://D:/…/x.bundle:patterns/
+ * rough.png", "/usr/share/…/rough.pat"): the original finds the file by that name, so only its last part counts.
+ */
+function patternName(p: Map<string, string>): string {
+  const last = (s: string | undefined): string => (s ?? "").split(/[\\/:]/).pop()?.trim() ?? "";
+  // (its name first when it is a pattern known here, as the Brush Editor sets it; else its file's name, then its name)
+  const name = last(p.get("Texture/Pattern/Name")), file = last(p.get("Texture/Pattern/PatternFileName"));
+  return name && hasPattern(name) ? name : file || name;
+}
+/** A preset's own copy of its pattern (written twice over in base64): used, as the original's, only when no file by its name is found. */
 async function embeddedPattern(p: Map<string, string>): Promise<void> {
-  const name = p.get("Texture/Pattern/Name") || p.get("Texture/Pattern/PatternFileName")?.split(/[\\/]/).pop() || "";
+  const name = patternName(p);
   const data = p.get("Texture/Pattern/Pattern");
   if (!name || !data || hasPattern(name)) return;
   try {
@@ -972,7 +982,6 @@ export async function loadIndexedBrush(id: string, index: ResourceIndex, read: (
   const bytes = await read(pr.src);
   const t = bytes ? await presetText(bytes, pr.file) : null;
   if (!t) return { brush: null, why: ["its file could not be read"] };
-  await embeddedPattern(t.params);
   /** Where a tip or pattern by that name is: its own bundle first. */
   const find = (kind: "tips" | "patterns", name: string): ResourceSource | null => {
     const own = index.files[pr.src.hash];
@@ -991,6 +1000,7 @@ export async function loadIndexedBrush(id: string, index: ResourceIndex, read: (
       const src = find(isPattern ? "patterns" : "tips", name);
       const d = src ? await read(src) : null;
       if (d) await (isPattern ? addPatternFile(name, d) : addTipFile(name, d));
+      else if (isPattern) await embeddedPattern(t.params);
     }
     r = brushFromPreset(t, pr.file, pr.tags);
   }

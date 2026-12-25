@@ -70,6 +70,19 @@ describe("the masked brush in brush files", () => {
   });
 });
 
+describe("a preset's pattern", () => {
+  it("is found by its file's name, as the original finds it, not by where it was on its maker's computer", async () => {
+    const { addPattern } = await import("../../src/painting/resources");
+    const base = presetOf(STARTER_BRUSHES[0]!).params;
+    const where = "bundle://D:/Users/someone/krita/bundles/Krita_4_Default_Resources.bundle:patterns/14_texture-rock.png";
+    const p = new Map([...base, ["Texture/Pattern/Enabled", "true"], ["Texture/Pattern/Name", where], ["Texture/Pattern/PatternFileName", where]]);
+    const first = brushFromPreset({ name: "r", engine: "paintbrush", params: p }, "r.kpp");
+    expect(first.missing).toEqual(["pattern:14_texture-rock.png"]);
+    addPattern("14_texture-rock.png", 2, 2, new Uint8ClampedArray(16));
+    expect(brushFromPreset({ name: "r", engine: "paintbrush", params: p }, "r.kpp").brush?.texture?.pattern).toBe("14_texture-rock.png");
+  });
+});
+
 describe("the sketch engine's brushes", () => {
   it("are read from a preset with the original's defaults, and written back the same", async () => {
     const { ENGINE_DEFAULTS } = await import("../../src/painting/brush-pages");
