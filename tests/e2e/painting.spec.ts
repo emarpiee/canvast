@@ -1859,10 +1859,10 @@ test.describe("the Painting view", () => {
     // a brush preset's tags: Add tag gives it one of the tags, its remove button takes it away
     await rm.getByRole("combobox", { name: "Resource type" }).selectOption("presets");
     await rm.locator('[data-res="file:b)_Basic-5_Size_default.kpp"]').click();
-    await rm.getByRole("combobox", { name: "Add tag" }).selectOption("Sketch");
-    await expect(rm.locator("[data-res-tags] .tag-chip", { hasText: "Sketch" })).toBeVisible();
-    await rm.getByRole("button", { name: "Remove tag Sketch" }).click();
-    await expect(rm.locator("[data-res-tags] .tag-chip", { hasText: "Sketch" })).toHaveCount(0);
+    await rm.getByRole("combobox", { name: "Add tag" }).selectOption("Textures");
+    await expect(rm.locator("[data-res-tags] .tag-chip", { hasText: "Textures" })).toBeVisible();
+    await rm.getByRole("button", { name: "Remove tag Textures" }).click();
+    await expect(rm.locator("[data-res-tags] .tag-chip", { hasText: "Textures" })).toHaveCount(0);
     await rm.getByRole("button", { name: "Close" }).click();
   });
   test("the Channels panel, as the original's: Blue, Green, Red and Alpha with their pictures; a tick hides one on the view, a double-click keeps one colour alone; the painting keeps them all", async ({ app }) => {
@@ -4594,7 +4594,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushEditor", { open: false });
     // read again: the same brushes, from the index kept in the resource folder (the files are not read again)
     await command(p, "painting.brushesReload");
-    expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).length).toBe(3);
+    expect((await state(p)).brushes.filter((b) => /^file:(?![a-z]\)_)/.test(b.id)).length).toBe(3);
     expect(await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => {
       const root = l.folders.find((f) => f.name === "Painting resources" && f.parentId === null);
       return l.entries.filter((e) => e.name === "resourcecache.json" && !e.deletedAt && e.folderIds?.includes(root!.id)).length;
