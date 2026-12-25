@@ -50,12 +50,14 @@ const idle = (ms) => page.evaluate((ms) => new Promise((r) => {
 // The file brought into the library, then opened in the painting
 const name = basename(file);
 await run("go.library");
+const hashOf = async () => (await page.evaluate(() => window.__canvastDebug.assetListing())).entries.find((e) => e.name === name)?.hash;
 await step("import", async () => {
   await page.getByTestId("assets-import-input").setInputFiles(file);
-  await page.waitForFunction((n) => window.__canvastDebug.assetListing().entries.some((e) => e.name === n), name, { timeout: 170000, polling: 500 });
+  for (let i = 0; i < 850 && !(await hashOf()); i++) await wait(200);
 });
-const hash = (await page.evaluate((n) => window.__canvastDebug.assetListing().entries.find((e) => e.name === n)?.hash, name));
-await page.evaluate(() => window.__canvastDebug.setView("painting")).catch(() => undefined);
+const hash = await hashOf();
+if (!hash) throw new Error("the file did not reach the library");
+await run("go.painting");
 await wait(3000);
 await step("open", async () => {
   await run("painting.open", { hash });
