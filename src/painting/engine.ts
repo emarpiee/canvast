@@ -1,4 +1,4 @@
-import { drawStyled, hasEffects, type LayerStyle } from "./layer-style";
+import { drawStyled, hasEffects, styleReach, type LayerStyle } from "./layer-style";
 import { LAYER_BLEND_NAMES, blendLayer } from "./composite-ops";
 import { TILE, TileBank, tileDiff, tileKey, tileOf, tilesIn, type TileMap } from "./tiles";
 import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
@@ -750,7 +750,7 @@ export class Painting {
     for (let y = 0; y < this.height && !this.disposed; y += BLOCK) {
       const b: Box = { x0: 0, y0: y, x1: this.width, y1: Math.min(this.height, y + BLOCK) };
       if (this.wide()) {
-        // (a filter or a style reaching round: drawn whole at once, as it reads past any band)
+        // (a filter layer or a transform reaching round: drawn whole at once, as it reads past any band)
         this.drawComp(null);
         break;
       }
@@ -1478,8 +1478,10 @@ export class Painting {
   /** Draw the layers into `comp` (all of it, or the box). */
   recompose(box: Box | null, looks = !box): void {
     if (looks) this.epoch++; // (the layers' look changed: what is kept under the painted layer is made again)
-    this.drawComp(box);
-    this.onChange(box);
+    // (a change shows as far round it as the effects carry it)
+    const b = box && this.grown(box);
+    this.drawComp(b);
+    this.onChange(b);
     if (!this.stand) this.warmUnder();
   }
   /**
@@ -1775,15 +1777,15 @@ export class Painting {
         continue;
       }
       const made: Canvas[] = [];
-      const img = this.layerImage(n, b, x, made);
+      // (a layer with effects is made over the box and their reach round it: its style and its filter masks read the layer there)
+      const r = this.needOf(n);
+      const img = this.layerImage(n, r ? { x0: Math.max(0, b.x0 - r), y0: Math.max(0, b.y0 - r), x1: Math.min(this.width, b.x1 + r), y1: Math.min(this.height, b.y1 + r) } : b, x, made);
       const flags = img && n.channels?.some((on) => !on) ? n.channels : null;
       const under = flags && w > 0 && h > 0 ? x.getImageData(b.x0, b.y0, w, h) : null;
       // (a layer with effects: its style draws it, as the original's)
       if (img && hasEffects(n.style) && img instanceof HTMLCanvasElement && !n.inherit) {
-        {
-          const full: Box = { x0: 0, y0: 0, x1: img.width, y1: img.height };
-          drawStyled(x, img, n.style!, { opacity: n.opacity }, (to, pic, mode, op) => drawBlended(to, pic, mode, op, full), (to, pic) => drawBlended(to, pic, n.blend, n.opacity, full));
-        }
+        // (worked out in the box drawn and the effects' reach round it)
+        drawStyled(x, img, n.style!, { opacity: n.opacity }, (to, pic, mode, op, box) => drawBlended(to, pic, mode, op, box), (to, pic, box) => drawBlended(to, pic, n.blend, n.opacity, box), b);
         if (under) keepChannels(x, under, flags!, b);
         for (const c of made) this.give(c);
         continue;
@@ -1965,12 +1967,25 @@ export class Painting {
     for (const n of walk(this.nodes)) {
       if (!n.visible) continue;
       if (n.kind === "mask" && n.mask === "transform") return true;
-      if (n.filter && filterReach(n.filter) > 0) return true;
-      if (hasEffects(n.style)) return true;
+      // (a filter layer reaching round reads what is under it past the box)
+      if (n.kind === "filter" && n.filter && filterReach(n.filter) > 0) return true;
+      if (this.needOf(n) === Infinity) return true;
       // (a moved clone shows a change of its source somewhere else)
       if (n.kind === "clone" && (n.cloneAt?.x || n.cloneAt?.y)) return true;
     }
     return false;
+  }
+  /** How far round a box a layer's own effects read it: its style's reach and its filter masks' (each filter loses its reach). */
+  private needOf(n: LayerMeta): number {
+    let r = hasEffects(n.style) && !n.inherit ? styleReach(n.style!) : 0;
+    for (const m of n.masks ?? []) if (m.visible && m.mask === "filter" && m.filter) r += Math.ceil(filterReach(m.filter));
+    return r;
+  }
+  /** A changed box grown by how far the effects carry a change: the sum of every shown layer's reach (never less than needed). */
+  private grown(box: Box): Box {
+    let r = 0;
+    for (const n of walk(this.nodes)) if (n.visible && n.kind !== "mask") r += this.needOf(n);
+    return r ? { x0: Math.max(0, box.x0 - r), y0: Math.max(0, box.y0 - r), x1: Math.min(this.width, box.x1 + r), y1: Math.min(this.height, box.y1 + r) } : box;
   }
 
   /** The colour of the picture at a point ("#rrggbb"), or null outside it. */

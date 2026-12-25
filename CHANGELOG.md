@@ -1,8 +1,12 @@
 # Changelog
 
-## 1.4.380 — Brush textures found as the original finds them (2026-12-26)
+## 1.4.381 — Big paintings with layer styles (2026-12-26)
 
-- **Fixed:** a brush's paper texture is found by its file's name, as in the original, so presets made on another computer (the RGBA Rock and Impasto brushes among them) paint with their real texture instead of the different copy stored inside them; that copy is used only when no texture of that name is there ([Painting brushes](MANUAL.md#painting-brushes)).
+- **Fixed:** a painting with layer styles (shadows, glows, outlines) or filter masks no longer stops the app for minutes when it opens or when you paint: each change is drawn again only as far round it as the effects reach, and a style is worked out only there, as the original does; before, any such layer made every stroke redraw the whole painting ([Painting layers](MANUAL.md#painting-layers)).
+
+## 1.4.380 — Brush textures found by name (2026-12-26)
+
+- **Changed:** a brush's paper texture is found by its file's name among the brushes brought in, as in the original, even when its preset names it by a folder on its maker's computer; the copy kept inside the preset is used only when no texture of that name is there ([Painting brushes](MANUAL.md#painting-brushes)).
 
 ## 1.4.379 — Upright pen direction (2026-12-25)
 

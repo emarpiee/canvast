@@ -512,6 +512,8 @@ export function fillPicture(f: FillFx, W: number, H: number, own: Uint8Array): H
 // ---- drawing a styled layer
 
 type Ctx = CanvasRenderingContext2D;
+/** A box of the painting, in px (x1, y1 past its end). */
+type Box = { x0: number; y0: number; x1: number; y1: number };
 /** A canvas filled with `colour` where `a` says (the effect's plane). */
 function plane(a: Uint8Array, w: number, h: number, colour: string): HTMLCanvasElement {
   const c = document.createElement("canvas");
@@ -556,14 +558,34 @@ function replaceThrough(x: Ctx, pic: HTMLCanvasElement, a: Uint8Array, W: number
  * paint; the Stroke round its edge in place of what is there; Outer Glow over all. `blend` lays a picture of the painting's size over a
  * canvas by a mode at an opacity; `draw` draws a picture of the layer as the layer is drawn without a style (its opacity and mode).
  */
-export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; height: number }, s: LayerStyle, layer: { opacity: number }, blend: (to: Ctx, pic: HTMLCanvasElement, mode: BlendMode, opacity: number) => void, draw: (to: Ctx, pic: CanvasImageSource) => void): void {
-  const W = img.width, H = img.height, pad = styleReach(s), w = W + 2 * pad, h = H + 2 * pad;
+export function drawStyled(to: Ctx, image: CanvasImageSource & { width: number; height: number }, s: LayerStyle, layer: { opacity: number }, blend: (to: Ctx, pic: HTMLCanvasElement, mode: BlendMode, opacity: number, box: Box) => void, draw: (to: Ctx, pic: CanvasImageSource, box: Box) => void, area?: Box): void {
+  // (the box being drawn and the effects' reach round it, as the original works out each effect only where it is needed; the whole
+  // painting only when an effect depends on the whole layer: an overlay or stroke fill lined up with the layer, a bevel's texture)
+  const whole = !area || wholeLayer(s);
+  const box: Box = whole ? { x0: 0, y0: 0, x1: image.width, y1: image.height } : area!;
+  const W = box.x1 - box.x0, H = box.y1 - box.y0, pad = styleReach(s), w = W + 2 * pad, h = H + 2 * pad;
+  if (W <= 0 || H <= 0) return;
   const src = document.createElement("canvas");
-  (src.width = W), (src.height = H);
+  (src.width = w), (src.height = h);
   const sx = src.getContext("2d")!;
-  sx.drawImage(img, 0, 0);
-  const px = sx.getImageData(0, 0, W, H).data, alpha = new Uint8Array(w * h), own = new Uint8Array(W * H);
-  for (let y = 0; y < H; y++) for (let i = 0; i < W; i++) (alpha[(y + pad) * w + i + pad] = px[(y * W + i) * 4 + 3]!), (own[y * W + i] = px[(y * W + i) * 4 + 3]!);
+  // (the layer from the box's corner less the reach; past the painting's edge stays clear)
+  const ix0 = Math.max(0, box.x0 - pad), iy0 = Math.max(0, box.y0 - pad), ix1 = Math.min(image.width, box.x1 + pad), iy1 = Math.min(image.height, box.y1 + pad);
+  if (ix1 > ix0 && iy1 > iy0) sx.drawImage(image, ix0, iy0, ix1 - ix0, iy1 - iy0, ix0 - (box.x0 - pad), iy0 - (box.y0 - pad), ix1 - ix0, iy1 - iy0);
+  const pp = sx.getImageData(0, 0, w, h).data, alpha = new Uint8Array(w * h), own = new Uint8Array(W * H), px = new Uint8ClampedArray(W * H * 4);
+  for (let i = 0; i < w * h; i++) alpha[i] = pp[i * 4 + 3]!;
+  for (let y = 0; y < H; y++) {
+    own.set(alpha.subarray((y + pad) * w + pad, (y + pad) * w + pad + W), y * W);
+    px.set(pp.subarray(((y + pad) * w + pad) * 4, ((y + pad) * w + pad + W) * 4), y * W * 4);
+  }
+  // (drawn in a picture of the box, then put back; the whole painting is its own box)
+  const local = !whole;
+  const sheet = (from: CanvasImageSource): HTMLCanvasElement => {
+    const c = document.createElement("canvas");
+    (c.width = W), (c.height = H);
+    c.getContext("2d")!.drawImage(from, box.x0, box.y0, W, H, 0, 0, W, H);
+    return c;
+  };
+  const x = local ? sheet(to.canvas).getContext("2d")! : to, img = local ? sheet(image) : image, full: Box = { x0: 0, y0: 0, x1: W, y1: H };
   // (what was under the layer, for the Stroke, which shows over it and not over the layer)
   const before = s.stroke.on ? (() => {
     const c = document.createElement("canvas");
@@ -573,15 +595,15 @@ export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; hei
   })() : null;
   const put = (to: Ctx, kind: ShadowKind): void => {
     const f = s[kind];
-    if (f.on) blend(to, plane(unpad(shadowAlpha(kind, f, s.globalAngle, alpha, w, h), w, pad, W, H), W, H, f.colour), f.blend, opacityOf(f.opacity, layer.opacity));
+    if (f.on) blend(to, plane(unpad(shadowAlpha(kind, f, s.globalAngle, alpha, w, h), w, pad, W, H), W, H, f.colour), f.blend, opacityOf(f.opacity, layer.opacity), full);
   };
   const fill = (to: Ctx, f: FillFx): void => {
     const pic = f.on ? fillPicture(f, W, H, own) : null;
-    if (pic) blend(to, pic, f.blend, opacityOf(f.opacity, layer.opacity));
+    if (pic) blend(to, pic, f.blend, opacityOf(f.opacity, layer.opacity), full);
   };
   put(x, "dropShadow");
   const overlays = s.patternOverlay.on || s.gradientOverlay.on || s.colorOverlay.on || s.satin.on || s.innerGlow.on || s.innerShadow.on;
-  if (!overlays) draw(x, img);
+  if (!overlays) draw(x, img, full);
   else {
     // (what is under, with the layer drawn on it fully opaque, then the overlays; that kept only where the layer has paint)
     const t = document.createElement("canvas");
@@ -593,11 +615,11 @@ export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; hei
     const so = solid.getContext("2d")!, sd = new ImageData(W, H);
     for (let i = 0; i < W * H; i++) (sd.data[i * 4] = px[i * 4]!), (sd.data[i * 4 + 1] = px[i * 4 + 1]!), (sd.data[i * 4 + 2] = px[i * 4 + 2]!), (sd.data[i * 4 + 3] = 255);
     so.putImageData(sd, 0, 0);
-    draw(tx, solid);
+    draw(tx, solid, full);
     fill(tx, s.patternOverlay);
     fill(tx, s.gradientOverlay);
     if (s.colorOverlay.on) fill(tx, { ...s.gradientOverlay, ...s.colorOverlay, fill: "color" });
-    if (s.satin.on) blend(tx, plane(unpad(satinAlpha(s.satin, alpha, w, h), w, pad, W, H), W, H, s.satin.colour), s.satin.blend, opacityOf(s.satin.opacity, layer.opacity));
+    if (s.satin.on) blend(tx, plane(unpad(satinAlpha(s.satin, alpha, w, h), w, pad, W, H), W, H, s.satin.colour), s.satin.blend, opacityOf(s.satin.opacity, layer.opacity), full);
     put(tx, "innerGlow");
     put(tx, "innerShadow");
     replaceThrough(x, t, own, W, H);
@@ -606,7 +628,7 @@ export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; hei
     const f = s.stroke, ring = unpad(strokeAlpha(f, alpha, w, h), w, pad, W, H), pic = fillPicture(f, W, H, own);
     if (pic) {
       const bx = before.getContext("2d")!;
-      blend(bx, pic, f.blend, opacityOf(f.opacity, layer.opacity));
+      blend(bx, pic, f.blend, opacityOf(f.opacity, layer.opacity), full);
       replaceThrough(x, before, ring, W, H);
     }
   }
@@ -614,9 +636,20 @@ export function drawStyled(x: Ctx, img: CanvasImageSource & { width: number; hei
   if (s.bevel.on) {
     const f = s.bevel, tex = f.textureOn ? (resolveResource("pattern", f.texturePattern) as FilterImage | null) : null;
     const { shadow, highlight } = bevelAlphas(f, s.globalAngle, alpha, w, h, tex);
-    blend(x, plane(unpad(shadow, w, pad, W, H), W, H, f.shadowColour), f.shadowBlend, opacityOf(f.shadowOpacity, layer.opacity));
-    blend(x, plane(unpad(highlight, w, pad, W, H), W, H, f.highlightColour), f.highlightBlend, opacityOf(f.highlightOpacity, layer.opacity));
+    blend(x, plane(unpad(shadow, w, pad, W, H), W, H, f.shadowColour), f.shadowBlend, opacityOf(f.shadowOpacity, layer.opacity), full);
+    blend(x, plane(unpad(highlight, w, pad, W, H), W, H, f.highlightColour), f.highlightBlend, opacityOf(f.highlightOpacity, layer.opacity), full);
   }
+  if (local) {
+    to.save();
+    to.clearRect(box.x0, box.y0, W, H);
+    to.drawImage(x.canvas, box.x0, box.y0);
+    to.restore();
+  }
+}
+/** Whether an effect of the style depends on the whole layer (its box or a texture's place), so it is worked out over the whole painting. */
+function wholeLayer(s: LayerStyle): boolean {
+  const lined = (f: FillFx): boolean => f.on && f.fill !== "color" && (f.align || f.fill === "pattern");
+  return lined(s.patternOverlay) || lined(s.gradientOverlay) || (s.stroke.on && lined(s.stroke)) || (s.bevel.on && s.bevel.textureOn);
 }
 // ---- a style read from a file or a command: each value checked, anything else its default
 

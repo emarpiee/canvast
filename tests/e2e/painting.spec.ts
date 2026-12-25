@@ -169,7 +169,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await pixel(p, 400, 300, s0.active))![3]).toBe(255);
     // the paper under it, and the whole picture shows the stroke
     expect((await pixel(p, 400, 200))!.slice(0, 3)).toEqual([255, 255, 255]);
-    // while another stroke is painted, the picture drawn again whole (a layer style elsewhere: every change redraws all of it) still
+    // while another stroke is painted with a layer style elsewhere (each change redrawn as far as the style reaches), the picture still
     // shows the layer's paint away from that stroke (it vanished before)
     await command(p, "painting.layerNew");
     const styled = (await state(p)).active;
@@ -205,6 +205,21 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { visible: true });
     const after = await Promise.all(spots.map(([x, y]) => pixel(p, x, y)));
     for (const [i, px] of after.entries()) for (const [c, v] of px!.entries()) expect(Math.abs(v - before[i]![c]!), `spot ${spots[i]}: ${px} after, ${before[i]} before`).toBeLessThanOrEqual(1);
+    // a stroke on a layer with a style (shadow, outline, glow) draws only round the stroke, as far as the effects reach: the same pixels
+    // as the whole painting drawn again
+    await command(p, "painting.layerPick", { layer: s0.active });
+    await command(p, "painting.layerStyle", { layer: s0.active, style: { dropShadow: { on: true, distance: 12, size: 8 }, stroke: { on: true, size: 6, colour: "#00a000" }, outerGlow: { on: true, size: 10 } } });
+    const g = await screenOf(p, 150, 560), h = await screenOf(p, 650, 540);
+    await p.mouse.move(g.x, g.y);
+    await p.mouse.down();
+    await p.mouse.move(h.x, h.y, { steps: 8 });
+    await p.mouse.up();
+    const near = [[150, 560], [400, 548], [400, 556], [400, 566], [400, 580], [660, 540], [400, 305], [400, 320]] as const;
+    const stroked = await Promise.all(near.map(([x, y]) => pixel(p, x, y)));
+    await command(p, "painting.layerSet", { layer: styled, visible: true });
+    await command(p, "painting.layerSet", { layer: styled, visible: false });
+    const whole = await Promise.all(near.map(([x, y]) => pixel(p, x, y)));
+    expect(whole, `${near.map(String).join(" | ")}`).toEqual(stroked);
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {
