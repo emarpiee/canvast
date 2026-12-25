@@ -26,7 +26,7 @@ export type SettingValue = number | string | boolean;
  * its name (a lock). Double-click on the name or the range: its usual value.
  */
 export function settingRowHtml(s: Setting, v: SettingValue, extra = "", /** Unique among the panels that can be open together. */ idPrefix = "pg-n-"): string {
-  if (s.t === "range") return `<div class="adj-row${s.switch ? " has-switch" : ""}" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label>${s.exp ? `<input type="range" min="0" max="${PLACES}" step="1" value="${placeOf(s, Number(v))}" aria-label="${esc(s.label)}">` : `<input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)}">`}<input type="number" class="adj-num" id="${idPrefix}${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)} value">${s.switch ? `<button type="button" class="layer-btn adj-switch" data-switch="${esc(s.switch.k)}" aria-pressed="false" title="${esc(s.switch.label)}" aria-label="${esc(s.switch.label)}">${(ICONS as Record<string, string>)[s.switch.icon] ?? ""}</button>` : ""}</div>`;
+  if (s.t === "range") return `<div class="adj-row" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label>${s.exp ? `<input type="range" min="0" max="${PLACES}" step="1" value="${placeOf(s, Number(v))}" aria-label="${esc(s.label)}">` : `<input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)}">`}<input type="number" class="adj-num" id="${idPrefix}${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)} value">${s.switch ? `<button type="button" class="layer-btn adj-switch" data-switch="${esc(s.switch.k)}" aria-pressed="false" title="${esc(s.switch.label)}" aria-label="${esc(s.switch.label)}">${(ICONS as Record<string, string>)[s.switch.icon] ?? ""}</button>` : ""}</div>`;
   if (s.t === "toggle") return `<div class="adj-row pg-line" data-k="${s.k}"><label class="pg-check"><input type="checkbox"${v ? " checked" : ""}> <span>${esc(s.label)}</span>${extra}</label></div>`;
   // (more than a few: a dropdown, one line, however many there are)
   if (s.t === "choice" && (s.opts.length > MOST_BUTTONS || s.dropdown)) return `<div class="adj-row has-select" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><select data-choice aria-label="${esc(s.label)}">${optionsHtml(s.opts, v)}</select></div>`;
@@ -167,7 +167,7 @@ export function mountSettings(host: HTMLElement, o: {
     }
   };
   const build = (): void => {
-    host.innerHTML = o.sections().filter((sec) => items(sec).length).map((sec) => `<div class="adj-group${o.namesOver ? " is-names-over" : ""}">${o.noHeads ? "" : groupHeadHtml(sec.title, changed(sec))}${items(sec).map((s) => settingRowHtml(s, o.get(s.k), o.extra?.(s) ?? "", o.idPrefix)).join("")}</div>`).join("");
+    host.innerHTML = o.sections().filter((sec) => items(sec).length).map((sec) => `<div class="adj-group${o.namesOver ? " is-names-over" : ""}${items(sec).some((s) => s.t === "range" && s.switch) ? " has-switches" : ""}">${o.noHeads ? "" : groupHeadHtml(sec.title, changed(sec))}${items(sec).map((s) => settingRowHtml(s, o.get(s.k), o.extra?.(s) ?? "", o.idPrefix)).join("")}</div>`).join("");
     const all = o.sections().flatMap((x) => x.items);
     for (const r of host.querySelectorAll<HTMLElement>("[data-k]")) {
       const s = all.find((x) => x.k === r.dataset["k"])!;

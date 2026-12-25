@@ -991,9 +991,11 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .adj-group-head h4 { margin: 0; }
 .adj-group h4 { margin: 0 0 var(--s-1); font: var(--weight-semibold) var(--text-xs) var(--font-ui); color: var(--hud-muted); text-transform: uppercase; letter-spacing: 0.06em; }
 .adj-row { display: grid; grid-template-columns: 5.25rem minmax(0, 1fr) 3.75rem; align-items: center; gap: var(--s-4); font: var(--font-meta); color: var(--hud-muted); }
-.adj-row.has-switch { grid-template-columns: 5.25rem minmax(0, 1fr) 3.75rem var(--row-btn); } /* (a switch at its end: pressure beside a brush's size) */
-.adj-group.is-names-over .adj-row.has-switch { grid-template-columns: minmax(0, 1fr) 3.75rem var(--row-btn); }
+/* (a switch at a row's end, pressure beside a brush's size: every slider row of its group keeps that column, so the numbers line up) */
+.adj-group.has-switches > .adj-row:not(.pg-line, .has-select) { grid-template-columns: 5.25rem minmax(0, 1fr) 3.75rem var(--row-btn); }
+.adj-group.is-names-over.has-switches > .adj-row:not(.pg-line, .has-select) { grid-template-columns: minmax(0, 1fr) 3.75rem var(--row-btn); }
 .adj-row > .adj-switch { width: var(--row-btn); height: var(--row-btn); }
+.adj-row > .adj-switch[aria-pressed="false"] { opacity: 1; } /* (off is a choice, not greyed out: held down in the accent while on) */
 .adj-row.is-changed .adj-label { color: var(--hud-fg); font-weight: var(--weight-semibold); }
 /* (a group whose names stand over their controls, the whole width: a narrow panel with long names, as a menu's slider rows) */
 .adj-group.is-names-over .adj-row { grid-template-columns: minmax(0, 1fr) 3.75rem; row-gap: var(--s-2); }
@@ -3821,8 +3823,8 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 :is(.assets-btn.is-icon:not(.is-primary, .is-danger), .viewer-head > .vbtn, .panel-head .layer-btn, .asset-sec h3 > .layer-btn, .more-btn, .nav-more, .side-more, .side-add, .search-help-btn, .field-type, .field-grip):disabled { opacity: var(--icon-btn-disabled); }
 /* An icon button that is on (the Library's details, the sort's direction, a file's Properties in the viewer or on a canvas, a panel's toggles): filled
    with the accent, the one look of a pressed button in every bar; favourite and hide show theirs in the icon itself (a filled star, an eye). */
-:is(.assets-btn.is-icon:not([data-action^="favorite"], [data-action^="hide"]), .viewer-head > .vbtn.viewer-details, .panel-head .layer-btn)[aria-pressed="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); box-shadow: none; }
-:is(.assets-btn.is-icon:not([data-action^="favorite"], [data-action^="hide"]), .viewer-head > .vbtn.viewer-details, .panel-head .layer-btn)[aria-pressed="true"]:hover:not(:disabled) { color: var(--hud-accent-fg); background: var(--hud-accent-hover); }
+:is(.assets-btn.is-icon:not([data-action^="favorite"], [data-action^="hide"]), .viewer-head > .vbtn.viewer-details, .panel-head .layer-btn, .adj-row > .adj-switch)[aria-pressed="true"] { color: var(--hud-accent-fg); background: var(--hud-accent); box-shadow: none; }
+:is(.assets-btn.is-icon:not([data-action^="favorite"], [data-action^="hide"]), .viewer-head > .vbtn.viewer-details, .panel-head .layer-btn, .adj-row > .adj-switch)[aria-pressed="true"]:hover:not(:disabled) { color: var(--hud-accent-fg); background: var(--hud-accent-hover); }
 :is(.panel-head, .asset-sec h3) .layer-btn[aria-pressed="false"] { opacity: 1; } /* (an off switch is shown by its colour here, not faded as a layer's eye) */
 
 /* An AI agent's pointer (ADR 0205, ui/agent-pointer.ts): it glides to the control of each command an agent runs and presses it, its command's
