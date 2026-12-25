@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.396 — A pen with no pressure paints (2026-12-26)
+
+- **Fixed:** in the painting tool, a pen that sends a pressure of 0 while pressed (on some systems no pressure reaches the app) paints at full pressure, as a mouse does, until it sends a pressure; its strokes painted nothing ([Painting](MANUAL.md#painting)).
+
 ## 1.4.395 — Pen presses no longer stop in the painting tool (2026-12-26)
 
 - **Fixed:** in the painting tool, a pen or finger that the system reports as touch could stop painting for good: a lift taken by a tool (Fill, Move, Transform, a mirror or guide handle and others) left the finger counted as still down, so the next press became a pinch and later ones were ignored while the cursor still moved ([Painting](MANUAL.md#painting)).

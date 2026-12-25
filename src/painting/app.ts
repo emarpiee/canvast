@@ -4207,7 +4207,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let lifted: { s: StrokeSession; token: string } | null = null;
   let strokeCount = 0;
   let penSeen = 0;
-  const pressureOf = (e: PointerEvent): number => (e.pointerType === "pen" ? clamp(e.pressure, 0, 1) : 1);
+  /** A pen has sent a pressure above 0 since the painting opened: until then its 0 is no reading, as a pen pressed on a system that
+   *  passes no pressure to the browser sends (it painted nothing then); full pressure, as a mouse's. */
+  let penPressure = false;
+  const pressureOf = (e: PointerEvent): number => {
+    if (e.pointerType !== "pen") return 1;
+    if (e.pressure > 0) penPressure = true;
+    return penPressure ? clamp(e.pressure, 0, 1) : 1;
+  };
   const curveNow = (): Curve => CURVES[String(host.setting("curvePreset") ?? "linear")] ?? prefs.curve;
   /** The gradient in use with the colours of the moment, for a brush whose colour comes from it. */
   const brushGradient = (b: Brush): Gradient | null => {
