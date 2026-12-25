@@ -173,8 +173,8 @@ export function mountSettings(host: HTMLElement, o: {
       const s = all.find((x) => x.k === r.dataset["k"])!;
       o.bound?.(r, s);
       bindSettingRow(r, s, o.get, setRow, () => resetRows([s]));
-      // commands: (a row's switch sets its setting through the owner's set, as its own row would; bound to the row, so rows made again
-      // over the same place never answer one click twice)
+      // (bound to the row, so rows made again over the same place never answer one click twice)
+      // commands: (a row's switch sets its setting through the owner's set, as its own row would)
       r.querySelector<HTMLElement>("[data-switch]")?.addEventListener("click", (e) => {
         const k = (e.currentTarget as HTMLElement).dataset["switch"]!;
         setNow(k, o.get(k) !== true);
