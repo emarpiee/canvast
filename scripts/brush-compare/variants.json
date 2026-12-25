@@ -1,0 +1,8 @@
+[
+  { "from": "m)_RGBA_04_Impasto.kpp", "name": "v_Impasto_no-masking.kpp", "set": { "MaskingBrush/Enabled": "false" } },
+  { "from": "m)_RGBA_04_Impasto.kpp", "name": "v_Impasto_no-texture.kpp", "set": { "Texture/Pattern/Enabled": "false" } },
+  { "from": "m)_RGBA_04_Impasto.kpp", "name": "v_Impasto_no-scatter.kpp", "set": { "PressureScatter": "false" } },
+  { "from": "m)_RGBA_04_Impasto.kpp", "name": "v_Impasto_tip-only.kpp", "set": { "MaskingBrush/Enabled": "false", "Texture/Pattern/Enabled": "false", "PressureScatter": "false", "Pressureh": "false", "Pressurev": "false" } },
+  { "from": "m)_RGBA_06_Rock.kpp", "name": "v_Rock_no-texture.kpp", "set": { "Texture/Pattern/Enabled": "false" } },
+  { "from": "m)_RGBA_05_Impasto-details.kpp", "name": "v_Impasto-details_no-masking.kpp", "set": { "MaskingBrush/Enabled": "false" } }
+]

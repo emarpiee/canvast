@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.379 — Upright pen direction (2026-12-25)
+
+- **Fixed:** a brush that turns or mirrors by the pen's tilt direction (such as the RGBA Rock brush) now lies as in the original when the pen is held upright or a mouse paints: the direction is taken as 3 o'clock, not 6 ([Brush settings](MANUAL.md#brush-settings)).
+
+### For developers
+
+- The brush comparison also paints copies of a preset with one setting off (`scripts/brush-compare/variants.json`), to find which setting paints apart from the original's.
+- `Bench KRA` opens the big test painting once per kind of layer, each on its own machine, with a time limit, the memory read every 5 s, and a profile kept even when the open never ends.
+
 ## 1.4.378 — Room beside names (2026-12-25)
 
 - **Fixed:** the On-Canvas Brush Editor has room between the brush's picture and its name, and shows a preset's own picture whole ([The Painting view](MANUAL.md#the-painting-view)).

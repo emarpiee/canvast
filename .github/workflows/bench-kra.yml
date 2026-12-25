@@ -17,9 +17,15 @@ permissions:
   contents: read
 
 jobs:
+  # (one machine per part: the painting with only that kind of layer besides its plain painted ones, all at once; "none" is the
+  # painted layers alone, "all" every part, as one big file)
   big-kra:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [none, all, groups, passthrough, blends, opacity, hidden, locked, alphalock, inherit, masks, filtermasks, selectionmasks, transformmasks, adjustments, fills, clones, copies, vectors, filelayers, styles, labels, many]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,14 +39,17 @@ jobs:
       - name: Make the big test painting
         env:
           SIZE: ${{ inputs.size || '6000x4000' }}
-        run: node scripts/bench-kra/make.mjs big-test.kra ${SIZE%x*} ${SIZE#*x}
+          PART: ${{ matrix.part }}
+        run: node scripts/bench-kra/make.mjs big-test.kra ${SIZE%x*} ${SIZE#*x} $( [ "$PART" = all ] || echo "$PART" )
       - name: Open it and time it
         env:
           PROF: "1"
-        run: timeout 3000 node scripts/bench-kra/run.mjs big-test.kra
+          OPEN_LIMIT: "600000"
+          ONE_PART: ${{ matrix.part != 'all' && '1' || '' }}
+        run: timeout 1500 node scripts/bench-kra/run.mjs big-test.kra
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: kra-profiles
+          name: kra-profiles-${{ matrix.part }}
           path: "*.cpuprofile"
           if-no-files-found: ignore

@@ -34,6 +34,8 @@ const FILTERS = [
 ];
 const out = process.argv[2] ?? "big-test.kra";
 const W0 = Number(process.argv[3] ?? 6000), H0 = Number(process.argv[4] ?? 4000);
+// (a fifth argument names the parts to put in, by commas: one part at a time shows which kind of layer is slow)
+const only = process.argv[5] ? new Set(process.argv[5].split(",")) : null;
 mkdirSync(dirname(resolve(out)), { recursive: true });
 makeBig(out, W0, H0);
 
@@ -196,7 +198,7 @@ function makeBig(out, W, H) {
   };
   // (the painting first, so clones have painted layers to copy)
   const own = parts.base();
-  const extra = Object.keys(parts).filter((k) => k !== "base").flatMap((k) => [group(`Part: ${k}`, parts[k]())]);
+  const extra = Object.keys(parts).filter((k) => k !== "base" && (!only || only.has(k))).flatMap((k) => [group(`Part: ${k}`, parts[k]())]);
   const rows = [...extra.reverse(), ...own.reverse(), paint("Background", { full: true })].join("");
   const res = 300;
   add("maindoc.xml", `<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE DOC>\n<DOC syntaxVersion="2.0" editor="canvast">\n <IMAGE name="canvast" mime="application/x-kra" width="${W}" height="${H}" colorspacename="RGBA" profile="sRGB-elle-V2-srgbtrc.icc" x-res="${res}" y-res="${res}" description="">\n  <layers>\n${rows}  </layers>\n </IMAGE>\n</DOC>\n`);

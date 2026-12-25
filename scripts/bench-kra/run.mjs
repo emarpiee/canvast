@@ -2,6 +2,8 @@
 // longest stop meanwhile, then the pointer moved over it (does the cursor follow), ten idle seconds (how much the app works at rest), a
 // stroke, and the memory. Then each part of the painting (a group per kind of layer) hidden in turn: what the painting costs with that kind
 // out shows which kind makes it slow. PROF=1: a CPU profile of each step (read with `npm run bench:profile -- <file>`).
+// OPEN_LIMIT: how long the open may take (ms); the memory is read every 5 s meanwhile, and a profile of the open is kept even when it
+// does not end. ONE_PART=1: a file of one part (make.mjs's fifth argument): no part hidden in turn.
 // Run from the repo root: node scripts/bench-kra/run.mjs <file.kra> [canvast-x.AppImage]
 import { writeFileSync } from "node:fs";
 import { execSync } from "node:child_process";
@@ -29,15 +31,28 @@ const say = (o) => console.log(JSON.stringify(o));
 const ticks = () => page.evaluate(() => { const w = window, f = []; w.__g = f; const tick = (t) => { if (w.__g !== f) return; f.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
 const longest = () => page.evaluate(() => { const f = window.__g ?? []; window.__g = null; let m = 0; for (let i = 1; i < f.length; i++) m = Math.max(m, f[i] - f[i - 1]); return Math.round(m); });
 const drawn = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+// (a page that is stuck answers nothing: every question to it has a time limit, and the step says so instead of waiting for ever)
+const within = (p, ms, otherwise) => Promise.race([p, wait(ms).then(() => otherwise)]).catch(() => otherwise);
 const step = async (name, fn, limit = 180000) => {
   const cdp = process.env.PROF ? await page.context().newCDPSession(page) : null;
   if (cdp) { await cdp.send("Profiler.enable"); await cdp.send("Profiler.start"); }
-  await ticks();
+  await within(ticks(), 5000);
   const t0 = Date.now();
+  let peak = 0;
+  const watch = setInterval(() => { const m = memory(); peak = Math.max(peak, m || 0); if (Date.now() - t0 > 30000) say({ during: name, s: Math.round((Date.now() - t0) / 1000), mem: m }); }, 5000);
   const done = await Promise.race([fn().then(drawn).then(() => true), wait(limit).then(() => false)]).catch((e) => (say({ step: name, error: String(e).slice(0, 200) }), false));
+  clearInterval(watch);
   const ms = Date.now() - t0;
-  if (cdp) writeFileSync(`kra-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify((await cdp.send("Profiler.stop")).profile));
-  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await longest(), mem: memory() });
+  if (cdp) {
+    const prof = await within(cdp.send("Profiler.stop"), 30000, null);
+    if (prof) writeFileSync(`kra-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify(prof.profile));
+    else say({ step: name, profile: "the page did not answer in 30 s: no profile" });
+  }
+  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await within(longest(), 10000, "no answer"), mem: memory(), peakMem: peak });
+  if (!done) {
+    await close().catch(() => undefined);
+    process.exit(2);
+  }
 };
 /** How much of `ms` the app works at rest: its long tasks (over 50 ms) added up, and the longest. */
 const idle = (ms) => page.evaluate((ms) => new Promise((r) => {
@@ -59,10 +74,18 @@ const hash = await hashOf();
 if (!hash) throw new Error("the file did not reach the library");
 await run("go.painting");
 await wait(3000);
+const limit = Number(process.env.OPEN_LIMIT ?? 170000);
 await step("open", async () => {
   await run("painting.open", { hash });
-  await page.waitForFunction(() => (window.__canvastDebug.painting()?.layers?.length ?? 0) > 100, null, { timeout: 170000, polling: 250 });
-});
+  // (open when its layers are there and their number has stopped changing for two seconds)
+  let n = -1, same = 0;
+  while (same < 8) {
+    await wait(250);
+    const m = (await state())?.layers?.length ?? 0;
+    same = m > 3 && m === n ? same + 1 : 0;
+    n = m;
+  }
+}, limit);
 const layers = (await state()).layers;
 say({ layers: layers.length, kinds: Object.fromEntries([...new Set(layers.map((l) => l.kind))].map((k) => [k, layers.filter((l) => l.kind === k).length])) });
 const box = await page.locator("canvas").first().boundingBox();
@@ -82,7 +105,7 @@ await run("painting.brush", { id: "round-soft" }).catch(() => undefined);
 await run("painting.layerPick", { layer: layers.find((l) => l.name === "Layer 3")?.id ?? layers[0].id }).catch(() => undefined);
 await step("stroke", stroke);
 // Each part hidden in turn: the painting drawn without it, a stroke and ten idle seconds; the part that changes them most is the cause
-for (const part of layers.filter((l) => l.name.startsWith("Part: "))) {
+for (const part of process.env.ONE_PART ? [] : layers.filter((l) => l.name.startsWith("Part: "))) {
   await step(`hide ${part.name.slice(6)}`, () => run("painting.layerSet", { layer: part.id, visible: false }));
   const rest = await idle(5000);
   await step(`stroke without ${part.name.slice(6)}`, stroke);

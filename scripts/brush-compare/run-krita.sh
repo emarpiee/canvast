@@ -44,6 +44,10 @@ for b in "$extra"/*.bundle; do
   cp -n "$d/brushes/"* "$res/brushes/" 2>/dev/null || true
   cp -n "$d/patterns/"* "$res/patterns/" 2>/dev/null || true
 done
+# (copies of some presets with one setting off, scripts/brush-compare/variants.json, to find which setting paints apart)
+rm -rf "$work/tmp/x-cmp-variants"
+node "$here/variants.mjs" "$work/tmp" "$work/tmp/x-cmp-variants"
+(cd "$work/tmp/x-cmp-variants" && zip -qr "$extra/cmp-variants.bundle" paintoppresets)
 for f in "$work/tmp/x-"*/paintoppresets/*.kpp; do
   [ -f "$f" ] || continue
   case "$f" in *x-Krita_4_Default_Resources/*) continue ;; esac

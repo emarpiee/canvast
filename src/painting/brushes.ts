@@ -586,7 +586,8 @@ function reading(s: Sensor, d: DabInput, key: string): number {
     case "rotation": return d.twist / 180;
     case "xtilt": return 1 - Math.abs(d.tiltX) / 60;
     case "ytilt": return 1 - Math.abs(d.tiltY) / 60;
-    case "tiltdirection": return scalingToAdditive(wrap(Math.atan2(-d.tiltX, d.tiltY) / (2 * Math.PI) + 0.5 + penSettings.tiltOffset / 360, 0, 1));
+    // (an upright pen, or a mouse, has no direction: the original holds it at 3 o'clock, a quarter-turn, not at 6)
+    case "tiltdirection": return scalingToAdditive(wrap((d.tiltX === 0 && d.tiltY === 0 ? -Math.PI / 2 : Math.atan2(-d.tiltX, d.tiltY)) / (2 * Math.PI) + 0.5 + penSettings.tiltOffset / 360, 0, 1));
     case "tiltelevation": return Math.max(0, 1 - Math.hypot(d.tiltX, d.tiltY) / 60);
     case "perspective": return 1;
     case "tangentialpressure": return d.tangential;

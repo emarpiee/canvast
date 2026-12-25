@@ -34,7 +34,7 @@ jobs:
       - run: node scripts/brush-compare/compare.mjs
         env:
           # (a branch compare/rgba compares the RGBA brushes alone; any other compare/… every preset)
-          COMPARE_ONLY: ${{ github.ref_name == 'compare/rgba' && 'RGBA' || github.ref_name == 'compare/memileo' && 'memileo' || '' }}
+          COMPARE_ONLY: ${{ github.ref_name == 'compare/rgba' && 'RGBA|^v_' || github.ref_name == 'compare/memileo' && 'memileo' || '' }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
