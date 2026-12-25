@@ -60,6 +60,8 @@ export interface FilterIO {
   v: FilterValues;
   /** The resources a widget picked, read for the work (a gradient, a palette, an image's pixels), by the key that names them. */
   res: Record<string, unknown>;
+  /** On a filter layer or mask: the result is the one over the whole painting, whatever box is worked out (see `layerMargin`). */
+  whole?: boolean;
 }
 
 export interface FilterDef {
@@ -92,6 +94,9 @@ export interface FilterDef {
   asks?: boolean;
   /** How many pixels round the box it reads (the original's neededRect). "all": the whole layer. */
   margin?: (v: FilterValues) => number | "all";
+  /** On a filter layer or mask, where it works as its result over the whole painting (`io.whole`): how far round the box it reads then,
+   *  when that is less than `margin` (a filter whose own result depends on the box it is given). */
+  layerMargin?: (v: FilterValues) => number;
   /** The work. */
   run(io: FilterIO): void;
 }

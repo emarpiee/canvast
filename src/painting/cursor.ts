@@ -72,7 +72,8 @@ const MAX_MASK = 256;
 export function tipEdge(tip: Tip, size: number, precise: boolean): TipEdge {
   const pic = tipPictureOf(tip);
   const t = tip.type === "auto" ? tip : autoTip();
-  const w = size, h = pic ? (size * pic.h) / Math.max(1, pic.w) : size * t.ratio;
+  // (a picture's size is its longer side, as a dab's)
+  const long = pic ? Math.max(1, pic.w, pic.h) : 1, w = pic ? (size * pic.w) / long : size, h = pic ? (size * pic.h) / long : size * t.ratio;
   if (!pic && t.spikes <= 2 && !precise) {
     const path = new Path2D();
     if (t.shape === "circle") path.ellipse(0, 0, w / 2, h / 2, 0, 0, Math.PI * 2);

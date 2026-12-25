@@ -159,6 +159,10 @@ describe("the filters", () => {
     expect(red(run("emboss", io(3, 1, [grey(100), grey(50), grey(50)]), { depth: 10 }))).toEqual([177, 127, 127]);
     // a box starting at x 1: the original's neighbour of x 1 is x 2 (the box's own corner added twice, the offset against its width)
     expect(red(run("emboss", io(3, 1, [grey(100), grey(50), grey(20)], { x0: 1, y0: 0, w: 2, h: 1 }), { depth: 10 }))).toEqual([157, 127]);
+    // on a layer or a mask: its result over the whole painting, whatever the box (x 1's neighbour is x 2, not itself as at a box's end)
+    const box = { x0: 0, y0: 0, w: 2, h: 1 }, px = [grey(100), grey(50), grey(20)];
+    expect(red(run("emboss", io(3, 1, px, box), { depth: 10 }))).toEqual([177, 127]);
+    expect(red(run("emboss", { ...io(3, 1, px, box), whole: true }, { depth: 10 }))).toEqual([177, 157]);
   });
 
   it("Wavelet Noise Reducer drops details under the threshold", () => {

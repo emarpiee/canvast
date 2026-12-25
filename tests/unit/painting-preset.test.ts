@@ -72,6 +72,11 @@ describe("the masked brush in brush files", () => {
     const again = presetOf(b).params;
     expect(again.get("MaskingBrush/MaskingCompositeOp")).toBe("linear_burn");
     expect(again.get("MaskingBrush/Preset/brush_definition")).toContain('diameter="42"');
+    // (a picture tip's size is its longer side at its scale, as the original's: the masked brush's size is a part of that)
+    const { addTipPicture } = await import("../../src/painting/tip");
+    addTipPicture("tall-test.png", 10, 40, new Float32Array(400).fill(1));
+    const tall = new Map([...base, ["brush_definition", '<Brush type="png_brush" filename="tall-test.png" scale="2" angle="0" spacing="0.1" useAutoSpacing="0" autoSpacingCoeff="1"/>']]);
+    expect(brushFromPreset({ name: "t", engine: "paintbrush", params: tall }, "t.kpp").brush!.size).toBe(80);
   });
 });
 

@@ -117,20 +117,20 @@ export function filterBox(p: Painting): Box {
  * The layer's pixels in the box with the filter run on them (it reads the pixels round the box that it needs, inside the layer), blended
  * in by the selection's alpha (none: no painting given).
  */
-export function filtered(p: Painting | null, layer: Canvas, run: FilterRun, b: Box): ImageData {
+export function filtered(p: Painting | null, layer: Canvas, run: FilterRun, b: Box, whole = false): ImageData {
   const w = b.x1 - b.x0, h = b.y1 - b.y0, x = ctxOf(layer);
   const before = x.getImageData(b.x0, b.y0, w, h), after = new ImageData(new Uint8ClampedArray(before.data), w, h);
   const d = filterDef(run.filter);
   if (d) {
     const v = { ...defaultValues(run.filter), ...run.values };
-    const m = d.margin?.(v) ?? 0;
+    const m = whole && d.layerMargin ? d.layerMargin(v) : (d.margin?.(v) ?? 0);
     const LW = layer.width, LH = layer.height;
     const sx0 = m === "all" ? 0 : Math.max(0, b.x0 - m), sy0 = m === "all" ? 0 : Math.max(0, b.y0 - m);
     const sx1 = m === "all" ? LW : Math.min(LW, b.x1 + m), sy1 = m === "all" ? LH : Math.min(LH, b.y1 + m);
     const src = sx0 === b.x0 && sy0 === b.y0 && sx1 === b.x1 && sy1 === b.y1 ? before.data : x.getImageData(sx0, sy0, sx1 - sx0, sy1 - sy0).data;
     const res: Record<string, unknown> = {};
     for (const wd of d.widgets ?? []) if (wd.kind === "gradient" || wd.kind === "palette" || wd.kind === "image" || wd.kind === "pattern") res[wd.key] = resolve(wd.kind, String(v[wd.key] ?? ""));
-    const io: FilterIO = { src, sw: sx1 - sx0, sh: sy1 - sy0, ox: b.x0 - sx0, oy: b.y0 - sy0, w, h, out: after.data, x0: b.x0, y0: b.y0, width: p?.width ?? LW, height: p?.height ?? LH, v, res };
+    const io: FilterIO = { src, sw: sx1 - sx0, sh: sy1 - sy0, ox: b.x0 - sx0, oy: b.y0 - sy0, w, h, out: after.data, x0: b.x0, y0: b.y0, width: p?.width ?? LW, height: p?.height ?? LH, v, res, whole };
     d.run(io);
   }
   const sel = p?.selectionAlpha();
@@ -177,10 +177,11 @@ export function applyFilter(p: Painting, id: string, run: FilterRun): Done {
 // (filter layers and filter masks draw with these filters: by the original's id, or an older one of canvast's)
 setFilterRunner((src, f, b) => {
   const id = filterIdOf(f.id) ?? (typeof f.id === "string" && GENERATOR_DEFS[f.id] ? f.id : null);
-  return id ? filtered(null, src, { filter: id, values: cleanValues(id, f.values) }, b) : ctxOf(src).getImageData(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  return id ? filtered(null, src, { filter: id, values: cleanValues(id, f.values) }, b, true) : ctxOf(src).getImageData(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
 });
 setFilterReach((f) => {
   const id = filterIdOf(f.id);
-  const m = id ? FILTERS[id]!.margin?.(cleanValues(id, f.values)) ?? 0 : 0;
+  const d = id ? FILTERS[id]! : null, v = id ? cleanValues(id, f.values) : {};
+  const m = d ? (d.layerMargin ? d.layerMargin(v) : (d.margin?.(v) ?? 0)) : 0;
   return m === "all" ? Infinity : m;
 });

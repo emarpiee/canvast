@@ -226,12 +226,15 @@ export function brushFromPreset(t: PresetText, file: string, tags: readonly stri
     if (!def.tip.file) return { brush: null, notes: ["its tip has no picture"], missing };
     if (/\.abr$/i.test(def.tip.file)) notes.push("its tip is a kind of picture this app does not read yet: a round tip stands in");
     else if (!hasTipPicture(def.tip.file)) missing.push(def.tip.file);
-    // (a picture tip's size: its picture's width at its scale)
+    // (a picture tip's size: its picture's longer side at its scale, as the original's)
     const pic = tipPicture(def.tip.file);
-    size = Math.max(1, Math.round((pic?.w ?? 64) * def.tip.scale));
+    size = Math.max(1, Math.round((pic ? Math.max(pic.w, pic.h) : 64) * def.tip.scale));
   }
-  // (a text tip's size: its text's width, or its first letter's in pipe mode, at its scale)
-  if (def.tip.type === "text") size = Math.max(1, Math.round((tipPictureOf(def.tip)?.w ?? 64) * def.tip.scale));
+  // (a text tip's size: its text's longer side, or its first letter's in pipe mode, at its scale)
+  if (def.tip.type === "text") {
+    const pic = tipPictureOf(def.tip);
+    size = Math.max(1, Math.round((pic ? Math.max(pic.w, pic.h) : 64) * def.tip.scale));
+  }
   const options: Partial<Record<OptionId, BrushOption>> = {};
   const put = (id: OptionId, o: BrushOption | null): void => void (o && (options[id] = o));
   put("size", optionOf(p, "Size", false));

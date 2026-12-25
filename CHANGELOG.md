@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.394 — Picture tip size and emboss layers (2026-12-26)
+
+- **Fixed:** a picture tip's size is its picture's longer side at its scale, as in the original (it was its width); a tall tip's masked brush, sized as a part of it, came out much smaller, cutting brushes such as RGBA Impasto-details to its shapes ([Painting brushes](MANUAL.md#painting-brushes)).
+- **Changed:** an Emboss with Variable Depth filter layer or mask is worked out only round a change, same pixels; with one, each stroke drew the whole painting again ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `FilterDef.layerMargin` and `FilterIO.whole`: on a layer or mask a filter is its result over the whole painting, so a filter whose own result depends on the box reads only what that needs.
+
 ## 1.4.393 — Layer styles only round the paint (2026-12-26)
 
 - **Changed:** a layer style's effects are worked out only round the layer's paint and as far as they reach, as in the original, same pixels; a big painting with styled layers of a few strokes each worked them out over the whole painting ([Painting layers](MANUAL.md#painting-layers)).

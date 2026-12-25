@@ -2596,7 +2596,8 @@ export class StrokeSession {
     const pic = this.ctip && b === this.style.brush && tip.type === "image" ? this.ctipFor(look.lightness, tipFrame(tip.file, at)) : tipPictureOf(tip, at?.index ?? 0, at);
     let shape: Shape, w: number, h: number;
     if (pic) {
-      const k = size / Math.max(1, (tip.type === "text" ? tipPictureOf(tip, 0) ?? pic : pic).w);
+      // (the brush's size is the picture's longer side, as the original's: the masked brush's size follows it)
+      const sized = tip.type === "text" ? tipPictureOf(tip, 0) ?? pic : pic, k = size / Math.max(1, sized.w, sized.h);
       // (the Ratio option squashes a picture tip too, as the original's)
       shape = pictureShape(pic, k, look.ratio);
       w = pic.w * k;

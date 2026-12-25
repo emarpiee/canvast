@@ -779,8 +779,10 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
     menu: "Emboss with Variable Depth",
     group: "emboss",
     rows: [range("depth", "Depth", 10, 300, 1, 30)],
-    // (the original finds the neighbour from the box's place in the image, so it can read far from the box: see `run`)
+    // (the original finds the neighbour from the box's place in the image, so it can read far from the box: see `run`; on a layer or a
+    // mask it is its result over the whole painting, where the neighbour is the next pixel)
     margin: () => "all",
+    layerMargin: () => 1,
     run(io) {
       const depth = Math.trunc(Math.trunc(num(io.v, "depth")) / 10), { w, h, x0, y0, src, sw, out } = io, sx0 = x0 - io.ox, sy0 = y0 - io.oy;
       // the neighbour as the original's: its offset is worked out from the pixel's place in the image but against the box's size, and the
@@ -792,7 +794,8 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
       };
       for (let y = 0; y < h; y++)
         for (let x = 0; x < w; x++) {
-          const ax = x0 + x, ay = y0 + y, nx = x0 + ax + lim(ax, w), ny = y0 + ay + lim(ay, h), i = (y * w + x) * 4;
+          const ax = x0 + x, ay = y0 + y, i = (y * w + x) * 4;
+          const nx = io.whole ? ax + lim(ax, io.width) : x0 + ax + lim(ax, w), ny = io.whole ? ay + lim(ay, io.height) : y0 + ay + lim(ay, h);
           let sum = 0;
           for (let c = 0; c < 3; c++) sum += Math.abs((at(ax, ay, c) - at(nx, ny, c)) * depth + 127);
           const g = Math.min(255, Math.trunc(sum / 3));
