@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The reference half of the brush comparison, on a GitHub runner only (it downloads Krita and writes its settings in this machine's
-# home folder): the newest stable Krita AppImage, the default presets of src/painting/default-brushes.bundle given to it as loose
+# home folder): the newest stable Krita 5 AppImage, the default presets of src/painting/default-brushes.bundle given to it as loose
 # resources (named cmp_<file>, so its own copies of them are not picked), its plugin (krita-plugin/) turned on, run under xvfb.
 # Writes compare-out/krita/<preset>.png and compare-out/krita/log.txt.
 set -euo pipefail
@@ -9,7 +9,8 @@ root="$(cd "$here/../.." && pwd)"
 work="$root/compare-out"
 mkdir -p "$work/krita" "$work/tmp"
 
-ver="$(curl -fsSL https://download.kde.org/stable/krita/ | grep -oE 'href="[0-9]+\.[0-9]+\.[0-9]+/' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)"
+# (the newest 5.x: 6.0's AppImage does not start its Python when unpacked, so the plugin that paints never runs)
+ver="$(curl -fsSL https://download.kde.org/stable/krita/ | grep -oE 'href="5\.[0-9]+\.[0-9]+/' | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | sort -V | tail -1)"
 file="$(curl -fsSL "https://download.kde.org/stable/krita/$ver/" | grep -oE "krita-$ver-x86_64\.AppImage\"" | head -1 | tr -d '"')"
 echo "Krita $ver: $file"
 curl -fsSL -o "$work/tmp/krita.AppImage" "https://download.kde.org/stable/krita/$ver/$file"
