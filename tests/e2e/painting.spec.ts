@@ -433,6 +433,24 @@ test.describe("the Painting view", () => {
     expect(clip).toMatchObject({ kind: "paint", inherit: true });
     expect(s.layers.find((l) => l.id === clip.parent)!.kind).toBe("group");
     await command(p, "painting.undo");
+    // clipping (Settings › Painting › Clipping): a layer clipped at the top shows over everything under it (the original's way), or only on
+    // the layer right under it (most painting programs' way)
+    const undoWas = (await state(p)).undo;
+    await command(p, "painting.layerNew");
+    await command(p, "painting.select", { shape: { kind: "rect", x: 100, y: 100, w: 100, h: 100 } });
+    await command(p, "painting.fill", { colour: "#0000ff" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.layerNew");
+    await command(p, "painting.fill", { colour: "#00ff00" });
+    await command(p, "painting.layerSet", { inherit: true });
+    expect((await pixel(p, 300, 300))!.slice(0, 3)).toEqual([0, 255, 0]);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.clipTo", "layer"));
+    await expect.poll(async () => (await pixel(p, 300, 300))!.slice(0, 3)).not.toEqual([0, 255, 0]);
+    expect((await pixel(p, 150, 150))!.slice(0, 3)).toEqual([0, 255, 0]);
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.clipTo", "group"));
+    await expect.poll(async () => (await pixel(p, 300, 300))!.slice(0, 3)).toEqual([0, 255, 0]);
+    for (let i = 0; i < 12 && (await state(p)).undo !== undoWas; i++) await command(p, "painting.undo");
+    expect((await state(p)).undo).toBe(undoWas);
     // isolate: only the active layer shows, until turned off
     await command(p, "painting.layerPick", { layer: src });
     await command(p, "painting.isolate", { on: true });

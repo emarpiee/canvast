@@ -385,7 +385,9 @@ export function openMoreMenu(anchor: HTMLElement, items: readonly MenuItem[], la
           render();
           if (!opts.keepFocus) (menu.querySelector<HTMLElement>(`[data-i="${index}"]:not(:disabled)`) ?? menu.querySelector<HTMLElement>("button:not(:disabled)"))?.focus({ preventScroll: true });
         }
-        placeMenu(menu, anchor); // (the selection may have moved)
+        // (the selection may have moved; a button drawn again by the choice (a panel's settings) is gone from the page: its place would read
+        // as the window's corner, so the menu stays where it is)
+        if (anchor.isConnected) placeMenu(menu, anchor);
       });
       return;
     }

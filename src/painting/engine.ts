@@ -1608,7 +1608,9 @@ export class Painting {
   /** Where the top layer holding `id` is, and the revisions of all under it; null when nothing can be kept (nothing under it, or a clone
    *  under it shows what is painted). */
   private underOf(id: string): { top: string; i: number; revs: number } | null {
-    const i = this.nodes.findIndex((n) => [...walk([n])].some((m) => m.id === id));
+    let i = this.nodes.findIndex((n) => [...walk([n])].some((m) => m.id === id));
+    // (clipped to the layer under: that layer and those clipped to it are drawn together, so what is kept under ends below that layer)
+    while (this.clipToLayer && i > 0 && this.nodes[i]!.inherit) i--;
     if (i <= 0) return null;
     const inTop = new Set([...walk([this.nodes[i]!])].map((m) => m.id));
     let revs = 0;
@@ -1709,6 +1711,27 @@ export class Painting {
   /** Versions of squares known to be opaque all over (or not), as they never change. */
   private readonly opaqueOf = new Map<number, boolean>();
   /** Whether `n` hides all under it in `b`: a plain pixel layer, at full opacity and normal blend, opaque in every square of the box. */
+  /**
+   * How a layer that inherits alpha is clipped: false (the original's way), by everything under it in its group; true (most other painting
+   * programs' way, and a PSD file's), by the one layer right under it, with the clipped layers over that layer drawn together on it and
+   * that layer's opacity and blending applied to all of them.
+   */
+  clipToLayer = false;
+  /** A layer and the layers clipped to it (`clipped`, from the bottom up), drawn together, then onto `x` as the layer says. */
+  private drawClipped(x: Ctx, base: LayerMeta, clipped: readonly LayerMeta[], b: Box): void {
+    const g = this.take(), gx = ctxOf(g);
+    gx.save();
+    gx.beginPath();
+    gx.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    gx.clip();
+    gx.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+    // (the layer whole, its own masks and effects; hidden, nothing clipped to it shows)
+    this.drawStack(gx, [{ ...base, opacity: base.opacity > 0 ? 1 : 0, blend: "normal" }], b);
+    this.drawStack(gx, clipped, b);
+    gx.restore();
+    drawBlended(x, g, base.blend, base.opacity, b);
+    this.give(g);
+  }
   private covers(n: LayerMeta, b: Box): boolean {
     if (n.kind !== "paint" || !n.tiles || !n.visible || this.peek.has(n.id) || n.opacity < 1 || n.blend !== "normal" || n.inherit) return false;
     if (n.channels?.some((on) => !on) || hasEffects(n.style) || n.masks?.some((m) => m.visible) || this.dirty.has(n.id) || this.stand?.id === n.id) return false;
@@ -1732,7 +1755,19 @@ export class Painting {
     // (from the highest layer that hides all under it in the box: those under cannot show there, the same pixels for less work)
     let from = 0;
     for (let k = nodes.length - 1; k > 0; k--) if (this.covers(nodes[k]!, b)) { from = k; break; }
-    for (const n of from ? nodes.slice(from) : nodes) {
+    const list = from ? nodes.slice(from) : nodes;
+    for (let k = 0; k < list.length; k++) {
+      const n = list[k]!;
+      // (clipping to the layer under: a layer and the clipped layers right over it drawn together, then as that layer says)
+      if (this.clipToLayer && !n.inherit && n.kind !== "mask") {
+        let e = k + 1;
+        while (e < list.length && (list[e]!.inherit || list[e]!.kind === "mask")) e++;
+        if (list.slice(k + 1, e).some((m) => m.inherit)) {
+          this.drawClipped(x, n, list.slice(k + 1, e), b);
+          k = e - 1;
+          continue;
+        }
+      }
       if (!n.visible || this.peek.has(n.id) || n.opacity <= 0 || n.kind === "mask") continue;
       if (n.kind === "group" && n.passThrough && !n.masks?.some((m) => m.visible)) {
         // (pass-through: its layers drawn straight onto what is under it)

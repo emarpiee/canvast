@@ -6030,6 +6030,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
   flowLook();
   host.onSetting((n) => (n === "maxBrushSpeed" || n === "speedSmoothing" || n === "tiltOffset") && penLook());
   host.onSetting((n) => n === "flowMode" && flowLook());
+  // (clipping changed: every open painting drawn again by its new rule)
+  host.onSetting((n) => {
+    if (n !== "clipTo") return;
+    for (const d of docs) {
+      d.p.clipToLayer = host.setting("clipTo") === "layer";
+      d.p.recompose(null, true);
+    }
+    redraw();
+  });
   const toolOptsPlace = (): void => void (root.querySelector<HTMLElement>("[data-tool-opts-bar]")!.hidden = host.setting("toolOptionsPlace") !== "toolbar");
   toolOptsPlace();
   host.onSetting((n) => n === "toolOptionsPlace" && toolOptsPlace());
@@ -9818,6 +9827,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         blank.p.dispose();
       }
       p.undoKept = Number(host.setting("undoSteps") ?? 200) || 200;
+      p.clipToLayer = host.setting("clipTo") === "layer";
       p.cumulative = cumulativeNow();
       loadRefPictures(p);
       const d: Doc = { p, name: n, unsaved: changed === true, localPies: {}, recorder: newRecorder(), pose: { ...pose }, tag: null };
