@@ -5775,6 +5775,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   const up = (e: PointerEvent): void => {
     clearTimeout(hold);
+    // (a finger let go is gone at once, whatever the tool does with its lift: one left behind made the next press a pinch and two more
+    // made every press be ignored, as a tablet that reports its pen as a finger found)
+    const wasPinch = e.pointerType === "touch" ? pinch : null;
+    if (e.pointerType === "touch") touches.delete(e.pointerId);
     if (mirrorAxes.up(e)) return;
     if (guidesView.up(e)) return;
     if (e.button === 2 && figure?.kind === "zoom") return upFigure(e);
@@ -5837,8 +5841,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return;
     }
     if (e.pointerType === "touch") {
-      const wasPinch = pinch;
-      touches.delete(e.pointerId);
       if (wasPinch) {
         if (touches.size < 2) {
           pinch = null;
@@ -5925,6 +5927,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       endMove();
     }
     cancelStroke();
+  });
+  // view-state: (a finger whose lift never reaches the painting, its capture taken away, is gone too)
+  surface.addEventListener("lostpointercapture", (e) => {
+    if (e.pointerType === "touch") touches.delete(e.pointerId);
   });
   surface.addEventListener("pointerleave", () => {
     cursor = null;

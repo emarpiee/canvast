@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.395 — Pen presses no longer stop in the painting tool (2026-12-26)
+
+- **Fixed:** in the painting tool, a pen or finger that the system reports as touch could stop painting for good: a lift taken by a tool (Fill, Move, Transform, a mirror or guide handle and others) left the finger counted as still down, so the next press became a pinch and later ones were ignored while the cursor still moved ([Painting](MANUAL.md#painting)).
+
 ## 1.4.394 — Picture tip size and emboss layers (2026-12-26)
 
 - **Fixed:** a picture tip's size is its picture's longer side at its scale, as in the original (it was its width); a tall tip's masked brush, sized as a part of it, came out much smaller, cutting brushes such as RGBA Impasto-details to its shapes ([Painting brushes](MANUAL.md#painting-brushes)).

@@ -4440,6 +4440,13 @@ test.describe("the Painting view", () => {
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "on"));
     await line("touch", 34);
     await expect.poll(strokes).toBe(s0 + 3);
+    // (a finger's lift taken by a tool, as Fill's taps, leaves no finger behind: the next line still paints, not a pinch nor nothing)
+    await command(p, "painting.tool", { tool: "fill" });
+    for (const id of [36, 37, 38]) await line("touch", id);
+    await command(p, "painting.tool", { tool: "brush" });
+    const s1 = await strokes();
+    await line("touch", 39);
+    await expect.poll(strokes).toBe(s1 + 1);
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.touchPainting", "auto"));
     // Settings › Tablet Tester: a pen line drawn in its box is written in its log, with its pressure and tilt
     await command(p, "painting.tabletTester");
