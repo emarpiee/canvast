@@ -1261,14 +1261,16 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     // gives the larger ring is taken, so a short or a wide panel puts them beside it, a narrow or a tall one under it)
     const bar = root.querySelector<HTMLElement>(".cp-bar"), barH = bar && bar.offsetHeight ? bar.offsetHeight + gap : 0;
     const col = Math.min(w, (room - under) / tall);
-    const row = Math.min(w - SIDE_FIT - gap, (room - barH) / tall);
+    // (across, the gap between the ring and its column is the column gap: the row gap may be none when they stand beside each other)
+    const across = parseFloat(getComputedStyle(root).columnGap) || gap;
+    const row = Math.min(w - SIDE_FIT - across, (room - barH) / tall);
     // (beside only where the ring is at least its smallest there: else under each other, the panel scrolling what does not fit)
     const beside = row > col && row >= FIT_MIN;
     root.dataset["flow"] = beside ? "row" : "column";
     if (isPlane) {
       // (the plane is no square: the whole width left by the column beside it, or the panel's; the height left by the bar, or by the parts)
       const tallNow = Math.max(FIT_MIN, Math.floor(beside ? room - barH : room - under));
-      const wide = Math.floor(beside ? w - SIDE_FIT - gap : w);
+      const wide = Math.floor(beside ? w - SIDE_FIT - across : w);
       if (tallNow !== planeTall) {
         planeTall = tallNow;
         if (Math.max(FIT_MIN, wide) === size) { place(); boxKey = ""; show(); }
