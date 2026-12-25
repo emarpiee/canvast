@@ -2,6 +2,7 @@
 
 ## 1.4.367 — Colour panel and docks (2026-12-25)
 
+- **Changed:** the brush's pressure switches for opacity and size are on the top bar, beside their sliders; on, the slider splits in two at its own width: the value and the part left at the lightest pressure (they were at the end of the Brushes panel's rows) ([Painting brushes](MANUAL.md#painting-brushes))
 - **Changed:** the painting Colour panel's model and layout lists sit beside the two colour squares; its numbers and saved colours take the panel's width; the image colours' ⟳ comes before them ([Painting brushes](MANUAL.md#painting-brushes))
 - **Fixed:** the Colour panel's strips were cut at their edges (the standing one under its scrollbar, the lying one against it); a strip that scrolls sideways, and the saved colours, scroll with the plain mouse wheel ([Painting brushes](MANUAL.md#painting-brushes))
 - **Fixed:** at some panel sizes the colour picker kept changing its layout without stopping; it settles on the smaller of the two layouts ([Painting brushes](MANUAL.md#painting-brushes))
