@@ -3098,7 +3098,6 @@ input[data-scrub-input]:focus { cursor: text; }
 /* (a row's name and its description told apart at a glance: the name heavier, the description a size smaller and quieter) */
 .pop-menu .menu-text > span:first-child { font-weight: var(--weight-medium); }
 .pop-menu .menu-hint { font-size: var(--text-xs); font-weight: var(--weight-regular); color: var(--hud-muted); }
-.pop-menu button.is-checked { background: var(--hud-hover); }
 .pop-menu .menu-tick svg { color: var(--hud-accent-text); }
 
 /* Floating Styles panel (ui/styles-panel.ts): saved looks by kind, each kind a section that folds, each style a card */
@@ -3786,9 +3785,10 @@ button.archive-crumb:hover { background: var(--hud-hover); color: var(--hud-fg);
 .combo-pop { max-height: min(calc(12 * var(--menu-h)), calc(100dvh - 2 * var(--edge))); overflow-x: hidden; } /* (a list scrolls up and down only: a long name ends with …, never a sideways scrollbar) */
 .combo-pop .combo-item { display: flex; align-items: center; min-height: var(--field-h); padding: 0 var(--s-6); font: var(--font-control); border-radius: var(--r-md); cursor: pointer; white-space: nowrap; }
 .combo-pop .combo-item.is-active { background: var(--hud-hover); }
-.combo-pop .combo-item[aria-selected="true"] { font-weight: var(--weight-semibold); }
-.combo-pop .combo-item::before { content: ""; flex: none; width: var(--icon-sm); height: var(--icon-sm); margin-right: var(--s-4); } /* (room for the tick on every row: the names line up) */
-.combo-pop .combo-item[aria-selected="true"]::before { background: currentColor; mask: var(--check-mask) center / contain no-repeat; }
+/* (the chosen row's tick as every menu's: at the right end, in the accent; the row itself looks like the others) */
+.combo-pop .combo-item::after { content: ""; flex: none; width: var(--icon-sm); height: var(--icon-sm); margin-left: auto; padding-left: var(--s-4); box-sizing: content-box; } /* (room for the tick on every row) */
+.combo-pop .combo-item.has-hint::after { margin-left: 0; }
+.combo-pop .combo-item[aria-selected="true"]::after { background: var(--hud-accent-text); mask: var(--check-mask) right center / var(--icon-sm) no-repeat; }
 .combo-pop .combo-item[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .combo-pop .combo-group { padding: var(--s-4) var(--s-6) var(--s-2); color: var(--hud-muted); font: var(--font-meta); }
 .combo-pop .combo-item[hidden], .combo-pop .combo-group[hidden] { display: none; }
@@ -4243,7 +4243,6 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-group { display: flex; align-items: center; gap: var(--s-1); padding-right: var(--s-4); border-right: var(--line-w) solid var(--hud-border); }
 .pt-group:last-child { border-right: 0; }
 .pt-group[hidden] { display: none; }
-.pt-name { max-width: 14rem; padding: 0 var(--s-4); overflow: hidden; color: var(--hud-muted); white-space: nowrap; text-overflow: ellipsis; }
 .pt-btn { width: var(--ctl); height: var(--ctl); padding: 0; border: 0; border-radius: var(--ctl-r, var(--r-sm)); background: transparent; color: inherit; display: grid; place-items: center; cursor: pointer; flex: none; }
 .pt-btn svg { width: var(--icon-md); height: var(--icon-md); }
 .pt-btn:hover:not(:disabled) { background: var(--hud-hover); }
@@ -4342,6 +4341,19 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* the paintings open, as tabs over the painting */
 .pt-docs { display: flex; gap: var(--s-1); padding: var(--s-1) var(--s-4) 0; border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); overflow-x: auto; }
 .pt-docs[hidden] { display: none; }
+/* (the start page, while no painting is open: in the middle of the stage, over its empty canvas) */
+.pt-home { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center; padding: var(--s-8); background: var(--hud-bg); overflow: auto; }
+.pt-home[hidden] { display: none; }
+.pt-home-card { display: grid; gap: var(--s-8); width: min(100%, 26rem); }
+.pt-home-card h2 { margin: 0; font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.pt-home-card h3 { margin: 0 0 var(--s-2); color: var(--hud-muted); font: var(--font-meta); }
+.pt-home-acts { display: flex; flex-wrap: wrap; gap: var(--s-4); }
+.pt-home-btn { display: inline-flex; align-items: center; gap: var(--s-4); min-height: var(--field-h); padding: 0 var(--s-6); border: var(--line-w) solid var(--hud-border); border-radius: var(--ctl-r); background: var(--hud-lift); color: var(--hud-fg); font: var(--font-control); }
+.pt-home-btn:hover { background: var(--hud-hover); }
+.pt-home-recent { display: grid; margin: 0; padding: 0; list-style: none; }
+.pt-home-recent button { display: flex; align-items: center; gap: var(--s-4); width: 100%; min-height: var(--list-h); padding: 0 var(--s-4); border: 0; border-radius: var(--r-sm); background: none; color: var(--hud-fg); font: var(--font-control); text-align: left; }
+.pt-home-recent button:hover { background: var(--hud-hover); }
+.pt-home-recent span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pt-doc { display: flex; align-items: center; border-radius: var(--r-sm) var(--r-sm) 0 0; }
 .pt-doc.is-on { background: var(--hud-hover); }
 .pt-doc-tab { padding: var(--s-1) var(--s-4); border: 0; background: none; color: var(--hud-muted); font: inherit; white-space: nowrap; cursor: pointer; }
@@ -4738,7 +4750,7 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 @media (max-width: 640px) {
   .pt-touch { display: flex; }
   .pt-bar { flex-wrap: nowrap; overflow-x: auto; }
-  .pt-values, .pt-file .pt-name { display: none; }
+  .pt-values { display: none; }
 }
 
 /* the Colorize mask tool's transparent key stroke: its colour crossed out */

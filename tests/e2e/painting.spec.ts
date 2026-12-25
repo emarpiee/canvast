@@ -3536,7 +3536,17 @@ test.describe("the Painting view", () => {
     await ask.getByText("Discard").click();
     await ask.getByRole("button", { name: "Close" }).click();
     await expect.poll(async () => (await state(p)).width).toBe(300);
-    await expect(p.locator(".pt-docs")).toBeHidden(); // (one painting: no tabs)
+    // (one painting: still its tab, its name shown once, and its × closes it; with none open, the start page)
+    await expect(tabs).toHaveCount(1);
+    await expect(p.locator(".pt-bar .pt-name")).toHaveCount(0);
+    await p.locator(".pt-docs [data-doc-close]").click();
+    const home = p.locator("[data-home]");
+    await expect(home).toBeVisible();
+    await expect(p.locator(".pt-docs")).toBeHidden();
+    await home.getByRole("button", { name: "New painting" }).click();
+    await expect.poll(async () => (await state(p)).layers.length).toBeGreaterThan(0);
+    await expect(home).toBeHidden();
+    await expect(tabs).toHaveCount(1);
   });
 
   test("a checkpoint brings the layer back as it was, and undo brings it back again", async ({ app }) => {

@@ -59,6 +59,15 @@ try {
   await page.getByRole("button", { name: "Filter the layers" }).first().click().catch((e) => console.log("layers filter", String(e).slice(0, 120)));
   await page.waitForTimeout(400);
   await page.locator(".pt-dgroup").filter({ has: page.getByTestId("painting-panel-layers") }).screenshot({ path: "look-layers-find.png" }).catch((e) => console.log("layers shot", String(e).slice(0, 120)));
+  // (a dropdown's tick and a menu's: the same, at the right end; then every painting closed: the start page, and the tabs gone)
+  await panel.locator(".cp-model").click().catch(() => {});
+  await page.waitForTimeout(300);
+  await page.locator(".combo-pop").screenshot({ path: "look-menu-models-tick.png" }).catch(() => {});
+  await page.keyboard.press("Escape");
+  await page.locator(".pt-docs").screenshot({ path: "look-tabs-one.png" }).catch((e) => console.log("tabs shot", String(e).slice(0, 120)));
+  for (let i = 0; i < 6; i++) await run("painting.docClose", { discard: true }).catch(() => {});
+  await page.waitForTimeout(400);
+  await page.locator("[data-stage]").screenshot({ path: "look-home.png" }).catch((e) => console.log("home shot", String(e).slice(0, 120)));
   // (the panel put in a box of each size, as a docked or floated panel of that size is: what it does with the room it is given)
   await panel.evaluate((p) => {
     const host = document.createElement("div");

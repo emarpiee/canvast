@@ -117,6 +117,7 @@ function openFor(select: HTMLSelectElement, query = ""): void {
       h.className = "combo-hint";
       h.textContent = name;
       it.replaceChildren(sample, h);
+      it.classList.add("has-hint");
       it.classList.add("is-font");
       pop.classList.add("is-fonts");
       it.dataset["find"] = `${name} ${o.dataset["title"] ?? ""}`;
@@ -128,6 +129,7 @@ function openFor(select: HTMLSelectElement, query = ""): void {
       h.className = "combo-hint";
       h.textContent = o.dataset["hint"];
       it.append(h);
+      it.classList.add("has-hint");
     }
     it.setAttribute("aria-selected", String(index === select.selectedIndex));
     if (o.disabled) it.setAttribute("aria-disabled", "true");

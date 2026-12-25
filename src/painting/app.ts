@@ -1036,7 +1036,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   root.innerHTML = `
     <div class="pt-bar" role="toolbar" aria-label="Painting">
-      <div class="pt-group pt-file" data-tb="file">${actBtn("new")}${actBtn("open")}${actBtn("save")}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-save-menu aria-label="File options" title="Save As, versions, a copy, Close All">${I("chevronDown")}</button>${actBtn("place")}<span class="pt-name" data-name></span></div>
+      <div class="pt-group pt-file" data-tb="file">${actBtn("new")}${actBtn("open")}${actBtn("save")}<button type="button" class="pt-btn pt-arrow" data-arrow-only data-save-menu aria-label="File options" title="Save As, versions, a copy, Close All">${I("chevronDown")}</button>${actBtn("place")}</div>
       <div class="pt-group" role="group" aria-label="History" data-tb="history">${actBtn("undo")}${actBtn("redo")}</div>
       <div class="pt-group pt-menus" role="group" aria-label="Menus" data-tb="menus"><button type="button" class="pt-btn" data-edit-menu aria-haspopup="menu" aria-label="Edit" title="Edit: cut, copy, paste, fill, stroke selection">${I("clipboardList")}</button><button type="button" class="pt-btn" data-image-menu aria-haspopup="menu" aria-label="Image" title="Image: turn, mirror, scale, canvas size, trims">${I("image")}</button><button type="button" class="pt-btn" data-select-menu aria-haspopup="menu" aria-label="Select" title="Select: all, none, opaque; grow, shrink, border, feather">${I("boxSelect")}</button><button type="button" class="pt-btn" data-filter-menu aria-haspopup="menu" aria-label="Filter" title="Filter: adjust, blur, enhance (Ctrl+F applies the last again)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn" data-view-menu aria-haspopup="menu" aria-label="View" title="View: assistants, their previews, reference images">${I("eye")}</button><button type="button" class="pt-btn" data-settings-menu aria-haspopup="menu" aria-label="Settings" title="Settings: configure, reset">${I("settings")}</button><button type="button" class="pt-btn" data-help-menu aria-haspopup="menu" aria-label="Help" title="Help: about canvast, system information">${I("tabAbout")}</button></div>
       <div class="pt-group" role="group" aria-label="Brush" data-tb="brush">
@@ -1059,6 +1059,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     </div>
     <div class="pt-docs" role="tablist" aria-label="Open paintings" data-docs></div>
     <div class="pt-stage" data-stage>
+      <div class="pt-home" data-home hidden></div>
       <canvas class="pt-surface" data-surface tabindex="0" aria-label="Painting. Paint with the pen or the mouse; Space and drag to move, the wheel to zoom, right-click for a pie."></canvas>
       <canvas class="pt-over" data-over aria-hidden="true"></canvas>
       <span class="pt-menu-at" data-menu-at aria-hidden="true"></span>
@@ -2751,7 +2752,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
         x.title = can ? `${a === "undo" ? "Undo" : "Redo"} ${can}` : `Nothing to ${a}`;
       }
     }
-    root.querySelector<HTMLElement>("[data-name]")!.textContent = p ? `${name}${unsaved ? " •" : ""}` : "";
     for (const x of root.querySelectorAll<HTMLButtonElement>('[data-act="selectNone"], [data-act="selectInvert"]')) x.disabled = !p?.selection && x.dataset["act"] === "selectNone";
     modeLine.hidden = !(eraser || p?.selection || tool !== "brush");
     modeLine.textContent = [eraser ? "Eraser" : "", tool !== "brush" ? `${TOOLS.find((t) => t.id === tool)!.name}${selectMode !== "replace" ? `, ${selectMode}` : ""}` : "", p?.selection ? "Painting inside the selection" : ""].filter(Boolean).join(" · ");
@@ -6306,9 +6306,29 @@ export function createPainting(host: PaintingHost): PaintingApp {
     loadFiles();
     drawDocs();
   }
+  /** With no painting open, the start page: a new painting, one to open, and the paintings opened lately. */
+  function drawHome(): void {
+    const home = root.querySelector<HTMLElement>("[data-home]")!;
+    home.hidden = docs.length > 0;
+    if (home.hidden) return void home.replaceChildren();
+    const button = (a: PaintingAction, words: string): string => `<button type="button" class="pt-home-btn" data-act="${a}" title="${esc(PAINTING_ACTIONS[a].title)}">${I(PAINTING_ACTIONS[a].icon)}<span>${esc(words)}</span></button>`;
+    home.innerHTML = `<div class="pt-home-card"><h2>No painting open</h2><div class="pt-home-acts">${button("new", "New painting")}${button("open", "Open painting")}</div><div data-home-recent></div></div>`;
+    void host.recentPaintings().then((recent) => {
+      const at = home.querySelector<HTMLElement>("[data-home-recent]");
+      if (!at || !recent.length) return;
+      at.innerHTML = `<h3>Opened lately</h3><ul class="pt-home-recent">${recent.slice(0, 8).map((r) => `<li><button type="button" data-home-open="${esc(r.hash)}" title="Open it again">${I("folderClock")}<span>${esc(r.name)}</span></button></li>`).join("")}</ul>`;
+    });
+  }
+  // commands: painting.open (a painting opened lately, from the start page)
+  root.querySelector<HTMLElement>("[data-home]")!.addEventListener("click", (e) => {
+    const r = (e.target as HTMLElement).closest<HTMLElement>("[data-home-open]");
+    if (r) host.runCommand("open", { hash: r.dataset["homeOpen"] });
+  });
   function drawDocs(): void {
     const el = root.querySelector<HTMLElement>("[data-docs]")!;
-    el.hidden = docs.length < 2;
+    // (a tab for every open painting, one alone too: its name is shown there once, and its × closes it)
+    el.hidden = docs.length === 0;
+    drawHome();
     el.innerHTML = docs.map((d, i) => {
       const on = d === current, n = on ? name : d.name, dirty = on ? unsaved : d.unsaved;
       return `<span class="pt-doc${on ? " is-on" : ""}"><button type="button" role="tab" class="pt-doc-tab" data-doc="${i}" aria-selected="${on}" title="${esc(n)}">${esc(n.replace(/\.ora$/i, ""))}${dirty ? " *" : ""}</button><button type="button" class="pt-btn pt-doc-x" data-doc-close="${i}" aria-label="Close ${esc(n)}" title="Close ${esc(n)}">${I("x")}</button></span>`;

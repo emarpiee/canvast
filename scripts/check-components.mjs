@@ -102,6 +102,20 @@ console.log("Drop marks: no arrow on what opens a list; arrows only on arrow-onl
 const NATIVE_COLOUR = /type\s*=\s*\\?["'`]?color\b|\.type\s*=\s*["'`]color["'`]|setAttribute\(\s*["'`]type["'`]\s*,\s*["'`]color/;
 const desktop = statSync("desktop", { throwIfNoEntry: false }) ? files("desktop").map((p) => relative(".", p).split(sep).join("/")) : [];
 for (const f of [...all, ...desktop, "src/index.html"]) if (NATIVE_COLOUR.test(readFileSync(f, "utf8").replace(/:not\(\[type="color"\]\)|\[type=color\]|\[type="color"\]/g, ""))) failed.push(`Colour pickers: ${f} uses the browser's colour picker (<input type="color">). Open the app's with openColourPopover (src/ui/colour-popover.ts).`);
+// One tick for what is chosen in a list, in every view (painting, canvas, notes, the Library): a menu row's tick from more-menu.ts and a
+// dropdown's from its ::after, both at the row's right end in the accent; the chosen row looks like the others (no background, no bold), so
+// it is never mistaken for the row under the pointer. Only the checkbox and the dropdown draw --check-mask.
+const TICK_RULES = [/^input\[type="checkbox"\]:checked::before$/, /^\.combo-pop \.combo-item\[aria-selected="true"\]::after$/];
+for (const f of all) if (f !== "src/ui/more-menu.ts" && /\bmenu-tick\b/.test(readFileSync(f, "utf8"))) failed.push(`Ticks: ${f} draws a menu tick of its own. Set \`checked\` on the menu row (ui/more-menu.ts draws it).`);
+for (const rule of css.split("}")) {
+  const [sel = "", body = ""] = rule.split("{");
+  const sels = sel.replace(/\/\*[\s\S]*?\*\//g, "").split(",").map((x) => x.trim()).filter(Boolean);
+  if (body.includes("var(--check-mask)") && !sels.every((x) => TICK_RULES.some((r) => r.test(x)))) failed.push(`Ticks: src/styles.css draws a tick in "${sel.trim()}". Use a menu row's \`checked\` or the dropdown's tick.`);
+  if (sels.some((x) => /\.pop-menu[^,]*\.is-checked$|\.combo-item\[aria-selected="true"\]$/.test(x)) && /\b(background|font-weight|border|outline)\s*:/.test(body)) failed.push(`Ticks: src/styles.css changes the look of a chosen row ("${sel.trim()}"): only its tick says it is chosen.`);
+  if (sels.some((x) => /\.menu-tick svg$|\.combo-item\[aria-selected="true"\]::after$/.test(x)) && /\b(color|background)\s*:/.test(body) && !body.includes("--hud-accent-text")) failed.push(`Ticks: "${sel.trim()}" is not in the accent (--hud-accent-text) as every tick is.`);
+}
+if (!/\.pop-menu \.menu-tick \{[^}]*margin-left: auto/.test(css) || !/\.combo-pop \.combo-item::after \{[^}]*margin-left: auto/.test(css)) failed.push("Ticks: a menu's and a dropdown's tick both sit at the row's right end (margin-left: auto).");
+console.log("Ticks: one tick, at the right end in the accent, in menus and dropdowns alike");
 for (const c of RETIRED_CSS) if (css.includes(c)) failed.push(`src/styles.css still styles ${c}, which the shared component replaced.`);
 if (failed.length) {
   console.error(`\ncheck:components failed:\n${failed.map((f) => `  ${f}`).join("\n")}`);
