@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.384 — Faster layer styles and blurs (2026-12-26)
+
+- **Changed:** layer styles (shadows, glows, strokes) and blurs skip the empty parts of a layer, with the same pixels: a big painting with styled layers opens and paints with less waiting ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `dilate` counts the painted rows within reach of each column and skips empty windows and solid pixels; `lineConvolver` skips lines and channel pairs with nothing in them. Checked against the old code on 1320 random cases: no pixel differs.
+
 ## 1.4.383 — Grey lightness brush tips (2026-12-26)
 
 - **Fixed:** a brush tip of greys kept with colour channels (as many lightness brushes are, such as palette-knife brushes) paints by its Brush mode, lightness map included, as in the original; it was painted as a plain mask, so those brushes came out thin and patchy ([Painting brushes](MANUAL.md#painting-brushes)).

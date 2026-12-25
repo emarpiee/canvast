@@ -339,8 +339,22 @@ export function dilate(a: Uint8Array, w: number, h: number, r: number): Uint8Arr
     const o = y * (pw + 1);
     for (let i = 0; i < pw; i++) sums[o + i + 1] = sums[o + i]! + a[y * w + Math.min(w - 1, Math.max(0, i - R))]!;
   }
-  for (let y = 0; y < h; y++)
+  // (how many rows of each column's window have paint within reach across: none, and the pixel stays clear; a solid pixel is solid)
+  const any = new Int32Array(w), lit = (yy: number, x: number): boolean => {
+    const o = yy * (pw + 1);
+    return sums[o + x + 2 * R + 1]! - sums[o + x]! > 0;
+  };
+  for (let yy = 0; yy <= Math.min(h - 1, R - 1); yy++) for (let x = 0; x < w; x++) if (lit(yy, x)) any[x]!++;
+  for (let y = 0; y < h; y++) {
+    const add = y + R, drop = y - R - 1;
+    if (add < h) for (let x = 0; x < w; x++) if (lit(add, x)) any[x]!++;
+    if (drop >= 0) for (let x = 0; x < w; x++) if (lit(drop, x)) any[x]!--;
     for (let x = 0; x < w; x++) {
+      if (any[x] === 0) continue;
+      if (a[y * w + x] === 255) {
+        out[y * w + x] = 255;
+        continue;
+      }
       let s = 0;
       for (const k of rows) {
         const yy = Math.min(h - 1, Math.max(0, y + k.dy)), o = yy * (pw + 1);
@@ -350,6 +364,7 @@ export function dilate(a: Uint8Array, w: number, h: number, r: number): Uint8Arr
       }
       out[y * w + x] = Math.min(255, Math.round(s));
     }
+  }
   return out;
 }
 const erode = (a: Uint8Array, w: number, h: number, r: number): Uint8Array => {

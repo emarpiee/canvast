@@ -237,6 +237,10 @@ function lineConvolver(k: Float64Array, len: number): (inp: Float64Array, out: F
   const kl = k.length, outLen = len - kl + 1;
   if (kl <= 32)
     return (inp, out) => {
+      // (a line with nothing in it gives nothing)
+      let some = false;
+      for (let x = 0; x < len * 4 && !some; x++) some = inp[x] !== 0;
+      if (!some) return void out.fill(0, 0, outLen * 4);
       for (let x = 0; x < outLen; x++) {
         let s0 = 0, s1 = 0, s2 = 0, s3 = 0;
         for (let q = 0; q < kl; q++) {
@@ -256,29 +260,38 @@ function lineConvolver(k: Float64Array, len: number): (inp: Float64Array, out: F
   kr.set(k);
   fft(kr, ki, n, false);
   const ar = new Float64Array(n), ai = new Float64Array(n), br = new Float64Array(n), bi = new Float64Array(n), sc = 1 / n;
-  return (inp, out) => {
-    ar.fill(0), ai.fill(0), br.fill(0), bi.fill(0);
-    for (let x = 0; x < len; x++) (ar[x] = inp[x * 4]!), (ai[x] = inp[x * 4 + 1]!), (br[x] = inp[x * 4 + 2]!), (bi[x] = inp[x * 4 + 3]!);
-    fft(ar, ai, n, false);
-    fft(br, bi, n, false);
+  // (each pair of channels is one complex line; a pair with nothing in it gives nothing, so its sums are skipped: the same numbers)
+  const pair = (re: Float64Array, im: Float64Array): void => {
+    fft(re, im, n, false);
     for (let g = 0; g < n; g++) {
-      const xr = kr[g]!, xi = ki[g]!;
-      let p = ar[g]!, q = ai[g]!;
-      ar[g] = p * xr - q * xi;
-      ai[g] = p * xi + q * xr;
-      p = br[g]!;
-      q = bi[g]!;
-      br[g] = p * xr - q * xi;
-      bi[g] = p * xi + q * xr;
+      const xr = kr[g]!, xi = ki[g]!, p = re[g]!, q = im[g]!;
+      re[g] = p * xr - q * xi;
+      im[g] = p * xi + q * xr;
     }
-    fft(ar, ai, n, true);
-    fft(br, bi, n, true);
+    fft(re, im, n, true);
+  };
+  return (inp, out) => {
+    let first = false, second = false;
+    for (let x = 0; x < len * 4; x += 4) {
+      if (inp[x] || inp[x + 1]) first = true;
+      if (inp[x + 2] || inp[x + 3]) second = true;
+    }
+    if (first) {
+      ar.fill(0), ai.fill(0);
+      for (let x = 0; x < len; x++) (ar[x] = inp[x * 4]!), (ai[x] = inp[x * 4 + 1]!);
+      pair(ar, ai);
+    }
+    if (second) {
+      br.fill(0), bi.fill(0);
+      for (let x = 0; x < len; x++) (br[x] = inp[x * 4 + 2]!), (bi[x] = inp[x * 4 + 3]!);
+      pair(br, bi);
+    }
     for (let x = 0; x < outLen; x++) {
       const g = x + kl - 1;
-      out[x * 4] = ar[g]! * sc;
-      out[x * 4 + 1] = ai[g]! * sc;
-      out[x * 4 + 2] = br[g]! * sc;
-      out[x * 4 + 3] = bi[g]! * sc;
+      out[x * 4] = first ? ar[g]! * sc : 0;
+      out[x * 4 + 1] = first ? ai[g]! * sc : 0;
+      out[x * 4 + 2] = second ? br[g]! * sc : 0;
+      out[x * 4 + 3] = second ? bi[g]! * sc : 0;
     }
   };
 }
