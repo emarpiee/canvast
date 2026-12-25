@@ -1,6 +1,6 @@
 {
   "name": "canvast",
-  "version": "1.4.407",
+  "version": "1.4.408",
   "private": true,
   "description": "canvast — an offline-first endless canvas that ships as a single HTML file",
   "type": "module",
@@ -49,6 +49,8 @@
     "check:site": "node scripts/pages/build-site.mjs --check --out dist-site",
     "site": "node scripts/pages/build-site.mjs",
     "build:picker": "node scripts/build-picker.mjs",
+    "build:native": "node scripts/build-native.mjs",
+    "check:native": "node scripts/build-native.mjs --check",
     "build:patterns": "node scripts/build-patterns.mjs",
     "bench:picker": "node scripts/bench-picker.mjs",
     "bench:zoom-pan": "WORKSPACE=docs/brand/canvast-brand-guidelines.canvast node scripts/bench-vectors.mjs",

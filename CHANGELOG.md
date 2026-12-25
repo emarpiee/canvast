@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.408 — Brush dabs worked out in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, a dab's coverage is worked out by loops written in Rust (built to WebAssembly, inside the one file), one per kind of tip: with 1.4.407, a 1000 px dab is 2.7 times faster for hard round tips, 2.1 times for soft ones and 1.4 times for picture tips (textured, impasto) than in 1.4.406. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
+### For developers
+
+- `native/dab` (Rust) is built by `npm run build:native` into `src/painting/native/dab.wasm`, kept in the repository; `npm run check:native` (CI) fails when it is not what its source makes (ADR 0213). `tests/unit/painting-native-dab.test.ts` checks each tip kind gives the same values as its JavaScript ([Building from source](MANUAL.md#building-from-source)).
+
 ## 1.4.407 — Big brushes paint faster (2026-12-26)
 
 - **Changed:** in the painting tool, each dab of a brush reads its tip only across its own circle (not the corners of its box) and with one step less a pixel: round tips paint 1.6 to 1.9 times faster and picture tips (textured, impasto) about 1.2 times, most felt with big brushes. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).

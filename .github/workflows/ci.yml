@@ -46,6 +46,7 @@ jobs:
       - run: npm run check:shots
       - run: npm run check:site
       - run: npm run check:repro
+      - run: rustup toolchain install 1.99.0 --profile minimal --target wasm32-unknown-unknown && npm run check:native
       # (every action is a command, its keys and pointer listeners too: ADR 0205; npm run build stops on it as well)
       - if: always()
         run: npm run check:commands

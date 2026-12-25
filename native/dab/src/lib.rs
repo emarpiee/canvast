@@ -1,0 +1,186 @@
+//! A brush dab's coverage, worked out for a box of pixels at once (`src/painting/native-dab.ts` calls it; ADR 0213).
+//!
+//! Each tip kind is the same arithmetic as its function in `src/painting/tip.ts` (`autoShape`, `pictureShape`), step for step and in
+//! the same order, so every value is the same to the last bit; only arithmetic, `sqrt`, `floor` and `round` are used (exact in both),
+//! never `exp`, `atan2` or the like, which a tip needing them keeps in JavaScript. One loop is compiled per kind, with no call a pixel.
+
+/// The parts the page writes into (a tip's numbers and its table) and the box's coverage, one f64 a pixel.
+const PARAMS: usize = 32;
+const TABLE: usize = 1 << 20;
+const OUT: usize = 256 * 256;
+static mut P: [f64; PARAMS] = [0.0; PARAMS];
+static mut T: [f32; TABLE] = [0.0; TABLE];
+static mut O: [f64; OUT] = [0.0; OUT];
+
+#[no_mangle]
+pub extern "C" fn params() -> *mut f64 { core::ptr::addr_of_mut!(P) as *mut f64 }
+#[no_mangle]
+pub extern "C" fn table() -> *mut f32 { core::ptr::addr_of_mut!(T) as *mut f32 }
+#[no_mangle]
+pub extern "C" fn table_len() -> u32 { TABLE as u32 }
+#[no_mangle]
+pub extern "C" fn out() -> *mut f64 { core::ptr::addr_of_mut!(O) as *mut f64 }
+#[no_mangle]
+pub extern "C" fn out_len() -> u32 { OUT as u32 }
+
+#[inline(always)]
+fn sq(v: f64) -> f64 { v * v }
+#[inline(always)]
+fn clamp01(v: f64) -> f64 { if v < 0.0 { 0.0 } else if v > 1.0 { 1.0 } else { v } }
+#[inline(always)]
+fn abs(v: f64) -> f64 { f64::from_bits(v.to_bits() & !(1u64 << 63)) }
+/// JavaScript's `v | 0` for 0 ≤ v < 2^31.
+#[inline(always)]
+fn trunc_i(v: f64) -> usize { v as i32 as usize }
+#[inline(always)]
+fn floor(v: f64) -> f64 { v.floor() }
+#[inline(always)]
+fn sqrt(v: f64) -> f64 { v.sqrt() }
+/// JavaScript's `Math.round` for v ≥ 0: the nearer whole number, a half up (exact, unlike `floor(v + 0.5)`).
+#[inline(always)]
+fn round(v: f64) -> f64 { let r = floor(v); if v - r >= 0.5 { r + 1.0 } else { r } }
+
+/// The box `w` × `h` from pixel (x0, y0), its coverage at `n` × `n` points a pixel, as `Coverage.stamp` reads `shape.at`.
+#[inline(always)]
+fn fill<F: Fn(f64, f64) -> f64>(f: F, a: &Box) {
+    let o = unsafe { &mut *core::ptr::addr_of_mut!(O) };
+    let (n, step, w8) = (a.n, 1.0 / a.n as f64, 1.0 / (a.n * a.n) as f64);
+    if n == 1 {
+        // (one point a pixel, at its middle: the same sums as below with n = 1)
+        for j in 0..a.h {
+            let dy = a.y0 + j as f64 + 0.5 - a.cy;
+            let row = &mut o[j * a.w..(j + 1) * a.w];
+            for (i, out) in row.iter_mut().enumerate() {
+                let dx = a.x0 + i as f64 + 0.5 - a.cx;
+                *out = f((dx * a.cos + dy * a.sin) * a.fx, (-dx * a.sin + dy * a.cos) * a.fy);
+            }
+        }
+        return;
+    }
+    for j in 0..a.h {
+        let y = a.y0 + j as f64;
+        for i in 0..a.w {
+            let x = a.x0 + i as f64;
+            let mut v = 0.0;
+            for sy in 0..n {
+                let dy = y + (sy as f64 + 0.5) * step - a.cy;
+                for sx in 0..n {
+                    let dx = x + (sx as f64 + 0.5) * step - a.cx;
+                    v += f((dx * a.cos + dy * a.sin) * a.fx, (-dx * a.sin + dy * a.cos) * a.fy);
+                }
+            }
+            o[j * a.w + i] = v * w8;
+        }
+    }
+}
+
+struct Box { x0: f64, y0: f64, w: usize, h: usize, n: usize, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64 }
+
+/// A rectangle's last pixel on each side fading to nothing (`edge2d`).
+#[inline(always)]
+fn edge2d<B: Fn(f64, f64) -> f64>(x: f64, y: f64, hw: f64, hh: f64, aa: bool, base: B) -> f64 {
+    let (x, y) = (abs(x), abs(y));
+    if x > hw || y > hh { return 0.0; }
+    if !aa { return base(x, y); }
+    let (xs, ys) = (hw - 1.0, hh - 1.0);
+    if x > xs || y > ys {
+        let mut v = 1.0 - base(x, y);
+        if x > xs { v += (1.0 - v) * (x - xs); }
+        if y > ys && v < 1.0 { v += (1.0 - v) * (y - ys); }
+        return 1.0 - clamp01(v);
+    }
+    base(x, y)
+}
+
+/// The dab's coverage over the box, for tip `kind` (its numbers in `params`, its table in `table`). Returns 0 for a kind it does not know.
+#[no_mangle]
+pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64) -> u32 {
+    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy };
+    if b.w * b.h > OUT { return 0; }
+    let p = unsafe { &*core::ptr::addr_of!(P) };
+    let t = unsafe { &*core::ptr::addr_of!(T) };
+    match kind {
+        // the default edge, round
+        1 => {
+            let (xc, yc, sfx, sfy, aa) = (p[0], p[1], p[2], p[3], p[4]);
+            fill(|xr, yr| {
+                let nn = sq(xr * xc) + sq(yr * yc);
+                if nn > 1.0 { return 0.0; }
+                let (ax, ay) = (abs(xr) + aa, abs(yr) + aa);
+                let nf = sq(ax * sfx) + sq(ay * sfy);
+                if nf < 1.0 { return 1.0; }
+                1.0 - (nn * (nf - 1.0)) / (nf - nn)
+            }, &b);
+        }
+        // the default edge, square
+        2 => {
+            let (xc, yc, sfx, sfy, aa) = (p[0], p[1], p[2], p[3], p[4]);
+            fill(|xr, yr| {
+                let (mut ax, mut ay) = (abs(xr), abs(yr));
+                let (nx, ny) = (ax * xc, ay * yc);
+                if nx > 1.0 || ny > 1.0 { return 0.0; }
+                ax += aa;
+                ay += aa;
+                let (fxr, fyr) = (ax * sfx, ay * sfy);
+                let (fxn, fyn) = ((nx * (fxr - 1.0)) / (fxr - nx), (ny * (fyr - 1.0)) / (fyr - ny));
+                let mut r = 0.0;
+                if fxr > 1.0 { r = fxn; }
+                if fxn < fyn && fyr > 1.0 { r = fyn; }
+                1.0 - clamp01(r)
+            }, &b);
+        }
+        // the gaussian edge, round: its bell from the table by distance
+        3 => {
+            let (hw, yc, steps, ln, start, start_value, coeff, aa) = (p[0], p[1], p[2], p[3] as usize, p[4], p[5], p[6], p[7] != 0.0);
+            fill(|xr, yr| {
+                let d = sqrt(xr * xr + sq(yr * yc));
+                if d > hw { return 0.0; }
+                if aa && d > start { return 1.0 - clamp01(start_value + (d - start) * coeff); }
+                let f = d * steps;
+                let i = trunc_i(f);
+                if i + 1 < ln { t[i] as f64 + (t[i + 1] as f64 - t[i] as f64) * (f - i as f64) } else { 0.0 }
+            }, &b);
+        }
+        // the soft edge (a curve), round: read by the square of the distance
+        4 => {
+            let (xc, yc, res, start, start_value, coeff, aa) = (p[0], p[1], p[2], p[3], p[4], p[5], p[6] != 0.0);
+            let resi = res as usize;
+            fill(|xr, yr| {
+                let d = sq(xr * xc) + sq(yr * yc);
+                if d > 1.0 { return 0.0; }
+                if aa && d > start { return clamp01(start_value - (d - start) * coeff); }
+                let f = d * res;
+                let i = core::cmp::min(resi, trunc_i(f));
+                clamp01((1.0 - (f - i as f64)) * t[i] as f64 + (f - i as f64) * t[i + 1] as f64)
+            }, &b);
+        }
+        // the soft edge (a curve), square
+        5 => {
+            let (hw, hh, xc, yc, res, aa) = (p[0], p[1], p[2], p[3], p[4], p[5] != 0.0);
+            let resi = res as usize;
+            let base = |x: f64, y: f64| -> f64 {
+                let s = round(abs(x) * xc * res) as usize;
+                let u = round(abs(y) * yc * res) as usize;
+                if s > resi || u > resi { return 0.0; }
+                clamp01(t[s] as f64 * (1.0 - t[resi - s] as f64) * t[u] as f64 * (1.0 - t[resi - u] as f64))
+            };
+            fill(|xr, yr| edge2d(xr, yr, hw, hh, aa, &base), &b);
+        }
+        // a picture, read smoothly between its pixels
+        6 => {
+            let (wh, hh, k, ky, pw, ph) = (p[0], p[1], p[2], p[3], p[4], p[5]);
+            let (pwi, phi) = (pw as i64, ph as i64);
+            let px = |ix: i64, iy: i64| -> f64 { if ix < 0 || iy < 0 || ix >= pwi || iy >= phi { 0.0 } else { t[(iy * pwi + ix) as usize] as f64 } };
+            fill(|x, y| {
+                let u = (x + wh) * k - 0.5;
+                let v = (y + hh) * ky - 0.5;
+                if u < -1.0 || v < -1.0 || u > pw || v > ph { return 0.0; }
+                let (fi, fj) = (floor(u), floor(v));
+                let (i, j, fu, fv) = (fi as i64, fj as i64, u - fi, v - fj);
+                (px(i, j) * (1.0 - fu) + px(i + 1, j) * fu) * (1.0 - fv) + (px(i, j + 1) * (1.0 - fu) + px(i + 1, j + 1) * fu) * fv
+            }, &b);
+        }
+        _ => return 0,
+    }
+    1
+}

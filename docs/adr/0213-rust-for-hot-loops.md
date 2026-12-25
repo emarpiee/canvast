@@ -1,0 +1,21 @@
+# ADR 0213 — Rust, built to WebAssembly, for the hottest loops
+
+- Status: accepted (1.4.408)
+- Related: ADR 0211 (the painting tool)
+- Code: `native/dab/` (Rust), `src/painting/native/dab.wasm` (built from it), `src/painting/native-dab.ts`, `scripts/build-native.mjs`
+
+## Context
+
+The brush-size benchmark (`Bench brushes`, 1.4.405) showed canvast 7 to 30 times slower than the original with brushes of 1000 px: each pixel of each dab asked its tip for its coverage through calls the browser cannot shorten once several kinds of tip are in use. The owner asked to try Rust where it brings speed, the painting tool first.
+
+## Decision
+
+- **Rust only for loops over pixels**, each a part of its own under `native/` (a crate), built to WebAssembly (`wasm32-unknown-unknown`, SIMD on) by `npm run build:native`.
+- **Its built file is kept in the repository** beside the code that loads it, and packed into the single file as bytes by the build (as pdf.js's): the app's build needs no Rust. `npm run check:native` (CI) builds it again with the pinned toolchain (`rust-toolchain.toml`) and fails when the kept file is not what the source makes.
+- **The same values to the last bit**: the Rust loop does the JavaScript's arithmetic step for step, with only operations that are exact in both (`+ − × ÷`, `sqrt`, `floor`, a half-up `round`); what needs `exp`, `atan2` or such (the gaussian square tip, spikes) stays in JavaScript. A unit test compares every kind with its JavaScript.
+- **JavaScript stays the fallback**: the module is made at start without waiting; until it is ready, if it cannot be made, or for a tip with no loop, the JavaScript reads the tip as before, with the same pixels.
+- **No threads** for now: WebAssembly threads need `SharedArrayBuffer`, which a page opened from `file://` does not have.
+
+## Given up
+
+- Hand-written JavaScript loops, one per tip kind: the same speed-up for some kinds, but a copy of each tip's loop to keep in step.

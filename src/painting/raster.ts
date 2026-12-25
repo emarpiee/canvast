@@ -5,6 +5,7 @@
  * gradient shows no bands. The dab's shape comes from its tip (`tip.ts`).
  */
 import type { Shape } from "./tip";
+import { nativeDab } from "./native-dab";
 /** The coverage of a stroke is kept in pieces of this size (larger than a layer's squares: a dab reaches few of them). */
 const TILE = 256;
 
@@ -117,6 +118,8 @@ export class Coverage {
         const ya = Math.max(y0, by), yb = Math.min(y1, by + TILE), xa = Math.max(x0, bx), xb = Math.min(x1, bx + TILE);
         const ck = ty * this.cols + tx, own = shape.colourAt, col = look.colour, each = look.pixelColour;
         let ct = col || own || each ? this.colours.get(ck) : undefined;
+        // (the tip's coverage over this square's part of the box, from its compiled loop when it has one)
+        const bw = xb - xa, nat = shape.native ? nativeDab(shape.native, xa, ya, bw, yb - ya, n, cx, cy, cos, sin, fx, fy) : null;
         if ((col || own || each) && !ct) this.colours.set(ck, (ct = new Float32Array(TILE * TILE * 3)));
         for (let y = ya; y < yb; y++) {
           const row = (y - by) * TILE - bx;
@@ -131,7 +134,8 @@ export class Coverage {
           }
           for (let x = xs; x < xe; x++) {
             let a = 0;
-            if (n === 1) {
+            if (nat) a = nat[(y - ya) * bw + x - xa]!;
+            else if (n === 1) {
               const dx = x + 0.5 - cx, dy = y + 0.5 - cy, xr = (dx * cos + dy * sin) * fx, yr = (-dx * sin + dy * cos) * fy;
               a = shape.at(xr, yr);
             } else {

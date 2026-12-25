@@ -3839,6 +3839,7 @@ src/
   integrations/  which integrations this build carries (integrated(id)); none today
   ui/            toolbars, panels, library, settings view, menus, player
   app/           bootstrap, editor state, actions, debug hook
+native/          the parts written in Rust, built to WebAssembly (the brush dabs' loops); their built files are kept in src/
 scripts/         single-file build, offline check, naming and token checks
 tests/           unit (Vitest) and end-to-end (Playwright)
 docs/            reference notes, test logs, status
@@ -4017,6 +4018,7 @@ Open `dist/canvast.html` directly. Developer tools (a floating panel with the ca
 | `npm run build:appimage` | The single file and the AppImage only |
 | `npm run build:tools` | The standalone tools, `dist-tools/canvast-tools.mjs` (from `scripts/tools/`, with the app's sharing code) |
 | `npm run build:picker` · `npm run build:patterns` | The standalone modules (see [Standalone modules](#standalone-modules)) |
+| `npm run build:native` | The Rust parts (`native/`) into the WebAssembly files kept beside their code (`src/painting/native/dab.wasm`); needs Rust (`rustup`, the version in each part's `rust-toolchain.toml`). Only after changing `native/`: the app's build uses the kept files and needs no Rust. `npm run check:native` (CI) fails when a kept file is not what its source makes |
 
 ### Reproducible build
 

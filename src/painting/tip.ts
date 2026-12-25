@@ -10,6 +10,7 @@
  * too: its dark, opaque parts put paint down. Each shape is worked out at every pixel the dab reaches, from its exact centre.
  */
 import { type Curve, spline } from "./curve";
+import type { NativeTip } from "./native-dab";
 
 export interface AutoTip {
   type: "auto";
@@ -311,6 +312,8 @@ export interface Shape {
   readonly samples: number;
   /** The same every way round (a turn changes nothing). */
   readonly round?: boolean;
+  /** Its compiled loop (`native-dab.ts`), which reads the same values as `at` a box at a time; left out, `at` is read. */
+  readonly native?: NativeTip;
 }
 
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -343,11 +346,13 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
   const spikes = Math.max(2, Math.round(t.spikes)), sector = Math.PI / spikes, cs = Math.cos((-2 * Math.PI) / spikes), ss = Math.sin((-2 * Math.PI) / spikes);
   const fold = spikes > 2;
   let value: (xr: number, yr: number) => number;
+  let native: NativeTip | undefined;
   if (empty) value = () => 0;
   else if (t.edge === "default" && t.shape === "circle") {
     const xc = 2 / w, yc = 2 / h, soft = 1 / Math.max(0.01, softness);
     const fx = (t.hfade === 0 ? 1 : 2 / (t.hfade * w)) * soft, fy = (t.vfade === 0 ? 1 : 2 / (t.vfade * h)) * soft;
     const aa = t.antialias ? 1 : 0;
+    native = { kind: 1, p: [xc, yc, fx, fy, aa] };
     value = (xr, yr) => {
       const n = (xr * xc) ** 2 + (yr * yc) ** 2;
       if (n > 1) return 0;
@@ -359,6 +364,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     const xc = 2 / w, yc = 2 / h, soft = 1 / Math.max(0.01, softness);
     const fx = (t.hfade === 0 ? 1 : 2 / (t.hfade * w)) * soft, fy = (t.vfade === 0 ? 1 : 2 / (t.vfade * h)) * soft;
     const aa = t.antialias ? 1 : 0;
+    native = { kind: 2, p: [xc, yc, fx, fy, aa] };
     value = (xr, yr) => {
       let ax = Math.abs(xr), ay = Math.abs(yr);
       const nx = ax * xc, ny = ay * yc;
@@ -382,6 +388,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     const steps = 8, n = Math.ceil(hw * steps) + 2, lut = new Float32Array(n);
     for (let i = 0; i < n; i++) lut[i] = base(i / steps);
     const start = Math.max(0, hw - 1), startValue = 1 - base(start), coeff = (1 - startValue) / Math.max(1e-6, hw - start);
+    native = { kind: 3, p: [hw, yc, steps, n, start, startValue, coeff, t.antialias ? 1 : 0], table: lut };
     value = (xr, yr) => {
       const d = Math.sqrt(xr * xr + (yr * yc) ** 2);
       if (d > hw) return 0;
@@ -405,6 +412,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     // (read by the square of the distance, as such tips are)
     const fxs = Math.max(0, (1 / xc - 1) * xc), fys = Math.max(0, (1 / yc - 1) * yc), start = (0.5 * (fxs + fys)) ** 2;
     const startValue = base(start), coeff = (startValue) / Math.max(1e-6, 1 - start);
+    native = { kind: 4, p: [xc, yc, res, start, startValue, coeff, t.antialias ? 1 : 0], table: data };
     value = (xr, yr) => {
       const d = (xr * xc) ** 2 + (yr * yc) ** 2;
       if (d > 1) return 0;
@@ -419,6 +427,7 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
       if (s > res || u > res) return 0;
       return clamp01(data[s]! * (1 - data[res - s]!) * data[u]! * (1 - data[res - u]!));
     };
+    native = { kind: 5, p: [hw, hh, xc, yc, res, t.antialias ? 1 : 0], table: data };
     value = (xr, yr) => edge2d(xr, yr, hw, hh, t.antialias, base);
   }
   const at = fold
@@ -435,7 +444,8 @@ export function autoShape(t: AutoTip, width: number, ratio: number, softness = 1
     : value; // (every edge above reads y by its size alone, so it needs no turning to y ≥ 0)
   // (spikes reach as far as the width in every direction)
   const reachY = fold ? hw : hh;
-  return { at, hw: hw + 1, hh: reachY + 1, samples, round: t.shape === "circle" && !fold && Math.abs(w - h) < 1e-9 };
+  const round = t.shape === "circle" && !fold && Math.abs(w - h) < 1e-9;
+  return native && !fold ? { at, native, hw: hw + 1, hh: reachY + 1, samples, round } : { at, hw: hw + 1, hh: reachY + 1, samples, round };
 }
 const DEFAULT_SOFT: Curve = [[0, 1], [1, 0]];
 
@@ -471,15 +481,15 @@ export function pictureShape(p: TipPicture, scale: number, ratio = 1): Shape {
     const i = Math.floor(u), j = Math.floor(v), fu = u - i, fv = v - j;
     return (px(i, j) * (1 - fu) + px(i + 1, j) * fu) * (1 - fv) + (px(i, j + 1) * (1 - fu) + px(i + 1, j + 1) * fu) * fv;
   };
-  const rgb = pic.rgb;
-  if (!rgb) return { at, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1 };
+  const rgb = pic.rgb, native: NativeTip = { kind: 6, p: [w / 2, h / 2, k, ky, pw, ph], table: a };
+  if (!rgb) return { at, native, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1 };
   const out: [number, number, number] = [0, 0, 0];
   const colourAt = (x: number, y: number): readonly [number, number, number] => {
     const i = Math.max(0, Math.min(pw - 1, Math.floor((x + w / 2) * k))), j = Math.max(0, Math.min(ph - 1, Math.floor((y + h / 2) * ky))), o = (j * pw + i) * 3;
     out[0] = rgb[o]!; out[1] = rgb[o + 1]!; out[2] = rgb[o + 2]!;
     return out;
   };
-  return { at, colourAt, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1 };
+  return { at, colourAt, native, hw: w / 2 + 1, hh: h / 2 + 1, samples: 1 };
 }
 
 /** How much paint a picture's pixel puts down: dark and opaque is all of it. */

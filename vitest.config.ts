@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
@@ -9,6 +10,15 @@ export default defineConfig({
       transform(code, id) {
         if (/\.(md|svg)$/.test(id)) return { code: `export default ${JSON.stringify(code)};`, map: null };
         return null;
+      },
+    },
+    {
+      // (and .wasm files as their bytes, as the build does)
+      name: "wasm-bytes",
+      enforce: "pre",
+      load(id) {
+        if (!id.endsWith(".wasm")) return null;
+        return `export default Uint8Array.from(atob(${JSON.stringify(readFileSync(id).toString("base64"))}), (c) => c.charCodeAt(0));`;
       },
     },
   ],
