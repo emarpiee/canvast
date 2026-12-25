@@ -4465,6 +4465,7 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     const square = presetXml("t)_Test_Square", "paintbrush", '<Brush type="auto_brush" spacing="0.1" useAutoSpacing="0" angle="0"><MaskGenerator type="rect" id="default" diameter="30" ratio="1" hfade="1" vfade="1" spikes="2" antialiasEdges="1"/></Brush>');
     const dot = presetXml("Dot_Stamp", "paintbrush", '<Brush type="gbr_brush" filename="dot.gbr" scale="1" spacing="0.5" useAutoSpacing="0" angle="0"/>');
+    const leaf = presetXml("Svg_Stamp", "paintbrush", '<Brush type="svg_brush" filename="half.svg" scale="1" spacing="0.5" useAutoSpacing="0" angle="0"/>');
     const other = presetXml("Other", "otherenginebrush", '<Brush type="auto_brush" spacing="0.1"><MaskGenerator type="circle" id="default" diameter="10" ratio="1" hfade="1" vfade="1" spikes="2"/></Brush>');
     const manifest = `<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"><manifest:file-entry manifest:media-type="paintoppresets" manifest:full-path="paintoppresets/Dot_Stamp.kpp"><manifest:tags><manifest:tag>Stamps</manifest:tag></manifest:tags></manifest:file-entry><manifest:file-entry manifest:media-type="brushes" manifest:full-path="brushes/dot.gbr"/></manifest:manifest>`;
     const bundle = zipOf([["mimetype", Buffer.from("application/zip")], ["META-INF/manifest.xml", Buffer.from(manifest)], ["meta.xml", Buffer.from('<meta:meta><dc:title>Mine</dc:title><dc:author>Test Author</dc:author><meta:meta-userdefined meta:name="license" meta:value="CC-BY"/></meta:meta>')], ["brushes/dot.gbr", gbrFile(12, 12)], ["paintoppresets/Dot_Stamp.kpp", presetFile(dot)]]);
@@ -4474,6 +4475,9 @@ test.describe("the Painting view", () => {
       { name: "Test_Square.kpp", mimeType: "image/png", buffer: presetFile(square) },
       { name: "Other.kpp", mimeType: "image/png", buffer: presetFile(other) },
       { name: "Mine.bundle", mimeType: "application/zip", buffer: bundle },
+      { name: "Svg_Stamp.kpp", mimeType: "image/png", buffer: presetFile(leaf) },
+      // (an SVG tip, black on its left half only: a grey mask drawn 1000 px wide, as the original's)
+      { name: "half.svg", mimeType: "image/svg+xml", buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="5" height="10"/></svg>') },
     ]);
     await expect.poll(async () => (await state(p)).brushes.filter((b) => b.id.startsWith("file:")).map((b) => [b.id, b.name, b.tags.includes("Stamps")])).toEqual(
       expect.arrayContaining([["file:Test_Square.kpp", "Test Square", false], ["file:Dot_Stamp.kpp", "Dot Stamp", true]]),
@@ -4481,7 +4485,7 @@ test.describe("the Painting view", () => {
     // (an engine this app does not have is left out, and said)
     expect((await state(p)).brushes.some((b) => b.id === "file:Other.kpp")).toBe(false);
     // listed from the resource index by their own pictures, not read yet: each is read when it is picked
-    expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).map((b) => [b.read, b.picture])).toEqual([[false, true], [false, true]]);
+    expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).map((b) => [b.read, b.picture])).toEqual([[false, true], [false, true], [false, true]]);
     // (as the original's, a picture is drawn when its brush comes into view)
     await panel.locator('.pt-brush[data-brush="file:Test_Square.kpp"]').scrollIntoViewIfNeeded();
     await expect(panel.locator('.pt-brush[data-brush="file:Test_Square.kpp"] img.pt-brush-icon')).toBeVisible();
@@ -4527,6 +4531,12 @@ test.describe("the Painting view", () => {
     await stroke(p, [[400, 200, 1]], { size: 12 });
     expect((await pixel(p, 404, 204))![1]).toBeLessThan(50); // (red: little green)
     expect((await pixel(p, 420, 200))![1]).toBe(255); // (paper)
+    // the SVG tip: its left half paints, its right half is paper
+    await command(p, "painting.brush", { id: "file:Svg_Stamp.kpp" });
+    await expect.poll(async () => (await state(p)).brushes.find((b) => b.id === "file:Svg_Stamp.kpp")?.read).toBe(true);
+    await stroke(p, [[600, 300, 1]], { size: 20 });
+    expect((await pixel(p, 595, 300))![1]).toBeLessThan(50);
+    expect((await pixel(p, 605, 300))![1]).toBe(255);
     // the brush editor's Predefined page, as the original's: the tip picture chosen among those brought in; a grey picture has no
     // Brush mode (only a colour picture paints as itself or by its greys); Auto, then Predefined again, takes the first picture
     await command(p, "painting.brushEditor", { open: true });
@@ -4542,7 +4552,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushEditor", { open: false });
     // read again: the same brushes, from the index kept in the resource folder (the files are not read again)
     await command(p, "painting.brushesReload");
-    expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).length).toBe(2);
+    expect((await state(p)).brushes.filter((b) => b.id.startsWith("file:")).length).toBe(3);
     expect(await p.evaluate(() => window.__canvastDebug.assetListing().then((l) => {
       const root = l.folders.find((f) => f.name === "Painting resources" && f.parentId === null);
       return l.entries.filter((e) => e.name === "resourcecache.json" && !e.deletedAt && e.folderIds?.includes(root!.id)).length;

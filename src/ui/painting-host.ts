@@ -1560,7 +1560,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         if (ctx.caller === "agent") return { ok: false, error: "Resource files are chosen on the device in the Painting view; or put them in the resource folder in the library and reload." };
         // (the Patterns panel's Import takes the original's pattern files: its own .pat and pictures)
         // (and the Palette panel's Import its palettes: the original's .kpl and GIMP's .gpl)
-        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : a === "palettesImport" ? ".kpl,.gpl" : a === "layerStylesImport" ? ".asl" : ".kpp,.myb,.bundle,.gbr,.gih,.png,.pat,.kgm,.paintingworkspace");
+        const files = await chooseFiles(patternsOnly ? ".pat,.png,.jpg,.jpeg,.gif,.bmp,.webp" : a === "palettesImport" ? ".kpl,.gpl" : a === "layerStylesImport" ? ".asl" : ".kpp,.myb,.bundle,.gbr,.gih,.png,.svg,.pat,.kgm,.paintingworkspace");
         if (!files.length) return { ok: true, unseen: true };
         const where = await resourceFolders(true);
         if (!where) return { ok: false, error: "Settings > Painting > Resource folder is empty: give it a folder name first." };
