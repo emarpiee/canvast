@@ -3428,8 +3428,8 @@ dialog.export-dlg.is-multi[open] { display: flex; flex-direction: column; height
 :root[data-corners="sharp"] { --r-2xs: 0; --r-xs: 0; --r-sm: 0; --r-md: 0; --r-lg: 0; --r-pill: 0; --r-dot: 0; --ctl-r: 0; }
 
 /* The pictures of the library, to give a fill its picture (ui/library-picker.ts) */
-.lib-pick { position: fixed; z-index: var(--z-pop); display: grid; gap: var(--s-4); width: min(26rem, calc(100vw - var(--sp-8))); max-height: min(34rem, calc(100dvh - var(--sp-8))); overflow: hidden auto; padding: var(--s-6); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); backdrop-filter: blur(12px); }
-.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sp-15) + var(--sp-8)), 1fr)); gap: var(--s-4); }
+.lib-pick { position: fixed; z-index: var(--z-pop); display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: var(--s-4); width: min(26rem, calc(100vw - var(--sp-8))); max-height: min(34rem, calc(100dvh - var(--sp-8))); overflow: hidden; padding: var(--s-6); background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); backdrop-filter: blur(12px); }
+.lib-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(var(--sp-15) + var(--sp-8)), 1fr)); align-content: start; gap: var(--s-4); min-height: 0; overflow: hidden auto; padding: var(--ring-w); } /* (only the grid scrolls: the search stays at the top) */
 .lib-item { display: grid; gap: var(--s-2); min-width: 0; padding: var(--s-2); color: inherit; font: var(--font-meta); text-align: left; background: none; border: var(--line-w) solid transparent; border-radius: var(--r-sm); cursor: pointer; }
 .lib-item:hover, .lib-item:focus-visible { background: var(--hud-hover); border-color: var(--hud-border); outline: 0; }
 .lib-thumb { display: block; aspect-ratio: 1; overflow: hidden; background: var(--hud-hover); border-radius: var(--r-xs); }

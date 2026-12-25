@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.372 — The file chooser's search stays (2026-12-25)
+
+- **Fixed:** in the library chooser (open a painting, a texture, a thumbnail…), the search box scrolled away with a long list; only the list scrolls now ([The Library](MANUAL.md#the-library))
+
 ## 1.4.371 — One key for the command palette (2026-12-25)
 
 - **Changed:** the command palette opens with `Ctrl`+`Enter` everywhere, as in the painting; `/` no longer opens it ([The interface](MANUAL.md#the-interface-settings-and-keys))
