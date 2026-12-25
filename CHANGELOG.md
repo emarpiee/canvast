@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.436 — A faster timelapse GIF (2026-12-26)
+
+- **Changed:** in the painting tool, the recorder makes its timelapse GIF more than twice as fast (300 pictures packed in under a second instead of two, for each size it tries), with the same file ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `native/dab/src/gif.rs` packs each frame (its palette colours and LZW) for `encodeGif` (`nativeGifFrames`). The JavaScript packer keeps its dictionary in a flat table instead of a `Map`, made once a GIF. Old and new give the same bytes; `painting.test.ts` compares both ways with few, thousands and many colours.
+
 ## 1.4.435 — A lighter histogram (2026-12-26)
 
 - **Changed:** in the painting tool, the Histogram panel reads a big painting a band at a time after each change instead of all at once, so it holds a few megabytes instead of the whole painting (48 MB for a 12-megapixel one) while it counts the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).

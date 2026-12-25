@@ -56,6 +56,11 @@ interface Exports {
   fill_flood(w: number, h: number, sx: number, sy: number, gaps: number): number;
   fill_gaps(w: number, h: number, gap: number): number;
   lab_of(r: number, g: number, b: number): number;
+  gif_room(n: number): number;
+  gif_pal(): number;
+  gif_begin(): void;
+  gif_frame(n: number, colours: number): number;
+  gif_out(): number;
   sel_room(n: number, k: number): number;
   sel_out(): number;
   sel_k(): number;
@@ -479,4 +484,23 @@ export function nativeSelEdit(a: Uint8Array, w: number, h: number, edit: SelEdit
   if (k) new Float64Array(e.memory.buffer, e.sel_k(), k.length).set(k);
   const ok = edit.kind === "round" ? e.sel_round(w, h, r, edit.grow ? 1 : 0, edit.edge ? 1 : 0) : edit.kind === "border" ? e.sel_border(w, h, r, edit.smooth ? 1 : 0) : e.sel_feather(w, h, r);
   return ok ? new Uint8Array(e.memory.buffer, e.sel_out(), n).slice() : null;
+}
+
+/**
+ * A GIF's frames packed in the compiled code (`encodeGif` of `gif.ts`, `native/dab/src/gif.rs`): made with the GIF's palette, it gives
+ * each frame's bytes from its code size on (the same bytes, read before the next frame); null when it cannot.
+ */
+export function nativeGifFrames(colours: readonly number[]): ((rgba: Uint8ClampedArray) => Uint8Array | null) | null {
+  const e = ready();
+  if (!e || !colours.length || colours.length > 256) return null;
+  new Uint32Array(e.memory.buffer, e.gif_pal(), 256).set(colours);
+  e.gif_begin();
+  return (rgba) => {
+    if (made !== e) return null;
+    // (the room made first: it may grow the memory)
+    const at = e.gif_room(rgba.length);
+    new Uint8Array(e.memory.buffer, at, rgba.length).set(rgba);
+    const n = e.gif_frame(rgba.length >> 2, colours.length);
+    return n ? new Uint8Array(e.memory.buffer, e.gif_out(), n) : null;
+  };
 }

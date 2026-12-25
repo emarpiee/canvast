@@ -2,6 +2,8 @@
  * A small GIF writer for the recorder's timelapse: frames of one size, one palette of up to 256 colours for all of them (taken from the
  * frames, the most used first), each frame written whole, looping. Small on purpose: a timelapse to share, not a master copy.
  */
+
+import { nativeGifFrames } from "./native-dab";
 export interface GifFrame {
   /** RGBA, width × height × 4. */
   data: Uint8ClampedArray;
@@ -9,7 +11,7 @@ export interface GifFrame {
 
 /** The GIF of these frames, `delay` hundredths of a second each. */
 export function encodeGif(width: number, height: number, frames: readonly GifFrame[], delay: number): Uint8Array {
-  const palette = makePalette(frames);
+  const palette = makePalette(frames), dict = newDict(), fast = nativeGifFrames(palette.colours);
   const out = new Bytes();
   out.str("GIF89a");
   out.u16(width);
@@ -37,10 +39,16 @@ export function encodeGif(width: number, height: number, frames: readonly GifFra
     out.u16(width);
     out.u16(height);
     out.byte(0);
+    // (in the compiled code when it is ready: the same bytes)
+    const packed = fast?.(f.data);
+    if (packed) {
+      out.chunk(packed);
+      continue;
+    }
     const idx = new Uint8Array(width * height);
     const d = f.data;
     for (let i = 0, j = 0; i < idx.length; i++, j += 4) idx[i] = palette.index(d[j]!, d[j + 1]!, d[j + 2]!);
-    lzw(idx, 8, out);
+    lzw(idx, 8, out, dict);
   }
   out.byte(0x3b);
   return out.done();
@@ -108,6 +116,15 @@ class Bytes {
     }
     this.buf[this.n++] = b & 255;
   }
+  chunk(a: Uint8Array): void {
+    while (this.n + a.length > this.buf.length) {
+      const next = new Uint8Array(this.buf.length * 2);
+      next.set(this.buf);
+      this.buf = next;
+    }
+    this.buf.set(a, this.n);
+    this.n += a.length;
+  }
   bytes(a: readonly number[]): void {
     for (const b of a) this.byte(b);
   }
@@ -123,12 +140,23 @@ class Bytes {
   }
 }
 
+/** The LZW dictionary's table, made once for all of a GIF's frames (6 MB). */
+interface Dict {
+  codes: Uint16Array;
+  made: Uint32Array;
+  round: number;
+}
+const newDict = (): Dict => ({ codes: new Uint16Array(1 << 20), made: new Uint32Array(1 << 20), round: 0 });
+
 /** The pixels' indexes, LZW-packed in sub-blocks of 255 bytes, as a GIF frame holds them. */
-function lzw(pixels: Uint8Array, minBits: number, out: Bytes): void {
+function lzw(pixels: Uint8Array, minBits: number, out: Bytes, dict: Dict): void {
   out.byte(minBits);
   const clear = 1 << minBits, end = clear + 1;
   let size = minBits + 1, next = end + 1;
-  const dict = new Map<number, number>();
+  // (the dictionary: a code for each prefix and pixel, a table of every key; an entry counts only when it was made in this round, so
+  // a clear, or the next frame, is one number more)
+  const { codes, made } = dict;
+  let round = ++dict.round;
   let block: number[] = [], acc = 0, bits = 0;
   const put = (code: number): void => {
     acc |= code << bits;
@@ -147,18 +175,19 @@ function lzw(pixels: Uint8Array, minBits: number, out: Bytes): void {
   put(clear);
   let prefix = pixels.length ? pixels[0]! : 0;
   for (let i = 1; i < pixels.length; i++) {
-    const c = pixels[i]!, key = (prefix << 8) | c, hit = dict.get(key);
-    if (hit !== undefined) {
-      prefix = hit;
+    const c = pixels[i]!, key = (prefix << 8) | c;
+    if (made[key] === round) {
+      prefix = codes[key]!;
       continue;
     }
     put(prefix);
     if (next < 4096) {
-      dict.set(key, next++);
+      codes[key] = next++;
+      made[key] = round;
       if (next > 1 << size && size < 12) size++;
     } else {
       put(clear);
-      dict.clear();
+      round = ++dict.round;
       size = minBits + 1;
       next = end + 1;
     }

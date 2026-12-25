@@ -18,6 +18,7 @@ mod oil;
 mod conv;
 mod jsmath;
 mod fill;
+mod gif;
 mod select;
 
 const PARAMS: usize = 32;

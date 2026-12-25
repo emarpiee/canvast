@@ -4,6 +4,7 @@ import { cleanPoints, dabBox, placeDabs, type StrokePoint } from "../../src/pain
 import { DEFAULT_SMOOTHING, Smoother, SpeedSmoother, cleanSmoothing, penSettings } from "../../src/painting/smoothing";
 import { TileBank, tileDiff, tilesIn, TILE } from "../../src/painting/tiles";
 import { encodeGif, makePalette } from "../../src/painting/gif";
+import { native, startNativeDab } from "../../src/painting/native-dab";
 import { readStack, stackXml, parseXml } from "../../src/painting/ora";
 import { STARTER_BRUSHES, brushById, dabLook, dabOpacity, dabSize, makeBrush, rotationAt, sizeLike, spacingOf, withPressure, type DabInput } from "../../src/painting/brushes";
 import { addTipPicture, adjustedGreys, autoShape, autoTip, colourTip, pictureShape, tipApplication, tipPicture, type Shape } from "../../src/painting/tip";
@@ -273,7 +274,7 @@ describe("the timelapse GIF", () => {
     }
     return out;
   }
-  test("written frames read back as the palette's colours, past a full dictionary", () => {
+  test("written frames read back as the palette's colours, past a full dictionary; the compiled code writes the very same bytes", async () => {
     const w = 97, h = 61;
     const make = (seed: number): { data: Uint8ClampedArray } => {
       const d = new Uint8ClampedArray(w * h * 4);
@@ -293,6 +294,16 @@ describe("the timelapse GIF", () => {
       const d = fs[n]!.data;
       for (let i = 0; i < w * h; i++) expect(f[i]).toBe(pal.index(d[i * 4]!, d[i * 4 + 1]!, d[i * 4 + 2]!));
     });
+    // (both ways: a few colours, thousands (each to its nearest), and many with the dictionary full again and again)
+    await startNativeDab();
+    const few = [0, 1].map((k) => ({ data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i % 4 === 3 ? 255 : ((i >> 6) + k) % 3 ? 40 : 200)) }));
+    const many = [{ data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i % 4 === 3 ? 255 : Math.imul(i, 2654435761) >>> 24)) }];
+    for (const set of [fs, few, many]) {
+      native.on = false;
+      const js = encodeGif(w, h, set, 10);
+      native.on = true;
+      expect(encodeGif(w, h, set, 10)).toEqual(js);
+    }
   });
 });
 
