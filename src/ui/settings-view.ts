@@ -624,7 +624,7 @@ const ALL_TABS: readonly Tab[] = [
   },
 ];
 
-/** The tabs of this build: an integration's only where it is carried (the lite edition has none). */
+/** The tabs of this build: an integration's only where it is carried (none today). */
 export const SETTINGS_TABS: readonly Tab[] = ALL_TABS.filter((t) => (!t.integration || integrated(t.integration)) && (!t.package || packageOn(t.package)));
 
 /** The desktop app's one setting of the Storage tab, shown as a row of the Workspace folder card. */

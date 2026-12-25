@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.4.373 — One file for the browser (2026-12-25)
+
+- **Removed:** `canvast-lite.html`, the second copy of the browser app: with no integration left it was the same app as `canvast.html`. Releases now carry `canvast.html` alone, and the website's Try it page opens it directly ([The browser version](MANUAL.md#the-browser-version))
+
+### Before you update
+
+- A saved link to `canvast-lite.html` stops working after the next release: download [`canvast.html`](MANUAL.md#the-browser-version) instead. It is the same app and opens the same work: the browser keeps it, not the file (see [Where the data lives](MANUAL.md#where-the-data-lives)).
+
+### For developers
+
+- `npm run build:lite`, `scripts/lib/editions.mjs` and the Try it page's edition choice are gone; the integrations a build carries are `INTEGRATIONS` in `scripts/build.mjs`. The test snapshot and `npm run release` build and check one file.
+
 ## 1.4.372 — The file chooser's search stays (2026-12-25)
 
 - **Fixed:** in the library chooser (open a painting, a texture, a thumbnail…), the search box scrolled away with a long list; only the list scrolls now ([The Library](MANUAL.md#the-library))

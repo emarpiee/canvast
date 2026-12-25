@@ -129,7 +129,7 @@ const wholeLinks = (text, repo, version) => text.replace(/\]\((?!https?:|#|mailt
 
 /** The release notes: summary, highlights, before you update, for users, for developers, download, the full list. */
 /** `desktop`: whether the release also gets the desktop app's packages (the Release packages workflow adds them). */
-export function releaseNotes({ version, section, sha256, size, previousTag, repo, desktop = false, lite = null }) {
+export function releaseNotes({ version, section, sha256, size, previousTag, repo, desktop = false }) {
   const { added, improved, fixed } = userGroups(section.bullets);
   const dev = section.dev.filter(shown);
   const items = (list, show = (b) => b) => list.map((b) => `- ${show(b)}`).join("\n");
@@ -149,9 +149,7 @@ export function releaseNotes({ version, section, sha256, size, previousTag, repo
     ...(dev.length ? ["## 🛠️ For developers", "", items(dev), ""] : []),
     "## ⬇️ Download",
     "",
-    // (the lite edition first: the app without its integrations, the lightest; scripts/lib/editions.mjs)
-    ...(lite ? [`**\`canvast-lite.html\`** (${(lite.size / 1024 / 1024).toFixed(2)} MB), the whole app in one file. Save it anywhere and open it in a browser, no install and no server. SHA-256: \`${lite.sha256}\``, ""] : []),
-    `**\`canvast.html\`** (${mb} MB) is ${lite ? "the same app under its first name, for links made before" : "the whole app in one file: save it anywhere and open it in a browser, no install and no server"}. SHA-256: \`${sha256}\``,
+    `**\`canvast.html\`** (${mb} MB) is the whole app in one file: save it anywhere and open it in a browser, no install and no server. SHA-256: \`${sha256}\``,
     ...(desktop
       ? [
           "",

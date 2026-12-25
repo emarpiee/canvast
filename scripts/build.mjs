@@ -1,5 +1,5 @@
 // Builds the single self-contained HTML file. No runtime fetches, no dev server.
-//   node scripts/build.mjs [--out <dir>] [--edition full|lite]  -> <dir>/canvast.html, or canvast-lite.html for lite (default dist/) and <dir>/build.json: what it was made from (source hash, git head), to compare builds
+//   node scripts/build.mjs [--out <dir>]  -> <dir>/canvast.html (default dist/) and <dir>/build.json: what it was made from (source hash, git head), to compare builds
 //   (developer tools are a setting: Settings > Develop, or #debug)
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
@@ -8,12 +8,11 @@ import { dirname, resolve } from "node:path";
 import { execSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { sourceHash } from "./lib/source-hash.mjs";
-import { editionOf } from "./lib/editions.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pkg = JSON.parse(await readFile(resolve(root, "package.json"), "utf8"));
-// The edition (--edition full|lite, scripts/lib/editions.mjs): which integrations go in, and the file's name.
-const edition = editionOf(process.argv);
+// The integrations the file carries (other projects' apps inside canvast, src/integrations/): by their ids here and in src/integrations/index.ts.
+const INTEGRATIONS = [];
 
 // Every action is a command (ADR 0205): no build, so no test run and no release, while one is not (scripts/check-commands.mjs says which).
 if (spawnSync(process.execPath, [resolve(root, "scripts/check-commands.mjs")], { cwd: root, stdio: "inherit" }).status !== 0) {
@@ -51,7 +50,7 @@ const result = await build({
   write: false,
   define: {
     __CANVAST_VERSION__: JSON.stringify(pkg.version),
-    __CANVAST_INTEGRATIONS__: JSON.stringify(edition.integrations.join(",")),
+    __CANVAST_INTEGRATIONS__: JSON.stringify(INTEGRATIONS.join(",")),
     "import.meta.url": '""', // (only in pdf.js' branch for Node)
   },
   loader: { ".svg": "text", ".ttf": "binary", ".woff2": "binary", ".md": "text", ".wasm": "binary", ".bundle": "binary" },
@@ -116,11 +115,11 @@ const html = template
   .replace("<html", () => `${notices}<html`);
 
 const outDir = resolve(root, process.argv.includes("--out") ? process.argv[process.argv.indexOf("--out") + 1] : "dist");
-const out = resolve(outDir, edition.file);
+const out = resolve(outDir, "canvast.html");
 await mkdir(dirname(out), { recursive: true });
 await writeFile(out, html);
 const digest = createHash("sha256").update(html).digest("hex");
 const git = (c) => { try { return execSync(`git ${c}`, { cwd: root, stdio: ["ignore", "pipe", "ignore"] }).toString().trim(); } catch { return ""; } };
 const src = await sourceHash(root);
-await writeFile(resolve(outDir, edition.name === "full" ? "build.json" : `build-${edition.name}.json`), JSON.stringify({ version: pkg.version, edition: edition.name, integrations: edition.integrations, builtAt: new Date().toISOString(), gitHead: git("rev-parse --short HEAD"), dirty: git("status --porcelain -- src package.json") !== "", srcHash: src.srcHash, htmlSha256: digest, files: src.files }, null, 1));
+await writeFile(resolve(outDir, "build.json"), JSON.stringify({ version: pkg.version, integrations: INTEGRATIONS, builtAt: new Date().toISOString(), gitHead: git("rev-parse --short HEAD"), dirty: git("status --porcelain -- src package.json") !== "", srcHash: src.srcHash, htmlSha256: digest, files: src.files }, null, 1));
 console.log(`${out.slice(root.length + 1)}  ${(html.length / 1024).toFixed(1)} KiB  sha256 ${digest}`);

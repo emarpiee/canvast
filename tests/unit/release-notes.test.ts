@@ -95,10 +95,8 @@ describe("release notes", () => {
     expect(notes).toContain("SHA-256: `ef`");
     expect(notes).toContain("`canvast-0.3.0-<arch>.AppImage`");
     expect(releaseNotes({ version: "0.3.0", section: s, sha256: "ef", size: 1, previousTag: null, repo: "o/r" })).not.toContain("AppImage");
-    // the lite edition comes first, recommended, when the release has it
-    const both = releaseNotes({ version: "0.3.0", section: s, sha256: "ef", size: 1, previousTag: null, repo: "o/r", lite: { sha256: "ab", size: 1 } });
-    expect(both.indexOf("canvast-lite.html")).toBeGreaterThan(-1);
-    expect(both.indexOf("canvast-lite.html")).toBeLessThan(both.indexOf("**`canvast.html`**"));
+    // the one file of the app (no second copy of it under another name)
+    expect(notes).not.toContain("canvast-lite.html");
   });
 
   it("says when nothing changes for users, and leaves out empty groups", () => {

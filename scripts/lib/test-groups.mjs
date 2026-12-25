@@ -38,8 +38,8 @@ export const RULES = [
   [/^tests\/e2e\/(.+)\.spec\.ts$/, (m) => [groupOf(m[1])]],
   // the painting tool: its package, its host and its check
   [/^(src\/painting\/|src\/ui\/painting-host\.ts$|scripts\/check-painting\.mjs$)/, ["painting"]],
-  // what an edition carries (none today): the release checks open both files
-  [/^src\/integrations\/|^scripts\/lib\/editions\.mjs$/, ["smoke"]],
+  // the integrations the file carries (none today)
+  [/^src\/integrations\//, ["smoke"]],
   // the test machinery, the build and the shared heart of the app: everything
   [/^(tests\/e2e\/|playwright\.config\.ts$|scripts\/test-snap\.mjs$|scripts\/build\.mjs$|scripts\/lib\/source-hash\.mjs$|tsconfig\.json$)/, ALL],
   [/^src\/(styles\.css|app\/(main|session|debug-hook|editor-state)\.ts|canvas\/[a-z-]+\.ts|doc\/(model|document-store)\.ts)$/, ALL], // (canvas/: the engine of every view of a canvas)

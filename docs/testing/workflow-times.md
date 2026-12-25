@@ -17,7 +17,7 @@ The quick suite, measured from the runs' job times (2026-12-20). "Run" is from t
 | --- | --- |
 | Set-up (checkout, Node, `npm ci`) | about 20 s |
 | Browsers and their system packages | 15 to 30 s |
-| The snapshot build (web, lite, picker, patterns, desktop) | about 15 s |
+| The snapshot build (web, picker, patterns, desktop) | about 15 s |
 | The plan job | about 30 s |
 
 What decides a run's length is now the slowest job (Firefox is about 1.4 times slower than Chromium on the same tests) and whether

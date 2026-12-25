@@ -56,7 +56,7 @@ The website (GitHub Pages, `.github/workflows/pages.yml`, after each release) is
 | Hand-made pages | `website/pages/*.html` (front page, features, gallery, help) in `website/layout.html`. A picture is `<figure data-picture="name.webp">`, a manual part `<div data-readme="heading-anchor">`, a manual link `href="manual:#anchor"` |
 | Pictures and credits | From `docs/screenshots/captions.json` (written by `scripts/write-captions.mjs`); one it doesn't list is a placeholder, so new pictures need no page edits. Credits say "by @emarpiee", never the owner's full name; studies are shown whole, only as studies |
 | Look | The app's dark theme colours, at its theme colour, in `website/assets/site.css` |
-| Online app | The released files stay at the top of the site; the page that asks which edition to open is at `try/` |
+| Online app | The released `canvast.html` stays at the top of the site; `try/` opens it |
 
 ## Testing
 

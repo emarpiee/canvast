@@ -1,13 +1,12 @@
 {
   "name": "canvast",
-  "version": "1.4.372",
+  "version": "1.4.373",
   "private": true,
   "description": "canvast — an offline-first endless canvas that ships as a single HTML file",
   "type": "module",
   "license": "GPL-3.0-or-later",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "build:lite": "node scripts/build.mjs --edition lite",
     "build:desktop": "node scripts/build-desktop.mjs",
     "package:desktop": "node scripts/package-desktop.mjs",
     "package:appimage": "node scripts/package-desktop.mjs appimage",

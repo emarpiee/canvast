@@ -88,7 +88,7 @@ The desktop app is made, tested and shipped for Linux. Download a package from t
 
 On first start, the app asks for a workspace folder: an empty folder starts a new workspace. Checking a download, updating, uninstalling and what the app keeps on your computer are in the manual's [Installation](MANUAL.md#installation).
 
-On any other system, use the browser version: download [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html) (or the full [`canvast.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast.html)) and open it in a modern browser. Nothing to install, and it works offline. See [The browser version](MANUAL.md#the-browser-version).
+On any other system, use the browser version: download [`canvast.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast.html) and open it in a modern browser. Nothing to install, and it works offline. See [The browser version](MANUAL.md#the-browser-version).
 
 ## More
 

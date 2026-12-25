@@ -96,7 +96,7 @@ Collect studies on one board to compare how each handles the same thing.
 
 ## Installation
 
-canvast comes in two forms. Both are the same app; they differ in where your work is kept. In the browser, open **[canvast Lite](#canvast-lite-the-lightest)**.
+canvast comes in two forms. Both are the same app; they differ in where your work is kept.
 
 | | Browser version | Desktop app (Linux) |
 | --- | --- | --- |
@@ -109,17 +109,13 @@ canvast comes in two forms. Both are the same app; they differ in where your wor
 
 To look around first, [try it in your browser](https://emarpiee.github.io/canvast/try/) (see [Trying it online](#trying-it-online)). Everything to download is on the [latest release](https://github.com/emarpiee/canvast/releases/latest). Each release's notes list its **Features** and its **Fixes** separately, and every file has its SHA-256 beside it.
 
-### canvast Lite: the lightest
-
-> **Start with [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html).** It is the whole of canvast in one file. `canvast.html` is the same app under its first name, kept so links made before still work.
-
 ### The browser version
 
-Download [`canvast-lite.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast-lite.html) (or the full [`canvast.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast.html)) and open it in a modern browser: double-click it, or use *File → Open*. No installation and no web server are needed, and it works with no network connection. Keep the file wherever you like; moving it to another folder keeps your data (see [Where the data lives](#where-the-data-lives)).
+Download [`canvast.html`](https://github.com/emarpiee/canvast/releases/latest/download/canvast.html) and open it in a modern browser: double-click it, or use *File → Open*. No installation and no web server are needed, and it works with no network connection. Keep the file wherever you like; moving it to another folder keeps your data (see [Where the data lives](#where-the-data-lives)).
 
 ### Trying it online
 
-[emarpiee.github.io/canvast](https://emarpiee.github.io/canvast/) is canvast's website. Its **Try it** page, [emarpiee.github.io/canvast/try](https://emarpiee.github.io/canvast/try/), asks which edition to open, **canvast Lite** (recommended, the lightest) or the full edition, and then opens that file of the latest release, so you can try canvast without downloading anything. Your work there is the same in both. Once loaded it makes no network requests, like the downloaded file.
+[emarpiee.github.io/canvast](https://emarpiee.github.io/canvast/) is canvast's website. Its **Try it** page, [emarpiee.github.io/canvast/try](https://emarpiee.github.io/canvast/try/), opens `canvast.html` of the latest release, so you can try canvast without downloading anything. Once loaded it makes no network requests, like the downloaded file.
 
 | | |
 | --- | --- |
@@ -3845,7 +3841,7 @@ tests/           unit (Vitest) and end-to-end (Playwright)
 docs/            reference notes, test logs, status
 ```
 
-**Integrations, on and off.** Each edition lists the integrations it carries in `scripts/lib/editions.mjs` (none today: the two files are the same app); the build writes that list into the app, and leaves out what an integration brings. Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
+**Integrations, on and off.** The build lists the integrations the file carries (`INTEGRATIONS` in `scripts/build.mjs`, none today); it writes that list into the app, and leaves out what an integration brings. Every part an integration adds (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)` from `src/integrations/`, so a part turned off leaves nothing behind. A new integration is a row in `INTEGRATIONS`, its id in the editions, and its parts asking `integrated`; dropping one is taking its id out of an edition.
 
 **The painting tool, on and off.** `src/painting/` holds the whole tool: its engine, brushes, view and panels ([src/painting/README.md](src/painting/README.md)). It imports nothing of the app (`npm run check:painting`), and only `src/ui/painting-host.ts` imports it, the first time its view opens; the host gives it icons, the colour picker and a dock, runs each of its actions as a command `painting.<action>`, and keeps paintings in the Library. It is switched off in one place, its line in `src/app/packages.ts` (`painting: false`), for maintenance or while it has a problem: the app then builds and runs without it, with no tab, view, panel, command or Settings page of it, and its code never loads; paintings stay in the Library. There is no switch for the person using the app. The tests run the app once that way with `#debug-no-painting` (`tests/e2e/painting.spec.ts`).
 
@@ -3999,8 +3995,7 @@ Opening the app with `#debug` at the end of its address (or turning on Settings 
 git clone https://github.com/emarpiee/canvast.git
 cd canvast
 npm ci               # Node.js 26.4 (see .nvmrc) and npm
-npm run build        # → dist/canvast.html (the full edition)
-npm run build:lite   # → dist/canvast-lite.html (no integration)
+npm run build        # → dist/canvast.html
 npm run build:all    # also the desktop packages in dist-package/ (needs zsyncmake and rpmbuild)
 npm run build:appimage   # or only the AppImage (needs zsyncmake)
 ```
@@ -4011,8 +4006,7 @@ Open `dist/canvast.html` directly. Developer tools (a floating panel with the ca
 
 | Command | Purpose |
 | --- | --- |
-| `npm run build` | The single file, `dist/canvast.html` (the full edition) |
-| `npm run build:lite` | canvast Lite, `dist/canvast-lite.html`: the same app without any integration |
+| `npm run build` | The single file, `dist/canvast.html` |
 | `npm run desktop` | Build the app and run it in the desktop shell (Electron) on a workspace folder: `--workspace=<path>` after `electron dist-desktop`, else the last one opened, else a folder dialog |
 | `npm run package:desktop` | Package the desktop app for this machine's architecture into `dist-package/` (emptied first): `canvast-X.Y.Z-<arch>.AppImage`, `.deb`, `.rpm` and `.tar.gz`, each with its SHA-256; the AppImage with its update address written in and its `.zsync` beside it. The AppImage and the tarball are started on a fresh workspace folder and must write it; the `.deb` and `.rpm` must hold the app and its menu entry; a package that fails is deleted. Name formats to make only those: `node scripts/package-desktop.mjs appimage deb` |
 | `npm run package:appimage`, `package:deb`, `package:rpm`, `package:tar` | One format only, checked the same way (the AppImage needs `zsyncmake`, the `.rpm` needs `rpmbuild`) |
@@ -4111,11 +4105,11 @@ The budget is never loosened to let a change pass. A time over it once is run ag
 
 `npm run release` publishes a version. Run it after the version is bumped, `CHANGELOG.md` has its `## X.Y.Z — Title (date)` section, and everything is pushed.
 
-1. It builds and checks `dist/canvast.html` and `dist/canvast-lite.html`, and stops unless every check on GitHub passed on the commit: `CI` (typecheck, unit tests, every `check:*`), `Tests` (the whole end-to-end suite) and the [pan and zoom standard](#the-pan-and-zoom-standard). A run still going, failed or cancelled stops it.
-2. It creates (or updates) the GitHub release `vX.Y.Z` with both files and their SHA-256 (the notes offer the lite one first), and the [canvast tools](#canvast-tools-without-the-app) built from the same commit (`canvast-tools.mjs`), and marks it **Latest**.
+1. It builds and checks `dist/canvast.html`, and stops unless every check on GitHub passed on the commit: `CI` (typecheck, unit tests, every `check:*`), `Tests` (the whole end-to-end suite) and the [pan and zoom standard](#the-pan-and-zoom-standard). A run still going, failed or cancelled stops it.
+2. It creates (or updates) the GitHub release `vX.Y.Z` with `canvast.html` and its SHA-256, and the [canvast tools](#canvast-tools-without-the-app) built from the same commit (`canvast-tools.mjs`), and marks it **Latest**.
 3. It reads the release back to confirm it is the latest and serves the same file, then closes the GitHub issues the release fixes (see below).
 4. Publishing starts the `Release packages` workflow (`.github/workflows/release-packages.yml`). On an x86_64 and an ARM machine it builds the app from the tag, checks that its single file is the one released (the build is reproducible), makes the packages with `npm run package:desktop` (which checks each), and adds them with their SHA-256 and the AppImage's `.zsync`. No package is uploaded from the developer's machine; the workflow can also be run by hand for a tag.
-5. When `Release packages` ends, the `Try it online` workflow (`.github/workflows/pages.yml`) checks the released `canvast-lite.html` and `canvast.html` against their SHA-256 and puts them on GitHub Pages as the [online copy](#trying-it-online), behind the website's Try it page (`try/`), which asks which to open; the website itself is the first page. It can be run by hand to publish the latest release again.
+5. When `Release packages` ends, the `Try it online` workflow (`.github/workflows/pages.yml`) checks the released `canvast.html` against its SHA-256 and puts it on GitHub Pages as the [online copy](#trying-it-online), which the website's Try it page (`try/`) opens; the website itself is the first page. It can be run by hand to publish the latest release again.
 
 `npm run release -- --dry-run` does everything but publish and prints the notes, and which issues it would close. The notes are made from the CHANGELOG sections since the last release, each line once:
 

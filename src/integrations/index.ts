@@ -1,8 +1,8 @@
 /**
- * Integrations: other projects' apps that canvast carries inside it (none today). Each edition of the file says which it has
- * (`scripts/lib/editions.mjs`: the full edition every one, the lite edition none); the build writes the list into the app.
+ * Integrations: other projects' apps that canvast carries inside it (none today). The build says which it carries (`INTEGRATIONS` in
+ * `scripts/build.mjs`) and writes the list into the app.
  * Everything an integration adds to the interface (a view's tab, a button, a menu row, a command, a Settings tab) asks `integrated(id)`,
- * so turning one off leaves nothing of it behind, and a new one is a row here, its id in the editions, and its parts asking this.
+ * so turning one off leaves nothing of it behind, and a new one is a row here, its id in the build, and its parts asking this.
  */
 declare const __CANVAST_INTEGRATIONS__: string;
 
@@ -16,5 +16,3 @@ const BUILT: readonly string[] = typeof __CANVAST_INTEGRATIONS__ === "string" ? 
 /** Whether this build carries the integration `id`. */
 export const integrated = (id: IntegrationId): boolean => BUILT.includes(id);
 
-/** This build's edition: "lite" when it carries no integration. */
-export const EDITION: "full" | "lite" = BUILT.length === 0 ? "lite" : "full";
