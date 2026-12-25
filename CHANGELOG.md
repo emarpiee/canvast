@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.409 — Whole dabs laid down in Rust (2026-12-26)
+
+- **Changed:** in the painting tool, a dab with no texture, noise or colour of its own is laid down whole by the Rust loops (washing or building up, Flow, Sharpness), not only its shape worked out there: a 1000 px dab is now 4.8 times faster than in 1.4.406 for hard round tips, about 3 times for soft ones and 1.9 times for picture tips. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).
+
+### For developers
+
+- `native/dab` exports `stamp` (a stroke's square copied in and out); `tests/unit/painting-native-dab.test.ts` also lays strokes both ways and compares them.
+
 ## 1.4.408 — Brush dabs worked out in Rust (2026-12-26)
 
 - **Changed:** in the painting tool, a dab's coverage is worked out by loops written in Rust (built to WebAssembly, inside the one file), one per kind of tip: with 1.4.407, a 1000 px dab is 2.7 times faster for hard round tips, 2.1 times for soft ones and 1.4 times for picture tips (textured, impasto) than in 1.4.406. Same pixels ([Painting brushes](MANUAL.md#painting-brushes)).

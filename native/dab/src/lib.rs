@@ -11,6 +11,9 @@ const OUT: usize = 256 * 256;
 static mut P: [f64; PARAMS] = [0.0; PARAMS];
 static mut T: [f32; TABLE] = [0.0; TABLE];
 static mut O: [f64; OUT] = [0.0; OUT];
+/// A part of a stroke's coverage, copied in and out around `stamp`.
+const PIECE_LEN: usize = 256 * 256;
+static mut PIECE: [f32; PIECE_LEN] = [0.0; PIECE_LEN];
 
 #[no_mangle]
 pub extern "C" fn params() -> *mut f64 { core::ptr::addr_of_mut!(P) as *mut f64 }
@@ -22,6 +25,10 @@ pub extern "C" fn table_len() -> u32 { TABLE as u32 }
 pub extern "C" fn out() -> *mut f64 { core::ptr::addr_of_mut!(O) as *mut f64 }
 #[no_mangle]
 pub extern "C" fn out_len() -> u32 { OUT as u32 }
+#[no_mangle]
+pub extern "C" fn piece() -> *mut f32 { core::ptr::addr_of_mut!(PIECE) as *mut f32 }
+#[no_mangle]
+pub extern "C" fn piece_len() -> u32 { PIECE_LEN as u32 }
 
 #[inline(always)]
 fn sq(v: f64) -> f64 { v * v }
@@ -34,32 +41,45 @@ fn abs(v: f64) -> f64 { f64::from_bits(v.to_bits() & !(1u64 << 63)) }
 fn trunc_i(v: f64) -> usize { v as i32 as usize }
 #[inline(always)]
 fn floor(v: f64) -> f64 { v.floor() }
+/// JavaScript's `Math.trunc`.
+#[inline(always)]
+fn trunc(v: f64) -> f64 { v.trunc() }
 #[inline(always)]
 fn sqrt(v: f64) -> f64 { v.sqrt() }
 /// JavaScript's `Math.round` for v ≥ 0: the nearer whole number, a half up (exact, unlike `floor(v + 0.5)`).
 #[inline(always)]
 fn round(v: f64) -> f64 { let r = floor(v); if v - r >= 0.5 { r + 1.0 } else { r } }
 
-/// The box `w` × `h` from pixel (x0, y0), its coverage at `n` × `n` points a pixel, as `Coverage.stamp` reads `shape.at`.
+/// The box `w` × `h` from pixel (x0, y0), its coverage at `n` × `n` points a pixel, as `Coverage.stamp` reads `shape.at`, each pixel's
+/// given to `sink` (its column, its row, its coverage). With `reach` ≥ 0 (a round dab) each row is read only across the circle.
 #[inline(always)]
-fn fill<F: Fn(f64, f64) -> f64>(f: F, a: &Box) {
-    let o = unsafe { &mut *core::ptr::addr_of_mut!(O) };
+fn fill<F: Fn(f64, f64) -> f64, S: FnMut(usize, usize, f64)>(f: F, a: &Box, sink: &mut S) {
     let (n, step, w8) = (a.n, 1.0 / a.n as f64, 1.0 / (a.n * a.n) as f64);
-    if n == 1 {
-        // (one point a pixel, at its middle: the same sums as below with n = 1)
-        for j in 0..a.h {
-            let dy = a.y0 + j as f64 + 0.5 - a.cy;
-            let row = &mut o[j * a.w..(j + 1) * a.w];
-            for (i, out) in row.iter_mut().enumerate() {
-                let dx = a.x0 + i as f64 + 0.5 - a.cx;
-                *out = f((dx * a.cos + dy * a.sin) * a.fx, (-dx * a.sin + dy * a.cos) * a.fy);
-            }
-        }
-        return;
-    }
     for j in 0..a.h {
         let y = a.y0 + j as f64;
-        for i in 0..a.w {
+        let (mut i0, mut i1) = (0usize, a.w);
+        if a.reach >= 0.0 {
+            // (as Coverage.stamp: the row's pixels whose box comes within the reach)
+            let ey = abs(y + 0.5 - a.cy) - 0.5;
+            let ey = if ey > 0.0 { ey } else { 0.0 };
+            let r2 = a.reach * a.reach - ey * ey;
+            if r2 < 0.0 { continue; }
+            let across = sqrt(r2) + 1.0;
+            let xs = floor(a.cx - across) - a.x0;
+            let xe = -floor(-(a.cx + across)) - a.x0;
+            if xs > 0.0 { i0 = if xs as usize > a.w { a.w } else { xs as usize }; }
+            if xe < a.w as f64 { i1 = if xe > 0.0 { xe as usize } else { 0 }; }
+        }
+        if n == 1 {
+            // (one point a pixel, at its middle: the same sums as below with n = 1)
+            let dy = y + 0.5 - a.cy;
+            for i in i0..i1 {
+                let dx = a.x0 + i as f64 + 0.5 - a.cx;
+                sink(i, j, f((dx * a.cos + dy * a.sin) * a.fx, (-dx * a.sin + dy * a.cos) * a.fy));
+            }
+            continue;
+        }
+        for i in i0..i1 {
             let x = a.x0 + i as f64;
             let mut v = 0.0;
             for sy in 0..n {
@@ -69,12 +89,12 @@ fn fill<F: Fn(f64, f64) -> f64>(f: F, a: &Box) {
                     v += f((dx * a.cos + dy * a.sin) * a.fx, (-dx * a.sin + dy * a.cos) * a.fy);
                 }
             }
-            o[j * a.w + i] = v * w8;
+            sink(i, j, v * w8);
         }
     }
 }
 
-struct Box { x0: f64, y0: f64, w: usize, h: usize, n: usize, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64 }
+struct Box { x0: f64, y0: f64, w: usize, h: usize, n: usize, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64 }
 
 /// A rectangle's last pixel on each side fading to nothing (`edge2d`).
 #[inline(always)]
@@ -93,10 +113,8 @@ fn edge2d<B: Fn(f64, f64) -> f64>(x: f64, y: f64, hw: f64, hh: f64, aa: bool, ba
 }
 
 /// The dab's coverage over the box, for tip `kind` (its numbers in `params`, its table in `table`). Returns 0 for a kind it does not know.
-#[no_mangle]
-pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64) -> u32 {
-    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy };
-    if b.w * b.h > OUT { return 0; }
+#[inline(always)]
+fn read<S: FnMut(usize, usize, f64)>(kind: u32, b: &Box, sink: &mut S) -> u32 {
     let p = unsafe { &*core::ptr::addr_of!(P) };
     let t = unsafe { &*core::ptr::addr_of!(T) };
     match kind {
@@ -110,7 +128,7 @@ pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f
                 let nf = sq(ax * sfx) + sq(ay * sfy);
                 if nf < 1.0 { return 1.0; }
                 1.0 - (nn * (nf - 1.0)) / (nf - nn)
-            }, &b);
+            }, b, sink);
         }
         // the default edge, square
         2 => {
@@ -127,7 +145,7 @@ pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f
                 if fxr > 1.0 { r = fxn; }
                 if fxn < fyn && fyr > 1.0 { r = fyn; }
                 1.0 - clamp01(r)
-            }, &b);
+            }, b, sink);
         }
         // the gaussian edge, round: its bell from the table by distance
         3 => {
@@ -139,7 +157,7 @@ pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f
                 let f = d * steps;
                 let i = trunc_i(f);
                 if i + 1 < ln { t[i] as f64 + (t[i + 1] as f64 - t[i] as f64) * (f - i as f64) } else { 0.0 }
-            }, &b);
+            }, b, sink);
         }
         // the soft edge (a curve), round: read by the square of the distance
         4 => {
@@ -152,7 +170,7 @@ pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f
                 let f = d * res;
                 let i = core::cmp::min(resi, trunc_i(f));
                 clamp01((1.0 - (f - i as f64)) * t[i] as f64 + (f - i as f64) * t[i + 1] as f64)
-            }, &b);
+            }, b, sink);
         }
         // the soft edge (a curve), square
         5 => {
@@ -164,7 +182,7 @@ pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f
                 if s > resi || u > resi { return 0.0; }
                 clamp01(t[s] as f64 * (1.0 - t[resi - s] as f64) * t[u] as f64 * (1.0 - t[resi - u] as f64))
             };
-            fill(|xr, yr| edge2d(xr, yr, hw, hh, aa, &base), &b);
+            fill(|xr, yr| edge2d(xr, yr, hw, hh, aa, &base), b, sink);
         }
         // a picture, read smoothly between its pixels
         6 => {
@@ -178,9 +196,48 @@ pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f
                 let (fi, fj) = (floor(u), floor(v));
                 let (i, j, fu, fv) = (fi as i64, fj as i64, u - fi, v - fj);
                 (px(i, j) * (1.0 - fu) + px(i + 1, j) * fu) * (1.0 - fv) + (px(i, j + 1) * (1.0 - fu) + px(i + 1, j + 1) * fu) * fv
-            }, &b);
+            }, b, sink);
         }
         _ => return 0,
     }
     1
+}
+
+/// The dab's coverage over the box into `out`, `w` a row.
+#[no_mangle]
+pub extern "C" fn dab(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64) -> u32 {
+    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach: -1.0 };
+    if b.w * b.h > OUT { return 0; }
+    let o = unsafe { &mut *core::ptr::addr_of_mut!(O) };
+    let w = b.w;
+    read(kind, &b, &mut |i, j, v| o[j * w + i] = v)
+}
+
+/// The stroke's coverage of the box (`piece`, f32, `w` a row) after one dab, laid down as `Coverage.stamp` lays it (washing toward
+/// `cap` and `avg`, or building up; Hard flow; Sharpness when `threshold` ≥ 0), step for step. `reach` ≥ 0 for a round dab.
+#[no_mangle]
+pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx: f64, cy: f64, cos: f64, sin: f64, fx: f64, fy: f64, reach: f64, wash: u32, hard: u32, cap: f64, avg: f64, flow: f64, threshold: f64, soften: f64) -> u32 {
+    let b = Box { x0, y0, w: w as usize, h: h as usize, n: n as usize, cx, cy, cos, sin, fx, fy, reach };
+    if b.w * b.h > PIECE_LEN { return 0; }
+    let t = unsafe { &mut *core::ptr::addr_of_mut!(PIECE) };
+    let (wash, hard, sharp) = (wash != 0, hard != 0, threshold >= 0.0);
+    // (Sharpness in the original's 0 to 255 steps, as `sharpen`)
+    let tol = trunc(255.0 - threshold * 255.0);
+    let low = trunc(((100.0 - soften) * tol) / 100.0);
+    let w = b.w;
+    read(kind, &b, &mut |i, j, a0| {
+        let mut a = a0;
+        if a <= 0.0 { return; }
+        if sharp {
+            let a8 = a * 255.0;
+            a = if a8 > tol { 1.0 } else if a8 <= low { 0.0 } else { a };
+        }
+        if a <= 0.0 { return; }
+        let k = j * w + i;
+        let dst = t[k] as f64;
+        if !wash { t[k] = (dst + (1.0 - dst) * a * cap * flow) as f32; return; }
+        let full = if avg > cap { if avg > dst { a * cap + (avg - a * cap) * (dst / avg) } else { dst } } else if cap > dst { dst + (cap - dst) * a } else { dst };
+        let zero = if hard { a * cap + dst - a * cap * dst } else { dst };
+        t[k] = (zero + (full - zero) * flow) as f32;
+    })
 }

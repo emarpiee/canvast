@@ -18,16 +18,20 @@ interface Exports {
   table_len(): number;
   out(): number;
   out_len(): number;
+  piece(): number;
+  piece_len(): number;
+  stamp(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, reach: number, wash: number, hard: number, cap: number, avg: number, flow: number, threshold: number, soften: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
 }
 let ex: Exports | null = null;
-let P: Float64Array, T: Float32Array, O: Float64Array, tableLen = 0, outLen = 0, tableIn: Float32Array | null = null;
+let P: Float64Array, T: Float32Array, O: Float64Array, Q: Float32Array, tableLen = 0, outLen = 0, pieceLen = 0, tableIn: Float32Array | null = null;
 
 function views(e: Exports): void {
   const b = e.memory.buffer;
   P = new Float64Array(b, e.params(), 32);
   T = new Float32Array(b, e.table(), (tableLen = e.table_len()));
   O = new Float64Array(b, e.out(), (outLen = e.out_len()));
+  Q = new Float32Array(b, e.piece(), (pieceLen = e.piece_len()));
   tableIn = null;
 }
 /** Made once, at start. */
@@ -58,4 +62,38 @@ export function nativeDab(tip: NativeTip, x0: number, y0: number, w: number, h: 
     tableIn = tip.table;
   }
   return e.dab(tip.kind, x0, y0, w, h, n, cx, cy, cos, sin, fx, fy) ? O : null;
+}
+
+/** How a dab is laid down by `nativeStamp`, as `Coverage.stamp` works it out (its `cap` and `avg` with Hard flow already in them). */
+export interface NativeLay {
+  reach: number;
+  wash: boolean;
+  hard: boolean;
+  cap: number;
+  avg: number;
+  flow: number;
+  /** Sharpness's threshold, or −1 for none, and its Soften edge. */
+  threshold: number;
+  soften: number;
+}
+/**
+ * One dab laid on the box from (xa, ya) to (xb, yb) of a stroke's square `tile` (`size` px a side, its corner at (bx, by)), as
+ * `Coverage.stamp` lays a dab with no texture, noise or colour of its own: the same values. False when it cannot (then lay it there).
+ */
+export function nativeStamp(tip: NativeTip, tile: Float32Array, size: number, bx: number, by: number, xa: number, ya: number, xb: number, yb: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, lay: NativeLay): boolean {
+  const e = ex, w = xb - xa, h = yb - ya;
+  if (!e || w * h > pieceLen || (tip.table && tip.table.length > tableLen)) return false;
+  if (Q.buffer !== e.memory.buffer) views(e);
+  for (let i = 0; i < tip.p.length; i++) P[i] = tip.p[i]!;
+  if (tip.table && tip.table !== tableIn) {
+    T.set(tip.table);
+    tableIn = tip.table;
+  }
+  for (let j = 0; j < h; j++) {
+    const o = (ya - by + j) * size + xa - bx;
+    Q.set(tile.subarray(o, o + w), j * w);
+  }
+  if (!e.stamp(tip.kind, xa, ya, w, h, n, cx, cy, cos, sin, fx, fy, lay.reach, lay.wash ? 1 : 0, lay.hard ? 1 : 0, lay.cap, lay.avg, lay.flow, lay.threshold, lay.soften)) return false;
+  for (let j = 0; j < h; j++) tile.set(Q.subarray(j * w, j * w + w), (ya - by + j) * size + xa - bx);
+  return true;
 }

@@ -32,7 +32,7 @@ Every button, key, pie slice and stroke sends an action to the host (`runCommand
 | --- | --- |
 | Pixels | The browser's 2D canvas, which the graphics card runs where there is one and the processor otherwise: the same painting everywhere |
 | Strokes | Dabs at even steps along the points (`stroke.ts`), the same dabs for the same points. Paint brushes draw on a sheet of their own, shown over the layer and put on it once when the pen lifts, so a stroke never builds up past its opacity. Smudge and blur work on the layer, dab by dab, replacing the paint under the tip by part of the new |
-| Dabs | Each dab's coverage over a box of pixels comes from loops written in Rust (`native/dab`, built into `native/dab.wasm`, loaded by `native-dab.ts`; ADR 0213), one a tip kind, with the very values of the tip's own `at` (`tests/unit/painting-native-dab.test.ts`); a tip with no loop, or before it is loaded, is read in JavaScript |
+| Dabs | Each dab's coverage over a box of pixels, and for a dab with no texture, noise or colour of its own its laying down on the stroke, come from loops written in Rust (`native/dab`, built into `native/dab.wasm`, loaded by `native-dab.ts`; ADR 0213), one a tip kind, with the very values of the tip's own `at` (`tests/unit/painting-native-dab.test.ts`); a tip with no loop, or before it is loaded, is read in JavaScript |
 | Tiles | Each layer's squares of 256 × 256 px are kept as versions (`tiles.ts`), shared by the layer, undo, redo and checkpoints, and let go when none holds them |
 | Drawing | All visible layers are drawn into one picture, only in the box a stroke changed; the view draws that picture turned, mirrored and zoomed |
 

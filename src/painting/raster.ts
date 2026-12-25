@@ -5,7 +5,7 @@
  * gradient shows no bands. The dab's shape comes from its tip (`tip.ts`).
  */
 import type { Shape } from "./tip";
-import { nativeDab } from "./native-dab";
+import { nativeDab, nativeStamp, type NativeLay } from "./native-dab";
 /** The coverage of a stroke is kept in pieces of this size (larger than a layer's squares: a dab reaches few of them). */
 const TILE = 256;
 
@@ -112,11 +112,15 @@ export class Coverage {
     const { flow, wash, threshold, texture } = look, hard = wash && flowMode.hard;
     const cap = hard ? look.cap * flow : look.cap, avg = Math.max(look.cap, look.average) * (hard ? flow : 1);
     const rough = look.randomness > 0 || look.density < 1;
+    // (a dab with no texture, noise or colour of its own is laid down whole by the tip's compiled loop, square by square)
+    const own = shape.colourAt, each = look.pixelColour, coloured = !!(look.colour || own || each);
+    const lay: NativeLay | null = shape.native && !rough && !texture && !coloured ? { reach: shape.round ? reach : -1, wash, hard, cap, avg, flow, threshold: threshold ?? -1, soften: look.soften } : null;
     for (let ty = Math.floor(y0 / TILE); ty <= Math.floor((y1 - 1) / TILE); ty++) {
       for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x1 - 1) / TILE); tx++) {
         const t = this.tile(tx, ty), bx = tx * TILE, by = ty * TILE;
         const ya = Math.max(y0, by), yb = Math.min(y1, by + TILE), xa = Math.max(x0, bx), xb = Math.min(x1, bx + TILE);
-        const ck = ty * this.cols + tx, own = shape.colourAt, col = look.colour, each = look.pixelColour;
+        if (lay && nativeStamp(shape.native!, t, TILE, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay)) continue;
+        const ck = ty * this.cols + tx, col = look.colour;
         let ct = col || own || each ? this.colours.get(ck) : undefined;
         // (the tip's coverage over this square's part of the box, from its compiled loop when it has one)
         const bw = xb - xa, nat = shape.native ? nativeDab(shape.native, xa, ya, bw, yb - ya, n, cx, cy, cos, sin, fx, fy) : null;

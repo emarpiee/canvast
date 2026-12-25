@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nativeDab, startNativeDab } from "../../src/painting/native-dab";
+import { Coverage, flowMode, plainLook } from "../../src/painting/raster";
 import { autoShape, autoTip, pictureShape, type Shape } from "../../src/painting/tip";
 
 // The compiled tip loops (ADR 0213) give each pixel the very value its tip's `at` gives, read as Coverage.stamp reads it.
@@ -35,5 +36,30 @@ describe("compiled dab loops", () => {
       kinds++;
     }
     expect(kinds).toBe(5 * 2 * (tips.length + 1));
+  });
+
+  it("lay a dab down as JavaScript does: washing, building up, Hard flow, Sharpness", async () => {
+    await startNativeDab();
+    let seed = 5;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const pic = { w: 31, h: 17, a: new Float32Array(31 * 17).map((_, i) => ((i * 2246822519) >>> 24) / 255) };
+    const shapes = (size: number): Shape[] => [autoShape(autoTip(), size, 1), autoShape(autoTip({ edge: "gauss" }), size, 0.6), autoShape(autoTip({ edge: "soft", shape: "rect" }), size, 1, 0.7), pictureShape(pic as never, size / 20)];
+    for (const hard of [false, true]) {
+      flowMode.hard = hard;
+      for (const size of [2, 30, 300]) for (const shape of shapes(size)) {
+        const a = new Coverage(600, 400), b = new Coverage(600, 400), plain = { ...shape, native: undefined } as Shape;
+        expect(shape.native).toBeDefined();
+        for (let d = 0; d < 5; d++) {
+          const look = { ...plainLook(0.2 + rnd() * 0.8, 0.3 + rnd() * 0.7), angle: rnd() * 7, flipX: rnd() < 0.5, wash: rnd() < 0.6, average: rnd(), threshold: rnd() < 0.4 ? rnd() : null, soften: Math.floor(rnd() * 100) };
+          const cx = rnd() * 640 - 20, cy = rnd() * 440 - 20;
+          a.stamp(cx, cy, shape, look);
+          b.stamp(cx, cy, plain, look);
+        }
+        let wrong = 0;
+        for (let y = 0; y < 400; y++) for (let x = 0; x < 600; x++) if (a.at(x, y) !== b.at(x, y)) wrong++;
+        expect(wrong, `${size} px, hard flow ${hard}`).toBe(0);
+      }
+    }
+    flowMode.hard = false;
   });
 });
