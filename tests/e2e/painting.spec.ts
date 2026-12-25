@@ -3354,6 +3354,11 @@ test.describe("the Painting view", () => {
     await expect(sizeSw).toHaveAttribute("aria-pressed", "false");
     await expect(opSw).toHaveAttribute("aria-pressed", "true");
     await expect(tools.getByRole("slider", { name: "Lightest opacity" })).toHaveValue("20");
+    // each half's number stands right after it: the lightest opacity's own "20 %", the brush's opacity before it
+    const lightOut = p.locator('[data-press-value="opacity"] [data-opacity-min-out]').first();
+    await expect(lightOut).toBeVisible();
+    await expect(lightOut).toHaveText("20 %");
+    expect(await lightOut.evaluate((o) => o.previousElementSibling?.matches("[data-opacity-min]"))).toBe(true);
   });
 
   test("sliders are the app's own: held with a pen they follow it outside the slider until it is lifted; a double-click puts back the brush's own value", async ({ app, browserName }) => {

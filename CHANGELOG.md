@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.402 — Each pressure slider shows its own number (2026-12-26)
+
+- **Changed:** in the painting tool, with pressure on for opacity or size, each of the two sliders has its number right after it (the brush's value, then the lightest pressure's part); the one number stood after the second slider but was the first one's ([Painting](MANUAL.md#painting)).
+
 ## 1.4.401 — Smooth strokes with a pen passed on as its eraser (2026-12-26)
 
 - **Fixed before release:** with a pen whose tip the system passes on as its eraser button, strokes were drawn as straight lines with corners: the points the pen sends between two frames were left out. They are kept now ([Painting](MANUAL.md#painting)).
