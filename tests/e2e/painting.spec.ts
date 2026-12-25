@@ -95,6 +95,8 @@ async function openPainting(app: App): Promise<void> {
   else await command(p, "go.painting");
   await expect(p.getByTestId("painting-view")).toBeVisible();
   await expect.poll(async () => (await state(p))?.open).toBe(true);
+  // (the default brushes, the original's presets, are read from their bundle a moment after the view opens)
+  await expect.poll(async () => (await state(p)).brushes.some((b: { id: string }) => b.id.startsWith("file:b)_")), { timeout: 15_000 }).toBe(true);
   await command(p, "painting.new", { width: 800, height: 600 });
   await command(p, "painting.colour", { hex: "#ff0000" });
   await command(p, "painting.brush", { id: "round-hard" });
@@ -4554,7 +4556,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.brushTagUndo");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Dot Stamp"]);
     await command(p, "painting.brushTag", { tag: "" });
-    await p.getByTestId("painting-brushes-bar").getByRole("searchbox", { name: "Find brushes by name" }).fill("square");
+    await p.getByTestId("painting-brushes-bar").getByRole("searchbox", { name: "Find brushes by name" }).fill("test square");
     await expect(panel.locator(".pt-brush .pt-brush-name")).toHaveText(["Test Square"]);
     // the square tip paints its corners (a round one would not reach them)
     await command(p, "painting.brush", { id: "file:Test_Square.kpp" });
@@ -5249,8 +5251,8 @@ test.describe("the Painting view", () => {
     await openPainting(app);
     await command(p, "painting.showPanel", { panel: "presetHistory", on: true });
     const ids = (): Promise<string[]> => p.locator("[data-brush-preset]").evaluateAll((els) => els.map((e) => (e as HTMLElement).dataset["brushPreset"] ?? ""));
-    // (from an empty history: the first preset the painting started with is in it already)
-    await command(p, "painting.presetHistory", { clear: true });
+    // (the preset the view started with taken off: the list holds the hard round openPainting picked)
+    await command(p, "painting.presetHistory", { forget: "file:b)_Basic-5_Size_default.kpp" });
     for (const id of ["round-soft", "round-hard"]) await command(p, "painting.brush", { id });
     const brushes = (await state(p)).brushes.map((b: { id: string }) => b.id).filter((id: string) => id !== "round-soft" && id !== "round-hard");
     const [a, b] = [brushes[0]!, brushes[1]!];
