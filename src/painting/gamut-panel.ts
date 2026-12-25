@@ -30,7 +30,7 @@ export function cleanGamut(v: unknown): GamutState {
  * off, and its turn. One toolbar for every selector that shows the mask.
  */
 export function maskBarHtml(icon: (name: string) => string): string {
-  return `<button type="button" class="pt-btn" data-art-mask aria-label="Gamut mask">${icon("gamutMask")}</button><span class="pt-art-mask-note" data-art-mask-note></span><input type="number" class="adj-num" data-art-rot min="0" max="359" step="1" aria-label="Mask rotation" title="The mask's turn, in degrees clockwise">`;
+  return `<button type="button" class="pt-btn" data-art-mask aria-label="Gamut mask">${icon("gamutMask")}</button><span class="pt-art-mask-note" data-art-mask-note></span><input type="number" class="adj-num pt-mask-turn" data-art-rot min="0" max="359" step="1" aria-label="Mask rotation" title="The mask's turn, in degrees clockwise">`;
 }
 /** The toolbar shown as the mask is: off without a mask, its turn only while it is on. */
 export function syncMaskBar(bar: HTMLElement, gm: { mask: GamutMask | null; on: boolean; rotation: number }): void {

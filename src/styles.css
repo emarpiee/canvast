@@ -4563,6 +4563,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-mask-edit { display: grid; gap: var(--s-2); margin: 0 0 var(--s-4); padding: 0; border: 0; min-width: 0; }
 .pt-mask-edit textarea { resize: vertical; }
 .pt-art-mask-note { color: var(--hud-muted); font-size: var(--text-sm); white-space: nowrap; }
+.adj-num.pt-mask-turn { flex: 0 0 auto; width: calc(var(--ctl) * 2); } /* (the mask's turn: three digits, never the bar's width) */
 /* (the mask toolbar over the Colour panel's selector, as the original's over its wheel: shown only with the disc) */
 .pt-colour-mask { display: none; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-4); }
 .pt-panel.is-disc .pt-colour-mask { display: flex; }
