@@ -45,7 +45,7 @@ const SIZE: BrushPage = { id: "size", label: "Size", category: "General", kind: 
 const RATIO: BrushPage = { id: "ratio", label: "Ratio", category: "General", kind: "curve", curve: curve("Ratio") };
 const SPACING: BrushPage = {
   id: "spacing", label: "Spacing", category: "General", kind: "curve", curve: curve("Spacing"),
-  rows: [{ k: "Spacing/Isotropic", t: "toggle", label: "Isotropic Spacing", def: false }],
+  rows: [{ k: "Spacing/Isotropic", t: "toggle", label: "Isotropic Spacing", def: false }, { k: "PaintOpSettings/updateSpacingBetweenDabs", t: "toggle", label: "Update Between Dabs", def: false }],
 };
 const MIRROR: BrushPage = {
   id: "mirror", label: "Mirror", category: "General", kind: "curve", curve: curve("Mirror"),

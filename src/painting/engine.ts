@@ -2293,7 +2293,7 @@ interface DabShape {
  * layer itself, dab by dab, as wet paint is pushed.
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
-const HAND_STATE = ["carry", "carryTime", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh", "br", "mp"] as const;
+const HAND_STATE = ["carry", "carryTime", "carryUpdate", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh", "br", "mp"] as const;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -2304,6 +2304,8 @@ export class StrokeSession {
   private carry = 0;
   /** An airbrush's time since its last dab, and the time to the next (from the last dab's Rate). */
   private carryTime = 0;
+  /** ms since the last dab or spacing update (the brush's "Update Between Dabs"). */
+  private carryUpdate = 0;
   private airInterval = Infinity;
   private gone = 0;
   private last: StrokePoint | null = null;
@@ -2372,25 +2374,31 @@ export class StrokeSession {
   }
 
   /** What the pen does at this dab, for the brush's sensors. */
-  private input(d: Dab): DabInput {
+  private input(d: Dab, peek = false): DabInput {
     const pressure = curveAt(this.style.curve, d.p);
-    this.maxPressure = Math.max(this.maxPressure, pressure);
-    if (this.startAngle === null && d.distance > 0) this.startAngle = d.angle;
-    // (the pen's speed on the screen, as the original's speed smoother reads it: Settings › Painting › Tablet's fastest and samples)
-    const z = this.style.zoom ?? 1;
-    this.speed.next(d.x * z, d.y * z, d.time);
-    this.lastDab = { x: d.x, y: d.y, time: d.time };
+    // (a peek reads the pen without counting a dab: no dab number, speed sample, last dab or highest pressure taken, as the original's
+    // spacing update between dabs)
+    if (!peek) {
+      this.maxPressure = Math.max(this.maxPressure, pressure);
+      if (this.startAngle === null && d.distance > 0) this.startAngle = d.angle;
+      // (the pen's speed on the screen, as the original's speed smoother reads it: Settings › Painting › Tablet's fastest and samples)
+      const z = this.style.zoom ?? 1;
+      this.speed.next(d.x * z, d.y * z, d.time);
+      this.lastDab = { x: d.x, y: d.y, time: d.time };
+    }
     const rand = this.rand;
-    return (this.inputNow = {
-      pressure, maxPressure: this.maxPressure, speed: this.speed.normalized, angle: d.angle, startAngle: this.startAngle ?? d.angle,
-      twist: d.twist, tiltX: d.tiltX, tiltY: d.tiltY, tangential: d.tangential, distance: d.distance, time: d.time, index: this.index++, random: rand,
+    const input: DabInput = {
+      pressure, maxPressure: Math.max(this.maxPressure, pressure), speed: this.speed.normalized, angle: d.angle, startAngle: this.startAngle ?? d.angle,
+      twist: d.twist, tiltX: d.tiltX, tiltY: d.tiltY, tangential: d.tangential, distance: d.distance, time: d.time, index: peek ? this.index : this.index++, random: rand,
       strokeRandom: (k) => {
         let v = this.strokeRands.get(k);
         if (v === undefined) this.strokeRands.set(k, (v = rand()));
         return v;
       },
       viewAngle: this.hand ? this.hand.view : (this.style.view ?? 0),
-    });
+    };
+    if (!peek) this.inputNow = input;
+    return input;
   }
   /** The last dab's input (the tangent normal engine's colour reads the pen). */
   private inputNow: DabInput | null = null;
@@ -2491,15 +2499,32 @@ export class StrokeSession {
     this.last = points[points.length - 1]!;
     const air = this.style.brush.airbrush;
     const timing = air ? { interval: () => this.airInterval, distance: !air.ignoreSpacing, carry: this.carryTime } : undefined;
-    const r = placeDabs(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d), timing);
+    // (as the original's "Update Between Dabs": 50 ms with no dab, and the spacing comes again from the pen as it is now)
+    const updates = this.style.brush.spacingUpdates ? { every: 50, at: (d: Dab) => this.spaceAt(d), carry: this.carryUpdate } : undefined;
+    const r = placeDabs(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d), timing, updates);
     this.carry = r.carry;
     this.carryTime = r.carryTime;
+    this.carryUpdate = r.carryUpdate;
     this.gone = r.gone;
     if (this.masking) {
       const mr = placeDabs(from, (_p, angle) => this.maskStep(angle), this.maskCarry, !going, this.maskGone, (d) => this.maskDab(d));
       this.maskCarry = mr.carry;
       this.maskGone = mr.gone;
     }
+  }
+
+  /** The spacing after a dab of this shape: across and along its own axes, and its turn (none when the same in every direction). */
+  private spaceOf(spacing: number, ds: { w: number; h: number; angle: number }): readonly [number, number, number] {
+    const b = this.style.brush, [sx, sy] = spacingOf(b, ds.w, ds.h, spacing);
+    return [sx, sy, b.isotropic ? 0 : -ds.angle];
+  }
+
+  /** The spacing worked out again from the pen at `d` with no dab laid: its size, turn and spacing there, as a dab's would be. */
+  private spaceAt(d: Dab): void {
+    const kept = this.inputNow, input = this.input(d, true), look = dabLook(this.style.brush, input);
+    this.inputNow = input; // (the tip's picture by the pen there, for its size; then the last dab's input back)
+    this.space = this.spaceOf(look.spacing, this.shapeOf(look));
+    this.inputNow = kept;
   }
 
   /** One dab: its look from the brush's options, then painted (or pushed, for smudge and blur). */
@@ -2509,13 +2534,9 @@ export class StrokeSession {
     if (this.style.brush.kind === "deform") return this.deformDab(d);
     const b = this.style.brush, input = this.input(d), look = dabLook(b, input), ds = this.shapeOf(look);
     if (b.airbrush) this.airInterval = airbrushInterval(b, input);
-    const turn = -ds.angle;
     this.lastScale = look.scale;
     this.lastTurn = ds.angle;
-    this.space = (() => {
-      const [sx, sy] = spacingOf(b, ds.w, ds.h, look.spacing);
-      return [sx, sy, b.isotropic ? 0 : turn] as const;
-    })();
+    this.space = this.spaceOf(look.spacing, ds);
     let x = d.x, y = d.y;
     if (look.scatter > 0 && (b.scatterAxes[0] || b.scatterAxes[1])) {
       const reach = Math.max(ds.w, ds.h) * look.scatter, j = (2 * this.rand() - 1) * reach;

@@ -26,7 +26,8 @@ export interface Dab {
 /** The dabs along `points`, `spacing(p, angle)` px apart (at least 0.5 px), with one on the first point when `first`. To go on a stroke
  * drawn in parts, pass its last point again first, `first` false and `carry`: how far past its last dab the line already went, and
  * `gone`: how far the stroke has gone; the result says how far past its last dab it ends, and how far it has gone. `onDab` hears of
- * each dab as it is placed. */
+ * each dab as it is placed. With `updates`, the spacing is worked out again (`updates.at`) at the end of a move once `updates.every` ms
+ * have gone by with no dab, as the original does between dabs; its time carried over comes back as `carryUpdate`. */
 export function placeDabs(
   points: readonly StrokePoint[],
   spacing: (p: number, angle: number) => number,
@@ -35,14 +36,16 @@ export function placeDabs(
   gone = 0,
   onDab?: (d: Dab) => void,
   timing?: Timing,
-): { dabs: Dab[]; carry: number; gone: number; carryTime: number } {
+  updates?: SpacingUpdates,
+): { dabs: Dab[]; carry: number; gone: number; carryTime: number; carryUpdate: number } {
   const dabs: Dab[] = [];
   const push = (d: Dab): void => {
     dabs.push(d);
     onDab?.(d); // (each dab told at once, so the next one's spacing can come from it)
   };
   let sinceTime = timing?.carry ?? 0;
-  if (!points.length) return { dabs, carry, gone, carryTime: sinceTime };
+  let sinceUpdate = updates?.carry ?? 0;
+  if (!points.length) return { dabs, carry, gone, carryTime: sinceTime, carryUpdate: sinceUpdate };
   const at = (q: StrokePoint, i: number): number => q[i] ?? 0;
   let prev = points[0]!;
   let angle = 0;
@@ -55,7 +58,17 @@ export function placeDabs(
   for (let i = 1; i < points.length; i++) {
     const q = points[i]!;
     const dx = q[0] - prev[0], dy = q[1] - prev[1], len = Math.hypot(dx, dy), dt = timing ? Math.max(0, at(q, 3) - at(prev, 3)) : 0;
+    // (the time since the last dab, for the spacing's update: what is left of the move after its last dab, then checked at its end)
+    let lastU = 0;
+    const update = (): void => {
+      if (!updates) return;
+      sinceUpdate += (1 - lastU) * Math.max(0, at(q, 3) - at(prev, 3));
+      if (sinceUpdate < updates.every) return;
+      sinceUpdate = 0;
+      updates.at({ x: q[0], y: q[1], p: q[2], angle, time: at(q, 3), tiltX: at(q, 4), tiltY: at(q, 5), twist: at(q, 6), tangential: at(q, 7), distance: total + len });
+    };
     if (len < 1e-6 && !(dt > 0)) {
+      update();
       prev = q;
       continue;
     }
@@ -75,13 +88,23 @@ export function placeDabs(
       u = next;
       since = 0;
       sinceTime = 0;
+      sinceUpdate = 0;
+      lastU = u;
       const mix = (k: number): number => at(prev, k) + (at(q, k) - at(prev, k)) * u;
       push({ x: prev[0] + dx * u, y: prev[1] + dy * u, p: mix(2), angle, time: mix(3), tiltX: mix(4), tiltY: mix(5), twist: mix(6), tangential: mix(7), distance: total + u * len });
     }
+    update();
     total += len;
     prev = q;
   }
-  return { dabs, carry: since, gone: total, carryTime: sinceTime };
+  return { dabs, carry: since, gone: total, carryTime: sinceTime, carryUpdate: sinceUpdate };
+}
+/** The spacing's update between dabs: after how many ms with no dab, what to do then (work it out from the pen there), and the time
+ * carried over. */
+export interface SpacingUpdates {
+  every: number;
+  at: (d: Dab) => void;
+  carry: number;
 }
 /** An airbrush's timing: the time between dabs now (ms; Infinity: none), whether spacing places dabs too, and the time carried over. */
 export interface Timing {

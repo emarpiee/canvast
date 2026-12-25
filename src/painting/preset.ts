@@ -283,6 +283,7 @@ export function presetOf(b: Brush): PresetSettings {
   p.set("OpacityValue", String(b.opacity));
   p.set("FlowValue", String(b.flow));
   p.set("Spacing/Isotropic", bool(b.isotropic));
+  p.set("PaintOpSettings/updateSpacingBetweenDabs", bool(!!b.spacingUpdates));
   p.set("PaintOpAction", b.wash ? "2" : "1");
   p.set("Scattering/AxisX", bool(b.scatterAxes[0]));
   p.set("Scattering/AxisY", bool(b.scatterAxes[1]));

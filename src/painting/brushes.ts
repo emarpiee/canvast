@@ -352,6 +352,9 @@ export interface Brush {
   autoSpacing: number | null;
   /** The same spacing in every direction (by the dab's larger side). */
   isotropic: boolean;
+  /** The spacing worked out again from the pen when it has laid no dab for a while (slowly, its pressure changing), as the original's
+   * "Update Between Dabs". */
+  spacingUpdates?: boolean;
   /** Dabs pile up only to the opacity (true), or each is laid at its opacity and flow (false: build up). */
   wash: boolean;
   /** Its opacity, 0 to 1. */

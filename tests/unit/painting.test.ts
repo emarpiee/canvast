@@ -55,6 +55,18 @@ describe("dabs along a stroke", () => {
     expect(parts.length).toBe(whole.length);
     parts.forEach((d, i) => expect(Math.hypot(d.x - whole[i]!.x, d.y - whole[i]!.y)).toBeLessThan(1e-6));
   });
+  test("with Update Between Dabs, the spacing is worked out again at a move's end once 50 ms pass with no dab, as the original's", () => {
+    // (a wide gap at first; slow moves of 2 px every 30 ms lay no dab, so after the second move (60 ms) the gap is worked out again)
+    let gap = 100;
+    const seen: number[] = [];
+    const pts: StrokePoint[] = [[0, 0, 1, 0], [2, 0, 1, 30], [4, 0, 1, 60], [6, 0, 1, 90], [20, 0, 1, 120]];
+    const r = placeDabs(pts, () => gap, 0, true, 0, undefined, undefined, { every: 50, carry: 0, at: (d) => (seen.push(d.time), (gap = 5)) });
+    expect(seen).toEqual([60]);
+    expect(r.dabs.map((d) => Math.round(d.x * 1e6) / 1e6)).toEqual([0, 5, 10, 15, 20]);
+    // (without it the first gap stays until a dab is laid)
+    gap = 100;
+    expect(placeDabs(pts, () => gap).dabs.length).toBe(1);
+  });
   test("the box round the dabs takes the brush's reach", () => {
     expect(dabBox([{ x: 10, y: 20, p: 1, angle: 0, time: 0, tiltX: 0, tiltY: 0, twist: 0, tangential: 0, distance: 0 }], 5)).toEqual({ x0: 4, y0: 14, x1: 16, y1: 26 });
   });
