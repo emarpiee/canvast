@@ -449,7 +449,9 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
   // ---- Geometry --------------------------------------------------------------------------------------------------------------
   const boxSide = (): number => Math.floor((0.5 - RING - GAP) * 2 * Math.SQRT1_2 * size);
   // (in a panel the square with its slider is a square, as painting programs' selectors are: it takes the panel's height too)
-  const planeH = (): number => Math.round(size * (options.fit ? 1 : PLANE_RATIO));
+  // (with `fit`, the plane fills the room it is given, as the original's square and slider: as wide as the panel, as tall as what is left)
+  let planeTall = 0;
+  const planeH = (): number => Math.round(options.fit && planeTall ? planeTall : size * (options.fit ? 1 : PLANE_RATIO));
   const place = (): void => {
     const side = boxSide();
     const off = (size - side) / 2;
@@ -1253,7 +1255,8 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     }
     const room = h - others;
     const parts = [...root.children].filter((k): k is HTMLElement => k !== ring && k instanceof HTMLElement && k.offsetHeight > 0);
-    const tall = ring.offsetHeight / ring.offsetWidth || 1, under = parts.reduce((a, k) => a + k.offsetHeight + gap, 0);
+    const isPlane = /\bcp-plane\b/.test(ring.className);
+    const tall = isPlane ? 1 : ring.offsetHeight / ring.offsetWidth || 1, under = parts.reduce((a, k) => a + k.offsetHeight + gap, 0);
     // (beside: the bar across the top, the ring under it, the other parts in a column of at least SIDE_FIT at its right; whichever way
     // gives the larger ring is taken, so a short or a wide panel puts them beside it, a narrow or a tall one under it)
     const bar = root.querySelector<HTMLElement>(".cp-bar"), barH = bar && bar.offsetHeight ? bar.offsetHeight + gap : 0;
@@ -1262,6 +1265,17 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     // (beside only where the ring is at least its smallest there: else under each other, the panel scrolling what does not fit)
     const beside = row > col && row >= FIT_MIN;
     root.dataset["flow"] = beside ? "row" : "column";
+    if (isPlane) {
+      // (the plane is no square: the whole width left by the column beside it, or the panel's; the height left by the bar, or by the parts)
+      const tallNow = Math.max(FIT_MIN, Math.floor(beside ? room - barH : room - under));
+      const wide = Math.floor(beside ? w - SIDE_FIT - gap : w);
+      if (tallNow !== planeTall) {
+        planeTall = tallNow;
+        if (Math.max(FIT_MIN, wide) === size) { place(); boxKey = ""; show(); }
+      }
+      return resize(wide, FIT_MIN);
+    }
+    planeTall = 0;
     resize(Math.floor(beside ? row : col), FIT_MIN);
   };
   if (options.fit) {
