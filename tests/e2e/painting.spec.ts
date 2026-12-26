@@ -5925,6 +5925,14 @@ test.describe("the Painting view", () => {
     await same("a group at half opacity with an inherit-alpha layer in it");
     await command(p, "painting.maskNew", { mask: "overlay", fill: "#ff00ff" });
     await same("a colour overlay");
+    // the painting's edge: one whole line at every zoom (under 50 % the picture's margin cut it into dashes)
+    await command(p, "painting.viewZoom", { percent: 25 });
+    const line = await p.evaluate((w) => {
+      const y = -0.5 / (0.25 * (window.devicePixelRatio || 1)) - 0.5;
+      return Array.from({ length: 40 }, (_, i) => String(window.__canvastDebug.paintingShownPixel(Math.round(((i + 0.5) * w) / 40), y)));
+    }, s0.width);
+    expect(new Set(line).size, line.join(" ")).toBe(1);
+    expect(line[0]).not.toBe("0,0,0,0");
   });
   test("the Layers panel's settings, as the original's: the pictures' size and the indent as sliders, the blending info and its opacity, inline, and the boxes that pick layers; kept with the workspace", async ({ app }) => {
     const p = app.page;
