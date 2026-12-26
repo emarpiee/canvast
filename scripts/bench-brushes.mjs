@@ -128,7 +128,8 @@ try {
     }
     await wait(1500);
     const box = await page.locator(".pt-stage").boundingBox();
-    console.log(JSON.stringify({ app: "canvast", view: (await state()).view, painting: `${W} x ${H}` }));
+    const gpu = await page.evaluate(() => { const g = document.createElement("canvas").getContext("webgl2"), e = g?.getExtension("WEBGL_debug_renderer_info"); return g ? (e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)) : "none"; });
+    console.log(JSON.stringify({ app: "canvast", view: (await state()).view, gpu, painting: `${W} x ${H}` }));
     const points = PATH.map(([x, y]) => [x, y, 1]);
     for (const name of PRESETS) {
       const id = `file:${name}`;

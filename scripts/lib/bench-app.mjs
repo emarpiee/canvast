@@ -31,7 +31,8 @@ export async function openApp(target, { port = 9333, viewport = { width: 1600, h
     await wait(2000);
     return { page, browser, close };
   }
-  const browser = await chromium.launch();
+  // (HEADED=1: a window on the screen, drawn by the computer's own graphics card rather than the browser's imitation of one)
+  const browser = await chromium.launch(process.env.HEADED === "1" ? { headless: false, args: ["--ignore-gpu-blocklist"] } : {});
   const page = await browser.newPage({ viewport });
   await page.goto(pathToFileURL(resolve(process.env.CANVAST_BUILD_DIR ?? "dist", "canvast.html")).href + "#debug");
   await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
