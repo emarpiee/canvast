@@ -622,6 +622,18 @@ const TOOLS: ReadonlyArray<{ id: Tool; name: string; icon: string; key: string; 
   { id: "bezierSelect", name: "Bezier curve selection", icon: "penTool", key: "", section: "select", place: 6 },
   { id: "magnetic", name: "Magnetic selection", icon: "magnet", key: "", section: "select", place: 7 },
 ];
+/**
+ * Tools of one family sharing one button in the toolbox, as the canvas view's Shape: the button shows the family's tool last picked and
+ * picks it; while one of them is the tool, the others show in a small bar beside it (the canvas's look), the button again hiding it.
+ */
+const TOOL_FAMILIES: ReadonlyArray<{ id: string; name: string; tools: readonly Tool[] }> = [
+  { id: "brushes", name: "Brushes", tools: ["brush", "dyna", "multibrush"] },
+  { id: "shapes", name: "Shapes", tools: ["line", "rectangle", "oval", "polygon", "polyline", "bezier", "path"] },
+  { id: "fills", name: "Fills", tools: ["fill", "enclose"] },
+  { id: "boxSelect", name: "Shape selections", tools: ["rect", "ellipse"] },
+  { id: "lassos", name: "Lassos", tools: ["polygonal", "lasso", "bezierSelect", "magnetic"] },
+  { id: "colourSelect", name: "Colour selections", tools: ["contiguous", "similar"] },
+];
 /** The tools with a cursor of their own icon, and those that show the brush outline at the pointer too (as the original's). */
 const TOOL_CURSORS: ReadonlySet<Tool> = new Set(["crop", "gradient", "fill", "contiguous", "similar", "line", "rectangle", "oval", "polygon", "polyline", "polygonal"]);
 const OUTLINE_TOOLS: ReadonlySet<Tool> = new Set(["brush", "multibrush", "dyna", "line", "rectangle", "oval", "smartPatch", "colorize"]);
@@ -2740,7 +2752,61 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // the toolbox, as the original's: its tools in sections, each starting a row with a line above it, its buttons in as many columns as the
   // panel's width holds (laid across, docked below or in a window wider than tall: as many rows as its height holds)
   const toolIcon = (): number => prefs.toolbox.icon || defaultToolIcon(screen.availWidth);
-  panels.tools.innerHTML = `<div class="pt-toolbox" role="group" aria-label="Tools">${TOOL_SECTIONS.map((sec) => TOOLS.filter((t) => t.section === sec).sort((a, b) => a.place - b.place)).filter((l) => l.length).map((l) => `<div class="pt-tsec">${l.map(toolBtn).join("")}</div>`).join("")}</div>`;
+  // (a family's tools are one button, and the bar beside it, in the place of its first tool)
+  const sectionHtml = (l: ReadonlyArray<(typeof TOOLS)[number]>): string =>
+    l.map((t) => {
+      const fam = TOOL_FAMILIES.find((f) => f.tools.includes(t.id));
+      if (!fam) return toolBtn(t);
+      if (l.find((x) => fam.tools.includes(x.id)) !== t) return "";
+      const kinds = l.filter((x) => fam.tools.includes(x.id));
+      return `<button type="button" class="pt-btn" data-family="${fam.id}" aria-pressed="false" aria-expanded="false" aria-label="${fam.name}" title="${fam.name}">${I(t.icon)}</button><div class="rail-fly" data-tfly="${fam.id}" hidden role="group" aria-label="${fam.name}">${kinds.map(toolBtn).join("")}</div>`;
+    }).join("");
+  panels.tools.innerHTML = `<div class="pt-toolbox" role="group" aria-label="Tools">${TOOL_SECTIONS.map((sec) => TOOLS.filter((t) => t.section === sec).sort((a, b) => a.place - b.place)).filter((l) => l.length).map((l) => `<div class="pt-tsec">${sectionHtml(l)}</div>`).join("")}</div>`;
+  /** Each family's tool last picked, and the families whose bar was hidden by their button (view-state: what the toolbox shows). */
+  const familyPick = new Map<string, Tool>(), flyShut = new Set<string>();
+  /** The bars beside the toolbox's buttons (a family's tools; on a vector layer the canvas's Shape and Pen kinds) placed beside them, out
+   *  of the panel, as the canvas view's: to its side away from the edge it is docked at, or above or below when it is laid across. */
+  function placeFlys(): void {
+    const panel = panels.tools.getBoundingClientRect();
+    if (!panel.width) return;
+    const near = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--near")) || 8;
+    const across = !!panels.tools.closest(".pt-area.is-bottom, .pt-area.is-top, .pt-float.is-wide"), right = !!panels.tools.closest(".pt-area.is-right");
+    for (const fly of panels.tools.querySelectorAll<HTMLElement>(".rail-fly:not([hidden])")) {
+      const btn = fly.dataset["tfly"] ? panels.tools.querySelector<HTMLElement>(`[data-family="${fly.dataset["tfly"]}"]`) : panels.tools.querySelector<HTMLElement>(`.rail-tools [data-tool="${fly.dataset["fly"]}"]`);
+      if (!btn) continue;
+      const b = btn.getBoundingClientRect(), f = fly.getBoundingClientRect();
+      let x: number, y: number;
+      if (across) {
+        x = b.left + b.width / 2 - f.width / 2;
+        y = panels.tools.closest(".pt-area.is-top") ? panel.bottom + near : panel.top - near - f.height;
+      } else {
+        x = right ? panel.left - near - f.width : panel.right + near;
+        y = b.top + b.height / 2 - f.height / 2;
+      }
+      fly.style.left = `${Math.round(Math.min(Math.max(near, x), innerWidth - near - f.width))}px`;
+      fly.style.top = `${Math.round(Math.min(Math.max(near, y), innerHeight - near - f.height))}px`;
+    }
+  }
+  /** The families' buttons as the tool says: pressed while one of theirs is the tool, showing the one last picked, their bar beside. */
+  function syncFamilies(): void {
+    for (const fam of TOOL_FAMILIES) {
+      const btn = panels.tools.querySelector<HTMLElement>(`[data-family="${fam.id}"]`), fly = panels.tools.querySelector<HTMLElement>(`[data-tfly="${fam.id}"]`);
+      if (!btn || !fly) continue;
+      const mine = fam.tools.includes(tool);
+      if (mine) familyPick.set(fam.id, tool);
+      else flyShut.delete(fam.id);
+      const pick = TOOLS.find((t) => t.id === (familyPick.get(fam.id) ?? fam.tools[0]))!;
+      if (btn.dataset["shows"] !== pick.id) {
+        btn.dataset["shows"] = pick.id;
+        btn.innerHTML = I(pick.icon);
+        btn.title = `${fam.name}: ${pick.name}${pick.key ? ` (${pick.key})` : ""}`;
+      }
+      btn.setAttribute("aria-pressed", String(mine));
+      fly.hidden = !mine || flyShut.has(fam.id);
+      btn.setAttribute("aria-expanded", String(!fly.hidden));
+    }
+    placeFlys();
+  }
   /** What the toolbox's panel takes round its buttons, px: its padding and its group's frame (an estimate before it is shown). */
   const toolboxRoom = (): { w: number; h: number; strip: number } => {
     const px = (el: Element | null, ...keys: string[]): number => {
@@ -2773,7 +2839,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
       b.dir = prefs.toolbox.dir === "auto" ? side : prefs.toolbox.dir;
     }
   }
-  new ResizeObserver(fitToolbox).observe(panels.tools);
+  new ResizeObserver(() => (fitToolbox(), placeFlys())).observe(panels.tools);
+  // view-state: (the bars beside the toolbox follow it as its panel scrolls or the window changes)
+  panels.tools.addEventListener("scroll", placeFlys, { passive: true });
+  // view-state: (as above)
+  addEventListener("resize", placeFlys);
+  // (on a vector layer, the canvas's Shape and Pen kinds, shown and hidden by its own rail, placed beside the toolbox as a family's bar)
+  new MutationObserver(placeFlys).observe(panels.tools, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
   // view-state: (a right-click on the toolbox: its icon size and its layout, as the original's)
   panels.tools.addEventListener("contextmenu", (e) => {
     e.preventDefault();
@@ -2791,6 +2863,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // commands: painting.<action>, painting.tool, painting.assistants (a panel's buttons and its action bar's that name one; the toolbox's tools)
     el.addEventListener("click", (e) => {
       // (the canvas's tools, in the toolbox on a vector layer, are the canvas's own: never the painting's tool list)
+      // (a family's button: its tool last picked; pressed again while it is the tool, its bar hidden or shown again)
+      const fam = TOOL_FAMILIES.find((f) => f.id === (e.target as HTMLElement).closest<HTMLElement>("[data-family]")?.dataset["family"]);
+      if (fam) {
+        if (!fam.tools.includes(tool)) return host.runCommand("tool", { tool: familyPick.get(fam.id) ?? fam.tools[0] });
+        if (flyShut.has(fam.id)) flyShut.delete(fam.id);
+        else flyShut.add(fam.id);
+        return syncFamilies();
+      }
       const tl = (e.target as HTMLElement).closest<HTMLElement>("[data-tool]");
       if (tl && !tl.closest(".rail")) return host.runCommand("tool", { tool: tl.dataset["tool"] });
       if (tl) return;
@@ -2891,6 +2971,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
     }
     for (const x of [...root.querySelectorAll<HTMLElement>("[data-tool]"), ...panels.tools.querySelectorAll<HTMLElement>("[data-tool]")]) x.setAttribute("aria-pressed", String(x.dataset["tool"] === tool));
+    syncFamilies();
     const bb = root.querySelector<HTMLSelectElement>("[data-brush-blend]");
     if (bb) bb.value = blendOf(b);
     root.querySelector("[data-eraser]")?.setAttribute("aria-pressed", String(eraser));

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.454 — Tool families (2026-12-26)
+
+- **Changed:** in the painting tool, tools of one kind share one Toolbox button (Brushes, Shapes, Fills, Shape selections, Lassos, Colour selections); the others show in a small bar beside the Toolbox while one of them is the tool, as in the canvas view. On a vector layer, the Shape and Pen kinds show in that bar too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `TOOL_FAMILIES` in `app.ts`: a family button (`data-family`) and its bar (`.rail-fly[data-tfly]`); `placeFlys` places every bar beside the Toolbox (fixed, outside its panel), the vector rail's own too. `painting.spec.ts`: the families and their bar.
+
 ## 1.4.453 — Smoother move (2026-12-26)
 
 - **Fixed:** in the painting tool, dragging with the Move tool no longer draws every layer again and copies the layer whole at each move: the layers under it are kept, as for a transform; it looks the same ([The Painting view](MANUAL.md#the-painting-view)).

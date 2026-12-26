@@ -2183,9 +2183,9 @@ test.describe("the Painting view", () => {
     for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(tools.locator(hidden)).toBeHidden();
     // a shape dragged out with the canvas's Shape tool, then filled blue from the toolbar's command
     await tools.locator('[data-tool="shape"]').click();
-    // (its kinds: a group of the toolbox's own at its end, inside it: the toolbox never scrolls sideways for them)
+    // (its kinds: a small bar beside the toolbox, as the canvas view's, outside its panel: the toolbox never scrolls sideways for them)
     await expect(tools.locator('[data-fly="shape"]')).toBeVisible();
-    expect(await tools.evaluate((el) => el.scrollWidth <= el.clientWidth && (el.querySelector('[data-fly="shape"]') as HTMLElement).getBoundingClientRect().right <= el.getBoundingClientRect().right + 1)).toBe(true);
+    expect(await tools.evaluate((el) => el.scrollWidth <= el.clientWidth && (el.querySelector('[data-fly="shape"]') as HTMLElement).getBoundingClientRect().left >= el.getBoundingClientRect().right)).toBe(true);
     // (the toolbar's tools are the canvas's: the painting's tool list never hears of them, so no notice says the name is unknown)
     await expect(p.getByText(/is one of brush/)).toHaveCount(0);
     const own = async (): Promise<{ tool: string; items: number }> => ((await state(p)) as unknown as { vector: { tool: string; items: number } }).vector;
@@ -5295,8 +5295,32 @@ test.describe("the Painting view", () => {
     await expect(strip.getByRole("button")).toHaveCount(0);
     await expect(strip.getByRole("heading")).toHaveCount(0);
     // its sections in the original's order, each with its tools in order
-    const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll("button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
-    expect(await sections()).toEqual([["Freehand brush", "Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path", "Dynamic brush", "Multibrush"], ["Transform", "Move", "Crop"], ["Gradient", "Colorize mask", "Smart patch", "Fill", "Enclose and fill"], ["Assistant", "Measure", "Reference Images"], ["Rectangular selection", "Elliptical selection", "Polygonal selection", "Freehand selection", "Contiguous selection", "Similar colour selection", "Bezier curve selection", "Magnetic selection"], ["Zoom", "Pan"]]);
+    // (a family of tools is one button, as the canvas view's Shape, its tools in the bar beside it)
+    const sections = (): Promise<string[][]> => box.locator(".pt-tsec").evaluateAll((els) => els.map((e) => [...e.querySelectorAll(":scope > button")].map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, ""))));
+    expect(await sections()).toEqual([["Brushes", "Shapes"], ["Transform", "Move", "Crop"], ["Gradient", "Colorize mask", "Smart patch", "Fills"], ["Assistant", "Measure", "Reference Images"], ["Shape selections", "Lassos", "Colour selections"], ["Zoom", "Pan"]]);
+    const kinds = (fam: string): Promise<string[]> => box.locator(`[data-tfly="${fam}"] button`).evaluateAll((els) => els.map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, "")));
+    expect(await kinds("shapes")).toEqual(["Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path"]);
+    expect(await kinds("lassos")).toEqual(["Polygonal selection", "Freehand selection", "Bezier curve selection", "Magnetic selection"]);
+    // its button picks its first tool; the bar shows beside the toolbox, outside its panel; a tool there is the tool, and the button shows it
+    const shapes = box.getByRole("button", { name: "Shapes" }), bar = box.locator('[data-tfly="shapes"]');
+    await expect(bar).toBeHidden();
+    await shapes.click();
+    await expect.poll(async () => (await state(p)).tool).toBe("line");
+    await expect(bar).toBeVisible();
+    await expect(shapes).toHaveAttribute("aria-pressed", "true");
+    expect((await bar.boundingBox())!.x).toBeGreaterThanOrEqual((await p.locator(".pt-panel-tools").boundingBox())!.x + (await p.locator(".pt-panel-tools").boundingBox())!.width);
+    await bar.getByRole("button", { name: /^Rectangle/ }).click();
+    await expect.poll(async () => (await state(p)).tool).toBe("rectangle");
+    await expect(shapes).toHaveAttribute("title", /Rectangle/);
+    // pressed again: its bar hidden, the tool kept; another tool: the bar goes, the button keeps its last tool for next time
+    await shapes.click();
+    await expect(bar).toBeHidden();
+    await command(p, "painting.tool", { tool: "move" });
+    await expect(shapes).toHaveAttribute("aria-pressed", "false");
+    await shapes.click();
+    await expect.poll(async () => (await state(p)).tool).toBe("rectangle");
+    await expect(bar).toBeVisible();
+    await command(p, "painting.tool", { tool: "brush" });
     // its buttons as large as the screen's width gives (icon and 10 px), two to a row at first
     const icon = await p.evaluate(() => { const w = screen.availWidth; return w <= 1024 ? 12 : w <= 1377 ? 14 : w <= 1920 ? 16 : 22; });
     const sel = box.locator(".pt-tsec").nth(4).getByRole("button");
@@ -5355,7 +5379,7 @@ test.describe("the Painting view", () => {
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Timelapse"]);
     // the toolbox's tools pick the tool
-    await p.getByTestId("painting-area-left").getByRole("button", { name: /^Gradient/ }).click();
+    await p.getByTestId("painting-area-left").getByRole("button", { name: /^Gradient/ }).click(); // (a tool of no family: its own button)
     await expect.poll(async () => (await state(p)).tool).toBe("gradient");
     // a tab picked shows its panel in its group
     await right.getByRole("tab", { name: "Timelapse" }).click();

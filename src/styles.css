@@ -4350,17 +4350,17 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-vector > #toolbar { left: var(--edge); right: var(--edge); }
 .pt-vector > #toolbar > .rail { top: var(--edge); }
 /* (in the toolbox they wear the toolbox's own design: its button and icon sizes, its rows, a line between groups, its layout settings) */
-.pt-vector-tools > .rail { position: relative; display: flex; flex-direction: column; padding: 0; gap: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.pt-vector-tools > .rail { position: relative; display: flex; flex-direction: column; padding: 0; gap: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; }
 .pt-vector-tools > .rail.is-across { flex-direction: row; }
 .pt-vector-tools > .rail > .rail-tools { display: grid; grid-template-columns: repeat(auto-fill, var(--pt-tbtn, var(--ctl))); grid-auto-rows: var(--pt-tbtn, var(--ctl)); }
 .pt-vector-tools > .rail.is-across > .rail-tools { grid-template-columns: none; grid-template-rows: repeat(var(--pt-tn, 1), var(--pt-tbtn, var(--ctl))); grid-auto-flow: column; grid-auto-columns: var(--pt-tbtn, var(--ctl)); }
 .pt-vector-tools > .rail > .rail-sep { height: var(--line-w); margin: var(--s-2) 0; }
 .pt-vector-tools > .rail.is-across > .rail-sep { width: var(--line-w); height: auto; margin: 0 var(--s-2); }
 .pt-vector-tools > .rail button { width: var(--pt-tbtn, var(--ctl)); min-width: 0; height: var(--pt-tbtn, var(--ctl)); border-radius: var(--ctl-r, var(--r-sm)); }
-/* (a tool's kinds (Shape, Pen): a group of its own at the end of the toolbox, in its design, never a bar beside it that would spill out) */
-.pt-vector-tools > .rail > .rail-fly { position: static; order: 1; display: grid; grid-template-columns: repeat(auto-fill, var(--pt-tbtn, var(--ctl))); grid-auto-rows: var(--pt-tbtn, var(--ctl)); gap: 0; margin-top: var(--s-2); padding: var(--s-2) 0 0; border: 0; border-top: var(--line-w) solid var(--hud-border); border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; }
-.pt-vector-tools > .rail.is-across > .rail-fly { grid-template-columns: none; grid-template-rows: repeat(var(--pt-tn, 1), var(--pt-tbtn, var(--ctl))); grid-auto-flow: column; grid-auto-columns: var(--pt-tbtn, var(--ctl)); margin: 0; margin-inline-start: var(--s-2); padding: 0; padding-inline-start: var(--s-2); border-top: 0; border-inline-start: var(--line-w) solid var(--hud-border); }
-.pt-vector-tools > .rail > .rail-fly[hidden] { display: none; }
+/* (a tool's kinds (Shape, Pen) and a family of tools: a small bar beside its button, as the canvas view's, over the painting: placed by
+   the toolbox (placeFlys), never inside its panel where it would spill out) */
+.pt-panel-tools .rail-fly { position: fixed; z-index: var(--z-float); }
+.pt-panel-tools .rail-fly[hidden] { display: none; }
 .pt-vector-tools > .rail button svg { width: var(--pt-ticon, var(--icon-md)); height: var(--pt-ticon, var(--icon-md)); }
 /* (hidden on a painting: the canvas's panels, moving the canvas, scaling everything, sheets, notes, importing, screenshots and search) */
 .pt-vector > #toolbar > .dock, :is(.pt-vector, .pt-vector-tools) :is([data-tool="hand"], [data-scale-tool], [data-tool="sheet"], [data-tool="note"], [data-action="import"]),
