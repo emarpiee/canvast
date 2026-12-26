@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.509 — Wet brushes mix in passes again (2026-12-27)
+
+- **Fixed:** in the painting tool, smudge brushes mix their paint in separate passes again: mixing each spot in one go, tried in the last versions, measured slower for big wet brushes ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: the one-pass path removed (its unit test with it); the base and steps are mixed over the whole dab by `mixAll`, then laid in, as in 1.4.501. engine.ts `sheetsOut`/`sheetsMost` count sheets of the painting's size in use (debug `painting().under`), for the big-file bench.
+
 ## 1.4.508 — Wet brushes mix in one go without slowing down (2026-12-27)
 
 - **Fixed:** in the painting tool, the one-go mixing of smudge brushes is written out for the usual ways paint is mixed, so it is quicker than mixing in several passes, with the same paint; the first version of it was slower than before for big wet brushes ([The Painting view](MANUAL.md#the-painting-view)).

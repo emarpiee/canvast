@@ -1946,9 +1946,15 @@ export class Painting {
 
   /** A sheet of the painting's size for a moment (given back with `give`). */
   private take(): Canvas {
+    this.sheetsOut++;
+    this.sheetsMost = Math.max(this.sheetsMost, this.sheetsOut);
     return this.groupPool.pop() ?? makeCanvas(this.width, this.height);
   }
+  /** Sheets of the painting's size taken and not yet given back, and the most at once (for the speed bench). */
+  sheetsOut = 0;
+  sheetsMost = 0;
   private give(c: Canvas): void {
+    this.sheetsOut--;
     if (c.width === this.width && c.height === this.height && this.groupPool.length < 8) this.groupPool.push(c);
     // (one more than is kept: its pixels given back at once; left to the browser's clean-up, a big painting's drawing held gigabytes)
     else freeCanvas(c);
