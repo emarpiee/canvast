@@ -424,6 +424,8 @@ export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
 /** A colour smudge dab's coverage as exact numbers, kept for the next dab. */
 let smudgeA = new Float64Array(0);
+/** A colour smudge dab's shape, kept for the next dab (each fully written before it is read, and not kept after the dab). */
+let smudgeM = new Float32Array(0);
 
 export class LayerPics extends Map<string, Canvas> {
   private readonly cold = new Set<string>();
@@ -4443,7 +4445,7 @@ export class StrokeSession {
     cs.last = centre;
     // (the first dab only notes where the paint is taken from)
     if (first) return null;
-    const mask = new Float32Array(rect.w * rect.h), sh = ds.shape, n = sh.samples, step = 1 / n, k8 = 1 / (n * n);
+    const sh = ds.shape, n = sh.samples, step = 1 / n, k8 = 1 / (n * n);
     const cos = Math.cos(ds.angle), sin = Math.sin(ds.angle), fx = ds.flipX ? -1 : 1, fy = ds.flipY ? -1 : 1, mx = rect.x + ox, my = rect.y + oy;
     const tex = this.tex && look.texture > 0 ? textureFn(this.tex, look.texture, this.texOffset[0], this.texOffset[1]) : null;
     const sel = this.p.selectionAlpha();
@@ -4452,7 +4454,8 @@ export class StrokeSession {
     // (each pixel's coverage, kept as exact numbers until the texture and the selection have changed it: the texture worked out by the
     // compiled loop when it can, the same values)
     if (smudgeA.length < rect.w * rect.h) smudgeA = new Float64Array(rect.w * rect.h);
-    const pre = smudgeA;
+    if (smudgeM.length < rect.w * rect.h) smudgeM = new Float32Array(rect.w * rect.h);
+    const pre = smudgeA, mask = smudgeM.subarray(0, rect.w * rect.h);
     for (let y = 0; y < rect.h; y++)
       for (let x = 0; x < rect.w; x++) {
         let a = 0;

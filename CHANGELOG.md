@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.503 — Wet brushes reuse their shape's memory (2026-12-27)
+
+- **Fixed:** in the painting tool, a big smudge brush keeps the memory for its tip's shape from one dab to the next instead of asking for new memory at every dab, so long strokes with big wet brushes pause less ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `colourSmudge`: the dab's mask is a view of one kept buffer (`smudgeM`), fully written each dab and not kept after it.
+
 ## 1.4.502 — Wet brushes mix their paint in one go (2026-12-27)
 
 - **Fixed:** in the painting tool, a smudge brush that takes its paint from the layer it paints on reads, mixes and lays each pixel in one go, only where its tip reaches, so big wet brushes answer faster, with the same paint ([The Painting view](MANUAL.md#the-painting-view)).
