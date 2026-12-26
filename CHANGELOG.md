@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.482 — Delete and Undo wait for a big stroke (2026-12-26)
+
+- **Fixed:** in the painting tool, Delete, Undo or another change made right after a big stroke waits for the stroke to finish, the app going on meanwhile, instead of stopping until it is done ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `act`: a command that changes the painting while strokes still paint returns `wait` and runs once the stroke before it is kept (`afterStrokes`, `runAfter`), before the strokes begun after it.
+- painting.spec: Delete at once after a big airbrush stroke clears after it; two undos bring it back and take it away.
+
 ## 1.4.481 — No stop when a setting changes mid-stroke (2026-12-26)
 
 - **Fixed:** in the painting tool, changing the brush, its size or another setting while a big stroke still finishes no longer stops the app until that stroke is done ([The Painting view](MANUAL.md#the-painting-view)).

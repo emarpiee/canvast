@@ -4420,6 +4420,25 @@ export function createPainting(host: PaintingHost): PaintingApp {
    * in full goes on behind it and replaces it once it is all painted. Strokes begun meanwhile are previewed there too, in turn.
    */
   let pv: { p: Painting; k: number; changed: Box | null; frame: number } | null = null;
+  /** Commands given while strokes still paint, each run once the stroke before it is kept (`after`), before the strokes begun after it. */
+  const afterStrokes: Array<{ after: Live; run: () => void }> = [];
+  let runningAfter = false;
+  function runAfter(l: Live): void {
+    for (let i = 0; i < afterStrokes.length; ) {
+      const c = afterStrokes[i]!;
+      if (c.after !== l) {
+        i++;
+        continue;
+      }
+      afterStrokes.splice(i, 1);
+      runningAfter = true;
+      try {
+        c.run();
+      } finally {
+        runningAfter = false;
+      }
+    }
+  }
   /** The strokes kept in turn: the one being painted in full first (`finishing` or `live`), then those begun while it paints. */
   const turns: Live[] = [];
   /** A brush big enough for a preview, and its scale (none under 48 px: small brushes keep up). */
@@ -5631,6 +5650,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const r2 = (v: number | undefined): number => Math.round((v ?? 0) * 100) / 100;
     host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token, ...(l.hands ? { hands: l.hands } : {}), ...(l.dyna ? { dynamic: true } : {}) });
     if (was) painting?.recompose(was);
+    runAfter(l);
     nextTurn();
   }
   /** The next stroke that waited its turn begun in full, its points so far painted from the next frame (at once when settling). */
@@ -5648,9 +5668,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (it cannot be painted now: the layer was locked or hidden meanwhile)
       if (typeof s === "string") flash(s);
       turns.shift();
+      const box = l.preBox;
       if (l === live) cancelStroke();
       dropPreview(l);
-      p?.recompose(l.preBox);
+      if (box) p?.recompose(box);
+      runAfter(l);
     }
   }
   function cancelStroke(): void {
@@ -5666,6 +5688,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     l.pre?.cancel();
     dropPreview(l);
     if (box) painting?.recompose(box);
+    runAfter(l);
     if (l.s) nextTurn();
     redraw();
   }
@@ -6967,7 +6990,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // with it. One that only changes the view or the panels leaves it to finish frame by frame: finishing a long stroke's rest at once,
     // for a zoom or a panel opened, held the app for seconds)
     // (strokes that wait are painted first for any command: one that changed the brush would paint them with the new one)
-    if (PAINTING_ACTIONS[a].kind !== "view" || SEES_PAINTING.has(a)) settle();
+    if (PAINTING_ACTIONS[a].kind !== "view" || SEES_PAINTING.has(a)) {
+      // (while strokes still paint, it waits its turn behind them, the app going on: a Delete or an Undo right after a big stroke finished
+      // that stroke at once, holding the app for seconds; a stroke begun after it waits for it)
+      const last = turns.at(-1);
+      if (last && a !== "stroke" && !runningAfter && SEES_PAINTING.has(a) === false) {
+        return { ok: true, wait: new Promise<Done>((done) => afterStrokes.push({ after: last, run: () => done(act(a, o, allowPaint)) })) };
+      }
+      settle();
+    }
     const p = painting;
     const needs = (): Done | null => (p ? null : fail("No painting is open."));
     switch (a) {

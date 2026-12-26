@@ -236,6 +236,15 @@ test.describe("the Painting view", () => {
       await command(p, "painting.zoomIn");
     }
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", false));
+    // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
+    await sweep(100);
+    await p.keyboard.press("Delete");
+    await expect.poll(async () => (await pixel(p, 400, 175, s0.active))![3], { timeout: 60_000 }).toBe(0);
+    expect((await state(p)).strokes).toBe(strokesWas + 1);
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await pixel(p, 400, 175, s0.active))![3]).toBeGreaterThan(0);
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
     await command(p, "painting.brush", { id: "round-hard" });
     await command(p, "painting.size", { px: 20 });
     // the colour painted with is first in the colour history; the colours from the image are taken; ✕ empties the history
