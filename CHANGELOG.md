@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.445 — Vector tools look like the Toolbox (2026-12-26)
+
+- **Fixed:** in the painting tool, on a vector layer, the vector tools in the Toolbox now look like the painting tools: the same buttons, rows and lines between groups, no frame of their own, and they follow the Toolbox's Icon size and Layout ([Vector layers](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The canvas's rail, moved into the painting toolbox, is laid out by `fitToolbox` too (`--pt-tbtn`, `--pt-ticon`, `--pt-tn`, `is-across`, direction) and styled as `.pt-toolbox` under `.pt-vector-tools`; its behaviour stays the canvas's. `painting.spec.ts` checks its button size and frame.
+
 ## 1.4.444 — A transform under way is never lost (2026-12-26)
 
 - **Fixed:** in the painting tool, a layer being transformed (or dragged by the Move tool) no longer disappears when something else is changed meanwhile, and deleting its layer no longer leaves the handles behind with Undo and Reset failing: anything that changes the painting keeps the transform first, as one undo step ([Transform tool](MANUAL.md#the-painting-view)).

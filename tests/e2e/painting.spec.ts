@@ -2165,6 +2165,11 @@ test.describe("the Painting view", () => {
     const tools = p.locator(".pt-vector-tools");
     await expect(tools.locator('[data-tool="select"]')).toBeVisible();
     await expect(tools.locator(".pt-toolbox")).toBeHidden();
+    // (in the toolbox's own design: its buttons the size its Icon size setting gives the painting's tools, no frame of their own)
+    const look = await tools.locator(".rail").evaluate((r) => ({ btn: r.style.getPropertyValue("--pt-tbtn"), w: (r.querySelector('[data-tool="select"]') as HTMLElement).offsetWidth, border: getComputedStyle(r).borderTopWidth }));
+    expect(look.btn).not.toBe("");
+    expect(`${look.w}px`).toBe(look.btn);
+    expect(look.border).toBe("0px");
     await expect(p.locator('.pt-bar [data-tb="values"]')).toBeHidden();
     await expect(vec.locator("#toolbar > .rail")).toHaveCount(0);
     for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(tools.locator(hidden)).toBeHidden();

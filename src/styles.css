@@ -4345,7 +4345,15 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 :is(.pt-vector, .pt-vector-tools) .rail-tools[aria-label="Screenshot and search"], :is(.pt-vector, .pt-vector-tools) .rail > span.rail-sep:nth-of-type(2) { display: none; }
 /* a vector layer: the canvas's tools are the toolbox (one set, as the original's), in its place; what only paints steps aside */
 .pt-vector-tools > .pt-toolbox { display: none; }
-.pt-vector-tools > .rail { position: relative; display: flex; flex-wrap: wrap; align-content: flex-start; gap: var(--s-2); }
+/* (in the toolbox they wear the toolbox's own design: its button and icon sizes, its rows, a line between groups, its layout settings) */
+.pt-vector-tools > .rail { position: relative; display: flex; flex-direction: column; padding: 0; gap: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.pt-vector-tools > .rail.is-across { flex-direction: row; }
+.pt-vector-tools > .rail > .rail-tools { display: grid; grid-template-columns: repeat(auto-fill, var(--pt-tbtn, var(--ctl))); grid-auto-rows: var(--pt-tbtn, var(--ctl)); }
+.pt-vector-tools > .rail.is-across > .rail-tools { grid-template-columns: none; grid-template-rows: repeat(var(--pt-tn, 1), var(--pt-tbtn, var(--ctl))); grid-auto-flow: column; grid-auto-columns: var(--pt-tbtn, var(--ctl)); }
+.pt-vector-tools > .rail > .rail-sep { height: var(--line-w); margin: var(--s-2) 0; }
+.pt-vector-tools > .rail.is-across > .rail-sep { width: var(--line-w); height: auto; margin: 0 var(--s-2); }
+.pt-vector-tools > .rail button { width: var(--pt-tbtn, var(--ctl)); min-width: 0; height: var(--pt-tbtn, var(--ctl)); border-radius: var(--ctl-r, var(--r-sm)); }
+.pt-vector-tools > .rail button svg { width: var(--pt-ticon, var(--icon-md)); height: var(--pt-ticon, var(--icon-md)); }
 .pt-view[data-vector] .pt-bar :is([data-tb="brush"], [data-tb="mirror"], [data-tb="values"]) { display: none; }
 .pt-assist-layer[hidden] { display: none; }
 .pt-assist { position: absolute; display: flex; align-items: stretch; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-sm); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); pointer-events: auto; touch-action: none; }

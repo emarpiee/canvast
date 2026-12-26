@@ -2463,7 +2463,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           redraw();
         },
       });
-      if (ed) vectorEd = { p, id, ed, items };
+      if (ed) (vectorEd = { p, id, ed, items }), fitToolbox();
     } else if (vectorEd && n && (n.vector ?? "[]") !== vectorEd.items) {
       vectorEd.items = n.vector ?? "[]";
       vectorEd.ed.items(vectorEd.items);
@@ -2738,11 +2738,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const across = !!el.closest(".pt-area.is-bottom, .pt-area.is-top, .pt-float.is-wide");
     const room = across ? el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) : el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     const side = el.closest(".pt-area.is-right") ? "rtl" : "ltr";
-    box.style.setProperty("--pt-ticon", `${icon}px`);
-    box.style.setProperty("--pt-tbtn", `${btn}px`);
-    box.style.setProperty("--pt-tn", String(Math.max(1, Math.floor(room / btn))));
-    box.classList.toggle("is-across", across);
-    box.dir = prefs.toolbox.dir === "auto" ? side : prefs.toolbox.dir;
+    // (on a vector layer the canvas's tools stand in its place: laid out by the same settings)
+    for (const b of [box, el.querySelector<HTMLElement>(":scope > .rail")]) {
+      if (!b) continue;
+      b.style.setProperty("--pt-ticon", `${icon}px`);
+      b.style.setProperty("--pt-tbtn", `${btn}px`);
+      b.style.setProperty("--pt-tn", String(Math.max(1, Math.floor(room / btn))));
+      b.classList.toggle("is-across", across);
+      b.dir = prefs.toolbox.dir === "auto" ? side : prefs.toolbox.dir;
+    }
   }
   new ResizeObserver(fitToolbox).observe(panels.tools);
   // view-state: (a right-click on the toolbox: its icon size and its layout, as the original's)
