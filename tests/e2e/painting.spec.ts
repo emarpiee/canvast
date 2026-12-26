@@ -187,8 +187,8 @@ test.describe("the Painting view", () => {
     await expect.poll(() => colour.locator('[data-strip="common"] .cp-swatch').count()).toBeGreaterThan(1);
     // the strip filled in after the panel was laid out: the wheel fits again, so nothing in the panel scrolls up and down (its last
     // row of colours was cut off)
-    const scrolls = (): Promise<number> => colour.evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length);
-    await expect.poll(scrolls).toBe(0);
+    const scrolls = (): Promise<string[]> => colour.evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).map((e) => `${e.className} ${e.clientHeight}/${e.scrollHeight} ring ${(el.querySelector(".cp-wheel, .cp-disc, .cp-plane") as HTMLElement | null)?.offsetWidth}`));
+    await expect.poll(scrolls).toEqual([]);
     await command(p, "painting.historyClear");
     await expect(colour.locator('[data-strip="history"] .cp-swatch')).toHaveCount(0);
     await p.keyboard.press("Control+z");
@@ -2895,7 +2895,9 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Transform");
     // a transform under way, another layer picked, then its own layer deleted: the transform is kept first (on its own layer), then the
     // layer goes; nothing fails, and Undo brings the layer back, then the transform
+    await command(p, "painting.tool", { tool: "brush" });
     await command(p, "painting.tool", { tool: "transform" });
+    await expect.poll(async () => (await tf())?.bounds).toBeTruthy();
     const bx = (await tf())!.bounds, m0 = await screenOf(p, (bx.x0 + bx.x1) / 2, (bx.y0 + bx.y1) / 2), m1 = await screenOf(p, (bx.x0 + bx.x1) / 2 + 40, (bx.y0 + bx.y1) / 2);
     await p.mouse.move(m0.x, m0.y);
     await p.mouse.down();
