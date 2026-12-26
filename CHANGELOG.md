@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.462 — Paint keeps up with the pen (2026-12-26)
+
+- **Fixed:** in the painting tool, a brush whose marks take long (a big or textured one, the built-in ones too) no longer trails ever further behind the pen and goes on long after it lifts: when the paint falls behind, each frame paints longer, down to 30 frames a second, until it is back with the pen ([Big brushes](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, the painting's edge no longer shows as a dashed line when zoomed out under 50 % ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `paintQueue`: each waiting point keeps when it came (`came`, `layingCame`); a frame paints for half the oldest point's wait, between `PAINT_MS` (8) and `PAINT_MOST` (22) ms, and shows for 6 to 10 ms along with it. Dabs are laid in the same order: the same pixels.
+- `gl-view.ts`: the quad's margin is two screen pixels at every zoom (`max(2, 2 / u_zoom)` painting px); two painting px cut the 1-screen-px edge line under 50 %.
+
 ## 1.4.461 — Floating panels over the family bars (2026-12-26)
 
 - **Fixed:** in the painting tool, a panel floated where you put it is no longer hidden under the bar of a tool family beside the Toolbox: the bar stands with the edge bars, as the canvas view's, and floating panels are over them ([The Painting view](MANUAL.md#the-painting-view)).

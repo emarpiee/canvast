@@ -4332,38 +4332,52 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // ---- painting with the pen
   /** (begin: where the stroke began, unsnapped, as the assistants snap from it) */
-  type Live = { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt; queue: StrokePoint[]; /** pixels shown a ms, measured */ showRate: number; frame: number };
+  type Live = { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt; queue: StrokePoint[]; /** when each waiting point came */ came: number[]; /** when the point being laid came */ layingCame: number; /** pixels shown a ms, measured */ showRate: number; frame: number };
   let live: Live | null = null;
   /**
    * The pen's points wait in the stroke's queue, painted once a frame for at most this long, a dab at a time, then shown once: however
    * big the brush and however slow its dabs, the view keeps drawing and the pen keeps being read (the paint catches up; what it paints is
-   * the same, dab for dab).
+   * the same, dab for dab). Behind the pen, a frame paints longer, up to `PAINT_MOST` (half as long as the oldest point has waited), so
+   * the paint catches up at 30 frames a second rather than trailing further at 60: 8 ms a frame alone left a brush whose dabs took
+   * longer than that ever further behind the pen, finishing seconds after it lifted.
    */
   const PAINT_MS = 8;
-  /** The time of a frame for showing what was painted, and the fewest pixels shown at a frame (how many showing makes a ms is measured). */
+  const PAINT_MOST = 22;
+  /** The time of a frame for showing what was painted (more behind the pen, up to `SHOW_MOST`), and the fewest pixels shown at a frame
+   *  (how many showing makes a ms is measured). */
   const SHOW_MS = 6;
+  const SHOW_MOST = 10;
   const SHOW_LEAST = 64 * 64;
   /** The stroke lifted, painting what waited of it after the pen went up (null: none). */
   let finishing: Live | null = null;
   /** The pen's points to the live stroke's queue, painted at the next frame. */
   function feed(l: Live, pts: readonly StrokePoint[]): void {
     if (!pts.length) return;
-    l.queue.push(...pts);
+    enqueue(l, pts);
     if (!l.frame) l.frame = requestAnimationFrame(() => paintQueue(l));
   }
-  /** Paint the queue's points in turn for at most `PAINT_MS` (all of them with `all`), then show what changed. */
+  function enqueue(l: Live, pts: readonly StrokePoint[]): void {
+    const now = performance.now();
+    l.queue.push(...pts);
+    for (let i = 0; i < pts.length; i++) l.came.push(now);
+  }
+  /** Paint the queue's points in turn for at most `PAINT_MS`, longer behind the pen (all of them with `all`), then show what changed. */
   function paintQueue(l: Live, all = false): void {
     if (l.frame) cancelAnimationFrame(l.frame);
     l.frame = 0;
-    const t0 = performance.now(), stop = all ? undefined : (): boolean => performance.now() - t0 >= PAINT_MS;
+    const t0 = performance.now(), came = l.s.busy ? l.layingCame : l.came[0], waited = came === undefined ? 0 : t0 - came;
+    const paintMs = clamp(waited / 2, PAINT_MS, PAINT_MOST), showMs = clamp((paintMs * SHOW_MOST) / PAINT_MOST, SHOW_MS, SHOW_MOST);
+    const stop = all ? undefined : (): boolean => performance.now() - t0 >= paintMs;
     // (the dabs of points already given first, then the next points, each laid a dab at a time while the frame's time lasts)
     l.s.resume(stop);
     let n = 0;
     while (!l.s.busy && n < l.queue.length && !stop?.()) l.s.add(l.queue.slice(n, ++n), stop);
+    if (n) l.layingCame = l.came[n - 1]!;
     l.queue.splice(0, n);
+    l.came.splice(0, n);
     // (shown in what is left of the frame's time: as many pixels as showing has been seen to make in it, the rest at the next frames;
     // a big brush's box no longer takes a frame or more to show at each step)
-    const s0 = performance.now(), shown = all ? l.s.present() : l.s.present(Math.max(SHOW_LEAST, l.showRate * SHOW_MS));
+    const s0 = performance.now(), shown = all ? l.s.present() : l.s.present(Math.max(SHOW_LEAST, l.showRate * showMs));
     const took = performance.now() - s0, px = shown ? (shown.x1 - shown.x0) * (shown.y1 - shown.y0) : 0;
     if (px > SHOW_LEAST && took > 0.5) l.showRate = 0.7 * l.showRate + 0.3 * (px / took);
     if ((l.queue.length || l.s.busy || l.s.unseen) && (live === l || finishing === l)) l.frame = requestAnimationFrame(() => paintQueue(l));
@@ -5376,7 +5390,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           feed(live, smooth.push(q, performance.now()));
         }, Math.max(1, Math.floor((1000 / Math.max(1, air.rate)) * 0.5)))
       : 0;
-    live = { s, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt, begin, queue: [], showRate: 1e6, frame: 0 };
+    live = { s, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt, begin, queue: [], came: [], layingCame: 0, showRate: 1e6, frame: 0 };
     s.holdShow = true;
     feed(live, smooth.start(pt, performance.now()));
     redraw();
@@ -5426,7 +5440,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (what waits is painted now, then the last points, and shown: the stroke kept is all of it)
     // (what still waits is painted frame by frame as while painting, the view going on; the stroke is kept once it is all painted, or
     // at once when anything else is done first: `settle`)
-    l.queue.push(...l.smooth.finish(e ? ([x, y, l.last[2], ...penRest(e)] as unknown as StrokePoint) : null, performance.now()));
+    enqueue(l, l.smooth.finish(e ? ([x, y, l.last[2], ...penRest(e)] as unknown as StrokePoint) : null, performance.now()));
     snapper.end();
     liftAt = performance.now();
     live = null;

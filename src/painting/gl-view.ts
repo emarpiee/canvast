@@ -50,10 +50,13 @@ precision highp float;
 layout(location = 0) in vec2 a_pos;
 uniform mat3 u_toClip;
 uniform vec2 u_size;
+uniform float u_zoom;
 out vec2 v_px;
 void main() {
-  // (a quad a little larger than the painting, so its edge line is drawn too)
-  vec2 px = mix(vec2(-2.0), u_size + 2.0, a_pos);
+  // (a quad a little larger than the painting, so its edge line is drawn too: at least two screen pixels round it at every zoom; a
+  // margin of two painting pixels cut the line under 50 %, where it showed as dashes)
+  float m = max(2.0, 2.0 / u_zoom);
+  vec2 px = mix(vec2(-m), u_size + m, a_pos);
   v_px = px;
   vec3 c = u_toClip * vec3(px, 1.0);
   gl_Position = vec4(c.xy, 0.0, 1.0);
