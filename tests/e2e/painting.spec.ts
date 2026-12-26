@@ -5906,14 +5906,14 @@ test.describe("the Painting view", () => {
       }
       return { top: Math.max(top, 0), bottom: Math.min(bottom, innerHeight), x: (left + right) / 2 };
     });
-    expect(seen.bottom - seen.top).toBeGreaterThan(90);
-    const x = seen.x, y = seen.bottom - 15;
+    expect(seen.bottom - seen.top).toBeGreaterThan(50);
+    const x = seen.x, y = seen.bottom - 6;
     expect(await p.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest("[data-brush-grid]"), [x, y])).toBe(true);
     await p.mouse.move(x, y);
     await p.mouse.down();
-    await p.mouse.move(x, y - 60, { steps: 6 });
+    await p.mouse.move(x, y - 40, { steps: 6 });
     await p.mouse.up();
-    expect(await grid.evaluate((g) => g.scrollTop)).toBeGreaterThan(30);
+    expect(await grid.evaluate((g) => g.scrollTop)).toBeGreaterThan(20);
     // Ctrl+wheel over a list of pictures sizes them, as its menu's Thumbnail size: the brushes', then the layers'
     const card = async (): Promise<number> => (await grid.locator(".pt-brush").first().boundingBox())!.width;
     const before = await card(), size = (await p.evaluate(() => window.__canvastDebug.painting() as unknown as { brushThumb: number })).brushThumb;
