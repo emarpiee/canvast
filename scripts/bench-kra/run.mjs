@@ -48,7 +48,7 @@ const step = async (name, fn, limit = 180000) => {
     if (prof) writeFileSync(`kra-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify(prof.profile));
     else say({ step: name, profile: "the page did not answer in 30 s: no profile" });
   }
-  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await within(longest(), 10000, "no answer"), mem: memory(), peakMem: peak, parts: await within(page.evaluate(() => window.__canvastDebug.painting()?.memory ?? null), 10000, "no answer") });
+  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await within(longest(), 10000, "no answer"), mem: memory(), peakMem: peak, parts: await within(page.evaluate(() => window.__canvastDebug.painting()?.memory ?? null), 10000, "no answer"), under: await within(page.evaluate(() => window.__canvastDebug.painting()?.under ?? null), 10000, "no answer") });
   if (!done) {
     await close().catch(() => undefined);
     process.exit(2);

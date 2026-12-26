@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.504 — The speed bench counts the filter work made again (2026-12-27)
+
+### For developers
+
+- engine.ts `maskedMade` counts the squares of masked layers and groups made; the debug hook's `painting().under` gives it, and the big-file bench prints `under` (kept under the painted layer, used, inner, masked made) after each step.
+
 ## 1.4.503 — Wet brushes reuse their shape's memory (2026-12-27)
 
 - **Fixed:** in the painting tool, a big smudge brush keeps the memory for its tip's shape from one dab to the next instead of asking for new memory at every dab, so long strokes with big wet brushes pause less ([The Painting view](MANUAL.md#the-painting-view)).

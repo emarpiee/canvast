@@ -1828,6 +1828,8 @@ export class Painting {
   private inner = new Map<string, NonNullable<Painting["under"]>>();
   /** How many groups were drawn from what is kept inside them (for tests). */
   innerUsed = 0;
+  /** How many squares of masked layers and groups were made (for the speed bench: made again means not kept). */
+  maskedMade = 0;
   private innerFor(g: LayerMeta, id: string, begin: boolean): NonNullable<Painting["under"]> | null {
     const at = this.levelOf(g.children ?? [], id), u = this.inner.get(g.id);
     if (!at) return null;
@@ -2148,6 +2150,7 @@ export class Painting {
       const u = missing.reduce((a, q) => ({ x0: Math.min(a.x0, q.x0), y0: Math.min(a.y0, q.y0), x1: Math.max(a.x1, q.x1), y1: Math.max(a.y1, q.y1) }));
       const inner: Canvas[] = [], img = this.layerImageOwn(n, this.needBox(n, u), under, inner);
       const ix = img ? ctxOf(img) : null;
+      this.maskedMade += missing.length;
       for (const q of missing) {
         const w = q.x1 - q.x0, h = q.y1 - q.y0;
         let pic: Canvas | null = null;
