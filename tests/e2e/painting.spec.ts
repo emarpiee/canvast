@@ -5319,6 +5319,10 @@ test.describe("the Painting view", () => {
     const kinds = (fam: string): Promise<string[]> => box.locator(`[data-tfly="${fam}"] button`).evaluateAll((els) => els.map((b) => (b.getAttribute("aria-label") ?? "").replace(/ \(.*$/, "")));
     expect(await kinds("shapes")).toEqual(["Line", "Rectangle", "Ellipse", "Polygon", "Polyline", "Bezier curve", "Freehand path"]);
     expect(await kinds("lassos")).toEqual(["Polygonal selection", "Freehand selection", "Bezier curve selection", "Magnetic selection"]);
+    // each family's button wears the corner mark of a button that opens a group, as the rail's; a lone tool does not
+    const marked = (sel: string): Promise<string> => box.locator(sel).first().evaluate((b) => getComputedStyle(b, "::after").content);
+    expect(await marked('[data-family="shapes"]')).not.toBe("none");
+    expect(await marked('[data-tool="crop"]')).toBe("none");
     // its button picks its first tool; the bar shows beside the toolbox, outside its panel; a tool there is the tool, and the button shows it
     const shapes = box.getByRole("button", { name: "Shapes" }), bar = box.locator('[data-tfly="shapes"]');
     await expect(bar).toBeHidden();

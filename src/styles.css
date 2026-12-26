@@ -1191,14 +1191,14 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .ctx-bar button { display: inline-flex; flex: none; align-items: center; justify-content: center; color: inherit; background: transparent; border: 0; cursor: pointer; }
 .ctx-bar button[hidden] { display: none; }
 /* A button that opens a menu of tools wears a small corner mark (bottom right), so it reads as a group without changing the bar's size. */
-/* One mark for every button that opens a group of choices (a menu on the Actions bar, the kinds of a tool on the rail): `aria-haspopup` says it, the mark shows it. */
+/* One mark for every button that opens a group of choices (a menu on the Actions bar, the kinds of a tool on the rail and in the painting's Toolbox): `aria-haspopup` says it, the mark shows it. */
 /* (the top bar too: there every opener but a worded one (a chip with its value, "+3") is an icon alone, as Appearance's Fill, Outline and
    Outline options; not in a chip's popover, a form, whose rows say it their own way) */
-:is(.ctx-bar, .rail, .text-format) button:is([aria-haspopup="menu"], [aria-haspopup="true"]),
+:is(.ctx-bar, .rail, .text-format, .pt-panel-tools) button:is([aria-haspopup="menu"], [aria-haspopup="true"]),
 :is(.toolbar, .props-chips, .props-near) button[aria-haspopup]:not(.vchip:not(.vchip-part), .tb-chip, .vchip-pop button, .is-form button, .is-applied) { position: relative; }
-:is(.ctx-bar, .rail, .text-format) button:is([aria-haspopup="menu"], [aria-haspopup="true"])::after,
+:is(.ctx-bar, .rail, .text-format, .pt-panel-tools) button:is([aria-haspopup="menu"], [aria-haspopup="true"])::after,
 :is(.toolbar, .props-chips, .props-near) button[aria-haspopup]:not(.vchip:not(.vchip-part), .tb-chip, .vchip-pop button, .is-form button, .is-applied)::after { content: ""; position: absolute; right: var(--s-2); bottom: var(--s-2); width: var(--sp-3); height: var(--sp-3); background: currentColor; clip-path: polygon(100% 0, 100% 100%, 0 100%); opacity: var(--mark-opacity); pointer-events: none; }
-:is(.ctx-bar, .rail, .text-format) button:is([aria-haspopup="menu"], [aria-haspopup="true"])[aria-expanded="true"]::after,
+:is(.ctx-bar, .rail, .text-format, .pt-panel-tools) button:is([aria-haspopup="menu"], [aria-haspopup="true"])[aria-expanded="true"]::after,
 :is(.toolbar, .props-chips, .props-near) button[aria-haspopup]:not(.vchip:not(.vchip-part), .tb-chip, .vchip-pop button, .is-form button, .is-applied)[aria-expanded="true"]::after { opacity: 1; }
 /* What opens a list and has words (a chip, a list field, a panel's chooser, the board switcher, a note's menus) wears no mark at all: its look says
    it (a field, a chip, a word in a menu bar). While its list is open it is held down, as a pressed button. Only icons alone wear the mark above. */

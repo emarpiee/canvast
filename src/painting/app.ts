@@ -2759,7 +2759,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (!fam) return toolBtn(t);
       if (l.find((x) => fam.tools.includes(x.id)) !== t) return "";
       const kinds = l.filter((x) => fam.tools.includes(x.id));
-      return `<button type="button" class="pt-btn" data-family="${fam.id}" aria-pressed="false" aria-expanded="false" aria-label="${fam.name}" title="${fam.name}">${I(t.icon)}</button><div class="rail-fly" data-tfly="${fam.id}" hidden role="group" aria-label="${fam.name}">${kinds.map(toolBtn).join("")}</div>`;
+      return `<button type="button" class="pt-btn" data-family="${fam.id}" aria-pressed="false" aria-haspopup="true" aria-expanded="false" aria-label="${fam.name}" title="${fam.name}">${I(t.icon)}</button><div class="rail-fly" data-tfly="${fam.id}" hidden role="group" aria-label="${fam.name}">${kinds.map(toolBtn).join("")}</div>`;
     }).join("");
   panels.tools.innerHTML = `<div class="pt-toolbox" role="group" aria-label="Tools">${TOOL_SECTIONS.map((sec) => TOOLS.filter((t) => t.section === sec).sort((a, b) => a.place - b.place)).filter((l) => l.length).map((l) => `<div class="pt-tsec">${sectionHtml(l)}</div>`).join("")}</div>`;
   /** Each family's tool last picked, and the families whose bar was hidden by their button (view-state: what the toolbox shows). */

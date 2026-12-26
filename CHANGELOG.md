@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.460 — Tool families marked (2026-12-26)
+
+- **Fixed:** in the painting tool, the Toolbox's family buttons (Brushes, Shapes, Fills, the selections) wear the small corner mark of a button that holds a group, as the vector tools' do ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The family buttons say `aria-haspopup="true"`; the corner mark's rule in `src/styles.css` covers `.pt-panel-tools`. The Toolbox test checks the mark.
+
 ## 1.4.459 — Big paintings keep what they draw most (2026-12-26)
 
 - **Fixed:** in the painting tool, a big painting with many groups and filter masks no longer lets go of the kept pictures it draws at every change while keeping ones it no longer needs: what was drawn least lately goes first ([Painting layers](MANUAL.md#painting-layers)).
