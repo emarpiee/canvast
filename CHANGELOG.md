@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.476 — No freeze on a stroke begun too soon (2026-12-26)
+
+- **Fixed:** in the painting tool, a stroke begun while the last big one is still painting its rest no longer freezes the app for seconds: it waits for it, the pen's moves kept, and is painted right after, as it was drawn ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `waiting` in `src/painting/app.ts`: the press, moves and lift of strokes begun while one finishes, played by `keepStroke` at the times they came; `settle` paints them all, and any command settles while one waits.
+
 ## 1.4.475 — Faster big brushes and textured smudge (2026-12-26)
 
 - **Changed:** in the painting tool, colour smudge brushes with a texture (thick paint and knife brushes among them) work their texture out in the fast compiled code: big strokes keep up better, with the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).

@@ -5446,13 +5446,38 @@ export function createPainting(host: PaintingHost): PaintingApp {
       : 0;
     live = { s, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt, begin, queue: [], came: [], layingCame: 0, showRate: 1e6, frame: 0 };
     s.holdShow = true;
-    feed(live, smooth.start(pt, performance.now()));
+    feed(live, smooth.start(pt, replaying ? e.timeStamp : performance.now()));
     redraw();
+  }
+  /**
+   * A stroke begun while the last one still paints its rest (`finishing`): its press, its moves and its lift, played once the last one is
+   * kept, each at the time it came (the smoothing reads the times), so the app never waits on a whole rest at once.
+   */
+  const waiting: Array<{ down: PointerEvent; moves: PointerEvent[]; up: PointerEvent | null }> = [];
+  let replaying = false;
+  /** What a stroke reads of a pen event, kept for later (the event itself is reused by the browser). */
+  const penCopy = (e: PointerEvent): PointerEvent => {
+    const one = (v: PointerEvent) => ({ clientX: v.clientX, clientY: v.clientY, pressure: v.pressure, pointerType: v.pointerType, pointerId: v.pointerId, tiltX: v.tiltX, tiltY: v.tiltY, twist: v.twist, tangentialPressure: v.tangentialPressure, timeStamp: v.timeStamp, button: v.button, buttons: v.buttons, shiftKey: v.shiftKey, ctrlKey: v.ctrlKey, altKey: v.altKey, metaKey: v.metaKey });
+    const co = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents().map(one) : [];
+    return { ...one(e), getCoalescedEvents: () => co } as unknown as PointerEvent;
+  };
+  /** The stroke that waited, played now (`keepStroke` of the one before). */
+  function playWaiting(): void {
+    const w = waiting.shift();
+    if (!w) return;
+    replaying = true;
+    try {
+      startStroke(w.down);
+      for (const m of w.moves) moveStroke(m);
+      if (w.up) endStroke(w.up);
+    } finally {
+      replaying = false;
+    }
   }
   function moveStroke(e: PointerEvent): void {
     if (!live || e.pointerId !== live.pointer) return;
     const evs = typeof e.getCoalescedEvents === "function" ? e.getCoalescedEvents() : [];
-    const pts: StrokePoint[] = [], now = performance.now();
+    const pts: StrokePoint[] = [], now = replaying ? e.timeStamp : performance.now();
     for (const ev of evs.length ? evs : [e]) {
       let [x, y] = snapPoint(toPainting(ev.clientX, ev.clientY), live.begin);
       if (live.dyna) {
@@ -5494,7 +5519,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (what waits is painted now, then the last points, and shown: the stroke kept is all of it)
     // (what still waits is painted frame by frame as while painting, the view going on; the stroke is kept once it is all painted, or
     // at once when anything else is done first: `settle`)
-    enqueue(l, l.smooth.finish(e ? ([x, y, l.last[2], ...penRest(e)] as unknown as StrokePoint) : null, performance.now()));
+    enqueue(l, l.smooth.finish(e ? ([x, y, l.last[2], ...penRest(e)] as unknown as StrokePoint) : null, replaying && e ? e.timeStamp : performance.now()));
     snapper.end();
     liftAt = performance.now();
     live = null;
@@ -5503,7 +5528,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   /** The lifted stroke painted to its end now, and kept: before anything else reads or changes the painting. */
   function settle(): void {
-    if (finishing) paintQueue(finishing, true);
+    // (and the strokes that waited for it, each begun as the one before is kept: they are all painted as they were drawn)
+    for (let guard = 0; finishing && guard < 1000; guard++) paintQueue(finishing, true);
   }
   /** The lifted stroke, all painted, kept by its command: its points, and the token that says this view painted it already. */
   function keepStroke(l: Live): void {
@@ -5511,8 +5537,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
     lifted = { s: l.s, token: l.token };
     const r2 = (v: number | undefined): number => Math.round((v ?? 0) * 100) / 100;
     host.runCommand("stroke", { points: l.s.points.map((q) => (q.length > 3 ? [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000, ...q.slice(3).map(r2)] : [r2(q[0]), r2(q[1]), Math.round(q[2] * 1000) / 1000])), token: l.token, ...(l.hands ? { hands: l.hands } : {}), ...(l.dyna ? { dynamic: true } : {}) });
+    playWaiting();
   }
   function cancelStroke(): void {
+    waiting.length = 0;
     if (!live) return;
     window.clearInterval(live.ticker);
     window.clearInterval(live.airTimer);
@@ -5696,7 +5724,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       surface.classList.add("is-sizing");
       return;
     }
-    if (freehand(tool)) return startStroke(e);
+    // (a stroke begun while the last one still paints its rest waits for it, its pen kept: finishing that rest at once held the app)
+    if (freehand(tool)) return finishing ? void waiting.push({ down: penCopy(e), moves: [], up: null }) : startStroke(e);
     if (tool === "move") return startMove(e);
     if (tool === "transform" && e.button === 0) {
       if (!tf && !transformStart()) return;
@@ -6056,6 +6085,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     redrawOver();
     if (live) moveStroke(e);
+    else if (waiting.at(-1) && !waiting.at(-1)!.up && e.pointerId === waiting.at(-1)!.down.pointerId) waiting.at(-1)!.moves.push(penCopy(e));
   });
   /** A held quick pick let go: its colour taken (into the second colour with the right button). */
   const takeSample = (): void => {
@@ -6188,6 +6218,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       redraw();
       return;
     }
+    const w = waiting.at(-1);
+    if (w && !w.up && !live && e.pointerId === w.down.pointerId) return void (w.up = penCopy(e));
     endStroke(e);
   };
   // commands: painting.stroke, painting.select, painting.size, painting.undo (the gesture's end: `up`)
@@ -6816,7 +6848,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (a stroke still painting after the pen went up is finished and kept first: every command that changes or reads the painting sees it
     // with it. One that only changes the view or the panels leaves it to finish frame by frame: finishing a long stroke's rest at once,
     // for a zoom or a panel opened, held the app for seconds)
-    if (PAINTING_ACTIONS[a].kind !== "view" || SEES_PAINTING.has(a)) settle();
+    // (strokes that wait are painted first for any command: one that changed the brush would paint them with the new one)
+    if (PAINTING_ACTIONS[a].kind !== "view" || SEES_PAINTING.has(a) || waiting.length) settle();
     const p = painting;
     const needs = (): Done | null => (p ? null : fail("No painting is open."));
     switch (a) {

@@ -178,6 +178,23 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
     expect((await state(p)).redo).toBe("Stroke");
     expect((await pixel(p, 400, 300, s0.active))![3]).toBe(255);
+    // a second stroke begun while the first still paints its rest waits for it, its pen kept (finishing the rest at once held the app):
+    // both are painted and kept, in order, then both undone
+    const before = await pixel(p, 400, 120, s0.active), q0 = await screenOf(p, 200, 120), q1 = await screenOf(p, 600, 120);
+    await p.mouse.move(w0.x, w0.y);
+    await p.mouse.down();
+    await p.mouse.move(w1.x, w1.y, { steps: 30 });
+    await p.mouse.up();
+    await p.mouse.move(q0.x, q0.y);
+    await p.mouse.down();
+    await p.mouse.move(q1.x, q1.y, { steps: 10 });
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).strokes, { timeout: 30_000 }).toBe(strokesWas + 2);
+    expect(await pixel(p, 400, 120, s0.active)).not.toEqual(before);
+    await p.keyboard.press("Control+z");
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+    expect(await pixel(p, 400, 120, s0.active)).toEqual(before);
     await command(p, "painting.brush", { id: "round-hard" });
     await command(p, "painting.size", { px: 20 });
     // the colour painted with is first in the colour history; the colours from the image are taken; ✕ empties the history
