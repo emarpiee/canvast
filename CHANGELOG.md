@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.458 — Big paintings keep their groups (2026-12-26)
+
+- **Fixed:** in the painting tool, a big painting with groups and filter masks no longer makes every group and masked layer again each time something else in the painting changes (showing a layer, an undo, opening it): each is kept until one of its own layers or masks changes, so opening and working in a big file is far faster; the same pixels ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `maskedKey` and `groupKey` (engine.ts) no longer start with `epoch`: they already name all a picture is made from (its layers' and masks' pixels, how each shows, filters, transforms, pictures, order, clipping), so a change elsewhere kept nothing it could use. Bench KRA, all parts: opening took 596 s, most of it making the same groups again.
+
 ## 1.4.457 — Big brushes: short frames (2026-12-26)
 
 - **Fixed:** in the painting tool, a very big brush (hundreds of pixels) no longer makes each frame wait for a whole brush mark and for showing all of it: each mark is laid a part at a time within the frame's time, and what was painted is shown in bands that fit the frame, so the view stays smooth while the paint catches up; the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).

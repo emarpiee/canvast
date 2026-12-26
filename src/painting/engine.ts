@@ -1996,7 +1996,8 @@ export class Painting {
     if (n.kind !== "paint" || !n.tiles || this.stand?.id === n.id || this.held?.ids.has(n.id)) return null;
     const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
     if (!masks.some((m) => m.mask === "filter") || masks.some((m) => (m.mask !== "filter" && m.mask !== "transparency" && m.mask !== "selection") || this.stand?.id === m.id || this.held?.ids.has(m.id))) return null;
-    let key = `${this.epoch}|${this.revOf(n.id)}|${this.tileIds.get(n.tiles) ?? this.tileIds.set(n.tiles, ++this.tileIdCount).get(n.tiles)}`;
+    // (what it is made from, and nothing else: a change elsewhere in the painting, which makes the rest of it again, keeps it)
+    let key = `${this.revOf(n.id)}|${this.tileIds.get(n.tiles) ?? this.tileIds.set(n.tiles, ++this.tileIdCount).get(n.tiles)}`;
     for (const m of masks) key += `|${m.id}:${m.mask}:${this.revOf(m.id)}:${m.opacity}:${m.tiles ? (this.tileIds.get(m.tiles) ?? this.tileIds.set(m.tiles, ++this.tileIdCount).get(m.tiles)) : 0}:${JSON.stringify(m.filter ?? null)}`;
     return key;
   }
@@ -2009,7 +2010,8 @@ export class Painting {
   private groupKey(n: LayerMeta): string | null {
     if (n.passThrough) return null;
     const id = (o: object | undefined): number => (o ? (this.tileIds.get(o) ?? this.tileIds.set(o, ++this.tileIdCount).get(o)!) : 0);
-    let key = `${this.epoch}|group|${this.clipToLayer ? 1 : 0}`;
+    // (its layers and masks, each as it shows, and nothing else: a change outside the group keeps it)
+    let key = `group|${this.clipToLayer ? 1 : 0}`;
     for (const m of walk([n])) {
       if (this.stand?.id === m.id || this.held?.ids.has(m.id) || m.kind === "clone" || m.id === this.vectorEditing || (m !== n && hasEffects(m.style))) return null;
       if (m.kind === "mask" && m.mask !== "transparency" && m.mask !== "filter" && m.mask !== "selection" && m.mask !== "transform") return null;
