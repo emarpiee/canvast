@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.470 — One picture a frame while painting (2026-12-26)
+
+- **Fixed:** in the painting tool, painting on a big painting with groups and layer styles is fast again: the painting is made again once a frame for what the stroke changed, not once for each part of it, which cost a group's layers each time ([Big brushes](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `present`: the stroke's sheet is made per square run (`sheet`), the picture once for their union (`recompose`), the union kept under four times the frame's pixels. The Bench KRA *styles* stroke had grown from 26 s (1.4.456) to 57 s (1.4.459) with the bands and squares.
+
 ## 1.4.469 — Layers tree indented at every size (2026-12-26)
 
 - **Fixed:** in the painting tool's Layers panel, a group's layers are stepped in from the group's picture at every thumbnail size and panel width (the indent gave way to big pictures or a narrow panel), the line under each group's arrow shows in a narrow panel too, and a layer beside groups (Paper) has its picture in the same column as theirs ([Painting layers](MANUAL.md#painting-layers)).

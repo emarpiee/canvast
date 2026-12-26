@@ -2967,9 +2967,10 @@ export class StrokeSession {
    * A square shown is the part its dabs touched: a stroke going across the painting no longer shows the box round all of it each frame.
    */
   present(most = Infinity): number {
-    let px = 0;
+    let px = 0, all: Box | null = null;
     for (const [k] of this.unshown) {
-      if (px >= most) break;
+      // (no more squares than fit, nor so far apart that the one picture made again for them all grows past four times that)
+      if (px >= most || (all && (all.x1 - all.x0) * (all.y1 - all.y0) > 4 * most)) break;
       const b = this.unshown.get(k);
       if (!b) continue;
       // (the squares beside it in its row, touched too, shown with it as one box)
@@ -2977,9 +2978,13 @@ export class StrokeSession {
       let run = b;
       for (let n = k + 1; this.unshown.has(n); n++) (run = unite(run, this.unshown.get(n)!)!), this.unshown.delete(n);
       for (let n = k - 1; this.unshown.has(n); n--) (run = unite(run, this.unshown.get(n)!)!), this.unshown.delete(n);
-      this.show(run);
+      this.sheet(run);
+      all = unite(all, run);
       px += (run.x1 - run.x0) * (run.y1 - run.y0);
     }
+    // (the picture made again once for the squares shown: each time has its own cost, a group's layers fetched again, which grew with
+    // the squares)
+    if (all) this.p.recompose(all);
     return px;
   }
   /** Whether painted pixels wait to be shown (`present`). */
@@ -2989,12 +2994,16 @@ export class StrokeSession {
   /** The box as painted, on the view: the stroke's sheet made from its coverage (when it is not painted on the layer itself), and the
    *  picture made again there. */
   private show(box: Box): void {
+    this.sheet(box);
+    this.p.recompose(box);
+  }
+  /** The box's pixels as painted, on the layer or the stroke's sheet (the picture is made again by `recompose`). */
+  private sheet(box: Box): void {
     this.writeLayer(box);
     if (!this.onLayer) {
       ctxOf(this.buf!).putImageData(this.cover!.pixels(box, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha(), this.maskOver()), box.x0, box.y0);
       this.showOver(box);
     }
-    this.p.recompose(box);
   }
 
   /** Dabs along the points (and the masking brush's), from where the stroke had got to. */
