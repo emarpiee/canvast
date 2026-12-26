@@ -1410,19 +1410,49 @@ export class Painting {
     const key = `${W}x${H}|${this.epoch}|${revs}|${this.images.size}`;
     if (this.small?.key !== key) {
       this.small?.p.dispose();
-      const kx = W / this.width, ky = H / this.height;
-      const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx));
-      for (const m of walk(p.nodes)) if (m.cloneAt) m.cloneAt = { x: m.cloneAt.x * kx, y: m.cloneAt.y * ky };
-      for (const [lid, c] of this.images) {
-        const t = makeCanvas(W, H);
-        ctxOf(t).drawImage(c, 0, 0, W, H);
-        p.images.set(lid, t);
-      }
+      const p = this.smallCopy(W, H);
       this.small = { key, p };
     }
     return this.small.p.layerPicture(id);
   }
   private small: { key: string; p: Painting } | null = null;
+  /** A copy of the painting `W` × `H` (smaller): its pixel layers drawn small from their squares, pictures, clones and moves scaled. */
+  private smallCopy(W: number, H: number): Painting {
+    const kx = W / this.width, ky = H / this.height;
+    const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx));
+    for (const m of walk(p.nodes)) if (m.cloneAt) m.cloneAt = { x: m.cloneAt.x * kx, y: m.cloneAt.y * ky };
+    for (const [lid, c] of this.images) {
+      const t = makeCanvas(W, H);
+      ctxOf(t).drawImage(c, 0, 0, W, H);
+      p.images.set(lid, t);
+    }
+    p.onSelection = this.onSelection;
+    return p;
+  }
+  /**
+   * A copy `k` times the painting's size (k < 1) for a big brush's quick preview: its strokes are painted there first, as fast as the pen
+   * goes, and shown over this painting's picture (`showSmall`) until the stroke itself, painted in full behind them, is shown.
+   */
+  previewCopy(k: number): Painting {
+    return this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)));
+  }
+  /** The box of a copy `k` times this painting's size (its picture `pic`), shown in place of this picture there, a pixel wider for its
+   *  smoothing, until the picture is made again there (`recompose`). */
+  showSmall(pic: Canvas, box: Box, k: number): Box | null {
+    const g = Math.ceil(1 / k), b = clampBox({ x0: Math.floor(box.x0) - g, y0: Math.floor(box.y0) - g, x1: Math.ceil(box.x1) + g, y1: Math.ceil(box.y1) + g }, this.width, this.height);
+    if (!b) return null;
+    const x = ctxOf(this.compCanvas), w = b.x1 - b.x0, h = b.y1 - b.y0;
+    x.save();
+    x.globalCompositeOperation = "copy";
+    x.imageSmoothingEnabled = true;
+    x.beginPath();
+    x.rect(b.x0, b.y0, w, h);
+    x.clip();
+    x.drawImage(pic, b.x0 * k, b.y0 * k, w * k, h * k, b.x0, b.y0, w, h);
+    x.restore();
+    this.onChange(b);
+    return b;
+  }
   private layerPictureNow(id: string): Canvas {
     const out = makeCanvas(this.width, this.height), f = this.find(id);
     if (!f) return out;
@@ -2474,7 +2504,7 @@ export interface Box {
   x1: number;
   y1: number;
 }
-const unite = (a: Box | null, b: Box): Box => (a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : { ...b });
+export const unite = (a: Box | null, b: Box): Box => (a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : { ...b });
 /** The smallest box holding both. */
 const union = (a: Box, b: Box): Box => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
 const clampBox = (b: Box, w: number, h: number): Box | null => {

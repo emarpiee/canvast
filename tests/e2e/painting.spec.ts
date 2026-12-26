@@ -219,12 +219,16 @@ test.describe("the Painting view", () => {
         }
       return bad.length > 6 ? [...bad.slice(0, 6), `${bad.length} in all`] : bad;
     }, layer);
+    let previewsWas = 0;
     for (const gl of [false, true]) {
       if (gl) await p.evaluate(() => ((globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl = true, window.__canvastDebug.setSetting("painting.gpuCanvas", true)));
       await sweep(100);
       await sweep(300);
       await command(p, "painting.zoomOut");
       await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + 2);
+      // (the second began while the first still painted: it was previewed at once, then shown in full)
+      expect(await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previews: number }).previews)).toBeGreaterThan(previewsWas);
+      previewsWas = await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previews: number }).previews);
       await expect.poll(() => offShown(s0.active), { message: `squares not shown as painted${gl ? ", graphics card" : ""}`, timeout: 5_000 }).toEqual([]);
       await p.keyboard.press("Control+z");
       await p.keyboard.press("Control+z");

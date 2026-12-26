@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.480 — Quick preview for big brushes (2026-12-26)
+
+- **Added:** in the painting tool, a big brush that falls behind the pen shows a quick, softer preview of the stroke at once, and the stroke in full replaces it once it is painted; a stroke begun while the last one still finishes is previewed at once too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Painting.previewCopy(k)` / `showSmall` (engine.ts; `smallCopy` shared with `layerPictureSmall`); app.ts: strokes kept in `turns`, a stroke begun behind gets its `Live` at once (its pen, timers and smoother in real time) and its full `StrokeSession` in its turn (`nextTurn`), replacing the event replay of 1.4.476; `keepPreviews` puts waiting previews back over any change.
+- painting.spec: the queued airbrush strokes check that a preview was made and that what is shown matches the layer after.
+
 ## 1.4.479 — Shape fill shown whole while drawn (2026-12-26)
 
 - **Fixed:** in the painting tool, a Shapes Fill brush shows its whole shape while it is drawn, never bands of an older outline beside the new one ([The Painting view](MANUAL.md#the-painting-view)).
