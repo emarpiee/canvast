@@ -2989,6 +2989,7 @@ export class StrokeSession {
   /** The box as painted, on the view: the stroke's sheet made from its coverage (when it is not painted on the layer itself), and the
    *  picture made again there. */
   private show(box: Box): void {
+    this.writeLayer(box);
     if (!this.onLayer) {
       ctxOf(this.buf!).putImageData(this.cover!.pixels(box, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha(), this.maskOver()), box.x0, box.y0);
       this.showOver(box);
@@ -4321,34 +4322,74 @@ export class StrokeSession {
     smudgeDab(cs.engine, cs.image ?? work, cs.image ? [work, cs.image] : [work], {
       dst: rect, src, mask, colour, ...(stamp ? { stamp } : {}), opacity, colourRate: look.colour, smudgeRate: look.smudge, maxSmudgeRate: maxSmudge, radius: look.radius,
     }, this.layer.alphaLock, cs.dulled);
-    // (the dab's pixels back on the layer)
+    // (the dab's pixels back on the layer when they are shown, a square at a time: made at every dab, the many dabs over each pixel made
+    // it again and again; what is written is what its last dab left, as before)
     const box = clampBox({ x0: rect.x, y0: rect.y, x1: rect.x + rect.w, y1: rect.y + rect.h }, W, H);
     if (!box) return null;
-    const w = box.x1 - box.x0, h = box.y1 - box.y0, px = work.bytes({ x: box.x0, y: box.y0, w, h });
-    if (cs.thick) this.thickDab(cs.thick.height, box, px, sh, mx, my, cos, sin, fx, fy, mask, rect, opacity, look);
-    ctxOf(this.canvas).putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, w, h), box.x0, box.y0);
+    if (cs.thick) this.thickDab(cs.thick.height, box, sh, mx, my, cos, sin, fx, fy, mask, rect, opacity, look);
+    this.unwritten(box);
     return box;
+  }
+  /** Squares of the layer the colour smudge brush changed and has not written yet (by key, as `unshown`'s). */
+  private toWrite = new Map<number, Box>();
+  private unwritten(b: Box): void {
+    const t = SHOW_TILE;
+    for (let ty = Math.floor(b.y0 / t); ty * t < b.y1; ty++)
+      for (let tx = Math.floor(b.x0 / t); tx * t < b.x1; tx++) {
+        const k = ty * SHOW_ROW + tx, part = { x0: Math.max(b.x0, tx * t), y0: Math.max(b.y0, ty * t), x1: Math.min(b.x1, (tx + 1) * t), y1: Math.min(b.y1, (ty + 1) * t) };
+        const had = this.toWrite.get(k);
+        this.toWrite.set(k, had ? unite(had, part) : part);
+      }
+  }
+  /** The colour smudge brush's squares over `b` (all with none) written to the layer: its exact pixels as 8-bit ones, thick paint lit. */
+  private writeLayer(b?: Box): void {
+    const cs = this.cs;
+    if (!cs || !this.toWrite.size) return;
+    const work = cs.thick?.colour ?? cs.layer, ctx = ctxOf(this.canvas), t = SHOW_TILE;
+    const write = (k: number, part: Box): void => {
+      this.toWrite.delete(k);
+      const w = part.x1 - part.x0, h = part.y1 - part.y0, px = work.bytes({ x: part.x0, y: part.y0, w, h });
+      if (cs.thick) this.thickLight(cs.thick.height, part, px);
+      ctx.putImageData(new ImageData(px as Uint8ClampedArray<ArrayBuffer>, w, h), part.x0, part.y0);
+    };
+    if (!b) {
+      for (const [k, part] of this.toWrite) write(k, part);
+      return;
+    }
+    for (let ty = Math.floor(b.y0 / t); ty * t < b.y1; ty++)
+      for (let tx = Math.floor(b.x0 / t); tx * t < b.x1; tx++) {
+        const k = ty * SHOW_ROW + tx, part = this.toWrite.get(k);
+        if (part) write(k, part);
+      }
   }
   /**
    * A lightness tip's dab of thick paint (the original's): its greys (pulled to middle grey by a thin paint thickness) laid over the
-   * paint's height, then the colours shown lighter or darker by that height. `px` (the box's colours alone) becomes what the layer shows.
+   * paint's height (`thickLight` then shows the colours lighter or darker by that height, when they are written to the layer).
    */
-  private thickDab(height: Uint8ClampedArray, box: Box, px: Uint8ClampedArray, sh: Shape, mx: number, my: number, cos: number, sin: number, fx: number, fy: number,
+  private thickDab(height: Uint8ClampedArray, box: Box, sh: Shape, mx: number, my: number, cos: number, sin: number, fx: number, fy: number,
     mask: Float32Array, rect: { x: number; y: number; w: number; h: number }, opacity: number, look: DabLook): void {
     const W = this.p.width, t = look.thickness, m = this.style.brush.smudge ?? SMUDGE_DEFAULTS;
     // (painted over: by the smudge length, thinner paint keeping more of what is there; overwritten: at the dab's opacity)
     const k = opacity * (m.thicknessMode === "overwrite" ? 1 : look.smudge - 0.01 + (1 - (look.smudge - 0.01)) * t);
-    const c: [number, number, number] = [0, 0, 0];
+    if (!sh.colourAt) return;
     for (let y = box.y0; y < box.y1; y++)
       for (let x = box.x0; x < box.x1; x++) {
-        const j = (y - rect.y) * rect.w + (x - rect.x), hi = (y * W + x) * 2, o = ((y - box.y0) * (box.x1 - box.x0) + (x - box.x0)) * 4;
+        const j = (y - rect.y) * rect.w + (x - rect.x), hi = (y * W + x) * 2;
         const a = mask[j]! * k;
-        if (a > 0 && sh.colourAt) {
+        if (a > 0) {
           const dx = x + 0.5 - mx, dy = y + 0.5 - my, g0 = sh.colourAt((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy)[0];
           const g = t < 1 ? 127 + (g0 - 127) * t : g0, da = height[hi + 1]! / 255, oa = a + da * (1 - a);
           height[hi] = (g * a + height[hi]! * da * (1 - a)) / oa;
           height[hi + 1] = oa * 255;
         }
+      }
+  }
+  /** Thick paint's colours in `px` (the box's, as 8-bit pixels) shown lighter or darker by the paint's height: what the layer shows. */
+  private thickLight(height: Uint8ClampedArray, box: Box, px: Uint8ClampedArray): void {
+    const W = this.p.width, c: [number, number, number] = [0, 0, 0];
+    for (let y = box.y0; y < box.y1; y++)
+      for (let x = box.x0; x < box.x1; x++) {
+        const hi = (y * W + x) * 2, o = ((y - box.y0) * (box.x1 - box.x0) + (x - box.x0)) * 4;
         const ha = height[hi + 1]! / 255;
         if (ha <= 0 || px[o + 3] === 0) continue;
         c[0] = px[o]! / 255; c[1] = px[o + 1]! / 255; c[2] = px[o + 2]! / 255;
@@ -4361,6 +4402,7 @@ export class StrokeSession {
   end(): Box | null {
     this.resume();
     this.present();
+    this.writeLayer();
     if (this.buf && this.box) this.putStroke(ctxOf(this.canvas), this.box);
     this.p.standIn(null);
     this.wipe();
@@ -4380,6 +4422,7 @@ export class StrokeSession {
   cancel(): void {
     this.work = null;
     this.unshown.clear();
+    this.toWrite.clear();
     this.p.standIn(null);
     this.wipe();
     if (this.layer === SELECTION_NODE) this.p.endSelectionStroke(false);

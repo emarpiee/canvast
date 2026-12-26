@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.467 — Mixing brushes write each pixel once a frame (2026-12-26)
+
+- **Fixed:** in the painting tool, a brush that mixes the paint on the layer (Wet paint, knives and blenders, thick paint) no longer writes the area round each mark back to the layer at every mark: each square is written once, when it is shown, so the paint keeps up with the pen ([Big brushes](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `colourSmudge`: the 8-bit pixels and `putImageData` moved from each dab to `writeLayer` (64-px squares, at `show` and at `end`); thick paint's height is laid per dab (`thickDab`) and its lighting made at writing (`thickLight`). What is written is what the last dab over a pixel left: the same pixels.
+
 ## 1.4.466 — Picture tips kept between strokes (2026-12-26)
 
 - **Fixed:** in the painting tool, a brush with a colour picture tip (the knives and brushes of many brought-in bundles, Impasto and other built-in ones) no longer makes its tip ready again at every stroke, and an animated tip at each picture it turns to: the first marks of each stroke came late ([Big brushes](MANUAL.md#the-painting-view)).
