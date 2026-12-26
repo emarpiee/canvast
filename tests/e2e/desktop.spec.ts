@@ -219,7 +219,7 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
     await command(page, "painting.new", { width: 1400, height: 1000 });
     for (const [i, c] of ["#d02020", "#2050e0", "#20a040"].entries())
       await command(page, "painting.stroke", { points: Array.from({ length: 9 }, (_, k) => [100 + k * 150, 200 + i * 280 + Math.sin(k + i) * 90, 1]), brush: "airbrush", size: 220, colour: c });
-    for (const [filter, values] of [["blur", { halfWidth: 30, halfHeight: 30 }], ["gaussian blur", { horizRadius: 40, vertRadius: 40 }], ["hsvadjustment", { h: 40 }]] as const) {
+    for (const [filter, values] of [["blur", { halfWidth: 30, halfHeight: 30 }], ["gaussian blur", { horizRadius: 8, vertRadius: 8 }], ["hsvadjustment", { h: 40 }]] as const) {
       const r = await page.evaluate(([f, v]) => window.__canvastDebug.paintingFilterBands(f, v), [filter, values] as const);
       expect(r, filter).toEqual({ differ: 0, bands: true });
     }

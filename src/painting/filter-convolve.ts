@@ -389,6 +389,9 @@ export function gaussianBlur(io: FilterIO, xr: number, yr: number, dst: Uint8Cla
   convolveSeparable(io, hk, vk, f, dst);
 }
 export const gaussReach = (r: number): number => gaussSize(r) >> 1;
+/** A gaussian blur's band step: in bands only while both its lines are worked directly, in strips its height does not change (an FFT
+ *  along a column, or narrower strips for a tall box, is of the box's height: its rounding changes with it). */
+const gaussRows = (xr: number, yr: number, h: number): number => (gaussSize(xr) > 32 || gaussSize(yr) > 32 || h + gaussSize(yr) - 1 > 15_000 ? h : 1);
 
 /** A quint8 conversion of a double as the original's (towards zero; NaN gives 0). */
 const u8 = (v: number): number => (v | 0) & 255;
@@ -635,6 +638,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
     group: "blur",
     rows: [range("horizRadius", "Horizontal Radius", 0, 1000, 0.2, 5, { exp: 3 }), LOCK, range("vertRadius", "Vertical Radius", 0, 1000, 0.2, 5, { exp: 3 })],
     margin: (v) => Math.max(gaussReach(num(v, "horizRadius")), gaussReach(num(v, "vertRadius"))),
+    bandStep: (v, _w, h) => gaussRows(num(v, "horizRadius"), num(v, "vertRadius"), h),
     run: (io) => gaussianBlur(io, num(io.v, "horizRadius"), num(io.v, "vertRadius"), io.out),
   },
   // Motion Blur: smears along a line of the given angle and length (the original draws that line antialiased as the kernel).
@@ -757,6 +761,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
     group: "edge",
     rows: [range("blurAmount", "Radius", 0, 250, 1, 1)],
     margin: (v) => gaussReach(num(v, "blurAmount")),
+    bandStep: (v, _w, h) => gaussRows(num(v, "blurAmount"), num(v, "blurAmount"), h),
     run(io) {
       const r = num(io.v, "blurAmount"), blur = new Uint8ClampedArray(io.w * io.h * 4), d = io.out;
       gaussianBlur(io, r, r, blur);
@@ -856,6 +861,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
     group: "enhance",
     rows: [range("halfSize", "Radius", 0, 99.99, 1, 1), range("amount", "Amount", 0, 99.99, 0.2, 0.5), range("threshold", "Threshold", 0, 99, 1, 0), { k: "lightnessOnly", t: "toggle", label: "Lightness Only", def: true }],
     margin: (v) => gaussReach(num(v, "halfSize")),
+    bandStep: (v, _w, h) => gaussRows(num(v, "halfSize"), num(v, "halfSize"), h),
     run(io) {
       const r = num(io.v, "halfSize"), amount = num(io.v, "amount"), threshold = Math.trunc(num(io.v, "threshold")) & 255;
       const orig = boxPixels(io), d = io.out, w0 = 128 * (1 + amount), w1 = -128 * amount;
