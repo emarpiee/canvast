@@ -264,6 +264,12 @@ test.describe("the Painting view", () => {
       return ring <= 80 ? [] : [el, ...el.querySelectorAll<HTMLElement>("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).map((e) => `${e.className} ${e.clientHeight}/${e.scrollHeight} ring ${ring}`);
     });
     await expect.poll(scrolls).toEqual([]);
+    // a wide, short panel: the wheel with its fields beside it, from the top (it stood under the first field, and the strip was cut)
+    const was = await colour.evaluate((el) => el.getAttribute("style") ?? "");
+    await colour.evaluate((el) => el.setAttribute("style", "width: 520px; height: 330px; flex: none"));
+    await expect.poll(() => colour.locator(".cp").first().getAttribute("data-flow")).toBe("row");
+    await expect.poll(scrolls).toEqual([]);
+    await colour.evaluate((el, s) => el.setAttribute("style", s), was);
     await command(p, "painting.historyClear");
     await expect(colour.locator('[data-strip="history"] .cp-swatch')).toHaveCount(0);
     await p.keyboard.press("Control+z");
