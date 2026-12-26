@@ -38,6 +38,26 @@ export function placeDabs(
   timing?: Timing,
   updates?: SpacingUpdates,
 ): { dabs: Dab[]; carry: number; gone: number; carryTime: number; carryUpdate: number } {
+  const g = placeDabsSteps(points, spacing, carry, first, gone, onDab, timing, updates);
+  for (;;) {
+    const r = g.next();
+    if (r.done) return r.value;
+  }
+}
+/**
+ * `placeDabs` a dab at a time: it stops after each dab is told (`onDab`), and goes on from there at the next `next()`, so a stroke of
+ * slow dabs can be laid over several frames; the dabs, their order and all they work out are the same as laid at once.
+ */
+export function* placeDabsSteps(
+  points: readonly StrokePoint[],
+  spacing: (p: number, angle: number) => number,
+  carry = 0,
+  first = true,
+  gone = 0,
+  onDab?: (d: Dab) => void,
+  timing?: Timing,
+  updates?: SpacingUpdates,
+): Generator<void, { dabs: Dab[]; carry: number; gone: number; carryTime: number; carryUpdate: number }, void> {
   const dabs: Dab[] = [];
   const push = (d: Dab): void => {
     dabs.push(d);
@@ -51,7 +71,10 @@ export function placeDabs(
   let angle = 0;
   let since = carry;
   let total = gone;
-  if (first) push({ x: prev[0], y: prev[1], p: prev[2], angle, time: at(prev, 3), tiltX: at(prev, 4), tiltY: at(prev, 5), twist: at(prev, 6), tangential: at(prev, 7), distance: total });
+  if (first) {
+    push({ x: prev[0], y: prev[1], p: prev[2], angle, time: at(prev, 3), tiltX: at(prev, 4), tiltY: at(prev, 5), twist: at(prev, 6), tangential: at(prev, 7), distance: total });
+    yield;
+  }
   // (by distance, and with an airbrush by time too: a dab where either comes first, as the original places them; its spacing can be
   // left out, and then only time places them, also while the pen rests)
   const byDistance = !timing || timing.distance;
@@ -92,6 +115,7 @@ export function placeDabs(
       lastU = u;
       const mix = (k: number): number => at(prev, k) + (at(q, k) - at(prev, k)) * u;
       push({ x: prev[0] + dx * u, y: prev[1] + dy * u, p: mix(2), angle, time: mix(3), tiltX: mix(4), tiltY: mix(5), twist: mix(6), tangential: mix(7), distance: total + u * len });
+      yield; // (a dab laid: the caller may stop here and go on later, from exactly here)
     }
     update();
     total += len;

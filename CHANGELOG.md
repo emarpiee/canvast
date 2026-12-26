@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.455 — Big brushes never hold the screen (2026-12-26)
+
+- **Fixed:** in the painting tool, a big slow brush no longer stops the view while it paints: its dabs are laid one at a time within each frame's time, the rest in the next frames, so the view and the pen keep moving and the stroke catches up, as in Krita; it paints the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `placeDabsSteps` (stroke.ts): `placeDabs` as a generator that stops after each dab; `StrokeSession.add(points, stop)`, `resume(stop)` and `busy` lay a stroke's dabs a dab at a time (the masking brush's after the brush's, as before). The pen's queue (`paintQueue`) stops between dabs at `PAINT_MS`. `strokePieces` (the identity check of every brush kind) lays a dab at a time.
+
 ## 1.4.454 — Tool families (2026-12-26)
 
 - **Changed:** in the painting tool, tools of one kind share one Toolbox button (Brushes, Shapes, Fills, Shape selections, Lassos, Colour selections); the others show in a small bar beside the Toolbox while one of them is the tool, as in the canvas view. On a vector layer, the Shape and Pen kinds show in that bar too ([The Painting view](MANUAL.md#the-painting-view)).

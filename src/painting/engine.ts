@@ -5,7 +5,7 @@ import { type Ink, sprayDists, dabFill, dabPlot, tintInk } from "./spray";
 import { type Brush, type BrushOption, type HatchingSettings, type DabInput, type DabLook, type Texture, BRISTLE_DEFAULTS, CLONE_DEFAULTS, FILTER_BRUSH_DEFAULTS, CURVE_DEFAULTS, DEFORM_DEFAULTS, GRID_BRUSH_DEFAULTS, SHAPE_DEFAULTS, TANGENT_DEFAULTS, tangentColour, HATCHING_DEFAULTS, PARTICLE_DEFAULTS, sizeLike, SKETCH_DEFAULTS, SMUDGE_DEFAULTS, SPRAY_DEFAULTS, curveLook, airbrushInterval, dabLook, dabsHaveColour, sketchLook, spacingOf } from "./brushes";
 import { type Gradient, colourAt } from "./gradient";
 import { type Curve, curveAt, parseCurve } from "./curve";
-import { type Dab, type StrokePoint, placeDabs } from "./stroke";
+import { type Dab, type StrokePoint, placeDabsSteps } from "./stroke";
 import { fillOutline } from "./shape-fill";
 import { healPatch } from "./heal";
 import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslToRgb, myPaintMappings, rgbToHsl } from "./mypaint";
@@ -2802,9 +2802,58 @@ export class StrokeSession {
     return Math.max(0.5, 1 / Math.sqrt((c * c) / (sx * sx) + (s * s) / (sy * sy)));
   }
 
-  /** More points of the stroke: painted at once. Returns the box that changed. */
-  add(points: readonly StrokePoint[]): Box | null {
+  /**
+   * The dabs of points given that still wait to be laid (`add` or `resume` told to `stop`): the brush's, then its masking brush's, each
+   * a dab at a time; what each finished leaves for the stroke's next points (how far past its last dab, how far it has gone).
+   */
+  private work: { main: ReturnType<typeof placeDabsSteps> | null; mask: ReturnType<typeof placeDabsSteps> | null } | null = null;
+  /** Whether dabs of the points given still wait to be laid: `resume` lays them. */
+  get busy(): boolean {
+    return !!this.work;
+  }
+  /** The waiting dabs laid, one at a time, until `stop` says so (at least one; all of them without it). */
+  private runWork(stop?: () => boolean): void {
+    const w = this.work;
+    if (!w) return;
+    while (w.main) {
+      const r = w.main.next();
+      if (r.done) {
+        w.main = null;
+        this.carry = r.value.carry;
+        this.carryTime = r.value.carryTime;
+        this.carryUpdate = r.value.carryUpdate;
+        this.gone = r.value.gone;
+      } else if (stop?.()) return;
+    }
+    while (w.mask) {
+      const r = w.mask.next();
+      if (r.done) {
+        w.mask = null;
+        this.maskCarry = r.value.carry;
+        this.maskGone = r.value.gone;
+      } else if (stop?.()) return;
+    }
+    this.work = null;
+  }
+  /** Go on laying the dabs that wait, until `stop` says so (all of them without it). Returns the box that changed. */
+  resume(stop?: () => boolean): Box | null {
+    if (!this.work) return null;
+    this.added = null;
+    this.runWork(stop);
+    return this.laid();
+  }
+  /**
+   * More points of the stroke: painted at once, or with `stop` a dab at a time until it says so, the rest left waiting for `resume`
+   * (the same dabs in the same order: only when they are laid changes). Returns the box that changed.
+   */
+  add(points: readonly StrokePoint[], stop?: () => boolean): Box | null {
     if (!points.length) return null;
+    if (this.work) {
+      // (points given before are laid first, all of them)
+      this.added = null;
+      this.runWork();
+      this.laid();
+    }
     if (!this.points.length) {
       // (a stroke's chances come from its first point, so the same points paint the same dabs)
       const [x, y] = points[0]!;
@@ -2816,7 +2865,7 @@ export class StrokeSession {
     }
     this.points.push(...points);
     this.added = null;
-    if (!this.hands) this.lay(points);
+    if (!this.hands) this.lay(points, stop);
     else {
       // (each hand paints the points through its transform, with its own place along the stroke, as the original's painter for each)
       for (const h of this.hands) {
@@ -2832,6 +2881,10 @@ export class StrokeSession {
       }
       this.hand = null;
     }
+    return this.laid();
+  }
+  /** What the dabs laid since `added` was cleared changed: kept in the stroke's box, and shown (or left to show at `present`). */
+  private laid(): Box | null {
     const box = this.added as Box | null;
     if (!box) return null;
     this.box = unite(this.box, box);
@@ -2860,7 +2913,7 @@ export class StrokeSession {
   }
 
   /** Dabs along the points (and the masking brush's), from where the stroke had got to. */
-  private lay(points: readonly StrokePoint[]): void {
+  private lay(points: readonly StrokePoint[], stop?: () => boolean): void {
     if (this.style.brush.kind === "sketch") return this.sketchLay(points);
     if (this.style.brush.kind === "curve") return this.curveLay(points);
     if (this.style.brush.kind === "shape") return this.shapeLay(points);
@@ -2874,16 +2927,22 @@ export class StrokeSession {
     const timing = air ? { interval: () => this.airInterval, distance: !air.ignoreSpacing, carry: this.carryTime } : undefined;
     // (as the original's "Update Between Dabs": 50 ms with no dab, and the spacing comes again from the pen as it is now)
     const updates = this.style.brush.spacingUpdates ? { every: 50, at: (d: Dab) => this.spaceAt(d), carry: this.carryUpdate } : undefined;
-    const r = placeDabs(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d), timing, updates);
-    this.carry = r.carry;
-    this.carryTime = r.carryTime;
-    this.carryUpdate = r.carryUpdate;
-    this.gone = r.gone;
-    if (this.masking) {
-      const mr = placeDabs(from, (_p, angle) => this.maskStep(angle), this.maskCarry, !going, this.maskGone, (d) => this.maskDab(d));
-      this.maskCarry = mr.carry;
-      this.maskGone = mr.gone;
+    // (the brush's dabs, then the masking brush's, as before, laid a dab at a time: `stop` may leave the rest for `resume`)
+    this.work = {
+      main: placeDabsSteps(from, (_p, angle) => this.step(angle), this.carry, !going, this.gone, (d) => this.dab(d), timing, updates),
+      mask: null,
+    };
+    const masking = this.masking;
+    if (masking) {
+      // (begun once the brush's are laid: from how far its own went, as when they were laid at once)
+      const w = this.work, main = w.main!;
+      w.main = (function* (self: StrokeSession) {
+        const r = yield* main;
+        w.mask = placeDabsSteps(from, (_p, angle) => self.maskStep(angle), self.maskCarry, !going, self.maskGone, (d) => self.maskDab(d));
+        return r;
+      })(this);
     }
+    this.runWork(stop);
   }
 
   /** The spacing after a dab of this shape: across and along its own axes, and its turn (none when the same in every direction). */
@@ -4209,6 +4268,7 @@ export class StrokeSession {
 
   /** The pen lifted: the stroke goes onto the layer. Returns the box it changed (null: it painted nothing). */
   end(): Box | null {
+    this.resume();
     this.present();
     if (this.buf && this.box) this.putStroke(ctxOf(this.canvas), this.box);
     this.p.standIn(null);
@@ -4227,6 +4287,7 @@ export class StrokeSession {
 
   /** Throw the stroke away: the layer as it was. */
   cancel(): void {
+    this.work = null;
     this.unshown = null;
     this.p.standIn(null);
     this.wipe();

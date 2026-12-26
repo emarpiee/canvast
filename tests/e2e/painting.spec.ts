@@ -156,8 +156,8 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 400, 300, s0.active))!.slice(0, 4)).toEqual([255, 0, 0, 255]);
     expect((await pixel(p, 400, 200, s0.active))![3]).toBe(0);
     expect((await state(p)).undo).toBe("Stroke");
-    // the pen's points are painted from a queue a few at a time, a frame at a time: every kind of brush paints the very same pixels a
-    // point at a time as in one go (pressure and time changing along a curve, so airbrushes, sensors and smudging all take part)
+    // the pen's points are painted from a queue a few at a time, a frame at a time, a dab at a time: every kind of brush paints the very
+    // same pixels a point and a dab at a time as in one go (pressure and time changing along a curve, so airbrushes, sensors and smudging all take part)
     const curve = Array.from({ length: 40 }, (_, i) => [150 + i * 9, 300 + 60 * Math.sin(i / 5), 0.3 + 0.7 * Math.abs(Math.sin(i / 7)), i * 17]);
     const kinds = ["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker", "experimentbrush", "duplicate", "tangentnormal", "hairybrush", "mypaintbrush"];
     for (const id of ["airbrush", "wet", "chalk", "blur", ...kinds.map((k) => `default:${k}`)]) {

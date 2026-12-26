@@ -791,8 +791,8 @@ export interface PaintingApp {
   /** For tests: the view's pixel over a point of the painting, as it is drawn now (through the graphics card or in 2D). */
   shownPixel(x: number, y: number): number[] | null;
   /**
-   * For tests: the points painted with a brush (`size` px) on the layer picked, in one go and a point at a time as the pen's queue
-   * paints them (shown now and then), each stroke thrown away after: how many of the layer's bytes differ between the two (null: it
+   * For tests: the points painted with a brush (`size` px) on the layer picked, in one go and a point and a dab at a time as the pen's
+   * queue paints them (shown now and then), each stroke thrown away after: how many of the layer's bytes differ between the two (null: it
    * could not paint).
    */
   strokePieces(points: number[][], brush: string, size: number): number | null;
@@ -4335,8 +4335,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   type Live = { s: StrokeSession; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt; queue: StrokePoint[]; frame: number };
   let live: Live | null = null;
   /**
-   * The pen's points wait in the stroke's queue, painted once a frame for at most this long, then shown once: however big the brush and
-   * however slow its dabs, the view keeps drawing and the pen keeps being read (the paint catches up; what it paints is the same).
+   * The pen's points wait in the stroke's queue, painted once a frame for at most this long, a dab at a time, then shown once: however
+   * big the brush and however slow its dabs, the view keeps drawing and the pen keeps being read (the paint catches up; what it paints is
+   * the same, dab for dab).
    */
   const PAINT_MS = 8;
   /** The stroke lifted, painting what waited of it after the pen went up (null: none). */
@@ -4351,12 +4352,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function paintQueue(l: Live, all = false): void {
     if (l.frame) cancelAnimationFrame(l.frame);
     l.frame = 0;
-    const t0 = performance.now();
+    const t0 = performance.now(), stop = all ? undefined : (): boolean => performance.now() - t0 >= PAINT_MS;
+    // (the dabs of points already given first, then the next points, each laid a dab at a time while the frame's time lasts)
+    l.s.resume(stop);
     let n = 0;
-    while (n < l.queue.length && (all || performance.now() - t0 < PAINT_MS)) l.s.add(l.queue.slice(n, ++n));
+    while (!l.s.busy && n < l.queue.length && !stop?.()) l.s.add(l.queue.slice(n, ++n), stop);
     l.queue.splice(0, n);
     l.s.present();
-    if (l.queue.length && (live === l || finishing === l)) l.frame = requestAnimationFrame(() => paintQueue(l));
+    if ((l.queue.length || l.s.busy) && (live === l || finishing === l)) l.frame = requestAnimationFrame(() => paintQueue(l));
     else if (finishing === l) keepStroke(l);
   }
   /** The stroke just lifted, painted already, until its command keeps it (commands run a moment later). */
@@ -10411,8 +10414,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (typeof st === "string") return null;
         if (!pieces) st.add(pts);
         else {
+          // (as the pen's queue lays them at its slowest: a point at a time, each of its dabs at a time, shown now and then)
           st.holdShow = true;
-          pts.forEach((q, i) => (st.add([q]), i % 3 === 2 && st.present()));
+          let k = 0;
+          pts.forEach((q, i) => {
+            st.add([q], () => true);
+            while (st.busy) (st.resume(() => true), ++k % 2 === 0 && st.present());
+            if (i % 3 === 2) st.present();
+          });
         }
         st.end();
         const got = ctxOf(c).getImageData(0, 0, p.width, p.height).data;
