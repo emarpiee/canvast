@@ -378,14 +378,14 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerNew");
     const locked = (await state(p)).active;
     await command(p, "painting.colour", { hex: "#ff0000" });
-    await stroke(p, [[180, 640, 1], [620, 640, 1]]);
+    await stroke(p, [[180, 560, 1], [620, 560, 1]]);
     await command(p, "painting.layerSet", { alphaLock: true });
     await command(p, "painting.blend", { mode: "multiply" });
     await command(p, "painting.colour", { hex: "#0000ff" });
-    await stroke(p, [[400, 560, 1], [400, 720, 1]]);
+    await stroke(p, [[400, 490, 1], [400, 595, 1]]);
     await command(p, "painting.blend", { mode: "normal" });
-    expect((await pixel(p, 400, 560, locked))![3], "outside the paint").toBe(0);
-    const down = [[400, 640], [400, 632], [400, 648], [300, 640], [500, 640]] as const;
+    expect((await pixel(p, 400, 500, locked))![3], "outside the paint").toBe(0);
+    const down = [[400, 560], [400, 552], [400, 568], [300, 560], [500, 560]] as const;
     const lockedPx = await Promise.all(down.map(([x, y]) => pixel(p, x, y)));
     expect(lockedPx[0]!.slice(0, 3), "multiplied").not.toEqual(lockedPx[3]!.slice(0, 3));
     await command(p, "painting.layerSet", { layer: styled, visible: true });
