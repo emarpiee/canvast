@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.498 — The desktop app's helpers start with the painting (2026-12-27)
+
+- **Fixed:** in the desktop app, the painting's helpers on the other cores start as soon as the painting tool opens, not at the first big dab: the first strokes are shared too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- dab-pool.ts: the pool is made once `nativeReady` (native-dab.ts) resolves; `dabHelpers` reads it without making it. The desktop test checks the helpers are ready before any dab.
+
 ## 1.4.497 — Strokes on big files with clone layers draw only where they show (2026-12-27)
 
 - **Fixed:** in the painting tool, a file with clone layers no longer draws most of the picture again at each step of a stroke: only the clones of what the stroke changes count ([The Painting view](MANUAL.md#the-painting-view)).

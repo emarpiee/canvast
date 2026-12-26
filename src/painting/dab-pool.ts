@@ -5,7 +5,7 @@
  * share memory with workers (the desktop app's page is kept apart from other origins for it); elsewhere the page lays every square.
  */
 import workerText from "virtual:dab-worker";
-import { nativeModule, nativeStamp } from "./native-dab";
+import { nativeModule, nativeReady, nativeStamp } from "./native-dab";
 import type { DabJob, DabPart } from "./dab-worker";
 import type { NativeLay, NativeTip } from "./native-stamp";
 
@@ -19,7 +19,7 @@ const MOST = 15;
 const LEAST_PARTS = 3;
 let helpers: Worker[] | null = null;
 let tried = false;
-/** The helpers, made the first time a big dab comes (none: no shared memory, no compiled code, or one core). */
+/** The helpers, made once the compiled code is (none: no shared memory, no compiled code, or one core). */
 function pool(): Worker[] | null {
   if (helpers || tried) return helpers;
   const m = nativeModule();
@@ -39,6 +39,9 @@ function pool(): Worker[] | null {
   }
   return helpers;
 }
+// (the helpers made as soon as the compiled code is: by the time a file is opened or a big dab comes they are ready; made at the first
+// big dab, the first strokes and the opened file's first drawing were the page's alone while they loaded)
+void nativeReady.then(() => pool());
 /** How many helpers lay dabs (0: the page alone), for the tests and the speed bench. */
 export const dabHelpers = (): number => pool()?.length ?? 0;
 /** Turned off for a comparison (the tests' and the bench's). */

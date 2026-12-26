@@ -111,7 +111,8 @@ export function startNativeDab(): Promise<void> {
     () => undefined, // (without it every dab is read in JavaScript, as before: same pixels)
   );
 }
-void startNativeDab();
+/** The compiled code made at start (resolves once it is, or once it failed). */
+export const nativeReady: Promise<void> = startNativeDab();
 
 /**
  * The tip's coverage over the box `w` × `h` from pixel (x0, y0), read at `n` × `n` points a pixel round the dab's centre (cx, cy),
