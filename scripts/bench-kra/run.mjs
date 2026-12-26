@@ -26,6 +26,17 @@ const memory = () => {
     return NaN;
   }
 };
+/** The same memory by kind of process (MB): the page's renderer, the graphics process (where canvases may keep their pixels) and the rest. */
+const memorySplit = () => {
+  try {
+    const out = execSync("for p in $(pgrep -f 'chrome|headless_shell|electron|canvast'); do t=$(tr '\\0' ' ' < /proc/$p/cmdline | grep -o -- '--type=[a-z-]*' | head -1); k=$(awk '/^Pss:/ {print $2}' /proc/$p/smaps_rollup 2>/dev/null); echo \"${t:-main} ${k:-0}\"; done", { encoding: "utf8" });
+    const m = {};
+    for (const l of out.trim().split("\n")) { const [t, kb] = l.split(" "); const k = (t ?? "main").replace("--type=", ""); m[k] = (m[k] ?? 0) + Number(kb || 0) / 1024; }
+    return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Math.round(v)]));
+  } catch {
+    return null;
+  }
+};
 const say = (o) => console.log(JSON.stringify(o));
 // (why the page went, when it does: a crash, or the last errors it printed)
 page.on("crash", () => say({ page: "crashed" }));
@@ -43,7 +54,7 @@ const step = async (name, fn, limit = 180000) => {
   await within(ticks(), 5000);
   const t0 = Date.now();
   let peak = 0;
-  const watch = setInterval(() => { const m = memory(); peak = Math.max(peak, m || 0); if (Date.now() - t0 > 30000) say({ during: name, s: Math.round((Date.now() - t0) / 1000), mem: m }); }, 5000);
+  const watch = setInterval(() => { const m = memory(); peak = Math.max(peak, m || 0); if (Date.now() - t0 > 4000) say({ during: name, s: Math.round((Date.now() - t0) / 1000), mem: m, split: memorySplit() }); }, 5000);
   const done = await Promise.race([fn().then(drawn).then(() => true), wait(limit).then(() => false)]).catch((e) => (say({ step: name, error: String(e).slice(0, 200) }), false));
   clearInterval(watch);
   const ms = Date.now() - t0;
@@ -52,7 +63,7 @@ const step = async (name, fn, limit = 180000) => {
     if (prof) writeFileSync(`kra-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify(prof.profile));
     else say({ step: name, profile: "the page did not answer in 30 s: no profile" });
   }
-  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await within(longest(), 10000, "no answer"), mem: memory(), peakMem: peak, parts: await within(page.evaluate(() => window.__canvastDebug.painting()?.memory ?? null), 10000, "no answer"), under: await within(page.evaluate(() => window.__canvastDebug.painting()?.under ?? null), 10000, "no answer") });
+  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await within(longest(), 10000, "no answer"), mem: memory(), split: memorySplit(), peakMem: peak, parts: await within(page.evaluate(() => window.__canvastDebug.painting()?.memory ?? null), 10000, "no answer"), under: await within(page.evaluate(() => window.__canvastDebug.painting()?.under ?? null), 10000, "no answer") });
   if (!done) {
     await close().catch(() => undefined);
     process.exit(2);
