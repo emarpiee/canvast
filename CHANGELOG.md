@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.496 — A big file answers the pointer once it has opened (2026-12-27)
+
+- **Fixed:** in the painting tool, once a file is drawn whole (opened, a layer shown or hidden), what is under the layer painted is kept from that drawing, not drawn a second time while the app rests; on a big file that second time held the pointer for a long while after it opened ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `composeInto`: a whole drawing with no kept picture under the painted layer keeps it on the way (the background and the layers under drawn, copied into `under`, every block marked done, then the rest).
+
 ## 1.4.495 — Strokes on big files draw only where they show (2026-12-27)
 
 - **Fixed:** in the painting tool, a stroke on a file with many filters and masks draws again only as far round as the layers that see it carry it; every filter of the file was counted, so each step drew most of the picture again ([The Painting view](MANUAL.md#the-painting-view)).

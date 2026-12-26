@@ -1758,7 +1758,19 @@ export class Painting {
       this.drawStack(x, this.nodes.slice(kept.i), b);
     } else {
       this.fillBackground(x, b);
-      this.drawStack(x, this.nodes, b);
+      // (the whole painting drawn: what is under the painted layer kept on the way, all of it at once, so it is not drawn a second time
+      // while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
+      const whole = b.x0 <= 0 && b.y0 <= 0 && b.x1 >= this.width && b.y1 >= this.height;
+      const at = this.keepId ?? this.held?.top ?? this.active, u = whole && at ? this.underFor(at, true) : null;
+      const all = u ? this.blocksIn({ x0: 0, y0: 0, x1: this.width, y1: this.height }) : [];
+      if (u && u.done.size < all.length) {
+        this.drawStack(x, this.nodes.slice(0, u.i), b);
+        const cu = ctxOf(u.canvas);
+        cu.clearRect(0, 0, this.width, this.height);
+        cu.drawImage(x.canvas, 0, 0);
+        for (const q of all) u.done.add(`${q.x0},${q.y0}`);
+        this.drawStack(x, this.nodes.slice(u.i), b);
+      } else this.drawStack(x, this.nodes, b);
     }
     x.restore();
   }
