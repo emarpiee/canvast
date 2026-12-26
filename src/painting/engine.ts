@@ -2655,6 +2655,8 @@ interface DabShape {
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
 const HAND_STATE = ["carry", "carryTime", "carryUpdate", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh", "br", "mp"] as const;
+/** The fewest rows of a stroke's box shown at once while it is shown a band at a time. */
+const PRESENT_ROWS = 16;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -2907,12 +2909,28 @@ export class StrokeSession {
     else this.show(box);
     return box;
   }
-  /** What was painted since it was last shown, shown now (while `holdShow`). Returns its box (null: nothing new). */
-  present(): Box | null {
+  /**
+   * What was painted since it was last shown, shown now (while `holdShow`); with `most` (pixels), only its first rows that many pixels
+   * hold (at least `PRESENT_ROWS`), the rest left to show next time. Returns the box shown (null: nothing new).
+   */
+  present(most = Infinity): Box | null {
     const box = this.unshown;
-    this.unshown = null;
-    if (box) this.show(box);
-    return box;
+    if (!box) return null;
+    const w = box.x1 - box.x0, rows = Math.max(PRESENT_ROWS, Math.floor(most / Math.max(1, w)));
+    if (box.y1 - box.y0 <= rows) {
+      this.unshown = null;
+      this.show(box);
+      return box;
+    }
+    // (the box shown a band at a time: each band made from the stroke's coverage as it is, so once all are shown, the same pixels)
+    const band = { ...box, y1: box.y0 + rows };
+    this.unshown = { ...box, y0: band.y1 };
+    this.show(band);
+    return band;
+  }
+  /** Whether painted pixels wait to be shown (`present`). */
+  get unseen(): boolean {
+    return !!this.unshown;
   }
   /** The box as painted, on the view: the stroke's sheet made from its coverage (when it is not painted on the layer itself), and the
    *  picture made again there. */
@@ -2972,7 +2990,8 @@ export class StrokeSession {
   }
 
   /** One dab: its look from the brush's options, then painted (or pushed, for smudge and blur). */
-  private dab(d: Dab): void {
+  /** One dab laid; a stamped one hands back its steps (its squares, laid in turn by whoever runs them), the others are laid at once. */
+  private dab(d: Dab): Generator<void, void, void> | void {
     if (this.style.brush.kind === "spray") return this.sprayDab(d);
     if (this.style.brush.kind === "grid") return this.gridDab(d);
     if (this.style.brush.kind === "deform") return this.deformDab(d);
@@ -3012,7 +3031,11 @@ export class StrokeSession {
       return;
     }
     if (b.kind === "blur") return this.filterDab(x, y, ds, look, box);
-    this.paint(x, y, ds, look);
+    return this.paintSteps(x, y, ds, look, box);
+  }
+  /** `paint`, its squares one at a time, the box told as changed once all are laid. */
+  private *paintSteps(x: number, y: number, ds: DabShape, look: DabLook, box: Box): Generator<void, void, void> {
+    yield* this.paint(x, y, ds, look);
     this.added = unite(this.added, box);
   }
 
@@ -3969,7 +3992,7 @@ export class StrokeSession {
   }
 
   /** A paint dab, its coverage added up exactly (`Coverage`). */
-  private paint(x: number, y: number, ds: DabShape, look: DabLook): void {
+  private paint(x: number, y: number, ds: DabShape, look: DabLook): Generator<void, boolean, void> {
     const b = this.style.brush, cov = (this.cover ??= new Coverage(this.p.width, this.p.height));
     const tip = b.tip.type === "auto" ? b.tip : null;
     // (washing: the stroke's opacity is laid with it at the end; building up: each dab carries it)
@@ -4005,7 +4028,7 @@ export class StrokeSession {
       stamp.texture = null;
       stamp.pixelColour = (px, py) => f(v[((((py - toy) % h) + h) % h) * w + ((((px - tox) % w) + w) % w)]!, base ? base(px, py) : flat);
     }
-    cov.stamp(x, y, ds.shape, stamp);
+    return cov.stampSteps(x, y, ds.shape, stamp);
   }
   private cover: Coverage | null = null;
   /** The masked brush's own coverage, and its own spacing along the stroke (it is placed apart from the brush's dabs, as the original). */

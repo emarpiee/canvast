@@ -34,7 +34,7 @@ export function placeDabs(
   carry = 0,
   first = true,
   gone = 0,
-  onDab?: (d: Dab) => void,
+  onDab?: (d: Dab) => Generator<void, void, void> | void,
   timing?: Timing,
   updates?: SpacingUpdates,
 ): { dabs: Dab[]; carry: number; gone: number; carryTime: number; carryUpdate: number } {
@@ -54,15 +54,17 @@ export function* placeDabsSteps(
   carry = 0,
   first = true,
   gone = 0,
-  onDab?: (d: Dab) => void,
+  onDab?: (d: Dab) => Generator<void, void, void> | void,
   timing?: Timing,
   updates?: SpacingUpdates,
 ): Generator<void, { dabs: Dab[]; carry: number; gone: number; carryTime: number; carryUpdate: number }, void> {
   const dabs: Dab[] = [];
-  const push = (d: Dab): void => {
+  // (each dab told at once, so the next one's spacing can come from it; a dab laid in steps is laid whole before the next is placed)
+  function* push(d: Dab): Generator<void, void, void> {
     dabs.push(d);
-    onDab?.(d); // (each dab told at once, so the next one's spacing can come from it)
-  };
+    const steps = onDab?.(d);
+    if (steps) yield* steps;
+  }
   let sinceTime = timing?.carry ?? 0;
   let sinceUpdate = updates?.carry ?? 0;
   if (!points.length) return { dabs, carry, gone, carryTime: sinceTime, carryUpdate: sinceUpdate };
@@ -72,7 +74,7 @@ export function* placeDabsSteps(
   let since = carry;
   let total = gone;
   if (first) {
-    push({ x: prev[0], y: prev[1], p: prev[2], angle, time: at(prev, 3), tiltX: at(prev, 4), tiltY: at(prev, 5), twist: at(prev, 6), tangential: at(prev, 7), distance: total });
+    yield* push({ x: prev[0], y: prev[1], p: prev[2], angle, time: at(prev, 3), tiltX: at(prev, 4), tiltY: at(prev, 5), twist: at(prev, 6), tangential: at(prev, 7), distance: total });
     yield;
   }
   // (by distance, and with an airbrush by time too: a dab where either comes first, as the original places them; its spacing can be
@@ -114,7 +116,7 @@ export function* placeDabsSteps(
       sinceUpdate = 0;
       lastU = u;
       const mix = (k: number): number => at(prev, k) + (at(q, k) - at(prev, k)) * u;
-      push({ x: prev[0] + dx * u, y: prev[1] + dy * u, p: mix(2), angle, time: mix(3), tiltX: mix(4), tiltY: mix(5), twist: mix(6), tangential: mix(7), distance: total + u * len });
+      yield* push({ x: prev[0] + dx * u, y: prev[1] + dy * u, p: mix(2), angle, time: mix(3), tiltX: mix(4), tiltY: mix(5), twist: mix(6), tangential: mix(7), distance: total + u * len });
       yield; // (a dab laid: the caller may stop here and go on later, from exactly here)
     }
     update();

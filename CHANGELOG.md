@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.457 — Big brushes: short frames (2026-12-26)
+
+- **Fixed:** in the painting tool, a very big brush (hundreds of pixels) no longer makes each frame wait for a whole brush mark and for showing all of it: each mark is laid a part at a time within the frame's time, and what was painted is shown in bands that fit the frame, so the view stays smooth while the paint catches up; the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Coverage.stampSteps` (raster.ts) stops after each 64 px square of a dab; `placeDabsSteps` runs a dab's own steps (`onDab` may return them; the stamped dabs do, through `paintSteps`). `StrokeSession.present(most)` shows the waiting box a band of rows at a time (`unseen` says what is left); the pen's queue shows only as many pixels as its measured rate fits in `SHOW_MS`. `strokePieces` lays a square and shows a band at a time. Same-machine A/B bench (perf branch): one-go times unchanged by 1.4.455/456.
+
 ## 1.4.456 — Big paintings with inherit alpha no longer hang (2026-12-26)
 
 - **Fixed:** in the painting tool, a big painting with inherit alpha layers in a blending mode no longer hangs for a minute or more after it opens, and a stroke in a blending mode on a layer with its alpha locked no longer slows down with the painting's size: each now works only on the part it draws, with the very same pixels ([Painting layers](MANUAL.md#painting-layers)).

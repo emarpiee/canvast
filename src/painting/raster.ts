@@ -103,6 +103,17 @@ export class Coverage {
    * reaches no pixel.
    */
   stamp(cx: number, cy: number, shape: Shape, look: StampLook): boolean {
+    const g = this.stampSteps(cx, cy, shape, look);
+    for (;;) {
+      const r = g.next();
+      if (r.done) return r.value;
+    }
+  }
+  /**
+   * `stamp` a square at a time: it stops after each of the dab's squares and goes on at the next `next()`, so a dab too big for one frame
+   * is laid over several; the same values, in the same order.
+   */
+  *stampSteps(cx: number, cy: number, shape: Shape, look: StampLook): Generator<void, boolean, void> {
     const reach = shape.round ? shape.hw : Math.hypot(shape.hw, shape.hh);
     const x0 = Math.max(0, Math.floor(cx - reach)), y0 = Math.max(0, Math.floor(cy - reach));
     const x1 = Math.min(this.width, Math.ceil(cx + reach)), y1 = Math.min(this.height, Math.ceil(cy + reach));
@@ -126,7 +137,10 @@ export class Coverage {
         const ck = ty * this.cols + tx, col = look.colour;
         let ct = col || own || each ? this.colours.get(ck) : undefined;
         if ((col || own || each) && !ct) this.colours.set(ck, (ct = new Float32Array(TILE * TILE * 3)));
-        if (lay && nativeStamp(shape.native!, t, TILE, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay, ct ?? null)) continue;
+        if (lay && nativeStamp(shape.native!, t, TILE, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay, ct ?? null)) {
+          yield;
+          continue;
+        }
         // (the tip's coverage over this square's part of the box, from its compiled loop when it has one)
         const bw = xb - xa, nat = shape.native ? nativeDab(shape.native, xa, ya, bw, yb - ya, n, cx, cy, cos, sin, fx, fy) : null;
         for (let y = ya; y < yb; y++) {
@@ -186,6 +200,7 @@ export class Coverage {
             }
           }
         }
+        yield;
       }
     }
     return true;
