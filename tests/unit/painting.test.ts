@@ -506,6 +506,9 @@ describe("brush tips, as brush files describe them", () => {
     const greys = tipPicture("greys")!;
     expect(greys.rgba).toBeDefined();
     expect(tipApplication({ type: "image", file: "greys", scale: 1, angle: 0 }, greys)).toBe("mask");
+    // (greys a step off, as the browser reads some pictures of greys: still greys, a mask; it painted its white as paint)
+    addTipPicture("greys-off", 2, 1, new Float32Array(2), new Uint8ClampedArray([255, 254, 255, 255, 40, 40, 41, 255]));
+    expect(tipApplication({ type: "image", file: "greys-off", scale: 1, angle: 0 }, tipPicture("greys-off")!)).toBe("mask");
     expect(colourTip(greys, { type: "image", file: "greys", scale: 1, angle: 0, application: "lightness" }, [0, 0, 255], null).rgb![2]!).toBeLessThan(255);
   });
   test("a dab coloured pixel by pixel (a random or pattern colour source) keeps each pixel's colour", () => {

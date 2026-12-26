@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.487 — Grey brush tips never paint white (2026-12-26)
+
+- **Fixed:** in the painting tool, a brush whose tip is a picture of greys (Bristles-2 Flat Rough and the many like it) paints only where its picture is dark, as in the original; it could paint its white part as white paint over what was under it ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- Tip pictures are read without colour handling (`createImageBitmap` with `colorSpaceConversion: "none"`), and a pixel is grey when its channels are within 2 (`isGreyPixel`, tip.ts): the browser read a few pixels of a grey PNG a step off, and the tip was taken as a colour one (its Application then "stamp").
+- Unit: greys a step off still make a mask.
+
 ## 1.4.486 — Smoother view behind a preview (2026-12-26)
 
 - **Fixed:** in the painting tool, while a big stroke's quick preview shows, the stroke in full is painted in a short part of each frame only, so the view stays smoother after the pen lifts ([The Painting view](MANUAL.md#the-painting-view)).

@@ -174,9 +174,14 @@ export interface TipPicture {
 }
 const pictures = new Map<string, TipPicture>();
 /** A tip picture made known by its name (from a brush file or the resource folder), with its RGBA pixels when it has them. */
+/**
+ * A pixel of greys: its three channels within 2 of each other. A picture of greys read by the browser can come back a step off in a few
+ * pixels (its colour handling rounds them); taken as colour, such a tip painted its white as paint, over what was under it.
+ */
+export const isGreyPixel = (r: number, g: number, b: number): boolean => Math.abs(r - g) <= 2 && Math.abs(r - b) <= 2 && Math.abs(g - b) <= 2;
 export function addTipPicture(name: string, w: number, h: number, a: Float32Array, rgba?: Uint8ClampedArray): void {
   let colour = false;
-  if (rgba) for (let i = 0; i < rgba.length && !colour; i += 4) colour = rgba[i] !== rgba[i + 1] || rgba[i] !== rgba[i + 2];
+  if (rgba) for (let i = 0; i < rgba.length && !colour; i += 4) colour = !isGreyPixel(rgba[i]!, rgba[i + 1]!, rgba[i + 2]!);
   pictures.set(name, withSmaller(rgba ? { w, h, a, rgba, ...(colour ? {} : { grey: true }) } : { w, h, a }));
 }
 /** Whether a tip picture has colours of its own. */

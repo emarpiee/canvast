@@ -9,7 +9,7 @@ import { LINEAR, parseCurve } from "./curve";
 import { addPattern, hasPattern } from "./resources";
 import { readGradientFile } from "./gradient";
 import { readPaletteFile } from "./palette-file";
-import { type AutoTip, type ImageTip, type TextTip, TEXT_TIP_FONT, TIP_APPLICATIONS, addTipPicture, addTipPipe, autoTip, hasTipPicture, pictureCoverage, tipPicture, tipPictureOf, type TipPipe } from "./tip";
+import { type AutoTip, type ImageTip, type TextTip, TEXT_TIP_FONT, TIP_APPLICATIONS, addTipPicture, addTipPipe, isGreyPixel, autoTip, hasTipPicture, pictureCoverage, tipPicture, tipPictureOf, type TipPipe } from "./tip";
 
 // ---- the PNG's text
 
@@ -554,7 +554,8 @@ export function readGih(b: Uint8Array): { pipe: TipPipe; pictures: Array<NonNull
 /** RGBA pixels of a picture file (PNG, JPEG…), or null. */
 export async function pictureOf(bytes: Uint8Array): Promise<{ w: number; h: number; px: Uint8ClampedArray } | null> {
   try {
-    const bmp = await createImageBitmap(new Blob([bytes as BlobPart]));
+    // (its pixels as the file has them: no colour handling, no premultiplying)
+    const bmp = await createImageBitmap(new Blob([bytes as BlobPart]), { colorSpaceConversion: "none", premultiplyAlpha: "none" });
     const c = document.createElement("canvas");
     c.width = bmp.width;
     c.height = bmp.height;
@@ -621,7 +622,7 @@ export async function addTipFile(name: string, bytes: Uint8Array): Promise<boole
   for (let i = 0; i < a.length; i++) {
     const o = i * 4;
     a[i] = pictureCoverage(pic.px[o]!, pic.px[o + 1]!, pic.px[o + 2]!, pic.px[o + 3]!);
-    kept ||= pic.px[o + 3]! < 255 || pic.px[o] !== pic.px[o + 1] || pic.px[o] !== pic.px[o + 2];
+    kept ||= pic.px[o + 3]! < 255 || !isGreyPixel(pic.px[o]!, pic.px[o + 1]!, pic.px[o + 2]!);
   }
   // (a picture of greys with nothing see-through is only a mask, as the original's; any other keeps its pixels for its Application)
   addTipPicture(name, pic.w, pic.h, a, kept ? pic.px : undefined);
