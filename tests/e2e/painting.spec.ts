@@ -239,6 +239,8 @@ test.describe("the Painting view", () => {
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);
     await p.keyboard.press("Delete");
+    // (shown cleared at once, the paper there, while the stroke may still paint behind)
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.paintingShownPixel(400, 175)![0]), { timeout: 1_000 }).toBeGreaterThan(240);
     await expect.poll(async () => (await pixel(p, 400, 175, s0.active))![3], { timeout: 60_000 }).toBe(0);
     expect((await state(p)).strokes).toBe(strokesWas + 1);
     await p.keyboard.press("Control+z");
@@ -5047,6 +5049,24 @@ test.describe("the Painting view", () => {
     await bm.getByRole("button", { name: "Activate" }).click();
     await expect.poll(async () => (await state(p)).brushes.some((b) => b.id === "file:Dot_Stamp.kpp")).toBe(true);
     await bm.getByRole("button", { name: "Close" }).click();
+    // a default brush whose tip is a picture of greys (Bristles-2 Flat Rough), over paint: its white paints nothing, as the original's
+    const s1 = await state(p);
+    await command(p, "painting.brush", { id: "round-hard" });
+    await command(p, "painting.size", { px: 120 });
+    await command(p, "painting.colour", { hex: "#202020" });
+    await stroke(p, [[300, 500, 1], [700, 500, 1]]);
+    await command(p, "painting.brush", { id: "file:f)_Bristles-2_Flat_Rough.kpp" });
+    await command(p, "painting.size", { px: 40 });
+    await stroke(p, [[320, 500, 1], [680, 500, 1]]);
+    const light = await p.evaluate((layer) => {
+      const d = window.__canvastDebug, out: string[] = [];
+      for (let y = 476; y <= 524; y += 4) for (let x = 330; x <= 670; x += 4) {
+        const c = d.paintingPixel(x, y, layer)!;
+        if (c[3]! < 250 || c[0]! > 96) out.push(`${x},${y}: ${c.join(" ")}`);
+      }
+      return out.length > 6 ? [...out.slice(0, 6), `${out.length} in all`] : out;
+    }, s1.active);
+    expect(light, "Bristles-2 Flat Rough lightened or cut the paint under it").toEqual([]);
   });
   test("the selection bar, as the original's: shown only with a selection, below it; its buttons; pinned at the bottom; moved by its grip; Crop to selection with undo and redo", async ({ app }) => {
     const p = app.page;

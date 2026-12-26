@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.483 — Clear shows at once after a big stroke (2026-12-26)
+
+- **Fixed:** in the painting tool, Delete on the whole layer right after a big stroke shows the layer cleared at once; the stroke is finished behind it, so Undo still brings it back ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `clearAtOnce`: a Clear waiting behind strokes leaves its layer out of the picture (`peek`) and stops showing the earlier strokes' previews until it runs; the preview copy's layer is cleared for strokes begun after it.
+- painting.spec: the cleared layer is shown within a second of Delete; a default grey picture tip (Bristles-2 Flat Rough) never lightens the paint under it.
+
 ## 1.4.482 — Delete and Undo wait for a big stroke (2026-12-26)
 
 - **Fixed:** in the painting tool, Delete, Undo or another change made right after a big stroke waits for the stroke to finish, the app going on meanwhile, instead of stopping until it is done ([The Painting view](MANUAL.md#the-painting-view)).
