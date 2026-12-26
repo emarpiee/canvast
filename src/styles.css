@@ -4532,6 +4532,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-colours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
 /* (the Colour panel's two squares: the one swatch rule, below with the Palette's, sized here) */
 .pt-colours > .pt-swatch { flex: none; width: var(--ctl); }
+/* (the colour model's and the view's lists at the row's right end, away from the colours) */
+.pt-colours > .cp-bar-out { margin-inline-start: auto; }
 /* (the picker's tool buttons in the panel's top right corner, where its row of squares leaves room) */
 .pt-colours > .pt-swatch.is-main { width: calc(var(--ctl) * 1.4); box-shadow: var(--hud-lift); }
 /* the colour history and the colours from the image: a strip standing beside the selector or lying under it, its squares in lines */
@@ -4547,7 +4549,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-strip[data-align="horizontal"] { grid-column: 1 / -1; }
 /* (lying down, its button comes first, before its colours, where the eye starts the row) */
 .pt-strip[data-align="horizontal"] > :not(.pt-strip-cells) { order: -1; }
-.pt-strip[data-align="vertical"] { flex-direction: column; grid-row: 1; align-self: stretch; min-height: 0; }
+.pt-strip[data-align="vertical"] { flex-direction: column; align-items: center; grid-row: 1; align-self: stretch; min-height: 0; }
+/* (lying down, its button in the middle of the first line of colours, beside them) */
+.pt-strip[data-align="horizontal"] > :not(.pt-strip-cells) { margin-block-start: calc(var(--s-1) + (var(--pt-patch) - var(--ctl)) / 2); }
 /* (its colours spaced as the picker's saved colours, with room around them so their rings are never cut where it scrolls) */
 .pt-strip-cells { display: grid; gap: var(--cp-gap-sm); padding: var(--s-1); min-width: 0; min-height: 0; }
 .pt-strip[data-align="horizontal"] .pt-strip-cells { flex: 1; grid-auto-flow: column; grid-template-rows: repeat(var(--pt-lines), var(--pt-patch)); grid-auto-columns: var(--pt-patch); overflow-x: auto; padding-bottom: var(--s-4); }
@@ -4555,7 +4559,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
    its own, and its width is its lines') */
 .pt-strip[data-align="vertical"] .pt-strip-cells { flex: 1; align-content: start; grid-template-columns: repeat(var(--pt-lines), var(--pt-patch)); grid-auto-rows: var(--pt-patch); overflow-y: auto; }
 /* (its scrollbar has its own room beside the colours, never over them: the colours are never cut where it scrolls) */
-.pt-strip:not(.is-fixed)[data-align="vertical"] .pt-strip-cells { contain: size; scrollbar-gutter: stable; width: calc(var(--pt-lines) * var(--pt-patch) + (var(--pt-lines) - 1) * var(--cp-gap-sm) + 2 * var(--s-1) + var(--scroll-size)); }
+/* (the room on both sides, so its colours stand in the strip's middle, under its button) */
+.pt-strip:not(.is-fixed)[data-align="vertical"] .pt-strip-cells { contain: size; scrollbar-gutter: stable both-edges; width: calc(var(--pt-lines) * var(--pt-patch) + (var(--pt-lines) - 1) * var(--cp-gap-sm) + 2 * var(--s-1) + 2 * var(--scroll-size)); }
 .pt-strip.is-fixed[data-align="horizontal"] .pt-strip-cells { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: repeat(auto-fill, var(--pt-patch)); grid-auto-rows: var(--pt-patch); overflow: visible; }
 .pt-strip.is-fixed[data-align="vertical"] .pt-strip-cells { max-height: none; overflow: visible; }
 
