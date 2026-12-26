@@ -2282,9 +2282,6 @@ test.describe("the Painting view", () => {
     await expect(vec.locator("#toolbar > .rail")).toHaveCount(0);
     for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(tools.locator(hidden)).toBeHidden();
     // a shape dragged out with the canvas's Shape tool, then filled blue from the toolbar's command
-    const said: string[] = [];
-    p.on("console", (m) => void (m.type() === "error" || m.type() === "warning" ? said.push(m.text().slice(0, 300)) : 0));
-    p.on("pageerror", (e) => void said.push(`pageerror ${e.message} ${e.stack?.split("\n").slice(0, 4).join(" | ")}`));
     await tools.locator('[data-tool="shape"]').click();
     // (its kinds: a small bar beside the toolbox, as the canvas view's, outside its panel: the toolbox never scrolls sideways for them)
     await expect(tools.locator('[data-fly="shape"]')).toBeVisible();
@@ -2297,15 +2294,17 @@ test.describe("the Painting view", () => {
     await expect(tools.locator('.rail-tools [data-tool="shape"]')).toHaveAttribute("aria-checked", "true");
     await expect(tools.locator('.rail-tools [data-tool="select"]')).toHaveAttribute("aria-checked", "false");
     await expect(tools.locator('[data-fly="shape"]')).toBeVisible();
-    // (and its options at the top of the painting, as the canvas shows a tool's: its chips)
-    const topChips = (): Promise<unknown> => p.evaluate(() => {
-      const all = [...document.querySelectorAll<HTMLElement>(".props-chips")].map((e) => ({ inVector: !!e.closest(".pt-vector"), optbar: e.hasAttribute("data-optbar"), hidden: e.hidden, display: getComputedStyle(e).display, chips: e.querySelectorAll("[data-vchip]").length, top: Math.round(e.getBoundingClientRect().top) }));
-      const t = all.find((e) => e.inVector) ?? null;
-      const bar = document.querySelector<HTMLElement>(".pt-vector .toolbar");
-      const bars = [...document.querySelectorAll<HTMLElement>(".toolbar")].map((e) => `${e.parentElement?.id || e.parentElement?.className}>${e.getAttribute("aria-label")}:${e.hidden ? "h" : ""}${e.hasAttribute("data-parked") ? "p" : ""}:${e.closest(".pt-vector") ? "V" : ""}:${[...e.querySelectorAll<HTMLElement>(".tb-group")].filter((g) => !g.hidden).map((g) => g.dataset["for"]).join("/")}`);
-      return t ? { ...t, all, bars, bar: bar ? { parked: bar.hasAttribute("data-parked"), hidden: bar.hidden, sections: bar.querySelectorAll("[data-section]:not([hidden])").length, groups: [...bar.querySelectorAll<HTMLElement>(".tb-options-row > .tb-group")].filter((g) => (g.dataset["for"] ?? "").includes("shape")).map((g) => `${g.dataset["for"]}:${g.hidden ? "h" : ""}${g.hasAttribute("data-off") ? "o" : ""}:${[...(g.querySelector(":scope > .tb-row") ?? g).children].filter((c) => !(c as HTMLElement).hidden && !c.hasAttribute("data-off")).length}`), pressed: [...document.querySelectorAll<HTMLElement>('.pt-vector-tools [data-tool][aria-checked="true"], #toolbar [data-tool][aria-checked="true"]')].map((e) => e.dataset["tool"]) } : null } : { all };
+    // (and its options at the top of the painting, as the canvas shows a tool's: the Tool options bar, or its chips, seen inside the layer's box)
+    const shownTop = (): Promise<string> => p.evaluate(() => {
+      const box = document.querySelector(".pt-vector")!.getBoundingClientRect();
+      const seen = (e: HTMLElement | null): boolean => { if (!e || e.closest("[hidden]")) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1; };
+      const bar = document.querySelector<HTMLElement>('.pt-vector #toolbar > .toolbar[aria-label="Tool options"]'), chips = document.querySelector<HTMLElement>(".pt-vector .props-chips");
+      return seen(bar) && bar!.querySelector(".tb-group:not([hidden])") ? "bar" : seen(chips) && chips!.querySelector("[data-vchip]") ? "chips" : "none";
     });
-    await expect.poll(async () => { const t = (await topChips()) as { hidden?: boolean; chips?: number } | null; return !!t && !t.hidden && (t.chips ?? 0) > 0; }, { timeout: 3_000 }).toBe(true).catch(async (e: unknown) => { throw new Error(`the Shape tool's chips at the top: ${JSON.stringify(await topChips())} ${JSON.stringify(said)}`, { cause: e }); });
+    await expect.poll(shownTop, { timeout: 3_000 }).toBe("bar");
+    await p.evaluate(() => window.__canvastDebug.setSetting("ui.properties", "near"));
+    await expect.poll(shownTop, { timeout: 3_000 }).toBe("chips");
+    await p.evaluate(() => window.__canvastDebug.setSetting("ui.properties", "bar"));
     const a = await screenOf(p, 200, 150), b = await screenOf(p, 400, 300);
     await p.mouse.move(a.x, a.y);
     await p.mouse.down();
