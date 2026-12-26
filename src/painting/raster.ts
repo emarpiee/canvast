@@ -5,7 +5,7 @@
  * gradient shows no bands. The dab's shape comes from its tip (`tip.ts`).
  */
 import type { Shape } from "./tip";
-import { nativeDab, nativeStamp, type NativeLay, type NativeTexture } from "./native-dab";
+import { nativeCoverBytes, nativeDab, nativeStamp, type NativeLay, type NativeTexture } from "./native-dab";
 /** The coverage of a stroke is kept in pieces of this size (larger than a layer's squares: a dab reaches few of them). */
 const TILE = 256;
 
@@ -213,6 +213,8 @@ export class Coverage {
   pixels(b: { x0: number; y0: number; x1: number; y1: number }, rgb: readonly [number, number, number], sel: Uint8Array | null, masked: { cov: Coverage; f: (m: number, a: number) => number } | null = null): ImageData {
     const w = b.x1 - b.x0, h = b.y1 - b.y0, img = new ImageData(w, h), out = img.data;
     const [R, G, B] = rgb;
+    // (plain, the usual case: each square's part shown by the compiled loop, the same bytes)
+    if (!masked && !sel && this.nativeBytes(b, rgb, out)) return img;
     for (let y = b.y0; y < b.y1; y++) {
       const ty = Math.floor(y / TILE), by = ty * TILE, brow = (y & 3) << 2;
       let o = (y - b.y0) * w * 4;
@@ -248,6 +250,23 @@ export class Coverage {
       }
     }
     return img;
+  }
+
+  /** `pixels` with no mask and no selection, a square at a time by the compiled loop; false when it cannot (`out` is then left to it). */
+  private nativeBytes(b: { x0: number; y0: number; x1: number; y1: number }, rgb: readonly [number, number, number], out: Uint8ClampedArray): boolean {
+    const w = b.x1 - b.x0;
+    for (let ty = Math.floor(b.y0 / TILE); ty * TILE < b.y1; ty++)
+      for (let tx = Math.floor(b.x0 / TILE); tx * TILE < b.x1; tx++) {
+        const t = this.tiles.get(ty * this.cols + tx);
+        if (!t) continue;
+        const bx = tx * TILE, by = ty * TILE;
+        const xa = Math.max(b.x0, bx), ya = Math.max(b.y0, by), xb = Math.min(b.x1, bx + TILE), yb = Math.min(b.y1, by + TILE);
+        if (!nativeCoverBytes(t, this.colours.get(ty * this.cols + tx), rgb, TILE, bx, by, xa, ya, xb, yb, out, w, b.x0, b.y0)) {
+          out.fill(0);
+          return false;
+        }
+      }
+    return true;
   }
 
   /** Coverage worked out elsewhere (the graphics card), `w` per row, laid over the box as it is. */

@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { nativeBox, nativeDab, nativeTexture, startNativeDab, type NativeTexture } from "../../src/painting/native-dab";
+import { native, nativeBox, nativeDab, nativeTexture, startNativeDab, type NativeTexture } from "../../src/painting/native-dab";
 import { Coverage, flowMode, plainLook } from "../../src/painting/raster";
 import { autoShape, autoTip, pictureShape, type Shape } from "../../src/painting/tip";
 import { TEXTURE_MODES } from "../../src/painting/brushes";
 import { textureFn } from "../../src/painting/resources";
+
+// (Node has no ImageData: what `Coverage.pixels` fills)
+(globalThis as { ImageData?: unknown }).ImageData ??= class { data: Uint8ClampedArray; constructor(w: number, h: number) { this.data = new Uint8ClampedArray(w * h * 4); } };
 
 // The compiled tip loops (ADR 0213) give each pixel the very value its tip's `at` gives, read as Coverage.stamp reads it.
 describe("compiled dab loops", () => {
@@ -94,6 +97,13 @@ describe("compiled dab loops", () => {
       for (const [k, v] of ca) wrong += v.filter((c, i) => c !== cb.get(k)![i]).length;
       expect(wrong, `${own ? "picture" : "one colour"}, wash ${wash}`).toBe(0);
       expect([...ca.values()].some((v) => v.some((c) => c > 0))).toBe(true);
+      // (shown as pixels by the compiled loop: the very bytes of the JavaScript, over squares' edges and a box from an odd corner)
+      for (const box of [{ x0: 0, y0: 0, x1: 400, y1: 300 }, { x0: 37, y0: 251, x1: 399, y1: 263 }]) {
+        native.on = false;
+        const js = a.pixels(box, [17, 200, 99], null).data;
+        native.on = true;
+        expect(Array.from(a.pixels(box, [17, 200, 99], null).data), `${own ? "picture" : "one colour"} shown`).toEqual(Array.from(js));
+      }
     }
   });
   it("lay a texture as the JavaScript does, in every mode", async () => {
@@ -121,6 +131,14 @@ describe("compiled dab loops", () => {
       let off = 0;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (got[y * w + x] !== t(x - 5, y + 3, cov[y * w + x]!)) off++;
       expect(off, `box ${mode}${soft ? " soft" : ""}`).toBe(0);
+      if (mode === TEXTURE_MODES[0] && !soft) {
+        // (a stroke of one colour, with no colours of its own, shown as pixels: the same bytes)
+        native.on = false;
+        const js = Array.from(a.pixels({ x0: 3, y0: 1, x1: 300, y1: 200 }, [250, 3, 128], null).data);
+        native.on = true;
+        expect(Array.from(a.pixels({ x0: 3, y0: 1, x1: 300, y1: 200 }, [250, 3, 128], null).data)).toEqual(js);
+        expect(js.some((v) => v > 0)).toBe(true);
+      }
     }
     expect(painted).toBeGreaterThan(TEXTURE_MODES.length);
   });

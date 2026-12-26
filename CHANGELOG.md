@@ -1,12 +1,14 @@
 # Changelog
 
-## 1.4.475 — Faster smudge brushes with a texture (2026-12-26)
+## 1.4.475 — Faster big brushes and textured smudge (2026-12-26)
 
 - **Changed:** in the painting tool, colour smudge brushes with a texture (thick paint and knife brushes among them) work their texture out in the fast compiled code: big strokes keep up better, with the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+- **Changed:** in the painting tool, a stroke is turned into the pixels shown by the fast compiled code too: big brushes keep up better, with the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).
 
 ### For developers
 
 - `tex_box` (`native/dab`) and `nativeTexture` pass a box of coverages through a texture; `colourSmudge` uses them; `painting-native-dab.test.ts` checks every mode against `textureFn`.
+- `cov_bytes` and `nativeCoverBytes`: `Coverage.pixels` with no mask and no selection, a square at a time; the same test checks its bytes against the JavaScript.
 - `scripts/bench-hand.mjs`: the desktop app in a throwaway workspace and profile, every stroke painted by hand timed and profiled.
 
 ## 1.4.474 — No hang after a long stroke (2026-12-26)

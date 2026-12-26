@@ -372,3 +372,39 @@ pub extern "C" fn tex_box(x0: f64, y0: f64, w: u32, h: u32, tex_mode: i32, tex_s
     }
     1
 }
+
+/// A stroke's coverage shown as pixels (`Coverage.pixels` with no mask and no selection), for a part of a square: its coverage in
+/// `piece` (`w` × `h`, from painting pixel (x0, y0)), its own colours in `tint` when `own` (else r, g, b everywhere), written to `px_out`
+/// as 8-bit RGBA, alpha the coverage rounded with ordered noise: the same bytes.
+static mut PX: [u8; PIECE_LEN * 4] = [0; PIECE_LEN * 4];
+#[no_mangle]
+pub extern "C" fn px_out() -> *mut u8 { core::ptr::addr_of_mut!(PX) as *mut u8 }
+const BAYER: [f64; 16] = [0.5 / 16.0, 8.5 / 16.0, 2.5 / 16.0, 10.5 / 16.0, 12.5 / 16.0, 4.5 / 16.0, 14.5 / 16.0, 6.5 / 16.0, 3.5 / 16.0, 11.5 / 16.0, 1.5 / 16.0, 9.5 / 16.0, 15.5 / 16.0, 7.5 / 16.0, 13.5 / 16.0, 5.5 / 16.0];
+/// A number put in a `Uint8ClampedArray`: clamped, rounded half to even.
+#[inline(always)]
+fn clamped8(v: f64) -> u8 { if !(v > 0.0) { 0 } else if v >= 255.0 { 255 } else { v.round_ties_even() as u8 } }
+#[no_mangle]
+pub extern "C" fn cov_bytes(w: u32, h: u32, x0: u32, y0: u32, own: u32, r: f64, g: f64, b: f64) -> u32 {
+    let (w, h) = (w as usize, h as usize);
+    if w * h > PIECE_LEN { return 0; }
+    let (t, ct, px) = unsafe { (&*core::ptr::addr_of!(PIECE), &*core::ptr::addr_of!(TINT), &mut *core::ptr::addr_of_mut!(PX)) };
+    let (r8, g8, b8) = (clamped8(r), clamped8(g), clamped8(b));
+    for j in 0..h {
+        let brow = (((y0 as usize + j) & 3) << 2) as usize;
+        for i in 0..w {
+            let k = j * w + i;
+            let o = k * 4;
+            px[o] = 0; px[o + 1] = 0; px[o + 2] = 0; px[o + 3] = 0;
+            let a = t[k] as f64;
+            if a <= 0.0 { continue; }
+            let v = (a * 255.0 + BAYER[brow + ((x0 as usize + i) & 3)]).floor();
+            if v <= 0.0 { continue; }
+            if own != 0 {
+                let c = k * 3;
+                px[o] = clamped8(ct[c] as f64); px[o + 1] = clamped8(ct[c + 1] as f64); px[o + 2] = clamped8(ct[c + 2] as f64);
+            } else { px[o] = r8; px[o + 1] = g8; px[o + 2] = b8; }
+            px[o + 3] = if v > 255.0 { 255 } else { v as u8 };
+        }
+    }
+    1
+}

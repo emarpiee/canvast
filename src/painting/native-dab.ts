@@ -79,6 +79,8 @@ interface Exports {
   rand2d(seed: number, x: number, y: number): number;
   rgb_room(len: number): number;
   tex_room(len: number): number;
+  px_out(): number;
+  cov_bytes(w: number, h: number, x0: number, y0: number, own: number, r: number, g: number, b: number): number;
   tex_box(x0: number, y0: number, w: number, h: number, mode: number, soft: number, k: number, tw: number, th: number, ox: number, oy: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
 }
@@ -171,6 +173,32 @@ export interface NativeTexture {
   readonly k: number;
 }
 let texIn: Float32Array | null = null, rgbIn: Float32Array | null = null;
+/**
+ * A part of a stroke's square shown as pixels, as `Coverage.pixels` shows it with no mask and no selection: the square `tile` (`size`
+ * px a side, its corner at (bx, by)), its colours `colours` (or `rgb` everywhere), from (xa, ya) to (xb, yb), written into `out` (8-bit
+ * RGBA, `ow` px a row, its corner at painting pixel (ox, oy)). The same bytes; false when it cannot (then show it in JavaScript).
+ */
+export function nativeCoverBytes(tile: Float32Array, colours: Float32Array | undefined, rgb: readonly [number, number, number], size: number, bx: number, by: number, xa: number, ya: number, xb: number, yb: number, out: Uint8ClampedArray, ow: number, ox: number, oy: number): boolean {
+  const e = ready(), w = xb - xa, h = yb - ya;
+  if (!e || w <= 0 || h <= 0 || w * h > pieceLen) return false;
+  if (Q.buffer !== e.memory.buffer) views(e);
+  for (let j = 0; j < h; j++) {
+    const o = (ya - by + j) * size + xa - bx;
+    Q.set(tile.subarray(o, o + w), j * w);
+  }
+  if (colours) {
+    const C = new Float32Array(e.memory.buffer, e.tint(), w * h * 3);
+    for (let j = 0; j < h; j++) {
+      const o = ((ya - by + j) * size + xa - bx) * 3;
+      C.set(colours.subarray(o, o + w * 3), j * w * 3);
+    }
+  }
+  if (!e.cov_bytes(w, h, xa, ya, colours ? 1 : 0, rgb[0], rgb[1], rgb[2])) return false;
+  const px = new Uint8Array(e.memory.buffer, e.px_out(), w * h * 4);
+  for (let j = 0; j < h; j++) out.set(px.subarray(j * w * 4, (j + 1) * w * 4), ((ya - oy + j) * ow + xa - ox) * 4);
+  return true;
+}
+
 /**
  * The coverages `a` of the box `w` × `h` from painting pixel (x0, y0) (a row after another) passed through the texture `tx` in place, as
  * `textureFn` passes each: the same values. False when it cannot (not made yet): pass them in JavaScript.
