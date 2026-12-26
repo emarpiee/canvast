@@ -2877,6 +2877,24 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Enter");
     await expect.poll(async () => await tf()).toBeNull();
     expect((await state(p)).undo).toBe("Transform");
+    // a transform under way, another layer picked, then its own layer deleted: the transform is kept first (on its own layer), then the
+    // layer goes; nothing fails, and Undo brings the layer back, then the transform
+    await command(p, "painting.tool", { tool: "transform" });
+    const bx = (await tf())!.bounds, m0 = await screenOf(p, (bx.x0 + bx.x1) / 2, (bx.y0 + bx.y1) / 2), m1 = await screenOf(p, (bx.x0 + bx.x1) / 2 + 40, (bx.y0 + bx.y1) / 2);
+    await p.mouse.move(m0.x, m0.y);
+    await p.mouse.down();
+    await p.mouse.move(m1.x, m1.y, { steps: 4 });
+    await p.mouse.up();
+    const paper = (await state(p)).layers.find((l) => l.name === "Paper")!.id, count = (await state(p)).layers.length;
+    await command(p, "painting.layerPick", { layer: paper });
+    await command(p, "painting.layerDelete", { layer });
+    expect(await tf()).toBeNull();
+    expect((await state(p)).layers.length).toBe(count - 1);
+    await command(p, "painting.undo");
+    await expect.poll(async () => (await state(p)).layers.length).toBe(count);
+    expect((await state(p)).undo).toBe("Transform");
+    await command(p, "painting.undo");
+    expect((await state(p)).undo).toBe("Transform");
     await command(p, "painting.tool", { tool: "brush" });
   });
 

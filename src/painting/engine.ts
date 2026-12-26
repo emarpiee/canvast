@@ -923,7 +923,26 @@ export class Painting {
    * One change, as one undo step: `fn` changes the layers, their pixels (with `touched`) or the selection; afterwards what it touched is
    * kept. Returns what `fn` returned.
    */
+  /**
+   * A tool's work under way on the layers (a transform or a move shown on them, not kept yet), finished first whenever anything else is
+   * about to change the painting (a layer deleted, a command, undo history): so nothing ever changes under it. Set by the view.
+   */
+  beforeEdit: (() => void) | null = null;
+  /** The layers such a tool shows its work on now: their pictures are never let go of (they hold what is not kept yet). */
+  inUse: () => Iterable<string> = () => [];
+  private finishTool(): void {
+    const f = this.beforeEdit;
+    if (!f) return;
+    // (its own keeping is a change too: not finished again from inside)
+    this.beforeEdit = null;
+    try {
+      f();
+    } finally {
+      this.beforeEdit = f;
+    }
+  }
   change<T>(title: string, fn: () => T, strokes = 0, /** Merged into the last step when that step has the same key (a slider dragged), as the original's. */ merge?: string): T {
+    this.finishTool();
     const was = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
     const out = fn();
     const box = this.dirtyBox();
@@ -1003,6 +1022,7 @@ export class Painting {
   }
   /** The painting made as a copy kept by `keep` was, as one undo step (the original switches with no undo: here undo goes back). */
   backTo(k: object, title: string): void {
+    this.finishTool();
     const s = k as Snapshot, before = this.head;
     if (s === before) return;
     before.refs++;
@@ -1025,6 +1045,7 @@ export class Painting {
     return this.redoSteps.at(-1)?.title ?? null;
   }
   undo(): string | null {
+    this.finishTool();
     const s = this.undoSteps.pop();
     if (!s) return null;
     this.restore(s.before);
@@ -1033,6 +1054,7 @@ export class Painting {
     return s.title;
   }
   redo(): string | null {
+    this.finishTool();
     const s = this.redoSteps.pop();
     if (!s) return null;
     this.restore(s.after);
@@ -1250,12 +1272,12 @@ export class Painting {
   private tileSheet: Canvas | null = null;
   /** Whole pictures let go, the least lately used first, while they take more than `layerPicsBytes` (never one being worked on). */
   trimPics(): void {
-    const each = this.width * this.height * 4, ids = this.canvases.byUse();
+    const each = this.width * this.height * 4, ids = this.canvases.byUse(), used = new Set(this.inUse());
     let over = ids.length * each - this.layerPicsBytes;
     for (const id of ids) {
       if (over <= 0) break;
       const n = this.find(id)?.node;
-      if (!n?.tiles || id === this.active || this.stand?.id === id || this.dirty.has(id)) continue;
+      if (!n?.tiles || id === this.active || this.stand?.id === id || this.dirty.has(id) || used.has(id)) continue;
       this.canvases.cool(id);
       over -= each;
     }

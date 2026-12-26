@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.444 — A transform under way is never lost (2026-12-26)
+
+- **Fixed:** in the painting tool, a layer being transformed (or dragged by the Move tool) no longer disappears when something else is changed meanwhile, and deleting its layer no longer leaves the handles behind with Undo and Reset failing: anything that changes the painting keeps the transform first, as one undo step ([Transform tool](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Painting.beforeEdit` (set by the view) finishes the tools' work under way before any `change`, undo, redo or checkpoint; `Painting.inUse` keeps those layers' pictures from being let go by `trimPics` (which made the transformed layer blank). A transform keeps its own layer (`Tf.root`), not whichever is picked when it is kept. `painting.spec.ts`: a transform, another layer picked, its layer deleted, then undo twice.
+
 ## 1.4.443 — The Colour panel fits whole (2026-12-26)
 
 - **Fixed:** the painting tool's Colour panel no longer scrolls and cuts off its last row of colours: when a row of colours under the wheel appears or grows (the common colours, filled a moment after), the wheel is sized again to leave room for it ([The Painting view](MANUAL.md#the-painting-view)).

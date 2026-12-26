@@ -4731,7 +4731,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   // ---- the Transform tool, as the original's free transform: a box round the layer's paint (or the selection), its handles dragged,
   // shown as it goes; Enter, Apply or another tool keeps it as one step, Escape or Reset takes it back
   // (Perspective mode: its projective matrix, after the free transform's; its handles and drag of their own, as the original's strategies)
-  type Tf = { ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[] };
+  type Tf = { /** The layer (or group) it transforms, whichever is picked meanwhile. */ root: string; ids: string[]; copies: Map<string, Canvas>; sel: Canvas | null; paste?: Canvas; bounds: Box; args: tfm.FreeArgs; start: tfm.FreeArgs; drag: { fn: tfm.Handle; from: tfm.Pt; click: tfm.FreeArgs } | null; hover: tfm.Handle | null; persp: tfm.Projective; pdrag: { fn: tfm.PerspHandle; from: tfm.Pt; click: tfm.Projective } | null; phover: tfm.PerspHandle | null; warp?: Warp; wdrag?: { fn: WarpFn; last: tfm.Pt; at0: tfm.Pt } | null; whover?: WarpFn | null; liq?: LiquifyGrid; ldrag?: { last: tfm.Pt; left: number; painted: boolean; resize?: { x0: number; size0: number } } | null; lhover?: tfm.Pt | null; mesh?: Mesh; mdrag?: { h: NonNullable<MeshHover>; last: tfm.Pt; click: tfm.Pt; start: Mesh; center: tfm.Pt; size: number } | null; mhover?: MeshHover; msel?: string[] };
   /** The Warp mode's points, as the original's: where each started and where it is now, the picked ones, and whether points are being placed. */
   type Warp = { orig: tfm.Pt[]; transf: tfm.Pt[]; sel: number[]; editing: boolean };
   let tf: Tf | null = null;
@@ -4806,7 +4806,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const copy = makeCanvas(p.width, p.height);
       ctxOf(copy).drawImage(p.canvases.get(f.node.id)!, 0, 0);
       const args = tfm.freeArgs(box);
-      tf = { ids: [f.node.id], copies: new Map([[f.node.id, copy]]), sel: null, paste, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
+      tf = { root: f.node.id, ids: [f.node.id], copies: new Map([[f.node.id, copy]]), sel: null, paste, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
       return true;
     }
     const ids: string[] = [];
@@ -4840,7 +4840,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       ctxOf(selCopy).drawImage(sel, 0, 0);
     }
     const args = tfm.freeArgs(box);
-    tf = { ids, copies, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
+    tf = { root: f.node.id, ids, copies, sel: selCopy, bounds: box, args, start: args, drag: null, hover: null, persp: tfm.P_IDENTITY, pdrag: null, phover: null };
     return true;
   }
   /** A Mesh mode drag, as the original's: a handle or node, a side (its two handles), a patch, or the picked nodes (else all) moved, turned or scaled. */
@@ -4918,10 +4918,23 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!t) return ok;
     transformRestore();
     tf = null;
-    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : ops.transformLayer(painting!, painting!.active, tfMap(t));
+    const r = t.paste ? ops.pasteInto(painting!, t.ids[0]!, t.paste, tfMap(t)) : !tfChanged(t) ? ok : ops.transformLayer(painting!, t.root, tfMap(t));
     if (r.ok && (t.paste || tfChanged(t))) changed();
     redraw();
     return r;
+  }
+  /**
+   * The tools' work under way on the layers (a transform, a move being dragged) finished and kept: before anything else changes the
+   * painting (`Painting.beforeEdit`), or before another painting is shown.
+   */
+  function finishTools(): void {
+    if (moving) endMove();
+    if (tf) transformEnd();
+  }
+  /** A painting told what the tools are doing on it: finished before it is changed, and their layers' pictures kept. */
+  function hookTools(p: Painting): void {
+    p.beforeEdit = () => void (painting === p && finishTools());
+    p.inUse = () => (painting !== p ? [] : [...(tf?.ids ?? []), ...(moving?.copies.keys() ?? [])]);
   }
   /** The box, its eight handles and the pivot, as the original draws them: a wide light grey pen under a thin black one, faint while dragged. */
   function drawTransform(): void {
@@ -6494,10 +6507,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** Show an open painting as it was left. */
   function load(d: Doc): void {
     settle();
+    finishTools();
     cancelStroke();
     current = d;
     lifted = null;
     painting = d.p;
+    hookTools(d.p);
     name = d.name;
     unsaved = d.unsaved;
     localPies = d.localPies;
