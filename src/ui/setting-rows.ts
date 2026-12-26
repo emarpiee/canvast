@@ -26,7 +26,7 @@ export type SettingValue = number | string | boolean;
  * its name (a lock). Double-click on the name or the range: its usual value.
  */
 export function settingRowHtml(s: Setting, v: SettingValue, extra = "", /** Unique among the panels that can be open together. */ idPrefix = "pg-n-"): string {
-  if (s.t === "range") return `<div class="adj-row" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label>${s.exp ? `<input type="range" min="0" max="${PLACES}" step="1" value="${placeOf(s, Number(v))}" aria-label="${esc(s.label)}">` : `<input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)}">`}<input type="number" class="adj-num" id="${idPrefix}${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)} value">${s.switch ? `<button type="button" class="layer-btn adj-switch" data-switch="${esc(s.switch.k)}" aria-pressed="false" title="${esc(s.switch.label)}" aria-label="${esc(s.switch.label)}">${(ICONS as Record<string, string>)[s.switch.icon] ?? ""}</button>` : ""}</div>`;
+  if (s.t === "range") return `<div class="adj-row${s.field ? " is-field" : ""}" data-k="${s.k}"><label class="adj-label" for="${idPrefix}${s.k}">${esc(s.label)}${extra}</label>${s.field ? "" : s.exp ? `<input type="range" min="0" max="${PLACES}" step="1" value="${placeOf(s, Number(v))}" aria-label="${esc(s.label)}">` : `<input type="range" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)}">`}<input type="number" class="adj-num" id="${idPrefix}${s.k}" min="${s.min}" max="${s.max}" step="${s.step}" value="${v}" aria-label="${esc(s.label)} value">${s.switch ? `<button type="button" class="layer-btn adj-switch" data-switch="${esc(s.switch.k)}" aria-pressed="false" title="${esc(s.switch.label)}" aria-label="${esc(s.switch.label)}">${(ICONS as Record<string, string>)[s.switch.icon] ?? ""}</button>` : ""}</div>`;
   if (s.t === "toggle") return `<div class="adj-row pg-line" data-k="${s.k}"><label class="pg-check"><input type="checkbox"${v ? " checked" : ""}> <span>${esc(s.label)}</span>${extra}</label></div>`;
   // (more than a few: a dropdown, one line, however many there are)
   if (s.t === "choice" && (s.opts.length > MOST_BUTTONS || s.dropdown)) return `<div class="adj-row has-select" data-k="${s.k}"><span class="adj-label">${esc(s.label)}${extra}</span><select data-choice aria-label="${esc(s.label)}">${optionsHtml(s.opts, v)}</select></div>`;
@@ -58,10 +58,10 @@ export function bindSettingRow(r: HTMLElement, s: Setting, get: (k: string) => S
     reset();
   });
   if (s.t === "range") {
-    const range = r.querySelector<HTMLInputElement>("input[type=range]")!, num = r.querySelector<HTMLInputElement>("input[type=number]")!;
+    const range = r.querySelector<HTMLInputElement>("input[type=range]"), num = r.querySelector<HTMLInputElement>("input[type=number]")!;
     // commands: (set and reset run the owner's command)
-    range.addEventListener("input", () => { const v = valueAt(s, Number(range.value)); num.value = String(v); set(s.k, v); });
-    liveNumber(num, (x) => { range.value = String(placeOf(s, x)); set(s.k, Math.min(s.max, Math.max(s.min, x))); });
+    range?.addEventListener("input", () => { const v = valueAt(s, Number(range.value)); num.value = String(v); set(s.k, v); });
+    liveNumber(num, (x) => { if (range) range.value = String(placeOf(s, x)); set(s.k, Math.min(s.max, Math.max(s.min, x))); });
   // commands: (set and reset run the owner's command)
   } else if (s.t === "toggle") r.querySelector("input")!.addEventListener("change", (e) => set(s.k, (e.target as HTMLInputElement).checked));
   // commands: (set and reset run the owner's command)
@@ -166,7 +166,31 @@ export function mountSettings(host: HTMLElement, o: {
       if (b) b.disabled = !changed(sec);
     }
   };
+  // (while a pointer is held in the rows (a slider or a number dragged), a row made again under it would stop following it, issue #2:
+  // the values are put in the rows there, and they are made again once it is let go)
+  let held = false, owed = false;
+  // view-state: (a press in the rows: they are not made again under it until it is let go)
+  host.addEventListener("pointerdown", () => {
+    held = true;
+    const up = (): void => {
+      document.removeEventListener("pointerup", up, true);
+      document.removeEventListener("pointercancel", up, true);
+      held = false;
+      if (owed) {
+        owed = false;
+        if (host.isConnected) build();
+      }
+    };
+    // view-state: (the press let go, wherever the pointer is)
+    document.addEventListener("pointerup", up, true);
+    // view-state: (the press taken away)
+    document.addEventListener("pointercancel", up, true);
+  }, true);
   const build = (): void => {
+    if (held) {
+      owed = true;
+      return values();
+    }
     host.innerHTML = o.sections().filter((sec) => items(sec).length).map((sec) => `<div class="adj-group${o.namesOver ? " is-names-over" : ""}${items(sec).some((s) => s.t === "range" && s.switch) ? " has-switches" : ""}">${o.noHeads ? "" : groupHeadHtml(sec.title, changed(sec))}${items(sec).map((s) => settingRowHtml(s, o.get(s.k), o.extra?.(s) ?? "", o.idPrefix)).join("")}</div>`).join("");
     const all = o.sections().flatMap((x) => x.items);
     for (const r of host.querySelectorAll<HTMLElement>("[data-k]")) {
@@ -196,6 +220,10 @@ export function mountSettings(host: HTMLElement, o: {
     const want = o.sections().flatMap((sec) => items(sec).map((x) => x.k)).join("|");
     const have = [...host.querySelectorAll<HTMLElement>("[data-k]")].map((r) => r.dataset["k"]).join("|");
     if (want !== have) return build();
+    values();
+  };
+  /** The values put in the rows there now (a field in use keeps what is typed or dragged). */
+  const values = (): void => {
     for (const r of host.querySelectorAll<HTMLElement>("[data-k]")) {
       const v = o.get(r.dataset["k"]!);
       const st = all().find((x) => x.k === r.dataset["k"]);

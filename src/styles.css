@@ -803,6 +803,11 @@ dialog.confirm .confirm-facts { display: grid; grid-template-columns: max-conten
 dialog.confirm .confirm-facts dt { color: var(--hud-muted); }
 /* (Export Advanced: what a flat file loses) */
 dialog.confirm .pt-loses { margin: 0 0 var(--s-8); padding-left: var(--s-14); color: var(--hud-muted); }
+/* Export Advanced: the file it makes, its name and the extension of the type chosen; what a flat picture loses, a quiet note under it */
+dialog.confirm .pt-export-file { margin: 0 0 var(--s-6); font: var(--font-ui); color: var(--hud-fg); overflow-wrap: anywhere; }
+dialog.confirm .pt-export-file [data-ext] { color: var(--hud-muted); }
+dialog.confirm .pt-loses-note { margin: 0 0 var(--s-8); padding: var(--s-6) var(--s-8); border-radius: var(--r-sm); background: var(--hud-hover); color: var(--hud-muted); }
+dialog.confirm .pt-loses-note > .pt-loses { margin: var(--s-2) 0 0; }
 dialog.confirm .confirm-facts dd { margin: 0; font-weight: var(--weight-medium); overflow-wrap: anywhere; }
 dialog.confirm .confirm-sub { margin: 0 0 var(--s-4); font-size: var(--text-sm); font-weight: var(--weight-semibold); color: var(--hud-muted); }
 dialog.confirm .confirm-list { display: grid; gap: var(--s-4); margin: 0 0 var(--s-6); padding: 0; list-style: none; }
@@ -1018,6 +1023,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .adj-adv[hidden] { display: none; }
 .adj-row input[type="range"] { width: 100%; min-width: 0; }
 .adj-num { width: 100%; } /* (the look: the one field style) */
+.adj-row.is-field > .adj-num { grid-column: 3; } /* (a number alone: at the row's right edge, under the other rows' numbers) */
 .adj-map { display: grid; gap: var(--s-4); }
 .adj-map select { width: 100%; height: var(--field-h); color: var(--hud-fg); }
 .adj-map-bar { display: block; height: var(--sp-8); border-radius: var(--r-sm); border: var(--line-w) solid var(--hud-border); }

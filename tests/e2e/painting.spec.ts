@@ -3614,6 +3614,24 @@ test.describe("the Painting view", () => {
     await ex.getByRole("spinbutton", { name: "Width value" }).fill("400");
     await ex.getByRole("spinbutton", { name: "Width value" }).press("Tab");
     await expect(ex.getByRole("spinbutton", { name: "Height value" })).toHaveValue("300");
+    // the size in numbers alone (no slider over thousands of pixels); the link beside Width unlinked, the height stays as it is
+    await expect(ex.getByRole("slider", { name: "Width" })).toHaveCount(0);
+    await ex.getByRole("button", { name: "Keep aspect ratio" }).click();
+    await ex.getByRole("spinbutton", { name: "Width value" }).fill("500");
+    await ex.getByRole("spinbutton", { name: "Width value" }).press("Tab");
+    await expect(ex.getByRole("spinbutton", { name: "Height value" })).toHaveValue("300");
+    // the file it makes is named over the rows, with the type's extension
+    await expect(ex.locator(".pt-export-file [data-ext]")).toHaveText(".png");
+    await ex.getByRole("button", { name: "JPEG", exact: true }).click();
+    await expect(ex.locator(".pt-export-file [data-ext]")).toHaveText(".jpg");
+    // a slider held and dragged past the window's edge keeps following the pointer (the rows are not made again under it)
+    const q = await ex.getByRole("slider", { name: "Quality" }).boundingBox();
+    await p.mouse.move(q!.x + q!.width / 2, q!.y + q!.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(q!.x + q!.width * 0.6, q!.y + q!.height / 2, { steps: 4 });
+    await p.mouse.move(q!.x + q!.width + 120, q!.y + 90, { steps: 6 });
+    await p.mouse.up();
+    await expect(ex.getByRole("spinbutton", { name: "Quality value" })).toHaveValue("100");
     await ex.getByRole("button", { name: "Cancel" }).click();
     // Create Template From Image: an OpenRaster file of the name, tagged "template"; New From Template opens a copy, not tied to it
     await command(p, "painting.docTemplate", { name: "Comic page" });

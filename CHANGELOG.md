@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.441 — Sliders keep following, and a clearer Export Advanced (2026-12-26)
+
+- **Fixed:** a slider held in a window or panel (Export Advanced, the Image windows, layer properties, filters, the brush editor and every other set of settings rows) keeps following the pointer when it leaves the slider or the window: the rows were made again under it on every change, which let go of it ([Exporting](MANUAL.md#the-painting-view)).
+- **Changed:** Export Advanced is clearer: the file's name over it with the extension of its type, what a flat picture loses as a quiet note, the groups File, Picture and Size, and the width, height and resolution as numbers (no slider over thousands of pixels) with the width and height linked by the link beside Width, as in Scale To New Size ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `mountSettings` no longer makes its rows again while a pointer is held in them: `build` then puts the values in the rows there, and builds once the pointer is let go (anywhere). A range setting with `field: true` is a number alone, no slider. `painting.spec.ts` drags Export Advanced's Quality past the window's edge, and checks its size fields, the link and the file's extension.
+
 ## 1.4.440 — Lifting a big brush no longer freezes the app (2026-12-26)
 
 - **Fixed:** in the painting tool, lifting the pen after a stroke with a very big or slow brush no longer freezes the app while the paint that is still waiting is painted: it goes on painting frame by frame with the view free, and anything done next (another stroke, Undo, a menu) finishes the stroke first ([The Painting view](MANUAL.md#the-painting-view)).

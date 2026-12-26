@@ -22,7 +22,7 @@ type Base = {
 export interface RowSwitch { readonly k: string; readonly label: string; /** Its icon's name in ui/icons. */ readonly icon: string }
 export type Setting = Base &
   (
-    | { readonly t: "range"; readonly min: number; readonly max: number; readonly step: number; readonly def: number; /** The usual span, which Randomize keeps to (the whole span can be slow or empty). */ readonly usual: readonly [number, number]; /** The slider gives small values more room: the value grows as its place to this power (3: a cube). */ readonly exp?: number; /** A switch at the end of its row (pressure for a brush's size): another setting's on or off, an icon button held down while on. */ readonly switch?: RowSwitch }
+    | { readonly t: "range"; readonly min: number; readonly max: number; readonly step: number; readonly def: number; /** The usual span, which Randomize keeps to (the whole span can be slow or empty). */ readonly usual: readonly [number, number]; /** The slider gives small values more room: the value grows as its place to this power (3: a cube). */ readonly exp?: number; /** A switch at the end of its row (pressure for a brush's size): another setting's on or off, an icon button held down while on. */ readonly switch?: RowSwitch; /** A number alone, no slider: a value with no span worth sliding over (a size in pixels, a resolution). */ readonly field?: true }
     | { readonly t: "choice"; readonly opts: readonly (readonly [string, string, string?])[]; readonly def: string; /** A dropdown however few there are: its names do not fit side by side. */ readonly dropdown?: true }
     | { readonly t: "toggle"; readonly def: boolean }
     /** A colour "#rrggbb"; with `hide`, "" means none (the eye of the panel). */

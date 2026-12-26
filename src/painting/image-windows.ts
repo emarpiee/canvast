@@ -203,38 +203,49 @@ const exportKept: Values = { type: "png", alsoSave: false };
 export function openExportAdvanced(ctx: ImageWindowCtx, name: string, f: ImageFacts, loses: readonly string[]): void {
   const aspect = f.w / f.h;
   const filterOpts = (w: number, h: number): ReadonlyArray<readonly [string, string]> => [["auto", `Auto (${autoFilter({ w: f.w, h: f.h }, { w, h }).name})`], ...[...FILTERS].sort((a, b) => a.name.localeCompare(b.name)).map((x) => [x.id, x.name] as const)];
-  const TYPES: ReadonlyArray<readonly [string, string]> = [["png", "PNG image"], ["jpeg", "JPEG image"], ["webp", "WebP image"]];
+  const TYPES: ReadonlyArray<readonly [string, string]> = [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"]];
+  const EXT: Record<string, string> = { png: ".png", jpeg: ".jpg", webp: ".webp" };
+  // (the file it makes, named as it will be: its extension follows the type chosen)
+  const file = `<p class="pt-export-file"><span>${esc(name)}</span><span data-ext></span></p>`;
+  const lost = loses.length ? `<div class="pt-loses-note"><b>A flat picture loses:</b><ul class="pt-loses">${loses.map((l) => `<li>${esc(l)}</li>`).join("")}</ul></div>` : "";
   openForm(ctx, {
     title: "Export Advanced",
     testid: "painting-export",
     values: { ...exportKept, quality: 80, alpha: true, background: "#ffffff", w: f.w, h: f.h, keep: true, res: rounded(f.res, 2), filter: "auto" },
-    ...(loses.length ? { above: `<p><b>Saving as a flat picture loses some of the painting:</b></p><ul class="pt-loses">${loses.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` } : {}),
+    above: file + lost,
     sections: (v) => {
       const type = String(v["type"]), fill = type === "jpeg" || v["alpha"] === false;
       return [
-        { title: `File ${name}`, items: [
-          { k: "type", t: "choice", label: "File type", opts: TYPES, def: "png" } as PaintSetting,
+        { title: "File", items: [
+          { k: "type", t: "choice", label: "Type", opts: TYPES, def: "png" } as PaintSetting,
           ...(loses.length ? [{ k: "alsoSave", t: "toggle", label: "Also save painting", def: false, tip: "The painting saved too, with its layers" } as PaintSetting] : []),
         ] },
-        { title: "Options", items: [
-          ...(type === "jpeg" ? [] : [{ k: "alpha", t: "toggle", label: "Store alpha channel", def: true, tip: "Transparency kept; off: filled with the colour below" } as PaintSetting]),
+        { title: "Picture", items: [
+          ...(type === "jpeg" ? [] : [{ k: "alpha", t: "toggle", label: "Keep transparency", def: true, tip: "Store alpha channel; off: filled with the colour below" } as PaintSetting]),
           ...(type === "png" ? [] : [{ k: "quality", t: "range", label: "Quality", min: 0, max: 100, step: 1, def: 80, usual: [0, 100] } as PaintSetting]),
-          ...(fill ? [{ k: "background", t: "colour", label: "Transparent pixel fill color", def: "#ffffff" } as PaintSetting] : []),
+          ...(fill ? [{ k: "background", t: "colour", label: "Fill colour", def: "#ffffff", tip: "Transparent pixel fill color" } as PaintSetting] : []),
         ] },
-        { title: "Resize", items: [
-          { k: "w", t: "range", label: "Width", min: 1, max: 90000, step: 1, def: f.w, usual: [1, f.w * 2] } as PaintSetting,
-          { k: "h", t: "range", label: "Height", min: 1, max: 90000, step: 1, def: f.h, usual: [1, f.h * 2] } as PaintSetting,
-          { k: "keep", t: "toggle", label: "Constrain proportions", def: true } as PaintSetting,
-          ...(type === "png" ? [{ k: "res", t: "range", label: "Resolution", min: 1, max: 10000, step: 0.01, def: rounded(f.res, 2), usual: [72, 600], tip: "Pixels per inch, kept in the PNG file" } as PaintSetting] : []),
-          { k: "filter", t: "choice", label: "Filter", opts: filterOpts(Number(v["w"]), Number(v["h"])), def: "auto", dropdown: true } as PaintSetting,
+        { title: "Size", items: [
+          { k: "w", t: "range", label: "Width", min: 1, max: 90000, step: 1, def: f.w, usual: [1, f.w * 2], field: true, tip: "Pixels" } as PaintSetting,
+          { k: "h", t: "range", label: "Height", min: 1, max: 90000, step: 1, def: f.h, usual: [1, f.h * 2], field: true, tip: "Pixels" } as PaintSetting,
+          ...(type === "png" ? [{ k: "res", t: "range", label: "Resolution", min: 1, max: 10000, step: 0.01, def: rounded(f.res, 2), usual: [72, 600], field: true, tip: "Pixels per inch, kept in the PNG file" } as PaintSetting] : []),
+          { k: "filter", t: "choice", label: "Filter", opts: filterOpts(Number(v["w"]), Number(v["h"])), def: "auto", dropdown: true, tip: "How the picture is resized" } as PaintSetting,
         ] },
       ];
     },
+    // (width and height linked as the other image windows link them: the link beside Width)
+    extra: (s, v) => (s.k === "w" ? linkBtn(ctx, "data-ex-link", v["keep"] === true) : ""),
     set: (k, x, v) => {
       if (!v["keep"]) return;
       if (k === "w") v["h"] = Math.max(1, Math.round(Number(x) / aspect));
       if (k === "h") v["w"] = Math.max(1, Math.round(Number(x) * aspect));
-      if (k === "keep" && x === true) v["h"] = Math.max(1, Math.round(Number(v["w"]) / aspect));
+    },
+    shown: (dlg, v) => void (dlg.querySelector("[data-ext]")!.textContent = EXT[String(v["type"])] ?? ""),
+    clicked: (el, v) => {
+      if (!el.closest("[data-ex-link]")) return false;
+      v["keep"] = v["keep"] !== true;
+      if (v["keep"]) v["h"] = Math.max(1, Math.round(Number(v["w"]) / aspect));
+      return true;
     },
     ok: (v) => {
       exportKept["type"] = v["type"]!;
