@@ -5925,7 +5925,13 @@ test.describe("the Painting view", () => {
     for (let i = 0; i < 6; i++) await p.mouse.wheel(0, -100);
     await p.keyboard.up("Control");
     await expect.poll(card).toBeGreaterThan(before);
-    const lb = (await p.getByTestId("painting-panel-layers").locator(".pt-layers .pt-layer").first().boundingBox())!;
+    await command(p, "painting.showPanel", { panel: "layers", on: true });
+    // (its tab picked, when it shares a group)
+    const tab = p.getByRole("tab", { name: "Layers", exact: true });
+    if (await tab.count()) await tab.first().click();
+    const row = p.getByTestId("painting-panel-layers").locator(".pt-layers .pt-layer").first();
+    await expect(row).toBeVisible();
+    const lb = (await row.boundingBox())!;
     const thumb = async (): Promise<number> => (await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { layersView: { thumb: number } }).layersView.thumb));
     const t0 = await thumb();
     await p.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
