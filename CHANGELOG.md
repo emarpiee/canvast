@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.507 — Big files give back their drawing sheets at once (2026-12-27)
+
+- **Fixed:** in the painting tool, the sheets of the painting's size used while a big file is drawn give their memory back as soon as they are done, beyond the few kept for the next drawing; they were left for the browser to clean up later, so drawing a big file with many groups could hold gigabytes and close the app ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `give`: a sheet past the eight kept is freed (`freeCanvas`) instead of dropped; `layerPictureNow` frees its sheet of what is under the layer.
+
 ## 1.4.506 — An opened file keeps what is under the painted layer (2026-12-27)
 
 - **Fixed:** in the painting tool, a file just opened keeps what is under the layer painted on (and inside its groups) while it is drawn, as it was meant to; it was dropped once the file was shown, so a big file was drawn a second time while the app rested after opening, holding the pointer ([The Painting view](MANUAL.md#the-painting-view)).

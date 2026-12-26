@@ -1505,6 +1505,7 @@ export class Painting {
     const img = f.node.kind === "mask" ? this.canvases.get(id) ?? null : this.layerImage(f.node, full, ux, made);
     if (img) ctxOf(out).drawImage(img, 0, 0);
     for (const c of made) this.give(c);
+    freeCanvas(under);
     return out;
   }
 
@@ -1949,6 +1950,8 @@ export class Painting {
   }
   private give(c: Canvas): void {
     if (c.width === this.width && c.height === this.height && this.groupPool.length < 8) this.groupPool.push(c);
+    // (one more than is kept: its pixels given back at once; left to the browser's clean-up, a big painting's drawing held gigabytes)
+    else freeCanvas(c);
     // (kept for the next draw, given back a few seconds after the last: a still painting holds no spare sheet of its size)
     clearTimeout(this.poolWait);
     this.poolWait = setTimeout(() => {
