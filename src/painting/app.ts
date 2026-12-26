@@ -18,6 +18,7 @@ import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHis
 import { GlView, channelShow, checkLook } from "./gl-view";
 import { cursorCss, tiltMark, tipEdge, viewCursorCss, type CursorIcon, type OutlineShape, type ViewMode } from "./cursor";
 import { type Done } from "./ops";
+import { dabHelpers, dabPool } from "./dab-pool";
 import { createQuick, type Quick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, LABEL_COLOURS, type LayersLook, type PaintMenuRow } from "./layers-panel";
 import type { Pixels } from "./fill";
@@ -798,7 +799,7 @@ export interface PaintingApp {
    * the pen's queue paints them (shown now and then, in bands), each stroke thrown away after: how many of the layer's bytes differ between the two (null: it
    * could not paint).
    */
-  strokePieces(points: number[][], brush: string, size: number): number | null;
+  strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null;
   /** For tests: strokes on the graphics card even where the browser only imitates one. */
   selected(): number;
 }
@@ -10713,7 +10714,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (px < 0 || py < 0 || px >= surface.width || py >= surface.height) return null;
       return gl ? gl.pixel(px, py, surface.height) : [...sx.getImageData(px, py, 1, 1).data];
     },
-    strokePieces(points, id, size) {
+    strokePieces(points, id, size, helpers = false) {
       const p = painting, b = brushById(id), c = p?.canvases.get(p.active);
       if (!p || !b || !c) return null;
       const pts = points as unknown as StrokePoint[];
@@ -10736,7 +10737,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
         st.cancel();
         return got;
       };
-      const whole = run(false), pieces = run(true);
+      // (with `helpers`: laid by the dab helpers on the other cores against the page alone, both in one go)
+      const was = dabPool.on;
+      dabPool.on = false;
+      const whole = run(false);
+      dabPool.on = was;
+      const pieces = run(!helpers);
       if (!whole || !pieces) return null;
       let n = 0;
       for (let i = 0; i < whole.length; i++) if (whole[i] !== pieces[i]) n++;
@@ -10798,6 +10804,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redo: p?.canRedo ?? null,
         strokes: p?.strokes ?? 0,
         previews: previewsMade,
+        dabHelpers: dabHelpers(),
         lift,
         brush: prefs.brush,
         brushes: allBrushes().map((x) => ({ id: x.id, name: x.name, tags: [...x.tags], ...(x.from || x.stub ? { read: !x.stub, picture: !!x.icon } : {}) })),

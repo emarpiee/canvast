@@ -1432,7 +1432,7 @@ async function openWindow(workspace: string): Promise<void> {
   const partition = await partitionOf(workspace);
   const ses = session.fromPartition(partition);
   // The app itself, and the workspace's readable library files for its video and sound elements (a part at a time); any other path is not found.
-  ses.protocol.handle(SCHEME, (req) => {
+  ses.protocol.handle(SCHEME, async (req) => {
     const url = new URL(req.url);
     if (url.host === "canvast" && url.pathname.startsWith("/media/")) {
       let rel = "";
@@ -1445,7 +1445,12 @@ async function openWindow(workspace: string): Promise<void> {
     }
     if (url.host === "canvast" && url.pathname.startsWith("/hidden-media/")) return hiddenMediaResponse(win, url.pathname.slice("/hidden-media/".length), req.headers.get("range"));
     if (url.host !== "canvast" || (url.pathname !== "/" && url.pathname !== "/canvast.html")) return new Response("not found", { status: 404 });
-    return net.fetch(pathToFileURL(HTML).toString());
+    // (the page kept apart from every other origin, so its workers may share memory with it: a big brush's dab is laid by several
+    // cores at once, `src/painting/dab-pool.ts`. It loads nothing from elsewhere: the one file, blobs and this scheme)
+    const page = await net.fetch(pathToFileURL(HTML).toString()), headers = new Headers(page.headers);
+    headers.set("Cross-Origin-Opener-Policy", "same-origin");
+    headers.set("Cross-Origin-Embedder-Policy", "require-corp");
+    return new Response(page.body, { status: page.status, headers });
   });
   // What the page may ask for: the clipboard (copy and paste) and to keep its storage. Nothing else.
   const allowed = new Set(["clipboard-read", "clipboard-sanitized-write", "persistent-storage"]);

@@ -6,6 +6,8 @@
  */
 import type { Shape } from "./tip";
 import { nativeCoverBytes, nativeDab, nativeStamp, type NativeLay, type NativeTexture } from "./native-dab";
+import { dabPool, layShared, tileArray } from "./dab-pool";
+import type { DabPart } from "./dab-worker";
 /** The coverage of a stroke is kept in pieces of this size (larger than a layer's squares: a dab reaches few of them). */
 const TILE = 256;
 
@@ -94,7 +96,7 @@ export class Coverage {
   private tile(tx: number, ty: number): Float32Array {
     const k = ty * this.cols + tx;
     let t = this.tiles.get(k);
-    if (!t) this.tiles.set(k, (t = new Float32Array(TILE * TILE)));
+    if (!t) this.tiles.set(k, (t = tileArray(TILE * TILE)));
     return t;
   }
 
@@ -130,13 +132,28 @@ export class Coverage {
     // (its colour: the tip's own when it is a colour picture, else one colour; a colour for each pixel only here)
     const tint = own ? (shape.native?.rgb ? "tip" : undefined) : each ? undefined : (look.colour ?? null);
     const lay: NativeLay | null = shape.native && !rough && (!texture || tex) && tint !== undefined ? { reach: shape.round ? reach : -1, wash, hard, cap, avg, flow, threshold: threshold ?? -1, soften: look.soften, texture: tex, tint } : null;
+    // (a big dab laid by the compiled stamp: its squares shared with the helpers on the other cores, all at once, `dab-pool.ts`)
+    if (lay && dabPool.on && (Math.floor((x1 - 1) / TILE) - Math.floor(x0 / TILE) + 1) * (Math.floor((y1 - 1) / TILE) - Math.floor(y0 / TILE) + 1) >= 3) {
+      const parts: DabPart[] = [];
+      for (let ty = Math.floor(y0 / TILE); ty <= Math.floor((y1 - 1) / TILE); ty++)
+        for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x1 - 1) / TILE); tx++) {
+          const t = this.tile(tx, ty), bx = tx * TILE, by = ty * TILE, ck = ty * this.cols + tx;
+          let ct = look.colour || own || each ? this.colours.get(ck) : undefined;
+          if ((look.colour || own || each) && !ct) this.colours.set(ck, (ct = tileArray(TILE * TILE * 3)));
+          parts.push([t, ct ?? null, bx, by, Math.max(x0, bx), Math.max(y0, by), Math.min(x1, bx + TILE), Math.min(y1, by + TILE)]);
+        }
+      if (layShared(shape.native!, parts, TILE, n, cx, cy, cos, sin, fx, fy, lay)) {
+        yield;
+        return true;
+      }
+    }
     for (let ty = Math.floor(y0 / TILE); ty <= Math.floor((y1 - 1) / TILE); ty++) {
       for (let tx = Math.floor(x0 / TILE); tx <= Math.floor((x1 - 1) / TILE); tx++) {
         const t = this.tile(tx, ty), bx = tx * TILE, by = ty * TILE;
         const ya = Math.max(y0, by), yb = Math.min(y1, by + TILE), xa = Math.max(x0, bx), xb = Math.min(x1, bx + TILE);
         const ck = ty * this.cols + tx, col = look.colour;
         let ct = col || own || each ? this.colours.get(ck) : undefined;
-        if ((col || own || each) && !ct) this.colours.set(ck, (ct = new Float32Array(TILE * TILE * 3)));
+        if ((col || own || each) && !ct) this.colours.set(ck, (ct = tileArray(TILE * TILE * 3)));
         if (lay && nativeStamp(shape.native!, t, TILE, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay, ct ?? null)) {
           yield;
           continue;

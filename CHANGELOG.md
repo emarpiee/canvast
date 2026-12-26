@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.485 — Big brushes on every core (2026-12-26)
+
+- **Changed:** in the desktop app, a big brush mark is laid by all the computer's cores at once, one helper a core and one core kept for the screen: big brushes finish several times sooner, with the same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `src/painting/dab-pool.ts` and `dab-worker.ts`: workers with their own instance of the compiled stamp lay a dab's squares (`stampWith`, shared with the page) into the stroke's squares in shared memory (`tileArray`); the desktop page is sent with COOP/COEP so it is cross-origin isolated.
+- desktop.spec: the page is cross-origin isolated; big airbrush and Texture Hair strokes laid by the helpers equal the page alone (`paintingStrokePieces(..., true)`).
+
 ## 1.4.484 — No frame drops after a quick Clear (2026-12-26)
 
 - **Fixed:** in the painting tool, Delete on the whole layer right after big strokes no longer drops frames for seconds: the strokes stop at once, and are painted from their points only if Undo goes back past the Clear ([The Painting view](MANUAL.md#the-painting-view)).

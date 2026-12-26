@@ -202,6 +202,19 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
     expect(readdirSync(outside)).toEqual([]);
     expect(await page.evaluate(() => fetch("https://example.com/").then(() => "fetched", () => "blocked"))).toBe("blocked");
     expect(requests.filter((u) => !/^(app|data|blob):/.test(u))).toEqual([]);
+    // the page is kept apart from other origins, so the painting's dab helpers (the other cores) share memory with it: big dabs laid
+    // by them are the same, pixel for pixel, as the page alone, a round tip and a picture tip
+    expect(await page.evaluate(() => crossOriginIsolated)).toBe(true);
+    type P = { open: boolean; dabHelpers: number; brushes: Array<{ id: string }> };
+    const painting = (): Promise<P> => page.evaluate(() => window.__canvastDebug.painting() as unknown as P);
+    await command(page, "go.painting");
+    await expect.poll(async () => (await painting())?.open).toBe(true);
+    await expect.poll(async () => (await painting()).brushes.some((b) => b.id === "file:y)_Texture_Hair.kpp"), { timeout: 15_000 }).toBe(true);
+    await command(page, "painting.new", { width: 800, height: 600 });
+    const curve = Array.from({ length: 12 }, (_, i) => [60 + i * 60, 300 + Math.sin(i) * 120, 1]);
+    for (const [brush, size] of [["airbrush", 600], ["file:y)_Texture_Hair.kpp", 500]] as const)
+      expect(await page.evaluate(([c, b, s]) => window.__canvastDebug.paintingStrokePieces(c, b, s, true), [curve, brush, size] as const), brush).toBe(0);
+    expect((await painting()).dabHelpers).toBeGreaterThan(0);
   } finally {
     await app.close();
   }

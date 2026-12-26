@@ -94,6 +94,9 @@ function views(e: Exports): void {
   ({ P, T, Q, tableLen, pieceLen } = SV);
   O = new Float64Array(b, e.out(), (outLen = e.out_len()));
 }
+let compiled: WebAssembly.Module | null = null;
+/** The compiled code, for workers to make their own instance of (null until it is made, or with the compiled code off). */
+export const nativeModule = (): WebAssembly.Module | null => (native.on ? compiled : null);
 /** Made once, at start. */
 export function startNativeDab(): Promise<void> {
   return WebAssembly.instantiate(bytes as BufferSource).then(
@@ -101,6 +104,7 @@ export function startNativeDab(): Promise<void> {
       const e = r.instance.exports as unknown as Exports;
       views(e);
       made = e;
+      compiled = r.module;
     },
     () => undefined, // (without it every dab is read in JavaScript, as before: same pixels)
   );

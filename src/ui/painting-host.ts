@@ -94,7 +94,7 @@ export interface PaintingHostApi {
   saveIfChanged(): Promise<void>;
   /** For tests: a pixel of a layer or of the picture, and how much is selected. */
   pixel(x: number, y: number, layer?: string): number[] | null;
-  strokePieces(points: number[][], brush: string, size: number): number | null;
+  strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null;
   shownPixel(x: number, y: number): number[] | null;
   selected(): number;
   /** For tests: a part of a library file (a ZIP, as a painting's file) as text. */
@@ -2026,7 +2026,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     state: () => (app ? { ...app.state(), hash: app.tag, panels: Object.fromEntries(PANEL_IDS.map((id) => [id, !!dock?.isShown(id)])), dock: Object.fromEntries(PANEL_IDS.map((id) => [id, dock?.where(id) ?? ""])), dockOrder: dock?.order() ?? [], fixed: PANEL_IDS.filter((id) => dock?.isFixed(id)), titles: dock?.titles ?? true } : null),
     saveIfChanged,
     pixel: (x, y, layer) => app?.pixel(x, y, layer) ?? null,
-    strokePieces: (points, brush, size) => app?.strokePieces(points, brush, size) ?? null,
+    strokePieces: (points, brush, size, helpers) => app?.strokePieces(points, brush, size, helpers) ?? null,
     shownPixel: (x, y) => app?.shownPixel(x, y) ?? null,
     selected: () => app?.selected() ?? 0,
     filePart: async (hash, name) => {
