@@ -3,6 +3,7 @@
 ## 1.4.472 — Ctrl+wheel over every panel of pictures (2026-12-26)
 
 - **Fixed:** in the painting tool, `Ctrl` + the wheel sizes the pictures anywhere over the Layers panel, not only over a layer's row, and the toolbox's icons over the toolbox ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, a splitter between panels no longer lags behind a fast drag beside the Colour panel: the panels' least sizes are measured once when the drag starts, not at every move ([The Painting view](MANUAL.md#the-painting-view)).
 
 ## 1.4.471 — Faster panel resizing, brush picture size (2026-12-26)
 

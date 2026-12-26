@@ -5401,6 +5401,14 @@ test.describe("the Painting view", () => {
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Timelapse"]);
+    // (a splitter between groups one above the other sizes them while it is dragged: only their sizes change, the dock is not drawn again)
+    const top = right.locator(".pt-drow").first(), h0 = (await top.boundingBox())!.height, hs = (await right.locator("[data-split]").first().boundingBox())!;
+    await p.mouse.move(hs.x + hs.width / 2, hs.y + hs.height / 2);
+    await p.mouse.down();
+    await p.mouse.move(hs.x + hs.width / 2, hs.y + hs.height / 2 + 40, { steps: 5 });
+    await expect.poll(async () => Math.round((await top.boundingBox())!.height - h0)).toBe(40);
+    await p.mouse.up();
+    await expect.poll(async () => Math.round((await top.boundingBox())!.height - h0)).toBe(40);
     // the toolbox's tools pick the tool
     await p.getByTestId("painting-area-left").getByRole("button", { name: /^Gradient/ }).click(); // (a tool of no family: its own button)
     await expect.poll(async () => (await state(p)).tool).toBe("gradient");

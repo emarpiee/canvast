@@ -649,7 +649,7 @@ export class Dock {
   private drag: { ids: string[]; from: GroupRef | null; x: number; y: number; started: boolean; ghost: HTMLElement | null; target: Where | null; mode: "tab" | "out" | "window"; row: HTMLElement | null; moved: boolean; win: { el: HTMLElement; x: number; y: number } | null } | null = null;
   /** The layout as it was when the press began, for Escape. */
   private before: Layout | null = null;
-  private resize: { kind: "split" | "rowSplit"; area: Area; a: number; b: number; start: number; sa: number; sb: number } | { kind: "area"; area: Area; start: number; size: number } | null = null;
+  private resize: { kind: "split" | "rowSplit"; area: Area; a: number; b: number; start: number; sa: number; sb: number; lo?: [number, number] } | { kind: "area"; area: Area; start: number; size: number; least?: number } | null = null;
   private pressed: { tab: string; group: GroupRef | null } | null = null;
 
   /** A press in the dock: a tab, a title bar, a group's bar or a splitter. True when the dock takes the gesture. */
@@ -707,7 +707,8 @@ export class Dock {
     if (r.kind === "area") {
       const c = el.querySelector<HTMLElement>(":scope > .pt-dcol");
       if (!c) return this.render();
-      const size = `${this.areaSize(r.area)}px`;
+      // (its size as set by the drag, already kept within its least: `areaSize` would measure the panels again)
+      const size = `${area.size}px`;
       if (across(r.area)) c.style.flex = `0 0 ${size}`;
       else c.style.width = size;
       return;
@@ -736,7 +737,10 @@ export class Dock {
           return area.groups.slice(from, to + 1).flatMap((g) => g.panels);
         };
         const lo = (k: number): number => (alongX ? this.minOf(panelsOf(k), across(r.area)).w : this.minOf(panelsOf(k), across(r.area)).h);
-        const a = Math.round(clamp(r.sa + d, lo(r.a), r.sa + r.sb - lo(r.b)));
+        // (the least sizes measured once, at the first move: a panel's own measure (the Colour panel's) lays the page out, which at every
+        // move made the splitter lag behind the pointer)
+        const [loA, loB] = (r.lo ??= [lo(r.a), lo(r.b)]);
+        const a = Math.round(clamp(r.sa + d, loA, r.sa + r.sb - loB));
         const ga = area.groups[r.a]!, gb = area.groups[r.b]!;
         if (inRow) {
           ga.cross = a;
@@ -747,7 +751,8 @@ export class Dock {
         }
       } else if (r.kind === "area") {
         const d = r.area === "bottom" ? r.start - e.clientY : r.area === "top" ? e.clientY - r.start : r.area === "left" ? e.clientX - r.start : r.start - e.clientX;
-        this.layout.areas[r.area].size = Math.round(clamp(r.size + d, this.leastOf(r.area), 900));
+        // (its least measured once, as a split's)
+        this.layout.areas[r.area].size = Math.round(clamp(r.size + d, (r.least ??= this.leastOf(r.area)), 900));
       }
       this.sizes(r);
       return;
