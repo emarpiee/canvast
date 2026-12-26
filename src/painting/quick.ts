@@ -930,6 +930,9 @@ export function createQuick(h: QuickHost): Quick {
   // while a button is held: a drag)
   window.addEventListener("pointermove", (e) => {
     if (!floats.size || !on("panelPutBack")) return;
+    // (a menu, a list, a popover or a dialog open, as one the panel opened: the panel stays while it is, the pointer gone to it; it goes
+    // back at the first move outside once it closes)
+    if (popupOpen()) return;
     for (const id of [...floats.keys()]) {
       const f = live(id);
       if (!f) continue;
@@ -941,6 +944,12 @@ export function createQuick(h: QuickHost): Quick {
       }
     }
   });
+  /** Whether a menu, a dropdown's list, a popover or a window asking for an answer is open: what a panel opens is part of it while it is (a
+   *  window left open beside the work is not). */
+  function popupOpen(): boolean {
+    for (const el of document.querySelectorAll<HTMLElement>(".pop-menu, .colour-pop, .vchip-pop, dialog:modal")) if (el.isConnected && el.getClientRects().length) return true;
+    return false;
+  }
   /** The pin key: the floating panel under the pointer pinned where it is, or unpinned. */
   function pinUnder(x: number, y: number): void {
     for (const id of [...floats.keys()]) {

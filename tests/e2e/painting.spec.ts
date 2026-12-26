@@ -4298,7 +4298,14 @@ test.describe("the Painting view", () => {
     await q("dock.layers");
     b = await box();
     await p.mouse.move(b.x + b.w / 2, b.y + b.h / 2, { steps: 3 });
+    // (not while a menu it opened is open, the pointer gone to it: it goes back once the menu closes)
+    await pop.locator(".pt-layer").first().click({ button: "right" });
+    await expect(p.locator(".pop-menu").first()).toBeVisible();
     await p.mouse.move(b.x - 40, b.y + b.h / 2, { steps: 3 });
+    await expect(pop).toBeVisible();
+    await p.keyboard.press("Escape");
+    await expect(p.locator(".pop-menu")).toHaveCount(0);
+    await p.mouse.move(b.x - 50, b.y + b.h / 2, { steps: 3 });
     await expect(pop).toBeHidden();
     // Remember pointer place: it comes back with the pointer where it was in it
     await p.evaluate(() => (window.__canvastDebug.setSetting("painting.panelPutBack", false), window.__canvastDebug.setSetting("painting.panelRemember", true)));
