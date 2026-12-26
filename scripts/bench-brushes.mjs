@@ -113,6 +113,12 @@ try {
     await run("painting.layerNew");
     await run("painting.smoothing", { type: "none" });
     await run("painting.fit").catch(() => {});
+    // (GL=1: the graphics card view, as most computers show the painting, even where the browser only imitates a card)
+    if (process.env.GL === "1") {
+      await page.evaluate(() => ((globalThis.__paintingSoftGl = true), window.__canvastDebug.setSetting("painting.gpuCanvas", false)));
+      await page.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", true));
+      await page.waitForFunction(() => /^graphics card/.test(window.__canvastDebug.painting()?.view ?? ""), null, { timeout: 20000 }).catch(() => console.log("no graphics card view"));
+    }
     await wait(1500);
     const box = await page.locator(".pt-stage").boundingBox();
     console.log(JSON.stringify({ app: "canvast", view: (await state()).view, painting: `${W} x ${H}` }));
