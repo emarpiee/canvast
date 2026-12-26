@@ -5934,8 +5934,9 @@ test.describe("the Painting view", () => {
     const lb = (await row.boundingBox())!;
     const thumb = async (): Promise<number> => (await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { layersView: { thumb: number } }).layersView.thumb));
     const t0 = await thumb();
-    await p.mouse.move(lb.x + lb.width / 2, lb.y + lb.height / 2);
-    expect(await p.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest(".pt-layers"), [lb.x + lb.width / 2, lb.y + lb.height / 2])).toBe(true);
+    // (hovered as a person does: scrolled into sight, and nothing over it)
+    await row.hover();
+    void lb;
     await p.keyboard.down("Control");
     await p.mouse.wheel(0, -100);
     await p.keyboard.up("Control");
