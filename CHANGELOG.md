@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.508 — Wet brushes mix in one go without slowing down (2026-12-27)
+
+- **Fixed:** in the painting tool, the one-go mixing of smudge brushes is written out for the usual ways paint is mixed, so it is quicker than mixing in several passes, with the same paint; the first version of it was slower than before for big wet brushes ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: the one-pass path works the copy and over steps inline on four numbers, each rounded to 32 bits as `mixAll` keeps them (`Math.fround`); another mode takes the passes over the whole dab. `mixOne` removed.
+
 ## 1.4.507 — Big files give back their drawing sheets at once (2026-12-27)
 
 - **Fixed:** in the painting tool, the sheets of the painting's size used while a big file is drawn give their memory back as soon as they are done, beyond the few kept for the next drawing; they were left for the browser to clean up later, so drawing a big file with many groups could hold gigabytes and close the app ([The Painting view](MANUAL.md#the-painting-view)).

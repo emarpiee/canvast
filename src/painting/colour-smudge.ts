@@ -353,27 +353,6 @@ function mixAll(op: Composite, d: Float32Array, s: Float32Array, each: boolean, 
   for (let i = 0; i < len; i += 4) op(d, i, s, each ? i : 0, rate);
 }
 
-/** `mixAll` for one pixel: `d`'s four numbers mixed with `s` at `j`, the same arithmetic. */
-function mixOne(op: Composite, d: Float32Array, s: Float32Array, j: number, rate: number): void {
-  if (op === copyOp) {
-    if (rate <= 0) return;
-    if (rate >= 1) (d[0] = s[j]!), (d[1] = s[j + 1]!), (d[2] = s[j + 2]!), (d[3] = s[j + 3]!);
-    else for (let k = 0; k < 4; k++) d[k] = d[k]! + (s[j + k]! - d[k]!) * rate;
-    return;
-  }
-  if (op === overOp) {
-    const sa = s[j + 3]! * rate;
-    if (sa <= 0) return;
-    const k = 1 - sa;
-    d[0] = s[j]! * rate + d[0]! * k;
-    d[1] = s[j + 1]! * rate + d[1]! * k;
-    d[2] = s[j + 2]! * rate + d[2]! * k;
-    d[3] = sa + d[3]! * k;
-    return;
-  }
-  op(d, 0, s, j, rate);
-}
-
 /** A dab's working pixels, kept for the next dab (each fully written before it is read): slot 0 the blend, 1 the source moved. */
 const pool: Float32Array<ArrayBuffer>[] = [];
 const scratch = (k: number, len: number): Float32Array<ArrayBuffer> => {
@@ -422,25 +401,41 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
   // (laid in the dab's shape: copied in the new way, and in the older way copied or put over, by the smudge length)
   const finalOp: Composite = e.legacy && !e.smearAlpha ? overOp : copyOp;
   const finalOpacity = e.legacy ? clamp01(smudgeRate * opacity) : 1, copy = finalOp === copyOp;
-  if (copy && !alphaLocked && targets.length === 1 && (base || targets[0] === source)) {
+  // (the steps as kinds: 0 nothing, 1 copied part way, 2 copied all, 3 put over; another mode is mixed over the whole dab below)
+  const kinds = steps.map(([op, , , rate]) => (op === copyOp ? (rate <= 0 ? 0 : rate >= 1 ? 2 : 1) : op === overOp ? 3 : -1));
+  if (copy && !alphaLocked && targets.length === 1 && (base || targets[0] === source) && !kinds.includes(-1)) {
     // (one layer written: each pixel under the dab mixed and laid in one go, where the dab reaches, from `base` or else the layer's own
     // pixel (the layer is its own paint: each is read before it is written); what the steps over the whole dab, then laying it in,
-    // would write, mixed in four 32-bit numbers as there)
-    const t4 = new Float32Array(4), from = base;
+    // would write: `mixAll`'s arithmetic, each value rounded to 32 bits as it is kept there)
+    const from = base, f = Math.fround, ns = steps.length;
+    const sv = steps.map((x) => x[1]), each = steps.map((x) => x[2]), rate = steps.map((x) => x[3]);
     targets[0]!.rows(dst, (px, ti, bi, len) => {
       for (let i = ti, b = bi, j = bi >> 2, end = ti + len; i < end; i += 4, b += 4, j++) {
         const m = mask[j]! * finalOpacity;
         if (m <= 0) continue;
         const p0 = px[i]!, p1 = px[i + 1]!, p2 = px[i + 2]!, p3 = px[i + 3]!;
-        if (from) (t4[0] = from[b]!), (t4[1] = from[b + 1]!), (t4[2] = from[b + 2]!), (t4[3] = from[b + 3]!);
-        else (t4[0] = p0), (t4[1] = p1), (t4[2] = p2), (t4[3] = p3);
-        for (const [op, sv, each, rate] of steps) mixOne(op, t4, sv, each ? b : 0, rate);
-        if (m >= 1) (px[i] = t4[0]!), (px[i + 1] = t4[1]!), (px[i + 2] = t4[2]!), (px[i + 3] = t4[3]!);
+        let v0 = p0, v1 = p1, v2 = p2, v3 = p3;
+        if (from) (v0 = from[b]!), (v1 = from[b + 1]!), (v2 = from[b + 2]!), (v3 = from[b + 3]!);
+        for (let q = 0; q < ns; q++) {
+          const kd = kinds[q]!, s = sv[q]!, r = rate[q]!, o = each[q] ? b : 0;
+          if (kd === 1) (v0 = f(v0 + (s[o]! - v0) * r)), (v1 = f(v1 + (s[o + 1]! - v1) * r)), (v2 = f(v2 + (s[o + 2]! - v2) * r)), (v3 = f(v3 + (s[o + 3]! - v3) * r));
+          else if (kd === 2) (v0 = s[o]!), (v1 = s[o + 1]!), (v2 = s[o + 2]!), (v3 = s[o + 3]!);
+          else if (kd === 3) {
+            const sa = s[o + 3]! * r;
+            if (sa <= 0) continue;
+            const k = 1 - sa;
+            v0 = f(s[o]! * r + v0 * k);
+            v1 = f(s[o + 1]! * r + v1 * k);
+            v2 = f(s[o + 2]! * r + v2 * k);
+            v3 = f(sa + v3 * k);
+          }
+        }
+        if (m >= 1) (px[i] = v0), (px[i + 1] = v1), (px[i + 2] = v2), (px[i + 3] = v3);
         else {
-          px[i] = p0 + (t4[0]! - p0) * m;
-          px[i + 1] = p1 + (t4[1]! - p1) * m;
-          px[i + 2] = p2 + (t4[2]! - p2) * m;
-          px[i + 3] = p3 + (t4[3]! - p3) * m;
+          px[i] = p0 + (v0 - p0) * m;
+          px[i + 1] = p1 + (v1 - p1) * m;
+          px[i + 2] = p2 + (v2 - p2) * m;
+          px[i + 3] = p3 + (v3 - p3) * m;
         }
       }
     });
