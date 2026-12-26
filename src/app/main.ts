@@ -192,6 +192,7 @@ import { openExportDialog, exportAgain, setExportChoices, exportedBefore, export
 import { mountViewSwitch } from "../ui/view-switch";
 import { followFrameSetting, mountWindowRow } from "../ui/window-frame";
 import { followScrolling } from "../ui/scrollbars";
+import { dragToScroll } from "../ui/drag-scroll";
 import type { AppView } from "../ui/view-switch";
 import { entriesOfDrop, fileByFolders, filesOfEntries, hasFolder } from "./directory";
 import { isArchiveFile, runExport, runExportChanges, runAdvancedExport, runExportFiles, runImport, takeAfterReload, takeStayUnlocked } from "../ui/archive-ui";
@@ -2614,6 +2615,7 @@ async function start(): Promise<void> {
   window.addEventListener("pagehide", () => void painting.saveIfChanged());
   void followFrameSetting(settings);
   followScrolling();
+  dragToScroll();
   markTab("canvas");
   markNav("canvas");
   /** A Library view in `root` (the Library view, and a Pins window's: ADR 0208, embedded, without its details panel). */

@@ -2,11 +2,12 @@
 
 ## 1.4.470 — One picture a frame while painting (2026-12-26)
 
+- **Added:** the colour strips, the saved colours and the brush, pattern and palette lists scroll with a drag of the left button, as with a finger; a click still picks ([The interface](MANUAL.md#the-interface)).
 - **Fixed:** in the painting tool, painting on a big painting with groups and layer styles is fast again: the painting is made again once a frame for what the stroke changed, not once for each part of it, which cost a group's layers each time ([Big brushes](MANUAL.md#the-painting-view)).
 
 ### For developers
 
-- `present`: the stroke's sheet is made per square run (`sheet`), the picture once for their union (`recompose`), the union kept under four times the frame's pixels. The Bench KRA *styles* stroke had grown from 26 s (1.4.456) to 57 s (1.4.459) with the bands and squares.
+- `present`: the stroke's sheet is made per square run (`sheet`), the picture once for their union (`recompose`), the union kept under four times the frame's pixels. `src/ui/drag-scroll.ts` (one rule, its lists in `LISTS`) and a test that drags the brush list. The Bench KRA *styles* stroke had grown from 26 s (1.4.456) to 57 s (1.4.459) with the bands and squares.
 
 ## 1.4.469 — Layers tree indented at every size (2026-12-26)
 

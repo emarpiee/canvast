@@ -5888,6 +5888,18 @@ test.describe("the Painting view", () => {
     await expect.poll(view).toMatch(gpu ? /^graphics card/ : /^2d$/);
     await expect.poll(shownAt).toBe(in2d);
   });
+  test("a list that scrolls is dragged with the left button to scroll it, as a finger does: the brush list", async ({ app }) => {
+    const p = app.page;
+    await openPainting(app);
+    const grid = p.locator("[data-brush-grid]").first();
+    await expect.poll(() => grid.evaluate((g) => g.scrollHeight > g.clientHeight + 1)).toBe(true);
+    const r = (await grid.boundingBox())!;
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height - 10);
+    await p.mouse.down();
+    await p.mouse.move(r.x + r.width / 2, r.y + r.height - 70, { steps: 6 });
+    await p.mouse.up();
+    expect(await grid.evaluate((g) => g.scrollTop)).toBeGreaterThan(30);
+  });
   test("the painting shown through the graphics card has the same colours as the painting itself: every blending mode, opacity, a group, inherit alpha and a colour overlay", async ({ app }) => {
     const p = app.page;
     await openPainting(app);

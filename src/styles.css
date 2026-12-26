@@ -4544,6 +4544,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-picker .cp[data-fit][data-flow="column"] > :not(.cp-wheel, .cp-disc, .cp-plane, .cp-settings) { width: 100%; } /* (its own cell: a standing strip comes beside it, never under it) */
 .pt-strip { display: flex; gap: var(--s-2); align-items: flex-start; --cp-swatch: var(--pt-patch); }
 .pt-strip[hidden] { display: none; }
+/* (a list dragged to scroll it: the hand that holds it, and no text picked on the way) */
+.is-drag-scrolling { cursor: grabbing; user-select: none; }
 .pt-strip[data-align="horizontal"] { grid-column: 1 / -1; }
 /* (lying down, its button comes first, before its colours, where the eye starts the row) */
 .pt-strip[data-align="horizontal"] > :not(.pt-strip-cells) { order: -1; }
