@@ -2304,7 +2304,7 @@ test.describe("the Painting view", () => {
       const bar = document.querySelector<HTMLElement>(".pt-vector .toolbar");
       return t ? { ...t, all, bar: bar ? { parked: bar.hasAttribute("data-parked"), hidden: bar.hidden, sections: bar.querySelectorAll("[data-section]:not([hidden])").length } : null } : { all };
     });
-    await expect.poll(async () => { const t = (await topChips()) as { hidden?: boolean; chips?: number } | null; return !!t && !t.hidden && (t.chips ?? 0) > 0; }, { message: `the Shape tool's chips at the top: ${JSON.stringify(await topChips())} ${JSON.stringify(said)}`, timeout: 3_000 }).toBe(true);
+    await expect.poll(async () => { const t = (await topChips()) as { hidden?: boolean; chips?: number } | null; return !!t && !t.hidden && (t.chips ?? 0) > 0; }, { timeout: 3_000 }).toBe(true).catch(async (e: unknown) => { throw new Error(`the Shape tool's chips at the top: ${JSON.stringify(await topChips())} ${JSON.stringify(said)}`, { cause: e }); });
     const a = await screenOf(p, 200, 150), b = await screenOf(p, 400, 300);
     await p.mouse.move(a.x, a.y);
     await p.mouse.down();
