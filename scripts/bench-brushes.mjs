@@ -16,8 +16,10 @@ const SIZES = (process.env.SIZES ?? "20,100,300,600,1000").split(",").map(Number
 // (two loops round the middle, as a hand paints a patch: about 9000 px long, a point every 6 px)
 const PATH = (() => {
   const out = [], cx = W / 2, cy = H / 2, r = Math.min(W, H) * 0.3;
-  for (let i = 0; i <= 1500; i++) {
-    const t = (i / 1500) * Math.PI * 4;
+  // (LOOPS: how many times round, two at first; LONG=1 a long stroke as a person draws one, every mouse point given)
+  const loops = Number(process.env.LOOPS ?? 2), n = 750 * loops;
+  for (let i = 0; i <= n; i++) {
+    const t = (i / n) * Math.PI * 2 * loops;
     out.push([Math.round((cx + r * Math.cos(t) * (0.6 + 0.4 * Math.sin(t * 3))) * 10) / 10, Math.round((cy + r * Math.sin(t)) * 10) / 10]);
   }
   return out;
@@ -57,24 +59,29 @@ async function drag(box, after) {
     const tick = (t) => { if (w.__f !== f) return; f.push(t); requestAnimationFrame(tick); };
     requestAnimationFrame(tick);
     w.__o?.disconnect();
-    w.__o = new PerformanceObserver((x) => { for (const e of x.getEntries()) l.push(e.duration); });
+    w.__o = new PerformanceObserver((x) => { for (const e of x.getEntries()) l.push([e.startTime, e.duration]); });
     w.__o.observe({ type: "longtask" });
   });
-  const pts = PATH.filter((_, i) => i % 5 === 0);
+  const every = Number(process.env.STEP ?? 5), pause = Number(process.env.WAIT ?? 8);
+  const pts = PATH.filter((_, i) => i % every === 0);
   await page.mouse.move(...at(pts[0]));
   await page.mouse.down();
   for (const p of pts.slice(1)) {
     await page.mouse.move(...at(p));
-    await wait(8);
+    await wait(pause);
   }
   const t0 = Date.now();
   await page.mouse.up();
   await after();
   const penUpMs = Date.now() - t0;
-  const { f, l } = await page.evaluate(() => { const w = window, r = { f: w.__f, l: w.__l }; w.__f = null; return r; });
+  const { f, l: lt } = await page.evaluate(() => { const w = window, r = { f: w.__f, l: w.__l }; w.__f = null; return r; });
+  const l = lt.map((e) => e[1]);
+  // (the long tasks in each quarter of the stroke's time: a stroke that falls further behind as it goes has more at the end)
+  const ta = f[0] ?? 0, tb = f.at(-1) ?? 1, quarters = [0, 0, 0, 0];
+  for (const [t, d] of lt) quarters[Math.min(3, Math.max(0, Math.floor(((t - ta) / Math.max(1, tb - ta)) * 4)))] += Math.round(d);
   const gaps = f.slice(1).map((t, i) => t - f[i]).sort((a, b) => a - b);
   const q = (p) => (gaps.length ? +gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))].toFixed(1) : NaN);
-  return { frames: gaps.length, median: q(0.5), p95: q(0.95), worst: +(gaps.at(-1) ?? NaN).toFixed(1), dropped: gaps.filter((g) => g > 33).length, longMs: Math.round(l.reduce((a, b) => a + b, 0)), penUpMs };
+  return { frames: gaps.length, median: q(0.5), p95: q(0.95), worst: +(gaps.at(-1) ?? NaN).toFixed(1), dropped: gaps.filter((g) => g > 33).length, longMs: Math.round(l.reduce((a, b) => a + b, 0)), quarters, penUpMs };
 }
 
 try {
@@ -111,7 +118,7 @@ try {
     await run("painting.colour", { hex: "#ffffff" });
     await run("painting.fill", {});
     await run("painting.layerNew");
-    await run("painting.smoothing", { type: "none" });
+    await run("painting.smoothing", { type: process.env.SMOOTH ?? "none" });
     await run("painting.fit").catch(() => {});
     // (GL=1: the graphics card view, as most computers show the painting, even where the browser only imitates a card)
     if (process.env.GL === "1") {
