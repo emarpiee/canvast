@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.510 — Big files keep their filter work in smaller pieces (2026-12-27)
+
+- **Fixed:** in the painting tool, a big file with many filters and masks keeps their work in smaller pieces, four times as many in the same memory, so a stroke works out only what it reaches and showing or hiding a layer redraws about twice as fast, with the same picture ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts: `MASKED_SQ` 512 → 256 and `MASKED_MOST` 256 → 1024 (the same 256 MB). Measured on the big-file bench (bench/kra-masked256 against bench/kra-509): strokes after a change stop 3.2–3.6 s (were 4.3–13.8 s), hiding a part 18–19 s (were 33–44 s), on a slower runner.
+
 ## 1.4.509 — Wet brushes mix in passes again (2026-12-27)
 
 - **Fixed:** in the painting tool, smudge brushes mix their paint in separate passes again: mixing each spot in one go, tried in the last versions, measured slower for big wet brushes ([The Painting view](MANUAL.md#the-painting-view)).
