@@ -1,0 +1,34 @@
+name: Bench A/B
+# (two builds of the app on one machine, their brushes timed in turns: A, B, A, B; a perf/* branch only)
+on:
+  push:
+    branches: ["perf/ab*"]
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      A: d59c170c
+      PRESETS: "b)_Airbrush_Soft.kpp,m)_RGBA_04_Impasto.kpp"
+      SIZES: "55,300"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libfuse2
+      - run: BUNDLES_ONLY=1 bash scripts/brush-compare/run-krita.sh
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: build
+        run: npm run build && mkdir -p /tmp/B && cp -r dist/. /tmp/B/
+      - name: profiled in the graphics card view
+        run: |
+          GL=1 PROF=1 CANVAST_BUILD_DIR=/tmp/B timeout 1500 node scripts/bench-brushes.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gl-profiles
+          path: "*.cpuprofile"
