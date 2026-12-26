@@ -3431,7 +3431,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let ctrlHeld = false;
   let ants: { of: Uint8Array; path: Path2D } | null = null;
   /** The Move tool's drag: where it began, how far, and the layers as they were. */
-  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas> } | null = null;
+  /** A move dragged: where it began, how far, the layers as they were, the top layer moved (`root`), and with a selection its part of
+   *  each layer, cut out once (each step draws that part where it is now: never the whole layer copied again). */
+  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; root: string; parts: Map<string, Canvas> | null } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
   /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
@@ -5648,7 +5650,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
       copies.set(id, c);
     }
     const [x0, y0] = toPainting(e.clientX, e.clientY);
-    moving = { x0, y0, dx: 0, dy: 0, copies };
+    let parts: Map<string, Canvas> | null = null;
+    if (p.selection) {
+      parts = new Map();
+      for (const [id, c] of copies) {
+        const part = makeCanvas(p.width, p.height), px = ctxOf(part);
+        px.drawImage(c, 0, 0);
+        px.globalCompositeOperation = "destination-in";
+        px.drawImage(p.selection, 0, 0);
+        parts.set(id, part);
+      }
+    }
+    moving = { x0, y0, dx: 0, dy: 0, copies, root: f.node.id, parts };
   }
   function dragMove(e: PointerEvent): void {
     const p = painting, m = moving;
@@ -5658,19 +5671,27 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (dx === m.dx && dy === m.dy) return;
     m.dx = dx;
     m.dy = dy;
+    // (only its layers change: what is under them is kept, as for a stroke; the same pixels as moving the layer itself)
+    p.hold(m.root, m.copies.keys());
     for (const [id, copy] of m.copies) {
-      const c = p.canvases.get(id)!, cx = ctxOf(c);
+      const cx = ctxOf(p.canvases.get(id)!), part = m.parts?.get(id);
       cx.clearRect(0, 0, p.width, p.height);
-      cx.drawImage(copy, 0, 0);
-      ops.shiftPixels(c, p.selection, dx, dy);
+      if (part && p.selection) {
+        cx.drawImage(copy, 0, 0);
+        cx.globalCompositeOperation = "destination-out";
+        cx.drawImage(p.selection, 0, 0);
+        cx.globalCompositeOperation = "source-over";
+        cx.drawImage(part, dx, dy);
+      } else cx.drawImage(copy, dx, dy);
     }
-    p.recompose(null);
+    p.recompose({ x0: 0, y0: 0, x1: p.width, y1: p.height }, false);
     redraw();
   }
   function endMove(): void {
     const p = painting, m = moving;
     moving = null;
     if (!p || !m) return;
+    p.hold(null);
     // (the layers as they were, then the move as one change)
     for (const [id, copy] of m.copies) {
       const cx = ctxOf(p.canvases.get(id)!);

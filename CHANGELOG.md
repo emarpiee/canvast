@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.453 — Smoother move (2026-12-26)
+
+- **Fixed:** in the painting tool, dragging with the Move tool no longer draws every layer again and copies the layer whole at each move: the layers under it are kept, as for a transform; it looks the same ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The Move tool's drag holds its layers (`Painting.hold`) and composes with `looks = false`; with a selection, each layer's selected part is cut out once when the drag begins.
+
 ## 1.4.452 — Smoother transform (2026-12-26)
 
 - **Fixed:** in the painting tool, dragging a Transform box no longer draws every layer of the painting again at each move: the layers under the one transformed are kept as for a stroke, and the layer is no longer copied whole at each move, so a transform follows the pen on a big painting; it looks the same ([The Painting view](MANUAL.md#the-painting-view)).
