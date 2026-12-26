@@ -373,6 +373,24 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: styled, visible: true });
     await command(p, "painting.layerSet", { layer: styled, visible: false });
     expect(await Promise.all(across.map(([x, y]) => pixel(p, x, y)))).toEqual(keptGroup);
+    // a brush in a blending mode on a layer with its alpha locked: only inside the layer's paint, the paint's step box only (the same
+    // pixels as the whole painting drawn again)
+    await command(p, "painting.layerNew");
+    const locked = (await state(p)).active;
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await stroke(p, [[180, 640, 1], [620, 640, 1]]);
+    await command(p, "painting.layerSet", { alphaLock: true });
+    await command(p, "painting.blend", { mode: "multiply" });
+    await command(p, "painting.colour", { hex: "#0000ff" });
+    await stroke(p, [[400, 560, 1], [400, 720, 1]]);
+    await command(p, "painting.blend", { mode: "normal" });
+    expect((await pixel(p, 400, 560, locked))![3], "outside the paint").toBe(0);
+    const down = [[400, 640], [400, 632], [400, 648], [300, 640], [500, 640]] as const;
+    const lockedPx = await Promise.all(down.map(([x, y]) => pixel(p, x, y)));
+    expect(lockedPx[0]!.slice(0, 3), "multiplied").not.toEqual(lockedPx[3]!.slice(0, 3));
+    await command(p, "painting.layerSet", { layer: styled, visible: true });
+    await command(p, "painting.layerSet", { layer: styled, visible: false });
+    expect(await Promise.all(down.map(([x, y]) => pixel(p, x, y)))).toEqual(lockedPx);
   });
 
   test("switched off in the code (src/app/packages.ts), the app runs without it: no tab, view, command or Settings page of it", async ({ app }) => {

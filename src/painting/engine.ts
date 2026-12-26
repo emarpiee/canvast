@@ -42,6 +42,15 @@ export const BLEND_NAMES: Record<BlendMode, string> = {
   "color-burn": "Colour burn", "hard-light": "Hard light", "soft-light": "Soft light", difference: "Difference", exclusion: "Exclusion", hue: "Hue",
   saturation: "Saturation", color: "Colour", luminosity: "Luminosity", add: "Addition", erase: "Erase",
 };
+/** `draw` with `x` cut to the box, its state as it was after (modes that clear what they do not draw then clear only in the box). */
+function clipTo(x: Ctx, b: Box, draw: () => void): void {
+  x.save();
+  x.beginPath();
+  x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  x.clip();
+  draw();
+  x.restore();
+}
 export const gco = (b: BlendMode): GlobalCompositeOperation => (b === "normal" ? "source-over" : b === "add" ? "lighter" : b === "erase" ? "destination-out" : b);
 /** A layer's blending mode: one the canvas draws itself (a BlendMode), or any other of the original's list, by its id. */
 export type LayerBlend = string;
@@ -1949,12 +1958,15 @@ export class Painting {
           } else {
             const g = this.take(), gx = ctxOf(g);
             made.push(g);
-            gx.globalCompositeOperation = "copy";
-            gx.globalAlpha = 1;
-            gx.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
-            gx.globalCompositeOperation = "destination-in";
-            gx.drawImage(x.canvas as CanvasImageSource, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
-            gx.globalCompositeOperation = "source-over";
+            // (in the box only: "copy" and "destination-in" clear all of a sheet outside what they draw, the whole painting's size
+            // for each box; only the box is read)
+            clipTo(gx, b, () => {
+              gx.globalCompositeOperation = "copy";
+              gx.globalAlpha = 1;
+              gx.drawImage(img, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+              gx.globalCompositeOperation = "destination-in";
+              gx.drawImage(x.canvas as CanvasImageSource, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+            });
             drawBlended(x, g, n.blend, n.opacity, b);
           }
         } else drawBlended(x, img, n.blend, n.opacity, b);
@@ -4119,11 +4131,13 @@ export class StrokeSession {
       let src: Canvas = this.buf!;
       if (this.layer.alphaLock) {
         const t = (this.locked ??= makeCanvas(this.p.width, this.p.height)), tx = ctxOf(t);
-        tx.globalCompositeOperation = "copy";
-        tx.drawImage(this.buf!, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
-        tx.globalCompositeOperation = "destination-in";
-        tx.drawImage(this.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
-        tx.globalCompositeOperation = "source-over";
+        // (in the box only, as the stack's inherit alpha: these two modes would clear the whole sheet at every frame)
+        clipTo(tx, b, () => {
+          tx.globalCompositeOperation = "copy";
+          tx.drawImage(this.buf!, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+          tx.globalCompositeOperation = "destination-in";
+          tx.drawImage(this.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
+        });
         src = t;
       }
       x.globalCompositeOperation = gco(blend);

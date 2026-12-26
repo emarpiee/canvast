@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.456 — Big paintings with inherit alpha no longer hang (2026-12-26)
+
+- **Fixed:** in the painting tool, a big painting with inherit alpha layers in a blending mode no longer hangs for a minute or more after it opens, and a stroke in a blending mode on a layer with its alpha locked no longer slows down with the painting's size: each now works only on the part it draws, with the very same pixels ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `clipTo` (engine.ts): the "copy" and "destination-in" steps of inherit alpha in a blending mode (`drawStack`) and of a blending brush on a locked alpha (`putStroke`) are cut to their box; unclipped, they cleared the whole painting-sized sheet at every box (Bench KRA, inherit: 114 s after opening, all of it in those sheets). The stroke test checks a multiply brush on a locked alpha.
+
 ## 1.4.455 — Big brushes never hold the screen (2026-12-26)
 
 - **Fixed:** in the painting tool, a big slow brush no longer stops the view while it paints: its dabs are laid one at a time within each frame's time, the rest in the next frames, so the view and the pen keep moving and the stroke catches up, as in Krita; it paints the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).
