@@ -5893,11 +5893,21 @@ test.describe("the Painting view", () => {
   test("a list that scrolls is dragged with the left button to scroll it, as a finger does, and Ctrl+wheel sizes its pictures: the brush list", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
-    const grid = p.locator("[data-brush-grid]").first();
+    const grid = p.getByTestId("painting-panel-brushes").locator("[data-brush-grid]");
     await expect.poll(() => grid.evaluate((g) => g.scrollHeight > g.clientHeight + 1)).toBe(true);
     const r = (await grid.boundingBox())!;
-    // (pressed on a brush in the part of the list on show, and moved up)
-    const x = r.x + r.width / 2, y = r.y + 80;
+    // (pressed on a brush in the part of the list on show, inside what holds it and the window, and moved up)
+    const seen = await grid.evaluate((g) => {
+      let { top, bottom, left, right } = g.getBoundingClientRect();
+      for (let e = g.parentElement; e; e = e.parentElement) {
+        if (getComputedStyle(e).overflow === "visible") continue;
+        const b = e.getBoundingClientRect();
+        (top = Math.max(top, b.top)), (bottom = Math.min(bottom, b.bottom)), (left = Math.max(left, b.left)), (right = Math.min(right, b.right));
+      }
+      return { top: Math.max(top, 0), bottom: Math.min(bottom, innerHeight), x: (left + right) / 2 };
+    });
+    expect(seen.bottom - seen.top).toBeGreaterThan(90);
+    const x = seen.x, y = seen.bottom - 15;
     expect(await p.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest("[data-brush-grid]"), [x, y])).toBe(true);
     await p.mouse.move(x, y);
     await p.mouse.down();
