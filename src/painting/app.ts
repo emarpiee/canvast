@@ -1547,7 +1547,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.menu(bm, "Brush list", [
         { name: "Thumbnails", icon: "layoutGrid", hint: "Each brush by its picture", checked: prefs.brushView === "thumbnails", does: ["brushView", { view: "thumbnails" }] },
         { name: "Details", icon: "list", hint: "Each brush by its picture and name", checked: prefs.brushView === "details", does: ["brushView", { view: "details" }] },
-        { name: "Thumbnail size", icon: "image", hint: "The brushes' pictures (Ctrl+wheel on the list)", does: ["brushView"], range: { min: BRUSH_THUMB.min, max: BRUSH_THUMB.max, step: BRUSH_THUMB.step, value: prefs.brushThumb, default: BRUSH_THUMB.def, option: "size" } },
+        { name: "Thumbnail size", icon: "image", hint: "The brushes' pictures; Ctrl+wheel too", does: ["brushView"], range: { min: BRUSH_THUMB.min, max: BRUSH_THUMB.max, step: BRUSH_THUMB.step, value: prefs.brushThumb, default: BRUSH_THUMB.def, option: "size" } },
       ]);
   }
 
