@@ -6,6 +6,13 @@ export default defineConfig({
   // The build reads .md and .svg files as text (scripts/build.mjs); a unit test that imports a module using them gets the same.
   plugins: [
     {
+      // (the build's workers, bundled into it as their text (scripts/build.mjs): none in a unit test, which runs the page's side alone)
+      name: "virtual-workers",
+      enforce: "pre",
+      resolveId: (id) => (id.startsWith("virtual:") ? `\0${id}` : null),
+      load: (id) => (id.startsWith("\0virtual:") ? 'export default "";' : null),
+    },
+    {
       name: "text-files",
       enforce: "pre",
       transform(code, id) {
