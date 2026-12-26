@@ -165,6 +165,21 @@ test.describe("the Painting view", () => {
       expect(await p.evaluate(([pts, b]) => window.__canvastDebug.paintingStrokePieces(pts as number[][], b as string, 60), [curve, id] as const), id).toBe(0);
     }
     await command(p, "painting.brush", { id: "round-hard" });
+    // a big slow brush dragged fast: what waits is still painted after the pen goes up, and Undo pressed at once first keeps the
+    // stroke, then takes it back (the step before it stays)
+    await command(p, "painting.brush", { id: "wet" });
+    await command(p, "painting.size", { px: 600 });
+    const strokesWas = (await state(p)).strokes, w0 = await screenOf(p, 200, 450), w1 = await screenOf(p, 600, 450);
+    await p.mouse.move(w0.x, w0.y);
+    await p.mouse.down();
+    await p.mouse.move(w1.x, w1.y, { steps: 30 });
+    await p.mouse.up();
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+    expect((await state(p)).redo).toBe("Stroke");
+    expect((await pixel(p, 400, 300, s0.active))![3]).toBe(255);
+    await command(p, "painting.brush", { id: "round-hard" });
+    await command(p, "painting.size", { px: 20 });
     // the colour painted with is first in the colour history; the colours from the image are taken; ✕ empties the history
     const colour = p.getByTestId("painting-panel-colour");
     await expect(colour.locator('[data-strip="history"] .cp-swatch').first()).toHaveAttribute("data-c", "#ff0000");

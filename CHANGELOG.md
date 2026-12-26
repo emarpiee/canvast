@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.440 — Lifting a big brush no longer freezes the app (2026-12-26)
+
+- **Fixed:** in the painting tool, lifting the pen after a stroke with a very big or slow brush no longer freezes the app while the paint that is still waiting is painted: it goes on painting frame by frame with the view free, and anything done next (another stroke, Undo, a menu) finishes the stroke first ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The pen's lift no longer paints the queue in one go: the stroke goes on as `finishing`, painted by `paintQueue` a frame at a time, and is kept (`keepStroke`, its `painting.stroke` command) when the queue is empty. `settle()` paints and keeps it at once, at the start of every painting command (`act`), of a new stroke and of a painting's switch. `painting.spec.ts` presses Undo straight after lifting a big Wet stroke: the stroke is taken back, and redo has it.
+
 ## 1.4.439 — Undo keeps the layer you picked (2026-12-26)
 
 - **Fixed:** in the painting tool, undoing a stroke no longer picks another layer (a stroke on Layer 2 undone picked Layer 1): undo and redo keep the layer you picked, unless the step adds or takes away layers ([The Painting view](MANUAL.md#the-painting-view)).
