@@ -206,13 +206,10 @@ export class GlView {
     if (x1 <= x0 || y1 <= y0) return;
     gl.bindTexture(gl.TEXTURE_2D, this.tex);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y0);
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, this.w);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, gl.RGBA, gl.UNSIGNED_BYTE, src as TexImageSource);
-    gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    // (the box's pixels alone: a canvas given whole, even with a part of it named, can be read whole by the browser first, for a big
+    // painting many megabytes at each frame of a stroke)
+    const px = (src.getContext("2d") as CanvasRenderingContext2D).getImageData(x0, y0, x1 - x0, y1 - y0).data;
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, x1 - x0, y1 - y0, gl.RGBA, gl.UNSIGNED_BYTE, px);
     this.mipsStale = true;
   }
 
