@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.501 — Big smudge brushes work out their shape once (2026-12-27)
+
+- **Fixed:** in the painting tool, a big smudge or clone brush works out the shape of its tip once and keeps it while each dab is the same shape at the same place in its pixels, so big wet brushes answer faster, with the same paint ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- native-dab.ts `nativeBox`: with one sample a pixel and the box and the tip's middle on whole and half pixels, every pixel's offset from the middle is exact, so the last box is kept by its tip, size, offset, turn and flips and given again; `painting-native-dab.test.ts` checks a box kept and one far away against the tip's own reading.
+
 ## 1.4.500 — Groups keep what is under the painted layer on the way too (2026-12-27)
 
 - **Fixed:** in the painting tool, a group holding the layer painted keeps the layers under it from the whole drawing of the file, as the painting does, so a big file is not drawn a second time while the app rests after it opens ([The Painting view](MANUAL.md#the-painting-view)).

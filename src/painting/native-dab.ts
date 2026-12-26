@@ -132,11 +132,20 @@ export function nativeDab(tip: NativeTip, x0: number, y0: number, w: number, h: 
 }
 
 let whole = new Float64Array(0);
+/** The last box made whole, kept by what it was made from (a stroke's dabs are often the same shape at the same place in their pixels). */
+let kept: { tip: NativeTip; p: number[]; w: number; h: number; ox: number; oy: number; cos: number; sin: number; fx: number; fy: number; v: Float64Array } | null = null;
 /**
- * As `nativeDab`, for a box of any size (made a band of rows at a time). The array is reused by the next call; null when it cannot.
+ * As `nativeBox`, for a box of any size (made a band of rows at a time). The array is reused by the next call; null when it cannot.
+ * With one point a pixel, at its middle, and the box and the tip's middle on whole and half pixels, each pixel's place from the middle
+ * is exact (`dab`: x0 + i + 0.5 − cx), the same wherever the box is: a box made like the last one, its middle as far into it, is the
+ * last one's numbers, kept.
  */
 export function nativeBox(tip: NativeTip, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): Float64Array | null {
   if (!ready() || w <= 0 || h <= 0 || w > outLen) return null;
+  const exact = n === 1 && Number.isInteger(x0) && Number.isInteger(y0) && Number.isInteger(cx * 2) && Number.isInteger(cy * 2) && Math.abs(x0) + Math.abs(y0) + w + h < 2 ** 40;
+  const ox = cx - x0, oy = cy - y0, k = kept;
+  if (exact && k && k.tip.kind === tip.kind && k.tip.table === tip.table && k.w === w && k.h === h && k.ox === ox && k.oy === oy && k.cos === cos && k.sin === sin && k.fx === fx && k.fy === fy && k.p.length === tip.p.length && k.p.every((v, i) => v === tip.p[i]))
+    return k.v;
   if (whole.length < w * h) whole = new Float64Array(w * h);
   const band = Math.max(1, Math.floor(outLen / w));
   for (let y = 0; y < h; y += band) {
@@ -144,7 +153,9 @@ export function nativeBox(tip: NativeTip, x0: number, y0: number, w: number, h: 
     if (!got) return null;
     whole.set(got.subarray(0, w * rows), y * w);
   }
-  return whole;
+  if (!exact || w * h < 4096) return whole;
+  kept = { tip, p: [...tip.p], w, h, ox, oy, cos, sin, fx, fy, v: whole.slice(0, w * h) };
+  return kept.v;
 }
 
 /**
