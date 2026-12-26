@@ -1,8 +1,9 @@
 # Changelog
 
-## 1.4.473 — Smooth Ctrl+wheel sizing (2026-12-26)
+## 1.4.473 — Smooth Ctrl+wheel sizing and mask turn (2026-12-26)
 
 - **Fixed:** in the painting tool, `Ctrl` + the wheel sizes the pictures of the Brushes and Layers panels and the toolbox's icons smoothly: while the wheel turns only their size on the screen follows it, and the pictures are drawn again and the size kept once it rests ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, the gamut mask follows its **Turn** field while it is dragged or stepped, in the Colour panel's wheel and the Artistic selector, drawn once a frame; the turn is kept when it is let go ([The Painting view](MANUAL.md#the-painting-view)).
 
 ## 1.4.472 — Ctrl+wheel over every panel of pictures (2026-12-26)
 

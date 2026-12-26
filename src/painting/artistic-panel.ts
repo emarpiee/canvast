@@ -132,6 +132,8 @@ export interface ArtisticCtx {
   icon(name: string): string;
   /** The gamut mask picked in the Gamut Masks panel (null: none), whether it is on, its turn, and its shapes being edited (a preview). */
   gamut(): { mask: GamutMask | null; on: boolean; rotation: number; preview?: MaskShape[] };
+  /** The mask shown at a turn while its field is dragged (null: as kept). */
+  turnMask?(deg: number | null): void;
 }
 
 const GREY = "#808080", DARK = "#323232", LIGHT = "#c8c8c8", SEL_DARK = "#1e1e1e", SEL_LIGHT = "#dcdcdc";
@@ -451,7 +453,7 @@ export function createArtistic(c: ArtisticCtx): { draw(): void; picked(): { h: n
       { name: "Value Scale Steps", icon: "target", hint: "1: continuous", does: ["artistic"], range: { min: 1, max: 30, step: 1, value: s.defaults[2], default: 11, option: "defValue" } },
     ];
   };
-  wireMaskBar(c.bar, () => c.gamut().on, (o) => c.run("gamutMask", o));
+  wireMaskBar(c.bar, () => c.gamut().on, (o) => c.run("gamutMask", o), c.turnMask && ((d) => c.turnMask!(d)));
   // view-state: (opens the panel's menus; their rows run painting.artistic)
   c.bar.addEventListener("click", (e) => {
     const t = e.target as HTMLElement, w = t.closest<HTMLElement>("[data-art-wheel]"), d = t.closest<HTMLElement>("[data-art-dock]");

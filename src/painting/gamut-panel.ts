@@ -42,14 +42,27 @@ export function syncMaskBar(bar: HTMLElement, gm: { mask: GamutMask | null; on: 
   rot.hidden = !on;
   if (rot !== document.activeElement) rot.value = String(gm.rotation);
 }
-/** The toolbar's switch and turn run the mask's command. */
-export function wireMaskBar(bar: HTMLElement, on: () => boolean, run: (o: Record<string, unknown>) => void): void {
+/**
+ * The toolbar's switch and turn run the mask's command. While the turn is dragged or typed, `turn` shows the mask at it (null: as kept),
+ * and the command keeps it once let go: the mask follows the field at once, and is loaded and kept only once.
+ */
+export function wireMaskBar(bar: HTMLElement, on: () => boolean, run: (o: Record<string, unknown>) => void, turn?: (deg: number | null) => void): void {
+  const degOf = (e: Event): number | null => {
+    const v = Number((e.target as HTMLInputElement).value);
+    return Number.isFinite(v) ? ((Math.round(v) % 360) + 360) % 360 : null;
+  };
   // commands: painting.gamutMask (the mask switched on or off)
   bar.querySelector("[data-art-mask]")!.addEventListener("click", () => run({ on: !on() }));
+  // view-state: (the mask shown at the turn being dragged or typed: kept by its command on change)
+  bar.querySelector("[data-art-rot]")!.addEventListener("input", (e) => {
+    const d = degOf(e);
+    if (d !== null) turn?.(d);
+  });
   // commands: painting.gamutMask (the mask's turn)
   bar.querySelector("[data-art-rot]")!.addEventListener("change", (e) => {
-    const v = Number((e.target as HTMLInputElement).value);
-    if (Number.isFinite(v)) run({ rotation: ((Math.round(v) % 360) + 360) % 360 });
+    const d = degOf(e);
+    turn?.(null);
+    if (d !== null) run({ rotation: d });
   });
 }
 

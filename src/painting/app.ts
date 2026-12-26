@@ -1620,9 +1620,16 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const gamutPanel = createGamutPanel({ el: panels.gamut, bar: bars.gamut!, list: () => host.gamutMaskFiles(), kept: (file) => builtInWhy("gamutmasks", file), state: () => prefs.gamut, run: (o) => host.runCommand("gamutMask", o), edit: (o) => host.runCommand("gamutMaskEdit", o), editing: () => maskEdit, icon: I });
   /** The mask the selectors show: the one being edited (its preview), else the one picked, with its switch and turn. */
   const maskShown = (): { mask: GamutMask | null; on: boolean; rotation: number; preview?: MaskShape[] } =>
-    maskEdit?.preview ? { mask: maskEdit.preview, on: true, rotation: prefs.gamut.rotation } : { mask: gamutMask, on: prefs.gamut.on, rotation: prefs.gamut.rotation };
+    maskEdit?.preview ? { mask: maskEdit.preview, on: true, rotation: turning ?? prefs.gamut.rotation } : { mask: gamutMask, on: prefs.gamut.on, rotation: turning ?? prefs.gamut.rotation };
+  /** The mask's turn while its field is dragged (null: as kept), drawn at most once a frame. */
+  let turning: number | null = null, turnFrame = 0;
+  const turnMask = (deg: number | null): void => {
+    turning = deg;
+    if (deg === null) return;
+    if (!turnFrame) turnFrame = requestAnimationFrame(() => ((turnFrame = 0), gamutChanged()));
+  };
   const colourMaskBar = panels.colour.querySelector<HTMLElement>("[data-colour-mask]")!;
-  wireMaskBar(colourMaskBar, () => prefs.gamut.on, (o) => host.runCommand("gamutMask", o));
+  wireMaskBar(colourMaskBar, () => prefs.gamut.on, (o) => host.runCommand("gamutMask", o), (d) => turnMask(d));
   /**
    * The mask over the Colour panel's disc, as the original's over its colour wheel (its toolbar shown with the disc only): only the colours
    * inside it are taken there. Its hues start at the left as the original's wheel's, half a turn from the disc's own.
@@ -1656,7 +1663,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     pic: (el) => drawPic(el),
     icon: (n) => I(n),
   });
-  const artisticPanel = createArtistic({ el: panels.artistic, bar: bars.artistic!, state: () => prefs.artistic, colours: () => ({ fg: prefs.colour, bg: prefs.second }), run: (a, o) => host.runCommand(a, o), menu: (at, t, rows) => host.menu(at, t, rows(), rows), icon: (n) => I(n), gamut: maskShown });
+  const artisticPanel = createArtistic({ el: panels.artistic, bar: bars.artistic!, turnMask: (d) => turnMask(d), state: () => prefs.artistic, colours: () => ({ fg: prefs.colour, bg: prefs.second }), run: (a, o) => host.runCommand(a, o), menu: (at, t, rows) => host.menu(at, t, rows(), rows), icon: (n) => I(n), gamut: maskShown });
   /** The mask's page in the editor, in px (its SVG's units). */
   const MASK_PAGE = 600;
   /**
