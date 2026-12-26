@@ -29,6 +29,8 @@ export interface DockPanel {
   bar?: HTMLElement;
   /** Its own buttons in its title bar, before float and close (the panel's settings): kept, put back each time the title is drawn. */
   tools?: HTMLElement;
+  /** Shown under its action bar, its own part of the panel (the Layers panel's checkpoints): kept, put back each time it is drawn. */
+  extra?: HTMLElement;
 }
 
 interface Group {
@@ -588,6 +590,7 @@ export class Dock {
     body.append(p.el);
     sec.append(body);
     if (p.bar) sec.append(p.bar);
+    if (p.extra) sec.append(p.extra);
     return sec;
   }
   /** A strip panel's strip in place of a title bar, as thin as the original's: dragged, it moves the panel; it has no name or buttons. */

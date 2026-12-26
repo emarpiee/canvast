@@ -2182,6 +2182,9 @@ test.describe("the Painting view", () => {
     for (const hidden of ['[data-tool="note"]', '[data-tool="sheet"]', '[data-tool="hand"]', '[data-action="import"]', '[data-action="screenshot"]']) await expect(tools.locator(hidden)).toBeHidden();
     // a shape dragged out with the canvas's Shape tool, then filled blue from the toolbar's command
     await tools.locator('[data-tool="shape"]').click();
+    // (its kinds: a group of the toolbox's own at its end, inside it: the toolbox never scrolls sideways for them)
+    await expect(tools.locator('[data-fly="shape"]')).toBeVisible();
+    expect(await tools.evaluate((el) => el.scrollWidth <= el.clientWidth && (el.querySelector('[data-fly="shape"]') as HTMLElement).getBoundingClientRect().right <= el.getBoundingClientRect().right + 1)).toBe(true);
     // (the toolbar's tools are the canvas's: the painting's tool list never hears of them, so no notice says the name is unknown)
     await expect(p.getByText(/is one of brush/)).toHaveCount(0);
     const own = async (): Promise<{ tool: string; items: number }> => ((await state(p)) as unknown as { vector: { tool: string; items: number } }).vector;
@@ -3909,7 +3912,7 @@ test.describe("the Painting view", () => {
     expect(cp.name).toBe("Lines");
     await stroke(p, [[500, 300, 1], [700, 300, 1]]);
     expect((await pixel(p, 600, 300, layer))![3]).toBe(255);
-    await command(p, "painting.showPanel", { panel: "versions", on: true }); // (a tab beside Layers: its tab in front)
+    await command(p, "painting.layersView", { checkpoints: true }); // (under the layers, in the Layers panel)
     await p.locator(`[data-cp="${cp.id}"] [data-cp-back]`).click();
     await expect.poll(async () => (await pixel(p, 600, 300, layer))![3]).toBe(0);
     expect((await pixel(p, 200, 300, layer))![3]).toBe(255);
@@ -5339,17 +5342,31 @@ test.describe("the Painting view", () => {
     const p = app.page;
     await openPainting(app);
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
-    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", versions: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", artistic: "right 2", gamut: "right 2", brushHud: "right 2", taskSets: "right 2", touch: "right 2" });
+    expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", artistic: "right 2", gamut: "right 2", brushHud: "right 2", taskSets: "right 2", touch: "right 2" });
     const right = p.getByTestId("painting-area-right");
     // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
-    await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Checkpoints", "Timelapse"]);
+    await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Timelapse"]);
     // the toolbox's tools pick the tool
     await p.getByTestId("painting-area-left").getByRole("button", { name: /^Gradient/ }).click();
     await expect.poll(async () => (await state(p)).tool).toBe("gradient");
     // a tab picked shows its panel in its group
-    await right.getByRole("tab", { name: "Checkpoints" }).click();
-    await expect(right.getByTestId("painting-versions")).toBeVisible();
+    await right.getByRole("tab", { name: "Timelapse" }).click();
+    await expect(right.getByTestId("painting-recorder")).toBeVisible();
     await expect(right.getByTestId("painting-layers")).toBeHidden();
+    // the checkpoints are no panel of their own: the button beside the Layers filter splits the Layers panel, its checkpoints under the
+    // layers (half each), and again puts them away
+    await right.getByRole("tab", { name: "Layers" }).click();
+    const cps = right.getByTestId("painting-checkpoints"), cpBtn = right.getByTestId("painting-title-layers").getByRole("button", { name: "Checkpoints" });
+    await expect(cps).toBeHidden();
+    await cpBtn.click();
+    await expect(cps).toBeVisible();
+    await expect(cpBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(right.getByTestId("painting-layers")).toBeVisible();
+    const halves = await right.evaluate((r) => [r.querySelector('[data-testid="painting-panel-layers"]'), r.querySelector('[data-testid="painting-checkpoints"]')].map((e) => Math.round((e as HTMLElement).getBoundingClientRect().height)));
+    expect(Math.abs(halves[0]! - halves[1]!)).toBeLessThan(halves[0]! / 2);
+    await expect(cps.getByRole("button", { name: /^Save checkpoint/ })).toBeVisible();
+    await cpBtn.click();
+    await expect(cps).toBeHidden();
     // the Colour tab dragged onto the Brushes panel's title bar: one group with both
     const from = (await right.getByRole("tab", { name: "Colour" }).boundingBox())!, to = (await right.getByTestId("painting-title-brushes").boundingBox())!;
     // (first Escape while dragging: the drag is cancelled, the panel stays where it was)
@@ -5444,7 +5461,7 @@ test.describe("the Painting view", () => {
     };
     let t = await scrollDown();
     // a tab of another group
-    await p.getByTestId("painting-tab-versions").click();
+    await p.getByTestId("painting-tab-recorder").click();
     expect(await top()).toBe(t);
     await p.getByTestId("painting-tab-layers").click();
     expect(await top()).toBe(t);
@@ -5466,7 +5483,7 @@ test.describe("the Painting view", () => {
     // the Colour panel's selector shown whole, as large as the panel lets it be (the original's takes the smaller of its width and height):
     // it neither runs past the panel's bottom nor its sides, and grows when the panel does
     // (the Colour panel's group alone on its side, so that its height follows the window's)
-    const others = ["brushes", "layers", "versions", "recorder"];
+    const others = ["brushes", "layers", "recorder"];
     for (const panel of others) await command(p, "painting.showPanel", { panel, on: false });
     await p.setViewportSize({ width: 1280, height: 1000 });
     await p.getByTestId("painting-tab-colour").click();
@@ -5626,16 +5643,16 @@ test.describe("the Painting view", () => {
     // every group shows the title bar of the panel in front: its name, a lock, float and close
     await expect(right.getByTestId("painting-title-colour").getByRole("heading")).toHaveText("Colour");
     const layersTitle = right.getByTestId("painting-title-layers");
-    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Lock Layers in place", "Filter the layers", "Panel settings", "Float Layers", "Close Layers"]);
+    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Lock Layers in place", "Checkpoints", "Filter the layers", "Panel settings", "Float Layers", "Close Layers"]);
     // a tab dragged along its group's tabs: they change order (Timelapse before Layers), and it stays in its group
     const tl = (await right.getByRole("tab", { name: "Timelapse" }).boundingBox())!, ly = (await right.getByRole("tab", { name: "Layers" }).boundingBox())!;
     await p.mouse.move(tl.x + tl.width / 2, tl.y + tl.height / 2);
     await p.mouse.down();
     await p.mouse.move(ly.x + 2, ly.y + ly.height / 2, { steps: 12 });
     await p.mouse.up();
-    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "versions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"]); // (the hidden ones keep their place)
+    await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
-    await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers", "Checkpoints"]);
+    await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers"]);
     // its float button: a window of its own
     await right.getByTestId("painting-title-recorder").getByRole("button", { name: "Float Timelapse" }).click();
     await expect.poll(async () => (await dk()).dock["recorder"]).toMatch(/^float/);

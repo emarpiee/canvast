@@ -4251,8 +4251,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-view.co-menu.co-toolbar .pt-bar, .pt-view.co-toolbar .pt-bar > :not(.pt-menus), .pt-view.co-menu .pt-menus, .pt-view.co-toolbar .pt-docs, .pt-view.co-status .pt-status, .pt-view.no-status .pt-status, .pt-view.co-dockers :is(.pt-area, .pt-floats) { display: none; }
 .pt-view.is-dockers-hidden :is(.pt-area, .pt-floats) { display: none; }
 .pt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-6); border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); }
-/* the options bar (the canvas view's chips): the picked tool's options, a chip for each group, under the top bar */
-.pt-optbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-6); border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); }
+/* the options bar (the canvas view's own chips bar): the picked tool's options, a chip for each group, at the top of the painting */
+.pt-optbar { position: absolute; z-index: var(--z-edge); top: var(--edge); left: 50%; transform: translateX(-50%); max-width: calc(100% - 2 * var(--edge)); }
 .pt-optbar[hidden] { display: none; }
 .vchip-ic:empty { display: none; }
 .pt-group { display: flex; align-items: center; gap: var(--s-1); padding-right: var(--s-4); border-right: var(--line-w) solid var(--hud-border); }
@@ -4344,11 +4344,6 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-vector-canvas { position: absolute; touch-action: none; outline: none; transform-origin: 50% 50%; }
 .pt-vector > #toolbar { left: var(--edge); right: var(--edge); }
 .pt-vector > #toolbar > .rail { top: var(--edge); }
-/* (hidden on a painting: the canvas's panels, moving the canvas, scaling everything, sheets, notes, importing, screenshots and search) */
-.pt-vector > #toolbar > .dock, :is(.pt-vector, .pt-vector-tools) :is([data-tool="hand"], [data-scale-tool], [data-tool="sheet"], [data-tool="note"], [data-action="import"]),
-:is(.pt-vector, .pt-vector-tools) .rail-tools[aria-label="Screenshot and search"], :is(.pt-vector, .pt-vector-tools) .rail > span.rail-sep:nth-of-type(2) { display: none; }
-/* a vector layer: the canvas's tools are the toolbox (one set, as the original's), in its place; what only paints steps aside */
-.pt-vector-tools > .pt-toolbox { display: none; }
 /* (in the toolbox they wear the toolbox's own design: its button and icon sizes, its rows, a line between groups, its layout settings) */
 .pt-vector-tools > .rail { position: relative; display: flex; flex-direction: column; padding: 0; gap: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
 .pt-vector-tools > .rail.is-across { flex-direction: row; }
@@ -4357,7 +4352,16 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-vector-tools > .rail > .rail-sep { height: var(--line-w); margin: var(--s-2) 0; }
 .pt-vector-tools > .rail.is-across > .rail-sep { width: var(--line-w); height: auto; margin: 0 var(--s-2); }
 .pt-vector-tools > .rail button { width: var(--pt-tbtn, var(--ctl)); min-width: 0; height: var(--pt-tbtn, var(--ctl)); border-radius: var(--ctl-r, var(--r-sm)); }
+/* (a tool's kinds (Shape, Pen): a group of its own at the end of the toolbox, in its design, never a bar beside it that would spill out) */
+.pt-vector-tools > .rail > .rail-fly { position: static; order: 1; display: grid; grid-template-columns: repeat(auto-fill, var(--pt-tbtn, var(--ctl))); grid-auto-rows: var(--pt-tbtn, var(--ctl)); gap: 0; margin-top: var(--s-2); padding: var(--s-2) 0 0; border: 0; border-top: var(--line-w) solid var(--hud-border); border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; }
+.pt-vector-tools > .rail.is-across > .rail-fly { grid-template-columns: none; grid-template-rows: repeat(var(--pt-tn, 1), var(--pt-tbtn, var(--ctl))); grid-auto-flow: column; grid-auto-columns: var(--pt-tbtn, var(--ctl)); margin: 0; margin-inline-start: var(--s-2); padding: 0; padding-inline-start: var(--s-2); border-top: 0; border-inline-start: var(--line-w) solid var(--hud-border); }
+.pt-vector-tools > .rail > .rail-fly[hidden] { display: none; }
 .pt-vector-tools > .rail button svg { width: var(--pt-ticon, var(--icon-md)); height: var(--pt-ticon, var(--icon-md)); }
+/* (hidden on a painting: the canvas's panels, moving the canvas, scaling everything, sheets, notes, importing, screenshots and search) */
+.pt-vector > #toolbar > .dock, :is(.pt-vector, .pt-vector-tools) :is([data-tool="hand"], [data-scale-tool], [data-tool="sheet"], [data-tool="note"], [data-action="import"]),
+:is(.pt-vector, .pt-vector-tools) .rail-tools[aria-label="Screenshot and search"], :is(.pt-vector, .pt-vector-tools) .rail > span.rail-sep:nth-of-type(2) { display: none; }
+/* a vector layer: the canvas's tools are the toolbox (one set, as the original's), in its place; what only paints steps aside */
+.pt-vector-tools > .pt-toolbox { display: none; }
 .pt-view[data-vector] .pt-bar :is([data-tb="brush"], [data-tb="mirror"], [data-tb="values"]) { display: none; }
 .pt-assist-layer[hidden] { display: none; }
 .pt-assist { position: absolute; display: flex; align-items: stretch; gap: var(--s-1); padding: var(--s-1); border-radius: var(--r-sm); background: var(--hud-bg); color: var(--hud-fg); border: var(--line-w) solid var(--hud-border); box-shadow: var(--hud-lift); pointer-events: auto; touch-action: none; }
@@ -4768,6 +4772,12 @@ dialog.confirm .pt-brush-rename .prompt-input { flex: 1; min-width: 0; }
 .pt-brush-x { grid-area: x; display: flex; justify-content: space-between; color: var(--hud-muted); }
 /* versions and the timelapse */
 .pt-layer-rest { display: grid; gap: var(--s-4); min-width: 0; }
+/* the Layers panel split in two: its layers above, the picked layer's checkpoints under its action bar, each half scrolling on its own */
+.pt-split { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; border-top: var(--line-w) solid var(--hud-border); }
+.pt-split[hidden] { display: none; }
+.pt-dgroup:has(> .pt-split:not([hidden])) > .pt-dbody { flex: 1 1 0; }
+.pt-split-head { flex: none; padding: var(--s-2) var(--s-6); color: var(--hud-muted); font: var(--font-meta); }
+.pt-split > .pt-panel { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; align-content: start; }
 .pt-ver-head { margin: 0; color: var(--hud-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pt-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-2); }
 .pt-version { display: flex; align-items: center; gap: var(--s-4); }

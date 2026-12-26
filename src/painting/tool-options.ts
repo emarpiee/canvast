@@ -50,7 +50,8 @@ export interface SettingRowsOptions {
 export interface OptionChip { id: string; label: string; icon: string; value: string; title: string }
 /** The app's value chips (the canvas view's Properties bar): drawn in a bar, each opening its own popover. */
 export interface OptionChips {
-  sync(el: HTMLElement, chips: readonly OptionChip[]): void;
+  /** A bar of chips made as the canvas view's own (its look, its groups' names), put where it is wanted; `sync` shows these chips in it. */
+  bar(label: string): { el: HTMLElement; sync(chips: readonly OptionChip[]): void };
   open(anchor: HTMLElement, label: string, content: (pop: HTMLElement) => void, onClose: () => void): void;
   /** The chips were drawn again: an open popover follows its chip (this one), or closes (null). */
   follow(chip: HTMLElement | null): void;
@@ -59,7 +60,7 @@ export interface OptionChips {
 export interface ToolOptionsCtx {
   el: HTMLElement;
   /** The options bar over the painting (as the canvas view's): each section of the tool's options a chip, shown whenever it is on. */
-  bar?: { el: HTMLElement; on(): boolean; chips: OptionChips };
+  bar?: { el: HTMLElement; sync(chips: readonly OptionChip[]): void; on(): boolean; chips: OptionChips };
   /** The tool in use, its name and its icon's name. */
   tool(): { id: string; name: string; icon: string };
   /** A vector layer is edited: its tools are the app's own, with their options in its own bar. */
@@ -545,7 +546,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (!b) return;
     const t = c.tool(), list = !b.on() || c.vector() || t.id === "measure" ? [] : sections();
     b.el.hidden = !list.length;
-    b.chips.sync(b.el, list.map((s, i) => ({ id: `${t.id}/${s.title}`, label: s.title, icon: i ? "" : c.icon(t.icon), value: escText(shownValue(s.items[0])), title: `${s.title}: its options` })));
+    b.sync(list.map((s, i) => ({ id: `${t.id}/${s.title}`, label: s.title, icon: i ? "" : c.icon(t.icon), value: escText(shownValue(s.items[0])), title: `${s.title}: its options` })));
     const chip = barOpen ? [...b.el.querySelectorAll<HTMLElement>("[data-vchip]")].find((x) => x.getAttribute("aria-label") === barOpen!.title) ?? null : null;
     if (barOpen) b.chips.follow(chip);
     barOpen?.rows.sync();

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.449 — Checkpoints in the Layers panel (2026-12-26)
+
+- **Changed:** in the painting tool, the checkpoints are no longer a panel of their own: the **Checkpoints** button beside the Layers panel's filter splits the panel in two, the picked layer's checkpoints under its layers ([Checkpoints](MANUAL.md#checkpoints)).
+- **Changed:** the options bar is the canvas view's own floating bar, at the top of the painting, in place of a row under the Painting bar ([Painting settings](MANUAL.md#painting-settings)).
+- **Fixed:** on a vector layer, the Toolbox no longer shows Screenshot and Search among the vector tools, and the Shape and Pen tools' kinds are a group of the Toolbox's own at its end, in place of a bar beside it that made the Toolbox scroll sideways ([The Painting view](MANUAL.md#the-painting-view)).
+
+### Before you update
+
+- A Checkpoints panel kept in a saved layout is left out: the checkpoints are in the Layers panel now.
+
+### For developers
+
+- `DockPanel.extra`: a part of a panel shown under its action bar (the Layers panel's checkpoints, `.pt-split`); `LayersLook.checkpoints` (`painting.layersView`). The `versions` panel left `PANELS` (its id stays for its element). The options bar is made by the host's `chips.bar` (`createBar`, `props-chips`, `hoverNames`). `painting.spec.ts`: the split, the kinds inside the Toolbox.
+
 ## 1.4.448 — OK and Cancel windows hold the painting (2026-12-26)
 
 - **Changed:** in the painting tool, a window that asks OK or Cancel (Rotate, Resize, a filter, Layer Properties and the others) now holds the painting until it is answered; the Brush Editor, the Tablet Tester and Color Range stay open beside it while you paint ([The Painting view](MANUAL.md#the-painting-view)).

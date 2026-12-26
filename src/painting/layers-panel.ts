@@ -49,11 +49,13 @@ export interface LayersLook {
   inline: boolean;
   /** A box on each row that picks it with the others. */
   checkboxes: boolean;
+  /** The picked layer's checkpoints shown under the layers, the panel split in two. */
+  checkpoints: boolean;
 }
 export const INFO_STYLES = ["none", "simple", "balanced", "detailed"] as const;
 /** Two clicks on one layer within this many milliseconds are a double-click (the usual system default). */
 const DOUBLE_MS = 500;
-export const DEFAULT_LOOK: LayersLook = { thumb: 20, indent: 50, info: "none", infoOpacity: 55, inline: false, checkboxes: true };
+export const DEFAULT_LOOK: LayersLook = { thumb: 20, indent: 50, info: "none", infoOpacity: 55, inline: false, checkboxes: true, checkpoints: false };
 /** A look read back from what was kept, each value in its range. */
 export function cleanLook(o: Partial<Record<keyof LayersLook, unknown>> | undefined): LayersLook {
   const n = (v: unknown, lo: number, hi: number, d: number): number => (typeof v === "number" && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.round(v))) : d);
@@ -64,6 +66,7 @@ export function cleanLook(o: Partial<Record<keyof LayersLook, unknown>> | undefi
     infoOpacity: n(o?.infoOpacity, 55, 100, DEFAULT_LOOK.infoOpacity),
     inline: typeof o?.inline === "boolean" ? o.inline : DEFAULT_LOOK.inline,
     checkboxes: typeof o?.checkboxes === "boolean" ? o.checkboxes : DEFAULT_LOOK.checkboxes,
+    checkpoints: typeof o?.checkpoints === "boolean" ? o.checkpoints : DEFAULT_LOOK.checkpoints,
   };
 }
 
@@ -260,7 +263,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       <button type="button" class="pt-btn" data-run="layerUp" aria-label="Move layer or mask up" title="Move layer or mask up (Ctrl+PgUp)">${I("arrowUp")}</button>
       <button type="button" class="pt-btn" data-run="layerProperties" aria-label="View or change the layer properties" title="View or change the layer properties (F3)">${I("slidersHorizontal")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-op-menu aria-label="What can be done to the layer" title="What can be done to the layer">${I("chevronDown")}</button>
       <button type="button" class="pt-btn pt-push" data-run="layerDelete" aria-label="Delete the layer or mask" title="Delete the layer or mask (Shift+Delete)">${I("trash")}</button>`;
-    c.tools.innerHTML = `<button type="button" class="layer-btn" data-layer-filter aria-pressed="${filtering}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button><button type="button" class="layer-btn" data-config-menu aria-haspopup="menu" aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>`;
+    c.tools.innerHTML = `<button type="button" class="layer-btn" data-layer-checkpoints aria-pressed="${look.checkpoints}" aria-label="Checkpoints" title="Show the picked layer's checkpoints under the layers">${I("folderClock")}</button><button type="button" class="layer-btn" data-layer-filter aria-pressed="${filtering}" aria-label="Filter the layers" title="Find layers by name or colour label">${I("funnelX")}</button><button type="button" class="layer-btn" data-config-menu aria-haspopup="menu" aria-label="Panel settings" title="Panel settings: thumbnail size, indent, blending info">${I("settings")}</button>`;
     thumbs();
     el.querySelector<HTMLInputElement>("[data-rename]")?.focus();
     el.querySelector<HTMLInputElement>("[data-rename]")?.select();
@@ -429,6 +432,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     if (t.closest("[data-add-menu]")) return c.menu(t.closest<HTMLElement>("[data-add-menu]")!, "Add", addRows());
     if (t.closest("[data-op-menu]")) return c.menu(t.closest<HTMLElement>("[data-op-menu]")!, "Layer", opRows());
     if (t.closest("[data-config-menu]")) return c.menu(t.closest<HTMLElement>("[data-config-menu]")!, "Panel settings", lookRows(), lookRows);
+    if (t.closest("[data-layer-checkpoints]")) return c.run("layersView", { checkpoints: !look.checkpoints });
     if (t.closest("[data-layer-filter]")) {
       showFilter = !showFilter;
       if (!showFilter) {

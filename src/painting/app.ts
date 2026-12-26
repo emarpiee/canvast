@@ -708,6 +708,8 @@ export interface PaintingApp {
   readonly bars: Readonly<Partial<Record<PanelId, HTMLElement>>>;
   /** The panels' own buttons for their title bars, for those that have them. */
   readonly tools: Readonly<Partial<Record<PanelId, HTMLElement>>>;
+  /** What a panel shows under its action bar (the Layers panel's checkpoints, while its button shows them). */
+  readonly extras: Readonly<Partial<Record<PanelId, HTMLElement>>>;
   /** The toolbox's smallest size and the width it takes at first (two columns, as the original's), px. */
   toolbox: { min(across: boolean): { w: number; h: number }; fit(across: boolean): number };
   /** A panel's smallest size where its own parts say it (its content never cut): the Colour panel, its ring at its smallest. */
@@ -1144,7 +1146,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <span class="pt-bar-fill"></span>
       <div class="pt-group" role="group" aria-label="Tool options" data-tool-opts-bar hidden>${actBtn("toolOptionsPop", 'aria-haspopup="dialog"')}</div>
     </div>
-    <div class="pt-optbar" role="toolbar" aria-label="Tool options bar" data-optbar hidden></div>
     <div class="pt-docs" role="tablist" aria-label="Open paintings" data-docs></div>
     <div class="pt-stage" data-stage>
       <div class="pt-home" data-home hidden></div>
@@ -1842,13 +1843,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   /** The vector layer edited by the app's own tools now (Tool Options reads it from its first drawing). */
   let vectorEd: { p: Painting; id: string; ed: VectorEditor; items: string } | null = null;
+  // (the options bar, the canvas view's own chips bar: over the painting at the top, in the middle, as the canvas's)
+  const optBar = host.chips.bar("Tool options");
+  optBar.el.classList.add("pt-optbar");
+  optBar.el.dataset["optbar"] = "";
+  stage.append(optBar.el);
   const toolOptions = createToolOptions({
     el: panels.toolOptions,
     tool: () => {
       const t = TOOLS.find((x) => x.id === tool)!;
       return { id: tool, name: t.name, icon: t.icon };
     },
-    bar: { el: root.querySelector<HTMLElement>("[data-optbar]")!, on: () => host.setting("optionsBar") !== false, chips: host.chips },
+    bar: { ...optBar, on: () => host.setting("optionsBar") !== false, chips: host.chips },
     vector: () => !!vectorEd,
     smoothing: () => prefs.smoothing,
     selectAction: () => prefs.selectAction,
@@ -2488,8 +2494,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
   }
 
-  // versions
+  // checkpoints: the picked layer's, under the layers in the Layers panel (its button beside the filter splits the panel in two)
+  const cpSplit = document.createElement("section");
+  cpSplit.className = "pt-split";
+  cpSplit.setAttribute("aria-label", "Checkpoints");
+  cpSplit.dataset["testid"] = "painting-checkpoints";
+  cpSplit.innerHTML = `<header class="pt-split-head"><span>Checkpoints</span></header>`;
+  cpSplit.append(panels.versions, bars.versions!);
+  function showCheckpoints(): void {
+    cpSplit.hidden = !prefs.layers.checkpoints;
+    if (!cpSplit.hidden) drawVersions();
+  }
   function drawVersions(): void {
+    if (cpSplit.hidden) return;
     const el = panels.versions, p = painting;
     bars.versions!.hidden = !p;
     if (!p) return void (el.innerHTML = "");
@@ -2509,6 +2526,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (t.closest("[data-cp-back]")) host.runCommand("checkpointBack", { id });
     if (t.closest("[data-cp-del]")) host.runCommand("checkpointDelete", { id });
   });
+  showCheckpoints();
 
   // the recorder
   let playTimer = 0, playAt = 0;
@@ -7794,9 +7812,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       case "layersView": {
         const info = str(o["info"]);
         if (info !== undefined && !(INFO_STYLES as readonly string[]).includes(info)) return fail(`"info" is ${INFO_STYLES.join(", ")}.`);
-        prefs.layers = cleanLook({ ...prefs.layers, ...Object.fromEntries((["thumb", "indent", "infoOpacity", "inline", "checkboxes"] as const).filter((k) => o[k] !== undefined).map((k) => [k, o[k]])), ...(info ? { info } : {}) });
+        prefs.layers = cleanLook({ ...prefs.layers, ...Object.fromEntries((["thumb", "indent", "infoOpacity", "inline", "checkboxes", "checkpoints"] as const).filter((k) => o[k] !== undefined).map((k) => [k, o[k]])), ...(info ? { info } : {}) });
         keep();
         layersPanel.setLook(prefs.layers);
+        showCheckpoints();
         return ok;
       }
       case "docNewView": {
@@ -10080,6 +10099,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     panels,
     bars,
     tools,
+    extras: { layers: cpSplit },
     mins: {
       // (the colour panel: all its parts at their size, the ring at its smallest, its group's tabs or title, and the strips' room)
       colour: () => {

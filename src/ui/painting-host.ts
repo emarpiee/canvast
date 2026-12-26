@@ -1,4 +1,5 @@
 import { followChip, openChipPopover, syncChips } from "./value-chips";
+import { createBar, hoverNames } from "./bar";
 import { extractPalette } from "../assets/extract-palette";
 import { commands } from "../commands/registry";
 import { internal } from "../commands/guard";
@@ -105,7 +106,7 @@ const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.ha
 const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.workspacesOff", "painting.dock", "painting.last", "painting.recent", "painting.sessions", "painting.quick"]);
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
-const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"];
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"];
 const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Checkpoints", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colors Mixer", artistic: "Artistic Color Selector", gamut: "Gamut Masks", brushHud: "On-Canvas Brush Editor", taskSets: "Task Sets", touch: "Touch" };
 /** Each panel's icon and what it is for, in the Panels menu (the icon of the same thing elsewhere in the app). */
 const PANEL_HELP: Record<PanelId, readonly [keyof typeof ICONS, string]> = {
@@ -123,7 +124,7 @@ const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
     left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
-    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "versions", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"], active: "layers", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"], active: "layers", size: 0 }] },
     top: { size: 240, groups: [] },
     bottom: { size: 240, groups: [] },
   },
@@ -195,7 +196,19 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         toolCursor: (n) => toolCursor((ICONS as Record<string, string>)[n] ?? ""),
         settingRows: (el, o) => mountSettings(el, { ...o, idPrefix: "pt-n-" }),
-        chips: { sync: syncChips, open: openChipPopover, follow: followChip },
+        chips: {
+          // (the canvas view's chips bar: its look, its groups' names under, over, on hover or hidden as Settings say)
+          bar: (label) => {
+            const t = createBar(label, label);
+            delete t.el.dataset["cmdGroup"]; // (the chips are not commands: the controls they open are)
+            t.el.classList.add("props-chips");
+            t.row.classList.add("props-row");
+            const names = hoverNames(t.row, t.el);
+            return { el: t.el, sync: (c) => (syncChips(t.row, c), names.place()) };
+          },
+          open: openChipPopover,
+          follow: followChip,
+        },
         dialog: (o) => {
           // (the painting's windows sit over it as the original's: moved by their title, sized from their edges; one asking OK or Cancel
           // holds the rest until it is answered, one meant to stay open beside the work (`free`) does not)
@@ -379,7 +392,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       work.after(bottom);
       dock = new pkg.Dock({
         root: made.root, left, right, top, bottom,
-        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(made.tools[p.id] ? { tools: made.tools[p.id]! } : {}), ...(made.mins[p.id] ? { min: made.mins[p.id]! } : {}), ...(p.strip ? { strip: true, min: (across: boolean) => made.toolbox.min(across), fit: (across: boolean) => made.toolbox.fit(across) } : {}) })),
+        panels: pkg.PANELS.map((p) => ({ id: p.id, title: p.title, el: made.panels[p.id], ...(made.bars[p.id] ? { bar: made.bars[p.id]! } : {}), ...(made.tools[p.id] ? { tools: made.tools[p.id]! } : {}), ...(made.extras[p.id] ? { extra: made.extras[p.id]! } : {}), ...(made.mins[p.id] ? { min: made.mins[p.id]! } : {}), ...(p.strip ? { strip: true, min: (across: boolean) => made.toolbox.min(across), fit: (across: boolean) => made.toolbox.fit(across) } : {}) })),
         defaults: DEFAULT_LAYOUT,
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         narrow: () => matchMedia("(max-width: 640px)").matches,

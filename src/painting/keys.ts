@@ -14,7 +14,6 @@ export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | 
   { id: "colour", title: "Colour", side: "left" },
   { id: "toolOptions", title: "Tool Options", side: "right" },
   { id: "layers", title: "Layers", side: "right" },
-  { id: "versions", title: "Checkpoints", side: "right" },
   { id: "recorder", title: "Timelapse", side: "right" },
   { id: "history", title: "Undo History", side: "right" },
   { id: "presetHistory", title: "Brush Preset History", side: "right" },
