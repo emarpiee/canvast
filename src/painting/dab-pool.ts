@@ -43,7 +43,7 @@ function pool(): Worker[] | null {
 // big dab, the first strokes and the opened file's first drawing were the page's alone while they loaded)
 void nativeReady.then(() => pool());
 /** How many helpers lay dabs (0: the page alone), for the tests and the speed bench. */
-export const dabHelpers = (): number => pool()?.length ?? 0;
+export const dabHelpers = (): number => helpers?.length ?? 0;
 /** Turned off for a comparison (the tests' and the bench's). */
 export const dabPool = { on: true };
 

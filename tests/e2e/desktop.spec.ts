@@ -209,6 +209,8 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
     const painting = (): Promise<P> => page.evaluate(() => window.__canvastDebug.painting() as unknown as P);
     await command(page, "go.painting");
     await expect.poll(async () => (await painting())?.open).toBe(true);
+    // (the helpers start with the painting, before any dab: a file opened at once has its first drawing shared too)
+    await expect.poll(async () => (await painting()).dabHelpers, { timeout: 15_000 }).toBeGreaterThan(0);
     await expect.poll(async () => (await painting()).brushes.some((b) => b.id === "file:y)_Texture_Hair.kpp"), { timeout: 15_000 }).toBe(true);
     await command(page, "painting.new", { width: 800, height: 600 });
     const curve = Array.from({ length: 12 }, (_, i) => [60 + i * 60, 300 + Math.sin(i) * 120, 1]);
