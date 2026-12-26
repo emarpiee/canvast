@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.464 — No dots on the painting's edge (2026-12-26)
+
+- **Fixed:** in the painting tool, zoomed out, the painting's edge no longer shows small dots of its paint's colours (blue, red) on some graphics cards ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `gl-view.ts`: the picture's screen-pixel reach (`dFdx`/`dFdy` of `v_px`) is taken before the edge's early return and read with `textureGrad`: the implicit derivatives after a branch some pixels left are undefined, and a GPU picked the smallest mip level at the edge. The same level is chosen everywhere else: the same pixels inside.
+
 ## 1.4.463 — Painting keys of its own (2026-12-26)
 
 - **Added:** in the painting tool, Undo and Redo are its own shortcuts in Settings › Shortcuts (*Painting: edit*): a key given to them works in the painting, and the canvas's Undo keeps its own keys ([The Painting view](MANUAL.md#the-painting-view)).

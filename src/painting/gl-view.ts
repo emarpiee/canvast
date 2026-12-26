@@ -72,6 +72,10 @@ out vec4 o;
 ${CHANNELS_GLSL}
 ${CHECKS_GLSL}
 void main() {
+  // (how far a screen pixel reaches on the picture, taken here, where every pixel runs it: the smaller copies are chosen by it. Taken
+  // after the edge's early return, the pixels on the edge had neighbours that never ran, and a graphics card could read its smallest
+  // copy there: dots of the painting's average colour along the edge when zoomed out)
+  vec2 gx = dFdx(v_px) / u_size, gy = dFdy(v_px) / u_size;
   // the painting's edge: a thin line one screen pixel wide, as the 2D view draws it
   float edge = 1.0 / u_zoom;
   bool inside = v_px.x >= 0.0 && v_px.y >= 0.0 && v_px.x <= u_size.x && v_px.y <= u_size.y;
@@ -84,7 +88,7 @@ void main() {
   vec3 check = checks();
   vec2 uv = v_px / u_size;
   if (u_nearest > 0.5) uv = (floor(v_px) + 0.5) / u_size;
-  vec4 c = channels(texture(u_tex, uv));
+  vec4 c = channels(textureGrad(u_tex, uv, gx, gy));
   // (the texture holds straight colour; over the checks)
   o = vec4(mix(check, c.rgb, c.a), 1.0);
 }`;
