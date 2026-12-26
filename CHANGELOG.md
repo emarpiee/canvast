@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.512 — Styled layers give their memory back at once (2026-12-27)
+
+- **Fixed:** in the painting tool, a layer with a style (shadow, glow, stroke, overlays) gives back the memory of the pictures it is drawn with as soon as it is drawn; they were left for the browser to clean up later, so painting on a big file with many styled layers could fill the memory and close the app ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- layer-style.ts `drawStyled`: every canvas made while it draws (`newCanvas`) is freed (width and height 0) when it ends; `fillPicture` called on its own keeps its canvas. Found with the big-file bench's memory by process: the page's renderer went from 8.5 to 14.9 GB in one stroke on a runner with less memory.
+
 ## 1.4.511 — Filter pieces read a row at a time (2026-12-27)
 
 - **Fixed:** in the painting tool, the smaller filter pieces of a big file are read from the picture a row at a time instead of one by one, so redrawing all of a big file after hiding a part is not slowed by their number, with the same picture ([The Painting view](MANUAL.md#the-painting-view)).

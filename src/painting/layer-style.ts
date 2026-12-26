@@ -491,7 +491,7 @@ const GRADIENT_SHAPE: Record<FillFx["style"], GradientShape> = { linear: "linear
  * pattern is still being read (the painting is drawn again once it is).
  */
 export function fillPicture(f: FillFx, W: number, H: number, own: Uint8Array): HTMLCanvasElement | null {
-  const c = document.createElement("canvas");
+  const c = newCanvas();
   (c.width = W), (c.height = H);
   const x = c.getContext("2d")!, b = f.align ? paintBox(own, W, H) : { x0: 0, y0: 0, x1: W, y1: H };
   if (f.fill === "color") {
@@ -502,7 +502,7 @@ export function fillPicture(f: FillFx, W: number, H: number, own: Uint8Array): H
   if (f.fill === "pattern") {
     const img = resolveResource("pattern", f.pattern) as FilterImage | null;
     if (!img || f.scale <= 0) return img ? c : null;
-    const t = document.createElement("canvas");
+    const t = newCanvas();
     (t.width = img.width), (t.height = img.height);
     t.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(img.data), img.width, img.height), 0, 0);
     const pat = x.createPattern(t, "repeat")!, k = f.scale / 100;
@@ -537,9 +537,16 @@ export function fillPicture(f: FillFx, W: number, H: number, own: Uint8Array): H
 type Ctx = CanvasRenderingContext2D;
 /** A box of the painting, in px (x1, y1 past its end). */
 type Box = { x0: number; y0: number; x1: number; y1: number };
+/** The canvases made while a styled layer is drawn (null: none is being drawn: what is made is kept by the caller). */
+let made: HTMLCanvasElement[] | null = null;
+const newCanvas = (): HTMLCanvasElement => {
+  const c = document.createElement("canvas");
+  made?.push(c);
+  return c;
+};
 /** A canvas filled with `colour` where `a` says (the effect's plane). */
 function plane(a: Uint8Array, w: number, h: number, colour: string): HTMLCanvasElement {
-  const c = document.createElement("canvas");
+  const c = newCanvas();
   (c.width = w), (c.height = h);
   const img = new ImageData(w, h), d = img.data, r = parseInt(colour.slice(1, 3), 16), g = parseInt(colour.slice(3, 5), 16), b = parseInt(colour.slice(5, 7), 16);
   for (let i = 0; i < a.length; i++) (d[i * 4] = r), (d[i * 4 + 1] = g), (d[i * 4 + 2] = b), (d[i * 4 + 3] = a[i]!);
@@ -557,7 +564,7 @@ const unpad = (a: Uint8Array, w: number, pad: number, W: number, H: number): Uin
 };
 /** `pic` kept only where `a` says (a W × H alpha), on a canvas of its own. */
 function through(pic: HTMLCanvasElement, a: Uint8Array, W: number, H: number): HTMLCanvasElement {
-  const c = document.createElement("canvas");
+  const c = newCanvas();
   (c.width = W), (c.height = H);
   const x = c.getContext("2d")!;
   x.drawImage(pic, 0, 0);
@@ -582,13 +589,25 @@ function replaceThrough(x: Ctx, pic: HTMLCanvasElement, a: Uint8Array, W: number
  * canvas by a mode at an opacity; `draw` draws a picture of the layer as the layer is drawn without a style (its opacity and mode).
  */
 export function drawStyled(to: Ctx, image: CanvasImageSource & { width: number; height: number }, s: LayerStyle, layer: { opacity: number; blend?: string }, blend: (to: Ctx, pic: HTMLCanvasElement, mode: BlendMode, opacity: number, box: Box) => void, draw: (to: Ctx, pic: CanvasImageSource, box: Box) => void, area?: Box): void {
+  // (every canvas made while it draws is let go of at the end, its pixels given back at once: left to the browser's clean-up, a big
+  // painting's styled layers held gigabytes between two clean-ups)
+  const was = made;
+  made = [];
+  try {
+    drawStyledIn(to, image, s, layer, blend, draw, area);
+  } finally {
+    for (const c of made) (c.width = 0), (c.height = 0);
+    made = was;
+  }
+}
+function drawStyledIn(to: Ctx, image: CanvasImageSource & { width: number; height: number }, s: LayerStyle, layer: { opacity: number; blend?: string }, blend: (to: Ctx, pic: HTMLCanvasElement, mode: BlendMode, opacity: number, box: Box) => void, draw: (to: Ctx, pic: CanvasImageSource, box: Box) => void, area?: Box): void {
   // (the box being drawn and the effects' reach round it, as the original works out each effect only where it is needed; the whole
   // painting only when an effect depends on the whole layer: an overlay or stroke fill lined up with the layer, a bevel's texture)
   const whole = !area || wholeLayer(s);
   const box: Box = whole ? { x0: 0, y0: 0, x1: image.width, y1: image.height } : area!;
   const W = box.x1 - box.x0, H = box.y1 - box.y0, pad = styleReach(s), w = W + 2 * pad, h = H + 2 * pad;
   if (W <= 0 || H <= 0) return;
-  const src = document.createElement("canvas");
+  const src = newCanvas();
   (src.width = w), (src.height = h);
   const sx = src.getContext("2d")!;
   // (the layer from the box's corner less the reach; past the painting's edge stays clear)
@@ -616,7 +635,7 @@ export function drawStyled(to: Ctx, image: CanvasImageSource & { width: number; 
     const ox = box.x0 - pad, oy = box.y0 - pad;
     const tight: Box = { x0: Math.max(box.x0, ox + mx0 - pad), y0: Math.max(box.y0, oy + my0 - pad), x1: Math.min(box.x1, ox + mx1 + 1 + pad), y1: Math.min(box.y1, oy + my1 + 1 + pad) };
     if (tight.x1 <= tight.x0 || tight.y1 <= tight.y0) return;
-    if (tight.x0 > box.x0 || tight.y0 > box.y0 || tight.x1 < box.x1 || tight.y1 < box.y1) return drawStyled(to, image, s, layer, blend, draw, tight);
+    if (tight.x0 > box.x0 || tight.y0 > box.y0 || tight.x1 < box.x1 || tight.y1 < box.y1) return drawStyledIn(to, image, s, layer, blend, draw, tight);
   }
   for (let y = 0; y < H; y++) {
     own.set(alpha.subarray((y + pad) * w + pad, (y + pad) * w + pad + W), y * W);
@@ -625,7 +644,7 @@ export function drawStyled(to: Ctx, image: CanvasImageSource & { width: number; 
   // (drawn in a picture of the box, then put back; the whole painting is its own box)
   const local = !whole;
   const sheet = (from: CanvasImageSource): HTMLCanvasElement => {
-    const c = document.createElement("canvas");
+    const c = newCanvas();
     (c.width = W), (c.height = H);
     c.getContext("2d")!.drawImage(from, box.x0, box.y0, W, H, 0, 0, W, H);
     return c;
@@ -633,7 +652,7 @@ export function drawStyled(to: Ctx, image: CanvasImageSource & { width: number; 
   const x = local ? sheet(to.canvas).getContext("2d")! : to, img = local ? sheet(image) : image, full: Box = { x0: 0, y0: 0, x1: W, y1: H };
   // (what was under the layer, for the Stroke, which shows over it and not over the layer)
   const before = s.stroke.on ? (() => {
-    const c = document.createElement("canvas");
+    const c = newCanvas();
     (c.width = W), (c.height = H);
     c.getContext("2d")!.drawImage(x.canvas, 0, 0);
     return c;
@@ -651,11 +670,11 @@ export function drawStyled(to: Ctx, image: CanvasImageSource & { width: number; 
   if (!overlays) draw(x, img, full);
   else {
     // (what is under, with the layer drawn on it fully opaque, then the overlays; that kept only where the layer has paint)
-    const t = document.createElement("canvas");
+    const t = newCanvas();
     (t.width = W), (t.height = H);
     const tx = t.getContext("2d")!;
     tx.drawImage(x.canvas, 0, 0);
-    const solid = document.createElement("canvas");
+    const solid = newCanvas();
     (solid.width = W), (solid.height = H);
     const so = solid.getContext("2d")!, sd = new ImageData(W, H);
     for (let i = 0; i < W * H; i++) (sd.data[i * 4] = px[i * 4]!), (sd.data[i * 4 + 1] = px[i * 4 + 1]!), (sd.data[i * 4 + 2] = px[i * 4 + 2]!), (sd.data[i * 4 + 3] = 255);
