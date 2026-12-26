@@ -479,7 +479,17 @@ export class Painting {
   readonly height: number;
   /** The layers, the lowest first. */
   nodes: LayerMeta[] = [];
-  active = "";
+  private activeId = "";
+  /** The layer painted on. Another one picked: what is kept under it is made again while the app is idle (else the first stroke there
+   *  waits for it). */
+  get active(): string {
+    return this.activeId;
+  }
+  set active(id: string) {
+    if (id === this.activeId) return;
+    this.activeId = id;
+    if (!this.stand && !this.unready && !this.disposed) this.warmUnder();
+  }
   readonly canvases: LayerPics = new LayerPics((id) => this.buildPic(id));
   layerPicsBytes = LAYER_PICS_BYTES;
   /** What is selected (its alpha), or null: everything. */

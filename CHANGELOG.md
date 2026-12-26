@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.447 — A picked layer gets ready while the app rests (2026-12-26)
+
+- **Fixed:** in the painting tool, after another layer is picked (or a new one added), the layers under it are made ready while the app rests, so the first stroke on it no longer waits for them ([Big brushes](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Painting.active` is an accessor: a change starts `warmUnder` (before, only a redraw did, so a pick with no redraw after it left what is kept under made for the layer picked before). Found by `painting.spec.ts`'s kept-under check, which failed now and then in `chromium-dpr2`.
+
 ## 1.4.446 — An options bar for the painting tools (2026-12-26)
 
 - **Added:** in the painting tool, an options bar under the Painting bar, as in the canvas view: the picked tool's options as chips, each saying what it is set to and opening its settings under it, so a tool's options are always in sight. On at first; Settings > Painting > **Options bar** turns it off ([Painting settings](MANUAL.md#painting-settings)).
