@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 env:
-  PRESETS: "i)_Wet_Paint.kpp,m)_RGBA_04_Impasto.kpp"
-  SIZES: "300,1000"
+  PRESETS: "i)_Wet_Knife.kpp,i)_Wet_Bristles.kpp,i)_Wet_Smear.kpp"
+  SIZES: "300,600,1000"
 
 jobs:
   original:
