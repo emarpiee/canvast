@@ -206,6 +206,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       picked.add(p.active);
     }
     const act = p.find(p.active)?.node;
+    const shownRows = rows(p), anyGroup = shownRows.some((r) => r.n.kind === "group");
     const row = ({ n, depth, owner }: { n: LayerMeta; depth: number; owner?: LayerMeta }): string => {
       const isGroup = n.kind === "group", isMask = n.kind === "mask";
       const folded = isGroup && shut.has(n.id) && !find && !labels.size;
@@ -216,7 +217,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       return `<li class="pt-layer${n.id === p.active && !p.onSelection ? " is-active" : ""}${picked.has(n.id) ? " is-picked" : ""}${n.visible ? "" : " is-hidden"}${isMask ? " is-mask" : ""}${n.label ? " has-label" : ""}" data-layer="${n.id}" title="${esc(n.name)}"${owner ? ` data-owner="${owner.id}"` : ""} style="--pt-depth:${depth}${label}" role="treeitem" aria-selected="${picked.has(n.id)}"${isGroup ? ` aria-expanded="${!folded}"` : ""}>
         ${look.checkboxes ? `<button type="button" class="pt-btn pt-tick" data-tick role="checkbox" aria-checked="${picked.has(n.id)}" aria-label="Pick ${esc(n.name)} with the others" title="Pick it with the others">${I(picked.has(n.id) ? "squareCheckBig" : "squareIcon")}</button>` : ""}
         <button type="button" class="pt-btn pt-eye" data-vis aria-pressed="${n.visible}" aria-label="${n.visible ? "Hide" : "Show"} ${esc(n.name)}" title="${n.visible ? "Hide" : "Show"}">${I(n.visible ? "eye" : "eyeOff")}</button><span class="pt-indent" aria-hidden="true"></span>
-        ${isGroup ? `<button type="button" class="pt-btn pt-fold" data-fold aria-label="${folded ? "Open" : "Fold"} ${esc(n.name)}" title="${folded ? "Open" : "Fold"}">${I(folded ? "chevronRight" : "chevronDown")}</button>` : ""}${pic ? `<span class="pt-thumb" data-thumb="${n.id}" title="Ctrl+click: select opaque (Shift adds, Alt takes away)"></span>` : `<span class="pt-kind" aria-hidden="true">${I(kindIcon)}</span>`}
+        ${!isGroup && anyGroup ? `<span class="pt-btn pt-fold pt-fold-gap" aria-hidden="true"></span>` : ""}${isGroup ? `<button type="button" class="pt-btn pt-fold" data-fold aria-label="${folded ? "Open" : "Fold"} ${esc(n.name)}" title="${folded ? "Open" : "Fold"}">${I(folded ? "chevronRight" : "chevronDown")}</button>` : ""}${pic ? `<span class="pt-thumb" data-thumb="${n.id}" title="Ctrl+click: select opaque (Shift adds, Alt takes away)"></span>` : `<span class="pt-kind" aria-hidden="true">${I(kindIcon)}</span>`}
         <span class="pt-layer-text">${renaming === n.id ? `<input class="pt-rename" data-rename value="${esc(n.name)}" maxlength="120" aria-label="Layer name">` : `<span class="pt-layer-name" data-name-of="${n.id}">${esc(n.name)}</span>`}${info ? `<span class="pt-layer-info">${esc(info)}</span>` : ""}</span>
         <span class="pt-layer-marks">${!isGroup && n.kind !== "paint" ? `<span class="pt-mark pt-kind-mark" title="${esc(kindTitle(n))}">${I(kindIcon)}</span>` : ""}</span>
         ${isMask ? "" : `<button type="button" class="pt-btn" data-lock aria-pressed="${n.locked}" aria-label="${n.locked ? "Unlock" : "Lock"} ${esc(n.name)}" title="${n.locked ? "Unlock" : "Lock"}">${I(n.locked ? "lockKeyhole" : "lockKeyholeOpen")}</button>`}
@@ -254,7 +255,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
     findEl.className = "pt-layer-find";
     findEl.innerHTML = findEl.hidden ? "" : `<span class="pt-labels" role="group" aria-label="Colour labels">${LABEL_COLOURS.map((col, i) => (i ? `<button type="button" class="pt-label-chip" data-label-chip="${i}" aria-pressed="${labels.has(i)}" aria-label="Colour label ${i}" style="--pt-label:${col}"></button>` : "")).join("")}</span><input type="search" data-layer-find placeholder="Find layers" aria-label="Find layers by name" value="${esc(find)}">`;
     restEl.innerHTML = `
-      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${p.showGlobalSelection ? selectionRow(p) : ""}${c.rootShown() ? rootRow() : ""}${rows(p).map(row).join("")}</ul>`;
+      <ul class="pt-layers${look.inline ? " is-inline" : ""}" style="--pt-thumb:${look.thumb}px;--pt-indent:${indentPx()}px;--pt-info:${look.infoOpacity / 100}" role="tree" aria-label="Layers, the top one first" aria-multiselectable="true">${p.showGlobalSelection ? selectionRow(p) : ""}${c.rootShown() ? rootRow() : ""}${shownRows.map(row).join("")}</ul>`;
     // (the action bar, as the original's bottom row: Add with its menu, Duplicate, Move down, Move up, Properties with its menu, and Delete at the far end)
     c.bar.hidden = false;
     c.bar.innerHTML = `<button type="button" class="pt-btn" data-run="layerNew" aria-label="Add new layer or mask" title="Add new layer or mask (Insert)">${I("squarePlus")}</button><button type="button" class="pt-btn pt-arrow" data-arrow-only data-add-menu aria-label="Add a layer or mask of a kind" title="Add a layer or mask of a kind">${I("chevronDown")}</button>

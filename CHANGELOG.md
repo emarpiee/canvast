@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.469 — Layers tree indented at every size (2026-12-26)
+
+- **Fixed:** in the painting tool's Layers panel, a group's layers are stepped in from the group's picture at every thumbnail size and panel width (the indent gave way to big pictures or a narrow panel), the line under each group's arrow shows in a narrow panel too, and a layer beside groups (Paper) has its picture in the same column as theirs ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- `.pt-indent` no longer shrinks (`flex: none`); its guide lines are drawn at each step's start and moved under the arrows by `background-position`, so a step narrower than an arrow keeps them; the narrow step is 0.6 of a row button. Rows beside groups get a hidden `.pt-fold-gap` the arrow's size.
+
 ## 1.4.468 — Colour panel tidied (2026-12-26)
 
 - **Changed:** in the painting tool's Colour panel, the colour model's and the view's lists stand at the right end of the colours' row ([The Painting view](MANUAL.md#the-painting-view)).

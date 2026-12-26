@@ -4676,13 +4676,17 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-layer .pt-tick[aria-checked="false"] { opacity: var(--mark-opacity, 0.5); }
 /* (the arrow reaches over the gap to the picture: arrow, gap and a group's picture fold it as one target) */
 .pt-btn.pt-fold { flex: none; margin-inline-end: calc(var(--s-2) * -1); padding-inline-end: var(--s-2); box-sizing: content-box; }
+/* (a layer beside groups keeps the arrow's room empty: every picture of a depth in one column, a group's layers stepped in from it) */
+.pt-fold.pt-fold-gap { visibility: hidden; pointer-events: none; }
 /* (the tree: the tick and the eye keep their column whatever the depth; the arrow, the picture and the name step in after them, and a line
    runs under each group's arrow down past what is in it, as the canvas Layers panel's guides) */
 .pt-layer { --pt-step: max(var(--row-btn), var(--pt-indent, var(--tree-indent, var(--s-10)))); }
 .pt-layers { container-type: inline-size; }
-@container (max-width: 320px) { .pt-layer { --pt-step: calc(var(--row-btn) / 2); } }
-.pt-indent { flex: 0 1 calc(var(--pt-depth, 0) * var(--pt-step)); min-width: 0; align-self: stretch; margin: calc(var(--s-1) * -1) calc(var(--s-2) * -1) calc(var(--s-1) * -1) 0; pointer-events: none;
-  background-image: repeating-linear-gradient(to right, transparent 0, transparent calc(var(--row-btn) / 2 - var(--line-w) / 2), color-mix(in oklch, var(--hud-fg) 24%, transparent) calc(var(--row-btn) / 2 - var(--line-w) / 2), color-mix(in oklch, var(--hud-fg) 24%, transparent) calc(var(--row-btn) / 2 + var(--line-w) / 2), transparent calc(var(--row-btn) / 2 + var(--line-w) / 2), transparent var(--pt-step)); }
+/* (narrow: a smaller step, still wider than half an arrow, so the line under each arrow stays inside its step) */
+@container (max-width: 320px) { .pt-layer { --pt-step: calc(var(--row-btn) * 0.6); } }
+/* (the indent never gives way to a long name or big pictures: the name is cut first; its lines are one per step, moved under the arrows) */
+.pt-indent { flex: none; width: calc(var(--pt-depth, 0) * var(--pt-step)); background-position: calc(var(--row-btn) / 2 - var(--line-w) / 2) 0; align-self: stretch; margin: calc(var(--s-1) * -1) calc(var(--s-2) * -1) calc(var(--s-1) * -1) 0; pointer-events: none;
+  background-image: repeating-linear-gradient(to right, color-mix(in oklch, var(--hud-fg) 24%, transparent) 0, color-mix(in oklch, var(--hud-fg) 24%, transparent) var(--line-w), transparent var(--line-w), transparent var(--pt-step)); }
 .pt-btn.pt-arrow { width: calc(var(--row-btn) * 0.6); margin-left: calc(var(--s-1) * -1); }
 .pt-layer-find { display: grid; gap: var(--s-4); }
 .pt-layer-find[hidden] { display: none; }
