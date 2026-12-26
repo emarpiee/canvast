@@ -2661,8 +2661,9 @@ interface DabShape {
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
 const HAND_STATE = ["carry", "carryTime", "carryUpdate", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh", "br", "mp"] as const;
-/** The fewest rows of a stroke's box shown at once while it is shown a band at a time. */
-const PRESENT_ROWS = 16;
+/** The squares a stroke's painted pixels wait to be shown in (`present`): only those its dabs touched, never the box round them all. */
+const SHOW_TILE = 64;
+const SHOW_ROW = 1 << 16;
 export class StrokeSession {
   /** The last dab's size, as a part of the brush's (pressure and the other sensors), and its turn: the brush outline follows them. */
   lastScale = 1;
@@ -2699,8 +2700,8 @@ export class StrokeSession {
    * what is painted is the same either way.
    */
   holdShow = false;
-  /** Painted and not yet shown, while `holdShow`. */
-  private unshown: Box | null = null;
+  /** Painted and not yet shown, while `holdShow`: what was touched in each square (by its key, `ty * SHOW_ROW + tx`), the first touched first. */
+  private unshown = new Map<number, Box>();
   /** The stroke on the graphics card (null: on the processor). */
   /** The Multibrush tool's hands, each with its own place along the stroke, and the one painting now (its turn of the view and flips). */
   private readonly hands: Array<{ m: Hand; look: { view: number; flipX: boolean; flipY: boolean }; state: Record<string, unknown> }> | null = null;
@@ -2911,32 +2912,44 @@ export class StrokeSession {
     this.p.touched(this.layer.id, box);
     // (thick paint stays good for this brush's next stroke while nothing else changes the layer)
     if (this.cs?.thick) this.p.thickPaint.set(this.layer.id, { ...this.cs.thick, rev: this.p.revOf(this.layer.id) });
-    if (this.holdShow) this.unshown = unite(this.unshown, box);
+    if (this.holdShow) this.wait(box);
     else this.show(box);
     return box;
   }
+  /** A box painted, to show at `present`: kept in the squares it touches, each square the part of it inside. */
+  private wait(b: Box): void {
+    const t = SHOW_TILE;
+    for (let ty = Math.floor(b.y0 / t); ty * t < b.y1; ty++)
+      for (let tx = Math.floor(b.x0 / t); tx * t < b.x1; tx++) {
+        const k = ty * SHOW_ROW + tx, part = { x0: Math.max(b.x0, tx * t), y0: Math.max(b.y0, ty * t), x1: Math.min(b.x1, (tx + 1) * t), y1: Math.min(b.y1, (ty + 1) * t) };
+        const had = this.unshown.get(k);
+        this.unshown.set(k, had ? unite(had, part)! : part);
+      }
+  }
   /**
-   * What was painted since it was last shown, shown now (while `holdShow`); with `most` (pixels), only its first rows that many pixels
-   * hold (at least `PRESENT_ROWS`), the rest left to show next time. Returns the box shown (null: nothing new).
+   * What was painted since it was last shown, shown now (while `holdShow`); with `most` (pixels), only that many, the squares painted first
+   * first (each with the squares beside it in its row, as one box), the rest left to show next time. Returns how many pixels it showed.
+   * A square shown is the part its dabs touched: a stroke going across the painting no longer shows the box round all of it each frame.
    */
-  present(most = Infinity): Box | null {
-    const box = this.unshown;
-    if (!box) return null;
-    const w = box.x1 - box.x0, rows = Math.max(PRESENT_ROWS, Math.floor(most / Math.max(1, w)));
-    if (box.y1 - box.y0 <= rows) {
-      this.unshown = null;
-      this.show(box);
-      return box;
+  present(most = Infinity): number {
+    let px = 0;
+    for (const [k] of this.unshown) {
+      if (px >= most) break;
+      const b = this.unshown.get(k);
+      if (!b) continue;
+      // (the squares beside it in its row, touched too, shown with it as one box)
+      this.unshown.delete(k);
+      let run = b;
+      for (let n = k + 1; this.unshown.has(n); n++) (run = unite(run, this.unshown.get(n)!)!), this.unshown.delete(n);
+      for (let n = k - 1; this.unshown.has(n); n--) (run = unite(run, this.unshown.get(n)!)!), this.unshown.delete(n);
+      this.show(run);
+      px += (run.x1 - run.x0) * (run.y1 - run.y0);
     }
-    // (the box shown a band at a time: each band made from the stroke's coverage as it is, so once all are shown, the same pixels)
-    const band = { ...box, y1: box.y0 + rows };
-    this.unshown = { ...box, y0: band.y1 };
-    this.show(band);
-    return band;
+    return px;
   }
   /** Whether painted pixels wait to be shown (`present`). */
   get unseen(): boolean {
-    return !!this.unshown;
+    return this.unshown.size > 0;
   }
   /** The box as painted, on the view: the stroke's sheet made from its coverage (when it is not painted on the layer itself), and the
    *  picture made again there. */
@@ -4331,7 +4344,7 @@ export class StrokeSession {
   /** Throw the stroke away: the layer as it was. */
   cancel(): void {
     this.work = null;
-    this.unshown = null;
+    this.unshown.clear();
     this.p.standIn(null);
     this.wipe();
     if (this.layer === SELECTION_NODE) this.p.endSelectionStroke(false);

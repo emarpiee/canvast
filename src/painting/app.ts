@@ -4377,8 +4377,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     l.came.splice(0, n);
     // (shown in what is left of the frame's time: as many pixels as showing has been seen to make in it, the rest at the next frames;
     // a big brush's box no longer takes a frame or more to show at each step)
-    const s0 = performance.now(), shown = all ? l.s.present() : l.s.present(Math.max(SHOW_LEAST, l.showRate * showMs));
-    const took = performance.now() - s0, px = shown ? (shown.x1 - shown.x0) * (shown.y1 - shown.y0) : 0;
+    const s0 = performance.now(), px = all ? l.s.present() : l.s.present(Math.max(SHOW_LEAST, l.showRate * showMs));
+    const took = performance.now() - s0;
     if (px > SHOW_LEAST && took > 0.5) l.showRate = 0.7 * l.showRate + 0.3 * (px / took);
     if ((l.queue.length || l.s.busy || l.s.unseen) && (live === l || finishing === l)) l.frame = requestAnimationFrame(() => paintQueue(l));
     else if (finishing === l) keepStroke(l);

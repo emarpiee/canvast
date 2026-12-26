@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.465 — Only what the brush touched is shown again (2026-12-26)
+
+- **Fixed:** in the painting tool, a fast or long stroke (a diagonal, a zigzag, a big brush) no longer shows the whole box round its new marks again at every frame, which made the paint lag behind the pen: only the squares its marks touched are shown, the first painted first ([Big brushes](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `StrokeSession`: what waits to be shown is a map of 64-px squares (each the part its dabs touched, in the order first touched) in place of one box; `present(most)` shows a square with its row's touched neighbours as one box until `most` pixels, and returns the pixels shown. Each pixel is made as before: the same pixels (`strokePieces`).
+
 ## 1.4.464 — No dots on the painting's edge (2026-12-26)
 
 - **Fixed:** in the painting tool, zoomed out, the painting's edge no longer shows small dots of its paint's colours (blue, red) on some graphics cards ([The Painting view](MANUAL.md#the-painting-view)).
