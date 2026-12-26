@@ -1,5 +1,33 @@
 # Changelog
 
+## 1.4.495 — Strokes on big files draw only where they show (2026-12-27)
+
+- **Fixed:** in the painting tool, a stroke on a file with many filters and masks draws again only as far round as the layers that see it carry it; every filter of the file was counted, so each step drew most of the picture again ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `readersOf(id)`: the layers whose look follows a layer's pixels (itself, the groups holding it, the filter layers and alpha-inheriting layers over it, through pass-through groups); `grown` and `wide` count only those for a stroke's steps (`recompose(box, false, layerId)`). A visible clone layer, or a layer not found, counts every layer, as before.
+
+## 1.4.494 — A new reference image is not picked (2026-12-27)
+
+- **Fixed:** in the painting tool, a new reference image is no longer picked when it is added, as in the original; click it to pick it ([The Painting view](MANUAL.md#the-painting-view)).
+
+## 1.4.493 — Smudging brushes paint big dabs sooner (2026-12-27)
+
+- **Fixed:** in the painting tool, brushes that smudge and mix colour (wet paint, knives, flat tips) lay each big dab faster, the same paint as before ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: a dab of one colour is filled by doubling copies (`copyWithin`), not a copy a pixel; copying the dab in (not alpha locked) has its own loop, written out. The same numbers.
+
+## 1.4.492 — Big files with many groups and masks draw sooner (2026-12-27)
+
+- **Fixed:** in the painting tool, a big file with many groups and masked layers no longer makes all of them again at each draw, so it opens, answers the pointer and takes a stroke much sooner ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `maskedKept`: the kept squares of masked layers and groups are let go only when another drawing made them (`maskedEra`, one per `composeInto` and idle step); with no room left, a layer is drawn as it is and its squares are not kept. Letting the oldest go made each drawing make every layer's squares again and drop them before the next.
+
 ## 1.4.491 — An opened file is drawn once, with its file and vector layers (2026-12-27)
 
 - **Fixed:** in the painting tool, a file opened with file layers or vector layers is drawn once, with their pictures already made; it was drawn without them, then drawn whole again when they came in, a long wait on a big file ([The Painting view](MANUAL.md#the-painting-view)).

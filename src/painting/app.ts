@@ -8736,7 +8736,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         const n = needs();
         if (n) return n;
         const from = str(o["from"]);
-        // (a picture added as a new reference image, at the painting's top left at its own size, picked, as the original's)
+        // (a picture added as a new reference image, at the painting's top left at its own size, not picked, as the original's)
         const addPic = (pic: Canvas | ImageBitmap, png: Blob | null, file: string | null): void => {
           const pp = painting;
           if (!pp) return;
@@ -8744,7 +8744,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (!pp.refPictures.has(key)) pp.refPictures.set(key, { pic, png });
           const id = `ref${Date.now().toString(36)}${pp.refImages.length}`;
           host.runCommand("references", { references: [...pp.refImages, newRef(id, key, pic.width, pic.height, file)], title: "Add reference image" });
-          refTool.setPicked([id]);
           toolOptions.draw();
         };
         const cropped = (src: Canvas): Canvas | null => {

@@ -1628,11 +1628,12 @@ export class Painting {
   // ---- drawing the painting
 
   /** Draw the layers into `comp` (all of it, or the box). */
-  recompose(box: Box | null, looks = !box): void {
+  recompose(box: Box | null, looks = !box, from?: string): void {
     if (looks) this.epoch++; // (the layers' look changed: what is kept under the painted layer is made again)
-    // (a change shows as far round it as the effects carry it)
-    const b = box && this.grown(box);
-    this.drawComp(b);
+    // (a change shows as far round it as the effects carry it: those that see it, when the layer it is on is known)
+    const readers = box && from !== undefined ? this.readersOf(from) : null;
+    const b = box && this.grown(box, readers);
+    this.drawComp(b, readers);
     this.onChange(b);
     if (!this.stand) this.warmUnder();
   }
@@ -1714,8 +1715,8 @@ export class Painting {
     }
     return box;
   }
-  private drawComp(box: Box | null): void {
-    const wide = this.wide();
+  private drawComp(box: Box | null, readers: ReadonlySet<LayerMeta> | null = null): void {
+    const wide = this.wide(readers);
     const b = box && !wide ? box : { x0: 0, y0: 0, x1: this.width, y1: this.height };
     // (a filter layer reading round, as the original's: all drawn as far round the box as the filters reach, on a sheet of its own, and
     // only the box put on the picture: what is round it is right only for the filters under it)
@@ -1740,6 +1741,7 @@ export class Painting {
   }
   /** The layers drawn into `x` in the box `b` (cleared first); `keep`: what is kept under the painted layer may be used. */
   private composeInto(x: Ctx, b: Box, keep: boolean): void {
+    this.maskedEra++;
     x.save();
     x.beginPath();
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -1886,6 +1888,7 @@ export class Painting {
     const step = (d: { timeRemaining(): number }): void => {
       this.warmWait = 0;
       if (this.disposed || this.stand) return;
+      this.maskedEra++;
       const levels: Array<[NonNullable<Painting["under"]>, readonly LayerMeta[]]> = [];
       const at = this.held?.top ?? this.active, u = this.underFor(at, true);
       if (u) levels.push([u, this.nodes]);
@@ -2093,13 +2096,18 @@ export class Painting {
   private readonly tileIds = new WeakMap<object, number>();
   private tileIdCount = 0;
   /** The kept squares of masked layers (each layer's made from one key; a square with nothing in it kept as null), the least lately used let go first. */
-  private readonly masked = new Map<string, { key: string; sq: Map<string, Canvas | null> }>();
+  private readonly masked = new Map<string, { key: string; sq: Map<string, Canvas | null>; era: number }>();
   private maskedCount = 0;
+  /** Which drawing of the painting this is (each `composeInto` and each idle step a new one): the squares a drawing made are not let go
+   *  for more of the same drawing. A painting of more masked layers and groups than the squares kept hold keeps those it made first and
+   *  draws the others each time, as if none were kept; letting go the oldest made each drawing make every layer's again, and throw it
+   *  away before the next (a big file of many groups took minutes to open, and each stroke as long). */
+  private maskedEra = 0;
   private maskedKept(n: LayerMeta, key: string, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
     let k = this.masked.get(n.id);
     if (!k || k.key !== key) {
       if (k) this.dropMasked(n.id);
-      this.masked.set(n.id, (k = { key, sq: new Map() }));
+      this.masked.set(n.id, (k = { key, sq: new Map(), era: this.maskedEra }));
     } else {
       // (used now: last to be let go; the layers inside a group drawn from its kept squares are then the first)
       this.masked.delete(n.id);
@@ -2112,6 +2120,13 @@ export class Painting {
       for (let x = Math.max(0, Math.floor(b.x0 / MASKED_SQ) * MASKED_SQ); x < Math.min(this.width, b.x1); x += MASKED_SQ)
         sqs.push({ x0: x, y0: y, x1: Math.min(this.width, x + MASKED_SQ), y1: Math.min(this.height, y + MASKED_SQ) });
     const missing = sqs.filter((q) => !k.sq.has(`${q.x0},${q.y0}`));
+    k.era = this.maskedEra;
+    // (no room left by what other drawings kept: this layer is drawn as it is, its squares not kept)
+    while (missing.length && this.maskedCount + missing.length > MASKED_MOST) if (!this.dropOldestMasked(n.id, this.maskedEra)) break;
+    if (missing.length && this.maskedCount + missing.length > MASKED_MOST) {
+      if (!k.sq.size) this.masked.delete(n.id);
+      return this.layerImageOwn(n, b, under, made);
+    }
     if (missing.length) {
       const u = missing.reduce((a, q) => ({ x0: Math.min(a.x0, q.x0), y0: Math.min(a.y0, q.y0), x1: Math.max(a.x1, q.x1), y1: Math.max(a.y1, q.y1) }));
       const inner: Canvas[] = [], img = this.layerImageOwn(n, this.needBox(n, u), under, inner);
@@ -2132,7 +2147,7 @@ export class Painting {
         k.sq.set(`${q.x0},${q.y0}`, pic);
       }
       for (const t of inner) this.give(t);
-      while (this.maskedCount > MASKED_MOST) if (!this.dropOldestMasked(n.id)) break;
+      while (this.maskedCount > MASKED_MOST) if (!this.dropOldestMasked(n.id, this.maskedEra)) break;
     }
     const c = this.take(), cx = ctxOf(c);
     made.push(c);
@@ -2149,9 +2164,9 @@ export class Painting {
     return c;
   }
   /** One square of the least recently used other layer let go (false: none left but this layer's). */
-  private dropOldestMasked(keep: string): boolean {
+  private dropOldestMasked(keep: string, era: number): boolean {
     for (const [id, k] of this.masked) {
-      if (id === keep) continue;
+      if (id === keep || k.era === era) continue;
       for (const [at, pic] of k.sq) {
         k.sq.delete(at);
         if (pic) {
@@ -2320,12 +2335,40 @@ export class Painting {
 
   /** Whether what is drawn in a box depends on pixels outside it that cannot be worked out (a filter layer reading round what is under
    *  it): then all of it is drawn again. */
-  private wide(): boolean {
+  private wide(readers: ReadonlySet<LayerMeta> | null = null): boolean {
     for (const n of walk(this.nodes)) {
       if (!n.visible) continue;
-      if (this.needOf(n) === Infinity || (n.kind === "filter" && n.filter && filterReach(n.filter) === Infinity)) return true;
+      // (a layer whose masks or style read all of it changes everywhere only when it sees the change; one that does not is drawn from
+      // all of its own pixels wherever a part of it is asked for. A filter layer reading all under it is drawn so whatever it sees)
+      if ((this.needOf(n) === Infinity && (!readers || readers.has(n))) || (n.kind === "filter" && n.filter && filterReach(n.filter) === Infinity)) return true;
     }
     return false;
+  }
+  /**
+   * The layers whose look follows layer `id`'s pixels (a mask's too): itself and the groups holding it, and over it in its own list or
+   * in a list holding it (inside groups passing through too) the filter layers and those taking the alpha under them. Null when it cannot
+   * be told (a clone shows a layer somewhere else; no such layer): then every layer counts.
+   */
+  private readersOf(id: string): ReadonlySet<LayerMeta> | null {
+    const out = new Set<LayerMeta>();
+    let found = false;
+    for (const n of walk(this.nodes)) if (n.visible && n.kind === "clone") return null;
+    const go = (list: readonly LayerMeta[], under: boolean): boolean => {
+      let reads = under;
+      for (const n of list) {
+        if ([...walk([n])].some((m) => m.id === id)) {
+          found = true;
+          out.add(n);
+          if (n.children) go(n.children, false);
+          reads = true;
+        } else if (!reads) continue;
+        else if (n.kind === "filter" || n.inherit) out.add(n);
+        else if (n.kind === "group" && n.passThrough && n.children && go(n.children, true)) out.add(n);
+      }
+      return reads;
+    };
+    go(this.nodes, false);
+    return found ? out : null;
   }
   /** A transform mask's matrix in the painting's pixels (its whole free transform, or a move, scale and turn about the centre). */
   private maskMatrix(t: NonNullable<LayerMeta["transform"]>): Projective {
@@ -2374,11 +2417,11 @@ export class Painting {
   }
   /** A changed box grown by how far the effects carry a change: the sum of every shown layer's reach, and where a transform mask or a
    *  moved clone shows it (never less than needed). */
-  private grown(box: Box): Box {
+  private grown(box: Box, readers: ReadonlySet<LayerMeta> | null = null): Box {
     let r = 0;
     const moves: Array<(b: Box) => Box> = [];
     for (const n of walk(this.nodes)) {
-      if (!n.visible || n.kind === "mask") continue;
+      if (!n.visible || n.kind === "mask" || (readers && !readers.has(n))) continue;
       r += this.needOf(n) + (n.kind === "filter" && n.filter ? Math.ceil(filterReach(n.filter)) : 0);
       for (const m of n.masks ?? []) if (m.visible && m.mask === "transform" && m.transform) moves.push((b) => this.boxThrough(this.maskMatrix(m.transform!), b));
       const dx = Math.round(n.cloneAt?.x ?? 0), dy = Math.round(n.cloneAt?.y ?? 0);
@@ -3063,7 +3106,7 @@ export class StrokeSession {
     }
     // (the picture made again once for the squares shown: each time has its own cost, a group's layers fetched again, which grew with
     // the squares)
-    if (all) this.p.recompose(all);
+    if (all) this.p.recompose(all, false, this.layer.id);
     return px;
   }
   /** Whether painted pixels wait to be shown (`present`). */
@@ -3074,7 +3117,7 @@ export class StrokeSession {
    *  picture made again there. */
   private show(box: Box): void {
     this.sheet(box);
-    this.p.recompose(box);
+    this.p.recompose(box, false, this.layer.id);
   }
   /** The box's pixels as painted, on the layer or the stroke's sheet (the picture is made again by `recompose`). */
   private sheet(box: Box): void {
