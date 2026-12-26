@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.494 — A new reference image is not picked (2026-12-27)
+
+- **Fixed:** in the painting tool, a new reference image is no longer picked when it is added, as in the original; click it to pick it ([The Painting view](MANUAL.md#the-painting-view)).
+
 ## 1.4.493 — Smudging brushes paint big dabs sooner (2026-12-27)
 
 - **Fixed:** in the painting tool, brushes that smudge and mix colour (wet paint, knives, flat tips) lay each big dab faster, the same paint as before ([The Painting view](MANUAL.md#the-painting-view)).
