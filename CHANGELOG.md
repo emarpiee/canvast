@@ -7,7 +7,7 @@
 
 ### For developers
 
-- `.pt-indent` no longer shrinks (`flex: none`); its guide lines are drawn at each step's start and moved under the arrows by `background-position`, so a step narrower than an arrow keeps them; the narrow step is 0.6 of a row button. Rows beside groups get a hidden `.pt-fold-gap` the arrow's size.
+- `.pt-indent` no longer shrinks (`flex: none`); its guide lines are drawn at each step's start and moved under the arrows by `background-position`, so a step narrower than an arrow keeps them; the narrow step is the Tree indentation, at least 0.6 of a row button. Rows beside groups get a hidden `.pt-fold-gap` the arrow's size.
 
 ## 1.4.468 — Colour panel tidied (2026-12-26)
 

@@ -4685,7 +4685,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-layer { --pt-step: max(var(--row-btn), var(--pt-indent, var(--tree-indent, var(--s-10)))); }
 .pt-layers { container-type: inline-size; }
 /* (narrow: a smaller step, still wider than half an arrow, so the line under each arrow stays inside its step) */
-@container (max-width: 320px) { .pt-layer { --pt-step: calc(var(--row-btn) * 0.6); } }
+@container (max-width: 320px) { .pt-layer { --pt-step: max(calc(var(--row-btn) * 0.6), var(--pt-indent, 0px)); } }
 /* (the indent never gives way to a long name or big pictures: the name is cut first; its lines are one per step, moved under the arrows) */
 .pt-indent { flex: none; width: calc(var(--pt-depth, 0) * var(--pt-step)); background-position: calc(var(--row-btn) / 2 - var(--line-w) / 2) 0; align-self: stretch; margin: calc(var(--s-1) * -1) calc(var(--s-2) * -1) calc(var(--s-1) * -1) 0; pointer-events: none;
   background-image: repeating-linear-gradient(to right, color-mix(in oklch, var(--hud-fg) 24%, transparent) 0, color-mix(in oklch, var(--hud-fg) 24%, transparent) var(--line-w), transparent var(--line-w), transparent var(--pt-step)); }
