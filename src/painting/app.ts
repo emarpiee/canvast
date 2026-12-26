@@ -6,7 +6,7 @@ import { edgePath, flowMode, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
 import { LAYER_BLEND_OPTS } from "./composite-ops";
 import { CUMULATIVE_DEFAULTS, type CumulativeUndo } from "./engine";
-import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendName, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES, unite } from "./engine";
+import { DOC_INFO_TEXTS, BLEND_MODES, BLEND_NAMES, knownLayerBlend, layerBlendName, LAYER_INFO, MAX_SIDE, Painting, filterSig, resourceRead, ctxOf, makeCanvas, setPictureLoader, onCanvasRestored, type BlendMode, type Box, type Canvas, type LayerMeta, type SelectMode, type StrokeSession, type StrokeStyle, SELECT_MODES, unite } from "./engine";
 import * as ops from "./ops";
 import { type FilmOptions, FILM_DEFAULTS, Recorder, cleanFilm } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
@@ -2488,19 +2488,39 @@ export function createPainting(host: PaintingHost): PaintingApp {
       drawThumbs();
     });
   }
-  /** File layers' pictures, read from the library once each (drawn the painting's size, from the top left). */
+  /** A file layer's picture, read from the library (drawn the painting's size, from the top left), marked with what it is of. */
+  async function filePicture(p: Painting, want: string): Promise<Canvas | null> {
+    const bm = await host.loadPicture(want);
+    if (!bm) return null;
+    const c = makeCanvas(p.width, p.height) as Canvas & { from?: string };
+    ctxOf(c).drawImage(bm, 0, 0);
+    c.from = want;
+    return c;
+  }
+  /** A vector layer's picture of its items, drawn by the app, marked with what it is of. */
+  async function vectorPicture(p: Painting, want: string): Promise<Canvas | null> {
+    const c = host.vectorPicture ? await host.vectorPicture(want, p.width, p.height) : null;
+    if (c) (c as Canvas & { from?: string }).from = want;
+    return c;
+  }
+  const pictureFor = (p: Painting, id: string): string | undefined => (p.images.get(id) as (Canvas & { from?: string }) | undefined)?.from;
+  // (an opened file's file and vector layers' pictures, all made before it is first drawn)
+  setPictureLoader(async (p) => {
+    await Promise.all(p.all().map(async (n) => {
+      const want = n.kind === "file" ? n.file : n.kind === "vector" ? (n.vector ?? "[]") : undefined;
+      if (!want || pictureFor(p, n.id) === want) return;
+      const c = await (n.kind === "file" ? filePicture(p, want) : vectorPicture(p, want));
+      if (c) p.images.set(n.id, c);
+    }));
+  });
+  /** File layers' pictures, read from the library once each. */
   function loadFiles(): void {
     const p = painting;
     if (!p) return;
-
     for (const n of p.all()) {
-      if (n.kind !== "file" || !n.file || (p.images.get(n.id) as (Canvas & { from?: string }) | undefined)?.from === n.file) continue;
-      const want = n.file;
-      void host.loadPicture(want).then((bm) => {
-        if (!bm || painting !== p) return;
-        const c = makeCanvas(p.width, p.height) as Canvas & { from?: string };
-        ctxOf(c).drawImage(bm, 0, 0);
-        c.from = want;
+      if (n.kind !== "file" || !n.file || pictureFor(p, n.id) === n.file) continue;
+      void filePicture(p, n.file).then((c) => {
+        if (!c || painting !== p) return;
         p.images.set(n.id, c);
         lateRecompose(p);
       });
@@ -2515,13 +2535,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       for (const n of p.all()) {
         if (n.kind !== "vector") continue;
         const want = n.vector ?? "[]";
-        if ((p.images.get(n.id) as (Canvas & { from?: string }) | undefined)?.from === want || vectorWant.get(n.id) === want) continue;
+        if (pictureFor(p, n.id) === want || vectorWant.get(n.id) === want) continue;
         vectorWant.set(n.id, want);
-        void host.vectorPicture(want, p.width, p.height).then((c) => {
+        void vectorPicture(p, want).then((c) => {
           if (painting !== p || vectorWant.get(n.id) !== want) return;
           vectorWant.delete(n.id);
           if (!c) return;
-          (c as Canvas & { from?: string }).from = want;
           p.images.set(n.id, c);
           lateRecompose(p);
         });
