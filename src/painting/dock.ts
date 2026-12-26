@@ -698,6 +698,31 @@ export class Dock {
     return "area" in ref ? `${ref.area}:${ref.i}` : `f:${ref.float}`;
   }
 
+  /**
+   * While a splitter is dragged: only the sizes it changes, on what is drawn (as `draw` sets them). Drawing the dock again at each move
+   * put every panel back and read where everything in them was scrolled, so the splitter fell behind the pointer.
+   */
+  private sizes(r: NonNullable<Dock["resize"]>): void {
+    const el = this.areaEl(r.area), area = this.layout.areas[r.area];
+    if (r.kind === "area") {
+      const c = el.querySelector<HTMLElement>(":scope > .pt-dcol");
+      if (!c) return this.render();
+      const size = `${this.areaSize(r.area)}px`;
+      if (across(r.area)) c.style.flex = `0 0 ${size}`;
+      else c.style.width = size;
+      return;
+    }
+    const inRow = r.kind === "rowSplit";
+    for (const i of [r.a, r.b]) {
+      const g = area.groups[i];
+      const e = el.querySelector<HTMLElement>(inRow ? `.pt-dgroup[data-g="${r.area}:${i}"]` : `.pt-drow[data-row="${r.area}:${i}"]`);
+      if (!g || !e) return this.render();
+      // (the last of a row or column takes the room left, as drawn)
+      const size = inRow ? (g.cross ?? 0) : g.size, last = !e.nextElementSibling;
+      e.style.flex = size > 0 && !last ? `0 0 ${size}px` : "";
+    }
+  }
+
   pointerMove(e: PointerEvent): void {
     if (this.resize) {
       const r = this.resize;
@@ -724,7 +749,7 @@ export class Dock {
         const d = r.area === "bottom" ? r.start - e.clientY : r.area === "top" ? e.clientY - r.start : r.area === "left" ? e.clientX - r.start : r.start - e.clientX;
         this.layout.areas[r.area].size = Math.round(clamp(r.size + d, this.leastOf(r.area), 900));
       }
-      this.render();
+      this.sizes(r);
       return;
     }
     const d = this.drag;
@@ -808,6 +833,8 @@ export class Dock {
   up(e: PointerEvent): boolean {
     if (this.resize) {
       this.resize = null;
+      // (let go: drawn whole once, as before the drag)
+      this.render();
       this.changed();
       return true;
     }

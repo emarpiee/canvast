@@ -37,6 +37,9 @@ const TARGET: ActionOption = { name: "target", type: "choice", doc: "image (defa
 const MODE: ActionOption = { name: "mode", type: "choice", doc: "replace (Ctrl), add (Shift), subtract (Alt), intersect (Shift+Alt) or xor: symmetric difference (Ctrl+Alt)", choices: ["replace", "add", "subtract", "intersect", "xor"] };
 const LAYER: ActionOption = { name: "layer", type: "text", doc: "the layer's id (default: the active layer)" };
 
+/** The brush list's pictures: their least and most size, px, and the step a Ctrl+wheel notch moves it. */
+export const BRUSH_THUMB = { min: 32, max: 128, def: 52, step: 4 } as const;
+
 export const PAINTING_ACTIONS = {
   // the painting
   new: { title: "New painting", hint: "A blank painting, ready to paint", kind: "file", icon: "squarePlus", options: [{ name: "width", type: "number", doc: "px (default: as Settings say)", min: 16, max: 8192 }, { name: "height", type: "number", doc: "px", min: 16, max: 8192 }] },
@@ -86,7 +89,7 @@ export const PAINTING_ACTIONS = {
   brushOverwrite: { title: "Overwrite brush preset", hint: "Its preset file saved again, as it is now", kind: "file", icon: "save" },
   brushSave: { title: "Save new preset", hint: "The brush as it is now, by a new name", kind: "file", icon: "save", options: [{ name: "name", type: "text", doc: "its name (default: asked, with its thumbnail, in the Save window)" }, { name: "icon", type: "text", doc: "its thumbnail, a PNG data URL (default: its preview)" }] },
   brushReload: { title: "Reload brush preset", hint: "Its settings as they were read", kind: "edit", icon: "refresh", options: [{ name: "brush", type: "text", doc: "the brush's id (default: the brush in use)" }] },
-  brushView: { title: "Brush view", hint: "Brushes as pictures, or with names", kind: "view", icon: "layoutGrid", options: [{ name: "view", type: "choice", doc: "thumbnails or details", choices: ["thumbnails", "details"], required: true }] },
+  brushView: { title: "Brush view", hint: "Brushes as pictures, or with names", kind: "view", icon: "layoutGrid", options: [{ name: "view", type: "choice", doc: "thumbnails or details", choices: ["thumbnails", "details"] }, { name: "size", type: "number", doc: "the brushes' pictures, px", min: BRUSH_THUMB.min, max: BRUSH_THUMB.max }] },
   brushTagNew: { title: "New tag", hint: "A tag of your own for brushes", kind: "edit", icon: "tagPlus", options: [{ name: "name", type: "text", doc: "the tag's name" }, { name: "brush", type: "text", doc: "a brush to put in it (its id)" }, ASK] },
   brushTagRename: { title: "Rename tag", hint: "A brush tag's new name", kind: "edit", icon: "textCursorInput", options: [{ name: "tag", type: "text", doc: "the tag (default: the one shown)" }, { name: "to", type: "text", doc: "its new name" }, ASK] },
   brushTagDelete: { title: "Delete tag", hint: "The tag only: its brushes stay", kind: "edit", icon: "tagX", options: [{ name: "tag", type: "text", doc: "the tag (default: the one shown)" }] },

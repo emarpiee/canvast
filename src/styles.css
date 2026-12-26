@@ -4516,13 +4516,13 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-brush-name { font-size: var(--text-xs); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .pt-brush-icon { display: block; width: 100%; height: 100%; object-fit: contain; }
 /* the brushes as pictures alone (Thumbnails), or as a list with names (Details) */
-.pt-brush-grid[data-view="thumbnails"] { grid-template-columns: repeat(auto-fill, minmax(calc(var(--ctl) * 1.8), 1fr)); gap: var(--s-1); }
+.pt-brush-grid[data-view="thumbnails"] { grid-template-columns: repeat(auto-fill, minmax(var(--pt-card, calc(var(--ctl) * 1.8)), 1fr)); gap: var(--s-1); }
 .pt-brush-grid[data-view="thumbnails"] .pt-brush { padding: var(--s-1); }
 .pt-brush-grid[data-view="thumbnails"] .pt-brush-pic { display: block; aspect-ratio: 1; overflow: hidden; }
 .pt-brush-grid[data-view="thumbnails"] .pt-brush-pic canvas { width: 100%; height: 100%; object-fit: contain; }
 .pt-brush-grid[data-view="thumbnails"] .pt-brush-name { display: none; }
 .pt-brush-grid[data-view="details"] { grid-template-columns: 1fr; }
-.pt-brush-grid[data-view="details"] .pt-brush { grid-template-columns: calc(var(--ctl) * 1.4) 1fr; align-items: center; gap: var(--s-4); }
+.pt-brush-grid[data-view="details"] .pt-brush { grid-template-columns: calc(var(--pt-card, calc(var(--ctl) * 1.8)) * 0.78) 1fr; align-items: center; gap: var(--s-4); }
 .pt-brush-grid[data-view="details"] .pt-brush-pic { aspect-ratio: 1; overflow: hidden; }
 .pt-brush-grid[data-view="details"] .pt-brush-pic canvas { width: 100%; height: 100%; object-fit: contain; }
 .pt-curve-box { display: grid; gap: var(--s-2); }

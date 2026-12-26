@@ -13,7 +13,8 @@ export function dragToScroll(): void {
   // view-state: (a left press on a list that scrolls: it may become a drag of the list, which only scrolls it)
   document.addEventListener("pointerdown", (e) => {
     if (e.button !== 0 || e.pointerType !== "mouse") return;
-    const t = e.target as HTMLElement | null, list = t?.closest?.<HTMLElement>(LISTS);
+    const t = e.target as HTMLElement | null;
+    let list = t?.closest?.<HTMLElement>(LISTS);
     if (!t || !list || t.closest(NOT_FROM)) return;
     const across = list.scrollWidth > list.clientWidth + 1, down = list.scrollHeight > list.clientHeight + 1;
     if (!across && !down) return;
@@ -22,17 +23,24 @@ export function dragToScroll(): void {
     const move = (m: PointerEvent): void => {
       if (m.pointerId !== id) return;
       const dx = m.clientX - x0, dy = m.clientY - y0;
+      // (a list drawn again under the press, as the brushes are when one is picked on its press: the new one at the same place)
+      if (!list!.isConnected) {
+        const again = document.elementFromPoint(x0, y0)?.closest<HTMLElement>(LISTS);
+        if (!again) return;
+        list = again;
+      }
+      const l = list!;
       if (!dragging) {
         // (only along a way it scrolls: a press moved the other way stays what it was)
         if (!((across && Math.abs(dx) >= START_PX && Math.abs(dx) >= Math.abs(dy)) || (down && Math.abs(dy) >= START_PX && Math.abs(dy) >= Math.abs(dx)))) return;
         dragging = true;
-        list.classList.add("is-drag-scrolling");
-        list.setPointerCapture(id);
+        l.classList.add("is-drag-scrolling");
+        l.setPointerCapture(id);
         // (a long press waiting to copy a colour is let go: the press became a drag)
-        list.dispatchEvent(new PointerEvent("pointercancel", { pointerId: id, bubbles: true }));
+        l.dispatchEvent(new PointerEvent("pointercancel", { pointerId: id, bubbles: true }));
       }
-      if (across) list.scrollLeft = left - dx;
-      if (down) list.scrollTop = top - dy;
+      if (across) l.scrollLeft = left - dx;
+      if (down) l.scrollTop = top - dy;
       m.preventDefault();
     };
     const end = (u: PointerEvent): void => {
@@ -41,8 +49,8 @@ export function dragToScroll(): void {
       document.removeEventListener("pointerup", end, true);
       document.removeEventListener("pointercancel", cancel, true);
       if (!dragging) return;
-      list.classList.remove("is-drag-scrolling");
-      if (list.hasPointerCapture(id)) list.releasePointerCapture(id);
+      list!.classList.remove("is-drag-scrolling");
+      if (list!.isConnected && list!.hasPointerCapture(id)) list!.releasePointerCapture(id);
       // view-state: (the click a drag ends with is no click: nothing is picked by it; only that one, sent with this release)
       document.addEventListener("click", swallow, true);
       window.setTimeout(() => document.removeEventListener("click", swallow, true), 0);

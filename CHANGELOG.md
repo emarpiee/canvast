@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.471 — Faster panel resizing, brush picture size (2026-12-26)
+
+- **Fixed:** in the painting tool, a splitter between panels follows the pointer at once, however fast it is dragged and whatever panels are open ([The Painting view](MANUAL.md#the-painting-view)).
+- **Added:** the Brushes list's pictures have a size: the list button's **Thumbnail size** slider, or `Ctrl` + the wheel over the list; `Ctrl` + the wheel over the layers sizes their pictures too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Dock.sizes`: a splitter's drag sets only the sizes it changes on what is drawn; the dock is drawn whole once when it is let go (it was drawn again at every move, reading the scroll of every element in every panel).
+- `painting.brushView` takes `size` (`BRUSH_THUMB`, 32 to 128 px, `--pt-card`); its `view` is no longer required.
+
 ## 1.4.470 — One picture a frame while painting (2026-12-26)
 
 - **Added:** the colour strips, the saved colours and the brush, pattern and palette lists scroll with a drag of the left button, as with a finger; a click still picks ([The interface](MANUAL.md#the-interface)).

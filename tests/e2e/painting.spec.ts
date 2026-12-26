@@ -5474,6 +5474,8 @@ test.describe("the Painting view", () => {
     await p.mouse.move(sp.x + sp.width / 2, sp.y + sp.height / 2);
     await p.mouse.down();
     await p.mouse.move(sp.x + sp.width / 2 - 30, sp.y + sp.height / 2, { steps: 5 });
+    // (sized while it is dragged, not only once let go: only the sizes change then, the dock is not drawn again)
+    await expect.poll(async () => Math.round(w0 - (await right.getByTestId("painting-panel-brushes").boundingBox())!.width)).toBe(30);
     await p.mouse.up();
     await expect.poll(async () => Math.round(w0 - (await right.getByTestId("painting-panel-brushes").boundingBox())!.width)).toBe(30);
     // kept in the layout (a reload of it draws the same rows), and a dock above the painting too
@@ -5888,7 +5890,7 @@ test.describe("the Painting view", () => {
     await expect.poll(view).toMatch(gpu ? /^graphics card/ : /^2d$/);
     await expect.poll(shownAt).toBe(in2d);
   });
-  test("a list that scrolls is dragged with the left button to scroll it, as a finger does: the brush list", async ({ app }) => {
+  test("a list that scrolls is dragged with the left button to scroll it, as a finger does, and Ctrl+wheel sizes its pictures: the brush list", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
     const grid = p.locator("[data-brush-grid]").first();
@@ -5899,6 +5901,25 @@ test.describe("the Painting view", () => {
     await p.mouse.move(r.x + r.width / 2, r.y + r.height - 70, { steps: 6 });
     await p.mouse.up();
     expect(await grid.evaluate((g) => g.scrollTop)).toBeGreaterThan(30);
+    // Ctrl+wheel over a list of pictures sizes them, as its menu's Thumbnail size: the brushes', then the layers'
+    const card = async (): Promise<number> => (await grid.locator(".pt-brush").first().boundingBox())!.width;
+    const before = await card(), size = (await p.evaluate(() => window.__canvastDebug.painting() as unknown as { brushThumb: number })).brushThumb;
+    await p.keyboard.down("Control");
+    await p.mouse.wheel(0, -100);
+    await p.keyboard.up("Control");
+    await expect.poll(() => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { brushThumb: number }).brushThumb)).toBe(size + 4);
+    await p.keyboard.down("Control");
+    for (let i = 0; i < 6; i++) await p.mouse.wheel(0, -100);
+    await p.keyboard.up("Control");
+    await expect.poll(card).toBeGreaterThan(before);
+    const layers = p.locator(".pt-layers").first(), lb = (await layers.boundingBox())!;
+    const thumb = async (): Promise<number> => (await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { layersView: { thumb: number } }).layersView.thumb));
+    const t0 = await thumb();
+    await p.mouse.move(lb.x + lb.width / 2, lb.y + 10);
+    await p.keyboard.down("Control");
+    await p.mouse.wheel(0, -100);
+    await p.keyboard.up("Control");
+    await expect.poll(thumb).toBe(Math.min(80, t0 + 4));
   });
   test("the painting shown through the graphics card has the same colours as the painting itself: every blending mode, opacity, a group, inherit alpha and a colour overlay", async ({ app }) => {
     const p = app.page;

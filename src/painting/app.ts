@@ -1,4 +1,4 @@
-import { PAINTING_ACTIONS, type PaintingAction } from "./actions";
+import { BRUSH_THUMB, PAINTING_ACTIONS, type PaintingAction } from "./actions";
 import { drawCurve as paintCurve, editCurve } from "./curve-view";
 import { FIRST_BRUSH, OLD_BRUSH_IDS, STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, withPressure, type Brush } from "./brushes";
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
@@ -332,6 +332,8 @@ interface Prefs {
   barAt: { dx: number; dy: number };
   /** The brushes listed as pictures alone (the original's Thumbnails) or with their names (Details). */
   brushView: "thumbnails" | "details";
+  /** The brush list's pictures, px. */
+  brushThumb: number;
   /** Brush Preset History: the brushes used last, how they move, how many are kept. */
   presetHistory: PresetHistory;
   /** Cumulative undo (the Undo History panel's menu), off as the original starts. */
@@ -427,7 +429,7 @@ function cleanFilmPrefs(v: unknown): Prefs["film"] {
   const o = (v && typeof v === "object" ? v : {}) as Record<string, unknown>;
   return { ...cleanFilm(o), format: o["format"] === "gif" ? "gif" : "video", folder: typeof o["folder"] === "string" ? o["folder"].trim().slice(0, 60) : "" };
 }
-const DEFAULT_PREFS: Prefs = { v: 2, ownTags: [], hiddenTags: [], brush: FIRST_BRUSH, sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, recRes: 0, recQuality: 80, film: { ...FILM_DEFAULTS, format: "video", folder: "" }, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
+const DEFAULT_PREFS: Prefs = { v: 2, ownTags: [], hiddenTags: [], brush: FIRST_BRUSH, sizes: {}, opacities: {}, colour: "#24242a", second: "#f2efe8", recent: [], curve: DEFAULT_CURVE, smoothing: cleanSmoothing(undefined), selectAction: "replace", every: 4, recRes: 0, recQuality: 80, film: { ...FILM_DEFAULTS, format: "video", folder: "" }, blends: {}, angles: {}, last: "round-soft", pressure: {}, tag: "", pattern: "grain", barAt: { dx: 0, dy: 0 }, filterList: false, filterPreview: true, brushView: "thumbnails", brushThumb: BRUSH_THUMB.def, layers: cleanLook(undefined), presetHistory: { ids: [], order: "static", limit: 10 }, cumulative: { on: false, ...CUMULATIVE_DEFAULTS }, toolbox: { icon: 0, dir: "auto" }, fill: FILL_DEFAULTS, selectTools: Object.fromEntries(SELECT_TOOLS.map((t) => [t, selectDefaults(t)])) as Record<SelectTool, SelectToolOptions>, shapes: Object.fromEntries(SHAPE_TOOLS.map((t) => [t, SHAPE_DEFAULTS])) as Record<ShapeTool, ShapeOptions>, gradientTool: GRADIENT_DEFAULTS, crop: CROP_DEFAULTS, editorSwitches: { eraserSize: false, eraserOpacity: false, tweaks: true }, eraserSaved: {}, editorPanels: { scratchpad: true, presets: true, engine: "all" }, removed: [], transformTool: { keepAspect: false, aroundPivot: false, mode: "free", warpType: "rigid", alpha: 1, density: 3, custom: false, granularity: 8, previewGranularity: 16, liquifyMode: "move", liquify: Object.fromEntries(LIQUIFY_MODES.map((m) => [m, cleanLiquify(undefined)])) as Record<LiquifyMode, LiquifyOptions>, meshShowHandles: true, meshSymmetrical: true, meshScaleHandles: false }, multibrush: MULTI_DEFAULTS, dyna: DYNA_DEFAULTS, magnetic: MAGNETIC_DEFAULTS, enclose: ENCLOSE_DEFAULTS, smartPatch: SMART_PATCH_DEFAULTS, assistTool: { type: ASSISTANT_KINDS[0]![0], local: false }, gridLook: GRID_LOOK, guidesLook: GUIDES_LOOK, snap: SNAP_DEFAULTS, rulers: { show: false, track: true, pixelGrid: true }, overviewPin: true, statusBar: true, stylePage: "dropShadow", palette: "", palettesRemoved: [], mixer: mixerStart(), taskSets: [], artistic: artisticStart(), gamut: gamutStart(), hud: {}, bundlesOff: [], sampler: SAMPLER_DEFAULTS, measureUnit: "px", toolbar: null, resRemoved: { patterns: [], gradients: [] } };
 const HEX = /^#[0-9a-f]{6}$/i;
 
 /** A brush the preferences may name: a starter brush, or one brought in from a file (read a moment after the view opens). */
@@ -480,6 +482,7 @@ function readPrefs(raw: string): Prefs {
       pattern: typeof o.pattern === "string" && o.pattern ? o.pattern.slice(0, 200) : "grain",
       filterList: o.filterList === true,
       brushView: o.brushView === "details" ? "details" : "thumbnails",
+      brushThumb: typeof o.brushThumb === "number" && Number.isFinite(o.brushThumb) ? Math.round(clamp(o.brushThumb, BRUSH_THUMB.min, BRUSH_THUMB.max)) : BRUSH_THUMB.def,
       presetHistory: cleanPresetHistory(o.presetHistory, knownBrush),
       cumulative: cleanCumulative(o.cumulative),
       layers: cleanLook(o.layers as Partial<Record<keyof LayersLook, unknown>> | undefined),
@@ -1478,7 +1481,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const tags = brushTags(), top = el.querySelector<HTMLElement>("[data-brush-grid]")?.scrollTop ?? 0;
     el.innerHTML = `
       <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" class="pt-btn" data-tag-menu aria-haspopup="menu" aria-label="Tags" title="Tags: new, rename, delete">${I("tag")}</button><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
-      <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}"></div>`;
+      <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}" style="--pt-card: ${prefs.brushThumb}px"></div>`;
     // (the action bar: the search, as the original's under its list; drawn once, so a search being typed keeps its place)
     if (!bars.brushes!.firstChild) bars.brushes!.innerHTML = `<input type="search" class="pt-brush-find" data-brush-find placeholder="Search" aria-label="Find brushes by name">`;
     bars.brushes!.querySelector<HTMLInputElement>("[data-brush-find]")!.value = brushFind;
@@ -1526,11 +1529,25 @@ export function createPainting(host: PaintingHost): PaintingApp {
     e.preventDefault();
     brushCardMenu(b, b.dataset["brush"]!);
   });
+  // commands: painting.brushView, painting.layersView (Ctrl+wheel over a list of pictures: its pictures' size, as the menu's slider)
+  const thumbWheel = (e: WheelEvent): void => {
+    if (!e.ctrlKey || !e.deltaY) return;
+    const t = e.target as HTMLElement;
+    const brushes = t.closest("[data-brush-grid], [data-b-presets]"), layers = !brushes && t.closest(".pt-layers");
+    if (!brushes && !layers) return;
+    e.preventDefault();
+    const way = e.deltaY < 0 ? 1 : -1;
+    if (brushes) host.runCommand("brushView", { size: prefs.brushThumb + way * BRUSH_THUMB.step });
+    else host.runCommand("layersView", { thumb: clamp(prefs.layers.thumb + way * 4, 20, 80) });
+  };
+  // commands: painting.brushView, painting.layersView (thumbWheel: only over the Brushes list, the brush editor's presets or the layers)
+  document.addEventListener("wheel", thumbWheel, { passive: false });
   /** The brush list's menu (the Brushes panel's and the brush editor's presets'). */
   function brushListMenu(bm: HTMLElement): void {
       host.menu(bm, "Brush list", [
         { name: "Thumbnails", icon: "layoutGrid", hint: "Each brush by its picture", checked: prefs.brushView === "thumbnails", does: ["brushView", { view: "thumbnails" }] },
         { name: "Details", icon: "list", hint: "Each brush by its picture and name", checked: prefs.brushView === "details", does: ["brushView", { view: "details" }] },
+        { name: "Thumbnail size", icon: "image", hint: "The brushes' pictures (Ctrl+wheel on the list)", does: ["brushView"], range: { min: BRUSH_THUMB.min, max: BRUSH_THUMB.max, step: BRUSH_THUMB.step, value: prefs.brushThumb, default: BRUSH_THUMB.def, option: "size" } },
       ]);
   }
 
@@ -9808,6 +9825,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             presets: (grid) => {
               const eng = prefs.editorPanels.engine;
               grid.dataset["view"] = prefs.brushView;
+              grid.style.setProperty("--pt-card", `${prefs.brushThumb}px`);
               grid.innerHTML = brushCards(listedBrushes().filter((x) => inTag(x) && (eng === "all" || settingsOf(x).engine === eng)), "No brush of this engine in this tag.");
               watchPics(grid);
             },
@@ -10107,13 +10125,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
         return { ok: true, what: "Reloaded" };
       }
       case "brushView": {
-        const v = str(o["view"]);
+        const v = o["view"] === undefined ? prefs.brushView : str(o["view"]);
         if (v !== "thumbnails" && v !== "details") return fail('"view" is thumbnails or details.');
+        if (o["size"] !== undefined && (typeof o["size"] !== "number" || !Number.isFinite(o["size"]))) return fail('"size" is a number of px.');
         prefs.brushView = v;
+        if (typeof o["size"] === "number") prefs.brushThumb = Math.round(clamp(o["size"], BRUSH_THUMB.min, BRUSH_THUMB.max));
         keep();
-        panels.brushes.querySelector<HTMLElement>("[data-brush-grid]")?.setAttribute("data-view", v);
-        document.querySelector<HTMLElement>("[data-b-presets]")?.setAttribute("data-view", v);
-        return { ok: true, what: v === "thumbnails" ? "Thumbnails" : "Details" };
+        for (const g of [panels.brushes.querySelector<HTMLElement>("[data-brush-grid]"), document.querySelector<HTMLElement>("[data-b-presets]")]) {
+          g?.setAttribute("data-view", v);
+          g?.style.setProperty("--pt-card", `${prefs.brushThumb}px`);
+        }
+        return { ok: true, what: o["size"] !== undefined ? `Pictures ${prefs.brushThumb} px` : v === "thumbnails" ? "Thumbnails" : "Details" };
       }
       case "brushTagNew": {
         // (as the original's tag tool: Create new tag; with a brush, from its menu, the brush put in it)
@@ -10519,6 +10541,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         brush: prefs.brush,
         brushes: allBrushes().map((x) => ({ id: x.id, name: x.name, tags: [...x.tags], ...(x.from || x.stub ? { read: !x.stub, picture: !!x.icon } : {}) })),
         brushView: prefs.brushView,
+        brushThumb: prefs.brushThumb,
         layersView: prefs.layers,
         smoothing: prefs.smoothing,
         view: !gl ? "2d" : "graphics card",
