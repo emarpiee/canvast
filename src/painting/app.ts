@@ -1529,19 +1529,46 @@ export function createPainting(host: PaintingHost): PaintingApp {
     e.preventDefault();
     brushCardMenu(b, b.dataset["brush"]!);
   });
-  // commands: painting.brushView, painting.layersView, painting.toolbox (Ctrl+wheel over a panel of pictures: their size, as its menu's slider)
+  /**
+   * Ctrl+wheel over a panel of pictures sizes them, as its menu's slider: while the wheel turns only their size on the screen follows it
+   * (as a splitter's drag), and the size is set by its command once the wheel rests, the pictures drawn again and the setting kept then.
+   * Each notch drawing every layer's picture again and saving the settings made it slow.
+   */
+  const WHEEL_REST_MS = 160;
+  let wheeling: { kind: "brushes" | "layers" | "tools"; value: number; timer: number } | null = null;
+  const thumbPreview = (kind: "brushes" | "layers" | "tools", v: number): void => {
+    if (kind === "brushes") for (const g of document.querySelectorAll<HTMLElement>("[data-brush-grid], [data-b-presets]")) g.style.setProperty("--pt-card", `${v}px`);
+    else if (kind === "layers") for (const ul of panels.layers.querySelectorAll<HTMLElement>(".pt-layers")) {
+      ul.style.setProperty("--pt-thumb", `${v}px`);
+      ul.style.setProperty("--pt-indent", `${Math.max(8, Math.round((prefs.layers.indent * (v + 8)) / 100))}px`);
+    }
+    else fitToolbox(v);
+  };
+  // commands: painting.brushView, painting.layersView, painting.toolbox (thumbWheel: the size set by its command when the wheel rests)
   const thumbWheel = (e: WheelEvent): void => {
     if (!e.ctrlKey || !e.deltaY) return;
     const t = e.target as Node;
     // (anywhere in a panel whose pictures have a size: the Brushes panel and the brush editor's presets, the Layers panel, the toolbox)
-    const brushes = (t as HTMLElement).closest?.("[data-b-presets]") || panels.brushes.contains(t), layers = panels.layers.contains(t), tools = panels.tools.contains(t);
-    if (!brushes && !layers && !tools) return;
+    const kind = (t as HTMLElement).closest?.("[data-b-presets]") || panels.brushes.contains(t) ? "brushes" : panels.layers.contains(t) ? "layers" : panels.tools.contains(t) ? "tools" : null;
+    if (!kind) return;
     e.preventDefault();
     const way = e.deltaY < 0 ? 1 : -1;
-    if (brushes) host.runCommand("brushView", { size: prefs.brushThumb + way * BRUSH_THUMB.step });
-    else if (layers) host.runCommand("layersView", { thumb: clamp(prefs.layers.thumb + way * 4, 20, 80) });
-    else host.runCommand("toolbox", { icon: clamp(toolIcon() + way * 2, TOOL_ICON_MIN, TOOL_ICON_MAX) });
+    if (wheeling && wheeling.kind !== kind) settleWheel();
+    const now = wheeling?.value ?? (kind === "brushes" ? prefs.brushThumb : kind === "layers" ? prefs.layers.thumb : toolIcon());
+    const value = kind === "brushes" ? clamp(now + way * BRUSH_THUMB.step, BRUSH_THUMB.min, BRUSH_THUMB.max) : kind === "layers" ? clamp(now + way * 4, 20, 80) : clamp(now + way * 2, TOOL_ICON_MIN, TOOL_ICON_MAX);
+    if (wheeling) clearTimeout(wheeling.timer);
+    wheeling = { kind, value, timer: window.setTimeout(settleWheel, WHEEL_REST_MS) };
+    thumbPreview(kind, value);
   };
+  function settleWheel(): void {
+    const w = wheeling;
+    if (!w) return;
+    clearTimeout(w.timer);
+    wheeling = null;
+    if (w.kind === "brushes") host.runCommand("brushView", { size: w.value });
+    else if (w.kind === "layers") host.runCommand("layersView", { thumb: w.value });
+    else host.runCommand("toolbox", { icon: w.value });
+  }
   // commands: painting.brushView, painting.layersView, painting.toolbox (thumbWheel: only over the Brushes, Layers or toolbox panels, or the brush editor's presets)
   document.addEventListener("wheel", thumbWheel, { passive: false });
   /** The brush list's menu (the Brushes panel's and the brush editor's presets'). */
@@ -2841,10 +2868,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (its own padding, docked, is --s-2 a side)
     return { w: 2 * s2 + frame, h: 2 * s2 + frameV, strip: strip ? Math.min(strip.offsetWidth, strip.offsetHeight) || 12 : 12 };
   };
-  function fitToolbox(): void {
+  /** The toolbox laid out at its icon size (`icon`: another, shown only for now, as Ctrl+wheel does while it turns). */
+  function fitToolbox(icon = toolIcon()): void {
     const el = panels.tools, box = el.firstElementChild as HTMLElement | null;
     if (!box) return;
-    const icon = toolIcon(), btn = icon + 10, cs = getComputedStyle(el);
+    const btn = icon + 10, cs = getComputedStyle(el);
     const across = !!el.closest(".pt-area.is-bottom, .pt-area.is-top, .pt-float.is-wide");
     const room = across ? el.clientHeight - (parseFloat(cs.paddingTop) || 0) - (parseFloat(cs.paddingBottom) || 0) : el.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     const side = el.closest(".pt-area.is-right") ? "rtl" : "ltr";
