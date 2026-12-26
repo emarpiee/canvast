@@ -815,7 +815,7 @@ export function createLayersPanel(c: LayersCtx): LayersPanel {
       if (isGroup) rows.push(["Pass through", yes(n.passThrough)]);
       else if (!isMask) rows.push(["Inherit alpha", yes(n.inherit)]);
       if (n.kind === "paint") rows.push(["Alpha locked", yes(n.alphaLock)]);
-      box.innerHTML = `<p class="pt-tip-name">${esc(n.name)}</p><div class="pt-tip-body"><span class="pt-tip-pic"></span><table class="pt-tip-rows">${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${esc(v)}</td></tr>`).join("")}</table></div>`;
+      box.innerHTML = `<p class="pt-tip-name">${esc(n.name)}</p><div class="pt-tip-body"><span class="pt-tip-pic"></span><table class="pt-tip-rows">${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${esc(v)}</td></tr>`).join("")}</table></div><p class="pt-tip-hint">Ctrl+click: select opaque (Shift adds, Alt takes away)</p>`;
       const dpr = typeof devicePixelRatio === "number" ? devicePixelRatio : 1, pic = c.shot(id, Math.round(250 * dpr)), slot = box.querySelector<HTMLElement>(".pt-tip-pic")!;
       if (pic) {
         pic.style.width = `${pic.width / dpr}px`;

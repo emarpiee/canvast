@@ -47,6 +47,26 @@ export interface SettingRowsOptions {
 }
 
 /** One chip of the options bar: a section of the tool's options, its name, an icon, what it is set to. */
+/** A group's chip in the options bar: a short name (the popover keeps the group's full one) and its icon, as the canvas view's chips. */
+const CHIP_NAMES: Readonly<Record<string, readonly [string, string]>> = {
+  Adjustments: ["Adjust", "slidersHorizontal"],
+  "Control Widget Options": ["Widget", "settings"],
+  "Drag-fill mode": ["Drag fill", "move"],
+  "Enclosing method": ["Method", "encloseFill"],
+  "Fill extent": ["Extent", "maximize"],
+  "Fill mode": ["Mode", "paintBucket"],
+  "Fill source": ["Source", "palette"],
+  "Geometry options": ["Geometry", "shapes"],
+  "Path options": ["Path", "pathTool"],
+  "Selection extent": ["Extent", "maximize"],
+  "Colour similarity": ["Similarity", "droplets"],
+  "Target regions": ["Regions", "target"],
+  "Free Transform": ["Transform", ""],
+  Reference: ["Reference", "layers"],
+  Line: ["Line", "lineShape"],
+  Pencil: ["Pencil", "pencil"],
+  Size: ["Size", "rulerDimension"],
+};
 export interface OptionChip { id: string; label: string; icon: string; value: string; title: string }
 /** The app's value chips (the canvas view's Properties bar): drawn in a bar, each opening its own popover. */
 export interface OptionChips {
@@ -530,6 +550,8 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   const plain = make(false), headed = make(true);
 
   // ---- the options bar, as the canvas view's: each section a chip with its first value, opening that section's own rows under it
+  /** A chip's group: its full title (the chip shows a short name), from its id (the tool's, then the group's). */
+  const groupOf = (chip: HTMLElement): string => (chip.dataset["vchip"] ?? "").replace(/^[^/]*\//, "");
   let barOpen: { title: string; rows: { build(): void; sync(): void } } | null = null;
   const shownValue = (s: PaintSetting | undefined): string => {
     if (!s) return "";
@@ -546,8 +568,11 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     if (!b) return;
     const t = c.tool(), list = !b.on() || c.vector() || t.id === "measure" ? [] : sections();
     b.el.hidden = !list.length;
-    b.sync(list.map((s, i) => ({ id: `${t.id}/${s.title}`, label: s.title, icon: i ? "" : c.icon(t.icon), value: escText(shownValue(s.items[0])), title: `${s.title}: its options` })));
-    const chip = barOpen ? [...b.el.querySelectorAll<HTMLElement>("[data-vchip]")].find((x) => x.getAttribute("aria-label") === barOpen!.title) ?? null : null;
+    b.sync(list.map((s, i) => {
+      const [name, icon] = CHIP_NAMES[s.title] ?? [s.title, ""];
+      return { id: `${t.id}/${s.title}`, label: name, icon: c.icon(icon || (i ? "slidersHorizontal" : t.icon)), value: escText(shownValue(s.items[0])), title: `${s.title}: its options` };
+    }));
+    const chip = barOpen ? [...b.el.querySelectorAll<HTMLElement>("[data-vchip]")].find((x) => groupOf(x) === barOpen!.title) ?? null : null;
     if (barOpen) b.chips.follow(chip);
     barOpen?.rows.sync();
   }
@@ -555,7 +580,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   c.bar?.el.addEventListener("click", (e) => {
     const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-vchip]");
     if (!chip || !c.bar) return;
-    const title = chip.getAttribute("aria-label") ?? "";
+    const title = groupOf(chip);
     c.bar.chips.open(chip, title, (pop) => {
       const m = make(false, () => sections().filter((s) => s.title === title));
       m.box.className = "pt-rows";

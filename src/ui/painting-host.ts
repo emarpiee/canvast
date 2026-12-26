@@ -167,9 +167,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   let dock: Dock | null = null;
   let section: HTMLElement | null = null;
   let autoTimer = 0;
-  // (a layer's row: the tip is its picture and its switches, as the original's)
+  // (a layer's small picture: the tip is its picture and its switches, as the original's; the rest of its row shows its name alone)
   addTipBody((el, box) => {
-    const id = el.matches("li.pt-layer[data-layer]") ? el.dataset["layer"] : undefined;
+    const id = el.matches("li.pt-layer[data-layer] [data-thumb]") ? el.dataset["thumb"] : undefined;
     return !!id && !!app?.root.contains(el) && app.layerTip(id, box);
   });
 

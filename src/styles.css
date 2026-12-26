@@ -1023,6 +1023,7 @@ dialog.confirm .secret-field .prompt-input { padding-right: calc(var(--icon-xl) 
 .adj-adv[hidden] { display: none; }
 .adj-row input[type="range"] { width: 100%; min-width: 0; }
 .adj-num { width: 100%; } /* (the look: the one field style) */
+.adj-row.is-field > .adj-label { grid-column: 1 / 3; display: flex; align-items: center; gap: var(--s-2); } /* (its name and a button beside it, a link, on one line) */
 .adj-row.is-field > .adj-num { grid-column: 3; } /* (a number alone: at the row's right edge, under the other rows' numbers) */
 .adj-map { display: grid; gap: var(--s-4); }
 .adj-map select { width: 100%; height: var(--field-h); color: var(--hud-fg); }
@@ -2942,6 +2943,8 @@ dialog.rename-dialog { width: min(var(--dlg-l), calc(100vw - 2 * var(--edge))); 
    (translate: 0) makes the panel the frame of every fixed part inside it, and a note's bars and lists (CodeMirror's) were then laid out
    in the panel's room, squeezed and cut (the selection bar of a table cell, one letter a line). */
 .pop-menu, .nav-menu, .place-menu, .assets-columns, .assets-search-pop, .layers-panel, .bookmarks-panel, .tags-panel, .search-help, .ctx-bar, .ctx-wrap > .toolbar, dialog.confirm[open] { animation: pop-in var(--dur-base) var(--ease-out) backwards; }
+/* (a window over the painting, moved by its title, as the original's: the painting around it is not darkened) */
+dialog.confirm.is-movable::backdrop { background: none; }
 dialog.confirm[open]::backdrop { animation: fade-in var(--dur-base) var(--ease-out) both; }
 /* A view fades in when it opens; so does a settings tab. */
 /* (backwards, not both: a finished fade that holds its end keeps the whole view a composited effect for good; its end is the view's own look) */
@@ -3461,6 +3464,8 @@ dialog.export-dlg.is-multi[open] { display: flex; flex-direction: column; height
 .set-danger { border-color: var(--hud-danger); }
 dialog.reset-dialog { max-width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); overflow-y: auto; }
 dialog.list-dialog { width: min(var(--dlg-xl), calc(100vw - 2 * var(--edge))); max-width: none; overflow-y: auto; } /* (a list that can grow: it scrolls here, never on the page) */
+/* (a window of rows laid out as one (modal.ts oneLayout): as wide as a dialog of rows, not a list's width) */
+dialog.list-dialog.is-form { width: min(var(--dlg-s), calc(100vw - 2 * var(--edge))); }
 dialog.reset-dialog h3 { margin: var(--s-6) 0 var(--s-4); font-size: var(--text-lg); }
 .reset-list { margin: 0 0 var(--s-4); padding-left: var(--s-8); }
 .reset-last { margin: 0 0 var(--s-4); opacity: 0.8; }
@@ -4638,6 +4643,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-tip-body { display: flex; align-items: center; gap: var(--s-6); }
 .pt-tip-pic { flex: none; display: grid; border: var(--line-w) solid var(--hud-border); background-image: conic-gradient(var(--check-a) 25%, var(--check-b) 0 50%, var(--check-a) 0 75%, var(--check-b) 0); background-size: var(--s-6) var(--s-6); }
 .pt-tip-rows { border-collapse: collapse; }
+.pt-tip-hint { margin: var(--s-4) 0 0; color: var(--hud-muted); font: var(--font-meta); text-align: center; }
 .pt-tip-rows th { padding: var(--s-1) var(--s-4) var(--s-1) 0; font-weight: 400; color: var(--hud-muted); text-align: right; white-space: nowrap; }
 .pt-tip-rows td { padding: var(--s-1) 0; text-align: left; white-space: nowrap; }
 /* (a deep layer in a narrow panel keeps a few letters of its name: the indent gives way first) */
@@ -4744,7 +4750,7 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5);
 .pt-thumb-edit canvas { flex: none; }
 .pt-thumb-btns { display: flex; flex-direction: column; gap: var(--s-2); }
 .pt-thumb-btns button { white-space: nowrap; text-align: start; }
-dialog.pt-image-dlg.is-wide { max-width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); }
+dialog.pt-image-dlg.is-wide { width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); max-width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
 /* (a window of the page's height at most: its title, head and buttons stay, what is between them scrolls) */
 dialog.pt-brush-dlg .pt-brush-main { flex: 1; min-height: 0; overflow: hidden; align-items: stretch; }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.451 — Painting windows and chips (2026-12-26)
+
+- **Fixed:** in the painting tool, a window that asks OK or Cancel no longer darkens the painting, and opens at a dialog's width instead of the widest list's; Width and its link button sit on one line ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** a layer's larger preview shows only while hovering its small picture, not anywhere on its row ([Painting layers](MANUAL.md#painting-layers)).
+- **Changed:** the options bar's chips have short names and each its own icon ([Painting settings](MANUAL.md#painting-settings)).
+
+### For developers
+
+- `modal.ts` `oneLayout` marks its windows `is-form` (a dialog's width); `dialog.confirm.is-movable::backdrop` is clear. The layer tip is the thumbnail's (`[data-thumb]`). `CHIP_NAMES` in `tool-options.ts`; a chip's group is read from its id. `painting.spec.ts`: the layer tip.
+
 ## 1.4.450 — Options popover (2026-12-26)
 
 - **Fixed before release:** a chip's popover in the painting's options bar no longer starts with a stray line over its first group ([Painting settings](MANUAL.md#painting-settings)).

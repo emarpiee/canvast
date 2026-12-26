@@ -5879,6 +5879,14 @@ test.describe("the Painting view", () => {
     const look = async (): Promise<Lk["layersView"]> => ((await p.evaluate(() => window.__canvastDebug.painting())) as unknown as Lk).layersView;
     expect(await look()).toEqual({ thumb: 20, indent: 50, info: "none", infoOpacity: 55, inline: false, checkboxes: true, checkpoints: false });
     const panel = p.getByTestId("painting-layers");
+    // a layer's picture and switches show over its small picture only; the rest of its row shows its name alone
+    const tip = p.getByTestId("tooltip");
+    await panel.locator(".pt-layer .pt-layer-name").first().hover();
+    await expect(tip).toBeVisible();
+    await expect(tip.locator(".pt-tip-rows")).toHaveCount(0);
+    await panel.locator(".pt-layer .pt-thumb").first().hover();
+    await expect(tip.locator(".pt-tip-rows")).toBeVisible();
+    await p.mouse.move(5, 400);
     await p.getByTestId("painting-title-layers").getByRole("button", { name: "Panel settings" }).click();
     const menu = p.getByRole("menu", { name: "Panel settings" });
     // the size: a slider, not a list of sizes; the picture follows it

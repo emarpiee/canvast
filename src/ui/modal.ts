@@ -47,7 +47,7 @@ function oneLayout(dlg: HTMLDialogElement): void {
   body.dataset["listBody"] = "";
   (foot ? foot.before(body) : dlg.append(body));
   body.append(...middle);
-  dlg.classList.add("list-dialog");
+  dlg.classList.add("list-dialog", "is-form"); // (as wide as its rows need: not a list's width)
 }
 
 /** The least a movable window is sized to, px. */
