@@ -27,6 +27,10 @@ const memory = () => {
   }
 };
 const say = (o) => console.log(JSON.stringify(o));
+// (why the page went, when it does: a crash, or the last errors it printed)
+page.on("crash", () => say({ page: "crashed" }));
+page.on("pageerror", (e) => say({ pageError: String(e).slice(0, 300) }));
+page.on("console", (m) => { if (m.type() === "error") say({ consoleError: m.text().slice(0, 300) }); });
 // (the longest gap between frames while a step runs: the time the app stops)
 const ticks = () => page.evaluate(() => { const w = window, f = []; w.__g = f; const tick = (t) => { if (w.__g !== f) return; f.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
 const longest = () => page.evaluate(() => { const f = window.__g ?? []; window.__g = null; let m = 0; for (let i = 1; i < f.length; i++) m = Math.max(m, f[i] - f[i - 1]); return Math.round(m); });
