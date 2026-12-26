@@ -4524,10 +4524,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     v.changed = null;
     if (!c) return;
     const box = { x0: c.x0 / v.k, y0: c.y0 / v.k, x1: c.x1 / v.k, y1: c.y1 / v.k };
-    for (const l of turns) if (l.pre) l.preBox = l.preBox ? unite(l.preBox, box) : box;
     showingPreview = true;
     try {
-      p.showSmall(v.p.comp, box, v.k);
+      // (kept as shown, a little wider than what changed for its smoothing: all of it is made again when the stroke shows in full)
+      const shown = p.showSmall(v.p.comp, box, v.k);
+      if (shown) for (const l of turns) if (l.pre) l.preBox = unite(l.preBox, shown);
     } finally {
       showingPreview = false;
     }

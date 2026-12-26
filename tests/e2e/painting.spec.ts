@@ -5068,7 +5068,7 @@ test.describe("the Painting view", () => {
       }
       return out.length > 6 ? [...out.slice(0, 6), `${out.length} in all`] : out;
     }, s1.active);
-    expect(light, "Bristles-2 Flat Rough lightened or cut the paint under it").toEqual([]);
+    expect(light, `Bristles-2 Flat Rough lightened or cut the paint under it (its options: ${JSON.stringify((await state(p)).brushSensors)})`).toEqual([]);
   });
   test("the selection bar, as the original's: shown only with a selection, below it; its buttons; pinned at the bottom; moved by its grip; Crop to selection with undo and redo", async ({ app }) => {
     const p = app.page;
