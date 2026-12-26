@@ -12,6 +12,8 @@ for (const f of await files(dir)) {
   const src = await readFile(f, "utf8");
   for (const m of src.matchAll(/(?<=^|[\s;}])(?:from|import)\s*\(?\s*["']([^"']+)["']/gm)) {
     const spec = m[1];
+    // (its own workers, which the build bundles from its own folder: scripts/build.mjs)
+    if (spec === "virtual:dab-worker") continue;
     if (!(spec.startsWith(".") && !relative(dir, resolve(dirname(f), spec)).startsWith(".."))) {
       bad++;
       console.error(`FAIL painting: ${relative(dir, f).split(sep).join("/")} imports "${spec}"; it may import only its own folder.`);
