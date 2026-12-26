@@ -359,6 +359,9 @@ function* walk(nodes: readonly LayerMeta[]): Generator<LayerMeta> {
 /** Runs a filter on a sheet's box (set by the filters' module, which needs the painting's types: kept apart to stay one way round). */
 let filterRunner: ((src: Canvas, f: FilterSettings, b: Box) => ImageData) | null = null;
 export const setFilterRunner = (f: typeof filterRunner): void => void (filterRunner = f);
+/** The pictures the app draws for a painting's layers (its file layers', its vector layers'), made before an opened file is first drawn. */
+let pictureLoader: ((p: Painting) => Promise<void>) | null = null;
+export const setPictureLoader = (f: typeof pictureLoader): void => void (pictureLoader = f);
 /** Counts the resources read (a pattern, a gradient), so a generated fill layer drawn while one was missing is drawn again. */
 let resourcesRead = 0;
 export const resourceRead = (): void => void resourcesRead++;
@@ -788,6 +791,8 @@ export class Painting {
    */
   async ready(): Promise<this> {
     if (!this.unready) return this;
+    // (its file and vector layers' pictures first: drawn without them, a big file was drawn whole again as each one came in)
+    if (pictureLoader) await pictureLoader(this).catch(() => undefined);
     for (let y = 0; y < this.height && !this.disposed; y += BLOCK) {
       const b: Box = { x0: 0, y0: y, x1: this.width, y1: Math.min(this.height, y + BLOCK) };
       if (this.wide()) {

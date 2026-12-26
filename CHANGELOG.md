@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.491 — An opened file is drawn once, with its file and vector layers (2026-12-27)
+
+- **Fixed:** in the painting tool, a file opened with file layers or vector layers is drawn once, with their pictures already made; it was drawn without them, then drawn whole again when they came in, a long wait on a big file ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `setPictureLoader` (engine.ts): `ready()` awaits the app's loader, which makes every file and vector layer's picture (`filePicture`, `vectorPicture`, shared with `loadFiles` and `syncVectors`) before the first drawing.
+
 ## 1.4.490 — Big files with many file and vector layers open sooner (2026-12-27)
 
 - **Fixed:** in the painting tool, a file with many file layers or vector layers no longer makes the whole picture again for each one as its picture comes in: once a frame for all of them, so it opens without long stops ([The Painting view](MANUAL.md#the-painting-view)).
