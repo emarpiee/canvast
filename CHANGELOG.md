@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.495 — Strokes on big files draw only where they show (2026-12-27)
+
+- **Fixed:** in the painting tool, a stroke on a file with many filters and masks draws again only as far round as the layers that see it carry it; every filter of the file was counted, so each step drew most of the picture again ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `readersOf(id)`: the layers whose look follows a layer's pixels (itself, the groups holding it, the filter layers and alpha-inheriting layers over it, through pass-through groups); `grown` and `wide` count only those for a stroke's steps (`recompose(box, false, layerId)`). A visible clone layer, or a layer not found, counts every layer, as before.
+
 ## 1.4.494 — A new reference image is not picked (2026-12-27)
 
 - **Fixed:** in the painting tool, a new reference image is no longer picked when it is added, as in the original; click it to pick it ([The Painting view](MANUAL.md#the-painting-view)).
