@@ -4572,7 +4572,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const t0 = performance.now(), came = l.s.busy ? l.layingCame : l.came[0], waited = came === undefined ? 0 : t0 - came;
     // (behind the pen: the preview shows it at once; while the pen draws, the stroke in full keeps to a short part of each frame)
     if (!l.pre && waited > ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs ?? PREVIEW_AFTER_MS)) startPreview(l);
-    const paintMs = l.pre && live ? PAINT_MS : clamp(waited / 2, PAINT_MS, PAINT_MOST), showMs = clamp((paintMs * SHOW_MOST) / PAINT_MOST, SHOW_MS, SHOW_MOST);
+    // (with a preview showing it, the stroke in full is out of sight: a short part of each frame always, the view kept smooth; it has
+    // no one waiting on it but a command, which waits its turn)
+    const paintMs = l.pre ? PAINT_MS : clamp(waited / 2, PAINT_MS, PAINT_MOST), showMs = clamp((paintMs * SHOW_MOST) / PAINT_MOST, SHOW_MS, SHOW_MOST);
     const stop = all ? undefined : (): boolean => performance.now() - t0 >= paintMs;
     // (the dabs of points already given first, then the next points, each laid a dab at a time while the frame's time lasts)
     l.s.resume(stop);

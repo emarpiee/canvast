@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.486 — Smoother view behind a preview (2026-12-26)
+
+- **Fixed:** in the painting tool, while a big stroke's quick preview shows, the stroke in full is painted in a short part of each frame only, so the view stays smoother after the pen lifts ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `paintQueue`: with a preview, the frame's painting time is `PAINT_MS` also after the lift (it went up to `PAINT_MOST`, 30 frames a second).
+
 ## 1.4.485 — Big brushes on every core (2026-12-26)
 
 - **Changed:** in the desktop app, a big brush mark is laid by all the computer's cores at once, one helper a core and one core kept for the screen: big brushes finish several times sooner, with the same pixels ([The Painting view](MANUAL.md#the-painting-view)).
