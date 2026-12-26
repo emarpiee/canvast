@@ -5941,6 +5941,13 @@ test.describe("the Painting view", () => {
     await p.mouse.wheel(0, -100);
     await p.keyboard.up("Control");
     await expect.poll(thumb).toBe(Math.min(80, t0 + 4));
+    // (anywhere in the panel, not only over a row; and the toolbox's icons)
+    const tool = p.getByTestId("painting-panel-tools").locator("button:visible").first(), w0 = (await tool.boundingBox())!.width;
+    await tool.hover();
+    await p.keyboard.down("Control");
+    for (let i = 0; i < 3; i++) await p.mouse.wheel(0, -100);
+    await p.keyboard.up("Control");
+    await expect.poll(async () => (await tool.boundingBox())!.width).toBeGreaterThan(w0);
   });
   test("the painting shown through the graphics card has the same colours as the painting itself: every blending mode, opacity, a group, inherit alpha and a colour overlay", async ({ app }) => {
     const p = app.page;

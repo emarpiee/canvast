@@ -1529,18 +1529,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
     e.preventDefault();
     brushCardMenu(b, b.dataset["brush"]!);
   });
-  // commands: painting.brushView, painting.layersView (Ctrl+wheel over a list of pictures: its pictures' size, as the menu's slider)
+  // commands: painting.brushView, painting.layersView, painting.toolbox (Ctrl+wheel over a panel of pictures: their size, as its menu's slider)
   const thumbWheel = (e: WheelEvent): void => {
     if (!e.ctrlKey || !e.deltaY) return;
-    const t = e.target as HTMLElement;
-    const brushes = t.closest("[data-brush-grid], [data-b-presets]"), layers = !brushes && t.closest(".pt-layers");
-    if (!brushes && !layers) return;
+    const t = e.target as Node;
+    // (anywhere in a panel whose pictures have a size: the Brushes panel and the brush editor's presets, the Layers panel, the toolbox)
+    const brushes = (t as HTMLElement).closest?.("[data-b-presets]") || panels.brushes.contains(t), layers = panels.layers.contains(t), tools = panels.tools.contains(t);
+    if (!brushes && !layers && !tools) return;
     e.preventDefault();
     const way = e.deltaY < 0 ? 1 : -1;
     if (brushes) host.runCommand("brushView", { size: prefs.brushThumb + way * BRUSH_THUMB.step });
-    else host.runCommand("layersView", { thumb: clamp(prefs.layers.thumb + way * 4, 20, 80) });
+    else if (layers) host.runCommand("layersView", { thumb: clamp(prefs.layers.thumb + way * 4, 20, 80) });
+    else host.runCommand("toolbox", { icon: clamp(toolIcon() + way * 2, TOOL_ICON_MIN, TOOL_ICON_MAX) });
   };
-  // commands: painting.brushView, painting.layersView (thumbWheel: only over the Brushes list, the brush editor's presets or the layers)
+  // commands: painting.brushView, painting.layersView, painting.toolbox (thumbWheel: only over the Brushes, Layers or toolbox panels, or the brush editor's presets)
   document.addEventListener("wheel", thumbWheel, { passive: false });
   /** The brush list's menu (the Brushes panel's and the brush editor's presets'). */
   function brushListMenu(bm: HTMLElement): void {
