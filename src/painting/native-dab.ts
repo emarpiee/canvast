@@ -89,7 +89,8 @@ let SV: StampViews | null = null;
 
 function views(e: Exports): void {
   const b = e.memory.buffer;
-  if (SV) SV.make();
+  // (another instance's views when the instance is another one: a second start made views of the new memory on the old instance)
+  if (SV && SV.e === e) SV.make();
   else SV = new StampViews(e);
   ({ P, T, Q, tableLen, pieceLen } = SV);
   O = new Float64Array(b, e.out(), (outLen = e.out_len()));
@@ -101,6 +102,7 @@ export const nativeModule = (): WebAssembly.Module | null => (native.on ? compil
 export function startNativeDab(): Promise<void> {
   return WebAssembly.instantiate(bytes as BufferSource).then(
     (r) => {
+      if (made && compiled) return; // (a worker given the page's compiled code first keeps that instance)
       const e = r.instance.exports as unknown as Exports;
       views(e);
       made = e;
