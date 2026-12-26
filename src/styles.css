@@ -4359,7 +4359,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-vector-tools > .rail button { width: var(--pt-tbtn, var(--ctl)); min-width: 0; height: var(--pt-tbtn, var(--ctl)); border-radius: var(--ctl-r, var(--r-sm)); }
 /* (a tool's kinds (Shape, Pen) and a family of tools: a small bar beside its button, as the canvas view's, over the painting: placed by
    the toolbox (placeFlys), never inside its panel where it would spill out) */
-.pt-panel-tools .rail-fly { position: fixed; z-index: var(--z-float); }
+/* (with the edge bars, as the canvas view's rail: under a window floated where the person put it) */
+.pt-panel-tools .rail-fly { position: fixed; z-index: var(--z-edge); }
 .pt-panel-tools .rail-fly[hidden] { display: none; }
 .pt-vector-tools > .rail button svg { width: var(--pt-ticon, var(--icon-md)); height: var(--pt-ticon, var(--icon-md)); }
 /* (hidden on a painting: the canvas's panels, moving the canvas, scaling everything, sheets, notes, importing, screenshots and search) */
@@ -4445,7 +4446,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-dsplit.is-across { width: var(--s-2); height: auto; cursor: col-resize; }
 .pt-area:is(.is-bottom, .is-top) > .pt-dsplit.is-area { width: auto; height: var(--s-2); cursor: row-resize; }
 .pt-area:is(.is-bottom, .is-top) { flex-direction: column; }
-.pt-floats { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-edge); }
+.pt-floats { position: absolute; inset: 0; pointer-events: none; z-index: var(--z-float); }
 .pt-float { position: absolute; display: flex; flex-direction: column; pointer-events: auto; background: var(--hud-bg); border: var(--line-w) solid var(--hud-border); border-radius: var(--r-lg); box-shadow: var(--hud-lift); overflow: hidden; }
 .pt-float > .pt-dgroup { flex: 1; }
 .pt-drop { position: absolute; z-index: var(--z-pop); pointer-events: none; border: var(--state-w) solid var(--hud-accent); border-radius: var(--r-sm); background: var(--hud-hover); }

@@ -1179,7 +1179,8 @@ test.describe("the Painting view", () => {
     expect((await state(p)).undo).toBe("Flood fill");
     // Shift: every region of a similar colour (the white outside the frame), in the second colour from its options
     await opts.getByRole("button", { name: "Background colour" }).click();
-    const out = await screenOf(p, 50, 50);
+    // (clicked well away from the Toolbox, whose family's bar of fills stands beside it)
+    const out = await screenOf(p, 600, 450);
     await p.keyboard.down("Shift");
     await p.mouse.click(out.x, out.y);
     await p.keyboard.up("Shift");

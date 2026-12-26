@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.461 — Floating panels over the family bars (2026-12-26)
+
+- **Fixed:** in the painting tool, a panel floated where you put it is no longer hidden under the bar of a tool family beside the Toolbox: the bar stands with the edge bars, as the canvas view's, and floating panels are over them ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `.pt-panel-tools .rail-fly` at `--z-edge`, `.pt-floats` at `--z-float` (the token's meaning). The Fill test clicks the painting away from the Toolbox's open family bar.
+
 ## 1.4.460 — Tool families marked (2026-12-26)
 
 - **Fixed:** in the painting tool, the Toolbox's family buttons (Brushes, Shapes, Fills, the selections) wear the small corner mark of a button that holds a group, as the vector tools' do ([The Painting view](MANUAL.md#the-painting-view)).
