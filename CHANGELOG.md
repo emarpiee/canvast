@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.438 — Big brushes no longer freeze the painting view (2026-12-26)
+
+- **Fixed:** in the painting tool, a big brush (a wet one or an airbrush above all) no longer nearly hangs the view: every brush's points are painted from a queue a few at a time, each frame, and shown once a frame, so the view and the pen keep going at any size; the paint catches up a moment after the pen, the same stroke as before ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `StrokeSession.holdShow` and `present()`: what `add` paints is shown once when asked (the stroke's sheet and the picture made again), the same pixels. The live stroke's points go to a queue (`feed`), painted by `paintQueue` at most 8 ms a frame; the pen's lift paints what waits. `painting.spec.ts` checks with `paintingStrokePieces` that every kind of brush paints the same bytes a point at a time as in one go.
+
 ## 1.4.437 — The manual's painting limits brought up to date (2026-12-26)
 
 - **Docs:** the manual's painting limits no longer list liquify, turning a layer, flood fill, gradients, text, snapping rulers, symmetry and the other brush kinds as missing (all are there; text comes with vector layers); only animation is left. Its list of brush kinds that paint now names all of them ([Brush files](MANUAL.md#brush-files), [Limitations](MANUAL.md#limitations)).

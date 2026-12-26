@@ -2626,6 +2626,13 @@ export class StrokeSession {
   /** The last dab's spacing across and along its own axes, and its turn. */
   private space: readonly [number, number, number] | null = null;
   private added: Box | null = null;
+  /**
+   * Held: what each `add` paints is shown only when `present` is called (the live stroke shows once a frame, however many dabs it lays);
+   * what is painted is the same either way.
+   */
+  holdShow = false;
+  /** Painted and not yet shown, while `holdShow`. */
+  private unshown: Box | null = null;
   /** The stroke on the graphics card (null: on the processor). */
   /** The Multibrush tool's hands, each with its own place along the stroke, and the one painting now (its turn of the view and flips). */
   private readonly hands: Array<{ m: Hand; look: { view: number; flipX: boolean; flipY: boolean }; state: Record<string, unknown> }> | null = null;
@@ -2779,16 +2786,29 @@ export class StrokeSession {
     }
     const box = this.added as Box | null;
     if (!box) return null;
-    if (!this.onLayer) {
-      ctxOf(this.buf!).putImageData(this.cover!.pixels(box, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha(), this.maskOver()), box.x0, box.y0);
-      this.showOver(box);
-    }
     this.box = unite(this.box, box);
     this.p.touched(this.layer.id, box);
     // (thick paint stays good for this brush's next stroke while nothing else changes the layer)
     if (this.cs?.thick) this.p.thickPaint.set(this.layer.id, { ...this.cs.thick, rev: this.p.revOf(this.layer.id) });
-    this.p.recompose(box);
+    if (this.holdShow) this.unshown = unite(this.unshown, box);
+    else this.show(box);
     return box;
+  }
+  /** What was painted since it was last shown, shown now (while `holdShow`). Returns its box (null: nothing new). */
+  present(): Box | null {
+    const box = this.unshown;
+    this.unshown = null;
+    if (box) this.show(box);
+    return box;
+  }
+  /** The box as painted, on the view: the stroke's sheet made from its coverage (when it is not painted on the layer itself), and the
+   *  picture made again there. */
+  private show(box: Box): void {
+    if (!this.onLayer) {
+      ctxOf(this.buf!).putImageData(this.cover!.pixels(box, rgbOf(this.erase ? "#000000" : this.style.colour), this.p.selectionAlpha(), this.maskOver()), box.x0, box.y0);
+      this.showOver(box);
+    }
+    this.p.recompose(box);
   }
 
   /** Dabs along the points (and the masking brush's), from where the stroke had got to. */
@@ -4141,6 +4161,7 @@ export class StrokeSession {
 
   /** The pen lifted: the stroke goes onto the layer. Returns the box it changed (null: it painted nothing). */
   end(): Box | null {
+    this.present();
     if (this.buf && this.box) this.putStroke(ctxOf(this.canvas), this.box);
     this.p.standIn(null);
     this.wipe();
@@ -4158,6 +4179,7 @@ export class StrokeSession {
 
   /** Throw the stroke away: the layer as it was. */
   cancel(): void {
+    this.unshown = null;
     this.p.standIn(null);
     this.wipe();
     if (this.layer === SELECTION_NODE) this.p.endSelectionStroke(false);

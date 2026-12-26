@@ -156,6 +156,15 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 400, 300, s0.active))!.slice(0, 4)).toEqual([255, 0, 0, 255]);
     expect((await pixel(p, 400, 200, s0.active))![3]).toBe(0);
     expect((await state(p)).undo).toBe("Stroke");
+    // the pen's points are painted from a queue a few at a time, a frame at a time: every kind of brush paints the very same pixels a
+    // point at a time as in one go (pressure and time changing along a curve, so airbrushes, sensors and smudging all take part)
+    const curve = Array.from({ length: 40 }, (_, i) => [150 + i * 9, 300 + 60 * Math.sin(i / 5), 0.3 + 0.7 * Math.abs(Math.sin(i / 7)), i * 17]);
+    const kinds = ["paintbrush", "colorsmudge", "filter", "sketchbrush", "spraybrush", "curvebrush", "gridbrush", "particlebrush", "hatchingbrush", "deformbrush", "roundmarker", "experimentbrush", "duplicate", "tangentnormal", "hairybrush", "mypaintbrush"];
+    for (const id of ["airbrush", "wet", "chalk", "blur", ...kinds.map((k) => `default:${k}`)]) {
+      if (id.startsWith("default:")) await command(p, "painting.brushNew", { engine: id.slice(8) });
+      expect(await p.evaluate(([pts, b]) => window.__canvastDebug.paintingStrokePieces(pts as number[][], b as string, 60), [curve, id] as const), id).toBe(0);
+    }
+    await command(p, "painting.brush", { id: "round-hard" });
     // the colour painted with is first in the colour history; the colours from the image are taken; ✕ empties the history
     const colour = p.getByTestId("painting-panel-colour");
     await expect(colour.locator('[data-strip="history"] .cp-swatch').first()).toHaveAttribute("data-c", "#ff0000");
