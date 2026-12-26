@@ -551,6 +551,21 @@ test.describe("the Painting view", () => {
     await command(p, "painting.clonesArray", { layer: shadows, posCols: 2, posRows: 1, colX: 400, colY: 0 });
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows", "+ Array of Shadows", "Clone 1, 0"]);
     await expect.poll(async () => (await pixel(p, 600, 100))![1]).toBeLessThan(60);
+    // (a stroke on the layer cloned: each step shows at the clone too, 400 px to the right, the same pixels as the whole painting drawn again)
+    await command(p, "painting.layerPick", { layer: shadows });
+    const c0 = await screenOf(p, 60, 420), c1 = await screenOf(p, 300, 440);
+    const twin = Array.from({ length: 13 }, (_, i) => [460 + 20 * i, 420 + Math.round((20 * i) / 12)] as const).flatMap(([x, y]) => [[x, y], [x, y - 6], [x, y + 6]] as const);
+    const bare = await Promise.all(twin.map(([x, y]) => pixel(p, x, y)));
+    await p.mouse.move(c0.x, c0.y);
+    await p.mouse.down();
+    await p.mouse.move(c1.x, c1.y, { steps: 8 });
+    await p.mouse.up();
+    const cloned = await Promise.all(twin.map(([x, y]) => pixel(p, x, y)));
+    expect(cloned.filter((px, i) => JSON.stringify(px) !== JSON.stringify(bare[i])).length).toBeGreaterThan(5);
+    await command(p, "painting.layerSet", { layer: shadows, visible: false });
+    await command(p, "painting.layerSet", { layer: shadows, visible: true });
+    expect(await Promise.all(twin.map(([x, y]) => pixel(p, x, y)))).toEqual(cloned);
+    await command(p, "painting.undo");
     await command(p, "painting.undo");
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows"]);
   });

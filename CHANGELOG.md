@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.497 — Strokes on big files with clone layers draw only where they show (2026-12-27)
+
+- **Fixed:** in the painting tool, a file with clone layers no longer draws most of the picture again at each step of a stroke: only the clones of what the stroke changes count ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `readersOf`: a clone of a layer that sees the change starts it again where it shows (up to eight rounds, else every layer counts); a clone anywhere no longer makes every layer count. Test 146: a stroke on a cloned layer shows at its clone as the whole painting drawn again.
+
 ## 1.4.496 — A big file answers the pointer once it has opened (2026-12-27)
 
 - **Fixed:** in the painting tool, once a file is drawn whole (opened, a layer shown or hidden), what is under the layer painted is kept from that drawing, not drawn a second time while the app rests; on a big file that second time held the pointer for a long while after it opened ([The Painting view](MANUAL.md#the-painting-view)).

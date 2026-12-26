@@ -2360,17 +2360,17 @@ export class Painting {
   }
   /**
    * The layers whose look follows layer `id`'s pixels (a mask's too): itself and the groups holding it, and over it in its own list or
-   * in a list holding it (inside groups passing through too) the filter layers and those taking the alpha under them. Null when it cannot
-   * be told (a clone shows a layer somewhere else; no such layer): then every layer counts.
+   * in a list holding it (inside groups passing through too) the filter layers and those taking the alpha under them; a clone of any of
+   * those, and what follows it the same way. Null when it cannot be told (no such layer): then every layer counts.
    */
   private readersOf(id: string): ReadonlySet<LayerMeta> | null {
-    const out = new Set<LayerMeta>();
+    const out = new Set<LayerMeta>(), sources = new Set([id]);
     let found = false;
-    for (const n of walk(this.nodes)) if (n.visible && n.kind === "clone") return null;
+    const holds = (n: LayerMeta): boolean => [...walk([n])].some((m) => sources.has(m.id));
     const go = (list: readonly LayerMeta[], under: boolean): boolean => {
       let reads = under;
       for (const n of list) {
-        if ([...walk([n])].some((m) => m.id === id)) {
+        if (holds(n)) {
           found = true;
           out.add(n);
           if (n.children) go(n.children, false);
@@ -2381,8 +2381,16 @@ export class Painting {
       }
       return reads;
     };
-    go(this.nodes, false);
-    return found ? out : null;
+    // (a clone shows its source elsewhere: a clone of a layer that sees the change is one more place it starts from)
+    for (let pass = 0; pass < 8; pass++) {
+      go(this.nodes, false);
+      const ids = new Set([...out].map((n) => n.id));
+      let more = false;
+      for (const n of walk(this.nodes))
+        if (n.kind === "clone" && n.source && !sources.has(n.id) && (sources.has(n.source) || ids.has(n.source))) (sources.add(n.id), (more = true));
+      if (!more) return found ? out : null;
+    }
+    return null;
   }
   /** A transform mask's matrix in the painting's pixels (its whole free transform, or a move, scale and turn about the centre). */
   private maskMatrix(t: NonNullable<LayerMeta["transform"]>): Projective {
