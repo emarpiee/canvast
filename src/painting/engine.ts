@@ -2177,20 +2177,28 @@ export class Painting {
       const inner: Canvas[] = [], img = this.layerImageOwn(n, this.needBox(n, u), under, inner);
       const ix = img ? ctxOf(img) : null;
       this.maskedMade += missing.length;
-      for (const q of missing) {
-        const w = q.x1 - q.x0, h = q.y1 - q.y0;
-        let pic: Canvas | null = null;
-        if (ix) {
-          const px = ix.getImageData(q.x0, q.y0, w, h);
-          let any = false;
-          for (let i = 3; i < px.data.length && !any; i += 4) any = px.data[i] !== 0;
-          if (any) {
-            pic = makeCanvas(w, h);
-            ctxOf(pic).putImageData(px, 0, 0);
-            this.maskedCount++;
+      // (read a row of squares at a time, in one read of the picture, each square's pixels put from it: the same bytes as one read a
+      // square, with a few reads where a big drawing made thousands)
+      const rows = new Map<number, Box[]>();
+      for (const q of missing) rows.set(q.y0, [...(rows.get(q.y0) ?? []), q]);
+      for (const row of rows.values()) {
+        const rx0 = Math.min(...row.map((q) => q.x0)), rx1 = Math.max(...row.map((q) => q.x1)), ry0 = row[0]!.y0, rh = row[0]!.y1 - ry0, rw = rx1 - rx0;
+        const all = ix ? ix.getImageData(rx0, ry0, rw, rh) : null;
+        for (const q of row) {
+          const w = q.x1 - q.x0, h = q.y1 - q.y0;
+          let pic: Canvas | null = null;
+          if (all) {
+            let any = false;
+            for (let y = 0; y < h && !any; y++)
+              for (let i = (y * rw + q.x0 - rx0) * 4 + 3, end = i + w * 4; i < end && !any; i += 4) any = all.data[i] !== 0;
+            if (any) {
+              pic = makeCanvas(w, h);
+              ctxOf(pic).putImageData(all, rx0 - q.x0, 0, q.x0 - rx0, 0, w, h);
+              this.maskedCount++;
+            }
           }
+          k.sq.set(`${q.x0},${q.y0}`, pic);
         }
-        k.sq.set(`${q.x0},${q.y0}`, pic);
       }
       for (const t of inner) this.give(t);
       while (this.maskedCount > MASKED_MOST) if (!this.dropOldestMasked(n.id, this.maskedEra)) break;
