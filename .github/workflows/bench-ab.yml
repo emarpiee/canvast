@@ -9,7 +9,7 @@ jobs:
     timeout-minutes: 90
     env:
       A: d59c170c
-      PRESETS: "b)_Airbrush_Soft.kpp,m)_RGBA_04_Impasto.kpp"
+      PRESETS: "b)_Airbrush_Soft.kpp"
       SIZES: "55,300"
     steps:
       - uses: actions/checkout@v4
@@ -28,6 +28,9 @@ jobs:
       - name: profiled in the graphics card view
         run: |
           GL=1 PROF=1 CANVAST_BUILD_DIR=/tmp/B timeout 1500 node scripts/bench-brushes.mjs
+          for f in *.cpuprofile; do mv "$f" "gl-$f"; done
+          PROF=1 CANVAST_BUILD_DIR=/tmp/B timeout 1500 node scripts/bench-brushes.mjs
+          for f in brush-*.cpuprofile; do mv "$f" "cpu-$f"; done
       - uses: actions/upload-artifact@v4
         with:
           name: gl-profiles
