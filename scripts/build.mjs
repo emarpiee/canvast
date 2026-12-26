@@ -65,7 +65,7 @@ const result = await build({
       // And the painting's dab workers, which lay parts of a big brush's dab on other cores.
       b.onResolve({ filter: /^virtual:dab-worker$/ }, () => ({ path: resolve(root, "src/painting/dab-worker.ts"), namespace: "model-worker" }));
       b.onLoad({ filter: /./, namespace: "model-worker" }, async (args) => {
-        const r = await build({ entryPoints: [args.path], bundle: true, format: "iife", target: ["es2020"], minify: true, write: false, legalComments: "none", define: { "import.meta.url": '""' }, logLevel: "error" });
+        const r = await build({ entryPoints: [args.path], bundle: true, format: "iife", target: ["es2020"], minify: true, write: false, legalComments: "none", define: { "import.meta.url": '""' }, logLevel: "error", loader: { ".wasm": "binary" } });
         return { contents: r.outputFiles[0].text, loader: "text" };
       });
       b.onLoad({ filter: /pdf\.worker\.min\.mjs$/ }, async (args) => {

@@ -110,6 +110,17 @@ export function startNativeDab(): Promise<void> {
   );
 }
 void startNativeDab();
+/** A worker's own instance of the page's compiled code, made at once (`filter-band.ts`): the same functions, the same values. */
+export function useNativeModule(m: WebAssembly.Module): void {
+  try {
+    const e = new WebAssembly.Instance(m).exports as unknown as Exports;
+    views(e);
+    made = e;
+    compiled = m;
+  } catch {
+    // (without it the filters are worked out in JavaScript there, as on the page before the code is ready: the same values)
+  }
+}
 
 /**
  * The tip's coverage over the box `w` × `h` from pixel (x0, y0), read at `n` × `n` points a pixel round the dab's centre (cx, cy),

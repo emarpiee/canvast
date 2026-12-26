@@ -8,6 +8,7 @@ import workerText from "virtual:dab-worker";
 import { nativeModule, nativeStamp } from "./native-dab";
 import type { DabJob, DabPart } from "./dab-worker";
 import type { NativeLay, NativeTip } from "./native-stamp";
+import { bandRows, runBand, setBandHelpers, type BandJob } from "./filter-band";
 
 const shares = typeof SharedArrayBuffer !== "undefined" && (globalThis as { crossOriginIsolated?: boolean }).crossOriginIsolated === true;
 /** Numbers for a stroke's square, in memory the helpers can write into when they can share it. */
@@ -19,6 +20,8 @@ const MOST = 15;
 const LEAST_PARTS = 3;
 let helpers: Worker[] | null = null;
 let tried = false;
+/** Helpers that said they are ready (their code loaded and their compiled code made): none is sent work before all are. */
+let ready = 0;
 /** The helpers, made the first time a big dab comes (none: no shared memory, no compiled code, or one core). */
 function pool(): Worker[] | null {
   if (helpers || tried) return helpers;
@@ -31,6 +34,8 @@ function pool(): Worker[] | null {
     const url = URL.createObjectURL(new Blob([workerText], { type: "text/javascript" }));
     helpers = Array.from({ length: n }, () => {
       const w = new Worker(url);
+      // view-state: (a helper's answer that it is ready)
+      w.onmessage = () => void ready++;
       w.postMessage({ module: m } satisfies DabJob);
       return w;
     });
@@ -39,8 +44,13 @@ function pool(): Worker[] | null {
   }
   return helpers;
 }
+/** The helpers, once every one of them is ready (a worker that failed to load never is: the page works alone). */
+const readyPool = (): Worker[] | null => {
+  const ws = pool();
+  return ws && ready >= ws.length ? ws : null;
+};
 /** How many helpers lay dabs (0: the page alone), for the tests and the speed bench. */
-export const dabHelpers = (): number => pool()?.length ?? 0;
+export const dabHelpers = (): number => (pool(), readyPool()?.length ?? 0);
 /** Turned off for a comparison (the tests' and the bench's). */
 export const dabPool = { on: true };
 
@@ -65,7 +75,7 @@ let done: Int32Array | null = null;
  */
 export function layShared(tip: NativeTip, parts: DabPart[], size: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, lay: NativeLay): boolean {
   if (!dabPool.on || parts.length < LEAST_PARTS) return false;
-  const ws = pool();
+  const ws = readyPool();
   if (!ws) return false;
   const [t0, c0, bx0, by0, xa0, ya0, xb0, yb0] = parts[0]!;
   if (!nativeStamp(tip, t0, size, bx0, by0, xa0, ya0, xb0, yb0, n, cx, cy, cos, sin, fx, fy, lay, c0)) return false;
@@ -100,3 +110,43 @@ export function layShared(tip: NativeTip, parts: DabPart[], size: number, n: num
   if (Atomics.load(done, 1)) throw new Error("A dab helper could not lay its share.");
   return true;
 }
+
+/** Bytes copied into memory the helpers can read and write. */
+const sharedBytes = (a: Uint8ClampedArray): Uint8ClampedArray => {
+  const c = new Uint8ClampedArray(new SharedArrayBuffer(a.length));
+  c.set(a);
+  return c;
+};
+/** The longest a filter's band may take before the page stops waiting for a helper and works it itself. */
+const BAND_WAIT = 120_000;
+// (a big filter's box cut in bands: the page works the first, each helper one of the others, all into one shared result; a band a helper
+// could not work (a filter that needs the page) is worked by the page after, so the result is whole and the same)
+setBandHelpers((job, d) => {
+  if (!dabPool.on) return false;
+  const ws = readyPool();
+  if (!ws) return false;
+  const rows = bandRows(d, job.v, job.w, job.y1 - job.y0, ws.length + 1);
+  if (rows.length < 3) return false;
+  try {
+    structuredClone(job.res);
+  } catch {
+    return false; // (resources a helper cannot be sent)
+  }
+  const k = rows.length - 2, src = sharedBytes(job.src), out = sharedBytes(job.out);
+  const flags = new Int32Array(new SharedArrayBuffer(4 * (k + 1)));
+  const band = (i: number): BandJob => ({ ...job, src, out, b0: job.y0 + rows[i]!, b1: job.y0 + rows[i + 1]! });
+  for (let i = 0; i < k; i++) ws[i]!.postMessage({ band: band(i + 1), flag: i + 1, flags } satisfies DabJob);
+  runBand(band(0), d);
+  const start = performance.now();
+  while (Atomics.load(flags, 0) < k) {
+    if (performance.now() - start > BAND_WAIT) {
+      for (const w of ws) w.terminate();
+      helpers = null;
+      throw new Error("A filter helper did not answer.");
+    }
+  }
+  // (1 laid, 2 could not: the page works that band)
+  for (let i = 1; i <= k; i++) if (Atomics.load(flags, i) !== 1) runBand(band(i), d);
+  job.out.set(out);
+  return true;
+});

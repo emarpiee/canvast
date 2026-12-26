@@ -211,10 +211,10 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
     await expect.poll(async () => (await painting())?.open).toBe(true);
     await expect.poll(async () => (await painting()).brushes.some((b) => b.id === "file:y)_Texture_Hair.kpp"), { timeout: 15_000 }).toBe(true);
     await command(page, "painting.new", { width: 800, height: 600 });
+    await expect.poll(async () => (await painting()).dabHelpers, { timeout: 10_000 }).toBeGreaterThan(0);
     const curve = Array.from({ length: 12 }, (_, i) => [60 + i * 60, 300 + Math.sin(i) * 120, 1]);
     for (const [brush, size] of [["airbrush", 600], ["file:y)_Texture_Hair.kpp", 500]] as const)
       expect(await page.evaluate(([c, b, s]) => window.__canvastDebug.paintingStrokePieces(c, b, s, true), [curve, brush, size] as const), brush).toBe(0);
-    expect((await painting()).dabHelpers).toBeGreaterThan(0);
   } finally {
     await app.close();
   }

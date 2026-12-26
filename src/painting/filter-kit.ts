@@ -67,6 +67,10 @@ export interface FilterIO {
 export interface FilterDef {
   /** The original's id (its KoID), so files and filter layers name it the same. */
   id: string;
+  /** False: its result over a box is not the same worked out in bands of rows (it reads more than its margin): run whole (`filter-band.ts`). */
+  bands?: false;
+  /** The rows its work comes in, from the box's top (its bands are cut only between them, so their results are the same as whole). */
+  bandStep?(v: FilterValues, w: number, h: number): number;
   /** Its name as the original's filter list and window title show it. */
   name: string;
   /** Its name in the Filter menu, as the original's menu entry (without its accelerator and "..."). */

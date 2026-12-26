@@ -8,40 +8,13 @@ import { type Box, type Canvas, type Painting, ctxOf, makeCanvas, setFilterReach
 import { selectionBox, type Done } from "./ops";
 export { setFilterResources } from "./filter-kit";
 import { resolveResource as resolve, FILTER_GROUP_IDS, FILTER_GROUP_NAMES, type FilterDef, type FilterGroup, type FilterIO, type FilterValues, type FilterWidget } from "./filter-kit";
-import { ADJUST_FILTERS } from "./filter-adjust";
-import { CONVOLVE_FILTERS } from "./filter-convolve";
-import { ART_FILTERS } from "./filter-art";
-import { MAP_FILTERS } from "./filter-map";
-import { HALFTONE_FILTERS } from "./filter-halftone";
-import { GENERATORS } from "./generators";
+import { FILTERS, FILTER_IDS, GENERATOR_DEFS, GENERATOR_IDS, filterDef } from "./filter-registry";
+export { FILTERS, FILTER_IDS, GENERATOR_DEFS, GENERATOR_IDS, filterDef } from "./filter-registry";
+import { runFilterBands } from "./filter-band";
 
 export type { FilterDef, FilterValues } from "./filter-kit";
 
-/** Every filter, by the original's id. */
-export const FILTERS: Readonly<Record<string, FilterDef>> = Object.fromEntries([...ADJUST_FILTERS, ...CONVOLVE_FILTERS, ...ART_FILTERS, ...HALFTONE_FILTERS, ...MAP_FILTERS].map((d) => [d.id, d]));
-export const FILTER_IDS: readonly string[] = Object.keys(FILTERS).sort();
-
-/** The original's generators as a fill layer uses them (`gen:<id>`): settings the filter window's fields show, painted by the runner over
- *  the whole box. Kept out of the Filter menu; Color is a plain fill layer. */
-export const GENERATOR_DEFS: Readonly<Record<string, FilterDef>> = Object.fromEntries(
-  GENERATORS.filter((g) => g.id !== "color").map((g): [string, FilterDef] => [
-    `gen:${g.id}`,
-    {
-      id: `gen:${g.id}`,
-      name: g.name,
-      menu: g.name,
-      group: "other",
-      rows: g.rows,
-      ...(g.widgets ? { widgets: g.widgets } : {}),
-      ...(g.links ? { links: g.links } : {}),
-      ...(g.hidden ? { hidden: g.hidden } : {}),
-      run: (io) => g.fill({ out: io.out, w: io.w, h: io.h, x0: io.x0, y0: io.y0, width: io.width, height: io.height, v: io.v, res: io.res }),
-    },
-  ]),
-);
-export const GENERATOR_IDS: readonly string[] = Object.keys(GENERATOR_DEFS);
 /** A filter's or a fill layer generator's settings. */
-export const filterDef = (id: string): FilterDef | undefined => FILTERS[id] ?? GENERATOR_DEFS[id];
 
 /** The Filter menu's groups in the original's order, each one's filters ordered by id as the original's menu (empty groups left out). */
 export const FILTER_GROUPS: ReadonlyArray<{ id: FilterGroup; name: string; ids: readonly string[] }> = FILTER_GROUP_IDS.map((g) => ({ id: g, name: FILTER_GROUP_NAMES[g], ids: FILTER_IDS.filter((id) => FILTERS[id]!.group === g) })).filter((g) => g.ids.length > 0);
@@ -131,7 +104,8 @@ export function filtered(p: Painting | null, layer: Canvas, run: FilterRun, b: B
     const res: Record<string, unknown> = {};
     for (const wd of d.widgets ?? []) if (wd.kind === "gradient" || wd.kind === "palette" || wd.kind === "image" || wd.kind === "pattern") res[wd.key] = resolve(wd.kind, String(v[wd.key] ?? ""));
     const io: FilterIO = { src, sw: sx1 - sx0, sh: sy1 - sy0, ox: b.x0 - sx0, oy: b.y0 - sy0, w, h, out: after.data, x0: b.x0, y0: b.y0, width: p?.width ?? LW, height: p?.height ?? LH, v, res, whole };
-    d.run(io);
+    // (a big box: in bands, on every core where the helpers can take it; the same pixels)
+    if (m === "all" || !runFilterBands(d, run.filter, io, m)) d.run(io);
   }
   const sel = p?.selectionAlpha();
   if (p && sel) {
