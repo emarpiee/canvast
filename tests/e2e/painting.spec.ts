@@ -2296,10 +2296,10 @@ test.describe("the Painting view", () => {
     await expect(tools.locator('[data-fly="shape"]')).toBeVisible();
     // (and its options at the top of the painting, as the canvas shows a tool's: its chips)
     const topChips = (): Promise<unknown> => p.evaluate(() => {
-      const t = document.querySelector<HTMLElement>(".props-chips");
-      if (!t) return null;
-      const r = t.getBoundingClientRect(), stage = document.querySelector(".pt-stage, .pt-surface")?.getBoundingClientRect();
-      return { inVector: !!t.closest(".pt-vector"), hidden: t.hidden, display: getComputedStyle(t).display, chips: t.querySelectorAll("[data-vchip]").length, top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), stageTop: stage ? Math.round(stage.top) : null };
+      const all = [...document.querySelectorAll<HTMLElement>(".props-chips")].map((e) => ({ inVector: !!e.closest(".pt-vector"), optbar: e.hasAttribute("data-optbar"), hidden: e.hidden, display: getComputedStyle(e).display, chips: e.querySelectorAll("[data-vchip]").length, top: Math.round(e.getBoundingClientRect().top) }));
+      const t = all.find((e) => e.inVector) ?? null;
+      const bar = document.querySelector<HTMLElement>(".pt-vector .toolbar");
+      return t ? { ...t, all, bar: bar ? { parked: bar.hasAttribute("data-parked"), hidden: bar.hidden, sections: bar.querySelectorAll("[data-section]:not([hidden])").length } : null } : { all };
     });
     await expect.poll(async () => { const t = (await topChips()) as { hidden?: boolean; chips?: number } | null; return !!t && !t.hidden && (t.chips ?? 0) > 0; }, { message: `the Shape tool's chips at the top: ${JSON.stringify(await topChips())}`, timeout: 3_000 }).toBe(true);
     const a = await screenOf(p, 200, 150), b = await screenOf(p, 400, 300);
