@@ -4662,7 +4662,7 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 /* (a layer's opacity and blending mode, as the panel's settings ask: fainter than its name) */
 .pt-layer-info { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font: var(--font-meta); opacity: var(--pt-info, 0.55); }
 .pt-rename { flex: 1; min-width: 0; padding: var(--s-1) var(--s-2); }
-.pt-layer-marks { display: flex; gap: var(--s-1); }
+.pt-layer-marks { display: flex; }
 .pt-mark { font-size: var(--text-2xs); opacity: 0.75; }
 .pt-layer.is-picked:not(.is-active) { background: var(--hud-hover); }
 .pt-layer.is-mask .pt-layer-name { font-style: italic; }
@@ -4671,7 +4671,9 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-layer.is-drop-below { box-shadow: inset 0 calc(var(--state-w) * -1) 0 var(--hud-accent); }
 .pt-layer.is-drop-into { outline: var(--state-w) solid var(--hud-accent); outline-offset: calc(var(--state-w) * -1); }
 .pt-kind { flex: none; display: grid; place-items: center; width: var(--pt-thumb, var(--row-btn)); height: var(--pt-thumb, var(--row-btn)); opacity: 0.75; }
-.pt-kind svg, .pt-kind-mark svg { width: var(--s-6); height: var(--s-6); }
+/* (a layer's kind mark is the size of the row's buttons and their icons, and as quiet as a switch that is off: one look along the row) */
+.pt-kind svg, .pt-kind-mark svg { width: var(--icon-md); height: var(--icon-md); }
+.pt-mark.pt-kind-mark { flex: none; display: grid; place-items: center; width: var(--row-btn); height: var(--row-btn); opacity: var(--mark-opacity, 0.5); }
 .pt-thumb { width: var(--pt-thumb, var(--row-btn)); height: var(--pt-thumb, var(--row-btn)); }
 .pt-layer .pt-tick[aria-checked="false"] { opacity: var(--mark-opacity, 0.5); }
 /* (the arrow reaches over the gap to the picture: arrow, gap and a group's picture fold it as one target) */

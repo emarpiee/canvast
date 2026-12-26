@@ -3,6 +3,7 @@
 ## 1.4.469 — Layers tree indented at every size (2026-12-26)
 
 - **Fixed:** in the painting tool's Layers panel, a group's layers are stepped in from the group's picture at every thumbnail size and panel width (the indent gave way to big pictures or a narrow panel), the line under each group's arrow shows in a narrow panel too, and a layer beside groups (Paper) has its picture in the same column as theirs ([Painting layers](MANUAL.md#painting-layers)).
+- **Fixed:** in the painting tool's Layers panel, the mark of a layer's kind (a fill layer's, a file layer's) is the size of the row's other icons and spaced as its buttons ([Painting layers](MANUAL.md#painting-layers)).
 
 ### For developers
 
