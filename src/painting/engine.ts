@@ -809,7 +809,6 @@ export class Painting {
       await new Promise((r) => setTimeout(r, 0));
     }
     this.unready = false;
-    this.epoch++;
     this.onChange(null);
     this.warmUnder();
     return this;
@@ -1762,21 +1761,34 @@ export class Painting {
       this.drawStack(x, this.nodes.slice(kept.i), b);
     } else {
       this.fillBackground(x, b);
-      // (the whole painting drawn: what is under the painted layer kept on the way, all of it at once, so it is not drawn a second time
-      // while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
-      const whole = b.x0 <= 0 && b.y0 <= 0 && b.x1 >= this.width && b.y1 >= this.height;
-      const at = this.keepId ?? this.held?.top ?? this.active, u = whole && at ? this.underFor(at, true) : null;
-      const all = u ? this.blocksIn({ x0: 0, y0: 0, x1: this.width, y1: this.height }) : [];
-      if (u && u.done.size < all.length) {
-        this.drawStack(x, this.nodes.slice(0, u.i), b);
-        const cu = ctxOf(u.canvas);
-        cu.clearRect(0, 0, this.width, this.height);
-        cu.drawImage(x.canvas, 0, 0);
-        for (const q of all) u.done.add(`${q.x0},${q.y0}`);
-        this.drawStack(x, this.nodes.slice(u.i), b);
-      } else this.drawStack(x, this.nodes, b);
+      // (the painting drawn: what is under the painted layer kept on the way where this drawing gets it right, so it is not drawn a second
+      // time while the app rests: a big file was drawn twice after it opened, the second time holding the pointer)
+      const at = this.keepId ?? this.held?.top ?? this.active, u = at ? this.underFor(at, true) : null;
+      if (u && this.seedUnder(x, u, b, this.nodes)) this.drawStack(x, this.nodes.slice(u.i), b);
+      else this.drawStack(x, this.nodes, b);
     }
     x.restore();
+  }
+  /**
+   * The layers of `list` under level `lv` drawn into `x` over `b`, and its squares not made yet that this gets right copied into it on the
+   * way: those inside `b`, clear of its sides by as far as the filter layers under read (no room at the painting's own edges). False, with
+   * nothing drawn, when there are none.
+   */
+  private seedUnder(x: Ctx, lv: NonNullable<Painting["under"]>, b: Box, list: readonly LayerMeta[]): boolean {
+    let reach = 0;
+    for (const n of walk(list.slice(0, lv.i))) if (n.visible && n.kind === "filter" && n.filter) reach += Math.ceil(filterReach(n.filter));
+    const r = { x0: b.x0 <= 0 ? 0 : b.x0 + reach, y0: b.y0 <= 0 ? 0 : b.y0 + reach, x1: b.x1 >= this.width ? this.width : b.x1 - reach, y1: b.y1 >= this.height ? this.height : b.y1 - reach };
+    const sqs = this.blocksIn(r).filter((q) => q.x0 >= r.x0 && q.y0 >= r.y0 && q.x1 <= r.x1 && q.y1 <= r.y1 && !lv.done.has(`${q.x0},${q.y0}`));
+    if (!sqs.length) return false;
+    this.drawStack(x, list.slice(0, lv.i), b);
+    const cu = ctxOf(lv.canvas);
+    for (const q of sqs) {
+      const w = q.x1 - q.x0, h = q.y1 - q.y0;
+      cu.clearRect(q.x0, q.y0, w, h);
+      cu.drawImage(x.canvas, q.x0, q.y0, w, h, q.x0, q.y0, w, h);
+      lv.done.add(`${q.x0},${q.y0}`);
+    }
+    return true;
   }
   private fillBackground(x: Ctx, b: Box): void {
     const [r, g, bl, a] = this.background;
@@ -1829,6 +1841,8 @@ export class Painting {
   private inner = new Map<string, NonNullable<Painting["under"]>>();
   /** How many groups were drawn from what is kept inside them (for tests). */
   innerUsed = 0;
+  /** How many squares of what is kept under the painted layer (or inside a group) were drawn for it alone, not kept on the way (for tests). */
+  underMade = 0;
   /** How many squares of masked layers and groups were made (for the speed bench: made again means not kept). */
   maskedMade = 0;
   private innerFor(g: LayerMeta, id: string, begin: boolean): NonNullable<Painting["under"]> | null {
@@ -1874,6 +1888,7 @@ export class Painting {
       const k = `${sq.x0},${sq.y0}`;
       if (u.done.has(k)) continue;
       u.done.add(k);
+      this.underMade++;
       const g = reach ? { x0: Math.max(0, sq.x0 - reach), y0: Math.max(0, sq.y0 - reach), x1: Math.min(this.width, sq.x1 + reach), y1: Math.min(this.height, sq.y1 + reach) } : sq;
       const x = sheet ? ctxOf(sheet) : cx;
       x.save();
@@ -2227,18 +2242,11 @@ export class Painting {
         this.innerUsed++;
         this.drawStack(cx, kids.slice(lv.i), b);
       } else {
-        // (the whole group drawn, holding the layer painted: its layers under that one kept on the way, as `composeInto` keeps the
-        // painting's, so they are not drawn a second time while the app rests)
-        const whole = b.x0 <= 0 && b.y0 <= 0 && b.x1 >= this.width && b.y1 >= this.height, at = this.held?.top ?? this.active;
-        const seed = whole && at && n.id !== at ? this.innerFor(n, at, true) : null, all = seed ? this.blocksIn({ x0: 0, y0: 0, x1: this.width, y1: this.height }) : [];
-        if (seed && seed.done.size < all.length) {
-          this.drawStack(cx, kids.slice(0, seed.i), b);
-          const sx = ctxOf(seed.canvas);
-          sx.clearRect(0, 0, this.width, this.height);
-          sx.drawImage(c, 0, 0);
-          for (const q of all) seed.done.add(`${q.x0},${q.y0}`);
-          this.drawStack(cx, kids.slice(seed.i), b);
-        } else this.drawStack(cx, kids, b);
+        // (a group drawn holding the layer painted: its layers under that one kept on the way, as `composeInto` keeps the painting's, so
+        // they are not drawn a second time while the app rests)
+        const at = this.held?.top ?? this.active, seed = at && n.id !== at ? this.innerFor(n, at, true) : null;
+        if (seed && this.seedUnder(cx, seed, b, kids)) this.drawStack(cx, kids.slice(seed.i), b);
+        else this.drawStack(cx, kids, b);
       }
       src = c;
     } else if (n.kind === "fill" && n.gen) src = this.fillPicture(n);

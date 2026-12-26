@@ -3730,8 +3730,12 @@ test.describe("the Painting view", () => {
     await stroke(p, [[100, 400, 1], [200, 400, 1]]);
     // (its tab shows the modified mark at once after a stroke; it was drawn only when a tab was opened or saved)
     await expect(p.locator('[data-docs] [role="tab"][aria-selected="true"]')).toHaveText(/\*$/);
+    const under = async (): Promise<{ ready: boolean; made: number }> => ((await state(p)) as unknown as { under: { ready: boolean; made: number } }).under;
     await command(p, "painting.docReload", { discard: true });
     await expect(p.locator('[data-docs] [role="tab"][aria-selected="true"]')).not.toHaveText(/\*$/);
+    // (what is under the painted layer kept while the file was drawn, not drawn again after it opened: none of it drawn on its own)
+    await expect.poll(async () => (await under()).ready).toBe(true);
+    expect((await under()).made).toBe(0);
     await expect.poll(async () => (await state(p)).unsaved).toBe(false);
     expect((await state(p)).name).toBe("Night study.ora");
     // File › Rename: the Library's item renamed (its type kept) and the tab with it; then back

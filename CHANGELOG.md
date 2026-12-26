@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.506 — An opened file keeps what is under the painted layer (2026-12-27)
+
+- **Fixed:** in the painting tool, a file just opened keeps what is under the layer painted on (and inside its groups) while it is drawn, as it was meant to; it was dropped once the file was shown, so a big file was drawn a second time while the app rested after opening, holding the pointer ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `seedUnder`: any drawing of the painting or of a group holding the painted layer fills the squares of what is kept under it that it gets right (inside the box, clear of its sides by the filter layers' reach under it); `ready` no longer counts a new look after its bands. `underMade` counts squares drawn for it alone; the OpenRaster reload test expects none after opening.
+
 ## 1.4.505 — Wet brushes lay their paint in one go everywhere (2026-12-27)
 
 - **Fixed:** in the painting tool, a smudge brush mixes its paint and lays it in one go on any single layer, and keeps the shape of its tip from one touch to the next when nothing about it changed, so big wet brushes answer faster, with the same paint ([The Painting view](MANUAL.md#the-painting-view)).
