@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.443 — The Colour panel fits whole (2026-12-26)
+
+- **Fixed:** the painting tool's Colour panel no longer scrolls and cuts off its last row of colours: when a row of colours under the wheel appears or grows (the common colours, filled a moment after), the wheel is sized again to leave room for it ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The colour picker's `fit` watches the parts around it in its box too (a strip of colours under it), and their height is part of the size it fitted. `painting.spec.ts` checks that nothing in the Colour panel scrolls once the common colours are filled in.
+
 ## 1.4.442 — The Versions panel is now Checkpoints (2026-12-26)
 
 - **Changed:** in the painting tool, the Versions panel is called **Checkpoints**, the word its button and its checkpoints already use ([Checkpoints](MANUAL.md#checkpoints)).

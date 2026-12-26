@@ -185,6 +185,10 @@ test.describe("the Painting view", () => {
     await expect(colour.locator('[data-strip="history"] .cp-swatch').first()).toHaveAttribute("data-c", "#ff0000");
     await command(p, "painting.commonColours");
     await expect.poll(() => colour.locator('[data-strip="common"] .cp-swatch').count()).toBeGreaterThan(1);
+    // the strip filled in after the panel was laid out: the wheel fits again, so nothing in the panel scrolls up and down (its last
+    // row of colours was cut off)
+    const scrolls = (): Promise<number> => colour.evaluate((el) => [el, ...el.querySelectorAll<HTMLElement>("*")].filter((e) => /auto|scroll/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 1).length);
+    await expect.poll(scrolls).toBe(0);
     await command(p, "painting.historyClear");
     await expect(colour.locator('[data-strip="history"] .cp-swatch')).toHaveCount(0);
     await p.keyboard.press("Control+z");

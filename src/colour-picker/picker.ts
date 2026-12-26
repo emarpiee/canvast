@@ -1322,9 +1322,6 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     if (w <= 0 || h <= 0) return;
     // (the layouts tried are this shape's at this size: another shape (the disc, its slider under it) has other parts, so coming back to the
     // wheel never keeps the size the disc settled on)
-    const key = `${Math.round(w)}x${Math.round(h)}|${ring.className}|${[...root.children].filter((k) => k instanceof HTMLElement && k.offsetHeight > 0).length}`;
-    if (key !== fitKey) (fitKey = key), (fitTried = []), (fitSettled = false);
-    if (fitSettled) return;
     // (what else the box holds above or under the picker: from the picker up to the box, each part beside its way that shares its columns,
     // with the gap after it; a part at its side, as a standing strip of colours, takes none of its height. Measured from the parts: the
     // picker's own place may be given a fixed height, so its height or a scroll height cannot say how much room is left)
@@ -1332,11 +1329,18 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     for (let node: HTMLElement = root; node !== box && node.parentElement; node = node.parentElement) {
       const parent = node.parentElement, at = node.getBoundingClientRect(), pg = parseFloat(getComputedStyle(parent).rowGap) || 0;
       for (const sib of parent.children) {
+        // (each part around it watched too: a strip of colours that appears or grows later, its colours filled in a moment after, makes the
+        // ring fit again, so the box never has to scroll)
+        if (sib !== node && sib instanceof HTMLElement) fitSeen?.observe(sib);
         if (sib === node || !(sib instanceof HTMLElement) || !sib.offsetHeight) continue;
         const r = sib.getBoundingClientRect();
         if (r.left < at.right - 1 && r.right > at.left + 1) others += r.height + pg;
       }
     }
+    // (the room it had last time is part of the shape: what is around it changing is a new size to fit)
+    const key = `${Math.round(w)}x${Math.round(h)}|${Math.round(others)}|${ring.className}|${[...root.children].filter((k) => k instanceof HTMLElement && k.offsetHeight > 0).length}`;
+    if (key !== fitKey) (fitKey = key), (fitTried = []), (fitSettled = false);
+    if (fitSettled) return;
     const room = h - others;
     const parts = [...root.children].filter((k): k is HTMLElement => k !== ring && k instanceof HTMLElement && k.offsetHeight > 0);
     const isPlane = /\bcp-plane\b/.test(ring.className);
