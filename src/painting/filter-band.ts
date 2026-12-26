@@ -77,11 +77,15 @@ export const setBandHelpers = (f: typeof send): void => void (send = f);
  * The filter run over the box in bands on every core, when the box is big and the helpers can take it; false: not done, run it whole.
  * `io` is the run over the whole box as the runner made it.
  */
+/** How many filters were worked in bands (for the tests). */
+export const bandRuns = { n: 0 };
 export function runFilterBands(d: FilterDef, id: string, io: FilterIO, margin: number): boolean {
   if (!send || d.bands === false || io.w * io.h < BAND_LEAST) return false;
   const job: BoxJob = {
     id, v: io.v, res: io.res, whole: !!io.whole, margin, src: io.src, sw: io.sw, sh: io.sh, sy0: io.y0 - io.oy, ox: io.ox,
     x0: io.x0, w: io.w, y0: io.y0, y1: io.y0 + io.h, width: io.width, height: io.height, out: io.out,
   };
-  return send(job, d);
+  const done = send(job, d);
+  if (done) bandRuns.n++;
+  return done;
 }

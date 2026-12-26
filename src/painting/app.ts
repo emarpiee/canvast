@@ -22,7 +22,8 @@ import { dabHelpers, dabPool } from "./dab-pool";
 import { createQuick, type Quick, type QuickItem } from "./quick";
 import { createLayersPanel, cleanLook, INFO_STYLES, LABEL_COLOURS, type LayersLook, type PaintMenuRow } from "./layers-panel";
 import type { Pixels } from "./fill";
-import { FILTERS, FILTER_IDS, GENERATOR_DEFS, GENERATOR_IDS, applyFilter, asks, cleanValues, filterIdOf, setFilterResources, type FilterRun } from "./filters";
+import { FILTERS, FILTER_IDS, GENERATOR_DEFS, GENERATOR_IDS, applyFilter, asks, cleanValues, filterIdOf, filtered, setFilterResources, type FilterRun } from "./filters";
+import { bandRuns } from "./filter-band";
 import { filterMenuRows, openFilterWindow, FILTER_RESOURCE_READY, type FilterFieldsCtx, type FilterWindowCtx } from "./filter-window";
 import type { FilterImage, FilterPalette } from "./filter-kit";
 
@@ -800,6 +801,8 @@ export interface PaintingApp {
    * could not paint).
    */
   strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null;
+  /** The filter over the active layer worked in bands by the helpers and by the page alone: how many bytes differ (null: not run). */
+  filterBands(filter: string, values: Record<string, unknown>): { differ: number; bands: boolean } | null;
   /** For tests: strokes on the graphics card even where the browser only imitates one. */
   selected(): number;
 }
@@ -10762,6 +10765,19 @@ export function createPainting(host: PaintingHost): PaintingApp {
       let n = 0;
       for (let i = 0; i < whole.length; i++) if (whole[i] !== pieces[i]) n++;
       return n;
+    },
+    filterBands(filter, values) {
+      const p = painting, c = p?.canvases.get(p.active), id = filterIdOf(filter);
+      if (!p || !c || !id) return null;
+      const run = { filter: id, values: cleanValues(id, values) }, box = { x0: 0, y0: 0, x1: p.width, y1: p.height };
+      const was = dabPool.on, sent = bandRuns.n;
+      dabPool.on = false;
+      const alone = filtered(null, c, run, box, true).data;
+      dabPool.on = was;
+      const banded = filtered(null, c, run, box, true).data;
+      let n = 0;
+      for (let i = 0; i < alone.length; i++) if (alone[i] !== banded[i]) n++;
+      return { differ: n, bands: bandRuns.n > sent };
     },
     pixel(x, y, layer) {
       const p = painting, c = layer ? (p?.canvases.get(layer) ?? p?.images.get(layer)) : p?.comp;

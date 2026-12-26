@@ -215,6 +215,14 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
     const curve = Array.from({ length: 12 }, (_, i) => [60 + i * 60, 300 + Math.sin(i) * 120, 1]);
     for (const [brush, size] of [["airbrush", 600], ["file:y)_Texture_Hair.kpp", 500]] as const)
       expect(await page.evaluate(([c, b, s]) => window.__canvastDebug.paintingStrokePieces(c, b, s, true), [curve, brush, size] as const), brush).toBe(0);
+    // (and a big filter worked in bands, one a core: the same pixels as the page alone; a blur by FFT tiles and one worked directly)
+    await command(page, "painting.new", { width: 1400, height: 1000 });
+    for (const [i, c] of ["#d02020", "#2050e0", "#20a040"].entries())
+      await command(page, "painting.stroke", { points: Array.from({ length: 9 }, (_, k) => [100 + k * 150, 200 + i * 280 + Math.sin(k + i) * 90, 1]), brush: "airbrush", size: 220, colour: c });
+    for (const [filter, values] of [["blur", { halfWidth: 30, halfHeight: 30 }], ["gaussian blur", { horizRadius: 40, vertRadius: 40 }], ["hsvadjustment", { h: 40 }]] as const) {
+      const r = await page.evaluate(([f, v]) => window.__canvastDebug.paintingFilterBands(f, v), [filter, values] as const);
+      expect(r, filter).toEqual({ differ: 0, bands: true });
+    }
   } finally {
     await app.close();
   }

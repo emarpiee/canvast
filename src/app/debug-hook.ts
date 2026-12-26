@@ -310,6 +310,8 @@ export interface DebugHook {
   paintingPixel(x: number, y: number, layer?: string): number[] | null;
   /** The points painted with a brush in one go and a point at a time (as the pen's queue paints them): how many bytes differ. */
   paintingStrokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null;
+  /** A filter over the active layer in bands on the helpers against the page alone: bytes that differ, and whether bands ran. */
+  paintingFilterBands(filter: string, values: Record<string, unknown>): { differ: number; bands: boolean } | null;
   /** A part of a painting's file in the library (its maindoc.xml, its stack.xml…) as text. */
   paintingFilePart(hash: string, name: string): Promise<string | null>;
   /** What the app does on closing, now: an autosave copy of the painting with changes (its timer's work). */
@@ -396,7 +398,7 @@ export interface DebugDeps {
   /** Whether the canvas draws this original as locked (a hidden item's encrypted file while the Hidden items are locked). */
   pictureLocked: (hash: string) => boolean;
   appView: () => AppView;
-  painting?: { state(): Record<string, unknown> | null; pixel(x: number, y: number, layer?: string): number[] | null; strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null; shownPixel(x: number, y: number): number[] | null; selected(): number; filePart(hash: string, name: string): Promise<string | null>; saveIfChanged(): Promise<void> };
+  painting?: { state(): Record<string, unknown> | null; pixel(x: number, y: number, layer?: string): number[] | null; strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null; filterBands(filter: string, values: Record<string, unknown>): { differ: number; bands: boolean } | null; shownPixel(x: number, y: number): number[] | null; selected(): number; filePart(hash: string, name: string): Promise<string | null>; saveIfChanged(): Promise<void> };
   /** Write a setting of this device by key (tests: travel and tour settings). */
   setSetting: (key: string, value: unknown) => void;
   getSetting: (key: string) => unknown;
@@ -852,6 +854,7 @@ export function installDebugHook(
     painting: () => deps.painting?.state() ?? null,
     paintingPixel: (x, y, layer) => deps.painting?.pixel(x, y, layer) ?? null,
     paintingStrokePieces: (points, brush, size, helpers) => deps.painting?.strokePieces(points, brush, size, helpers) ?? null,
+    paintingFilterBands: (filter, values) => deps.painting?.filterBands(filter, values) ?? null,
     paintingFilePart: async (hash, name) => (await deps.painting?.filePart(hash, name)) ?? null,
     paintingAutosave: async () => void (await deps.painting?.saveIfChanged()),
     paintingSelected: () => deps.painting?.selected() ?? 0,
