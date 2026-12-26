@@ -197,6 +197,8 @@ interface Step {
   strokes: number;
   /** The next change with this key is merged into it. */
   merge?: string;
+  /** A step not made yet (`later`): what makes it, run only when an undo goes back past what came after it. */
+  later?: () => void;
   /** When it began and ended (ms; a stroke begins when it is first painted): cumulative undo groups steps by them. */
   time: number;
   end: number;
@@ -1030,7 +1032,7 @@ export class Painting {
         i--;
         continue;
       }
-      if (dst.strokes && src.strokes && dst.title === src.title && src.after === dst.before && dst.end - src.time <= c.duration && dst.time - src.end <= c.separation) {
+      if (!dst.later && !src.later && dst.strokes && src.strokes && dst.title === src.title && src.after === dst.before && dst.end - src.time <= c.duration && dst.time - src.end <= c.separation) {
         // (one step from before the first to after the second: the state between them is let go of, by both steps that held it)
         this.drop(src.after);
         this.drop(dst.before);
@@ -1079,14 +1081,44 @@ export class Painting {
   get canRedo(): string | null {
     return this.redoSteps.at(-1)?.title ?? null;
   }
+  /**
+   * A step kept to be made later (strokes a Clear came after, before they were all painted): it counts as made, the painting as it is;
+   * `paint` makes it only if an undo goes back past what came after it (`undo`), so nothing is painted that is never seen.
+   */
+  changeLater(title: string, paint: () => void, strokes = 0): void {
+    this.finishTool();
+    const now = Date.now();
+    this.undoSteps.push({ title, before: this.head, after: this.head, strokes, time: now, end: now, later: paint });
+    this.head.refs += 2;
+    for (const s of this.redoSteps.splice(0)) this.dropStep(s);
+    this.trimHistory();
+    this.strokes += strokes;
+  }
   undo(): string | null {
     this.finishTool();
     const s = this.undoSteps.pop();
     if (!s) return null;
+    if (this.undoSteps.at(-1)?.later) this.makeLater(s);
     this.restore(s.before);
     this.redoSteps.push(s);
     this.strokes -= s.strokes;
     return s.title;
+  }
+  /** The steps kept for later under `s` made now, from the painting as it was before them: `s` then undoes to what they made. */
+  private makeLater(s: Step): void {
+    const later: Step[] = [];
+    while (this.undoSteps.at(-1)?.later) later.unshift(this.undoSteps.pop()!);
+    const redo = this.redoSteps.splice(0);
+    this.restore(later[0]!.before);
+    for (const l of later) {
+      this.dropStep(l);
+      this.strokes -= l.strokes;
+      this.change(l.title, l.later!, l.strokes);
+    }
+    this.redoSteps.push(...redo);
+    this.drop(s.before);
+    s.before = this.head;
+    this.head.refs++;
   }
   redo(): string | null {
     this.finishTool();

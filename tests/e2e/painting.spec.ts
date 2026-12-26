@@ -220,6 +220,8 @@ test.describe("the Painting view", () => {
       return bad.length > 6 ? [...bad.slice(0, 6), `${bad.length} in all`] : bad;
     }, layer);
     let previewsWas = 0;
+    // (the tests' way to have the preview at once, whatever the machine's speed: a big brush is previewed once it is behind at all)
+    await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));
     for (const gl of [false, true]) {
       if (gl) await p.evaluate(() => ((globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl = true, window.__canvastDebug.setSetting("painting.gpuCanvas", true)));
       await sweep(100);

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.484 — No frame drops after a quick Clear (2026-12-26)
+
+- **Fixed:** in the painting tool, Delete on the whole layer right after big strokes no longer drops frames for seconds: the strokes stop at once, and are painted from their points only if Undo goes back past the Clear ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Painting.changeLater` / `makeLater`: an undo step made only when an undo goes back past what came after it; `clearAtOnce` (app.ts) stops the strokes still painting and keeps them so, replacing 1.4.483's hidden layer.
+- `globalThis.__paintingPreviewAfterMs`: the tests' way to preview a big brush at once on any machine.
+
 ## 1.4.483 — Clear shows at once after a big stroke (2026-12-26)
 
 - **Fixed:** in the painting tool, Delete on the whole layer right after a big stroke shows the layer cleared at once; the stroke is finished behind it, so Undo still brings it back ([The Painting view](MANUAL.md#the-painting-view)).

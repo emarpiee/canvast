@@ -4388,7 +4388,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
 
   // ---- painting with the pen
   /** (begin: where the stroke began, unsnapped, as the assistants snap from it) */
-  type Live = { /** the stroke in full (null: begun while one before still paints, until that one is kept) */ s: StrokeSession | null; style: StrokeStyle; /** its quick preview, on the small copy (null: none) */ pre: StrokeSession | null; /** every point given, for a preview begun late */ fed: StrokePoint[]; /** where its preview shows, in the painting's px */ preBox: Box | null; /** its preview's stroke ended (the pen lifted) */ preEnded: boolean; /** a Clear given after it, waiting: its preview no longer shown */ cleared: boolean; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt; queue: StrokePoint[]; /** when each waiting point came */ came: number[]; /** when the point being laid came */ layingCame: number; /** pixels shown a ms, measured */ showRate: number; frame: number };
+  type Live = { /** the stroke in full (null: begun while one before still paints, until that one is kept) */ s: StrokeSession | null; style: StrokeStyle; /** its quick preview, on the small copy (null: none) */ pre: StrokeSession | null; /** every point given, for a preview begun late */ fed: StrokePoint[]; /** where its preview shows, in the painting's px */ preBox: Box | null; /** its preview's stroke ended (the pen lifted) */ preEnded: boolean; smooth: Smoother; ticker: number; airTimer: number; hands: Hand[] | undefined; dyna: Dyna | null; token: string; pointer: number; last: StrokePoint; begin: Pt; queue: StrokePoint[]; /** when each waiting point came */ came: number[]; /** when the point being laid came */ layingCame: number; /** pixels shown a ms, measured */ showRate: number; frame: number };
   let live: Live | null = null;
   /**
    * The pen's points wait in the stroke's queue, painted once a frame for at most this long, a dab at a time, then shown once: however
@@ -4424,28 +4424,37 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const afterStrokes: Array<{ after: Live; run: () => void }> = [];
   let runningAfter = false;
   /**
-   * Clear given while strokes still paint on the layer: it shows cleared at once (the layer left out of the picture, the previews of the
-   * strokes before it no longer shown, the small copy's layer cleared too, for the strokes after it), and is cleared in turn, its undo
-   * bringing those strokes back. Returns what puts the layer back in the picture (null: a selection or another layer, cleared in turn).
+   * Clear on the whole layer given while strokes still paint there: they stop at once and are kept as steps made later (`changeLater`),
+   * painted from their points only if an undo goes back past the Clear; the Clear is done at once. Finishing them first held the app,
+   * then dropped its frames for seconds, for paint nobody sees. False: it waits its turn (a selection, another layer, a pen still down).
    */
-  function clearAtOnce(id: string): (() => void) | null {
+  function clearAtOnce(id: string): boolean {
     const p = painting;
-    if (!p || id !== p.active || p.selectionAlpha() || live) return null;
-    for (const l of turns) l.cleared = true;
-    const was = p.peek;
-    p.peek = new Set([...was, id]);
-    p.recompose(null);
-    const c = pv?.p.canvases.get(id);
-    if (pv && c) {
-      ctxOf(c).clearRect(0, 0, c.width, c.height);
-      pv.p.recompose(null);
-      pv.changed = null; // (the copy made again whole is not shown: only what the strokes after it paint there)
+    if (!p || id !== p.active || p.selectionAlpha() || live || afterStrokes.length) return false;
+    const list = turns.splice(0);
+    finishing = null;
+    let box: Box | null = null;
+    for (const l of list) {
+      if (l.frame) cancelAnimationFrame(l.frame);
+      l.s?.cancel();
+      if (l.preBox) box = unite(box, l.preBox);
+      dropPreview(l);
     }
-    return () => {
-      const now = new Set(p.peek);
-      if (!was.has(id)) now.delete(id);
-      p.peek = now;
-    };
+    if (box) p.recompose(box);
+    for (const l of list) {
+      const pts = l.fed.slice(), style = l.style;
+      p.changeLater("Stroke", () => {
+        const was = p.active;
+        p.active = id;
+        try {
+          const s = p.begin(style);
+          if (typeof s !== "string") (s.add(pts), s.end());
+        } finally {
+          p.active = was;
+        }
+      }, 1);
+    }
+    return true;
   }
   function runAfter(l: Live): void {
     for (let i = 0; i < afterStrokes.length; ) {
@@ -4515,7 +4524,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     v.changed = null;
     if (!c) return;
     const box = { x0: c.x0 / v.k, y0: c.y0 / v.k, x1: c.x1 / v.k, y1: c.y1 / v.k };
-    for (const l of turns) if (l.pre && !l.cleared) l.preBox = l.preBox ? unite(l.preBox, box) : box;
+    for (const l of turns) if (l.pre) l.preBox = l.preBox ? unite(l.preBox, box) : box;
     showingPreview = true;
     try {
       p.showSmall(v.p.comp, box, v.k);
@@ -4530,7 +4539,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     showingPreview = true;
     try {
       for (const l of turns) {
-        if (!l.pre || !l.preBox || l.cleared) continue;
+        if (!l.pre || !l.preBox) continue;
         const b = box ? { x0: Math.max(box.x0, l.preBox.x0), y0: Math.max(box.y0, l.preBox.y0), x1: Math.min(box.x1, l.preBox.x1), y1: Math.min(box.y1, l.preBox.y1) } : l.preBox;
         if (b.x1 > b.x0 && b.y1 > b.y0) p.showSmall(v.p.comp, b, v.k);
       }
@@ -4560,7 +4569,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!l.s) return;
     const t0 = performance.now(), came = l.s.busy ? l.layingCame : l.came[0], waited = came === undefined ? 0 : t0 - came;
     // (behind the pen: the preview shows it at once; while the pen draws, the stroke in full keeps to a short part of each frame)
-    if (!l.pre && waited > PREVIEW_AFTER_MS) startPreview(l);
+    if (!l.pre && waited > ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs ?? PREVIEW_AFTER_MS)) startPreview(l);
     const paintMs = l.pre && live ? PAINT_MS : clamp(waited / 2, PAINT_MS, PAINT_MOST), showMs = clamp((paintMs * SHOW_MOST) / PAINT_MOST, SHOW_MS, SHOW_MOST);
     const stop = all ? undefined : (): boolean => performance.now() - t0 >= paintMs;
     // (the dabs of points already given first, then the next points, each laid a dab at a time while the frame's time lasts)
@@ -5588,7 +5597,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           feed(live, smooth.push(q, performance.now()));
         }, Math.max(1, Math.floor((1000 / Math.max(1, air.rate)) * 0.5)))
       : 0;
-    live = { s, style, pre: null, fed: [], preBox: null, preEnded: false, cleared: false, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt, begin, queue: [], came: [], layingCame: 0, showRate: 1e6, frame: 0 };
+    live = { s, style, pre: null, fed: [], preBox: null, preEnded: false, smooth, ticker, airTimer, hands, dyna, token: `s${++strokeCount}${Date.now().toString(36)}`, pointer: e.pointerId, last: pt, begin, queue: [], came: [], layingCame: 0, showRate: 1e6, frame: 0 };
     if (s) s.holdShow = true;
     turns.push(live);
     if (behind) startPreview(live);
@@ -7019,8 +7028,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // that stroke at once, holding the app for seconds; a stroke begun after it waits for it)
       const last = turns.at(-1);
       if (last && a !== "stroke" && !runningAfter && SEES_PAINTING.has(a) === false) {
-        const undo = a === "clear" ? clearAtOnce(str(o["layer"]) ?? painting?.active ?? "") : null;
-        return { ok: true, wait: new Promise<Done>((done) => afterStrokes.push({ after: last, run: () => (undo?.(), done(act(a, o, allowPaint))) })) };
+        if (!(a === "clear" && clearAtOnce(str(o["layer"]) ?? painting?.active ?? ""))) {
+          return { ok: true, wait: new Promise<Done>((done) => afterStrokes.push({ after: last, run: () => done(act(a, o, allowPaint)) })) };
+        }
       }
       settle();
     }
