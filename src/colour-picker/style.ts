@@ -46,6 +46,7 @@ ${themed("dark")} { ${DARK} color-scheme: dark; }
 .cp[data-flow="row"] > * { grid-column: 2; margin-bottom: var(--cp-gap); }
 .cp[data-flow="row"] > :is(.cp-bar, .cp-settings) { grid-column: 1 / -1; }
 .cp[data-flow="row"] > :is(.cp-wheel, .cp-disc, .cp-plane) { grid-column: 1; grid-row: 2 / -1; margin-bottom: 0; align-self: start; }
+.cp[data-flow="row"]:not(:has(> :is(.cp-bar, .cp-settings):not([hidden]))) > :is(.cp-wheel, .cp-disc, .cp-plane) { grid-row: 1 / -1; } /* (with its bar out of it (a panel's own row) the ring starts at the top: else it stood under the first part beside it, lower than the room it was sized for) */
 /* (under each other: the ring and the parts under it in one column in the middle, the parts as wide as the ring (never narrower than their
    numbers need): no empty block beside the ring, no empty strips beside the parts) */
 .cp[data-fit][data-flow="column"] > :is(.cp-wheel, .cp-disc, .cp-plane) { align-self: center; }
