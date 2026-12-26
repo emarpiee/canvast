@@ -233,7 +233,7 @@ export function autoLevelsOf(bins: Uint32Array, a: AutoParams, out: readonly [nu
 export interface LevelsCtx {
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   icon(name: string): string;
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   /** The pixels the filter works on (its histogram's), or null. */
   source(): ImageData | null;
 }

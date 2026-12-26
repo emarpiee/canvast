@@ -60,7 +60,7 @@ export interface BrushEditorCtx {
   preview(b: Brush, w: number, h: number): Canvas;
   run(action: PaintingAction, options?: Record<string, unknown>): void;
   icon(name: string): string;
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   treeGuides(depth: number, last: boolean, conts: readonly boolean[]): string;
   treeSlot(at: { hasKids: boolean; open: boolean }, attrs: string): string;
@@ -75,6 +75,7 @@ const pickedSensor = new Map<string, string>();
 
 export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close(): void; isOpen(): boolean } {
   const dlg = ctx.dialog({
+    free: true,
     className: "confirm list-dialog pt-brush-dlg",
     testid: "painting-brush-editor",
     titleId: "pt-brush-title",

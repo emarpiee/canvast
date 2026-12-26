@@ -92,7 +92,7 @@ export interface LayersCtx {
   /** The app's own rows of settings (the blending mode and the opacity). */
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   /** The app's own dialog (a layer's properties). */
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   /** What a filter layer's or filter mask's settings need (as the filter window's). */
   filterFields: FilterFieldsCtx;
   /** The Patterns panel's pattern (a new Pattern generator's). */

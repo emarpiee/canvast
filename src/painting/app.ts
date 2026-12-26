@@ -143,7 +143,7 @@ export interface PaintingHost {
   /** The app's own rows of settings in `el` (a range and its number, a tick, a choice), as its other panels of settings draw them. */
   settingRows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   /** The app's own dialog with this markup, shown without holding the rest of the window, gone from the page once closed. */
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   /** The app's tree: a row's guide lines, and the arrow of a row that folds (or its room). */
   treeGuides(depth: number, last: boolean, conts: readonly boolean[]): string;
   treeSlot(at: { hasKids: boolean; open: boolean }, attrs: string): string;

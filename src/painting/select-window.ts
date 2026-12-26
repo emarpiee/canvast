@@ -7,7 +7,7 @@ import type { PaintSetting, SettingRowsOptions } from "./tool-options";
  * this session, as the original's do.
  */
 export interface SelectWindowCtx {
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   run(a: PaintingAction, o?: Record<string, unknown>): void;
 }

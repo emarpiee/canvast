@@ -20,6 +20,7 @@ export function openBundleManager(ctx: ImageWindowCtx, d: BundleManagerDeps): { 
   const dlg = ctx.dialog({
     className: "confirm pt-selop-dlg pt-image-dlg pt-resman",
     testid: "painting-bundles",
+    free: true,
     titleId: "pt-image-title",
     html: `<h2 id="pt-image-title">Manage Resource Libraries</h2>
       <div class="pt-resman-body">

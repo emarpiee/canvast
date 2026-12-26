@@ -24,7 +24,7 @@ export interface PaletteState {
   canRedo: boolean;
 }
 export interface PaletteWindowCtx {
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
 }
 export interface PalettePanelCtx extends PaletteWindowCtx {

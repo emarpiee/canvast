@@ -31,7 +31,7 @@ export interface FilterFieldsCtx {
   /** The name of what a gradient, palette, picture or pattern id names ("" when it names none). */
   nameOf(kind: ResourceKind, id: string): string;
   /** The app's own window (Levels' Auto Levels). */
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   /** The pixels a filter works on (Levels' histogram), or null. */
   source(): ImageData | null;
 }
@@ -393,7 +393,7 @@ export interface FilterWindowCtx extends FilterFieldsCtx {
   keep(what: "filterList" | "filterPreview", on: boolean): void;
   /** The app's own dialog, with this markup (its title an `<h2>` with the id `titleId`), shown without holding the rest of the window: the
    *  painting stays in view and can be moved while it is open, as the original's filter window. Gone from the page once closed. */
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   /** The app's tree: a row's guide lines, and the arrow of a row that folds (or its room). */
   treeGuides(depth: number, last: boolean, conts: readonly boolean[]): string;
   treeSlot(at: { hasKids: boolean; open: boolean }, attrs: string): string;

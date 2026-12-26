@@ -52,6 +52,7 @@ export function openResourceManager(ctx: ImageWindowCtx, d: ResourceManagerDeps,
   const dlg = ctx.dialog({
     className: "confirm pt-selop-dlg pt-image-dlg pt-resman",
     testid: "painting-resources",
+    free: true,
     titleId: "pt-image-title",
     html: `<h2 id="pt-image-title">Manage Resources</h2>
       <div class="pt-resman-body">

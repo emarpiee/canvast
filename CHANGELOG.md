@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.448 — OK and Cancel windows hold the painting (2026-12-26)
+
+- **Changed:** in the painting tool, a window that asks OK or Cancel (Rotate, Resize, a filter, Layer Properties and the others) now holds the painting until it is answered; the Brush Editor, the Tablet Tester and Color Range stay open beside it while you paint ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The host's `dialog` opens with `showModal()` unless it is given `free: true` (the Brush Editor, the Tablet Tester, Color Range, and the Bundle and Resource managers, which have no Cancel).
+
 ## 1.4.447 — A picked layer gets ready while the app rests (2026-12-26)
 
 - **Fixed:** in the painting tool, after another layer is picked (or a new one added), the layers under it are made ready while the app rests, so the first stroke on it no longer waits for them ([Big brushes](MANUAL.md#the-painting-view)).

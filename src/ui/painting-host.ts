@@ -197,10 +197,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         settingRows: (el, o) => mountSettings(el, { ...o, idPrefix: "pt-n-" }),
         chips: { sync: syncChips, open: openChipPopover, follow: followChip },
         dialog: (o) => {
-          // (the painting's windows sit over it as the original's: moved by their title, sized from their edges)
-          const dlg = makeModal({ ...o, movable: true, within: () => section!.getBoundingClientRect() });
+          // (the painting's windows sit over it as the original's: moved by their title, sized from their edges; one asking OK or Cancel
+          // holds the rest until it is answered, one meant to stay open beside the work (`free`) does not)
+          const { free, ...rest } = o;
+          const dlg = makeModal({ ...rest, movable: true, within: () => section!.getBoundingClientRect() });
           dlg.addEventListener("close", () => dlg.remove());
-          dlg.show();
+          if (free) dlg.show();
+          else dlg.showModal();
           return dlg;
         },
         treeGuides: (d, l, c) => treeGuides(d, l, c),

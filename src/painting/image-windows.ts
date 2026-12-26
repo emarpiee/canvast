@@ -12,7 +12,7 @@ import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-opti
 import { FILTERS, autoFilter } from "./resample";
 
 export interface ImageWindowCtx {
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   run(a: PaintingAction, o?: Record<string, unknown>): void;
   icon(name: string): string;
@@ -59,6 +59,8 @@ interface Form {
   wide?: boolean;
   /** Nothing to keep: one Close button in place of Cancel and OK. */
   closeOnly?: boolean;
+  /** Left open beside the work, painting going on under it (the Tablet Tester, Color Range). */
+  free?: true;
   values: Values;
   sections(v: Values): readonly PaintSection[];
   /** A change: may change other values (the rows are drawn again). */
@@ -82,6 +84,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
   document.querySelector<HTMLDialogElement>("dialog.pt-image-dlg")?.close();
   const v = f.values;
   const dlg = ctx.dialog({
+    ...(f.free ? { free: true as const } : {}),
     className: `confirm pt-selop-dlg pt-image-dlg${f.wide ? " is-wide" : ""}`,
     testid: f.testid,
     titleId: "pt-image-title",
@@ -395,6 +398,7 @@ export function openTabletTester(ctx: ImageWindowCtx): void {
     testid: "painting-tablet-tester",
     wide: true,
     closeOnly: true,
+    free: true,
     values: {},
     sections: () => [],
     above: `<div class="pt-tablet-test"><canvas width="${W}" height="${H}" data-tt-pad aria-label="Draw here"></canvas>
@@ -583,6 +587,7 @@ export function openColorRange(ctx: ImageWindowCtx, names: ReadonlyArray<readonl
   openForm(ctx, {
     title: "Color Range",
     testid: "painting-color-range",
+    free: true,
     values: { range: "reds", fuzziness: 100, invert: false, mode: "add" },
     sections: () => [{ title: "Color Range", items: [
       { k: "range", t: "choice", label: "Select", opts: names, def: "reds", dropdown: true },

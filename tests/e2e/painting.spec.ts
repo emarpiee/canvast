@@ -807,6 +807,8 @@ test.describe("the Painting view", () => {
     // Color Range: its Select adds a step at once, Cancel takes it back
     await command(p, "painting.selectColorRange", { ask: true });
     const cr = p.getByTestId("painting-color-range");
+    // (it stays open beside the painting: it holds nothing, as an OK or Cancel window does)
+    expect(await cr.evaluate((d) => d.matches(":modal"))).toBe(false);
     await expect(cr.getByRole("button", { name: "Deselect" })).toBeDisabled();
     await cr.getByRole("button", { name: "Select", exact: true }).click();
     await expect.poll(async () => (await state(p)).undo).toBe("Color Range Selection");
@@ -917,6 +919,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.imageRotate", { ask: true });
     const win = p.getByTestId("painting-rotate-image");
     await expect(win.locator("#pt-image-title")).toHaveText("Rotate Image");
+    // (an OK or Cancel window holds the painting until it is answered)
+    expect(await win.evaluate((d) => d.matches(":modal"))).toBe(true);
     await win.getByRole("button", { name: "Left", exact: true }).click();
     await win.getByRole("button", { name: "90 degrees" }).click();
     await win.getByRole("button", { name: "OK" }).click();

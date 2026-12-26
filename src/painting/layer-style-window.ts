@@ -10,7 +10,7 @@ import { resourceRowHtml } from "./filter-window";
 import type { PaintSection, PaintSetting, SettingRowsOptions } from "./tool-options";
 
 export interface LayerStyleWindowCtx {
-  dialog(o: { className: string; testid: string; titleId: string; html: string }): HTMLDialogElement;
+  dialog(o: { className: string; testid: string; titleId: string; html: string; /** Left open beside the work (painting goes on under it); else it holds the rest until it is closed. */ free?: true }): HTMLDialogElement;
   rows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   run(a: PaintingAction, o?: Record<string, unknown>): void;
   /** The layer drawn with this style while the window is open (undefined: as it was). */
