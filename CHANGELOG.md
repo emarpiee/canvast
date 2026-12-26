@@ -6,7 +6,7 @@
 
 ### For developers
 
-- `Painting.restore` keeps `active` when the restored step has the same layers and the picked one is among them (picking is no step, so a step's copy may hold an older pick). `painting.spec.ts` checks it.
+- `Painting.restore` keeps `active` when the restored step has the same layers and the picked one is among them (picking is no step, so a step's copy may hold an older pick). `painting.spec.ts` checks it (the Layers panel test, which leant on the old jump back to the top layer after undoing a rename of the paper, now checks that the paper stays picked).
 
 ## 1.4.438 — Big brushes no longer freeze the painting view (2026-12-26)
 

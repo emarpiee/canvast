@@ -466,6 +466,10 @@ test.describe("the Painting view", () => {
     await panel.locator("[data-rename]").press("Enter");
     await expect.poll(async () => (await state(p)).layers.map((l) => l.name)).toContain("Ground");
     await command(p, "painting.undo");
+    // (undo keeps the layer picked: the paper, picked by the double-click; the top layer picked again for what follows)
+    let st = await state(p);
+    expect(st.layers.find((l) => l.id === st.active)?.name).toBe("Paper");
+    await command(p, "painting.layerPick", { layer: st.layers.at(-1)!.id });
     // over the list, the app's own rows: the blending mode and the opacity; the opacity moved again and again is one undo step, as the
     // original's
     const activeLayer = async (): Promise<Layer> => { const s = await state(p); return s.layers.find((l) => l.id === s.active)!; };
