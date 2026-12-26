@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.459 — Big paintings keep what they draw most (2026-12-26)
+
+- **Fixed:** in the painting tool, a big painting with many groups and filter masks no longer lets go of the kept pictures it draws at every change while keeping ones it no longer needs: what was drawn least lately goes first ([Painting layers](MANUAL.md#painting-layers)).
+
+### For developers
+
+- The kept squares of masked layers and groups (`masked`, engine.ts) are let go least lately used first (an entry used is moved to the end), not in the order they were made: the layers inside a kept group go before the group.
+
 ## 1.4.458 — Big paintings keep their groups (2026-12-26)
 
 - **Fixed:** in the painting tool, a big painting with groups and filter masks no longer makes every group and masked layer again each time something else in the painting changes (showing a layer, an undo, opening it): each is kept until one of its own layers or masks changes, so opening and working in a big file is far faster; the same pixels ([Painting layers](MANUAL.md#painting-layers)).

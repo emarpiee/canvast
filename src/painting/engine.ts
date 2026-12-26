@@ -2022,7 +2022,7 @@ export class Painting {
   }
   private readonly tileIds = new WeakMap<object, number>();
   private tileIdCount = 0;
-  /** The kept squares of masked layers (each layer's made from one key; a square with nothing in it kept as null), the oldest let go first. */
+  /** The kept squares of masked layers (each layer's made from one key; a square with nothing in it kept as null), the least lately used let go first. */
   private readonly masked = new Map<string, { key: string; sq: Map<string, Canvas | null> }>();
   private maskedCount = 0;
   private maskedKept(n: LayerMeta, key: string, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
@@ -2030,6 +2030,10 @@ export class Painting {
     if (!k || k.key !== key) {
       if (k) this.dropMasked(n.id);
       this.masked.set(n.id, (k = { key, sq: new Map() }));
+    } else {
+      // (used now: last to be let go; the layers inside a group drawn from its kept squares are then the first)
+      this.masked.delete(n.id);
+      this.masked.set(n.id, k);
     }
     // (the squares of the box: those not made yet are made together, from one run of the masks over all of them and as far round as they
     // read, so a filter that reads the whole layer runs once)
