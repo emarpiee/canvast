@@ -38,6 +38,8 @@ export interface GeneratorIO {
 export interface GeneratorDef {
   /** The original's id and name (its generator list shows the name). */
   id: string;
+  /** False: what it paints over a box depends on the whole box (a gradient across it): never cut in bands (`filter-band.ts`). */
+  bands?: false;
   name: string;
   rows: readonly PaintSetting[];
   /** Values that no row shows (a seed, the ticks of linked pairs). */
@@ -957,6 +959,7 @@ function gradientFill(io: GeneratorIO): void {
 const GENERAL = "General", POSITION = "Position";
 const GRADIENT: GeneratorDef = {
   id: "gradient",
+  bands: false,
   name: "Gradient",
   rows: [
     { k: "shape", t: "choice", label: "Shape", opts: [["linear", "Linear"], ["bilinear", "Bi-Linear"], ["radial", "Radial"], ["square", "Square"], ["conical", "Conical"], ["conical_symetric", "Conical Symmetric"], ["spiral", "Spiral"], ["reverse_spiral", "Reverse Spiral"], ["polygonal", "Shaped"]], def: "linear", dropdown: true, section: GENERAL },
@@ -1399,6 +1402,7 @@ function inPolygon(poly: readonly Pt2[], x: number, y: number): boolean {
 const SHAPES = "Shapes", LINES = "Lines", COLORS = "Colors";
 const MULTIGRID: GeneratorDef = {
   id: "multigrid",
+  bands: false,
   name: "Multigrid",
   rows: [
     range("dimensions", "Dimensions", 3, 36, 1, 5, [3, 36], { section: SHAPES }),

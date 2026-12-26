@@ -58,9 +58,10 @@ const BAND_ROWS = 64;
 export function bandRows(d: FilterDef, v: FilterValues, w: number, h: number, parts: number): number[] {
   const step = Math.max(1, d.bandStep?.(v, w, h) ?? 1), most = Math.max(1, Math.floor(h / Math.max(BAND_ROWS, step)));
   const n = Math.min(parts, most), out = [0];
+  // (each band, the last too, at least a step: a shorter one is worked in steps of its own)
   for (let i = 1; i < n; i++) {
     const at = Math.round((h * i) / n / step) * step;
-    if (at > out[out.length - 1]! && at < h) out.push(at);
+    if (at > out[out.length - 1]! && at <= h - step) out.push(at);
   }
   out.push(h);
   return out;

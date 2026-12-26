@@ -22,8 +22,8 @@ function picture(): Uint8ClampedArray {
 const defaults = (id: string): FilterValues => Object.fromEntries((filterDef(id)!.rows ?? []).map((r) => [r.k, r.def])) as FilterValues;
 
 /** The filter over a box as the runner reads it (its margin round it, inside the picture): whole, then in three bands. */
-function both(id: string, whole: boolean, box: { x0: number; y0: number; x1: number; y1: number }): { one: Uint8ClampedArray; banded: Uint8ClampedArray; rows: number[] } | null {
-  const d = filterDef(id)!, v = { ...(d.hidden ?? {}), ...defaults(id) };
+function both(id: string, whole: boolean, box: { x0: number; y0: number; x1: number; y1: number }, more: FilterValues = {}): { one: Uint8ClampedArray; banded: Uint8ClampedArray; rows: number[] } | null {
+  const d = filterDef(id)!, v = { ...(d.hidden ?? {}), ...defaults(id), ...more };
   const m = whole && d.layerMargin ? d.layerMargin(v) : (d.margin?.(v) ?? 0);
   if (m === "all") return null;
   const pic = picture(), w = box.x1 - box.x0, h = box.y1 - box.y0;
@@ -52,6 +52,22 @@ describe("a filter worked out in bands of rows (one a core) gives the same pixel
         if (first >= 0) wrong.push(`${id} (${whole ? "layer" : "box"}, bands ${r.rows.join("/")}, first at row ${Math.floor(first / 4 / (box.x1 - box.x0))})`);
       }
     }
+    expect(wrong).toEqual([]);
+  });
+  it("big kernels too, worked by the FFT and by long lines (its tiles between the bands)", () => {
+    const big: Array<[string, FilterValues]> = [
+      ["blur", { halfWidth: 30, halfHeight: 30 }], ["blur", { halfWidth: 12, halfHeight: 40, rotate: 30, strength: 50 }],
+      ["gaussian blur", { horizRadius: 60, vertRadius: 60 }], ["gaussian blur", { horizRadius: 3, vertRadius: 90 }],
+      ["motion blur", { blurLength: 60, blurAngle: 30 }], ["lens blur", { irisRadius: 40 }],
+      ["edge detection", { horizRadius: 20, vertRadius: 20 }], ["gaussianhighpass", { blurAmount: 60 }], ["unsharp", { halfSize: 60 }],
+    ];
+    const wrong: string[] = [];
+    for (const [id, more] of big)
+      for (const [whole, box] of [[true, { x0: 0, y0: 0, x1: W, y1: H }], [false, { x0: 10, y0: 30, x1: W - 10, y1: H - 20 }]] as const) {
+        const r = both(id, whole, box, more);
+        if (!r) continue;
+        if (r.one.some((x, i) => x !== r.banded[i])) wrong.push(`${id} ${JSON.stringify(more)} (${whole ? "layer" : "box"}, bands ${r.rows.join("/")})`);
+      }
     expect(wrong).toEqual([]);
   });
 });

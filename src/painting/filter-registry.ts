@@ -28,6 +28,7 @@ export const GENERATOR_DEFS: Readonly<Record<string, FilterDef>> = Object.fromEn
       ...(g.widgets ? { widgets: g.widgets } : {}),
       ...(g.links ? { links: g.links } : {}),
       ...(g.hidden ? { hidden: g.hidden } : {}),
+      ...(g.bands === false ? { bands: false as const } : {}),
       run: (io) => g.fill({ out: io.out, w: io.w, h: io.h, x0: io.x0, y0: io.y0, width: io.width, height: io.height, v: io.v, res: io.res }),
     },
   ]),

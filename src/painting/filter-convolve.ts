@@ -209,6 +209,12 @@ function fft2(re: Float64Array, im: Float64Array, nx: number, ny: number, invers
   if (inverse) rows();
 }
 
+/** The rows of a tile of the FFT's work over a box `h` high (one for a kernel worked directly): cut in bands between tiles, a box gives
+ *  the same values (`FilterDef.bandStep`). */
+function fftRows(K: Kernel | null, h: number): number {
+  if (!K || K.w * K.h <= 121) return 1;
+  return pow2(Math.min(h, Math.max(256, 2 * K.h)) + K.h - 1) - K.h + 1;
+}
 function convolveFFT(io: FilterIO, K: Kernel, dst: Uint8ClampedArray): void {
   const { w, h } = io, kw = K.w, kh = K.h, hx = (kw - 1) >> 1, hy = (kh - 1) >> 1;
   const nx = pow2(Math.min(w, Math.max(256, 2 * kw)) + kw - 1), ny = pow2(Math.min(h, Math.max(256, 2 * kh)) + kh - 1);
@@ -609,6 +615,10 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
       { k: "shape", t: "choice", label: "Shape", opts: [["0", "Circle"], ["1", "Rectangle"]], def: "0" },
     ],
     margin: (v) => Math.max(num(v, "halfWidth"), num(v, "halfHeight")),
+    bandStep: (v, _w, h) => {
+      const hw = Math.trunc(num(v, "halfWidth")), hh = Math.trunc(num(v, "halfHeight")), width = 2 * hw + 1, s = Math.trunc(num(v, "strength")) / 100;
+      return fftRows(maskKernel(str(v, "shape") === "1", width, (2 * hh + 1) / width, s, s, (Math.trunc(num(v, "rotate")) * Math.PI) / 180), h);
+    },
     run(io) {
       const hw = Math.trunc(num(io.v, "halfWidth")), hh = Math.trunc(num(io.v, "halfHeight")), width = 2 * hw + 1;
       const s = Math.trunc(num(io.v, "strength")) / 100;
@@ -638,6 +648,10 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
       const s = motionSize(Math.trunc(num(v, "blurAngle")), Math.trunc(num(v, "blurLength")));
       return Math.max(s.hw, s.hh);
     },
+    bandStep: (v, _w, h) => {
+      const length = Math.trunc(num(v, "blurLength"));
+      return length ? fftRows(motionKernel(Math.trunc(num(v, "blurAngle")), length), h) : 1;
+    },
     run(io) {
       const length = Math.trunc(num(io.v, "blurLength"));
       if (length === 0) return;
@@ -659,6 +673,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
       const K = lensKernel(str(v, "irisShape"), Math.trunc(num(v, "irisRadius")), Math.trunc(num(v, "irisRotation")));
       return K ? reach(K) : 0;
     },
+    bandStep: (v, _w, h) => fftRows(lensKernel(str(v, "irisShape"), Math.trunc(num(v, "irisRadius")), Math.trunc(num(v, "irisRotation"))), h),
     run(io) {
       const K = lensKernel(str(io.v, "irisShape"), Math.trunc(num(io.v, "irisRadius")), Math.trunc(num(io.v, "irisRotation")));
       if (K) convolve(io, K, io.out);
@@ -688,6 +703,8 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
       { k: "transparency", t: "toggle", label: "Apply result to alpha channel", def: false, tip: "This will take a desaturated result and use it to determine what is transparent. This is useful for creating edge and fringe effects." },
     ],
     margin: (v) => Math.max(edgeSize(num(v, "horizRadius")), edgeSize(num(v, "vertRadius"))) >> 1,
+    // (two kernels, each its own tiles: in bands only while both are worked directly)
+    bandStep: (v, _w, h) => (fftRows(edgeKernel(false, num(v, "horizRadius"), "sobol", true, false), h) > 1 || fftRows(edgeKernel(true, num(v, "vertRadius"), "sobol", true, false), h) > 1 ? h : 1),
     run(io) {
       const xr = num(io.v, "horizRadius"), yr = num(io.v, "vertRadius"), type = str(io.v, "type") as EdgeType, output = str(io.v, "output");
       const t: EdgeType = type === "prewitt" || type === "simple" ? type : "sobol", alpha = bool(io.v, "transparency"), orig = boxPixels(io), out = io.out, n = io.w * io.h;
@@ -762,6 +779,8 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
       ...(["redSwizzle", "greenSwizzle", "blueSwizzle"] as const).map((k, i): PaintSetting => ({ k, t: "choice", label: ["Red", "Green", "Blue"][i]!, opts: ["X+", "X-", "Y+", "Y-", "Z+", "Z-"].map((s, j) => [String(j), s] as const), def: String(i * 2) })),
     ],
     margin: (v) => Math.max(edgeSize(num(v, "horizRadius")), edgeSize(num(v, "vertRadius"))) >> 1,
+    // (two kernels, each its own tiles: in bands only while both are worked directly)
+    bandStep: (v, _w, h) => (fftRows(edgeKernel(false, num(v, "horizRadius"), "sobol", true, false), h) > 1 || fftRows(edgeKernel(true, num(v, "vertRadius"), "sobol", true, false), h) > 1 ? h : 1),
     run(io) {
       const xr = num(io.v, "horizRadius"), yr = num(io.v, "vertRadius"), type = str(io.v, "type"), t: EdgeType = type === "prewitt" || type === "simple" ? type : "sobol";
       // the original's channel lists are in its memory order: blue, green, red, alpha (shown as red 0, green 1, blue 2, alpha 3)
@@ -887,6 +906,7 @@ export const CONVOLVE_FILTERS: readonly FilterDef[] = [
   // Wavelet Noise Reducer: removes the small wavelet details (a Haar wavelet of the box) below Threshold, smoothing fine noise.
   {
     id: "waveletnoisereducer",
+    bands: false, // (its wavelet is of the whole box)
     name: "Wavelet Noise Reducer",
     menu: "Wavelet Noise Reducer",
     group: "enhance",

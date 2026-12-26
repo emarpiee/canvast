@@ -585,7 +585,7 @@ export const ART_FILTERS: readonly FilterDef[] = [
     run: posterize,
   },
   {
-    id: "raindrops", name: "Raindrops", menu: "Raindrops", group: "artistic",
+    id: "raindrops", name: "Raindrops", menu: "Raindrops", group: "artistic", bands: false,
     rows: [
       { k: "dropsize", t: "range", label: "Drop size", min: 1, max: 200, step: 1, def: 80, usual: [1, 200] },
       { k: "number", t: "range", label: "Number of drops", min: 1, max: 500, step: 1, def: 80, usual: [1, 500] },

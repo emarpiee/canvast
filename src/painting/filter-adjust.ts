@@ -739,7 +739,7 @@ const INVERT = tableOf((v) => 255 - v);
 const curveHidden = (def: string, extra: FilterValues): FilterValues => Object.assign(Object.fromEntries(CURVE_KEYS.map((k) => [k, def])), extra);
 
 export const ADJUST_FILTERS: readonly FilterDef[] = [
-  { id: "autocontrast", name: "Auto Contrast", menu: "Auto Contrast", group: "adjust", run: autoContrast },
+  { id: "autocontrast", name: "Auto Contrast", menu: "Auto Contrast", group: "adjust", bands: false, run: autoContrast },
   { id: "burn", name: "Burn...", menu: "Burn", group: "adjust", rows: DODGE_BURN_ROWS, run: dodgeBurn(false) },
   {
     id: "perchannel", name: "Color Adjustment", menu: "Color Adjustment curves", group: "adjust", keys: "Ctrl+M", asks: true,
