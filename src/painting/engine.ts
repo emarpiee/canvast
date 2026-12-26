@@ -2970,6 +2970,12 @@ export class StrokeSession {
    * A square shown is the part its dabs touched: a stroke going across the painting no longer shows the box round all of it each frame.
    */
   present(most = Infinity): number {
+    if (this.shapeDue) {
+      this.shapeDue = false;
+      this.added = null;
+      this.shapeFill();
+      this.laid();
+    }
     let px = 0, all: Box | null = null;
     for (const [k] of this.unshown) {
       // (no more squares than fit, nor so far apart that the one picture made again for them all grows past four times that)
@@ -2992,7 +2998,7 @@ export class StrokeSession {
   }
   /** Whether painted pixels wait to be shown (`present`). */
   get unseen(): boolean {
-    return this.unshown.size > 0;
+    return this.unshown.size > 0 || this.shapeDue;
   }
   /** The box as painted, on the view: the stroke's sheet made from its coverage (when it is not painted on the layer itself), and the
    *  picture made again there. */
@@ -3588,8 +3594,13 @@ export class StrokeSession {
         if (s.pts.length % 16 === 0) s.pts = simplifyOutline(s.pts);
       }
     }
-    this.shapeFill();
+    // (filled when it is shown, once a frame, while the view paces the stroke: each fill puts back the layer under the outline and lays it
+    // again, so only the last one is seen; filled at every point, its cost grew with the outline until the pen was far ahead)
+    if (this.holdShow && !this.hands) this.shapeDue = true;
+    else this.shapeFill();
   }
+  /** The shape engine's outline changed since it was last filled (see `present`). */
+  private shapeDue = false;
 
   private shapeFill(): void {
     const s = this.sh, k = this.style.brush.shape ?? SHAPE_DEFAULTS;

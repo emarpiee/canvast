@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.477 — Shape fill keeps up on long strokes (2026-12-26)
+
+- **Fixed:** in the painting tool, a shape fill brush (Shapes Fill) no longer slows down as its stroke gets longer: its outline is filled once a frame, not at every point of the pen, with the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The shape engine sets `shapeDue` while the view paces the stroke (`holdShow`, one hand); `present` fills it. `paintingStrokePieces` (painting.spec) proves the same pixels.
+- painting.spec: the 1.4.476 queued-stroke check's names no longer clash with the test's own (the spec did not load).
+
 ## 1.4.476 — No freeze on a stroke begun too soon (2026-12-26)
 
 - **Fixed:** in the painting tool, a stroke begun while the last big one is still painting its rest no longer freezes the app for seconds: it waits for it, the pen's moves kept, and is painted right after, as it was drawn ([The Painting view](MANUAL.md#the-painting-view)).
