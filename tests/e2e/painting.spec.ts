@@ -5405,10 +5405,14 @@ test.describe("the Painting view", () => {
     const top = right.locator(".pt-drow").first(), h0 = (await top.boundingBox())!.height, hs = (await right.locator("[data-split]").first().boundingBox())!;
     await p.mouse.move(hs.x + hs.width / 2, hs.y + hs.height / 2);
     await p.mouse.down();
-    await p.mouse.move(hs.x + hs.width / 2, hs.y + hs.height / 2 + 40, { steps: 5 });
-    await expect.poll(async () => Math.round((await top.boundingBox())!.height - h0)).toBe(40);
+    // (first past its least, which a short start may be under; then 40 more, followed while still held)
+    await p.mouse.move(hs.x + hs.width / 2, hs.y + hs.height / 2 + 300, { steps: 5 });
+    const h1 = (await top.boundingBox())!.height;
+    expect(h1).toBeGreaterThan(h0);
+    await p.mouse.move(hs.x + hs.width / 2, hs.y + hs.height / 2 + 260, { steps: 3 });
+    await expect.poll(async () => Math.round(h1 - (await top.boundingBox())!.height)).toBe(40);
     await p.mouse.up();
-    await expect.poll(async () => Math.round((await top.boundingBox())!.height - h0)).toBe(40);
+    await expect.poll(async () => Math.round(h1 - (await top.boundingBox())!.height)).toBe(40);
     // the toolbox's tools pick the tool
     await p.getByTestId("painting-area-left").getByRole("button", { name: /^Gradient/ }).click(); // (a tool of no family: its own button)
     await expect.poll(async () => (await state(p)).tool).toBe("gradient");
