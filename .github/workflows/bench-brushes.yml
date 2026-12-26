@@ -11,8 +11,8 @@ permissions:
   contents: read
 
 env:
-  PRESETS: "b)_Basic-1.kpp,b)_Airbrush_Soft.kpp,x)_Filter_Blur.kpp,i)_Wet_Paint.kpp,f)_Charcoal_Rock_Soft.kpp,m)_RGBA_04_Impasto.kpp"
-  SIZES: "20,100,300,600,1000"
+  PRESETS: "i)_Wet_Paint.kpp,m)_RGBA_04_Impasto.kpp"
+  SIZES: "300,1000"
 
 jobs:
   original:
@@ -47,7 +47,7 @@ jobs:
       - run: BUNDLES_ONLY=1 bash scripts/brush-compare/run-krita.sh
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - run: npm run build
+      - run: node scripts/build.mjs --readable
       - env:
           PROF: "1"
         run: timeout 2400 node scripts/bench-brushes.mjs
