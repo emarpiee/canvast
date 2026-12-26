@@ -2220,7 +2220,20 @@ export class Painting {
         cx.drawImage(lv.canvas, b.x0, b.y0, w, h, b.x0, b.y0, w, h);
         this.innerUsed++;
         this.drawStack(cx, kids.slice(lv.i), b);
-      } else this.drawStack(cx, kids, b);
+      } else {
+        // (the whole group drawn, holding the layer painted: its layers under that one kept on the way, as `composeInto` keeps the
+        // painting's, so they are not drawn a second time while the app rests)
+        const whole = b.x0 <= 0 && b.y0 <= 0 && b.x1 >= this.width && b.y1 >= this.height, at = this.held?.top ?? this.active;
+        const seed = whole && at && n.id !== at ? this.innerFor(n, at, true) : null, all = seed ? this.blocksIn({ x0: 0, y0: 0, x1: this.width, y1: this.height }) : [];
+        if (seed && seed.done.size < all.length) {
+          this.drawStack(cx, kids.slice(0, seed.i), b);
+          const sx = ctxOf(seed.canvas);
+          sx.clearRect(0, 0, this.width, this.height);
+          sx.drawImage(c, 0, 0);
+          for (const q of all) seed.done.add(`${q.x0},${q.y0}`);
+          this.drawStack(cx, kids.slice(seed.i), b);
+        } else this.drawStack(cx, kids, b);
+      }
       src = c;
     } else if (n.kind === "fill" && n.gen) src = this.fillPicture(n);
     else if (n.kind === "fill") {

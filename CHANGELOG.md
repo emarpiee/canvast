@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.500 — Groups keep what is under the painted layer on the way too (2026-12-27)
+
+- **Fixed:** in the painting tool, a group holding the layer painted keeps the layers under it from the whole drawing of the file, as the painting does, so a big file is not drawn a second time while the app rests after it opens ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `layerImageOwn`: a group drawn over the whole painting, holding the active layer, fills its `innerFor` level on the way (its layers under the active one, then the rest).
+
 ## 1.4.499 — A stroke on a big file ends without redrawing all of it (2026-12-27)
 
 - **Fixed:** in the painting tool, a stroke kept, an undo or a redo on a file with many filters and masks draws again only as far round as the layers that see it carry the change; it counted every filter of the file, so the end of each stroke drew most of the picture again ([The Painting view](MANUAL.md#the-painting-view)).
