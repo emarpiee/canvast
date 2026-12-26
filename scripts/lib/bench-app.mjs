@@ -1,7 +1,9 @@
 // Open canvast for a bench driven with real input: a desktop AppImage (started on its own throwaway workspace and profile, never the
-// person's, reached over the DevTools port, its window maximised), or the single-file build in Chromium (CANVAST_BUILD_DIR, default dist).
+// person's, reached over the DevTools port, its window maximised), the desktop build in dist-desktop ("desktop": its page may share
+// memory with workers, so the painting's helpers on the other cores work as in the app), or the single-file build in Chromium
+// (CANVAST_BUILD_DIR, default dist).
 // Both open with the debug hook (#debug). Returns { page, browser, close }.
-import { chromium } from "@playwright/test";
+import { _electron as electron, chromium } from "@playwright/test";
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -30,6 +32,23 @@ export async function openApp(target, { port = 9333, viewport = { width: 1600, h
     await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined", null, { timeout: 60000 });
     await wait(2000);
     return { page, browser, close };
+  }
+  if (target === "desktop") {
+    const dir = mkdtempSync(join(tmpdir(), "canvast-bench-"));
+    const app = await electron.launch({
+      args: [resolve("dist-desktop"), `--workspace=${join(dir, "ws")}`, `--user-data-dir=${join(dir, "data")}`],
+      env: { ...process.env, CANVAST_HASH: "#debug", CANVAST_NO_OPEN: "1" },
+      timeout: 600_000,
+    });
+    const page = await app.firstWindow({ timeout: 600_000 });
+    await page.setViewportSize(viewport).catch(() => undefined);
+    await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined" && !document.querySelector(".boot-screen:not([hidden]), .startup-screen:not([hidden])"), null, { timeout: 600_000 });
+    await wait(2000);
+    const close = async () => {
+      await app.close().catch(() => undefined);
+      try { rmSync(dir, { recursive: true, force: true }); } catch {}
+    };
+    return { page, browser: null, close };
   }
   // (HEADED=1: a window on the screen, drawn by the computer's own graphics card rather than the browser's imitation of one)
   const browser = await chromium.launch(process.env.HEADED === "1" ? { headless: false, args: ["--ignore-gpu-blocklist"] } : {});
