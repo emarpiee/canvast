@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.439 — Undo keeps the layer you picked (2026-12-26)
+
+- **Fixed:** in the painting tool, undoing a stroke no longer picks another layer (a stroke on Layer 2 undone picked Layer 1): undo and redo keep the layer you picked, unless the step adds or takes away layers ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Painting.restore` keeps `active` when the restored step has the same layers and the picked one is among them (picking is no step, so a step's copy may hold an older pick). `painting.spec.ts` checks it.
+
 ## 1.4.438 — Big brushes no longer freeze the painting view (2026-12-26)
 
 - **Fixed:** in the painting tool, a big brush (a wet one or an airbrush above all) no longer nearly hangs the view: every brush's points are painted from a queue a few at a time, each frame, and shown once a frame, so the view and the pen keep going at any size; the paint catches up a moment after the pen, the same stroke as before ([The Painting view](MANUAL.md#the-painting-view)).

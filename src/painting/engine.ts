@@ -1062,7 +1062,10 @@ export class Painting {
       }
     }
     for (const id of this.canvases.ids()) if (!live.has(id)) this.canvases.delete(id);
-    this.active = s.active;
+    // (the layer picked stays picked, as the original's: picking a layer is no step, so the copy may hold an older pick; only a step that
+    // adds or takes away layers brings back the one picked with it)
+    const ids = (nodes: readonly LayerMeta[]): string => [...walk(nodes)].map((n) => n.id).join("\n");
+    if (!(ids(nodesWas) === ids(this.nodes) && this.find(this.active))) this.active = s.active;
     this.selBank.release(this.selVersion ?? undefined);
     this.selBank.hold(s.selection ?? undefined);
     this.selVersion = s.selection;

@@ -178,6 +178,20 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await pixel(p, 400, 300, s0.active))![3]).toBe(255);
     // the paper under it, and the whole picture shows the stroke
     expect((await pixel(p, 400, 200))!.slice(0, 3)).toEqual([255, 255, 255]);
+    // undo keeps the layer picked (picking is no step, so the step's copy holds an older pick); undoing a new layer picks one that is left
+    await command(p, "painting.layerNew");
+    const two = (await state(p)).active;
+    await command(p, "painting.layerPick", { layer: s0.active });
+    await stroke(p, [[100, 100, 1], [140, 100, 1]], { size: 10 });
+    await command(p, "painting.layerPick", { layer: two });
+    await stroke(p, [[100, 140, 1], [140, 140, 1]], { size: 10 });
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await pixel(p, 120, 140, two))![3]).toBe(0);
+    expect((await state(p)).active).toBe(two);
+    await p.keyboard.press("Control+z");
+    expect((await state(p)).active).toBe(two);
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await state(p)).active).toBe(s0.active);
     // while another stroke is painted with a layer style elsewhere (each change redrawn as far as the style reaches), the picture still
     // shows the layer's paint away from that stroke (it vanished before)
     await command(p, "painting.layerNew");
