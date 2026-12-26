@@ -2297,7 +2297,7 @@ test.describe("the Painting view", () => {
     // (and its options at the top of the painting, as the canvas shows a tool's: the Tool options bar, or its chips, seen inside the layer's box)
     const shownTop = (): Promise<string> => p.evaluate(() => {
       const box = document.querySelector(".pt-vector")!.getBoundingClientRect();
-      const seen = (e: HTMLElement | null): boolean => { if (!e || e.closest("[hidden]")) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1; };
+      const seen = (e: HTMLElement | null): boolean => { if (!e || e.closest("[hidden]")) return false; const r = e.getBoundingClientRect(); if (!(r.width > 0 && r.height > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1 && r.left >= box.left - 1 && r.right <= box.right + 1)) return false; const g = e.querySelector<HTMLElement>(".tb-group:not([hidden]), [data-vchip]")?.getBoundingClientRect() ?? r; return e.contains(document.elementFromPoint(g.left + g.width / 2, g.top + g.height / 2)); };
       const bar = document.querySelector<HTMLElement>('.pt-vector #toolbar > .toolbar[aria-label="Tool options"]'), chips = document.querySelector<HTMLElement>(".pt-vector .props-chips");
       return seen(bar) && bar!.querySelector(".tb-group:not([hidden])") ? "bar" : seen(chips) && chips!.querySelector("[data-vchip]") ? "chips" : "none";
     });
