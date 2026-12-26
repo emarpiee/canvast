@@ -2294,6 +2294,14 @@ test.describe("the Painting view", () => {
     await expect(tools.locator('.rail-tools [data-tool="shape"]')).toHaveAttribute("aria-checked", "true");
     await expect(tools.locator('.rail-tools [data-tool="select"]')).toHaveAttribute("aria-checked", "false");
     await expect(tools.locator('[data-fly="shape"]')).toBeVisible();
+    // (and its options at the top of the painting, as the canvas shows a tool's: its chips)
+    const topChips = (): Promise<unknown> => p.evaluate(() => {
+      const t = document.querySelector<HTMLElement>(".props-chips");
+      if (!t) return null;
+      const r = t.getBoundingClientRect(), stage = document.querySelector(".pt-stage, .pt-surface")?.getBoundingClientRect();
+      return { inVector: !!t.closest(".pt-vector"), hidden: t.hidden, display: getComputedStyle(t).display, chips: t.querySelectorAll("[data-vchip]").length, top: Math.round(r.top), left: Math.round(r.left), w: Math.round(r.width), stageTop: stage ? Math.round(stage.top) : null };
+    });
+    await expect.poll(async () => { const t = (await topChips()) as { hidden?: boolean; chips?: number } | null; return !!t && !t.hidden && (t.chips ?? 0) > 0; }, { message: `the Shape tool's chips at the top: ${JSON.stringify(await topChips())}`, timeout: 3_000 }).toBe(true);
     const a = await screenOf(p, 200, 150), b = await screenOf(p, 400, 300);
     await p.mouse.move(a.x, a.y);
     await p.mouse.down();
