@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.442 — The Versions panel is now Checkpoints (2026-12-26)
+
+- **Changed:** in the painting tool, the Versions panel is called **Checkpoints**, the word its button and its checkpoints already use ([Checkpoints](MANUAL.md#checkpoints)).
+
+### For developers
+
+- The panel's id stays `versions` (kept layouts open it as before); only its title changed. Its pictures still show the old name until the shots are taken again.
+
 ## 1.4.441 — Sliders keep following, and a clearer Export Advanced (2026-12-26)
 
 - **Fixed:** a slider held in a window or panel (Export Advanced, the Image windows, layer properties, filters, the brush editor and every other set of settings rows) keeps following the pointer when it leaves the slider or the window: the rows were made again under it on every change, which let go of it ([Exporting](MANUAL.md#the-painting-view)).
