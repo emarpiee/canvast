@@ -231,7 +231,8 @@ test.describe("the Painting view", () => {
       // (the second began while the first still painted: it was previewed at once, then shown in full)
       expect(await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previews: number }).previews)).toBeGreaterThan(previewsWas);
       previewsWas = await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previews: number }).previews);
-      await expect.poll(() => offShown(s0.active), { message: `squares not shown as painted${gl ? ", graphics card" : ""}`, timeout: 5_000 }).toEqual([]);
+      await expect.poll(async () => (await offShown(s0.active)).length, { timeout: 5_000 }).toBe(0).catch(() => undefined);
+      expect(await offShown(s0.active), `squares not shown as painted${gl ? ", graphics card" : ""}`).toEqual([]);
       await p.keyboard.press("Control+z");
       await p.keyboard.press("Control+z");
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
