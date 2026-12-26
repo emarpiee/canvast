@@ -5896,9 +5896,12 @@ test.describe("the Painting view", () => {
     const grid = p.locator("[data-brush-grid]").first();
     await expect.poll(() => grid.evaluate((g) => g.scrollHeight > g.clientHeight + 1)).toBe(true);
     const r = (await grid.boundingBox())!;
-    await p.mouse.move(r.x + r.width / 2, r.y + r.height - 10);
+    // (pressed on a brush in the part of the list on show, and moved up)
+    const x = r.x + r.width / 2, y = r.y + 80;
+    expect(await p.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest("[data-brush-grid]"), [x, y])).toBe(true);
+    await p.mouse.move(x, y);
     await p.mouse.down();
-    await p.mouse.move(r.x + r.width / 2, r.y + r.height - 70, { steps: 6 });
+    await p.mouse.move(x, y - 60, { steps: 6 });
     await p.mouse.up();
     expect(await grid.evaluate((g) => g.scrollTop)).toBeGreaterThan(30);
     // Ctrl+wheel over a list of pictures sizes them, as its menu's Thumbnail size: the brushes', then the layers'
