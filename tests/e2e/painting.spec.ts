@@ -197,6 +197,36 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Control+z");
     await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
     expect(await pixel(p, 400, 120, s0.active)).toEqual(queuedWas);
+    // big airbrush strokes painted fast, a second begun while the first still paints its rest, the view zoomed in the meantime: the
+    // picture shown is the layer over the paper everywhere, no square of it left out (a person saw squares missing)
+    await command(p, "painting.brush", { id: "airbrush" });
+    await command(p, "painting.size", { px: 600 });
+    const sweep = async (y: number): Promise<void> => {
+      const a0 = await screenOf(p, 80, y), a1 = await screenOf(p, 720, y + 150);
+      await p.mouse.move(a0.x, a0.y);
+      await p.mouse.down();
+      await p.mouse.move(a1.x, a1.y, { steps: 40 });
+      await p.mouse.up();
+    };
+    await sweep(100);
+    await sweep(300);
+    await command(p, "painting.zoomIn");
+    await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + 2);
+    const off = await p.evaluate(async (layer) => {
+      const d = window.__canvastDebug;
+      let bad = 0;
+      for (let y = 4; y < 600; y += 16)
+        for (let x = 4; x < 800; x += 16) {
+          const l = d.paintingPixel(x, y, layer)!, c = d.paintingPixel(x, y)!, a = l[3] / 255;
+          if ([0, 1, 2].some((k) => Math.abs(c[k]! - (l[k]! * a + 255 * (1 - a))) > 3)) bad++;
+        }
+      return bad;
+    }, s0.active);
+    expect(off, "squares of the picture not shown as painted").toBe(0);
+    await p.keyboard.press("Control+z");
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+    await command(p, "painting.zoomOut");
     await command(p, "painting.brush", { id: "round-hard" });
     await command(p, "painting.size", { px: 20 });
     // the colour painted with is first in the colour history; the colours from the image are taken; ✕ empties the history
