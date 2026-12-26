@@ -6809,9 +6809,14 @@ export function createPainting(host: PaintingHost): PaintingApp {
     refresh();
   };
 
+  /** The view's commands that read the painting's pixels or change which layer or painting is shown or painted on: a stroke still
+   *  finishing is finished first for them too. */
+  const SEES_PAINTING: ReadonlySet<PaintingAction> = new Set<PaintingAction>(["pickColour", "sampleScreen", "editCopy", "layerClipCopy", "layerPick", "layersPick", "docPick", "cloneSource"]);
   function act(a: PaintingAction, o: Record<string, unknown>, allowPaint: boolean): Done {
-    // (a stroke still painting after the pen went up is finished and kept first: every command sees the painting with it)
-    settle();
+    // (a stroke still painting after the pen went up is finished and kept first: every command that changes or reads the painting sees it
+    // with it. One that only changes the view or the panels leaves it to finish frame by frame: finishing a long stroke's rest at once,
+    // for a zoom or a panel opened, held the app for seconds)
+    if (PAINTING_ACTIONS[a].kind !== "view" || SEES_PAINTING.has(a)) settle();
     const p = painting;
     const needs = (): Done | null => (p ? null : fail("No painting is open."));
     switch (a) {

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.474 — No hang after a long stroke (2026-12-26)
+
+- **Fixed:** in the painting tool, the app no longer stops for seconds after a long stroke that fell behind the pen: a zoom, a panel or another command of the view while its rest is still painting leaves it to finish frame by frame; only what changes or reads the painting (another stroke, an edit, picking a colour from it, copying, another layer) finishes it first ([Big brushes](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `act` settles the finishing stroke only for commands not of kind `view`, and for `SEES_PAINTING`.
+
 ## 1.4.473 — Smooth Ctrl+wheel sizing and mask turn (2026-12-26)
 
 - **Fixed:** in the painting tool, `Ctrl` + the wheel sizes the pictures of the Brushes and Layers panels and the toolbox's icons smoothly: while the wheel turns only their size on the screen follows it, and the pictures are drawn again and the size kept once it rests ([The Painting view](MANUAL.md#the-painting-view)).
