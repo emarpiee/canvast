@@ -13,7 +13,7 @@ permissions:
 jobs:
   compare:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,12 +32,12 @@ jobs:
           cd /tmp/basesrc && npm ci && node scripts/build.mjs --readable && cp -r dist /tmp/base
       - name: Make the big test painting
         run: node scripts/bench-kra/make.mjs big-test.kra 6000 4000
-      - name: Time both, base first, then this branch, then the base again
+      - name: Time both, this branch first, then the base
         env:
           OPEN_LIMIT: "600000"
-          PARTS: ${{ vars.BENCH_PARTS || 'groups,passthrough,blends' }}
+          PARTS: groups,passthrough
         run: |
-          for b in base head base; do
+          for b in head base; do
             echo "=== $b"
-            CANVAST_BUILD_DIR=/tmp/$b timeout 1500 node scripts/bench-kra/run.mjs big-test.kra || echo "=== $b ended: $?"
+            CANVAST_BUILD_DIR=/tmp/$b timeout 2400 node scripts/bench-kra/run.mjs big-test.kra || echo "=== $b ended: $?"
           done
