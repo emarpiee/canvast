@@ -164,6 +164,8 @@ test.describe("the Painting view", () => {
       if (id.startsWith("default:")) await command(p, "painting.brushNew", { engine: id.slice(8) });
       expect(await p.evaluate(([pts, b]) => window.__canvastDebug.paintingStrokePieces(pts as number[][], b as string, 60), [curve, id] as const), id).toBe(0);
     }
+    // (and a big one, its dabs over many squares, each laid and shown in parts)
+    expect(await p.evaluate((pts) => window.__canvastDebug.paintingStrokePieces(pts as number[][], "airbrush", 600), curve), "airbrush 600").toBe(0);
     await command(p, "painting.brush", { id: "round-hard" });
     // a big slow brush dragged fast: what waits is still painted after the pen goes up, and Undo pressed at once first keeps the
     // stroke, then takes it back (the step before it stays)
