@@ -39,7 +39,7 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - name: Build (readable names, for the profiles)
         run: node scripts/build.mjs --readable
-      - name: The desktop build (APP=desktop: run in it, the painting's helpers on every core)
+      - name: The desktop build (app desktop, the painting's helpers on every core)
         if: ${{ inputs.app == 'desktop' || contains(github.ref_name, 'desktop') }}
         run: npm run build:desktop && sudo apt-get update && sudo apt-get install -y xvfb
       - name: Make the big test painting
