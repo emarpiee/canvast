@@ -418,13 +418,17 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
       else if (!each) room.cols.set(s.subarray(0, 4), q * 4);
       return [kinds[q]!, slot, rate];
     });
-    const D = room.slots[2]!;
-    target.rows(dst, (t, ti, i, len) => D.set(t.subarray(ti, ti + len), i));
+    const D = room.slots[2]!, from = base ? slotOf(base) : -1;
     room.mask.set(mask.subarray(0, n));
-    if (room.lay(base ? slotOf(base) : -1, st, finalOpacity)) {
-      target.rows(dst, (t, ti, i, len) => t.set(D.subarray(i, i + len), ti));
-      return;
+    // (a band of the squares' rows at a time: the layer's pixels in, mixed and laid, back out, while they are still at hand)
+    let ok = true;
+    for (let y0 = 0; y0 < dst.h && ok; y0 += TILE - (((dst.y + y0) % TILE) + TILE) % TILE) {
+      const h = Math.min(dst.h - y0, TILE - ((((dst.y + y0) % TILE) + TILE) % TILE)), band = { x: dst.x, y: dst.y + y0, w: dst.w, h }, at = y0 * dst.w * 4;
+      target.rows(band, (t, ti, i, len) => D.set(t.subarray(ti, ti + len), at + i));
+      ok = room.lay(y0 * dst.w, (y0 + h) * dst.w, from, st, finalOpacity);
+      if (ok) target.rows(band, (t, ti, i, len) => t.set(D.subarray(at + i, at + i + len), ti));
     }
+    if (ok) return;
   }
   const blend = base ?? source.read(dst, scratch(0, n * 4));
   for (const [op, sv, each, rate] of steps) mixAll(op, blend, sv, each, rate, n * 4);

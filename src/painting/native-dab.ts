@@ -79,7 +79,7 @@ interface Exports extends StampExports {
   tex_box(x0: number, y0: number, w: number, h: number, mode: number, soft: number, k: number, tw: number, th: number, ox: number, oy: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
   smudge_room(n: number): number;
-  smudge_lay(n: number, base: number, ns: number, k1: number, s1: number, r1: number, k2: number, s2: number, r2: number, fo: number): number;
+  smudge_lay(n: number, j0: number, j1: number, base: number, ns: number, k1: number, s1: number, r1: number, k2: number, s2: number, r2: number, fo: number): number;
 }
 let made: Exports | null = null;
 /** Off: everything is worked out in JavaScript, as before the compiled code is ready (for comparing the two). */
@@ -522,7 +522,8 @@ export interface SmudgeRoom {
   readonly slots: readonly Float32Array[];
   readonly mask: Float32Array;
   readonly cols: Float32Array;
-  lay(base: number, steps: ReadonlyArray<readonly [kind: number, slot: number, rate: number]>, fo: number): boolean;
+  /** Pixels `j0` to `j1` laid. */
+  lay(j0: number, j1: number, base: number, steps: ReadonlyArray<readonly [kind: number, slot: number, rate: number]>, fo: number): boolean;
 }
 /** How many smudge dabs the compiled code laid (for the tests). */
 export const smudgeLaid = { n: 0 };
@@ -534,9 +535,9 @@ export function smudgeRoom(n: number): SmudgeRoom | null {
     slots: [0, 1, 2, 3].map((k) => at(k * n * 4, n * 4)),
     mask: at(n * 16, n),
     cols: at(n * 17, 8),
-    lay: (base, st, fo) => {
+    lay: (j0, j1, base, st, fo) => {
       const [a, b] = [st[0] ?? [0, -1, 0], st[1] ?? [0, -1, 0]];
-      const ok = !!e.smudge_lay(n, base, st.length, a[0], a[1], a[2], b[0], b[1], b[2], fo);
+      const ok = !!e.smudge_lay(n, j0, j1, base, st.length, a[0], a[1], a[2], b[0], b[1], b[2], fo);
       if (ok) smudgeLaid.n++;
       return ok;
     },

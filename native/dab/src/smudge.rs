@@ -18,10 +18,10 @@ pub extern "C" fn smudge_room(n: u32) -> *mut f32 {
 #[derive(Clone, Copy)]
 struct Step { kind: u32, slot: i32, rate: f64 }
 
-/// The `n` pixels of slot 2 (the layer under the dab) mixed and laid in, in place: from slot `base` (−1: the layer's own pixel), each of
-/// the `ns` steps, then copied in by the shape times `fo`, where it is above nothing.
+/// Pixels `j0` to `j1` of the `n` of slot 2 (the layer under the dab) mixed and laid in, in place: from slot `base` (−1: the layer's own
+/// pixel), each of the `ns` steps, then copied in by the shape times `fo`, where it is above nothing.
 #[no_mangle]
-pub extern "C" fn smudge_lay(n: u32, base: i32, ns: u32, k1: u32, s1: i32, r1: f64, k2: u32, s2: i32, r2: f64, fo: f64) -> u32 {
+pub extern "C" fn smudge_lay(n: u32, j0: u32, j1: u32, base: i32, ns: u32, k1: u32, s1: i32, r1: f64, k2: u32, s2: i32, r2: f64, fo: f64) -> u32 {
     let b = unsafe { &mut *core::ptr::addr_of_mut!(BUF) };
     let n = n as usize;
     if b.len() < n * 17 + 8 { return 0; }
@@ -30,7 +30,8 @@ pub extern "C" fn smudge_lay(n: u32, base: i32, ns: u32, k1: u32, s1: i32, r1: f
     let (slots, rest) = b.split_at_mut(n * 16);
     let (mask, cols) = rest.split_at_mut(n);
     let cols: [f32; 8] = [cols[0], cols[1], cols[2], cols[3], cols[4], cols[5], cols[6], cols[7]];
-    for j in 0..n {
+    let (j0, j1) = (j0 as usize, (j1 as usize).min(n));
+    for j in j0..j1 {
         let m = mask[j] as f64 * fo;
         if m <= 0.0 { continue; }
         let i = j * 4;
