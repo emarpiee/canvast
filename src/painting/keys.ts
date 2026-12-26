@@ -64,7 +64,8 @@ export const KEY_GROUPS = {
 
 /** Keys nobody presses, for commands with none of their own: one each. */
 const SPARE: string[] = [];
-for (const mods of ["Ctrl+Alt+Shift", "Alt+Shift", "Ctrl+Shift", "Ctrl+Alt", "Shift", "Alt", "Ctrl"]) for (let f = 13; f <= 24; f++) SPARE.push(`${mods}+F${f}`);
+// (and F13 to F24 alone: without them the last panels under the pointer had none, so a key given to them did nothing)
+for (const mods of ["Ctrl+Alt+Shift", "Alt+Shift", "Ctrl+Shift", "Ctrl+Alt", "Shift", "Alt", "Ctrl", ""]) for (let f = 13; f <= 24; f++) SPARE.push(mods ? `${mods}+F${f}` : `F${f}`);
 let spare = 0;
 const free = (): string => SPARE[spare++]!;
 
@@ -203,6 +204,9 @@ export const PAINT_KEYS: readonly PaintKey[] = [
   k("filterAgainAsk", "Apply Filter Again (Reprompt)", G.filters, null, "filterAgain", { ask: true }),
   // (the filters the original gives a key of their own; shortcut: the others have none to set here, as the spare internal keys would run out)
   ...FILTER_IDS.filter((id) => FILTERS[id]!.keys).map((id) => k(`filter.${id}`, FILTERS[id]!.menu, G.filters, FILTERS[id]!.keys!, "filter", { filter: id, ...(asks(id) ? { ask: true } : {}) })),
+  // (the view's own Undo and Redo, set here apart from the canvas's; Ctrl+Y redoes too)
+  k("undo", "Undo", G.edit, "Ctrl+Z", "undo"),
+  k("redo", "Redo", G.edit, "Ctrl+Shift+Z", "redo"),
   k("editCut", "Cut", G.edit, "Ctrl+X", "editCut"),
   k("editCopy", "Copy", G.edit, "Ctrl+C", "editCopy"),
   k("editCopyMerged", "Copy merged", G.edit, "Ctrl+Shift+C", "editCopyMerged"),

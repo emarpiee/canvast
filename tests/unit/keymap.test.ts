@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { KEY_COMMANDS, Keymap, comboOfEvent, eventInit, judge, keptFromBrowser, normalizeCombo, parseCombo, scopesMeet } from "../../src/settings/keymap";
+import { KEY_COMMANDS, Keymap, keyCommand, registerKeyCommands, comboOfEvent, eventInit, judge, keptFromBrowser, normalizeCombo, parseCombo, scopesMeet } from "../../src/settings/keymap";
 import { SettingsStore } from "../../src/settings/settings";
+import { keyList } from "../../src/painting/keys";
 
 function memory(initial: Record<string, string> = {}) {
   const m = new Map(Object.entries(initial));
@@ -84,6 +85,24 @@ describe("the keymap", () => {
     km.set("edit.undo", ["Ctrl+U"]);
     expect(JSON.parse(String(s.get("keys.custom" as never)))).toMatchObject({ "edit.undo": ["Ctrl+U"], "tool.pen": ["X"] });
     expect(new Keymap(s).bindings("edit.undo")).toEqual(["Ctrl+U"]);
+  });
+  it("keeps each view's keys to it: the Painting view's Undo has its own keys, apart from the canvas's; every painting key has a key its view listens for", () => {
+    registerKeyCommands("painting.", keyList("").map((k) => keyCommand(`painting.${k.id}`, k.name, k.group, k.key, k.none ? [] : k.key, "painting")));
+    try {
+      const km = new Keymap(new SettingsStore(null));
+      expect(km.owners("Backspace", "painting.undo").map((c) => c.id), "Settings asks first: Backspace fills with the background colour there").toEqual(["painting.fillBack"]);
+      km.set("painting.fillBack", []);
+      km.set("painting.undo", ["Ctrl+Z", "Backspace"]);
+      expect(km.resolve("Backspace", "painting")).toEqual({ kind: "to", combo: "Ctrl+Z" });
+      expect(km.resolve("Backspace", "canvas"), "the canvas's Backspace stays its Delete").toEqual({ kind: "pass", owned: true });
+      km.set("edit.undo", ["Ctrl+U"]);
+      expect(km.resolve("Ctrl+Z", "painting"), "the canvas's Undo moved: the painting's stays").toEqual({ kind: "pass", owned: true });
+      const keys = keyList("").map((k) => k.key);
+      expect(keys.filter((k) => !k), "a command with no key its view listens for").toEqual([]);
+      expect(new Set(keys).size).toBe(keys.length);
+    } finally {
+      registerKeyCommands("painting.", []);
+    }
   });
 });
 

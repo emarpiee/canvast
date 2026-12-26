@@ -6436,7 +6436,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     return [e.ctrlKey || e.metaKey ? "Ctrl" : "", e.altKey ? "Alt" : "", e.shiftKey && shiftable ? "Shift" : "", key].filter(Boolean).join("+");
   };
   /** Keys that repeat while held (a size, a zoom, a turn); the rest act once. */
-  const REPEATS = new Set(["sizeStep", "opacityStep", "shade", "zoomIn", "zoomOut", "rotateLeft", "rotateRight", "layerStep"]);
+  const REPEATS = new Set(["undo", "redo", "sizeStep", "opacityStep", "shade", "zoomIn", "zoomOut", "rotateLeft", "rotateRight", "layerStep"]);
 
   // ---- keys
   /** Whether a key is the view's: while it is shown, wherever the focus is but in a field, a dialog or a menu of the page's. */
@@ -6447,7 +6447,13 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (a field typed in keeps its keys; a slider or a list keeps its arrows and letters, but Ctrl+Z and the other Ctrl keys are the view's,
     // so undo works whatever was touched last)
     if (t.closest?.('textarea, [contenteditable]:not([contenteditable="false"]), input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=color])')) return false;
-    if (!(e.ctrlKey || e.metaKey) && t.closest?.("select, input, button")) return false;
+    // (a list keeps its keys; a slider its arrows; a button, a box or a switch its Space and Enter: any other key is the view's, so Delete
+    // and the tools' letters still work after a panel's button or slider was clicked, which keeps the focus)
+    if (!(e.ctrlKey || e.metaKey)) {
+      if (t.closest?.("select")) return false;
+      if (t.closest?.("input[type=range]") && /^(Arrow|Home$|End$|Page)/.test(e.key)) return false;
+      if ((e.key === " " || e.key === "Enter") && t.closest?.("input, button, summary, a[href], [role='button'], [role='menuitem'], [role='tab']")) return false;
+    }
     if (t.closest?.("dialog, .pop-menu, .lib-pick")) return false;
     return root.contains(t) || t === document.body || !t.closest?.("#nav, .layers-panel, #notices, [role=dialog]");
   };
@@ -6539,9 +6545,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       e.preventDefault();
       return;
     }
-    // (undo, redo and saving keep their keys: the app's own)
-    if (mod && k === "z") host.runCommand(e.shiftKey ? "redo" : "undo");
-    else if (mod && k === "y") host.runCommand("redo");
+    // (Undo and Redo are the view's own keys, in Settings › Shortcuts with the rest; Ctrl+Y redoes too, and saving keeps its keys)
+    if (mod && k === "y" && !e.shiftKey && !e.altKey) host.runCommand("redo");
     else if (mod && k === "s") host.runCommand(e.altKey ? "checkpoint" : e.shiftKey ? "saveAs" : "save");
     else if (k === "f4" && !mod && !e.shiftKey && !e.altKey) host.runCommand("saveBackup");
     else {

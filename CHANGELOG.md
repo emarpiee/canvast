@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.463 — Painting keys of its own (2026-12-26)
+
+- **Added:** in the painting tool, Undo and Redo are its own shortcuts in Settings › Shortcuts (*Painting: edit*): a key given to them works in the painting, and the canvas's Undo keeps its own keys ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, the keys (Delete to clear, the tools' letters) work again after a button or a slider of a panel was clicked; only a list keeps its keys, a slider its arrows and a button its Space and Enter ([The Painting view](MANUAL.md#the-painting-view)).
+- **Fixed:** in the painting tool, a key given to *Task Sets under the pointer* or *Touch under the pointer* now works: they had no key of the view's own to be sent on as ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `PAINT_KEYS` gains `undo` and `redo` (the view's hard-coded Ctrl+Z went; Ctrl+Y still redoes); both repeat when held. The spare internal keys include F13 to F24 alone (96 in all). `ours()` lets plain keys through a focused button, box or slider. Unit test in `keymap.test.ts`: the painting's Undo apart from the canvas's, and every painting key has an internal key, none twice.
+
 ## 1.4.462 — Paint keeps up with the pen (2026-12-26)
 
 - **Fixed:** in the painting tool, a brush whose marks take long (a big or textured one, the built-in ones too) no longer trails ever further behind the pen and goes on long after it lifts: when the paint falls behind, each frame paints longer, down to 30 frames a second, until it is back with the pen ([Big brushes](MANUAL.md#the-painting-view)).
