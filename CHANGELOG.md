@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.488 — Vector layer shapes stay while a panel is resized (2026-12-27)
+
+- **Fixed:** in the painting tool, a vector layer's shapes no longer vanish while a panel beside the painting is dragged wider or narrower ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `vector-layer.ts` `size()`: the canvas is sized only when its size changes, and then drawn at once (`renderNow`) in the resize callback, which ran after the frame's drawing and cleared it.
+
 ## 1.4.487 — Grey brush tips never paint white (2026-12-26)
 
 - **Fixed:** in the painting tool, a brush whose tip is a picture of greys (Bristles-2 Flat Rough and the many like it) paints only where its picture is dark, as in the original; it could paint its white part as white paint over what was under it ([The Painting view](MANUAL.md#the-painting-view)).

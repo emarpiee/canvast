@@ -33,7 +33,7 @@ export interface VectorLayerDeps {
   theme(): SceneTheme;
   dpr(): number;
   /** The canvas engine for a view, drawn on a clear background (the painting shows through it). */
-  engine(o: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; doc: DocumentStore; view: ViewState; editor: EditorState; shown(): boolean }): { index: FrameIndex; invalidate(): void; follow(editor: EditorState): () => void; labels(): ItemLabel[] };
+  engine(o: { canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D; doc: DocumentStore; view: ViewState; editor: EditorState; shown(): boolean }): { index: FrameIndex; invalidate(): void; renderNow(): unknown; follow(editor: EditorState): () => void; labels(): ItemLabel[] };
   /** The canvas's own wiring of a surface (tools, keys, menu), with its own text editor. */
   wire(el: HTMLCanvasElement, now: () => VectorViewParts | null, editText: TextEditor["open"]): (p: VectorViewParts) => () => void;
   textEditor(host: HTMLElement, view: ViewState, doc: DocumentStore, editor: EditorState): TextEditor;
@@ -151,11 +151,14 @@ export function vectorLayers(d: VectorLayerDeps): { picture(items: string, width
       const keyOf = (p: ViewPose): string => `${p.cx.toFixed(3)},${p.cy.toFixed(3)},${p.zoom.toPrecision(5)},${(((p.angle % 360) + 360) % 360).toFixed(2)},${p.mirror}`;
       const size = (): void => {
         const room = box.getBoundingClientRect(), r = view.surfaceFor({ width: room.width, height: room.height }), { deg, mirror } = view.turn, dpr = d.dpr();
-        canvas.width = Math.max(1, Math.round(r.width * dpr));
-        canvas.height = Math.max(1, Math.round(r.height * dpr));
+        const cw = Math.max(1, Math.round(r.width * dpr)), ch = Math.max(1, Math.round(r.height * dpr)), resized = canvas.width !== cw || canvas.height !== ch;
+        // (a new size clears the canvas: only when it changes, and then drawn again at once, before the screen shows it: a panel dragged
+        // wider showed the shapes gone until the next frame, frame after frame)
+        if (resized) (canvas.width = cw), (canvas.height = ch);
         canvas.style.cssText = `width:${r.width}px;height:${r.height}px;left:${(room.width - r.width) / 2}px;top:${(room.height - r.height) / 2}px;${deg || mirror ? `transform:rotate(${deg}deg) scaleX(${mirror ? -1 : 1})` : ""}`;
         view.setViewport({ width: r.width, height: r.height });
         engine.invalidate();
+        if (resized) engine.renderNow();
       };
       const pose = (p: ViewPose): void => {
         const key = keyOf(p);
