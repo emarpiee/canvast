@@ -2472,6 +2472,22 @@ export function createPainting(host: PaintingHost): PaintingApp {
     p.peek = new Set(p.all().filter((n) => !keep.has(n.id)).map((n) => n.id));
     p.recompose(null);
   }
+  /**
+   * Pictures that came in late (a file layer's, a vector layer's), shown together: one full redraw a frame for all of them. Each one made
+   * the whole picture again at once, and a big file's many such layers made it again as many times while it opened, each a long stop.
+   */
+  let lateFor: Painting | null = null;
+  function lateRecompose(p: Painting): void {
+    if (lateFor === p) return;
+    lateFor = p;
+    requestAnimationFrame(() => {
+      lateFor = null;
+      if (painting !== p) return;
+      p.recompose(null);
+      redraw();
+      drawThumbs();
+    });
+  }
   /** File layers' pictures, read from the library once each (drawn the painting's size, from the top left). */
   function loadFiles(): void {
     const p = painting;
@@ -2486,8 +2502,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         ctxOf(c).drawImage(bm, 0, 0);
         c.from = want;
         p.images.set(n.id, c);
-        p.recompose(null);
-        drawThumbs();
+        lateRecompose(p);
       });
     }
   }
@@ -2508,9 +2523,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           if (!c) return;
           (c as Canvas & { from?: string }).from = want;
           p.images.set(n.id, c);
-          p.recompose(null);
-          redraw();
-          drawThumbs();
+          lateRecompose(p);
         });
       }
     // (the active vector layer, shown and not locked, is edited by the app's own tools over the stage)

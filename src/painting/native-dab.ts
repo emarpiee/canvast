@@ -102,7 +102,7 @@ export const nativeModule = (): WebAssembly.Module | null => (native.on ? compil
 export function startNativeDab(): Promise<void> {
   return WebAssembly.instantiate(bytes as BufferSource).then(
     (r) => {
-      if (made && compiled) return; // (a worker given the page's compiled code first keeps that instance)
+      if (made && compiled) return; // (started again, or a worker given the page's compiled code first: that instance is kept)
       const e = r.instance.exports as unknown as Exports;
       views(e);
       made = e;

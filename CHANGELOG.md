@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.490 — Big files with many file and vector layers open sooner (2026-12-27)
+
+- **Fixed:** in the painting tool, a file with many file layers or vector layers no longer makes the whole picture again for each one as its picture comes in: once a frame for all of them, so it opens without long stops ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `lateRecompose` (app.ts): file and vector layers' pictures that come in late are shown by one `recompose(null)` a frame.
+- native-dab: views of the compiled code follow its instance (a second `startNativeDab` viewed the new memory through the old instance: the unit tests of the compiled loops failed since 1.4.485); unit tests load the build's workers as empty modules (`vitest.config.ts`: `virtual:dab-worker` stopped every painting unit test from loading).
+
 ## 1.4.489 — Colour panel fits without scrolling (2026-12-27)
 
 - **Fixed:** in the painting tool's Colour panel, with the wheel and its fields side by side, the wheel starts at the top, so the colour history under it is no longer cut off with a scrollbar ([The Painting view](MANUAL.md#the-painting-view)).
