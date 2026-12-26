@@ -5409,7 +5409,9 @@ test.describe("the Painting view", () => {
     await p.mouse.move(hs.x + hs.width / 2, hs.y + hs.height / 2 + 300, { steps: 5 });
     const h1 = (await top.boundingBox())!.height;
     expect(h1).toBeGreaterThan(h0);
-    await p.mouse.move(hs.x + hs.width / 2, hs.y + hs.height / 2 + 260, { steps: 3 });
+    // (from where the splitter now is, which a most may have stopped short of the pointer)
+    const hs1 = (await right.locator("[data-split]").first().boundingBox())!;
+    await p.mouse.move(hs1.x + hs1.width / 2, hs1.y + hs1.height / 2 - 40, { steps: 3 });
     await expect.poll(async () => Math.round(h1 - (await top.boundingBox())!.height)).toBe(40);
     await p.mouse.up();
     await expect.poll(async () => Math.round(h1 - (await top.boundingBox())!.height)).toBe(40);
