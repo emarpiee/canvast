@@ -11,7 +11,7 @@ import * as ops from "./ops";
 import { type FilmOptions, FILM_DEFAULTS, Recorder, cleanFilm } from "./recorder";
 import { cleanPoints, type StrokePoint } from "./stroke";
 import { SMOOTHING_TYPES, Smoother, cleanSmoothing, penSettings, type SmoothingOptions } from "./smoothing";
-import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAULTS, type MeasureUnit, type PaintSetting, type SamplerOptions, type SettingRowsOptions, cleanLiquify, GRANULARITIES, type LiquifyOptions, TRANSFORM_MODES, type TransformMode, WARP_TYPES } from "./tool-options";
+import { cleanSampler, createToolOptions, lengthIn, MEASURE_UNITS, SAMPLER_DEFAULTS, type MeasureUnit, type PaintSetting, type SamplerOptions, type SettingRowsOptions, type OptionChips, cleanLiquify, GRANULARITIES, type LiquifyOptions, TRANSFORM_MODES, type TransformMode, WARP_TYPES } from "./tool-options";
 import { createHistoryPanel } from "./history-panel";
 import { createPatternsPanel } from "./patterns-panel";
 import { cleanPresetHistory, createPresetHistoryPanel, usePreset, type PresetHistory } from "./preset-history";
@@ -138,6 +138,8 @@ export interface PaintingHost {
   findCommand(): void;
   /** An icon's markup, by its name. */
   icon(name: string): string;
+  /** The app's value chips, as the canvas view's Properties bar: the options bar's. */
+  chips: OptionChips;
   /** The app's own rows of settings in `el` (a range and its number, a tick, a choice), as its other panels of settings draw them. */
   settingRows(el: HTMLElement, o: SettingRowsOptions): { build(): void; sync(): void };
   /** The app's own dialog with this markup, shown without holding the rest of the window, gone from the page once closed. */
@@ -1142,6 +1144,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       <span class="pt-bar-fill"></span>
       <div class="pt-group" role="group" aria-label="Tool options" data-tool-opts-bar hidden>${actBtn("toolOptionsPop", 'aria-haspopup="dialog"')}</div>
     </div>
+    <div class="pt-optbar" role="toolbar" aria-label="Tool options bar" data-optbar hidden></div>
     <div class="pt-docs" role="tablist" aria-label="Open paintings" data-docs></div>
     <div class="pt-stage" data-stage>
       <div class="pt-home" data-home hidden></div>
@@ -1841,7 +1844,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let vectorEd: { p: Painting; id: string; ed: VectorEditor; items: string } | null = null;
   const toolOptions = createToolOptions({
     el: panels.toolOptions,
-    tool: () => ({ id: tool, name: TOOLS.find((t) => t.id === tool)!.name }),
+    tool: () => {
+      const t = TOOLS.find((x) => x.id === tool)!;
+      return { id: tool, name: t.name, icon: t.icon };
+    },
+    bar: { el: root.querySelector<HTMLElement>("[data-optbar]")!, on: () => host.setting("optionsBar") !== false, chips: host.chips },
     vector: () => !!vectorEd,
     smoothing: () => prefs.smoothing,
     selectAction: () => prefs.selectAction,
@@ -6261,6 +6268,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   const toolOptsPlace = (): void => void (root.querySelector<HTMLElement>("[data-tool-opts-bar]")!.hidden = host.setting("toolOptionsPlace") !== "toolbar");
   toolOptsPlace();
   host.onSetting((n) => n === "toolOptionsPlace" && toolOptsPlace());
+  host.onSetting((n) => n === "optionsBar" && toolOptions.draw());
   host.onSetting((n) => n === "showRootLayer" && layersPanel.draw());
   host.onSetting((n) => n === "maxBrushSize" && (syncValues(), toolOptions.draw()));
   host.onSetting((n) => n.startsWith("canvasOnly") && (canvasOnlyParts(), redraw()));

@@ -4251,6 +4251,10 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-view.co-menu.co-toolbar .pt-bar, .pt-view.co-toolbar .pt-bar > :not(.pt-menus), .pt-view.co-menu .pt-menus, .pt-view.co-toolbar .pt-docs, .pt-view.co-status .pt-status, .pt-view.no-status .pt-status, .pt-view.co-dockers :is(.pt-area, .pt-floats) { display: none; }
 .pt-view.is-dockers-hidden :is(.pt-area, .pt-floats) { display: none; }
 .pt-bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-6); border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); }
+/* the options bar (the canvas view's chips): the picked tool's options, a chip for each group, under the top bar */
+.pt-optbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); padding: var(--s-2) var(--s-6); border-bottom: var(--line-w) solid var(--hud-border); background: var(--hud-bg); }
+.pt-optbar[hidden] { display: none; }
+.vchip-ic:empty { display: none; }
 .pt-group { display: flex; align-items: center; gap: var(--s-1); padding-right: var(--s-4); border-right: var(--line-w) solid var(--hud-border); }
 .pt-group:last-child { border-right: 0; }
 .pt-group > .pt-value:not(:first-child) { margin-inline-start: var(--s-4); } /* (a named control keeps clear of the button before it) */

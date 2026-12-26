@@ -1,3 +1,4 @@
+import { followChip, openChipPopover, syncChips } from "./value-chips";
 import { extractPalette } from "../assets/extract-palette";
 import { commands } from "../commands/registry";
 import { internal } from "../commands/guard";
@@ -194,6 +195,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         icon: (n) => (ICONS as Record<string, string>)[n] ?? "",
         toolCursor: (n) => toolCursor((ICONS as Record<string, string>)[n] ?? ""),
         settingRows: (el, o) => mountSettings(el, { ...o, idPrefix: "pt-n-" }),
+        chips: { sync: syncChips, open: openChipPopover, follow: followChip },
         dialog: (o) => {
           // (the painting's windows sit over it as the original's: moved by their title, sized from their edges)
           const dlg = makeModal({ ...o, movable: true, within: () => section!.getBoundingClientRect() });

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.446 — An options bar for the painting tools (2026-12-26)
+
+- **Added:** in the painting tool, an options bar under the Painting bar, as in the canvas view: the picked tool's options as chips, each saying what it is set to and opening its settings under it, so a tool's options are always in sight. On at first; Settings > Painting > **Options bar** turns it off ([Painting settings](MANUAL.md#painting-settings)).
+
+### For developers
+
+- `createToolOptions` takes a `bar` (its element, whether it is on, and the app's value chips: `syncChips`, `openChipPopover`, `followChip` through the host's `chips`): a chip for each section, its popover drawn by the same rows as the panel (`make` takes the sections to show) with the panel's click handler. Setting `painting.optionsBar`. `painting.spec.ts` (the Zoom tool's test) checks the chip, its popover and a choice there.
+
 ## 1.4.445 — Vector tools look like the Toolbox (2026-12-26)
 
 - **Fixed:** in the painting tool, on a vector layer, the vector tools in the Toolbox now look like the painting tools: the same buttons, rows and lines between groups, no frame of their own, and they follow the Toolbox's Icon size and Layout ([Vector layers](MANUAL.md#the-painting-view)).
@@ -1913,7 +1921,7 @@
 - **Fixed before release:** a menu that stays open while you choose showed its ticks as they were until it was opened again; every such menu reads its rows again after each choice
 - **Fixed before release:** a panel scrolled down went back to the top when any tab was pressed or the panels were drawn again; each panel keeps where it was scrolled, and what had focus ([The Painting view](MANUAL.md#the-painting-view))
 - **Fixed before release:** a second checkpoint of a changed layer showed in Versions only after something else drew the list again, and checkpoints could show no picture ([Checkpoints](MANUAL.md#checkpoints))
-- **Changed:** the painting is shown through the graphics card where there is one: only what a stroke changed is sent to it, and the view is drawn there at the screen's size. The layers themselves are put together there too (every blending mode, opacity, groups, inherit alpha, transparency masks and colour overlays), so a stroke no longer waits for the whole picture to be put together again on the processor; a painting with a filter or clone layer showing is put together as before. Brushes 16 px and wider paint on the graphics card too: each dab is laid down there as the processor lays it, and the layer gets the same pixels when the pen lifts. Settings › Painting › Canvas graphics acceleration turns it off ([The Painting view](MANUAL.md#the-painting-view))
+- **Changed:** the painting is shown through the graphics card where there is one: only what a stroke changed is sent to it, and the view is drawn there at the screen's size. The layers themselves are put together there too (every blending mode, opacity, groups, inherit alpha, transparency masks and colour overlays), so a stroke no longer waits for the whole picture to be put together again on the processor; a painting with a filter or clone layer showing is put together as before. Brushes 16 px and wider paint on the graphics card too: each dab is laid down there as the processor lays it, and the layer gets the same pixels when the pen lifts. Settings › Painting › Canvas graphics acceleration turns it off ([Painting settings](MANUAL.md#painting-settings))
 
 ### For developers
 

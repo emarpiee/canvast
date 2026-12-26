@@ -2694,6 +2694,17 @@ test.describe("the Painting view", () => {
     await expect.poll(zoom).toBeLessThan(z0);
     expect(z1).toBeGreaterThan(z0);
     await command(p, "painting.zoomMode", { mode: "in" });
+    // the options bar over the painting, as the canvas view's: a chip for the tool's options, saying what they are set to; it opens them
+    // under it, and a choice there is the tool's
+    const chip = p.locator("[data-optbar] [data-vchip]");
+    await expect(chip).toHaveCount(1);
+    await expect(chip).toContainText("Zoom in");
+    await chip.click();
+    await p.locator(".vchip-pop").getByRole("button", { name: "Zoom out" }).click();
+    await expect(chip).toContainText("Zoom out");
+    await p.keyboard.press("Escape");
+    await expect(p.locator(".vchip-pop")).toHaveCount(0);
+    await command(p, "painting.zoomMode", { mode: "in" });
     // a box 100 px wide in the painting: the view zooms so that it fills the view
     const a = await screenOf(p, 300, 250), b = await screenOf(p, 400, 300);
     await p.mouse.move(a.x, a.y);

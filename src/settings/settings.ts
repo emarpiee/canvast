@@ -236,6 +236,7 @@ export const SETTINGS = {
   "painting.showRootLayer": { scope: "workspace", default: false, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.clipTo": { scope: "workspace", default: "group", validate: oneOf("group", "layer"), effect: "immediate" } as Def<"group" | "layer">,
   "painting.toolOptionsPlace": { scope: "workspace", default: "docker", validate: oneOf("docker", "toolbar"), effect: "immediate" } as Def<"docker" | "toolbar">,
+  "painting.optionsBar": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.flowMode": { scope: "workspace", default: "creamy", validate: oneOf("creamy", "hard"), effect: "immediate" } as Def<"creamy" | "hard">,
   "painting.canvasMessages": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,
   "painting.zoomMargin": { scope: "workspace", default: 24, validate: range(0, 200), effect: "immediate" } as Def<number>,

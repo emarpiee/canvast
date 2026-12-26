@@ -46,10 +46,22 @@ export interface SettingRowsOptions {
   noHeads?: boolean;
 }
 
+/** One chip of the options bar: a section of the tool's options, its name, an icon, what it is set to. */
+export interface OptionChip { id: string; label: string; icon: string; value: string; title: string }
+/** The app's value chips (the canvas view's Properties bar): drawn in a bar, each opening its own popover. */
+export interface OptionChips {
+  sync(el: HTMLElement, chips: readonly OptionChip[]): void;
+  open(anchor: HTMLElement, label: string, content: (pop: HTMLElement) => void, onClose: () => void): void;
+  /** The chips were drawn again: an open popover follows its chip (this one), or closes (null). */
+  follow(chip: HTMLElement | null): void;
+}
+
 export interface ToolOptionsCtx {
   el: HTMLElement;
-  /** The tool in use, and its name. */
-  tool(): { id: string; name: string };
+  /** The options bar over the painting (as the canvas view's): each section of the tool's options a chip, shown whenever it is on. */
+  bar?: { el: HTMLElement; on(): boolean; chips: OptionChips };
+  /** The tool in use, its name and its icon's name. */
+  tool(): { id: string; name: string; icon: string };
   /** A vector layer is edited: its tools are the app's own, with their options in its own bar. */
   vector(): boolean;
   smoothing(): SmoothingOptions;
@@ -438,10 +450,10 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     else if (isSelectTool(t)) c.run("selectOptions", { tool: t, ...rest });
     else c.run("smoothing", rest);
   };
-  const make = (heads: boolean): { box: HTMLElement; rows: { build(): void; sync(): void } } => {
+  const make = (heads: boolean, list: () => readonly PaintSection[] = sections): { box: HTMLElement; rows: { build(): void; sync(): void } } => {
   const box = document.createElement("div");
   const rows = c.rows(box, {
-    sections,
+    sections: list,
     namesOver: true,
     noHeads: !heads,
     // (what the Crop tool applies to, while the layer is made from others: the image only, as the original's)
@@ -516,7 +528,48 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   // (the brush's and the gradient's rows have no heads; the other tools' sections have the original's heads, each with its Reset)
   const plain = make(false), headed = make(true);
 
+  // ---- the options bar, as the canvas view's: each section a chip with its first value, opening that section's own rows under it
+  let barOpen: { title: string; rows: { build(): void; sync(): void } } | null = null;
+  const shownValue = (s: PaintSetting | undefined): string => {
+    if (!s) return "";
+    const v = value(s.k);
+    if (s.t === "choice") return s.opts.find((o) => o[0] === String(v))?.[1] ?? String(v);
+    if (s.t === "toggle") return v ? "On" : "Off";
+    if (s.t === "range") return typeof v === "number" && !Number.isInteger(v) ? String(Math.round(v * 100) / 100) : String(v);
+    if (s.t === "colour") return "";
+    return String(v);
+  };
+  const escText = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  function drawBar(): void {
+    const b = c.bar;
+    if (!b) return;
+    const t = c.tool(), list = !b.on() || c.vector() || t.id === "measure" ? [] : sections();
+    b.el.hidden = !list.length;
+    b.chips.sync(b.el, list.map((s, i) => ({ id: `${t.id}/${s.title}`, label: s.title, icon: i ? "" : c.icon(t.icon), value: escText(shownValue(s.items[0])), title: `${s.title}: its options` })));
+    const chip = barOpen ? [...b.el.querySelectorAll<HTMLElement>("[data-vchip]")].find((x) => x.getAttribute("aria-label") === barOpen!.title) ?? null : null;
+    if (barOpen) b.chips.follow(chip);
+    barOpen?.rows.sync();
+  }
+  // view-state: (a chip opens its section's rows, which run the tool's commands)
+  c.bar?.el.addEventListener("click", (e) => {
+    const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-vchip]");
+    if (!chip || !c.bar) return;
+    const title = chip.getAttribute("aria-label") ?? "";
+    c.bar.chips.open(chip, title, (pop) => {
+      const m = make(false, () => sections().filter((s) => s.title === title));
+      m.box.className = "pt-rows";
+      m.box.setAttribute("role", "group");
+      m.box.setAttribute("aria-label", `${title} options`);
+      pop.append(m.box);
+      m.rows.build();
+      // commands: painting.smoothing, painting.shapeOptions, painting.cropOptions, painting.colour (the panel's own click: its locks, links and colours)
+      pop.addEventListener("click", onClick);
+      barOpen = { title, rows: m.rows };
+    }, () => (barOpen = null));
+  });
+
   function draw(): void {
+    drawBar();
     if (c.vector()) {
       showing = "";
       c.el.innerHTML = `<p class="op-note">A vector layer's tools show their options in the bar over the painting.</p>`;
@@ -586,7 +639,7 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
 
   // (the link between the two speed values; stop at the darkest pixels, a colour label, the boundary colour)
   // commands: painting.smoothing, painting.fillOptions, painting.selectOptions, painting.shapeOptions, painting.cropOptions, painting.colour, painting.colorizeOptions, painting.colorizeKeyStroke, painting.assistantOptions
-  c.el.addEventListener("click", (e) => {
+  function onClick(e: MouseEvent): void {
     const el = e.target as HTMLElement, t = c.tool().id;
     if (t === "colorize") {
       const key = el.closest<HTMLElement>("[data-cz-key]");
@@ -630,7 +683,9 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       const b = el.closest<HTMLElement>("[data-boundary]")!;
       c.chooseColour(b, "Boundary colour", String(value("boundary")), (hex) => change({ boundary: hex }));
     }
-  });
+  }
+  // commands: painting.smoothing, painting.shapeOptions, painting.cropOptions, painting.colour (its locks, links and colours)
+  c.el.addEventListener("click", onClick);
   draw();
   return { draw };
 }
