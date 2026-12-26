@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.478 — A big stroke kept when the next begins at once (2026-12-26)
+
+- **Fixed:** in the painting tool, a stroke begun right after a big one no longer throws the big one away to paint it again from scratch: that held the app for seconds and could leave squares of the big stroke missing from the view ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The painting's commands from the interface run at once once the painting is loaded (`exec` awaited `ensure()` even then): `keepStroke`'s `stroke` command takes the lifted stroke before the next `startStroke` can cancel it.
+- painting.spec: big airbrush strokes, a second begun while the first finishes, zoomed out: what is shown matches the layer, in the 2D and the graphics card views.
+
 ## 1.4.477 — Shape fill keeps up on long strokes (2026-12-26)
 
 - **Fixed:** in the painting tool, a shape fill brush (Shapes Fill) no longer slows down as its stroke gets longer: its outline is filled once a frame, not at every point of the pen, with the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).
