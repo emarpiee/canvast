@@ -1,0 +1,38 @@
+name: Bench A/B
+# (two builds of the app on one machine, their brushes timed in turns: A, B, A, B; a perf/* branch only)
+on:
+  push:
+    branches: ["perf/ab*"]
+jobs:
+  ab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      A: dd26fa7d
+      PRESETS: "b)_Airbrush_Soft.kpp,i)_Wet_Paint.kpp,f)_Charcoal_Rock_Soft.kpp,m)_RGBA_04_Impasto.kpp"
+      SIZES: "300,1000"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libfuse2
+      - run: BUNDLES_ONLY=1 bash scripts/brush-compare/run-krita.sh
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: build B (this commit) and A
+        run: |
+          B=$(git rev-parse HEAD)
+          cp scripts/bench-brushes.mjs /tmp/bench-brushes.mjs
+          npm run build && mkdir -p /tmp/B && cp -r dist/. /tmp/B/
+          git checkout -q $A && npm run build && mkdir -p /tmp/A && cp -r dist/. /tmp/A/
+          git checkout -q $B
+      - name: timed in turns
+        run: |
+          for round in 1 2; do for v in A B; do
+            echo "== $v round $round"
+            CANVAST_BUILD_DIR=/tmp/$v timeout 1500 node scripts/bench-brushes.mjs | sed "s/^{\"app\":\"canvast\"/{\"build\":\"$v\",\"app\":\"canvast\"/"
+          done; done
