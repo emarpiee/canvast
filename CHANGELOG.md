@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.479 — Shape fill shown whole while drawn (2026-12-26)
+
+- **Fixed:** in the painting tool, a Shapes Fill brush shows its whole shape while it is drawn, never bands of an older outline beside the new one ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `StrokeSession.present`: a shape filled again (`shapeDue`) is shown whole that frame; the per-frame budget is for squares that only gained paint.
+
 ## 1.4.478 — A big stroke kept when the next begins at once (2026-12-26)
 
 - **Fixed:** in the painting tool, a stroke begun right after a big one no longer throws the big one away to paint it again from scratch: that held the app for seconds and could leave squares of the big stroke missing from the view ([The Painting view](MANUAL.md#the-painting-view)).

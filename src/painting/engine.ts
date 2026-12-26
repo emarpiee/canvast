@@ -2975,6 +2975,9 @@ export class StrokeSession {
       this.added = null;
       this.shapeFill();
       this.laid();
+      // (the shape filled again is shown whole: its squares shown over several frames mixed the shapes of different moments, bands of
+      // an older outline left beside the new one)
+      most = Infinity;
     }
     let px = 0, all: Box | null = null;
     for (const [k] of this.unshown) {
