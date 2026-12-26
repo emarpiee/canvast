@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ExactPixels, Halton, copyOp, dabRect, overOp, sampleColour, smudgeDab, sourceRect, type SmudgeEngine } from "../../src/painting/colour-smudge";
 import { withImageData } from "./image-data";
+import { native, smudgeLaid, startNativeDab } from "../../src/painting/native-dab";
 
 /** A picture of `w` × `h` 8-bit pixels made by `f` (r, g, b, a). */
 function picture(w: number, h: number, f: (x: number, y: number) => [number, number, number, number]): ExactPixels {
@@ -27,6 +28,38 @@ describe("colour smudge, as the original's engine", () => {
     expect(Array.from(p.bytes(r).subarray(0, 8))).toEqual([60, 10, 200, 128, 120, 10, 200, 128]);
     // (outside the picture: nothing, until a stroke leaves paint there)
     expect(Array.from(p.read({ x: -2, y: 0, w: 1, h: 1 }))).toEqual([0, 0, 0, 0]);
+  });
+
+  it("mixes and lays a dab in the compiled code as in JavaScript, to the bit: every engine, mix and colour, on its own layer or another", async () => {
+    await startNativeDab();
+    let seed = 7;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const px = (): [number, number, number, number] => [rnd() * 255, rnd() * 255, rnd() * 255, rnd() < 0.2 ? 0 : rnd() * 255];
+    const dst = { x: 70, y: 9, w: 40, h: 30 }, src = { x: 66, y: 12, w: 40, h: 30 }, n = dst.w * dst.h;
+    let wrong = 0, cases = 0;
+    for (const legacy of [false, true]) for (const dulling of [false, true]) for (const smearAlpha of [false, true]) for (const colourOp of [overOp, copyOp])
+      for (const [smudgeRate, colourRate, opacity] of [[0.6, 0, 0.9], [1, 0, 1], [0.4, 0.7, 0.9], [1, 0.3, 1], [0.2, 1, 0.5]] as const)
+        for (const stamp of [false, true]) for (const own of [true, false]) {
+          const cols = Array.from({ length: 140 * 50 }, px), make = (): ExactPixels => picture(140, 50, (x, y) => cols[y * 140 + x]!);
+          const mask = new Float32Array(n).map(() => (rnd() < 0.3 ? 0 : rnd() < 0.3 ? 1 : rnd()));
+          const st = stamp ? new Float32Array(n * 4).map(() => rnd()) : undefined;
+          const dab = { dst, src, mask, colour: Float32Array.of(0.2, 0.1, 0.5, 0.8), ...(st ? { stamp: st } : {}), opacity, colourRate, smudgeRate, maxSmudgeRate: 0.8, radius: 6 };
+          const e = engine({ legacy, dulling, smearAlpha, colourOp });
+          const run = (on: boolean): Float32Array => {
+            native.on = on;
+            const a = make(), b = own ? a : make();
+            smudgeDab(e, a, [b], dab, false, new Float32Array(4));
+            return b.read({ x: 60, y: 0, w: 60, h: 50 });
+          };
+          const js = run(false), wasm = run(true);
+          cases++;
+          for (let i = 0; i < js.length; i++) if (!Object.is(js[i], wasm[i])) wrong++;
+        }
+    native.on = true;
+    expect(cases).toBe(320);
+    // (most of them laid by the compiled code: the others mix in a way it leaves to JavaScript)
+    expect(smudgeLaid.n).toBeGreaterThan(200);
+    expect(wrong).toBe(0);
   });
 
   it("smears: at full smudge length the paint where the last dab was is copied in", () => {

@@ -20,6 +20,7 @@ mod jsmath;
 mod fill;
 mod gif;
 mod select;
+mod smudge;
 
 const PARAMS: usize = 32;
 const TABLE: usize = 1 << 20;

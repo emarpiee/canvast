@@ -78,6 +78,8 @@ interface Exports extends StampExports {
   cov_bytes(w: number, h: number, x0: number, y0: number, own: number, r: number, g: number, b: number): number;
   tex_box(x0: number, y0: number, w: number, h: number, mode: number, soft: number, k: number, tw: number, th: number, ox: number, oy: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
+  smudge_room(n: number): number;
+  smudge_lay(n: number, base: number, ns: number, k1: number, s1: number, r1: number, k2: number, s2: number, r2: number, fo: number): number;
 }
 let made: Exports | null = null;
 /** Off: everything is worked out in JavaScript, as before the compiled code is ready (for comparing the two). */
@@ -508,5 +510,35 @@ export function nativeGifFrames(colours: readonly number[]): ((rgba: Uint8Clampe
     new Uint8Array(e.memory.buffer, at, rgba.length).set(rgba);
     const n = e.gif_frame(rgba.length >> 2, colours.length);
     return n ? new Uint8Array(e.memory.buffer, e.gif_out(), n) : null;
+  };
+}
+
+/**
+ * Room for a colour smudge dab of `n` pixels in the compiled code's memory (`native/dab/src/smudge.rs`): four slots of its pixels, its
+ * shape, two colours; `lay` mixes and lays it in slot 2 as `smudgeDab` does. Its views hold until the next call into the compiled code
+ * (one that grows its memory leaves them empty), so they are filled and laid at once. Null when the compiled code is not ready.
+ */
+export interface SmudgeRoom {
+  readonly slots: readonly Float32Array[];
+  readonly mask: Float32Array;
+  readonly cols: Float32Array;
+  lay(base: number, steps: ReadonlyArray<readonly [kind: number, slot: number, rate: number]>, fo: number): boolean;
+}
+/** How many smudge dabs the compiled code laid (for the tests). */
+export const smudgeLaid = { n: 0 };
+export function smudgeRoom(n: number): SmudgeRoom | null {
+  const e = ready();
+  if (!e || n <= 0) return null;
+  const p = e.smudge_room(n), buf = e.memory.buffer, at = (o: number, len: number): Float32Array => new Float32Array(buf, p + o * 4, len);
+  return {
+    slots: [0, 1, 2, 3].map((k) => at(k * n * 4, n * 4)),
+    mask: at(n * 16, n),
+    cols: at(n * 17, 8),
+    lay: (base, st, fo) => {
+      const [a, b] = [st[0] ?? [0, -1, 0], st[1] ?? [0, -1, 0]];
+      const ok = !!e.smudge_lay(n, base, st.length, a[0], a[1], a[2], b[0], b[1], b[2], fo);
+      if (ok) smudgeLaid.n++;
+      return ok;
+    },
   };
 }

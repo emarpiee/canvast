@@ -7,6 +7,8 @@
  * Two ways of mixing, as the original's: its newer one (Use new smudge algorithm), and its older one, kept for brushes made with it.
  */
 
+import { smudgeRoom } from "./native-dab";
+
 const TILE = 64;
 const near1 = (v: number): boolean => Math.abs(v - 1) < 1e-6;
 const clamp01 = (v: number): number => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -48,7 +50,7 @@ export class ExactPixels {
     return t;
   }
   /** The pixels of a rectangle, a row after another (outside the picture: what the stroke left there, else nothing). */
-  read(r: Rect, out = new Float32Array(r.w * r.h * 4)): Float32Array {
+  read(r: Rect, out: Float32Array = new Float32Array(r.w * r.h * 4)): Float32Array {
     this.rows(r, (t, ti, i, n) => out.set(t.subarray(ti, ti + n), i));
     return out;
   }
@@ -355,7 +357,7 @@ function mixAll(op: Composite, d: Float32Array, s: Float32Array, each: boolean, 
 
 /** A dab's working pixels, kept for the next dab (each fully written before it is read): slot 0 the blend, 1 the source moved. */
 const pool: Float32Array<ArrayBuffer>[] = [];
-const scratch = (k: number, len: number): Float32Array<ArrayBuffer> => {
+const poolScratch = (k: number, len: number): Float32Array<ArrayBuffer> => {
   let b = pool[k];
   if (!b || b.length < len) pool[k] = b = new Float32Array(len);
   return b.subarray(0, len);
@@ -363,6 +365,9 @@ const scratch = (k: number, len: number): Float32Array<ArrayBuffer> => {
 export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonly ExactPixels[], dab: SmudgeDab, alphaLocked: boolean, dulled: Float32Array): void {
   const { dst, src, mask, colour, opacity, smudgeRate } = dab;
   const n = dst.w * dst.h;
+  // (one layer written and copied in: the dab mixed and laid by the compiled code, its pixels in its memory from the start)
+  const room = !alphaLocked && targets.length === 1 && !(e.legacy && !e.smearAlpha) ? smudgeRoom(n) : null;
+  const scratch = (k: number, len: number): Float32Array => (room ? room.slots[k]!.subarray(0, len) : poolScratch(k, len));
   const smearOp: Composite = e.legacy || e.smearAlpha ? copyOp : overOp;
   const colourRateOpacity = e.legacy
     ? clamp01(Math.max(1 - dab.maxSmudgeRate, 0.2) * dab.colourRate * opacity)
@@ -401,6 +406,26 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
   // (laid in the dab's shape: copied in the new way, and in the older way copied or put over, by the smudge length)
   const finalOp: Composite = e.legacy && !e.smearAlpha ? overOp : copyOp;
   const finalOpacity = e.legacy ? clamp01(smudgeRate * opacity) : 1, copy = finalOp === copyOp;
+  const kinds = steps.map(([op, , , rate]) => (op === copyOp ? (rate <= 0 ? 0 : rate >= 1 ? 2 : 1) : op === overOp ? 3 : -1));
+  if (room && !kinds.includes(-1) && steps.length <= 2) {
+    const target = targets[0]!;
+    // (the layer's own pixels as the base when it is not the one the paint is taken from)
+    if (!base && target !== source) base = source.read(dst, scratch(0, n * 4));
+    const slotOf = (v: Float32Array): number => room.slots.findIndex((x) => x.byteOffset === v.byteOffset && x.buffer === v.buffer);
+    const st = steps.map(([, s, each, rate], q): [number, number, number] => {
+      let slot = each ? slotOf(s) : -1;
+      if (each && slot < 0) (slot = 3), room.slots[3]!.set(s.subarray(0, n * 4));
+      else if (!each) room.cols.set(s.subarray(0, 4), q * 4);
+      return [kinds[q]!, slot, rate];
+    });
+    const D = room.slots[2]!;
+    target.rows(dst, (t, ti, i, len) => D.set(t.subarray(ti, ti + len), i));
+    room.mask.set(mask.subarray(0, n));
+    if (room.lay(base ? slotOf(base) : -1, st, finalOpacity)) {
+      target.rows(dst, (t, ti, i, len) => t.set(D.subarray(i, i + len), ti));
+      return;
+    }
+  }
   const blend = base ?? source.read(dst, scratch(0, n * 4));
   for (const [op, sv, each, rate] of steps) mixAll(op, blend, sv, each, rate, n * 4);
   for (const t of targets) t.rows(dst, copy && !alphaLocked ? (px, ti, bi, len) => {
