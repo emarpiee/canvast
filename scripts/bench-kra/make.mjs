@@ -13,7 +13,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const tmp = mkdtempSync(join(tmpdir(), "bench-kra-"));
 await build({
   stdin: { contents: 'export { writeAsl } from "./src/painting/asl"; export { defaultStyle } from "./src/painting/layer-style"; export { writeTiles, TILE } from "./src/painting/kra-tiles";', resolveDir: root, loader: "ts" },
-  bundle: true, format: "esm", platform: "node", loader: { ".wasm": "binary" }, outfile: join(tmp, "lib.mjs"), logLevel: "warning",
+  bundle: true, format: "esm", platform: "node", loader: { ".wasm": "empty" }, outfile: join(tmp, "lib.mjs"), logLevel: "warning",
 });
 const { writeAsl, defaultStyle, writeTiles, TILE } = await import(join(tmp, "lib.mjs"));
 rmSync(tmp, { recursive: true, force: true });
