@@ -164,6 +164,8 @@ test.describe("the Painting view", () => {
       if (id.startsWith("default:")) await command(p, "painting.brushNew", { engine: id.slice(8) });
       expect(await p.evaluate(([pts, b]) => window.__canvastDebug.paintingStrokePieces(pts as number[][], b as string, 60), [curve, id] as const), id).toBe(0);
     }
+    // (and a big one, its dabs over many squares, each laid and shown in parts)
+    expect(await p.evaluate((pts) => window.__canvastDebug.paintingStrokePieces(pts as number[][], "airbrush", 600), curve), "airbrush 600").toBe(0);
     await command(p, "painting.brush", { id: "round-hard" });
     // a big slow brush dragged fast: what waits is still painted after the pen goes up, and Undo pressed at once first keeps the
     // stroke, then takes it back (the step before it stays)
@@ -195,6 +197,58 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Control+z");
     await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
     expect(await pixel(p, 400, 120, s0.active)).toEqual(queuedWas);
+    // big airbrush strokes painted fast, a second begun while the first still paints its rest, the view zoomed out in the meantime: the
+    // picture shown is the layer over the paper everywhere, in both views, no square of it left out (a person saw squares missing in
+    // the graphics card's view, zoomed out)
+    await command(p, "painting.brush", { id: "airbrush" });
+    await command(p, "painting.size", { px: 600 });
+    const sweep = async (y: number): Promise<void> => {
+      const a0 = await screenOf(p, 80, y), a1 = await screenOf(p, 720, y + 150);
+      await p.mouse.move(a0.x, a0.y);
+      await p.mouse.down();
+      await p.mouse.move(a1.x, a1.y, { steps: 40 });
+      await p.mouse.up();
+    };
+    const offShown = (layer: string): Promise<string[]> => p.evaluate((layer) => {
+      const d = window.__canvastDebug;
+      const bad: string[] = [];
+      for (let y = 8; y < 600; y += 16)
+        for (let x = 8; x < 800; x += 16) {
+          const l = d.paintingPixel(x, y, layer)!, c = d.paintingShownPixel(x, y), a = l[3]! / 255;
+          if (c && [0, 1, 2].some((k) => Math.abs(c[k]! - (l[k]! * a + 255 * (1 - a))) > 24)) bad.push(`${x},${y} shown ${c.slice(0, 3).join(" ")} layer ${l.join(" ")}`);
+        }
+      return bad.length > 6 ? [...bad.slice(0, 6), `${bad.length} in all`] : bad;
+    }, layer);
+    let previewsWas = 0;
+    // (the tests' way to have the preview at once, whatever the machine's speed: a big brush is previewed once it is behind at all)
+    await p.evaluate(() => ((globalThis as { __paintingPreviewAfterMs?: number }).__paintingPreviewAfterMs = -1));
+    for (const gl of [false, true]) {
+      if (gl) await p.evaluate(() => ((globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl = true, window.__canvastDebug.setSetting("painting.gpuCanvas", true)));
+      await sweep(100);
+      await sweep(300);
+      await command(p, "painting.zoomOut");
+      await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + 2);
+      // (the second began while the first still painted: it was previewed at once, then shown in full)
+      expect(await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previews: number }).previews)).toBeGreaterThan(previewsWas);
+      previewsWas = await p.evaluate(() => (window.__canvastDebug.painting() as unknown as { previews: number }).previews);
+      await expect.poll(() => offShown(s0.active), { message: `squares not shown as painted${gl ? ", graphics card" : ""}`, timeout: 5_000 }).toEqual([]);
+      await p.keyboard.press("Control+z");
+      await p.keyboard.press("Control+z");
+      await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+      await command(p, "painting.zoomIn");
+    }
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", false));
+    // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
+    await sweep(100);
+    await p.keyboard.press("Delete");
+    // (shown cleared at once, the paper there, while the stroke may still paint behind)
+    await expect.poll(() => p.evaluate(() => window.__canvastDebug.paintingShownPixel(400, 175)![0]), { timeout: 1_000 }).toBeGreaterThan(240);
+    await expect.poll(async () => (await pixel(p, 400, 175, s0.active))![3], { timeout: 60_000 }).toBe(0);
+    expect((await state(p)).strokes).toBe(strokesWas + 1);
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await pixel(p, 400, 175, s0.active))![3]).toBeGreaterThan(0);
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
     await command(p, "painting.brush", { id: "round-hard" });
     await command(p, "painting.size", { px: 20 });
     // the colour painted with is first in the colour history; the colours from the image are taken; ✕ empties the history
@@ -4997,6 +5051,24 @@ test.describe("the Painting view", () => {
     await bm.getByRole("button", { name: "Activate" }).click();
     await expect.poll(async () => (await state(p)).brushes.some((b) => b.id === "file:Dot_Stamp.kpp")).toBe(true);
     await bm.getByRole("button", { name: "Close" }).click();
+    // a default brush whose tip is a picture of greys (Bristles-2 Flat Rough), over paint: its white paints nothing, as the original's
+    const s1 = await state(p);
+    await command(p, "painting.brush", { id: "round-hard" });
+    await command(p, "painting.size", { px: 120 });
+    await command(p, "painting.colour", { hex: "#202020" });
+    await stroke(p, [[300, 500, 1], [700, 500, 1]]);
+    await command(p, "painting.brush", { id: "file:f)_Bristles-2_Flat_Rough.kpp" });
+    await command(p, "painting.size", { px: 40 });
+    await stroke(p, [[320, 500, 1], [680, 500, 1]]);
+    const light = await p.evaluate((layer) => {
+      const d = window.__canvastDebug, out: string[] = [];
+      for (let y = 476; y <= 524; y += 4) for (let x = 330; x <= 670; x += 4) {
+        const c = d.paintingPixel(x, y, layer)!;
+        if (c[3]! < 250 || c[0]! > 96) out.push(`${x},${y}: ${c.join(" ")}`);
+      }
+      return out.length > 6 ? [...out.slice(0, 6), `${out.length} in all`] : out;
+    }, s1.active);
+    expect(light, `Bristles-2 Flat Rough lightened or cut the paint under it (its options: ${JSON.stringify((await state(p)).brushSensors)})`).toEqual([]);
   });
   test("the selection bar, as the original's: shown only with a selection, below it; its buttons; pinned at the bottom; moved by its grip; Crop to selection with undo and redo", async ({ app }) => {
     const p = app.page;

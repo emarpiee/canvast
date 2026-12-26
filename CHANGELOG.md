@@ -1,5 +1,66 @@
 # Changelog
 
+## 1.4.484 — No frame drops after a quick Clear (2026-12-26)
+
+- **Fixed:** in the painting tool, Delete on the whole layer right after big strokes no longer drops frames for seconds: the strokes stop at once, and are painted from their points only if Undo goes back past the Clear ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Painting.changeLater` / `makeLater`: an undo step made only when an undo goes back past what came after it; `clearAtOnce` (app.ts) stops the strokes still painting and keeps them so, replacing 1.4.483's hidden layer.
+- `globalThis.__paintingPreviewAfterMs`: the tests' way to preview a big brush at once on any machine.
+
+## 1.4.483 — Clear shows at once after a big stroke (2026-12-26)
+
+- **Fixed:** in the painting tool, Delete on the whole layer right after a big stroke shows the layer cleared at once; the stroke is finished behind it, so Undo still brings it back ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `clearAtOnce`: a Clear waiting behind strokes leaves its layer out of the picture (`peek`) and stops showing the earlier strokes' previews until it runs; the preview copy's layer is cleared for strokes begun after it.
+- painting.spec: the cleared layer is shown within a second of Delete; a default grey picture tip (Bristles-2 Flat Rough) never lightens the paint under it.
+
+## 1.4.482 — Delete and Undo wait for a big stroke (2026-12-26)
+
+- **Fixed:** in the painting tool, Delete, Undo or another change made right after a big stroke waits for the stroke to finish, the app going on meanwhile, instead of stopping until it is done ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `act`: a command that changes the painting while strokes still paint returns `wait` and runs once the stroke before it is kept (`afterStrokes`, `runAfter`), before the strokes begun after it.
+- painting.spec: Delete at once after a big airbrush stroke clears after it; two undos bring it back and take it away.
+
+## 1.4.481 — No stop when a setting changes mid-stroke (2026-12-26)
+
+- **Fixed:** in the painting tool, changing the brush, its size or another setting while a big stroke still finishes no longer stops the app until that stroke is done ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `act` settles the strokes only for commands that change or read the painting, no longer for every command while a stroke waits its turn (each keeps its own style since 1.4.480).
+
+## 1.4.480 — Quick preview for big brushes (2026-12-26)
+
+- **Added:** in the painting tool, a big brush that falls behind the pen shows a quick, softer preview of the stroke at once, and the stroke in full replaces it once it is painted; a stroke begun while the last one still finishes is previewed at once too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Painting.previewCopy(k)` / `showSmall` (engine.ts; `smallCopy` shared with `layerPictureSmall`); app.ts: strokes kept in `turns`, a stroke begun behind gets its `Live` at once (its pen, timers and smoother in real time) and its full `StrokeSession` in its turn (`nextTurn`), replacing the event replay of 1.4.476; `keepPreviews` puts waiting previews back over any change.
+- painting.spec: the queued airbrush strokes check that a preview was made and that what is shown matches the layer after.
+
+## 1.4.479 — Shape fill shown whole while drawn (2026-12-26)
+
+- **Fixed:** in the painting tool, a Shapes Fill brush shows its whole shape while it is drawn, never bands of an older outline beside the new one ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `StrokeSession.present`: a shape filled again (`shapeDue`) is shown whole that frame; the per-frame budget is for squares that only gained paint.
+
+## 1.4.478 — A big stroke kept when the next begins at once (2026-12-26)
+
+- **Fixed:** in the painting tool, a stroke begun right after a big one no longer throws the big one away to paint it again from scratch: that held the app for seconds and could leave squares of the big stroke missing from the view ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The painting's commands from the interface run at once once the painting is loaded (`exec` awaited `ensure()` even then): `keepStroke`'s `stroke` command takes the lifted stroke before the next `startStroke` can cancel it.
+- painting.spec: big airbrush strokes, a second begun while the first finishes, zoomed out: what is shown matches the layer, in the 2D and the graphics card views.
+
 ## 1.4.477 — Shape fill keeps up on long strokes (2026-12-26)
 
 - **Fixed:** in the painting tool, a shape fill brush (Shapes Fill) no longer slows down as its stroke gets longer: its outline is filled once a frame, not at every point of the pen, with the very same pixels ([The Painting view](MANUAL.md#the-painting-view)).

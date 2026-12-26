@@ -1195,7 +1195,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if ((await writeSystemClipboard({ image: png })) === "failed") lastCopySize = -1;
   }
   async function exec(a: PaintingAction, o: Record<string, unknown>, ctx: RunContext): Promise<Result> {
-    const ap = await ensure();
+    // (at once when the painting is loaded: a stroke lifted is kept by its command before anything else, so a stroke begun at once after
+    // it never finds it unkept, throws it away and paints it again from its points, which held the app and left squares unshown)
+    const ap = app ?? (await ensure());
     const allowPaint = ctx.caller !== "agent" || TEST_SETUP();
     // (the pies of the person's own, from Settings or an agent: made, renamed, deleted and listed by the pies' own code)
     if (a === "pieList") {

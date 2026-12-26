@@ -197,6 +197,8 @@ interface Step {
   strokes: number;
   /** The next change with this key is merged into it. */
   merge?: string;
+  /** A step not made yet (`later`): what makes it, run only when an undo goes back past what came after it. */
+  later?: () => void;
   /** When it began and ended (ms; a stroke begins when it is first painted): cumulative undo groups steps by them. */
   time: number;
   end: number;
@@ -1030,7 +1032,7 @@ export class Painting {
         i--;
         continue;
       }
-      if (dst.strokes && src.strokes && dst.title === src.title && src.after === dst.before && dst.end - src.time <= c.duration && dst.time - src.end <= c.separation) {
+      if (!dst.later && !src.later && dst.strokes && src.strokes && dst.title === src.title && src.after === dst.before && dst.end - src.time <= c.duration && dst.time - src.end <= c.separation) {
         // (one step from before the first to after the second: the state between them is let go of, by both steps that held it)
         this.drop(src.after);
         this.drop(dst.before);
@@ -1079,14 +1081,44 @@ export class Painting {
   get canRedo(): string | null {
     return this.redoSteps.at(-1)?.title ?? null;
   }
+  /**
+   * A step kept to be made later (strokes a Clear came after, before they were all painted): it counts as made, the painting as it is;
+   * `paint` makes it only if an undo goes back past what came after it (`undo`), so nothing is painted that is never seen.
+   */
+  changeLater(title: string, paint: () => void, strokes = 0): void {
+    this.finishTool();
+    const now = Date.now();
+    this.undoSteps.push({ title, before: this.head, after: this.head, strokes, time: now, end: now, later: paint });
+    this.head.refs += 2;
+    for (const s of this.redoSteps.splice(0)) this.dropStep(s);
+    this.trimHistory();
+    this.strokes += strokes;
+  }
   undo(): string | null {
     this.finishTool();
     const s = this.undoSteps.pop();
     if (!s) return null;
+    if (this.undoSteps.at(-1)?.later) this.makeLater(s);
     this.restore(s.before);
     this.redoSteps.push(s);
     this.strokes -= s.strokes;
     return s.title;
+  }
+  /** The steps kept for later under `s` made now, from the painting as it was before them: `s` then undoes to what they made. */
+  private makeLater(s: Step): void {
+    const later: Step[] = [];
+    while (this.undoSteps.at(-1)?.later) later.unshift(this.undoSteps.pop()!);
+    const redo = this.redoSteps.splice(0);
+    this.restore(later[0]!.before);
+    for (const l of later) {
+      this.dropStep(l);
+      this.strokes -= l.strokes;
+      this.change(l.title, l.later!, l.strokes);
+    }
+    this.redoSteps.push(...redo);
+    this.drop(s.before);
+    s.before = this.head;
+    this.head.refs++;
   }
   redo(): string | null {
     this.finishTool();
@@ -1410,19 +1442,49 @@ export class Painting {
     const key = `${W}x${H}|${this.epoch}|${revs}|${this.images.size}`;
     if (this.small?.key !== key) {
       this.small?.p.dispose();
-      const kx = W / this.width, ky = H / this.height;
-      const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx));
-      for (const m of walk(p.nodes)) if (m.cloneAt) m.cloneAt = { x: m.cloneAt.x * kx, y: m.cloneAt.y * ky };
-      for (const [lid, c] of this.images) {
-        const t = makeCanvas(W, H);
-        ctxOf(t).drawImage(c, 0, 0, W, H);
-        p.images.set(lid, t);
-      }
+      const p = this.smallCopy(W, H);
       this.small = { key, p };
     }
     return this.small.p.layerPicture(id);
   }
   private small: { key: string; p: Painting } | null = null;
+  /** A copy of the painting `W` × `H` (smaller): its pixel layers drawn small from their squares, pictures, clones and moves scaled. */
+  private smallCopy(W: number, H: number): Painting {
+    const kx = W / this.width, ky = H / this.height;
+    const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx));
+    for (const m of walk(p.nodes)) if (m.cloneAt) m.cloneAt = { x: m.cloneAt.x * kx, y: m.cloneAt.y * ky };
+    for (const [lid, c] of this.images) {
+      const t = makeCanvas(W, H);
+      ctxOf(t).drawImage(c, 0, 0, W, H);
+      p.images.set(lid, t);
+    }
+    p.onSelection = this.onSelection;
+    return p;
+  }
+  /**
+   * A copy `k` times the painting's size (k < 1) for a big brush's quick preview: its strokes are painted there first, as fast as the pen
+   * goes, and shown over this painting's picture (`showSmall`) until the stroke itself, painted in full behind them, is shown.
+   */
+  previewCopy(k: number): Painting {
+    return this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)));
+  }
+  /** The box of a copy `k` times this painting's size (its picture `pic`), shown in place of this picture there, a pixel wider for its
+   *  smoothing, until the picture is made again there (`recompose`). */
+  showSmall(pic: Canvas, box: Box, k: number): Box | null {
+    const g = Math.ceil(1 / k), b = clampBox({ x0: Math.floor(box.x0) - g, y0: Math.floor(box.y0) - g, x1: Math.ceil(box.x1) + g, y1: Math.ceil(box.y1) + g }, this.width, this.height);
+    if (!b) return null;
+    const x = ctxOf(this.compCanvas), w = b.x1 - b.x0, h = b.y1 - b.y0;
+    x.save();
+    x.globalCompositeOperation = "copy";
+    x.imageSmoothingEnabled = true;
+    x.beginPath();
+    x.rect(b.x0, b.y0, w, h);
+    x.clip();
+    x.drawImage(pic, b.x0 * k, b.y0 * k, w * k, h * k, b.x0, b.y0, w, h);
+    x.restore();
+    this.onChange(b);
+    return b;
+  }
   private layerPictureNow(id: string): Canvas {
     const out = makeCanvas(this.width, this.height), f = this.find(id);
     if (!f) return out;
@@ -2474,7 +2536,7 @@ export interface Box {
   x1: number;
   y1: number;
 }
-const unite = (a: Box | null, b: Box): Box => (a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : { ...b });
+export const unite = (a: Box | null, b: Box): Box => (a ? { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) } : { ...b });
 /** The smallest box holding both. */
 const union = (a: Box, b: Box): Box => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) });
 const clampBox = (b: Box, w: number, h: number): Box | null => {
@@ -2975,6 +3037,9 @@ export class StrokeSession {
       this.added = null;
       this.shapeFill();
       this.laid();
+      // (the shape filled again is shown whole: its squares shown over several frames mixed the shapes of different moments, bands of
+      // an older outline left beside the new one)
+      most = Infinity;
     }
     let px = 0, all: Box | null = null;
     for (const [k] of this.unshown) {
