@@ -1996,10 +1996,13 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await art()).piece).toBe(0);
     const taken = (await state(p)).colour;
     expect(parseInt(taken.slice(1, 3), 16)).toBeGreaterThan(parseInt(taken.slice(3, 5), 16) + 100);
-    // turned half round, the right half is the clear one
-    await command(p, "painting.gamutMask", { rotation: 180 });
+    // turned half round, the right half is the clear one: by its Turn field, followed while it is dragged (before it is let go)
+    const turn = p.locator("[data-art-rot]:visible").first();
+    await turn.evaluate((el: HTMLInputElement) => ((el.value = "180"), el.dispatchEvent(new Event("input", { bubbles: true }))));
     await p.mouse.click(x2 + (s2 / 2) * 0.93, y2);
     await expect.poll(async () => (await art()).piece).toBe(6);
+    await turn.evaluate((el: HTMLInputElement) => el.dispatchEvent(new Event("change", { bubbles: true })));
+    await expect.poll(() => p.evaluate(() => (JSON.parse(window.__canvastDebug.getSetting("painting.prefs") as string) as { gamut: { rotation: number } }).gamut.rotation)).toBe(180);
     // the Colour panel's disc shows the same mask, as the original's wheel (its toolbar with the disc only); its hues start half a turn from
     // the original's, so the mask is turned with them: the left half of the original's wheel (the reds) is the disc's right half
     await command(p, "painting.gamutMask", { rotation: 0 });
