@@ -140,6 +140,8 @@ let kept: { tip: NativeTip; p: number[]; w: number; h: number; ox: number; oy: n
  * is exact (`dab`: x0 + i + 0.5 − cx), the same wherever the box is: a box made like the last one, its middle as far into it, is the
  * last one's numbers, kept.
  */
+/** Whether `v` is the box `nativeBox` keeps (its numbers stay as they are until another box is kept). */
+export const boxKept = (v: Float64Array | null): boolean => !!v && kept?.v === v;
 export function nativeBox(tip: NativeTip, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): Float64Array | null {
   if (!ready() || w <= 0 || h <= 0 || w > outLen) return null;
   const exact = n === 1 && Number.isInteger(x0) && Number.isInteger(y0) && Number.isInteger(cx * 2) && Number.isInteger(cy * 2) && Math.abs(x0) + Math.abs(y0) + w + h < 2 ** 40;

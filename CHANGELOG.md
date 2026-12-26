@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.505 — Wet brushes lay their paint in one go everywhere (2026-12-27)
+
+- **Fixed:** in the painting tool, a smudge brush mixes its paint and lays it in one go on any single layer, and keeps the shape of its tip from one touch to the next when nothing about it changed, so big wet brushes answer faster, with the same paint ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: the one-pass path also takes a base of its own (the paint where the last dab was, or one colour) for any one layer written; the unit test compares it with two layers written.
+- engine.ts `colourSmudge`: the mask is the last dab's when it comes from the same kept box (`boxKept`), sharpened the same way, with no texture and no selection.
+
 ## 1.4.504 — The speed bench counts the filter work made again (2026-12-27)
 
 ### For developers

@@ -422,17 +422,18 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
   // (laid in the dab's shape: copied in the new way, and in the older way copied or put over, by the smudge length)
   const finalOp: Composite = e.legacy && !e.smearAlpha ? overOp : copyOp;
   const finalOpacity = e.legacy ? clamp01(smudgeRate * opacity) : 1, copy = finalOp === copyOp;
-  if (!base && copy && !alphaLocked && targets.length === 1 && targets[0] === source) {
-    // (the layer is its own paint: each pixel under the dab is read, mixed and laid back in one go, where the dab reaches; what the
-    // steps over the whole dab, then laying it in, would write: each pixel is read before it is written, and mixed in four 32-bit
-    // numbers as there)
-    const t4 = new Float32Array(4);
-    source.rows(dst, (px, ti, bi, len) => {
+  if (copy && !alphaLocked && targets.length === 1 && (base || targets[0] === source)) {
+    // (one layer written: each pixel under the dab mixed and laid in one go, where the dab reaches, from `base` or else the layer's own
+    // pixel (the layer is its own paint: each is read before it is written); what the steps over the whole dab, then laying it in,
+    // would write, mixed in four 32-bit numbers as there)
+    const t4 = new Float32Array(4), from = base;
+    targets[0]!.rows(dst, (px, ti, bi, len) => {
       for (let i = ti, b = bi, j = bi >> 2, end = ti + len; i < end; i += 4, b += 4, j++) {
         const m = mask[j]! * finalOpacity;
         if (m <= 0) continue;
         const p0 = px[i]!, p1 = px[i + 1]!, p2 = px[i + 2]!, p3 = px[i + 3]!;
-        t4[0] = p0, t4[1] = p1, t4[2] = p2, t4[3] = p3;
+        if (from) (t4[0] = from[b]!), (t4[1] = from[b + 1]!), (t4[2] = from[b + 2]!), (t4[3] = from[b + 3]!);
+        else (t4[0] = p0), (t4[1] = p1), (t4[2] = p2), (t4[3] = p3);
         for (const [op, sv, each, rate] of steps) mixOne(op, t4, sv, each ? b : 0, rate);
         if (m >= 1) (px[i] = t4[0]!), (px[i + 1] = t4[1]!), (px[i + 2] = t4[2]!), (px[i + 3] = t4[3]!);
         else {

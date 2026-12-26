@@ -29,7 +29,7 @@ describe("colour smudge, as the original's engine", () => {
     expect(Array.from(p.read({ x: -2, y: 0, w: 1, h: 1 }))).toEqual([0, 0, 0, 0]);
   });
 
-  it("lays a dab on the layer it takes its paint from as on another layer: the same numbers", () => {
+  it("lays a dab on one layer in one go as on two: the same numbers", () => {
     let seed = 7;
     const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
     const px = (): [number, number, number, number] => [rnd() * 255, rnd() * 255, rnd() * 255, rnd() < 0.2 ? 0 : rnd() * 255];
@@ -43,7 +43,8 @@ describe("colour smudge, as the original's engine", () => {
         const dab = { dst, src, mask, colour: Float32Array.of(0.2, 0.1, 0.5, 0.8), opacity: 0.9, colourRate, smudgeRate, maxSmudgeRate: 0.8, radius: 6 };
         const e = engine({ legacy, dulling, smearAlpha, colourOp });
         smudgeDab(e, own, [own], dab, false, new Float32Array(4));
-        smudgeDab(e, from, [other], dab, false, new Float32Array(4));
+        // (two layers written: the steps over the whole dab, then laid in, as before)
+        smudgeDab(e, from, [other, picture(140, 50, () => [0, 0, 0, 0])], dab, false, new Float32Array(4));
         const a = own.read({ x: 60, y: 0, w: 60, h: 50 }), b = other.read({ x: 60, y: 0, w: 60, h: 50 });
         for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) wrong++;
       }

@@ -10,7 +10,7 @@ import { fillOutline } from "./shape-fill";
 import { healPatch } from "./heal";
 import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslToRgb, myPaintMappings, rgbToHsl } from "./mypaint";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
-import { nativeBox, nativeTexture, type NativeTexture } from "./native-dab";
+import { boxKept, nativeBox, nativeTexture, type NativeTexture } from "./native-dab";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
 import { SpeedSmoother } from "./smoothing";
@@ -424,8 +424,9 @@ export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
 /** A colour smudge dab's coverage as exact numbers, kept for the next dab. */
 let smudgeA = new Float64Array(0);
-/** A colour smudge dab's shape, kept for the next dab (each fully written before it is read, and not kept after the dab). */
+/** A colour smudge dab's shape, kept for the next dab: written again unless it is made from the same kept box (`boxKept`) the same way. */
 let smudgeM = new Float32Array(0);
+let smudgeFrom: { cov: Float64Array; sharp: number | null; soft: number } | null = null;
 
 export class LayerPics extends Map<string, Canvas> {
   private readonly cold = new Set<string>();
@@ -4457,37 +4458,45 @@ export class StrokeSession {
     // (each pixel's coverage, kept as exact numbers until the texture and the selection have changed it: the texture worked out by the
     // compiled loop when it can, the same values)
     if (smudgeA.length < rect.w * rect.h) smudgeA = new Float64Array(rect.w * rect.h);
-    if (smudgeM.length < rect.w * rect.h) smudgeM = new Float32Array(rect.w * rect.h);
+    if (smudgeM.length < rect.w * rect.h) {
+      smudgeM = new Float32Array(rect.w * rect.h);
+      smudgeFrom = null;
+    }
     const pre = smudgeA, mask = smudgeM.subarray(0, rect.w * rect.h);
-    for (let y = 0; y < rect.h; y++)
-      for (let x = 0; x < rect.w; x++) {
-        let a = 0;
-        if (cov) a = cov[y * rect.w + x]!;
-        else {
-          for (let sy = 0; sy < n; sy++) {
-            const dy = rect.y + y + (sy + 0.5) * step - my;
-            for (let sx = 0; sx < n; sx++) {
-              const dx = rect.x + x + (sx + 0.5) * step - mx;
-              a += sh.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+    // (the same kept shape, sharpened the same way, with no texture and no selection: the last dab's mask, as it is)
+    const same = !tex && !sel && boxKept(cov) && smudgeFrom?.cov === cov && smudgeFrom.sharp === look.sharpness && smudgeFrom.soft === b.sharpSoftness;
+    if (!same) {
+      for (let y = 0; y < rect.h; y++)
+        for (let x = 0; x < rect.w; x++) {
+          let a = 0;
+          if (cov) a = cov[y * rect.w + x]!;
+          else {
+            for (let sy = 0; sy < n; sy++) {
+              const dy = rect.y + y + (sy + 0.5) * step - my;
+              for (let sx = 0; sx < n; sx++) {
+                const dx = rect.x + x + (sx + 0.5) * step - mx;
+                a += sh.at((dx * cos + dy * sin) * fx, (-dx * sin + dy * cos) * fy);
+              }
             }
+            a *= k8;
           }
-          a *= k8;
+          if (look.sharpness !== null) a = sharpen(a, look.sharpness, b.sharpSoftness);
+          pre[y * rect.w + x] = a;
         }
-        if (look.sharpness !== null) a = sharpen(a, look.sharpness, b.sharpSoftness);
-        pre[y * rect.w + x] = a;
-      }
-    const nt = tex ? (tex as { native?: NativeTexture }).native : undefined;
-    const texDone = !!nt && nativeTexture(nt, rect.x, rect.y, rect.w, rect.h, pre);
-    for (let y = 0; y < rect.h; y++)
-      for (let x = 0; x < rect.w; x++) {
-        let a = pre[y * rect.w + x]!;
-        if (tex && !texDone) a = tex(rect.x + x, rect.y + y, a);
-        if (sel) {
-          const px = rect.x + x, py = rect.y + y;
-          a *= px >= 0 && py >= 0 && px < W && py < H ? sel[py * W + px]! / 255 : 0;
+      const nt = tex ? (tex as { native?: NativeTexture }).native : undefined;
+      const texDone = !!nt && nativeTexture(nt, rect.x, rect.y, rect.w, rect.h, pre);
+      for (let y = 0; y < rect.h; y++)
+        for (let x = 0; x < rect.w; x++) {
+          let a = pre[y * rect.w + x]!;
+          if (tex && !texDone) a = tex(rect.x + x, rect.y + y, a);
+          if (sel) {
+            const px = rect.x + x, py = rect.y + y;
+            a *= px >= 0 && py >= 0 && px < W && py < H ? sel[py * W + px]! / 255 : 0;
+          }
+          mask[y * rect.w + x] = a;
         }
-        mask[y * rect.w + x] = a;
-      }
+      smudgeFrom = !tex && !sel && boxKept(cov) ? { cov: cov!, sharp: look.sharpness, soft: b.sharpSoftness } : null;
+    }
     const opacity = Math.max(0, Math.min(1, look.opacity * this.style.opacity));
     const maxSmudge = b.options.smudge?.value ?? b.strength;
     // (the paint colour taken from the gradient where the pen says, then turned by the brush's Hue, Saturation and Value at this dab)
