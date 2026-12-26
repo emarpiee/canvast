@@ -353,6 +353,27 @@ function mixAll(op: Composite, d: Float32Array, s: Float32Array, each: boolean, 
   for (let i = 0; i < len; i += 4) op(d, i, s, each ? i : 0, rate);
 }
 
+/** `mixAll` for one pixel: `d`'s four numbers mixed with `s` at `j`, the same arithmetic. */
+function mixOne(op: Composite, d: Float32Array, s: Float32Array, j: number, rate: number): void {
+  if (op === copyOp) {
+    if (rate <= 0) return;
+    if (rate >= 1) (d[0] = s[j]!), (d[1] = s[j + 1]!), (d[2] = s[j + 2]!), (d[3] = s[j + 3]!);
+    else for (let k = 0; k < 4; k++) d[k] = d[k]! + (s[j + k]! - d[k]!) * rate;
+    return;
+  }
+  if (op === overOp) {
+    const sa = s[j + 3]! * rate;
+    if (sa <= 0) return;
+    const k = 1 - sa;
+    d[0] = s[j]! * rate + d[0]! * k;
+    d[1] = s[j + 1]! * rate + d[1]! * k;
+    d[2] = s[j + 2]! * rate + d[2]! * k;
+    d[3] = sa + d[3]! * k;
+    return;
+  }
+  op(d, 0, s, j, rate);
+}
+
 /** A dab's working pixels, kept for the next dab (each fully written before it is read): slot 0 the blend, 1 the source moved. */
 const pool: Float32Array<ArrayBuffer>[] = [];
 const scratch = (k: number, len: number): Float32Array<ArrayBuffer> => {
@@ -369,7 +390,6 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
     : dab.colourRate * dab.colourRate * opacity;
   if (e.dulling) sampleColour(source, src, dab.radius, e.legacy ? null : mask, dulled);
   const dullingRate = e.legacy ? 1 : 0.8 * smudgeRate * opacity;
-  let blend: Float32Array;
   // (one colour over the whole dab: its four numbers, then what is filled copied after itself, doubling: a few copies, not one a pixel)
   const fill = (c: Float32Array): Float32Array => {
     const b = scratch(0, n * 4);
@@ -378,37 +398,55 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
     return b;
   };
   const isOver = e.colourOp === overOp;
+  // (what the dab lays in: `base` (null: the layer's own pixels under the dab), then each step mixed over it, as `mixAll` mixes)
+  let base: Float32Array | null = null;
+  const steps: Array<[op: Composite, s: Float32Array, each: boolean, rate: number]> = [];
   if (colourRateOpacity > 0 && e.dulling && !dab.stamp && ((smearOp === overOp && isOver) || (smearOp === copyOp && near1(dullingRate)))) {
     // (the colour sampled and the paint colour mixed once, then laid in: the original's quicker way, the same result)
     const mixed = Float32Array.from(dulled);
     e.colourOp(mixed, 0, colour, 0, colourRateOpacity);
-    if (smearOp === copyOp && near1(dullingRate)) blend = fill(mixed);
-    else {
-      blend = source.read(dst, scratch(0, n * 4));
-      mixAll(smearOp, blend, mixed, false, dullingRate, n * 4);
-    }
+    if (smearOp === copyOp && near1(dullingRate)) base = fill(mixed);
+    else steps.push([smearOp, mixed, false, dullingRate]);
   } else {
     if (!e.dulling) {
       const rate = e.legacy ? 1 : smudgeRate * opacity;
-      if (smearOp === copyOp && near1(rate)) blend = source.read(src, scratch(1, n * 4));
-      else {
-        blend = source.read(dst, scratch(0, n * 4));
-        const from = source.read(src, scratch(1, n * 4));
-        mixAll(smearOp, blend, from, true, rate, n * 4);
-      }
-    } else if (smearOp === copyOp && near1(dullingRate)) blend = fill(dulled);
-    else {
-      blend = source.read(dst, scratch(0, n * 4));
-      mixAll(smearOp, blend, dulled, false, dullingRate, n * 4);
-    }
+      if (smearOp === copyOp && near1(rate)) base = source.read(src, scratch(1, n * 4));
+      else steps.push([smearOp, source.read(src, scratch(1, n * 4)), true, rate]);
+    } else if (smearOp === copyOp && near1(dullingRate)) base = fill(dulled);
+    else steps.push([smearOp, dulled, false, dullingRate]);
     if (colourRateOpacity > 0) {
       const st = dab.stamp;
-      mixAll(e.colourOp, blend, st ?? colour, !!st, colourRateOpacity, n * 4);
+      steps.push([e.colourOp, st ?? colour, !!st, colourRateOpacity]);
     }
   }
   // (laid in the dab's shape: copied in the new way, and in the older way copied or put over, by the smudge length)
   const finalOp: Composite = e.legacy && !e.smearAlpha ? overOp : copyOp;
   const finalOpacity = e.legacy ? clamp01(smudgeRate * opacity) : 1, copy = finalOp === copyOp;
+  if (!base && copy && !alphaLocked && targets.length === 1 && targets[0] === source) {
+    // (the layer is its own paint: each pixel under the dab is read, mixed and laid back in one go, where the dab reaches; what the
+    // steps over the whole dab, then laying it in, would write: each pixel is read before it is written, and mixed in four 32-bit
+    // numbers as there)
+    const t4 = new Float32Array(4);
+    source.rows(dst, (px, ti, bi, len) => {
+      for (let i = ti, b = bi, j = bi >> 2, end = ti + len; i < end; i += 4, b += 4, j++) {
+        const m = mask[j]! * finalOpacity;
+        if (m <= 0) continue;
+        const p0 = px[i]!, p1 = px[i + 1]!, p2 = px[i + 2]!, p3 = px[i + 3]!;
+        t4[0] = p0, t4[1] = p1, t4[2] = p2, t4[3] = p3;
+        for (const [op, sv, each, rate] of steps) mixOne(op, t4, sv, each ? b : 0, rate);
+        if (m >= 1) (px[i] = t4[0]!), (px[i + 1] = t4[1]!), (px[i + 2] = t4[2]!), (px[i + 3] = t4[3]!);
+        else {
+          px[i] = p0 + (t4[0]! - p0) * m;
+          px[i + 1] = p1 + (t4[1]! - p1) * m;
+          px[i + 2] = p2 + (t4[2]! - p2) * m;
+          px[i + 3] = p3 + (t4[3]! - p3) * m;
+        }
+      }
+    });
+    return;
+  }
+  const blend = base ?? source.read(dst, scratch(0, n * 4));
+  for (const [op, sv, each, rate] of steps) mixAll(op, blend, sv, each, rate, n * 4);
   for (const t of targets) t.rows(dst, copy && !alphaLocked ? (px, ti, bi, len) => {
     // (copied in, the most used way, written out on its own: the same numbers)
     for (let i = ti, b = bi, j = bi >> 2, end = ti + len; i < end; i += 4, b += 4, j++) {

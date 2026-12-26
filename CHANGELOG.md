@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.502 — Wet brushes mix their paint in one go (2026-12-27)
+
+- **Fixed:** in the painting tool, a smudge brush that takes its paint from the layer it paints on reads, mixes and lays each pixel in one go, only where its tip reaches, so big wet brushes answer faster, with the same paint ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: what a dab lays in is a base and mixing steps; when the only layer written is the one read and the dab is copied in, each pixel under the tip is read, mixed (`mixOne`, `mixAll`'s arithmetic in four 32-bit numbers) and laid in one pass; `painting-colour-smudge.test.ts` checks it against the passes over a second layer, every engine and mix, to the bit.
+
 ## 1.4.501 — Big smudge brushes work out their shape once (2026-12-27)
 
 - **Fixed:** in the painting tool, a big smudge or clone brush works out the shape of its tip once and keeps it while each dab is the same shape at the same place in its pixels, so big wet brushes answer faster, with the same paint ([The Painting view](MANUAL.md#the-painting-view)).

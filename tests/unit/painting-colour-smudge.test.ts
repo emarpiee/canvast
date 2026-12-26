@@ -29,6 +29,27 @@ describe("colour smudge, as the original's engine", () => {
     expect(Array.from(p.read({ x: -2, y: 0, w: 1, h: 1 }))).toEqual([0, 0, 0, 0]);
   });
 
+  it("lays a dab on the layer it takes its paint from as on another layer: the same numbers", () => {
+    let seed = 7;
+    const rnd = (): number => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const px = (): [number, number, number, number] => [rnd() * 255, rnd() * 255, rnd() * 255, rnd() < 0.2 ? 0 : rnd() * 255];
+    const dst = { x: 70, y: 9, w: 40, h: 30 }, src = { x: 66, y: 12, w: 40, h: 30 }, n = dst.w * dst.h;
+    let wrong = 0;
+    for (const legacy of [false, true]) for (const dulling of [false, true]) for (const smearAlpha of [false, true]) for (const colourOp of [overOp, copyOp])
+      for (const [smudgeRate, colourRate] of [[0.6, 0], [1, 0], [0.4, 0.7], [1, 0.3]] as const) {
+        const cols = Array.from({ length: 140 * 50 }, px);
+        const own = picture(140, 50, (x, y) => cols[y * 140 + x]!), from = picture(140, 50, (x, y) => cols[y * 140 + x]!), other = picture(140, 50, (x, y) => cols[y * 140 + x]!);
+        const mask = new Float32Array(n).map(() => (rnd() < 0.3 ? 0 : rnd() < 0.3 ? 1 : rnd()));
+        const dab = { dst, src, mask, colour: Float32Array.of(0.2, 0.1, 0.5, 0.8), opacity: 0.9, colourRate, smudgeRate, maxSmudgeRate: 0.8, radius: 6 };
+        const e = engine({ legacy, dulling, smearAlpha, colourOp });
+        smudgeDab(e, own, [own], dab, false, new Float32Array(4));
+        smudgeDab(e, from, [other], dab, false, new Float32Array(4));
+        const a = own.read({ x: 60, y: 0, w: 60, h: 50 }), b = other.read({ x: 60, y: 0, w: 60, h: 50 });
+        for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) wrong++;
+      }
+    expect(wrong).toBe(0);
+  });
+
   it("smears: at full smudge length the paint where the last dab was is copied in", () => {
     const p = picture(8, 1, (x) => (x < 4 ? [255, 0, 0, 255] : [0, 0, 255, 255]));
     const dst = { x: 4, y: 0, w: 2, h: 1 }, src = { x: 2, y: 0, w: 2, h: 1 };
