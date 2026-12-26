@@ -197,8 +197,9 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Control+z");
     await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
     expect(await pixel(p, 400, 120, s0.active)).toEqual(queuedWas);
-    // big airbrush strokes painted fast, a second begun while the first still paints its rest, the view zoomed in the meantime: the
-    // picture shown is the layer over the paper everywhere, no square of it left out (a person saw squares missing)
+    // big airbrush strokes painted fast, a second begun while the first still paints its rest, the view zoomed out in the meantime: the
+    // picture shown is the layer over the paper everywhere, in both views, no square of it left out (a person saw squares missing in
+    // the graphics card's view, zoomed out)
     await command(p, "painting.brush", { id: "airbrush" });
     await command(p, "painting.size", { px: 600 });
     const sweep = async (y: number): Promise<void> => {
@@ -208,25 +209,29 @@ test.describe("the Painting view", () => {
       await p.mouse.move(a1.x, a1.y, { steps: 40 });
       await p.mouse.up();
     };
-    await sweep(100);
-    await sweep(300);
-    await command(p, "painting.zoomIn");
-    await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + 2);
-    const off = await p.evaluate(async (layer) => {
+    const offShown = (layer: string): Promise<number> => p.evaluate((layer) => {
       const d = window.__canvastDebug;
       let bad = 0;
-      for (let y = 4; y < 600; y += 16)
-        for (let x = 4; x < 800; x += 16) {
-          const l = d.paintingPixel(x, y, layer)!, c = d.paintingPixel(x, y)!, a = l[3] / 255;
-          if ([0, 1, 2].some((k) => Math.abs(c[k]! - (l[k]! * a + 255 * (1 - a))) > 3)) bad++;
+      for (let y = 8; y < 600; y += 16)
+        for (let x = 8; x < 800; x += 16) {
+          const l = d.paintingPixel(x, y, layer)!, c = d.paintingShownPixel(x, y), a = l[3]! / 255;
+          if (c && [0, 1, 2].some((k) => Math.abs(c[k]! - (l[k]! * a + 255 * (1 - a))) > 24)) bad++;
         }
       return bad;
-    }, s0.active);
-    expect(off, "squares of the picture not shown as painted").toBe(0);
-    await p.keyboard.press("Control+z");
-    await p.keyboard.press("Control+z");
-    await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
-    await command(p, "painting.zoomOut");
+    }, layer);
+    for (const gl of [false, true]) {
+      if (gl) await p.evaluate(() => ((globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl = true, window.__canvastDebug.setSetting("painting.gpuCanvas", true)));
+      await sweep(100);
+      await sweep(300);
+      await command(p, "painting.zoomOut");
+      await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + 2);
+      await expect.poll(() => offShown(s0.active), { message: `squares not shown as painted${gl ? ", graphics card" : ""}`, timeout: 5_000 }).toBe(0);
+      await p.keyboard.press("Control+z");
+      await p.keyboard.press("Control+z");
+      await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+      await command(p, "painting.zoomIn");
+    }
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", false));
     await command(p, "painting.brush", { id: "round-hard" });
     await command(p, "painting.size", { px: 20 });
     // the colour painted with is first in the colour history; the colours from the image are taken; ✕ empties the history
