@@ -19,7 +19,6 @@
 
 ## 1.4.468 — Colour panel tidied (2026-12-26)
 
-- **Changed:** in the painting tool's Colour panel, the colour model's and the view's lists stand at the right end of the colours' row ([The Painting view](MANUAL.md#the-painting-view)).
 - **Fixed:** in the painting tool's Colour panel, the colour history standing beside the selector has its colours in its middle, under its button, and the refresh button of the image's colours is in line with them ([The Painting view](MANUAL.md#the-painting-view)).
 
 ## 1.4.467 — Mixing brushes write each pixel once a frame (2026-12-26)

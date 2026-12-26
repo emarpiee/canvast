@@ -4532,8 +4532,6 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-colours { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-4); }
 /* (the Colour panel's two squares: the one swatch rule, below with the Palette's, sized here) */
 .pt-colours > .pt-swatch { flex: none; width: var(--ctl); }
-/* (the colour model's and the view's lists at the row's right end, away from the colours) */
-.pt-colours > .cp-bar-out { margin-inline-start: auto; }
 /* (the picker's tool buttons in the panel's top right corner, where its row of squares leaves room) */
 .pt-colours > .pt-swatch.is-main { width: calc(var(--ctl) * 1.4); box-shadow: var(--hud-lift); }
 /* the colour history and the colours from the image: a strip standing beside the selector or lying under it, its squares in lines */
