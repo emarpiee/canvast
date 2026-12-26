@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.492 — Big files with many groups and masks draw sooner (2026-12-27)
+
+- **Fixed:** in the painting tool, a big file with many groups and masked layers no longer makes all of them again at each draw, so it opens, answers the pointer and takes a stroke much sooner ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `maskedKept`: the kept squares of masked layers and groups are let go only when another drawing made them (`maskedEra`, one per `composeInto` and idle step); with no room left, a layer is drawn as it is and its squares are not kept. Letting the oldest go made each drawing make every layer's squares again and drop them before the next.
+
 ## 1.4.491 — An opened file is drawn once, with its file and vector layers (2026-12-27)
 
 - **Fixed:** in the painting tool, a file opened with file layers or vector layers is drawn once, with their pictures already made; it was drawn without them, then drawn whole again when they came in, a long wait on a big file ([The Painting view](MANUAL.md#the-painting-view)).

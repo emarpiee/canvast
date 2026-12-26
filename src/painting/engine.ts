@@ -1740,6 +1740,7 @@ export class Painting {
   }
   /** The layers drawn into `x` in the box `b` (cleared first); `keep`: what is kept under the painted layer may be used. */
   private composeInto(x: Ctx, b: Box, keep: boolean): void {
+    this.maskedEra++;
     x.save();
     x.beginPath();
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
@@ -1886,6 +1887,7 @@ export class Painting {
     const step = (d: { timeRemaining(): number }): void => {
       this.warmWait = 0;
       if (this.disposed || this.stand) return;
+      this.maskedEra++;
       const levels: Array<[NonNullable<Painting["under"]>, readonly LayerMeta[]]> = [];
       const at = this.held?.top ?? this.active, u = this.underFor(at, true);
       if (u) levels.push([u, this.nodes]);
@@ -2093,13 +2095,18 @@ export class Painting {
   private readonly tileIds = new WeakMap<object, number>();
   private tileIdCount = 0;
   /** The kept squares of masked layers (each layer's made from one key; a square with nothing in it kept as null), the least lately used let go first. */
-  private readonly masked = new Map<string, { key: string; sq: Map<string, Canvas | null> }>();
+  private readonly masked = new Map<string, { key: string; sq: Map<string, Canvas | null>; era: number }>();
   private maskedCount = 0;
+  /** Which drawing of the painting this is (each `composeInto` and each idle step a new one): the squares a drawing made are not let go
+   *  for more of the same drawing. A painting of more masked layers and groups than the squares kept hold keeps those it made first and
+   *  draws the others each time, as if none were kept; letting go the oldest made each drawing make every layer's again, and throw it
+   *  away before the next (a big file of many groups took minutes to open, and each stroke as long). */
+  private maskedEra = 0;
   private maskedKept(n: LayerMeta, key: string, b: Box, under: Ctx, made: Canvas[]): Canvas | null {
     let k = this.masked.get(n.id);
     if (!k || k.key !== key) {
       if (k) this.dropMasked(n.id);
-      this.masked.set(n.id, (k = { key, sq: new Map() }));
+      this.masked.set(n.id, (k = { key, sq: new Map(), era: this.maskedEra }));
     } else {
       // (used now: last to be let go; the layers inside a group drawn from its kept squares are then the first)
       this.masked.delete(n.id);
@@ -2112,6 +2119,13 @@ export class Painting {
       for (let x = Math.max(0, Math.floor(b.x0 / MASKED_SQ) * MASKED_SQ); x < Math.min(this.width, b.x1); x += MASKED_SQ)
         sqs.push({ x0: x, y0: y, x1: Math.min(this.width, x + MASKED_SQ), y1: Math.min(this.height, y + MASKED_SQ) });
     const missing = sqs.filter((q) => !k.sq.has(`${q.x0},${q.y0}`));
+    k.era = this.maskedEra;
+    // (no room left by what other drawings kept: this layer is drawn as it is, its squares not kept)
+    while (missing.length && this.maskedCount + missing.length > MASKED_MOST) if (!this.dropOldestMasked(n.id, this.maskedEra)) break;
+    if (missing.length && this.maskedCount + missing.length > MASKED_MOST) {
+      if (!k.sq.size) this.masked.delete(n.id);
+      return this.layerImageOwn(n, b, under, made);
+    }
     if (missing.length) {
       const u = missing.reduce((a, q) => ({ x0: Math.min(a.x0, q.x0), y0: Math.min(a.y0, q.y0), x1: Math.max(a.x1, q.x1), y1: Math.max(a.y1, q.y1) }));
       const inner: Canvas[] = [], img = this.layerImageOwn(n, this.needBox(n, u), under, inner);
@@ -2132,7 +2146,7 @@ export class Painting {
         k.sq.set(`${q.x0},${q.y0}`, pic);
       }
       for (const t of inner) this.give(t);
-      while (this.maskedCount > MASKED_MOST) if (!this.dropOldestMasked(n.id)) break;
+      while (this.maskedCount > MASKED_MOST) if (!this.dropOldestMasked(n.id, this.maskedEra)) break;
     }
     const c = this.take(), cx = ctxOf(c);
     made.push(c);
@@ -2149,9 +2163,9 @@ export class Painting {
     return c;
   }
   /** One square of the least recently used other layer let go (false: none left but this layer's). */
-  private dropOldestMasked(keep: string): boolean {
+  private dropOldestMasked(keep: string, era: number): boolean {
     for (const [id, k] of this.masked) {
-      if (id === keep) continue;
+      if (id === keep || k.era === era) continue;
       for (const [at, pic] of k.sq) {
         k.sq.delete(at);
         if (pic) {
