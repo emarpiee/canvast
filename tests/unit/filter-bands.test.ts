@@ -3,7 +3,7 @@ import { bandRows, runBand, type BandJob } from "../../src/painting/filter-band"
 import type { FilterIO, FilterValues } from "../../src/painting/filter-kit";
 import { FILTER_IDS, GENERATOR_IDS, filterDef } from "../../src/painting/filter-registry";
 
-const W = 160, H = 420;
+let W = 160, H = 420;
 /** A picture with edges, flat parts, soft parts and see-through parts, the same each run. */
 function picture(): Uint8ClampedArray {
   const px = new Uint8ClampedArray(W * H * 4);
@@ -52,6 +52,18 @@ describe("a filter worked out in bands of rows (one a core) gives the same pixel
         if (first >= 0) wrong.push(`${id} (${whole ? "layer" : "box"}, bands ${r.rows.join("/")}, first at row ${Math.floor(first / 4 / (box.x1 - box.x0))})`);
       }
     }
+    expect(wrong).toEqual([]);
+  });
+  it("on a tall layer too (sizes that follow the box's height: an FFT along a column, strips)", () => {
+    [W, H] = [48, 1300];
+    const wrong: string[] = [];
+    const big: Array<[string, FilterValues]> = [["blur", { halfWidth: 30, halfHeight: 30 }], ["gaussian blur", { horizRadius: 8, vertRadius: 8 }], ["gaussian blur", { horizRadius: 40, vertRadius: 40 }], ["unsharp", { halfSize: 60 }], ["motion blur", { blurLength: 60, blurAngle: 80 }]];
+    for (const [id, more] of [...[...FILTER_IDS, ...GENERATOR_IDS].map((id): [string, FilterValues] => [id, {}]), ...big]) {
+      if (filterDef(id)!.bands === false) continue;
+      const r = both(id, true, { x0: 0, y0: 0, x1: W, y1: H }, more);
+      if (r && r.one.some((x, i) => x !== r.banded[i])) wrong.push(`${id} ${JSON.stringify(more)} (bands ${r.rows.join("/")})`);
+    }
+    [W, H] = [160, 420];
     expect(wrong).toEqual([]);
   });
   it("big kernels too, worked by the FFT and by long lines (its tiles between the bands)", () => {
