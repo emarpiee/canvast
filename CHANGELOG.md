@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.493 — Smudging brushes paint big dabs sooner (2026-12-27)
+
+- **Fixed:** in the painting tool, brushes that smudge and mix colour (wet paint, knives, flat tips) lay each big dab faster, the same paint as before ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- colour-smudge.ts `smudgeDab`: a dab of one colour is filled by doubling copies (`copyWithin`), not a copy a pixel; copying the dab in (not alpha locked) has its own loop, written out. The same numbers.
+
 ## 1.4.492 — Big files with many groups and masks draw sooner (2026-12-27)
 
 - **Fixed:** in the painting tool, a big file with many groups and masked layers no longer makes all of them again at each draw, so it opens, answers the pointer and takes a stroke much sooner ([The Painting view](MANUAL.md#the-painting-view)).

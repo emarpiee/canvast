@@ -370,9 +370,11 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
   if (e.dulling) sampleColour(source, src, dab.radius, e.legacy ? null : mask, dulled);
   const dullingRate = e.legacy ? 1 : 0.8 * smudgeRate * opacity;
   let blend: Float32Array;
+  // (one colour over the whole dab: its four numbers, then what is filled copied after itself, doubling: a few copies, not one a pixel)
   const fill = (c: Float32Array): Float32Array => {
     const b = scratch(0, n * 4);
-    for (let i = 0; i < n * 4; i += 4) b.set(c, i);
+    b.set(c.subarray(0, 4), 0);
+    for (let done = 4; done < n * 4; done *= 2) b.copyWithin(done, 0, Math.min(done, n * 4 - done));
     return b;
   };
   const isOver = e.colourOp === overOp;
@@ -407,7 +409,25 @@ export function smudgeDab(e: SmudgeEngine, source: ExactPixels, targets: readonl
   // (laid in the dab's shape: copied in the new way, and in the older way copied or put over, by the smudge length)
   const finalOp: Composite = e.legacy && !e.smearAlpha ? overOp : copyOp;
   const finalOpacity = e.legacy ? clamp01(smudgeRate * opacity) : 1, copy = finalOp === copyOp;
-  for (const t of targets) t.rows(dst, (px, ti, bi, len) => {
+  for (const t of targets) t.rows(dst, copy && !alphaLocked ? (px, ti, bi, len) => {
+    // (copied in, the most used way, written out on its own: the same numbers)
+    for (let i = ti, b = bi, j = bi >> 2, end = ti + len; i < end; i += 4, b += 4, j++) {
+      const m = mask[j]! * finalOpacity;
+      if (m <= 0) continue;
+      if (m >= 1) {
+        px[i] = blend[b]!;
+        px[i + 1] = blend[b + 1]!;
+        px[i + 2] = blend[b + 2]!;
+        px[i + 3] = blend[b + 3]!;
+      } else {
+        const p0 = px[i]!, p1 = px[i + 1]!, p2 = px[i + 2]!, p3 = px[i + 3]!;
+        px[i] = p0 + (blend[b]! - p0) * m;
+        px[i + 1] = p1 + (blend[b + 1]! - p1) * m;
+        px[i + 2] = p2 + (blend[b + 2]! - p2) * m;
+        px[i + 3] = p3 + (blend[b + 3]! - p3) * m;
+      }
+    }
+  } : (px, ti, bi, len) => {
     // (mixed straight into the squares the pixels are kept in, a row at a time: `px` at `i`, the dab's pixel at `b`)
     for (let i = ti, b = bi, j = bi >> 2; i < ti + len; i += 4, b += 4, j++) {
       const m = mask[j]! * finalOpacity;
