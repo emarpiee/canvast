@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nativeBox, nativeDab, startNativeDab } from "../../src/painting/native-dab";
+import { nativeBox, nativeDab, nativeTexture, startNativeDab, type NativeTexture } from "../../src/painting/native-dab";
 import { Coverage, flowMode, plainLook } from "../../src/painting/raster";
 import { autoShape, autoTip, pictureShape, type Shape } from "../../src/painting/tip";
 import { TEXTURE_MODES } from "../../src/painting/brushes";
@@ -114,6 +114,13 @@ describe("compiled dab loops", () => {
       for (let y = 0; y < 200; y++) for (let x = 0; x < 300; x++) (a.at(x, y) !== b.at(x, y) && wrong++, a.at(x, y) > 0 && some++);
       expect(wrong, `${mode}${soft ? " soft" : ""}`).toBe(0);
       if (some > 0) painted++;
+      // (and a box of coverages passed through it at once, as colour smudge does: wider than the compiled loop's room, the same values)
+      const w = 700, h = 160, cov = Float64Array.from({ length: w * h }, (_, i) => ((i * 2654435761) >>> 16) / 65535);
+      const got = Float64Array.from(cov);
+      expect(nativeTexture((t as { native?: NativeTexture }).native!, -5, 3, w, h, got)).toBe(true);
+      let off = 0;
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (got[y * w + x] !== t(x - 5, y + 3, cov[y * w + x]!)) off++;
+      expect(off, `box ${mode}${soft ? " soft" : ""}`).toBe(0);
     }
     expect(painted).toBeGreaterThan(TEXTURE_MODES.length);
   });

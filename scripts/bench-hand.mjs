@@ -29,6 +29,7 @@ const page = await app.firstWindow({ timeout: 600_000 });
 page.setDefaultTimeout(600_000);
 await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined" && !document.querySelector(".boot-screen:not([hidden]), .startup-screen:not([hidden])"), null, { timeout: 600_000 });
 const run = (id, o = {}) => page.evaluate(([i, x]) => window.__canvastDebug.runCommand(i, x, "test"), [id, o]);
+await page.evaluate(() => (window.__canvastDebug.setSetting("ui.theme", "dark"), window.__canvastDebug.setSetting("ui.density", "compact")));
 await run("go.painting");
 await page.waitForFunction(() => window.__canvastDebug.painting()?.open === true, null, { timeout: 120_000 });
 const gpu = await page.evaluate(() => { const g = document.createElement("canvas").getContext("webgl2"), e = g?.getExtension("WEBGL_debug_renderer_info"); return g ? (e ? g.getParameter(e.UNMASKED_RENDERER_WEBGL) : g.getParameter(g.RENDERER)) : "none"; });
@@ -58,7 +59,7 @@ await page.evaluate(() => {
     const s = { t0: performance.now(), up: 0, f: [], l: [], strokes: st.strokes, brush: st.brush, size: st.size, view: st.view, points: 0 };
     w.__hs = s;
     requestAnimationFrame(() => frames(s));
-    w.__strokeStart?.();
+    (w.__hq ??= []).push({ start: true });
   }, true);
   document.addEventListener("pointermove", (e) => { if (w.__hs && !w.__hs.up) w.__hs.points += e.getCoalescedEvents?.().length || 1; }, true);
   document.addEventListener("pointerup", () => { if (w.__hs && !w.__hs.up) w.__hs.up = performance.now(); }, true);
@@ -68,21 +69,22 @@ await page.evaluate(() => {
       w.__hs = null;
       const now = performance.now(), gaps = s.f.slice(1).map((t, i) => t - s.f[i]).sort((a, b) => a - b);
       const lt = s.l.map(([t, d]) => [Math.round(t - s.t0), Math.round(d)]);
-      w.__strokeDone?.({ brush: s.brush, size: Math.round(s.size), view: s.view, penDownMs: Math.round(s.up - s.t0), points: s.points, finishAfterUpMs: Math.round(now - s.up), frames: gaps.length, dropped: gaps.filter((g) => g > 33).length, worstFrameMs: Math.round(gaps.at(-1) ?? 0), longTasksMs: lt.reduce((a, [, d]) => a + d, 0), longest: lt.sort((a, b) => b[1] - a[1]).slice(0, 5) });
+      (w.__hq ??= []).push({ brush: s.brush, size: Math.round(s.size), view: s.view, penDownMs: Math.round(s.up - s.t0), points: s.points, finishAfterUpMs: Math.round(now - s.up), frames: gaps.length, dropped: gaps.filter((g) => g > 33).length, worstFrameMs: Math.round(gaps.at(-1) ?? 0), longTasksMs: lt.reduce((a, [, d]) => a + d, 0), longest: lt.sort((a, b) => b[1] - a[1]).slice(0, 5) });
     }
     setTimeout(watch, 50);
   };
   watch();
 });
-const cdp = await page.context().newCDPSession(page);
-await cdp.send("Profiler.enable");
+// (the CPU profile of each stroke, when the browser lets it be taken: without it, the strokes are still timed)
+const cdp = await Promise.race([page.context().newCDPSession(page).then(async (c) => (await c.send("Profiler.enable"), c)), new Promise((r) => setTimeout(() => r(null), 5000))]).catch(() => null);
+console.log(cdp ? "CPU profiles: on" : "CPU profiles: off (the browser did not allow them)");
 let n = 0, profiling = false;
-await page.exposeFunction("__strokeStart", async () => {
-  if (profiling) return;
+const started = async () => {
+  if (profiling || !cdp) return;
   profiling = true;
   await cdp.send("Profiler.start").catch(() => (profiling = false));
-});
-await page.exposeFunction("__strokeDone", async (r) => {
+};
+const done = async (r) => {
   n++;
   const name = `stroke-${String(n).padStart(3, "0")}`;
   if (profiling) {
@@ -92,7 +94,16 @@ await page.exposeFunction("__strokeDone", async (r) => {
   }
   appendFileSync(log, JSON.stringify({ n, ...r }) + "\n");
   console.log(`${name}: ${r.brush} ${r.size} px, pen down ${(r.penDownMs / 1000).toFixed(1)} s, finished ${(r.finishAfterUpMs / 1000).toFixed(1)} s after lift, dropped ${r.dropped}/${r.frames} frames, worst ${r.worstFrameMs} ms`);
-});
+};
+let closed = false;
+app.on("close", () => (closed = true));
+(async () => {
+  while (!closed) {
+    const q = await page.evaluate(() => window.__hq?.splice(0) ?? []).catch(() => []);
+    for (const e of q) await (e.start ? started() : done(e));
+    await new Promise((r) => setTimeout(r, 200));
+  }
+})();
 console.log(`workspace (throwaway): ${ws}\nready: paint by hand. Each stroke is written to ${log}. Close the window when done.`);
 await new Promise((r) => app.on("close", r));
 console.log("closed");

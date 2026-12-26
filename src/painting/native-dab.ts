@@ -79,6 +79,7 @@ interface Exports {
   rand2d(seed: number, x: number, y: number): number;
   rgb_room(len: number): number;
   tex_room(len: number): number;
+  tex_box(x0: number, y0: number, w: number, h: number, mode: number, soft: number, k: number, tw: number, th: number, ox: number, oy: number): number;
   dab(kind: number, x0: number, y0: number, w: number, h: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number): number;
 }
 let made: Exports | null = null;
@@ -170,6 +171,29 @@ export interface NativeTexture {
   readonly k: number;
 }
 let texIn: Float32Array | null = null, rgbIn: Float32Array | null = null;
+/**
+ * The coverages `a` of the box `w` × `h` from painting pixel (x0, y0) (a row after another) passed through the texture `tx` in place, as
+ * `textureFn` passes each: the same values. False when it cannot (not made yet): pass them in JavaScript.
+ */
+export function nativeTexture(tx: NativeTexture, x0: number, y0: number, w: number, h: number, a: Float64Array): boolean {
+  const e = ready();
+  if (!e || w <= 0 || h <= 0 || w > outLen) return false;
+  if (tx.v !== texIn) {
+    const at = e.tex_room(tx.v.length);
+    new Float32Array(e.memory.buffer, at, tx.v.length).set(tx.v);
+    texIn = tx.v;
+  }
+  if (O.buffer !== e.memory.buffer) views(e);
+  const band = Math.max(1, Math.floor(outLen / w));
+  for (let y = 0; y < h; y += band) {
+    const rows = Math.min(band, h - y), n = rows * w, part = a.subarray(y * w, y * w + n);
+    O.set(part);
+    if (!e.tex_box(x0, y0 + y, w, rows, tx.mode, tx.soft ? 1 : 0, tx.k, tx.w, tx.h, tx.ox, tx.oy)) return false;
+    part.set(O.subarray(0, n));
+  }
+  return true;
+}
+
 /**
  * One dab laid on the box from (xa, ya) to (xb, yb) of a stroke's square `tile` (`size` px a side, its corner at (bx, by)), as
  * `Coverage.stamp` lays a dab with no texture, noise or colour of its own: the same values. False when it cannot (then lay it there).

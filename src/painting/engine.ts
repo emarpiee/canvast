@@ -10,7 +10,7 @@ import { fillOutline } from "./shape-fill";
 import { healPatch } from "./heal";
 import { MYPAINT_DEFAULT_JSON, MyPaintBrush, type MyPaintSurface, dabAlpha, hslToRgb, myPaintMappings, rgbToHsl } from "./mypaint";
 import { Coverage, type StampLook, rgbOf, sharpen } from "./raster";
-import { nativeBox } from "./native-dab";
+import { nativeBox, nativeTexture, type NativeTexture } from "./native-dab";
 import { hsvAdjust } from "./hsv";
 import { ExactPixels, type SmudgeEngine, compositeOf, dabRect, smudgeDab, sourceRect } from "./colour-smudge";
 import { SpeedSmoother } from "./smoothing";
@@ -417,6 +417,9 @@ const MASKED_MOST = 256;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
+/** A colour smudge dab's coverage as exact numbers, kept for the next dab. */
+let smudgeA = new Float64Array(0);
+
 export class LayerPics extends Map<string, Canvas> {
   private readonly cold = new Set<string>();
   private readonly used = new Map<string, number>();
@@ -4284,6 +4287,10 @@ export class StrokeSession {
     const sel = this.p.selectionAlpha();
     // (the shape from the tip's compiled loop when it has one: the same values)
     const cov = sh.native ? nativeBox(sh.native, rect.x, rect.y, rect.w, rect.h, n, mx, my, cos, sin, fx, fy) : null;
+    // (each pixel's coverage, kept as exact numbers until the texture and the selection have changed it: the texture worked out by the
+    // compiled loop when it can, the same values)
+    if (smudgeA.length < rect.w * rect.h) smudgeA = new Float64Array(rect.w * rect.h);
+    const pre = smudgeA;
     for (let y = 0; y < rect.h; y++)
       for (let x = 0; x < rect.w; x++) {
         let a = 0;
@@ -4299,7 +4306,14 @@ export class StrokeSession {
           a *= k8;
         }
         if (look.sharpness !== null) a = sharpen(a, look.sharpness, b.sharpSoftness);
-        if (tex) a = tex(rect.x + x, rect.y + y, a);
+        pre[y * rect.w + x] = a;
+      }
+    const nt = tex ? (tex as { native?: NativeTexture }).native : undefined;
+    const texDone = !!nt && nativeTexture(nt, rect.x, rect.y, rect.w, rect.h, pre);
+    for (let y = 0; y < rect.h; y++)
+      for (let x = 0; x < rect.w; x++) {
+        let a = pre[y * rect.w + x]!;
+        if (tex && !texDone) a = tex(rect.x + x, rect.y + y, a);
         if (sel) {
           const px = rect.x + x, py = rect.y + y;
           a *= px >= 0 && py >= 0 && px < W && py < H ? sel[py * W + px]! / 255 : 0;

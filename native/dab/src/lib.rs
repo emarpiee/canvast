@@ -354,3 +354,21 @@ pub extern "C" fn stamp(kind: u32, x0: f64, y0: f64, w: u32, h: u32, n: u32, cx:
         t[k] = (zero + (full - zero) * flow) as f32;
     })
 }
+
+/// The coverages in `out` (`w` × `h`, a row after another, from painting pixel (x0, y0)) passed through a texture (its pattern in
+/// `tex_room`), as `textureFn` passes each: for a brush that works its dabs out in JavaScript (colour smudge), every pixel, the same values.
+#[no_mangle]
+pub extern "C" fn tex_box(x0: f64, y0: f64, w: u32, h: u32, tex_mode: i32, tex_soft: u32, tex_k: f64, tex_w: f64, tex_h: f64, tex_ox: f64, tex_oy: f64) -> u32 {
+    let (w, h) = (w as usize, h as usize);
+    if w * h > OUT || tex_mode < 0 { return 0; }
+    let o = unsafe { &mut *core::ptr::addr_of_mut!(O) };
+    let mut t = texture::Texture::new(tex_w, tex_h, tex_ox, tex_oy, tex_mode, tex_soft != 0, tex_k);
+    let (x0, y0) = (x0 as i64, y0 as i64);
+    for j in 0..h {
+        for i in 0..w {
+            let k = j * w + i;
+            o[k] = t.at(x0 + i as i64, y0 + j as i64, o[k]);
+        }
+    }
+    1
+}
