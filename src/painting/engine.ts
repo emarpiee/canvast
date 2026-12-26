@@ -2192,8 +2192,9 @@ export class Painting {
             for (let y = 0; y < h && !any; y++)
               for (let i = (y * rw + q.x0 - rx0) * 4 + 3, end = i + w * 4; i < end && !any; i += 4) any = all.data[i] !== 0;
             if (any) {
+              // (copied from the picture as it is: the same pixels as putting back what was read, which gives each premultiplied value back)
               pic = makeCanvas(w, h);
-              ctxOf(pic).putImageData(all, rx0 - q.x0, 0, q.x0 - rx0, 0, w, h);
+              ctxOf(pic).drawImage(img!, q.x0, q.y0, w, h, 0, 0, w, h);
               this.maskedCount++;
             }
           }
