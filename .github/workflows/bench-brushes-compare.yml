@@ -1,0 +1,44 @@
+# Two builds' brushes timed on one machine, one after the other (scripts/bench-brushes.mjs): the base, this branch, the base again.
+# The build compared against is named in .github/bench-base (a commit or branch) on the bench branch. Run by pushing a branch named
+# bench/bcmp…
+name: Bench brushes compare
+
+on:
+  push:
+    branches: ["bench/bcmp*"]
+
+permissions:
+  contents: read
+
+env:
+  PRESETS: "i)_Wet_Knife.kpp,i)_Wet_Bristles.kpp,i)_Wet_Smear.kpp"
+  SIZES: "300,1000"
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      # (the original's brush bundles, for the presets)
+      - run: BUNDLES_ONLY=1 bash scripts/brush-compare/run-krita.sh
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Build this branch
+        run: npm run build && cp -r dist /tmp/head
+      - name: Build the base
+        run: |
+          git worktree add /tmp/basesrc "$(cat .github/bench-base)"
+          cd /tmp/basesrc && npm ci && npm run build && cp -r dist /tmp/base
+      - name: Time both, base first, then this branch, then the base again, then this branch again
+        run: |
+          for b in base head base head; do
+            echo "=== $b"
+            CANVAST_BUILD_DIR=/tmp/$b timeout 2400 node scripts/bench-brushes.mjs || echo "=== $b ended: $?"
+          done
