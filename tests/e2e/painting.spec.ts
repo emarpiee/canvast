@@ -565,8 +565,8 @@ test.describe("the Painting view", () => {
     await command(p, "painting.layerSet", { layer: shadows, visible: false });
     await command(p, "painting.layerSet", { layer: shadows, visible: true });
     expect(await Promise.all(twin.map(([x, y]) => pixel(p, x, y)))).toEqual(cloned);
-    await command(p, "painting.undo");
-    await command(p, "painting.undo");
+    // (hidden, shown, the stroke and the Clones Array: four steps)
+    for (let i = 0; i < 4; i++) await command(p, "painting.undo");
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1", "Shadows"]);
   });
 
