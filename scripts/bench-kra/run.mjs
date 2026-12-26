@@ -109,7 +109,9 @@ await run("painting.brush", { id: "round-soft" }).catch(() => undefined);
 await run("painting.layerPick", { layer: layers.find((l) => l.name === "Layer 3")?.id ?? layers[0].id }).catch(() => undefined);
 await step("stroke", stroke);
 // Each part hidden in turn: the painting drawn without it, a stroke and ten idle seconds; the part that changes them most is the cause
-for (const part of process.env.ONE_PART ? [] : layers.filter((l) => l.name.startsWith("Part: "))) {
+// (PARTS: only the parts named, comma-separated, as a comparison of two builds runs a few)
+const only = process.env.PARTS ? new Set(process.env.PARTS.split(",")) : null;
+for (const part of process.env.ONE_PART ? [] : layers.filter((l) => l.name.startsWith("Part: ") && (!only || only.has(l.name.slice(6))))) {
   await step(`hide ${part.name.slice(6)}`, () => run("painting.layerSet", { layer: part.id, visible: false }));
   const rest = await idle(5000);
   await step(`stroke without ${part.name.slice(6)}`, stroke);
