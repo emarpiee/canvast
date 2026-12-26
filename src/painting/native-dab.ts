@@ -4,16 +4,11 @@
  * without waiting; until then, and for a tip with no loop of its own (`Shape.native` left out), the caller reads `at` as before.
  */
 import bytes from "./native/dab.wasm";
+import { StampViews, stampWith, type NativeLay, type NativeTexture, type NativeTip, type StampExports } from "./native-stamp";
 
-/** Which loop a tip is read by, its numbers and its table (`native/dab/src/lib.rs`, `dab`). */
-export interface NativeTip {
-  readonly kind: number;
-  readonly p: readonly number[];
-  readonly table?: Float32Array;
-  /** A colour picture tip's colours (three numbers a pixel of its picture), for its own colour in the stroke. */
-  readonly rgb?: Float32Array;
-}
-interface Exports {
+export type { NativeLay, NativeTexture, NativeTip } from "./native-stamp";
+
+interface Exports extends StampExports {
   memory: WebAssembly.Memory;
   params(): number;
   table(): number;
@@ -88,15 +83,16 @@ let made: Exports | null = null;
 /** Off: everything is worked out in JavaScript, as before the compiled code is ready (for comparing the two). */
 export const native = { on: true };
 const ready = (): Exports | null => (native.on ? made : null);
-let P: Float64Array, T: Float32Array, O: Float64Array, Q: Float32Array, tableLen = 0, outLen = 0, pieceLen = 0, tableIn: Float32Array | null = null;
+let P: Float64Array, T: Float32Array, O: Float64Array, Q: Float32Array, tableLen = 0, outLen = 0, pieceLen = 0;
+/** The views and what was last copied in, shared with `stampWith` (one memory: what one copies in, the other must know). */
+let SV: StampViews | null = null;
 
 function views(e: Exports): void {
   const b = e.memory.buffer;
-  P = new Float64Array(b, e.params(), 32);
-  T = new Float32Array(b, e.table(), (tableLen = e.table_len()));
+  if (SV) SV.make();
+  else SV = new StampViews(e);
+  ({ P, T, Q, tableLen, pieceLen } = SV);
   O = new Float64Array(b, e.out(), (outLen = e.out_len()));
-  Q = new Float32Array(b, e.piece(), (pieceLen = e.piece_len()));
-  tableIn = null;
 }
 /** Made once, at start. */
 export function startNativeDab(): Promise<void> {
@@ -121,9 +117,9 @@ export function nativeDab(tip: NativeTip, x0: number, y0: number, w: number, h: 
   if (!e || w * h > outLen || (tip.table && tip.table.length > tableLen)) return null;
   if (O.buffer !== e.memory.buffer) views(e);
   for (let i = 0; i < tip.p.length; i++) P[i] = tip.p[i]!;
-  if (tip.table && tip.table !== tableIn) {
+  if (tip.table && tip.table !== SV!.tableIn) {
     T.set(tip.table);
-    tableIn = tip.table;
+    SV!.tableIn = tip.table;
   }
   return e.dab(tip.kind, x0, y0, w, h, n, cx, cy, cos, sin, fx, fy) ? O : null;
 }
@@ -144,35 +140,6 @@ export function nativeBox(tip: NativeTip, x0: number, y0: number, w: number, h: 
   return whole;
 }
 
-/** How a dab is laid down by `nativeStamp`, as `Coverage.stamp` works it out (its `cap` and `avg` with Hard flow already in them). */
-export interface NativeLay {
-  reach: number;
-  wash: boolean;
-  hard: boolean;
-  cap: number;
-  avg: number;
-  flow: number;
-  /** Sharpness's threshold, or −1 for none, and its Soften edge. */
-  threshold: number;
-  soften: number;
-  /** The brush's texture, worked out by the compiled stamp (`native/dab/src/texture.rs`); null: none. */
-  texture: NativeTexture | null;
-  /** The dab's colour: one colour, the tip's own (its `rgb`), or none. */
-  tint: readonly [number, number, number] | "tip" | null;
-}
-/** A brush texture as `textureFn` reads it: its pattern's greys (`w` × `h`, repeated from (ox, oy), whole pixels), its mode's place in
- *  `TEXTURE_MODES`, soft or not, and its strength. */
-export interface NativeTexture {
-  readonly v: Float32Array;
-  readonly w: number;
-  readonly h: number;
-  readonly ox: number;
-  readonly oy: number;
-  readonly mode: number;
-  readonly soft: boolean;
-  readonly k: number;
-}
-let texIn: Float32Array | null = null, rgbIn: Float32Array | null = null;
 /**
  * A part of a stroke's square shown as pixels, as `Coverage.pixels` shows it with no mask and no selection: the square `tile` (`size`
  * px a side, its corner at (bx, by)), its colours `colours` (or `rgb` everywhere), from (xa, ya) to (xb, yb), written into `out` (8-bit
@@ -206,10 +173,10 @@ export function nativeCoverBytes(tile: Float32Array, colours: Float32Array | und
 export function nativeTexture(tx: NativeTexture, x0: number, y0: number, w: number, h: number, a: Float64Array): boolean {
   const e = ready();
   if (!e || w <= 0 || h <= 0 || w > outLen) return false;
-  if (tx.v !== texIn) {
+  if (tx.v !== SV!.texIn) {
     const at = e.tex_room(tx.v.length);
     new Float32Array(e.memory.buffer, at, tx.v.length).set(tx.v);
-    texIn = tx.v;
+    SV!.texIn = tx.v;
   }
   if (O.buffer !== e.memory.buffer) views(e);
   const band = Math.max(1, Math.floor(outLen / w));
@@ -227,42 +194,9 @@ export function nativeTexture(tx: NativeTexture, x0: number, y0: number, w: numb
  * `Coverage.stamp` lays a dab with no texture, noise or colour of its own: the same values. False when it cannot (then lay it there).
  */
 export function nativeStamp(tip: NativeTip, tile: Float32Array, size: number, bx: number, by: number, xa: number, ya: number, xb: number, yb: number, n: number, cx: number, cy: number, cos: number, sin: number, fx: number, fy: number, lay: NativeLay, colours: Float32Array | null = null): boolean {
-  const e = ready(), w = xb - xa, h = yb - ya, tint = lay.tint;
-  if (!e || w * h > pieceLen || (tip.table && tip.table.length > tableLen) || (tint && !colours) || (tint === "tip" && !tip.rgb)) return false;
-  if (Q.buffer !== e.memory.buffer) views(e);
-  for (let i = 0; i < tip.p.length; i++) P[i] = tip.p[i]!;
-  if (tip.table && tip.table !== tableIn) {
-    T.set(tip.table);
-    tableIn = tip.table;
-  }
-  const tx = lay.texture;
-  if (tx && tx.v !== texIn) {
-    // (the pattern copied in once; making room may move the memory, so the views are made again)
-    const at = e.tex_room(tx.v.length);
-    new Float32Array(e.memory.buffer, at, tx.v.length).set(tx.v);
-    texIn = tx.v;
-    if (Q.buffer !== e.memory.buffer) views(e);
-  }
-  if (tint === "tip" && tip.rgb !== rgbIn) {
-    const at = e.rgb_room(tip.rgb!.length);
-    new Float32Array(e.memory.buffer, at, tip.rgb!.length).set(tip.rgb!);
-    rgbIn = tip.rgb!;
-    if (Q.buffer !== e.memory.buffer) views(e);
-  }
-  for (let j = 0; j < h; j++) {
-    const o = (ya - by + j) * size + xa - bx;
-    Q.set(tile.subarray(o, o + w), j * w);
-  }
-  const C = tint ? new Float32Array(e.memory.buffer, e.tint(), w * h * 3) : null;
-  if (C) for (let j = 0; j < h; j++) {
-    const o = ((ya - by + j) * size + xa - bx) * 3;
-    C.set(colours!.subarray(o, o + w * 3), j * w * 3);
-  }
-  const one = tint && tint !== "tip" ? tint : null;
-  if (!e.stamp(tip.kind, xa, ya, w, h, n, cx, cy, cos, sin, fx, fy, lay.reach, lay.wash ? 1 : 0, lay.hard ? 1 : 0, lay.cap, lay.avg, lay.flow, lay.threshold, lay.soften, tx ? tx.mode : -1, tx?.soft ? 1 : 0, tx?.k ?? 0, tx?.w ?? 0, tx?.h ?? 0, tx?.ox ?? 0, tx?.oy ?? 0, tint === "tip" ? 2 : one ? 1 : 0, one?.[0] ?? 0, one?.[1] ?? 0, one?.[2] ?? 0)) return false;
-  for (let j = 0; j < h; j++) tile.set(Q.subarray(j * w, j * w + w), (ya - by + j) * size + xa - bx);
-  if (C) for (let j = 0; j < h; j++) colours!.set(C.subarray(j * w * 3, (j + 1) * w * 3), ((ya - by + j) * size + xa - bx) * 3);
-  return true;
+  const e = ready();
+  if (!e || !SV) return false;
+  return stampWith(SV, tip, tile, size, bx, by, xa, ya, xb, yb, n, cx, cy, cos, sin, fx, fy, lay, colours);
 }
 
 /** An FFT's tables for a size: bit-reversed places, then cosines and sines of its first half. */
