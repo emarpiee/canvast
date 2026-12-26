@@ -1347,7 +1347,8 @@ export function createColourPicker(options: PickerOptions = {}): ColourPicker {
     const tall = isPlane ? 1 : ring.offsetHeight / ring.offsetWidth || 1, under = parts.reduce((a, k) => a + k.offsetHeight + gap, 0);
     // (beside: the bar across the top, the ring under it, the other parts in a column of at least SIDE_FIT at its right; whichever way
     // gives the larger ring is taken, so a short or a wide panel puts them beside it, a narrow or a tall one under it)
-    const bar = root.querySelector<HTMLElement>(".cp-bar"), barH = bar && bar.offsetHeight ? bar.offsetHeight + gap : 0;
+    // (the rows across the top, over the ring and its column: the bar and the settings, when they are the picker's own)
+    const barH = [...root.children].reduce((a, k) => (k instanceof HTMLElement && /\bcp-(bar|settings)\b/.test(k.className) && k.offsetHeight ? a + k.offsetHeight + (parseFloat(getComputedStyle(k).marginBottom) || gap) : a), 0);
     const col = Math.min(w, (room - under) / tall);
     // (across, the gap between the ring and its column is the column gap: the row gap may be none when they stand beside each other)
     const across = parseFloat(getComputedStyle(root).columnGap) || gap;

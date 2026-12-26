@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.489 — Colour panel fits without scrolling (2026-12-27)
+
+- **Fixed:** in the painting tool's Colour panel, with the wheel and its fields side by side, the wheel starts at the top, so the colour history under it is no longer cut off with a scrollbar ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- Colour picker: in the row layout with its bar out of it, the ring spans from the first row (it stood under the first field beside it, lower than the room it was sized for); the rows over it are the picker's own bar and settings, with their margins.
+
 ## 1.4.488 — Vector layer shapes stay while a panel is resized (2026-12-27)
 
 - **Fixed:** in the painting tool, a vector layer's shapes no longer vanish while a panel beside the painting is dragged wider or narrower ([The Painting view](MANUAL.md#the-painting-view)).
