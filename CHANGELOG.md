@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.481 — No stop when a setting changes mid-stroke (2026-12-26)
+
+- **Fixed:** in the painting tool, changing the brush, its size or another setting while a big stroke still finishes no longer stops the app until that stroke is done ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `act` settles the strokes only for commands that change or read the painting, no longer for every command while a stroke waits its turn (each keeps its own style since 1.4.480).
+
 ## 1.4.480 — Quick preview for big brushes (2026-12-26)
 
 - **Added:** in the painting tool, a big brush that falls behind the pen shows a quick, softer preview of the stroke at once, and the stroke in full replaces it once it is painted; a stroke begun while the last one still finishes is previewed at once too ([The Painting view](MANUAL.md#the-painting-view)).

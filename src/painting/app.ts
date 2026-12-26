@@ -6967,7 +6967,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // with it. One that only changes the view or the panels leaves it to finish frame by frame: finishing a long stroke's rest at once,
     // for a zoom or a panel opened, held the app for seconds)
     // (strokes that wait are painted first for any command: one that changed the brush would paint them with the new one)
-    if (PAINTING_ACTIONS[a].kind !== "view" || SEES_PAINTING.has(a) || turns.length > 1) settle();
+    if (PAINTING_ACTIONS[a].kind !== "view" || SEES_PAINTING.has(a)) settle();
     const p = painting;
     const needs = (): Done | null => (p ? null : fail("No painting is open."));
     switch (a) {
