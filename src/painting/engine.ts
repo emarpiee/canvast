@@ -20,7 +20,7 @@ import { cloneRef, type RefImage } from "./ref-images";
 import { cloneLayout, emptyLayout, ASSIST_COLOUR, type AssistLayout, type AssistShared } from "./assistants";
 import { GRID_DEFAULTS, GUIDES_DEFAULTS, type GridConfig, type GuidesConfig } from "./guides";
 import type { Composition } from "./compositions";
-import { type Shape, type TipPicture, autoShape, autoTip, colourTip, lightnessBy, pictureShape, tipApplication, tipFrame, tipPicture, tipPictureOf } from "./tip";
+import { type ImageTip, type Shape, type TipPicture, autoShape, autoTip, colourTip, lightnessBy, pictureShape, tipApplication, tipFrame, tipPicture, tipPictureOf } from "./tip";
 import type { ColorizeMeta } from "./colorize";
 import { applyP, drawProjective, invertP, isAffine, isFullMove, moveMatrix, toAffine, type Projective } from "./transform";
 
@@ -2661,6 +2661,41 @@ interface DabShape {
  */
 /** What a stroke keeps of its own place along the line: one of each for each of the Multibrush tool's hands. */
 const HAND_STATE = ["carry", "carryTime", "carryUpdate", "airInterval", "gone", "last", "index", "maxPressure", "average", "startAngle", "lastDab", "speed", "space", "maskCarry", "maskGone", "maskSpace", "maskPen", "cs", "sk", "cv", "pt", "dfPrev", "sh", "br", "mp"] as const;
+/**
+ * A colour picture tip made ready (`colourTip`), kept from stroke to stroke while its picture, the tip's settings, the paint colour, the
+ * gradient and the strength are the same: made again at every stroke, an animated tip of big pictures (one each time it turned to
+ * another) held each stroke's first dabs back. Kept up to `CTIP_BUDGET` bytes, the least lately used let go first.
+ */
+const CTIP_BUDGET = 192 * 2 ** 20;
+const ctipKept = new Map<string, { t: TipPicture; bytes: number }>();
+let ctipBytes = 0;
+const ctipIds = new WeakMap<object, number>();
+let ctipIdNext = 0;
+const idOf = (o: object): number => {
+  let n = ctipIds.get(o);
+  if (n === undefined) ctipIds.set(o, (n = ++ctipIdNext));
+  return n;
+};
+const tipBytes = (t: TipPicture | undefined): number => (t ? t.a.byteLength + (t.rgb?.byteLength ?? 0) + tipBytes(t.smaller) : 0);
+function keptColourTip(pic: TipPicture, tip: ImageTip, paint: readonly [number, number, number], gradient: object | null | undefined,
+  grad: Parameters<typeof colourTip>[3], strength?: number): TipPicture {
+  const key = `${idOf(pic)}\u0000${JSON.stringify(tip)}\u0000${paint.join()}\u0000${gradient ? idOf(gradient) : 0}\u0000${strength ?? 1}`;
+  const had = ctipKept.get(key);
+  if (had) {
+    ctipKept.delete(key);
+    ctipKept.set(key, had);
+    return had.t;
+  }
+  const t = colourTip(pic, tip, paint, grad, strength), bytes = tipBytes(t);
+  ctipKept.set(key, { t, bytes });
+  ctipBytes += bytes;
+  for (const [k, v] of ctipKept) {
+    if (ctipBytes <= CTIP_BUDGET || k === key) break;
+    ctipKept.delete(k);
+    ctipBytes -= v.bytes;
+  }
+  return t;
+}
 /** The squares a stroke's painted pixels wait to be shown in (`present`): only those its dabs touched, never the box round them all. */
 const SHOW_TILE = 64;
 const SHOW_ROW = 1 << 16;
@@ -2726,11 +2761,11 @@ export class StrokeSession {
     this.lightSmudge = style.brush.kind === "smudge" && it.type === "image" && !!ip?.rgba && tipApplication(it, ip) === "lightness";
     const grad = g ? (t: number): [number, number, number, number] | null => { const c = colourAt(g, t); return c && [c[0] * 255, c[1] * 255, c[2] * 255, c[3] * 255]; } : null;
     // (an animated tip's other pictures made ready as each is first painted, the same way)
-    this.ctipMake = it.type === "image" && ip?.rgba ? (pic: TipPicture, s?: number) => colourTip(pic, it, this.lightSmudge ? [127.5, 127.5, 127.5] : rgbOf(style.colour), grad, s) : null;
+    this.ctipMake = it.type === "image" && ip?.rgba ? (pic: TipPicture, s?: number) => keptColourTip(pic, it, this.lightSmudge ? [127.5, 127.5, 127.5] : rgbOf(style.colour), g, grad, s) : null;
     this.ctip = this.ctipMake && ip ? this.ctipMake(ip) : null;
     // (a pixel brush's lightness tip at a weaker Lightness Strength: made again for each strength, in 64 steps, and kept)
     this.ctipAt = it.type === "image" && ip?.rgba && style.brush.kind === "paint" && tipApplication(it, ip) === "lightness"
-      ? (s: number) => colourTip(ip, it, rgbOf(style.colour), grad, s) : null;
+      ? (s: number) => keptColourTip(ip, it, rgbOf(style.colour), g, grad, s) : null;
     // (a pixel brush's texture in Lightness or Gradient mode colours each pixel, as the original's)
     const tm = style.brush.kind === "paint" ? style.brush.texture?.mode : undefined;
     this.dabColours = !this.erase && (dabsHaveColour(style.brush) || !!this.ctip?.rgb || tm === "lightness" || (tm === "gradient" && !!style.gradient));

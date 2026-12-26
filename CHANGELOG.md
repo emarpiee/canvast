@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.466 — Picture tips kept between strokes (2026-12-26)
+
+- **Fixed:** in the painting tool, a brush with a colour picture tip (the knives and brushes of many brought-in bundles, Impasto and other built-in ones) no longer makes its tip ready again at every stroke, and an animated tip at each picture it turns to: the first marks of each stroke came late ([Big brushes](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `keptColourTip` (engine.ts): `colourTip` results kept across strokes by picture, tip settings, paint colour, gradient and strength, up to 192 MB, least lately used let go first. The same tips: the same pixels.
+
 ## 1.4.465 — Only what the brush touched is shown again (2026-12-26)
 
 - **Fixed:** in the painting tool, a fast or long stroke (a diagonal, a zigzag, a big brush) no longer shows the whole box round its new marks again at every frame, which made the paint lag behind the pen: only the squares its marks touched are shown, the first painted first ([Big brushes](MANUAL.md#the-painting-view)).
