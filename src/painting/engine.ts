@@ -581,6 +581,19 @@ export class Painting {
   private strokeAt: number | null = null;
   /** A layer shown in place of a layer's own pixels while a stroke is painted. */
   private stand: { id: string; canvas: Canvas; ensure?: (b: Box | null) => void } | null = null;
+  /**
+   * Layers a tool changes in their own pictures while it is dragged (a transform), under the top layer `top`: drawn as they are at each
+   * step, never from what is kept of them, and what is under `top` kept as for a stroke, so a step draws only them and those over them.
+   */
+  private held: { top: string; ids: ReadonlySet<string> } | null = null;
+  /** The layers a tool is changing as it is dragged (null: none now); `recompose(box, false)` then draws only from `top` up. */
+  hold(top: string | null, ids: Iterable<string> = []): void {
+    this.held = top ? { top, ids: new Set(ids) } : null;
+  }
+  /** The layer whose under-picture a compose may use: the one painted, or the top one a tool is changing. */
+  private get keepId(): string | undefined {
+    return this.stand?.id ?? this.held?.top;
+  }
   /** The stand-in's sheet, its part `b` (null: all of it) ready to be read. */
   private standPic(b: Box | null): Canvas {
     this.stand!.ensure?.(b);
@@ -1653,7 +1666,7 @@ export class Painting {
     x.rect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
     x.clip();
     x.clearRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
-    const kept = keep && this.stand ? this.underFor(this.stand.id, true) : null;
+    const kept = keep && this.keepId ? this.underFor(this.keepId, true) : null;
     if (kept) {
       this.underIn(kept, b);
       // (a stroke's step: what is under its layer, drawn once, then only its layer and those over it: the same pixels, a few layers)
@@ -1795,10 +1808,10 @@ export class Painting {
       this.warmWait = 0;
       if (this.disposed || this.stand) return;
       const levels: Array<[NonNullable<Painting["under"]>, readonly LayerMeta[]]> = [];
-      const u = this.underFor(this.active, true);
+      const at = this.held?.top ?? this.active, u = this.underFor(at, true);
       if (u) levels.push([u, this.nodes]);
-      for (const g of this.groupsTo(this.active)) {
-        const lv = g.passThrough ? null : this.innerFor(g, this.active, true);
+      for (const g of this.groupsTo(at)) {
+        const lv = g.passThrough ? null : this.innerFor(g, at, true);
         if (lv) levels.push([lv, g.children ?? []]);
       }
       const t0 = performance.now();
@@ -1968,9 +1981,9 @@ export class Painting {
    */
   private maskedKey(n: LayerMeta): string | null {
     if (n.kind === "group") return this.groupKey(n);
-    if (n.kind !== "paint" || !n.tiles || this.stand?.id === n.id) return null;
+    if (n.kind !== "paint" || !n.tiles || this.stand?.id === n.id || this.held?.ids.has(n.id)) return null;
     const masks = n.masks?.filter((m) => m.visible && m.opacity > 0 && !this.peek.has(m.id)) ?? [];
-    if (!masks.some((m) => m.mask === "filter") || masks.some((m) => (m.mask !== "filter" && m.mask !== "transparency" && m.mask !== "selection") || this.stand?.id === m.id)) return null;
+    if (!masks.some((m) => m.mask === "filter") || masks.some((m) => (m.mask !== "filter" && m.mask !== "transparency" && m.mask !== "selection") || this.stand?.id === m.id || this.held?.ids.has(m.id))) return null;
     let key = `${this.epoch}|${this.revOf(n.id)}|${this.tileIds.get(n.tiles) ?? this.tileIds.set(n.tiles, ++this.tileIdCount).get(n.tiles)}`;
     for (const m of masks) key += `|${m.id}:${m.mask}:${this.revOf(m.id)}:${m.opacity}:${m.tiles ? (this.tileIds.get(m.tiles) ?? this.tileIds.set(m.tiles, ++this.tileIdCount).get(m.tiles)) : 0}:${JSON.stringify(m.filter ?? null)}`;
     return key;
@@ -1986,7 +1999,7 @@ export class Painting {
     const id = (o: object | undefined): number => (o ? (this.tileIds.get(o) ?? this.tileIds.set(o, ++this.tileIdCount).get(o)!) : 0);
     let key = `${this.epoch}|group|${this.clipToLayer ? 1 : 0}`;
     for (const m of walk([n])) {
-      if (this.stand?.id === m.id || m.kind === "clone" || m.id === this.vectorEditing || (m !== n && hasEffects(m.style))) return null;
+      if (this.stand?.id === m.id || this.held?.ids.has(m.id) || m.kind === "clone" || m.id === this.vectorEditing || (m !== n && hasEffects(m.style))) return null;
       if (m.kind === "mask" && m.mask !== "transparency" && m.mask !== "filter" && m.mask !== "selection" && m.mask !== "transform") return null;
       const img = m.kind === "file" || m.kind === "vector" ? (this.images.get(m.id) ?? undefined) : undefined;
       key += `|${m.id}:${m.kind}:${this.revOf(m.id)}:${m.visible ? 1 : 0}:${m.opacity}:${m.blend}:${m.inherit ? 1 : 0}:${m.passThrough ? 1 : 0}:${this.peek.has(m.id) ? 1 : 0}:${m.channels?.map(Number).join("") ?? ""}:${id(m.tiles)}:${id(img)}:${m.fill ?? ""}:${m.mask ?? ""}:${JSON.stringify([m.gen ?? null, m.filter ?? null, m.transform ?? null])}`;
@@ -2082,7 +2095,7 @@ export class Painting {
     if (n.kind === "paint") src = this.pixels(n.id, b, made);
     else if (n.kind === "group") {
       const [c, cx] = sheet();
-      const kids = n.children ?? [], lv = this.stand ? this.innerFor(n, this.stand.id, true) : null;
+      const kids = n.children ?? [], lv = this.keepId ? this.innerFor(n, this.keepId, true) : null;
       if (lv) {
         // (a stroke's step inside this group: its layers under the painted one drawn once, then only the painted one and those over it)
         this.underIn(lv, b, kids);

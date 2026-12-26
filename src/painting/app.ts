@@ -4898,6 +4898,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const p = painting, t = tf;
     if (!p || !t) return;
     const m = tfMap(t, true);
+    // (only its layers change: what is under them is kept, as for a stroke, and each step draws them and those over them; the same pixels)
+    p.hold(t.root, t.copies.keys());
     for (const [id, copy] of t.copies) {
       if (!t.paste) {
         ops.transformPixels(p.canvases.get(id)!, t.sel, m, copy);
@@ -4908,7 +4910,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       cx.drawImage(copy, 0, 0);
       cx.drawImage(ops.transformedCopy(t.paste, m), 0, 0);
     }
-    p.recompose(null);
+    p.recompose({ x0: 0, y0: 0, x1: p.width, y1: p.height }, false);
     redraw();
     toolOptions.draw();
   }
@@ -4934,6 +4936,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function transformRestore(): void {
     const p = painting, t = tf;
     if (!p || !t) return;
+    p.hold(null);
     for (const [id, copy] of t.copies) {
       const cx = ctxOf(p.canvases.get(id)!);
       cx.clearRect(0, 0, p.width, p.height);

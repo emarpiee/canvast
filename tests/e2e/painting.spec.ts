@@ -2752,12 +2752,19 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "transform" });
     await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 100, y0: 100, x1: 300, y1: 200 });
     // the bottom-right corner dragged to (500, 300): twice the size, the top-left corner kept
+    // (each step of the drag draws only the layer and those over it: what is under it, the paper, kept as for a stroke)
+    const used = async (): Promise<number> => ((await state(p)) as unknown as { under: { used: number } }).under.used;
+    const used0 = await used();
     const a = await screenOf(p, 300, 200), b = await screenOf(p, 500, 300);
     await p.mouse.move(a.x, a.y);
     await p.mouse.down();
     await p.mouse.move(b.x, b.y, { steps: 8 });
     await p.mouse.up();
     await expect.poll(async () => Math.round(((await tf())?.args.sx ?? 0) * 100)).toBe(200);
+    expect(await used()).toBeGreaterThan(used0);
+    // the painting shows it as it is dragged: green over the paper there, the paper white past it
+    expect((await pixel(p, 450, 280))!.slice(0, 3)).toEqual([0, 255, 0]);
+    expect((await pixel(p, 600, 400))!.slice(0, 3)).toEqual([255, 255, 255]);
     expect(Math.round(((await tf())?.args.sy ?? 0) * 100)).toBe(200);
     // its fields show it: width and height 200 %
     await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();

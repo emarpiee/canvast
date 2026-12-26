@@ -1259,21 +1259,44 @@ function drawBend(x: CanvasRenderingContext2D, from: Canvas, b: Bend): void {
 }
 
 /** A canvas's pixels (those of the selection, when there is one) drawn again through a matrix. Also shows a transform as it is dragged. */
+/** What a transform shown as it is dragged moves of a layer kept as it was (`from`): the part in the selection, made once for that
+ *  selection, not at every step (with no selection the layer itself). */
+const heldPart = new WeakMap<Canvas, { sel: Canvas; part: Canvas }>();
 export function transformPixels(c: Canvas, sel: Canvas | null, m: AnyMatrix, from: Canvas = c): void {
-  const w = c.width, hh = c.height, copy = makeCanvas(w, hh), cx = ctxOf(copy);
-  cx.drawImage(from, 0, 0);
-  const x = ctxOf(c);
+  const w = c.width, hh = c.height, x = ctxOf(c);
+  let copy: Canvas;
   if (from !== c) {
+    // (shown as it is dragged: `from` stays as it was, so what moves is read from it, not copied again at each step)
     x.clearRect(0, 0, w, hh);
-    x.drawImage(from, 0, 0);
+    if (sel) {
+      let kept = heldPart.get(from);
+      if (kept?.sel !== sel) {
+        const part = kept?.part ?? makeCanvas(w, hh), px = ctxOf(part);
+        px.clearRect(0, 0, w, hh);
+        px.drawImage(from, 0, 0);
+        px.globalCompositeOperation = "destination-in";
+        px.drawImage(sel, 0, 0);
+        px.globalCompositeOperation = "source-over";
+        heldPart.set(from, (kept = { sel, part }));
+      }
+      copy = kept.part;
+      x.drawImage(from, 0, 0);
+      x.globalCompositeOperation = "destination-out";
+      x.drawImage(sel, 0, 0);
+      x.globalCompositeOperation = "source-over";
+    } else copy = from;
+  } else {
+    copy = makeCanvas(w, hh);
+    const cx = ctxOf(copy);
+    cx.drawImage(from, 0, 0);
+    if (sel) {
+      cx.globalCompositeOperation = "destination-in";
+      cx.drawImage(sel, 0, 0);
+      x.globalCompositeOperation = "destination-out";
+      x.drawImage(sel, 0, 0);
+      x.globalCompositeOperation = "source-over";
+    } else x.clearRect(0, 0, w, hh);
   }
-  if (sel) {
-    cx.globalCompositeOperation = "destination-in";
-    cx.drawImage(sel, 0, 0);
-    x.globalCompositeOperation = "destination-out";
-    x.drawImage(sel, 0, 0);
-    x.globalCompositeOperation = "source-over";
-  } else x.clearRect(0, 0, w, hh);
   if (isBend(m)) return drawBend(x, copy, m);
   if (m.length === 9 && !tfm.isAffine(m)) return tfm.drawProjective(x, copy, m);
   const a = m.length === 9 ? tfm.toAffine(m) : m;

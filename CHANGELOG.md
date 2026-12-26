@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.452 — Smoother transform (2026-12-26)
+
+- **Fixed:** in the painting tool, dragging a Transform box no longer draws every layer of the painting again at each move: the layers under the one transformed are kept as for a stroke, and the layer is no longer copied whole at each move, so a transform follows the pen on a big painting; it looks the same ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `Painting.hold(top, ids)`: layers a tool changes in place while dragged; `composeInto` keeps what is under `top` (`keepId`, as `stand`), the masked and group caches skip held layers, `warmUnder` warms under `top`. `transformPreview` composes with `looks = false`; `transformPixels` reads the kept layer and keeps the selected part once per selection. `painting.spec.ts`: the drag uses what is kept under, and shows the transform.
+
 ## 1.4.451 — Painting windows and chips (2026-12-26)
 
 - **Fixed:** in the painting tool, a window that asks OK or Cancel no longer darkens the painting, and opens at a dialog's width instead of the widest list's; Width and its link button sit on one line ([The Painting view](MANUAL.md#the-painting-view)).
