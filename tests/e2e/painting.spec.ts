@@ -209,15 +209,15 @@ test.describe("the Painting view", () => {
       await p.mouse.move(a1.x, a1.y, { steps: 40 });
       await p.mouse.up();
     };
-    const offShown = (layer: string): Promise<number> => p.evaluate((layer) => {
+    const offShown = (layer: string): Promise<string[]> => p.evaluate((layer) => {
       const d = window.__canvastDebug;
-      let bad = 0;
+      const bad: string[] = [];
       for (let y = 8; y < 600; y += 16)
         for (let x = 8; x < 800; x += 16) {
           const l = d.paintingPixel(x, y, layer)!, c = d.paintingShownPixel(x, y), a = l[3]! / 255;
-          if (c && [0, 1, 2].some((k) => Math.abs(c[k]! - (l[k]! * a + 255 * (1 - a))) > 24)) bad++;
+          if (c && [0, 1, 2].some((k) => Math.abs(c[k]! - (l[k]! * a + 255 * (1 - a))) > 24)) bad.push(`${x},${y} shown ${c.slice(0, 3).join(" ")} layer ${l.join(" ")}`);
         }
-      return bad;
+      return bad.length > 6 ? [...bad.slice(0, 6), `${bad.length} in all`] : bad;
     }, layer);
     for (const gl of [false, true]) {
       if (gl) await p.evaluate(() => ((globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl = true, window.__canvastDebug.setSetting("painting.gpuCanvas", true)));
@@ -225,7 +225,7 @@ test.describe("the Painting view", () => {
       await sweep(300);
       await command(p, "painting.zoomOut");
       await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + 2);
-      await expect.poll(() => offShown(s0.active), { message: `squares not shown as painted${gl ? ", graphics card" : ""}`, timeout: 5_000 }).toBe(0);
+      await expect.poll(() => offShown(s0.active), { message: `squares not shown as painted${gl ? ", graphics card" : ""}`, timeout: 5_000 }).toEqual([]);
       await p.keyboard.press("Control+z");
       await p.keyboard.press("Control+z");
       await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
