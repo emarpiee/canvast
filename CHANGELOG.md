@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.450 — Options popover (2026-12-26)
+
+- **Fixed before release:** a chip's popover in the painting's options bar no longer starts with a stray line over its first group ([Painting settings](MANUAL.md#painting-settings)).
+
+### For developers
+
+- `painting.spec.ts`: the shape tools draw below the options bar; the Layers title bar and look include the Checkpoints button.
+
 ## 1.4.449 — Checkpoints in the Layers panel (2026-12-26)
 
 - **Changed:** in the painting tool, the checkpoints are no longer a panel of their own: the **Checkpoints** button beside the Layers panel's filter splits the panel in two, the picked layer's checkpoints under its layers ([Checkpoints](MANUAL.md#checkpoints)).

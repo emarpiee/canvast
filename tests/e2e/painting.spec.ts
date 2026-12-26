@@ -1239,9 +1239,10 @@ test.describe("the Painting view", () => {
     await command(p, "painting.tool", { tool: "rectangle" });
     await expect(opts.locator(".adj-group-head h4")).toHaveText(["Geometry options", "Size"]);
     await command(p, "painting.shapeOptions", { tool: "rectangle", fill: "fg" });
-    await drag([400, 50], [600, 150]);
-    await expect.poll(() => rgb(500, 100)).not.toEqual([255, 255, 255]);
-    expect(await rgb(650, 100)).toEqual([255, 255, 255]);
+    // (below the options bar, which floats over the painting's top, as the canvas view's)
+    await drag([400, 80], [600, 180]);
+    await expect.poll(() => rgb(500, 130)).not.toEqual([255, 255, 255]);
+    expect(await rgb(650, 130)).toEqual([255, 255, 255]);
     expect((await state(p)).undo).toBe("Draw rectangle");
     // a width typed in is fixed: the next one is that wide whatever the drag
     await expect(opts.getByRole("button", { name: "Fix the width" })).toHaveAttribute("aria-pressed", "false");
@@ -5693,7 +5694,7 @@ test.describe("the Painting view", () => {
     await right.getByRole("tab", { name: "Layers" }).click();
     await layersTitle.getByRole("button", { name: "Lock Layers in place" }).click();
     await expect.poll(async () => (await dk()).fixed).toEqual(["layers"]);
-    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Unlock Layers", "Filter the layers", "Panel settings", "Close Layers"]);
+    expect(await namesOf(layersTitle.getByRole("button"))).toEqual(["Unlock Layers", "Checkpoints", "Filter the layers", "Panel settings", "Close Layers"]);
     await expect(layersTitle.getByRole("button", { name: "Close Layers" })).toBeDisabled();
     const moved = (await p.evaluate(() => window.__canvastDebug.runCommand("painting.dockPanel", { panel: "layers", area: "left" }, "test"))) as { ok: boolean; error?: string };
     expect(moved.ok).toBe(false);
@@ -5874,9 +5875,9 @@ test.describe("the Painting view", () => {
   test("the Layers panel's settings, as the original's: the pictures' size and the indent as sliders, the blending info and its opacity, inline, and the boxes that pick layers; kept with the workspace", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
-    type Lk = { layersView: { thumb: number; indent: number; info: string; infoOpacity: number; inline: boolean; checkboxes: boolean } };
+    type Lk = { layersView: { thumb: number; indent: number; info: string; infoOpacity: number; inline: boolean; checkboxes: boolean; checkpoints: boolean } };
     const look = async (): Promise<Lk["layersView"]> => ((await p.evaluate(() => window.__canvastDebug.painting())) as unknown as Lk).layersView;
-    expect(await look()).toEqual({ thumb: 20, indent: 50, info: "none", infoOpacity: 55, inline: false, checkboxes: true });
+    expect(await look()).toEqual({ thumb: 20, indent: 50, info: "none", infoOpacity: 55, inline: false, checkboxes: true, checkpoints: false });
     const panel = p.getByTestId("painting-layers");
     await p.getByTestId("painting-title-layers").getByRole("button", { name: "Panel settings" }).click();
     const menu = p.getByRole("menu", { name: "Panel settings" });

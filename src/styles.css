@@ -4465,6 +4465,8 @@ button.pl-col-title { flex: 1; min-width: 0; text-align: start; background: tran
 .pt-panel { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--s-4); padding: var(--s-4) var(--s-6); min-width: 0; }
 .pt-panel > * { min-width: 0; }
 .pt-rows { display: grid; gap: var(--s-2); }
+/* (in a chip's popover the first group needs no line over it: the popover's own edge is there) */
+.vchip-pop > .pt-rows > .adj-group:first-child { padding-top: 0; border-top: 0; }
 .pt-pie-tagrow { display: flex; align-items: center; gap: var(--s-2); }
 .pt-pie-tagrow select { flex: 1 1 auto; min-width: 0; }
 .pt-pie-name-row .prompt-input { width: 100%; box-sizing: border-box; }
