@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.499 — A stroke on a big file ends without redrawing all of it (2026-12-27)
+
+- **Fixed:** in the painting tool, a stroke kept, an undo or a redo on a file with many filters and masks draws again only as far round as the layers that see it carry the change; it counted every filter of the file, so the end of each stroke drew most of the picture again ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts: `change` and `restore` pass the layers whose pixels changed to `redraw` → `recompose(box, false, ids)`; `readersOf` takes several layers (each must be one of the painting's, else every layer counts).
+
 ## 1.4.498 — The desktop app's helpers start with the painting (2026-12-27)
 
 - **Fixed:** in the desktop app, the painting's helpers on the other cores start as soon as the painting tool opens, not at the first big dab: the first strokes are shared too ([The Painting view](MANUAL.md#the-painting-view)).

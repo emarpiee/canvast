@@ -989,7 +989,7 @@ export class Painting {
     this.finishTool();
     const was = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
     const out = fn();
-    const box = this.dirtyBox();
+    const box = this.dirtyBox(), painted = [...this.dirty.keys()];
     for (const n of walk(this.nodes)) if (n.tiles && this.dirty.has(n.id)) this.commitTiles(n);
     for (const id of this.dirty.keys()) this.dirty.delete(id);
     const after = this.snapshot(), last = this.undoSteps.at(-1);
@@ -1010,7 +1010,7 @@ export class Painting {
     this.trimHistory();
     this.strokes += strokes;
     const changed = this.look() !== was;
-    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed);
+    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
     this.trimPics();
     return out;
   }
@@ -1145,12 +1145,12 @@ export class Painting {
     for (const t of was.values()) this.bank.releaseAll(t);
     this.nodes = s.nodes.map(cloneMeta);
     for (const n of walk(this.nodes)) if (n.tiles) this.bank.holdAll(n.tiles);
-    const live = new Set<string>();
+    const live = new Set<string>(), painted: string[] = [];
     for (const n of walk(this.nodes)) {
       if (!n.tiles) continue;
       live.add(n.id);
       const diff = this.syncPic(n.id, was.get(n.id), n.tiles);
-      if (diff.length) this.bump(n.id);
+      if (diff.length) (this.bump(n.id), painted.push(n.id));
       for (const d of diff) {
         const [tx, ty] = tileOf(d.key);
         const t = { x0: tx * TILE, y0: ty * TILE, x1: Math.min(this.width, (tx + 1) * TILE), y1: Math.min(this.height, (ty + 1) * TILE) };
@@ -1174,14 +1174,15 @@ export class Painting {
     s.refs++;
     this.head = s;
     const changed = this.look() !== looked;
-    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed);
+    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
     this.trimPics();
   }
   /** The picture drawn again where pixels (`box`) or the layers' look (`looks`) changed, and only there. */
-  private redraw(box: Box | null, looks: Box | "all" | null, selection = false): void {
+  /** `from`: the layers whose pixels changed (only pixels: with the look changed too, every layer counts). */
+  private redraw(box: Box | null, looks: Box | "all" | null, selection = false, from?: readonly string[]): void {
     if (looks === "all") return this.recompose(null);
     const b = box && looks ? { x0: Math.min(box.x0, looks.x0), y0: Math.min(box.y0, looks.y0), x1: Math.max(box.x1, looks.x1), y1: Math.max(box.y1, looks.y1) } : (box ?? looks);
-    if (b) this.recompose(b, !!looks);
+    if (b) this.recompose(b, !!looks, looks || !from?.length ? undefined : from);
     // (the selection changed, not the picture: the view is told, for what it shows over it)
     if (selection && !looks) this.onChange(null);
   }
@@ -1630,7 +1631,7 @@ export class Painting {
   // ---- drawing the painting
 
   /** Draw the layers into `comp` (all of it, or the box). */
-  recompose(box: Box | null, looks = !box, from?: string): void {
+  recompose(box: Box | null, looks = !box, from?: string | readonly string[]): void {
     if (looks) this.epoch++; // (the layers' look changed: what is kept under the painted layer is made again)
     // (a change shows as far round it as the effects carry it: those that see it, when the layer it is on is known)
     const readers = box && from !== undefined ? this.readersOf(from) : null;
@@ -2363,15 +2364,17 @@ export class Painting {
    * in a list holding it (inside groups passing through too) the filter layers and those taking the alpha under them; a clone of any of
    * those, and what follows it the same way. Null when it cannot be told (no such layer): then every layer counts.
    */
-  private readersOf(id: string): ReadonlySet<LayerMeta> | null {
-    const out = new Set<LayerMeta>(), sources = new Set([id]);
-    let found = false;
+  private readersOf(from: string | readonly string[]): ReadonlySet<LayerMeta> | null {
+    const ids = typeof from === "string" ? [from] : from;
+    const out = new Set<LayerMeta>(), sources = new Set(ids);
+    // (every layer changed must be one of the painting's: one that is not (gone, or not a layer) counts every layer)
+    const all = new Set([...walk(this.nodes)].map((m) => m.id));
+    const found = ids.length > 0 && ids.every((id) => all.has(id));
     const holds = (n: LayerMeta): boolean => [...walk([n])].some((m) => sources.has(m.id));
     const go = (list: readonly LayerMeta[], under: boolean): boolean => {
       let reads = under;
       for (const n of list) {
         if (holds(n)) {
-          found = true;
           out.add(n);
           if (n.children) go(n.children, false);
           reads = true;
