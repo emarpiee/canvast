@@ -30,13 +30,15 @@ jobs:
         run: |
           git worktree add /tmp/basesrc "$(cat .github/bench-base)"
           cd /tmp/basesrc && npm ci && node scripts/build.mjs --readable && cp -r dist /tmp/base
+      # (.github/bench-file on the bench branch: the parts of the painting, comma-separated, for a big file of a more usual kind)
       - name: Make the big test painting
-        run: node scripts/bench-kra/make.mjs big-test.kra 6000 4000
+        run: node scripts/bench-kra/make.mjs big-test.kra 6000 4000 $(cat .github/bench-file 2>/dev/null)
       - name: Time both, this branch first, then the base
         env:
           OPEN_LIMIT: "600000"
           PARTS: ${{ vars.BENCH_PARTS || 'groups,passthrough' }}
           STROKES: "12"
+          LAYER: top
         run: |
           for b in head base; do
             echo "=== $b"

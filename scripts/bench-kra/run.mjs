@@ -117,10 +117,24 @@ const stroke = async () => {
   await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, want, { timeout: 60000 });
 };
 await run("painting.brush", { id: "round-soft" }).catch(() => undefined);
-await run("painting.layerPick", { layer: layers.find((l) => l.name === "Layer 3")?.id ?? layers[0].id }).catch(() => undefined);
+// (LAYER=top: the highest painted layer, as a person most often paints on the top of a big file; else Layer 3, near the bottom)
+const pick = process.env.LAYER === "top" ? [...layers].reverse().find((l) => l.kind === "paint" && !l.name.startsWith("Part: ")) : layers.find((l) => l.name === "Layer 3");
+await run("painting.layerPick", { layer: pick?.id ?? layers[0].id }).catch(() => undefined);
 await step("stroke", stroke);
 // (STROKES: more strokes in a row, as a person paints on: what memory they leave, and whether it is given back)
 for (let i = 2; i <= Number(process.env.STROKES ?? 1); i++) await step(`stroke ${i}`, stroke);
+// (a long stroke at hand speed, a move every 16 ms for five seconds: its longest stop is the hiccup a person feels while painting)
+const longStroke = async () => {
+  const want = (await state()).strokes + 1;
+  await page.mouse.move(mid.x - 300, mid.y - 100);
+  await page.mouse.down();
+  for (let i = 1; i <= 300; i++) { await page.mouse.move(mid.x - 300 + (i % 150) * 4, mid.y - 100 + Math.sin(i / 9) * 150 + (i > 150 ? 60 : 0)); await wait(16); }
+  await page.mouse.up();
+  await page.waitForFunction((n) => window.__canvastDebug.painting().strokes >= n, want, { timeout: 60000 });
+};
+await step("long stroke", longStroke);
+// (undo and redo of the last stroke, each until it is drawn)
+for (const [name, id] of [["undo", "painting.undo"], ["redo", "painting.redo"], ["undo again", "painting.undo"], ["redo again", "painting.redo"]]) await step(name, () => run(id));
 // Each part hidden in turn: the painting drawn without it, a stroke and ten idle seconds; the part that changes them most is the cause
 // (PARTS: only the parts named, comma-separated, as a comparison of two builds runs a few)
 const only = process.env.PARTS ? new Set(process.env.PARTS.split(",")) : null;
