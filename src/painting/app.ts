@@ -4693,7 +4693,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     for (const l of turns) if (l.pre && !l.preEnded) l.pre.present();
     const c = v.changed;
     v.changed = null;
-    if (!c) return;
+    if (!c || !turns.some((t) => t.pre)) return;
     const box = { x0: c.x0 / v.k, y0: c.y0 / v.k, x1: c.x1 / v.k, y1: c.y1 / v.k };
     showingPreview = true;
     try {
@@ -4725,6 +4725,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function dropPreview(l: Live): void {
     l.pre = null;
     l.preBox = null;
+    // (the last one: what it painted there and was not shown yet is never shown, no stroke's box holding it to be drawn again)
+    if (pv && !turns.some((t) => t.pre)) {
+      if (pv.frame) cancelAnimationFrame(pv.frame);
+      pv.frame = 0;
+      pv.changed = null;
+    }
   }
   function enqueue(l: Live, pts: readonly StrokePoint[]): void {
     const now = performance.now();
