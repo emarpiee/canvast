@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.558 — New Document's preset cards scroll under their heading (2026-12-28)
+
+- **Fixed before release:** **New Document**'s preset cards now scroll in their own list, under a heading that stays ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- The wrapper the preset list is drawn into is a flex column, so its grid can shrink.
+
 ## 1.4.557 — New Document's details scroll in a short window (2026-12-28)
 
 - **Fixed before release:** in a short window **New Document**'s details now scroll in their own column; the window's body no longer scrolls as a whole ([The Painting view](MANUAL.md#the-painting-view)).

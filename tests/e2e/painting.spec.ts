@@ -4335,7 +4335,8 @@ test.describe("the Painting view", () => {
     await p.setViewportSize({ width: size.width, height: 360 });
     await nw.locator(".pt-image-scroll").evaluate((el) => (el.scrollTop = el.scrollHeight));
     expect(await nw.locator(".pt-image-scroll").evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-    expect(await nw.evaluate((el) => [el, ...el.querySelectorAll(":scope > .modal-body")].map((x) => x.scrollHeight - x.clientHeight > 1))).not.toContain(true);
+    expect(await nw.evaluate((el) => Math.max(...[el, ...el.querySelectorAll(":scope > .modal-body")].map((x) => x.scrollHeight - x.clientHeight)))).toBeLessThanOrEqual(1);
+    expect(await nw.locator(".pt-new-cards").evaluate((el) => el.scrollHeight - el.clientHeight)).toBeGreaterThan(0);
     for (const part of [nw.getByRole("tab", { name: "Print" }), nw.getByRole("heading", { name: "Preset Details" }), nw.getByRole("textbox", { name: "Name" }), nw.getByRole("button", { name: "Create" })]) await expect(part).toBeInViewport({ ratio: 1 });
     await p.setViewportSize(size);
     await nw.locator('[data-n-card="a6"]').click();
