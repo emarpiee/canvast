@@ -169,6 +169,8 @@ const ERASER_ICONS: [string, string][] = [...CURSOR_ICONS, ["eraser", "Eraser"]]
 const OUTLINE_SHAPES: [string, string][] = [["none", "No outline"], ["circle", "Circle outline"], ["preview", "Preview outline"], ["tilt", "Tilt outline"]];
 /** What a view drag can do in the painting (Settings › Painting, as the original's Canvas Input Settings). */
 const VIEW_DRAGS: ReadonlyArray<[string, string]> = [["pan", "Pan"], ["zoom", "Zoom"], ["zoomStep", "Zoom in steps"], ["turn", "Rotate"], ["turnStep", "Rotate in steps"]];
+/** The keys held with a press that pick a colour in the painting (Settings › Painting, as the original's Canvas Input Settings). */
+const PICK_KEYS: ReadonlyArray<[string, string]> = [["ctrl", "Ctrl"], ["ctrlAlt", "Ctrl+Alt"], ["alt", "Alt"], ["none", "Off"]];
 const SAMPLER_NOT_CIRCLE = { key: "painting.samplerShape", is: ["none", "left", "right", "above"], why: "Only for the Circle sampler shape." } as const;
 const EFFECTIVE_SIZE = "Dynamically adjust outline to match the effective size of the brush. (For example, as brush size changes due to pen pressure.)";
 const HISTORY_OFF = { key: "painting.historyShow", is: false, why: "Show colour history is off" } as const;
@@ -357,6 +359,8 @@ const ALL_TABS: readonly Tab[] = [
       { key: "painting.speedSmoothing", label: "Brush speed smoothing", help: "How many pen moves the speed is averaged over.", control: { kind: "range", min: 3, max: 100, step: 1 } },
       { key: "painting.tiltOffset", label: "Tilt direction offset", help: "Degrees added to the pen's tilt direction.", control: { kind: "range", min: -180, max: 180, step: 1, unit: "°" } },
       { key: "painting.wheel", label: "Mouse wheel", help: "Zoom at the pointer, or move the painting (Ctrl+wheel then zooms).", control: { kind: "select", options: [["zoom", "Zoom"], ["pan", "Move"]] } },
+      { key: "painting.pickMerged", label: "Pick colour", help: "Held with a press of a paint tool: the colour of the whole picture (the right button: the second colour).", control: { kind: "select", options: PICK_KEYS } },
+      { key: "painting.pickLayer", label: "Pick from layer", help: "Held with a press of a paint tool: the colour of the current layer.", control: { kind: "select", options: PICK_KEYS } },
       { key: "painting.rotateStep", label: "Turn step", help: "Degrees the canvas turns for each press of 4 or 6.", control: { kind: "range", min: 1, max: 90, step: 1, unit: "°" } },
       { key: "painting.rightClick", label: "Right button", help: "Which pie a press of the right button opens on the painting.", control: { kind: "select", options: [["pie.brushes", "Brush presets"], ["pie.tools", "Tools"], ["pie.blends", "Blending modes"], ["pie.colours", "Colours"], ["pie.actions", "Actions"], ["none", "Nothing"]] } },
       { key: "painting.gpuCanvas", label: "Canvas graphics acceleration", help: "The painting shown through the graphics card. Off: drawn by the processor.", control: { kind: "toggle" } },

@@ -249,6 +249,8 @@ export const SETTINGS = {
   "painting.inputShift": { scope: "workspace", default: "turn", validate: oneOf("pan", "zoom", "zoomStep", "turn", "turnStep"), effect: "immediate" } as Def<"pan" | "zoom" | "zoomStep" | "turn" | "turnStep">,
   "painting.inputCtrlAlt": { scope: "workspace", default: "zoomStep", validate: oneOf("pan", "zoom", "zoomStep", "turn", "turnStep"), effect: "immediate" } as Def<"pan" | "zoom" | "zoomStep" | "turn" | "turnStep">,
   "painting.inputShiftAlt": { scope: "workspace", default: "turnStep", validate: oneOf("pan", "zoom", "zoomStep", "turn", "turnStep"), effect: "immediate" } as Def<"pan" | "zoom" | "zoomStep" | "turn" | "turnStep">,
+  "painting.pickMerged": { scope: "workspace", default: "ctrl", validate: oneOf("ctrl", "ctrlAlt", "alt", "none"), effect: "immediate" } as Def<"ctrl" | "ctrlAlt" | "alt" | "none">,
+  "painting.pickLayer": { scope: "workspace", default: "ctrlAlt", validate: oneOf("ctrl", "ctrlAlt", "alt", "none"), effect: "immediate" } as Def<"ctrl" | "ctrlAlt" | "alt" | "none">,
   "painting.touchPainting": { scope: "workspace", default: "auto", validate: oneOf("auto", "on", "off"), effect: "immediate" } as Def<"auto" | "on" | "off">,
   "painting.maxBrushSize": { scope: "workspace", default: 1000, validate: range(100, 10000), effect: "immediate" } as Def<number>,
   "painting.renameMerged": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,

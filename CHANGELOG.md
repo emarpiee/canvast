@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.540 — Quick colour pick keys, picker cursor (2026-12-27)
+
+- **Changed:** while the keys of the quick colour pick are held with a paint tool (`Ctrl`, or `Ctrl`+`Alt` for the current layer), the cursor shows the picker, and the tool's own cursor comes back when they are let go; Settings › Painting's **Pick colour** and **Pick from layer** choose those keys (`Ctrl`, `Ctrl`+`Alt`, `Alt` or Off), as the original's Canvas Input Settings ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- Settings `painting.pickMerged` (default `ctrl`) and `painting.pickLayer` (default `ctrlAlt`); `pickFor` in `src/painting/app.ts` reads them for the press (it replaces the fixed Ctrl test), `notePickKeys` on key down and up and pointer moves shows `toolCursor("pipette")`. painting.spec.ts: the colour sampler test holds `Ctrl`, checks the cursor, the colour taken and the tool kept, and that Off picks nothing.
+
 ## 1.4.539 — Toolbox groups start closed, one selection group (2026-12-27)
 
 - **Fixed before release:** no tool group's bar opens by itself when the painting tool starts (it opens only from its button), and the selection tools are one **Selections** group, as the original keeps them in one section, starting on the freehand lasso ([The Painting view](MANUAL.md#the-painting-view)).

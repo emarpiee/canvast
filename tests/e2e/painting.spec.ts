@@ -3540,6 +3540,26 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await p.keyboard.up("Alt");
     await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
+    // Ctrl held, as the original's quick pick: the cursor shows the picker, a click takes the colour and the brush stays; let go, the
+    // brush's cursor again. Its keys are a setting: Off, Ctrl and a press paints
+    const cursorNow = (): Promise<string> => p.locator(".pt-surface").evaluate((s) => (s as HTMLElement).style.getPropertyValue("--pt-cursor"));
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await p.mouse.move(on.x, on.y);
+    const brushCursor = await cursorNow();
+    await p.keyboard.down("Control");
+    await expect.poll(cursorNow).not.toBe(brushCursor);
+    await p.mouse.down();
+    await p.mouse.up();
+    await expect.poll(async () => (await state(p)).colour).toBe("#0000ff");
+    await p.keyboard.up("Control");
+    await expect.poll(cursorNow).toBe(brushCursor);
+    expect((await state(p)).tool).toBe("brush");
+    await command(p, "painting.colour", { hex: "#ff0000" });
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.pickMerged", "none"));
+    await p.keyboard.down("Control");
+    await expect.poll(cursorNow).toBe(brushCursor);
+    await p.keyboard.up("Control");
+    await p.evaluate(() => window.__canvastDebug.setSetting("painting.pickMerged", "ctrl"));
     // the Colour panel's eyedropper (the Color Sampler tool's place, as the owner asked) reads the painting itself under the pointer
     await command(p, "painting.colour", { hex: "#ff0000" });
     await p.getByTestId("painting-tab-colour").click();

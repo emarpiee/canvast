@@ -3657,6 +3657,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The Zoom tool's mode (in at first each time, as the original's), and whether Ctrl was held at the last move (it swaps the cursor). */
   let zoomMode: "in" | "out" = "in";
   let ctrlHeld = false;
+  /** The keys held now pick (the cursor shows the picker until they are let go). */
+  let pickHeld = false;
   let ants: { of: Uint8Array; path: Path2D } | null = null;
   /** The Move tool's drag: where it began, how far, and the layers as they were. */
   /** A move dragged: where it began, how far, the layers as they were, the top layer moved (`root`), and with a selection its part of
@@ -4335,7 +4337,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The cursor icon over the painting: the brush's as set (the same for the mouse and the pen), every other tool its own. */
   const placeCursor = (): void => {
     const view = pan ? viewCursorCss(pan.mode, true) : spaceMode ? viewCursorCss(spaceMode, false) : tool === "pan" ? viewCursorCss("pan", false) : "";
-    const v = view || mirrorAxes.cursor() || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
+    const v = view || (pickHeld ? host.toolCursor("pipette") : "") || mirrorAxes.cursor() || guidesView.cursor() || (multi.picking ? "crosshair" : tool === "colorize" && painting?.find(painting.active)?.node.mask !== "colorize" ? "grab" : freehand(tool) ? cursorCss(cursorSet().icon, host.toolCursor("penBrush")) : tool === "zoom" ? host.toolCursor((zoomMode === "in") !== ctrlHeld ? "zoomIn" : "zoomOut") : tool === "crop" ? cropCursor() : tool === "transform" ? transformCursor() : tool === "refImages" ? refTool.cursor() : tool === "measure" ? "crosshair" : tool === "smartPatch" ? "none" : TOOL_CURSORS.has(tool) ? host.toolCursor(TOOLS.find((t) => t.id === tool)!.icon) : "");
     if (v === cursorWas) return;
     cursorWas = v;
     if (v) surface.style.setProperty("--pt-cursor", v);
@@ -5938,6 +5940,20 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   /** The tools a quick pick works on, as the original's paint tools: the brushes, the shapes, Fill and Gradient. */
   const picksColour = (t: Tool): boolean => freehand(t) || BRUSH_SHAPES.has(t) || t === "fill" || t === "gradient";
+  /** What the keys held pick with a press of a paint tool, as Settings › Painting binds them (the original's Canvas Input Settings:
+   *  Ctrl the whole picture, Ctrl+Alt the current layer); null when they pick nothing, or the tool does not pick. */
+  const pickFor = (e: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey?: boolean }): "merged" | "layer" | null => {
+    if (e.shiftKey || !picksColour(tool)) return null;
+    const ctrl = e.ctrlKey || !!e.metaKey, held = ctrl ? (e.altKey ? "ctrlAlt" : "ctrl") : e.altKey ? "alt" : "";
+    if (!held || (ctrl && freehand(tool) && brush().kind === "clone")) return null; // (the clone brush's Ctrl sets its source)
+    return host.setting("pickLayer") === held ? "layer" : (host.setting("pickMerged") ?? "ctrl") === held ? "merged" : null;
+  };
+  const notePickKeys = (e: { ctrlKey: boolean; altKey: boolean; shiftKey: boolean; metaKey?: boolean }): void => {
+    const now = !space && !figure && pickFor(e) !== null;
+    if (now === pickHeld) return;
+    pickHeld = now;
+    placeCursor();
+  };
   let space = false;
   const touches = new Map<number, { x: number; y: number }>();
   let pinch: { d: number; a: number; mx: number; my: number; zoom: number; angle: number; cx: number; cy: number; at: number; moved: boolean } | null = null;
@@ -6018,11 +6034,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
       host.runCommand("shapeUndoPoint");
       return;
     }
-    if ((e.button === 0 || e.button === 2) && (e.ctrlKey || e.metaKey) && !e.shiftKey && !space && !figure && picksColour(tool) && !(e.button === 0 && freehand(tool) && brush().kind === "clone")) {
-      // (as the original's default keys: Ctrl and a press takes the colour of the whole picture, with Alt the current layer's; the
-      // right button sets the second colour; held, it samples where it goes, taken when let go)
+    const picks = (e.button === 0 || e.button === 2) && !space && !figure ? pickFor(e) : null;
+    if (picks) {
+      // (as the original's default keys, set in Settings › Painting: Ctrl and a press takes the colour of the whole picture, with Alt the
+      // current layer's; the right button sets the second colour; held, it samples where it goes, taken when let go)
       capture(e.pointerId);
-      sampleAt(e, { from: e.altKey ? "layer" : "merged", second: e.button === 2 });
+      sampleAt(e, { from: picks, second: e.button === 2 });
       e.preventDefault();
       return;
     }
@@ -6308,6 +6325,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!sizing) cursor = { x: e.clientX - r.left, y: e.clientY - r.top };
     cursorTilt = e.pointerType === "pen" ? [e.tiltX || 0, e.tiltY || 0] : [0, 0];
     ctrlHeld = e.ctrlKey || e.metaKey;
+    notePickKeys(e);
     if (!pan && mirrorAxes.move(e)) return;
     if (!pan && guidesView.move(e)) return;
     if (e.pointerType === "touch" && touches.has(e.pointerId)) {
@@ -6946,6 +6964,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!ours(e)) return;
     const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
     e.stopPropagation();
+    // view-state: (the keys that pick a colour held: the cursor shows the picker at once)
+    if (k === "control" || k === "alt" || k === "shift" || k === "meta") notePickKeys(e);
     // commands: find.palette (Ctrl+Enter, the original's action search: every action found by its name)
     if (k === "enter" && mod && !e.altKey && !e.shiftKey && !(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]")) {
       e.preventDefault();
@@ -7054,6 +7074,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (magPoints().length > 1 && !mag.down) host.runCommand("magneticComplete");
       else redrawOver();
     }
+    // view-state: (the keys that pick let go: the tool's own cursor again)
+    if (["Control", "Shift", "Alt", "Meta"].includes(e.key)) notePickKeys(e);
     if (e.key === " ") {
       space = false;
       spaceMode = null;
@@ -7077,6 +7099,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     space = false;
     spaceMode = null;
     held.clear();
+    if (pickHeld) (pickHeld = false), placeCursor();
   });
 
   // ---- the touch bar's brush pie: pressed, slid to a brush, lifted
