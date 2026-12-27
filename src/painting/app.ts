@@ -743,6 +743,8 @@ export interface PaintingApp {
   openTags(): string[];
   /** What was last cut or copied here, as one picture for the system clipboard (null: nothing, or nothing in it). */
   clipPicture(): HTMLCanvasElement | null;
+  /** What was last cut or copied here, as itself: another one once something else is (null: nothing yet). */
+  clipKey(): object | null;
   /** The painting flattened, at a size (Export Advanced's Resize: scaled after it is flattened, by a filter's id). */
   exportPicture(w: number, h: number, filter: string): HTMLCanvasElement;
   /** The tip of a layer's row, as the original's: its name, its picture and its switches (false: no such layer). */
@@ -10891,6 +10893,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     clipPicture() {
       return layerClip && "merged" in layerClip ? editOps.clipPicture(layerClip as editOps.PixelClip) : null;
+    },
+    clipKey() {
+      return layerClip;
     },
     openTags() {
       return docs.map((d) => (d === current ? tag : d.tag)).filter((t): t is string => !!t);

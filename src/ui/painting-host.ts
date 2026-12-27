@@ -374,7 +374,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         },
         pickResource: (anchor, items, noun) => openLibraryPicker(anchor, items.map((i) => ({ hash: i.id, name: i.name, thumb: i.thumb })), { noun }),
         say: d.say,
-        writeClipboard: async (png) => (await writeSystemClipboard({ image: png })) !== "failed",
+        writeClipboard: (png) => writeRefClipboard(png),
         ...(d.vector ? { vectorPicture: d.vector.picture, vectorEdit: d.vector.edit, vectorShape: d.vector.shape, vectorSvg: d.vector.svg } : {}),
       });
       section.append(made.root);
@@ -1382,13 +1382,34 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
 
   // ---- commands
   const optionsOf = (a: PaintingAction): OptionSpec[] => ("options" in PAINTING_ACTIONS[a] ? (PAINTING_ACTIONS[a].options as readonly OptionSpec[]) : []).map((o) => ({ ...o }));
+  /** Cuts and copies made in a hidden painting: a new painting made from one is hidden too. */
+  const hiddenClips = new WeakSet<object>();
+  /** The size of the picture a hidden painting put on the system clipboard last (null: the last one put there was not from a hidden one). */
+  let hiddenPicture: string | null = null;
+  const sizeOf = (p: { width: number; height: number }): string => `${p.width}x${p.height}`;
+  /** A reference image copied: on the system clipboard, marked as a cut or copy is. */
+  function writeRefClipboard(png: Blob): Promise<boolean> {
+    const hidden = app ? isFromHidden(app) : Promise.resolve(false);
+    const done = (async () => {
+      const wrote = writeSystemClipboard({ image: png });
+      const bmp = await createImageBitmap(png);
+      hiddenPicture = (await hidden) ? sizeOf(bmp) : null;
+      bmp.close();
+      return (await wrote) !== "failed";
+    })();
+    copying = done.then(() => undefined, () => undefined);
+    return done;
+  }
   /** The size of the PNG the last cut or copy put on the system clipboard: a paste of that same picture is the cut or copy itself. */
   let lastCopySize = -1;
   /** The last cut or copy's writing: a paste waits for it, so that it reads what was just copied. */
   let copying: Promise<void> = Promise.resolve();
   async function copyToSystem(ap: PaintingApp): Promise<void> {
-    const c = ap.clipPicture();
+    // (the painting copied from is read at once, before another can be shown)
+    const c = ap.clipPicture(), key = ap.clipKey(), hidden = await isFromHidden(ap);
+    if (key && hidden) hiddenClips.add(key);
     if (!c) return;
+    hiddenPicture = hidden ? sizeOf(c) : null;
     const png = await new Promise<Blob | null>((ok) => c.toBlob(ok, "image/png"));
     if (!png) return;
     lastCopySize = png.size;
@@ -2078,7 +2099,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
             if (bmp) o = { ...o, picture: bmp };
           }
         }
+        // (a picture from the system clipboard is told apart by its size only, since a system may write it again in other bytes:
+        // one the size of a hidden painting's copy counts as it, hidden rather than shown)
+        const pic = o["picture"] as ImageBitmap | undefined, key = ap.clipKey();
+        const hidden = a === "editPasteNew" && (pic ? sizeOf(pic) === hiddenPicture : !!key && hiddenClips.has(key));
         const r = ap.act(a, o, allowPaint);
+        if (r.ok && hidden && ap.painting) fromHidden.add(ap.painting);
         return r.ok ? { ok: true, ...(r.what ? { what: r.what } : {}) } : { ok: false, error: r.error };
       }
       default: {

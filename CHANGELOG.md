@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.570 — Pasted from a hidden painting, kept hidden (2026-12-28)
+
+- **Fixed before release:** a new painting made with Paste into New Image from what was copied in a hidden item's painting is hidden too ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `PaintingApp.clipKey` tells one cut or copy from the next; `painting-host.ts` keeps which came from a hidden painting.
+
 ## 1.4.569 — A still painting holds less (2026-12-28)
 
 - **Fixed before release:** in the desktop app, the helpers that paint big brushes no longer keep every brush tip they were ever given, so memory no longer grows the longer you paint; a few pictures kept for a quick undo are given back sooner ([The Painting view](MANUAL.md#the-painting-view))

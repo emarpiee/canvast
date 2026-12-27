@@ -4316,7 +4316,12 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docExport", { name: "secret export" });
     await command(p, "painting.docCopy");
     await command(p, "painting.saveAs", { name: "secret of copy.ora" });
-    await expect.poll(async () => (await secrets()).length).toBeGreaterThanOrEqual(6);
+    // copied there, then Paste into New Image: that painting's file is hidden too
+    await command(p, "painting.editCopyMerged");
+    await command(p, "painting.editPasteNew");
+    await command(p, "painting.saveAs", { name: "secret pasted.ora" });
+    await expect.poll(async () => (await secrets()).map((e) => e.name)).toContain("secret pasted.ora");
+    await expect.poll(async () => (await secrets()).length).toBeGreaterThanOrEqual(7);
     expect((await secrets()).filter((e) => !e.hidden)).toEqual([]);
   });
 
