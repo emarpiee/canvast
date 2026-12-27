@@ -421,7 +421,7 @@ const BLOCK = 256;
 /** The most pixels (bytes of the layers' squares) a painting may hold for a big brush's quick preview to be made: past it, none. */
 const PREVIEW_MOST = 256 * 1024 * 1024;
 const MASKED_SQ = 256;
-const MASKED_MOST = 2048;
+const MASKED_MOST = 4096;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
 
 /** The layers' whole pictures by id: one let go (`cool`) is made again from its squares when it is asked for. */
