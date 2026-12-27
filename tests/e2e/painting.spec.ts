@@ -526,15 +526,15 @@ test.describe("the Painting view", () => {
     await command(p, "painting.undo");
     // merged down with a transparency mask on it, as the original's: what the mask hides stays hidden; a mask on the layer under it is
     // kept in what it showed, so the stroke merged in is whole
-    const [, one, shadows] = (await state(p)).layers.map((l) => l.id) as [string, string, string];
-    await command(p, "painting.layerPick", { layer: shadows });
+    const [, one, top] = (await state(p)).layers.map((l) => l.id) as [string, string, string];
+    await command(p, "painting.layerPick", { layer: top });
     await command(p, "painting.select", { shape: { kind: "rect", x: 150, y: 80, w: 100, h: 40 } });
     await command(p, "painting.maskNew", { mask: "transparency" });
     await command(p, "painting.layerPick", { layer: one });
     await command(p, "painting.select", { shape: { kind: "rect", x: 400, y: 300, w: 50, h: 40 } });
     await command(p, "painting.maskNew", { mask: "transparency" });
     await command(p, "painting.selectNone");
-    await command(p, "painting.layerMerge", { layer: shadows });
+    await command(p, "painting.layerMerge", { layer: top });
     s = await state(p);
     expect(s.layers.map((l) => l.name)).toEqual(["Paper", "Layer 1"]);
     expect(s.layers[1]!.masks).toBeUndefined();
@@ -545,7 +545,7 @@ test.describe("the Painting view", () => {
     const plain = async (): Promise<string> => JSON.stringify((await state(p)).layers.map((l) => [l.name, l.masks ?? null]));
     for (let i = 0; i < 8 && (await plain()) !== '[["Paper",null],["Layer 1",null],["Shadows",null]]'; i++) await command(p, "painting.undo");
     expect((await state(p)).layers.map((l) => [l.name, l.masks ?? null])).toEqual([["Paper", null], ["Layer 1", null], ["Shadows", null]]);
-    await command(p, "painting.layerPick", { layer: shadows });
+    await command(p, "painting.layerPick", { layer: top });
     await command(p, "painting.layerDelete");
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1"]);
     await command(p, "painting.undo");
