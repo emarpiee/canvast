@@ -4466,7 +4466,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
    * copy of the painting a half, a quarter or an eighth its size, a dab there as quick as the pen, and shown over the picture; the stroke
    * in full goes on behind it and replaces it once it is all painted. Strokes begun meanwhile are previewed there too, in turn.
    */
-  let pv: { p: Painting; k: number; changed: Box | null; frame: number } | null = null;
+  let pv: { p: Painting; k: number; changed: Box | null; frame: number; ready: boolean; of: object } | null = null;
   /** Commands given while strokes still paint, each run once the stroke before it is kept (`after`), before the strokes begun after it. */
   const afterStrokes: Array<{ after: Live; run: () => void }> = [];
   let runningAfter = false;
@@ -4534,14 +4534,26 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function startPreview(l: Live): void {
     const p = painting;
     if (l.pre || !p || l.style.hands?.length || l.style.clone || p.onSelection) return;
+    // (a copy made for an earlier state of the painting and not in use: let go, a new one made)
+    if (pv && pv.of !== p.revision && !turns.some((t) => t.pre)) {
+      if (pv.frame) cancelAnimationFrame(pv.frame);
+      pv.p.dispose();
+      pv = null;
+    }
     const k = pv?.k ?? previewScale(l.style.size);
     if (!k) return;
     if (!pv) {
-      const copy = p.previewCopy(k);
-      pv = { p: copy, k, changed: null, frame: 0 };
-      const v = pv;
+      // (made while the app is free, a band at a time: until it is, the stroke goes on without a preview, as a small brush's does; a
+      // big file's copy made at once stopped the stroke for as long as its picture took)
+      const made = p.previewCopyLater(k);
+      if (!made) return;
+      const copy = made.copy, v = { p: copy, k, changed: null as Box | null, frame: 0, ready: false, of: p.revision };
+      pv = v;
       copy.onChange = (b) => void (v.changed = b ? (v.changed ? unite(v.changed, b) : b) : { x0: 0, y0: 0, x1: copy.width, y1: copy.height });
+      void made.ready.then(() => void (v.ready = true));
+      return;
     }
+    if (!pv.ready) return;
     const t = l.style.brush.texture;
     const brush = t ? { ...l.style.brush, texture: { ...t, scale: t.scale * k, offset: [t.offset[0] * k, t.offset[1] * k] as const } } : l.style.brush;
     const pre = pv.p.begin({ ...l.style, brush, size: l.style.size * k, zoom: (l.style.zoom ?? 1) / k });

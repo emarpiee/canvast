@@ -795,10 +795,11 @@ export class Painting {
    * The picture of a painting just read from a file drawn in bands, with a moment for the app between two, before it is shown: a big
    * file of many layers opens without stopping the app, and is seen whole, never filling in.
    */
-  async ready(): Promise<this> {
+  async ready(pictures = true): Promise<this> {
     if (!this.unready) return this;
-    // (its file and vector layers' pictures first: drawn without them, a big file was drawn whole again as each one came in)
-    if (pictureLoader) await pictureLoader(this).catch(() => undefined);
+    // (its file and vector layers' pictures first: drawn without them, a big file was drawn whole again as each one came in; a small
+    // copy has its own, made small)
+    if (pictures && pictureLoader) await pictureLoader(this).catch(() => undefined);
     for (let y = 0; y < this.height && !this.disposed; y += BLOCK) {
       const b: Box = { x0: 0, y0: y, x1: this.width, y1: Math.min(this.height, y + BLOCK) };
       if (this.wide()) {
@@ -1469,9 +1470,9 @@ export class Painting {
   }
   private small: { key: string; p: Painting } | null = null;
   /** A copy of the painting `W` × `H` (smaller): its pixel layers drawn small from their squares, pictures, clones and moves scaled. */
-  private smallCopy(W: number, H: number): Painting {
+  private smallCopy(W: number, H: number, later = false): Painting {
     const kx = W / this.width, ky = H / this.height;
-    const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx));
+    const p = this.remade(W, H, (from, to) => ctxOf(to).drawImage(from, 0, 0, W, H), (t) => ({ ...t, dx: t.dx * kx, dy: t.dy * ky }), [0, 0], undefined, (lid, to) => this.drawSmall(lid, ctxOf(to), kx), later);
     for (const m of walk(p.nodes)) if (m.cloneAt) m.cloneAt = { x: m.cloneAt.x * kx, y: m.cloneAt.y * ky };
     for (const [lid, c] of this.images) {
       const t = makeCanvas(W, H);
@@ -1487,6 +1488,16 @@ export class Painting {
    */
   previewCopy(k: number): Painting {
     return this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)));
+  }
+  /**
+   * The same copy made while the app is free, a band of its picture at a time (`ready`), so a big file's copy never stops a stroke; null
+   * when its picture cannot be drawn in bands (a filter layer reading round it or a transform: drawn whole at once, it would stop the
+   * app as long as a big file's picture takes).
+   */
+  previewCopyLater(k: number): { copy: Painting; ready: Promise<Painting> } | null {
+    if (this.wide()) return null;
+    const copy = this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)), true);
+    return { copy, ready: copy.ready(false) };
   }
   /** The box of a copy `k` times this painting's size (its picture `pic`), shown in place of this picture there, a pixel wider for its
    *  smoothing, until the picture is made again there (`recompose`). */
@@ -1553,7 +1564,7 @@ export class Painting {
    * The painting at a new size, each of its pixel canvases (layers, masks and the selection) drawn into a clear one by `draw`, and a
    * transform mask's move changed by `retransform` when given. History starts again (the app keeps this one to go back to).
    */
-  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0], /** The guides' new places, when the change moves them otherwise (a scale, a turn). */ guides?: { h: number[]; v: number[] }, /** A pixel layer drawn into its new canvas some other way than from its picture by `draw` (false: left clear). */ own?: (id: string, to: Canvas) => boolean): Painting {
+  remade(w: number, h: number, draw: (from: Canvas, to: Canvas) => void, retransform?: (t: NonNullable<LayerMeta["transform"]>) => NonNullable<LayerMeta["transform"]>, /** How far the guides and the grid's offset move with the pixels. */ shift: readonly [number, number] = [0, 0], /** The guides' new places, when the change moves them otherwise (a scale, a turn). */ guides?: { h: number[]; v: number[] }, /** A pixel layer drawn into its new canvas some other way than from its picture by `draw` (false: left clear). */ own?: (id: string, to: Canvas) => boolean, /** Its picture drawn by `ready`, not at once. */ later = false): Painting {
     const sel = this.selection;
     return new Painting(w, h, (p) => {
       p.resolution = this.resolution;
@@ -1582,7 +1593,7 @@ export class Painting {
         if (!p.selectionAlpha()?.some((v) => v)) p.selection = null;
         p.keepSelection();
       }
-    });
+    }, later);
   }
 
   // ---- checkpoints

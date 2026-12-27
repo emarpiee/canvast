@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.526 — A big brush's quick preview no longer stops the stroke (2026-12-27)
+
+- **Fixed:** in the painting tool, the quick preview of a big brush falling behind the pen is made while the app is free, a part at a time, and shown once it is ready; on a big file it was made at once and stopped the stroke for many seconds. A file whose filters read round each pixel paints without that preview, as small brushes do ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `previewCopyLater`: the small copy made unready (`remade`/`smallCopy` take `later`) and drawn by `ready(false)` in bands (null when `wide()`); app.ts `startPreview` starts it, waits for it (`pv.ready`), and lets a copy of an earlier `revision` go. Found on the big-file bench (masks, filter masks and filter layers at 6000 × 4000): a long stroke's 20 s stop was `startPreview` → `previewCopy` → `smallCopy`.
+
 ## 1.4.525 — Move and transform the selection itself (2026-12-27)
 
 - **Fixed:** in the painting tool, with the selection's own row picked in the Layers panel (Show Global Selection Mask), the Move tool moves the selection itself and the Transform tool transforms it, as the original's, each one step to undo; they moved the layer under it instead ([The Painting view](MANUAL.md#the-painting-view)).
