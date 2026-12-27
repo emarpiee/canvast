@@ -317,6 +317,8 @@ export interface DebugHook {
   paintingSelected(): number;
   /** The Painting view's pixel over a point of the painting, as drawn now. */
   paintingShownPixel(x: number, y: number): number[] | null;
+  /** The painting's picture pixels that differ from it made again from its layers (null: a stroke still paints). */
+  paintingStaleness(): { pixels: number; box: { x0: number; y0: number; x1: number; y1: number } | null } | null;
   setView(v: AppView): void;
   /** The asset library as Assets view lists it (after flushing saves). */
   assetListing(): Promise<CatalogListing>;
@@ -396,7 +398,7 @@ export interface DebugDeps {
   /** Whether the canvas draws this original as locked (a hidden item's encrypted file while the Hidden items are locked). */
   pictureLocked: (hash: string) => boolean;
   appView: () => AppView;
-  painting?: { state(): Record<string, unknown> | null; pixel(x: number, y: number, layer?: string): number[] | null; strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null; shownPixel(x: number, y: number): number[] | null; selected(): number; filePart(hash: string, name: string): Promise<string | null>; saveIfChanged(): Promise<void> };
+  painting?: { state(): Record<string, unknown> | null; pixel(x: number, y: number, layer?: string): number[] | null; strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null; shownPixel(x: number, y: number): number[] | null; staleness(): { pixels: number; box: { x0: number; y0: number; x1: number; y1: number } | null } | null; selected(): number; filePart(hash: string, name: string): Promise<string | null>; saveIfChanged(): Promise<void> };
   /** Write a setting of this device by key (tests: travel and tour settings). */
   setSetting: (key: string, value: unknown) => void;
   getSetting: (key: string) => unknown;
@@ -856,6 +858,7 @@ export function installDebugHook(
     paintingAutosave: async () => void (await deps.painting?.saveIfChanged()),
     paintingSelected: () => deps.painting?.selected() ?? 0,
     paintingShownPixel: (x, y) => deps.painting?.shownPixel(x, y) ?? null,
+    paintingStaleness: () => deps.painting?.staleness() ?? null,
     setView: deps.setView,
     assetListing: async () => {
       await writer.flush();

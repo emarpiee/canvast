@@ -801,6 +801,8 @@ export interface PaintingApp {
   pixel(x: number, y: number, layer?: string): number[] | null;
   /** For tests: the view's pixel over a point of the painting, as it is drawn now (through the graphics card or in 2D). */
   shownPixel(x: number, y: number): number[] | null;
+  /** For tests: the picture's pixels that differ from it made again from the layers (`Painting.staleness`), once every stroke is kept. */
+  staleness(): { pixels: number; box: Box | null } | null;
   /**
    * For tests: the points painted with a brush (`size` px) on the layer picked, in one go and a point and a square of a dab at a time as
    * the pen's queue paints them (shown now and then, in bands), each stroke thrown away after: how many of the layer's bytes differ between the two (null: it
@@ -10988,6 +10990,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
       // (the workspace's palette, once the resource folder is read)
       if (prefs.palette && !palDoc) void palLoad(prefs.palette);
       syncValues();
+    },
+    staleness() {
+      return painting && !turns.length && !finishing ? painting.staleness() : null;
     },
     shownPixel(x, y) {
       const p = painting;

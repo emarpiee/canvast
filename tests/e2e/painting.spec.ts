@@ -271,6 +271,23 @@ test.describe("the Painting view", () => {
       await command(p, "painting.zoomIn");
     }
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", false));
+    // big soft strokes laid over each other fast, each begun while the one before still paints, then undone and redone: the picture is
+    // the layers put together everywhere, to the pixel (a person saw squares and lines of an older picture left in it)
+    await command(p, "painting.brush", { id: "round-soft" });
+    await command(p, "painting.size", { px: 270 });
+    const stale = async (what: string): Promise<void> => {
+      await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + 4);
+      const s = await p.evaluate(() => window.__canvastDebug.paintingStaleness());
+      expect(s, `${what}: pixels left of an older picture`).toEqual({ pixels: 0, box: null });
+    };
+    for (const y of [80, 220, 360, 500]) await sweep(y);
+    await stale("strokes");
+    await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas + 3);
+    await p.keyboard.press("Control+Shift+z");
+    await stale("undo and redo");
+    for (let i = 0; i < 4; i++) await p.keyboard.press("Control+z");
+    await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);
     await p.keyboard.press("Delete");

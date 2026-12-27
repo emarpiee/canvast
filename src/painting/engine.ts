@@ -540,6 +540,30 @@ export class Painting {
   get comp(): Canvas {
     return this.compCanvas;
   }
+  /**
+   * For tests: how many pixels of the picture differ (by more than 2 in a channel) from the picture made again from the layers, and the
+   * box they are in; the picture, what was kept to undo with and what it says of itself are left as they were.
+   */
+  staleness(): { pixels: number; box: Box | null } {
+    const old = readAll(this.compCanvas), was = old.data, epoch = this.epoch, rough = this.rough, pics = this.beforePics, onChange = this.onChange;
+    this.beforePics = null;
+    this.onChange = () => {};
+    this.recompose(null);
+    const now = readAll(this.compCanvas).data, w = this.width;
+    ctxOf(this.compCanvas).putImageData(old, 0, 0);
+    this.epoch = epoch;
+    this.rough = rough;
+    this.beforePics = pics;
+    this.onChange = onChange;
+    let pixels = 0, box: Box | null = null;
+    for (let i = 0; i < now.length; i += 4) {
+      if (Math.abs(now[i]! - was[i]!) <= 2 && Math.abs(now[i + 1]! - was[i + 1]!) <= 2 && Math.abs(now[i + 2]! - was[i + 2]!) <= 2 && Math.abs(now[i + 3]! - was[i + 3]!) <= 2) continue;
+      pixels++;
+      const x = (i >> 2) % w, y = Math.floor((i >> 2) / w);
+      box = unite(box, { x0: x, y0: y, x1: x + 1, y1: y + 1 });
+    }
+    return { pixels, box };
+  }
   /** The layers, the lowest first, as they are now (for a view that puts them together itself). */
   get tree(): readonly LayerMeta[] {
     return this.nodes;

@@ -99,6 +99,7 @@ export interface PaintingHostApi {
   pixel(x: number, y: number, layer?: string): number[] | null;
   strokePieces(points: number[][], brush: string, size: number, helpers?: boolean): number | null;
   shownPixel(x: number, y: number): number[] | null;
+  staleness(): { pixels: number; box: { x0: number; y0: number; x1: number; y1: number } | null } | null;
   selected(): number;
   /** For tests: a part of a library file (a ZIP, as a painting's file) as text. */
   filePart(hash: string, name: string): Promise<string | null>;
@@ -2310,6 +2311,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     pixel: (x, y, layer) => app?.pixel(x, y, layer) ?? null,
     strokePieces: (points, brush, size, helpers) => app?.strokePieces(points, brush, size, helpers) ?? null,
     shownPixel: (x, y) => app?.shownPixel(x, y) ?? null,
+    staleness: () => app?.staleness() ?? null,
     selected: () => app?.selected() ?? 0,
     filePart: async (hash, name) => {
       const rec = await assets.record(hash).catch(() => undefined);
