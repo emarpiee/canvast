@@ -1967,6 +1967,18 @@ export function createPainting(host: PaintingHost): PaintingApp {
   }
   /** The vector layer edited by the app's own tools now (Tool Options reads it from its first drawing). */
   let vectorEd: { p: Painting; id: string; ed: VectorEditor; items: string } | null = null;
+  const closeVectorEd = (): void => {
+    if (!vectorEd) return;
+    vectorEd.p.vectorEditing = null;
+    vectorEd.p.recompose(null);
+    vectorEd.ed.close();
+    vectorEd = null;
+  };
+  /** A document's painting closed: the vector editor on it first (it draws the painting as it goes), then its pictures given back. */
+  const closePainting = (p: Painting): void => {
+    if (vectorEd?.p === p) closeVectorEd();
+    p.dispose();
+  };
   // (the options bar, the canvas view's own chips bar: over the painting at the top, in the middle, as the canvas's)
   const optBar = host.chips.bar("Tool options");
   optBar.el.classList.add("pt-optbar");
@@ -2606,12 +2618,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     // (the active vector layer, shown and not locked, is edited by the app's own tools over the stage)
     const n = p?.find(p.active)?.node;
     const id = shown && p && n?.kind === "vector" && n.visible && !n.locked && host.vectorEdit ? n.id : null;
-    if (vectorEd && (vectorEd.id !== id || vectorEd.p !== p)) {
-      vectorEd.p.vectorEditing = null;
-      vectorEd.p.recompose(null);
-      vectorEd.ed.close();
-      vectorEd = null;
-    }
+    if (vectorEd && (vectorEd.id !== id || vectorEd.p !== p)) closeVectorEd();
     if (p && n && id && !vectorEd) {
       const items = n.vector ?? "[]";
       const ed = host.vectorEdit!({
@@ -8521,7 +8528,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
           } else drawDocs();
           return { ok: true, what: `Closed a view of “${d.name}”` };
         }
-        d.p.dispose();
+        closePainting(d.p);
         // (the mask editor's painting closed: its edit is over, as the original's)
         if (maskEdit?.p === d.p) {
           maskEdit = null;
@@ -10858,7 +10865,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (blank) {
         current = null;
         docs.splice(docs.indexOf(blank), 1);
-        blank.p.dispose();
+        closePainting(blank.p);
       }
       p.undoKept = Number(host.setting("undoSteps") ?? 200) || 200;
       p.clipToLayer = host.setting("clipTo") === "layer";

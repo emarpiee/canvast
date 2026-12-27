@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.554 — A closed painting's vector editor closes first (2026-12-28)
+
+- **Fixed before release:** closing a painting with a vector layer picked closes its tools before the painting ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- One `closePainting` for every closed document: the vector editor on it closes, then it is disposed. Replaces the guard in `Painting.recompose`.
+
 ## 1.4.553 — A saved gamut mask loads as itself (2026-12-28)
 
 - **Fixed before release:** **Save** in the gamut mask editor picks and shows the new mask (the one before stayed in use); closing a painting with a vector layer picked no longer fails ([The Painting view](MANUAL.md#the-painting-view)).
