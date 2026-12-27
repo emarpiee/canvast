@@ -2928,7 +2928,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.maskNew", { mask: "transform" });
     await command(p, "painting.tool", { tool: "brush" });
     await command(p, "painting.tool", { tool: "transform" });
-    await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 100, y0: 100, x1: 500, y1: 300 });
+    await expect.poll(async () => (await tf())?.bounds).toEqual({ x0: 99, y0: 99, x1: 501, y1: 301 }); // (its smoothed edge)
     const t0 = await screenOf(p, 200, 150), t1 = await screenOf(p, 200, 210);
     await p.mouse.move(t0.x, t0.y);
     await p.mouse.down();
@@ -4392,6 +4392,19 @@ test.describe("the Painting view", () => {
     const locked = await p.evaluate((id) => window.__canvastDebug.runCommand("painting.layerShift", { layer: id, dx: 30, dy: 0 }, "test"), layer);
     expect(locked).toMatchObject({ ok: false, error: expect.stringContaining("is locked") });
     expect(await grey(370, 150)).toBe(255);
+    // a clone layer moves by where it shows what it copies, as the original's; one step to undo
+    await command(p, "painting.layerNew", {});
+    await command(p, "painting.select", { shape: { kind: "rect", x: 500, y: 400, w: 40, h: 40 } });
+    await command(p, "painting.fill", {});
+    await command(p, "painting.selectNone", {});
+    await command(p, "painting.layerKind", { kind: "clone", source: (await state(p)).active });
+    const shown = async (x: number, y: number): Promise<number> => ((await pixel(p, x, y)) ?? [255, 255, 255, 255])[0]!;
+    expect(await shown(420, 420)).toBe(255);
+    await command(p, "painting.layerShift", { dx: -100, dy: 0 });
+    expect(await shown(420, 420)).toBeLessThan(100);
+    expect(await shown(520, 420)).toBeLessThan(100);
+    await command(p, "painting.undo");
+    expect(await shown(420, 420)).toBe(255);
   });
 
   test("panels under the pointer: a panel's key floats it at the pointer and puts it back; a long press puts it back on letting go; pinned with Ctrl+`, its key moves it between the pointer and its pinned place; the three settings", async ({ app }) => {

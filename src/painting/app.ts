@@ -3601,7 +3601,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The Move tool's drag: where it began, how far, and the layers as they were. */
   /** A move dragged: where it began, how far, the layers as they were, the top layer moved (`root`), and with a selection its part of
    *  each layer, cut out once (each step draws that part where it is now: never the whole layer copied again). */
-  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null> } | null = null;
+  let moving: { x0: number; y0: number; dx: number; dy: number; copies: Map<string, Canvas>; root: string; parts: Map<string, Canvas> | null; outside: Map<string, string | null>; /** Clone and file layers moved by their place, from where they were. */ placed: Array<{ n: LayerMeta; was: { x: number; y: number } | null; at: { x: number; y: number } }> } | null = null;
   /** What the next frame draws: the painting (all of it, or the box that changed) and the sheet over it. */
   let need: { base: "all" | Box | null; over: boolean } = { base: null, over: false };
   /** The time spent drawing, for the speed test: frames, and the milliseconds they took. */
@@ -6105,8 +6105,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const f = p?.find(p.active);
     if (!p || !f) return;
     // (as the original's: the layer, its masks and, in a group, all it holds; a mask alone)
-    const ids = ops.pixelNodes(p, [f.node]);
-    if (!ids.length) return flash(ops.whyNoPixels(f.node, "moved"));
+    const ids = ops.pixelNodes(p, [f.node]), placed = ops.placedNodes([f.node]).map((n) => ({ n, was: n.cloneAt ? { ...n.cloneAt } : null, at: { x: Math.round(n.cloneAt?.x ?? 0), y: Math.round(n.cloneAt?.y ?? 0) } }));
+    if (!ids.length && !placed.length) return flash(ops.whyNoPixels(f.node, "moved"));
     const copies = new Map<string, Canvas>(), outside = new Map<string, string | null>();
     for (const id of ids) {
       const c = makeCanvas(p.width, p.height);
@@ -6126,7 +6126,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         parts.set(id, part);
       }
     }
-    moving = { x0, y0, dx: 0, dy: 0, copies, root: f.node.id, parts, outside };
+    moving = { x0, y0, dx: 0, dy: 0, copies, root: f.node.id, parts, outside, placed };
   }
   function dragMove(e: PointerEvent): void {
     const p = painting, m = moving;
@@ -6153,6 +6153,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (outside) (cx.fillStyle = outside), cx.fillRect(0, 0, p.width, p.height), cx.clearRect(dx, dy, p.width, p.height);
       cx.drawImage(copy, dx, dy);
     }
+    // (clone and file layers by their place, nothing kept yet)
+    for (const { n, at } of m.placed) n.cloneAt = { x: at.x + dx, y: at.y + dy };
     p.recompose({ x0: 0, y0: 0, x1: p.width, y1: p.height }, false);
     redraw();
   }
@@ -6162,6 +6164,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!p || !m) return;
     p.hold(null);
     // (the layers as they were, then the move as one change)
+    for (const { n, was } of m.placed) if (was) n.cloneAt = was;
+    else delete n.cloneAt;
     for (const [id, copy] of m.copies) {
       const cx = ctxOf(p.canvases.get(id)!);
       cx.clearRect(0, 0, p.width, p.height);

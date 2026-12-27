@@ -261,7 +261,7 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
       styles.push({ name: n.name, style, id });
       styled = ` layerstyle="{${id}}"`;
     }
-    const at = n.kind === "clone" && n.cloneAt ? n.cloneAt : { x: 0, y: 0 };
+    const at = (n.kind === "clone" || n.kind === "file") && n.cloneAt ? { x: Math.round(n.cloneAt.x), y: Math.round(n.cloneAt.y) } : { x: 0, y: 0 };
     return `name="${esc(n.name)}" nodetype="${type}" filename="${file}" visible="${n.visible ? 1 : 0}" locked="${n.locked ? 1 : 0}" x="${at.x}" y="${at.y}" uuid="${uuidOf(n.id)}"${styled} colorlabel="${n.label ?? 0}" intimeline="0"${n.id === p.active ? ' selected="true"' : ""} canvast-id="${esc(n.id)}"${extra ? ` canvast-node="${esc(JSON.stringify(extra))}"` : ""}`;
   };
   const layer = async (n: LayerMeta, pad: string): Promise<string> => {
@@ -640,6 +640,9 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
       const src = (a["source"] ?? "").slice(0, 2000), file = host.file?.(src);
       if (!src) return null;
       node = file ? { id: own(a["canvast-id"], "l"), kind: "file", ...base, file } : { id: own(a["canvast-id"], "l"), kind: "file", ...base, file: "", fileSource: src };
+      // (moved in the original: its picture that far from the top left)
+      const at = { x: Math.round(num(a["x"], 0)), y: Math.round(num(a["y"], 0)) };
+      if (at.x || at.y) node.cloneAt = at;
     } else if (type === "shapelayer") {
       // (its shape layer, an SVG over the whole image, opens as a vector layer of its shapes; one holding text or a picture, which the shapes
       // reader leaves out, or what cannot be read so, as a paint layer of its picture, so nothing in it is lost)

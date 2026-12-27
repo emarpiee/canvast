@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.516 — The Move tool moves clone and file layers (2026-12-27)
+
+- **Fixed:** in the painting tool, the Move tool moves a clone layer and a file layer, as the original's: where it shows its picture changes, as one step, inside a moved group too (a clone of a layer moved with it follows that layer, not moved twice). It said they were locked. A file layer's place is saved in the original's file and read from it ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `placedNodes`: the clone and file layers a move changes by `cloneAt` (now also a file layer's place), used by `shiftLayer` and app.ts `startMove`/`dragMove`/`endMove`. engine.ts `layerImage` draws a file layer at its place, and `groupKey` holds `cloneAt`. kra.ts writes and reads a file layer's `x`/`y`. The Transform tool test expects its box one pixel round the smoothed edge; the Move tool test has a clone layer moved.
+
 ## 1.4.515 — The Transform tool edits a transform mask (2026-12-27)
 
 - **Fixed:** in the painting tool, the Transform tool works on a transform mask, as the original's: with the mask picked, its box goes round what the layer shows and starts from the mask's move as it is; moving, turning, scaling, slanting or a perspective is shown as you go and kept in the mask as one step, the layer's pixels untouched. It said the mask was locked, and the mask could only be changed by numbers in its properties ([The Painting view](MANUAL.md#the-painting-view)).

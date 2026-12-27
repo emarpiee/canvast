@@ -133,7 +133,7 @@ export interface LayerMeta {
   info?: Partial<Record<(typeof LAYER_INFO)[number], string>>;
   /** Its active channels, red, green, blue and alpha (the original's Active Channels); missing: all on. */
   channels?: readonly boolean[];
-  /** Where a clone layer shows it, px from where it is (a Clones Array's clones). */
+  /** Where a clone layer shows what it copies, or a file layer its picture, px from where it is (a Clones Array's clones, the Move tool). */
   cloneAt?: { x: number; y: number };
   /** A file layer's library item. */
   file?: string;
@@ -2134,7 +2134,7 @@ export class Painting {
       if (this.stand?.id === m.id || this.held?.ids.has(m.id) || m.kind === "clone" || m.id === this.vectorEditing || (m !== n && hasEffects(m.style))) return null;
       if (m.kind === "mask" && m.mask !== "transparency" && m.mask !== "filter" && m.mask !== "selection" && m.mask !== "transform") return null;
       const img = m.kind === "file" || m.kind === "vector" ? (this.images.get(m.id) ?? undefined) : undefined;
-      key += `|${m.id}:${m.kind}:${this.revOf(m.id)}:${m.visible ? 1 : 0}:${m.opacity}:${m.blend}:${m.inherit ? 1 : 0}:${m.passThrough ? 1 : 0}:${this.peek.has(m.id) ? 1 : 0}:${m.channels?.map(Number).join("") ?? ""}:${id(m.tiles)}:${id(img)}:${m.fill ?? ""}:${m.mask ?? ""}:${JSON.stringify([m.gen ?? null, m.filter ?? null, m.transform ?? null])}`;
+      key += `|${m.id}:${m.kind}:${this.revOf(m.id)}:${m.visible ? 1 : 0}:${m.opacity}:${m.blend}:${m.inherit ? 1 : 0}:${m.passThrough ? 1 : 0}:${this.peek.has(m.id) ? 1 : 0}:${m.channels?.map(Number).join("") ?? ""}:${id(m.tiles)}:${id(img)}:${m.fill ?? ""}:${m.mask ?? ""}:${JSON.stringify([m.gen ?? null, m.filter ?? null, m.transform ?? null, m.cloneAt ?? null])}`;
     }
     return key;
   }
@@ -2272,6 +2272,18 @@ export class Painting {
       const [c, cx] = sheet();
       cx.fillStyle = n.fill ?? "#000000";
       cx.fillRect(b.x0, b.y0, w, h);
+      src = c;
+    } else if (n.kind === "file" && n.cloneAt && (Math.round(n.cloneAt.x) || Math.round(n.cloneAt.y))) {
+      // (a file layer moved: its picture drawn that far from its top left)
+      const pic = this.images.get(n.id);
+      if (!pic) return null;
+      const [c, cx] = sheet(), dx = Math.round(n.cloneAt.x), dy = Math.round(n.cloneAt.y);
+      cx.save();
+      cx.beginPath();
+      cx.rect(b.x0, b.y0, w, h);
+      cx.clip();
+      cx.drawImage(pic, dx, dy);
+      cx.restore();
       src = c;
     } else if (n.kind === "file" || n.kind === "vector") src = n.id === this.vectorEditing ? null : (this.images.get(n.id) ?? null);
     else if (n.kind === "clone") {

@@ -1155,6 +1155,23 @@ export function pixelNodes(p: Painting, nodes: readonly LayerMeta[]): string[] {
   return [...out];
 }
 
+/**
+ * The clone and file layers the Move tool moves by their place (`cloneAt`) among some layers, as the original's: unlocked, inside a group
+ * too, but not a clone of what moves with them (it follows its layer already).
+ */
+export function placedNodes(nodes: readonly LayerMeta[]): LayerMeta[] {
+  const moving = new Set<string>(), out: LayerMeta[] = [];
+  const mark = (n: LayerMeta): void => (n.locked ? undefined : (moving.add(n.id), n.children?.forEach(mark)));
+  nodes.forEach(mark);
+  const add = (n: LayerMeta): void => {
+    if (n.locked) return;
+    if (n.kind === "file" || (n.kind === "clone" && !(n.source && moving.has(n.source)))) out.push(n);
+    n.children?.forEach(add);
+  };
+  nodes.forEach(add);
+  return out;
+}
+
 /** Why a tool that moves pixels (`what`: "moved", "transformed") finds none in a layer: it is locked, or of a kind that holds none. */
 export function whyNoPixels(n: LayerMeta, what: string): string {
   if (n.locked) return `“${n.name}” is locked.`;
@@ -1182,11 +1199,12 @@ export function shiftLayer(p: Painting, id: string, dx: number, dy: number): Don
   dx = Math.round(dx);
   dy = Math.round(dy);
   if (!dx && !dy) return { ok: true };
-  const ids = pixelNodes(p, [f.node]);
-  if (!ids.length) return no(whyNoPixels(f.node, "moved"));
+  const ids = pixelNodes(p, [f.node]), placed = placedNodes([f.node]);
+  if (!ids.length && !placed.length) return no(whyNoPixels(f.node, "moved"));
   p.change("Move", () => {
     const sel = p.selection;
     for (const i of ids) shiftPixels(p.canvases.get(i)!, sel, dx, dy, undefined, sel ? null : outsideOf(p, i));
+    for (const n of placed) n.cloneAt = { x: Math.round(n.cloneAt?.x ?? 0) + dx, y: Math.round(n.cloneAt?.y ?? 0) + dy };
     if (sel) {
       const moved = makeCanvas(p.width, p.height);
       ctxOf(moved).drawImage(sel, dx, dy);
