@@ -418,6 +418,8 @@ export function readDocInfo(raw: unknown): DocInfo {
 const BLOCK = 256;
 /** The side of a masked layer's kept squares, px, and how many of them are kept at most (about 512 MB of RGBA): small enough that a
  *  stroke's step, which makes the squares it reaches, makes little more than it needs, and fits many layers' squares at once. */
+/** The most pixels (bytes of the layers' squares) a painting may hold for a big brush's quick preview to be made: past it, none. */
+const PREVIEW_MOST = 256 * 1024 * 1024;
 const MASKED_SQ = 256;
 const MASKED_MOST = 2048;
 export const LAYER_PICS_BYTES = 128 * 1024 * 1024;
@@ -1495,7 +1497,9 @@ export class Painting {
    * app as long as a big file's picture takes).
    */
   previewCopyLater(k: number): { copy: Painting; ready: Promise<Painting> } | null {
-    if (this.wide()) return null;
+    // (a painting whose layers hold more pixels than a copy is made from in a moment: none, as the copy's making cost more than the
+    // preview saved, every layer drawn small at once: 14 s on a big file)
+    if (this.wide() || this.bank.bytes - this.historyBytes() > PREVIEW_MOST) return null;
     const copy = this.smallCopy(Math.max(1, Math.round(this.width * k)), Math.max(1, Math.round(this.height * k)), true);
     return { copy, ready: copy.ready(false) };
   }

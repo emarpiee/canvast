@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.528 — No quick preview copy for very big files (2026-12-27)
+
+- **Fixed:** in the painting tool, a very big file (its layers holding more than about 256 MB of pixels) has no quick preview for big brushes: making its small copy drew every layer at once and stopped the stroke for many seconds, longer than the preview saves; its strokes catch up with the pen as a small brush's do ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts `previewCopyLater` returns null past `PREVIEW_MOST` (the layers' current squares, 256 MB): on the big-file bench the copy's `smallCopy` (each layer drawn small, its squares made) took 13.7 s before its bands.
+
 ## 1.4.527 — Locked layers are not deleted; masks can be locked (2026-12-27)
 
 - **Fixed:** in the painting tool, a locked layer or mask is not deleted, as the original's: Delete says it is locked, and with several picked, one locked among them keeps them all ([The Painting view](MANUAL.md#the-painting-view)).
