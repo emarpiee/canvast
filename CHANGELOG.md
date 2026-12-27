@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.566 — Saving an opened picture asks first (2026-12-28)
+
+- **Changed:** **Save** on a painting opened from a picture (PNG, JPEG…) always asks first: **Save a copy** keeps the original untouched and saves the painting beside it as `.ora`, **Replace file** writes the picture over ([The Painting view](MANUAL.md#the-painting-view))
+
+### For developers
+
+- `painting.save` takes `picture: "copy" | "replace"` for agents (default copy); a person is always asked.
+- `askDialog` (ui/confirm.ts): the confirmation with a second answer; `confirmDialog` is made on it.
+- Autosave and backups on saving never write a picture; a save with no answer to the question (`saveNow`) makes the copy.
+
 ## 1.4.565 — Menu rows with their own choices work again (2026-12-28)
 
 - **Fixed:** the Actions bar's menu rows that carry their own choice run with it again: **Trace** (Colour shapes, Contour lines, Subject outline) traces the selected picture instead of saying it needs the picture, and the same for the bend, print, light, recolour and mesh rows ([From a picture to a drawing](MANUAL.md#from-a-picture-to-a-drawing)).

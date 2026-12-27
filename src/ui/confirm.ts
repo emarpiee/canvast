@@ -66,6 +66,14 @@ export interface ConfirmOptions extends DialogSummary {
  * is Cancel, so pressing Enter by reflex never deletes anything.
  */
 export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
+  return askDialog(opts).then((a) => a === "ok");
+}
+
+/**
+ * The confirmation with a second answer beside its button (`otherLabel`, styled as destructive): "ok", "other", or null when cancelled.
+ * With `focusOk` the confirm button has the focus, for one that cannot lose anything.
+ */
+export function askDialog(opts: ConfirmOptions & { otherLabel?: string; focusOk?: boolean }): Promise<"ok" | "other" | null> {
   const dlg = makeModal({
     className: "confirm",
     testid: "confirm-dialog",
@@ -76,20 +84,21 @@ export function confirmDialog(opts: ConfirmOptions): Promise<boolean> {
     ${summaryHtml(opts)}
     <div class="confirm-actions">
       <button type="button" data-testid="confirm-cancel" value="cancel">Cancel</button>
+      ${opts.otherLabel ? `<button type="button" class="is-danger" data-testid="confirm-other" value="other">${esc(opts.otherLabel)}</button>` : ""}
       <button type="button" class="${opts.danger === false ? "is-primary" : "is-danger"}" data-testid="confirm-ok" value="ok">${esc(opts.confirmLabel)}</button>
     </div>`,
   });
   return new Promise((resolve) => {
-    let answer = false;
+    let answer: "ok" | "other" | null = null;
     // view-state: (a dialog's or chooser's own control: what it gives goes to the command that opened it)
     dlg.addEventListener("click", (e) => {
       const b = (e.target as HTMLElement).closest("button");
       if (!b) return;
-      answer = b.value === "ok";
+      answer = b.value === "ok" || b.value === "other" ? b.value : null;
       dlg.close();
     });
         showModal(dlg, () => resolve(answer));
-    dlg.querySelector<HTMLButtonElement>('[value="cancel"]')!.focus();
+    dlg.querySelector<HTMLButtonElement>(`[value="${opts.focusOk ? "ok" : "cancel"}"]`)!.focus();
   });
 }
 

@@ -18,14 +18,14 @@ import { pngWithDpi } from "../app/export-files";
 import { openArchive } from "../assets/archive";
 import { listedFolders } from "../assets/asset-catalog";
 import { newObjectId } from "../doc/model";
-import { cleanName, splitName } from "../doc/file-names";
+import { cleanName, freeNameIn, splitName } from "../doc/file-names";
 import { plural } from "../doc/plural";
 import { ICONS } from "./icons";
 import { toolCursor } from "./tool-cursor";
 import { mountSettings } from "./setting-rows";
 import { makeModal } from "./modal";
 import { treeGuides, treeSlot } from "./tree";
-import { chooseDialog, confirmDialog, listDialog, promptDialog, promptFields } from "./confirm";
+import { askDialog, chooseDialog, confirmDialog, listDialog, promptDialog, promptFields } from "./confirm";
 import { errorsDialog, PICK_KEYS } from "./settings-view";
 import { esc, fmtBytes } from "./format";
 import type { Progress, ProgressCancel } from "../app/progress";
@@ -708,6 +708,29 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     if (!p || !pt || caller === "agent" || (p.nodes.length === 1 && p.nodes[0]!.kind === "paint" && !p.nodes[0]!.masks?.length)) return true;
     return confirmDialog({ title: "Save as one picture?", lines: [`A ${pt.toUpperCase()} file keeps only the picture the layers make. The layers stay open here; save as .kra or .ora to keep them.`], confirmLabel: "Save picture", danger: false });
   }
+  /** The painting's library item when its file is a flat picture, which is written over only when the person says so. */
+  async function keptPicture(a: PaintingApp): Promise<CatalogEntry | null> {
+    if (!a.tag || !OPENS_PICTURE.test(a.name)) return null;
+    const e = await session.catalog?.entry(a.tag).catch(() => undefined);
+    return e && !e.deletedAt ? e : null;
+  }
+  /**
+   * Save for whatever saves over the painting's file (Save, F4, closing, placing). An opened picture asks every time: a copy beside
+   * it, or written over (an AI agent's `picture`, a copy unless said). The hash, null when not saved, undefined when cancelled.
+   */
+  async function savePainting(a: PaintingApp, caller: string, picture?: unknown, backup?: string): Promise<string | null | undefined> {
+    if (!(await keptPicture(a))) return (await flatOk(a, a.name, caller)) ? save(a, undefined, backup) : undefined;
+    const writable = !!pictureType(a.name), p = a.painting;
+    let how = picture === "replace" && writable ? "replace" : "copy";
+    if (caller !== "agent") {
+      const layered = writable && !!p && !(p.nodes.length === 1 && p.nodes[0]!.kind === "paint" && !p.nodes[0]!.masks?.length);
+      const answer = await askDialog({ title: `Save “${a.name}”?`, lines: ["A copy keeps the original as it is.", ...(layered ? ["Replacing the file makes the layers one picture."] : [])], confirmLabel: "Save a copy", danger: false, focusOk: true, ...(writable ? { otherLabel: "Replace file" } : {}) });
+      if (!answer) return undefined;
+      how = answer === "ok" ? "copy" : "replace";
+    }
+    // (a copy leaves the original as it is: no backup of it to keep)
+    return how === "replace" ? save(a, undefined, backup, true) : save(a);
+  }
   /** The painting being opened now, if any (Cancel on its notice stops it), and whether the last open was cancelled. */
   let openingNow: { stop: boolean; progress: Progress | null } | null = null, cancelledOpen = false;
   async function load(a: PaintingApp, h: string, ask = false): Promise<boolean> {
@@ -842,8 +865,8 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   }
   let saving: Promise<string | null> = Promise.resolve(null);
   /** Save the painting into the library (a new version of its item, or a new item in the paintings' folder). Its hash, or null. */
-  function save(a: PaintingApp, as?: string, backup?: string): Promise<string | null> {
-    const next = saving.then(() => saveNow(a, as, backup));
+  function save(a: PaintingApp, as?: string, backup?: string, replace?: boolean): Promise<string | null> {
+    const next = saving.then(() => saveNow(a, as, backup, replace));
     saving = next.catch(() => null);
     return next;
   }
@@ -941,8 +964,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
   /**
    * Save the painting: as a new version of its library item; with `as`, as a new file of that name beside it, which the painting is
    * from then on (Save As, Save Incremental Version); with `backup`, the file as it was kept first under that name (Save Incremental Backup).
+   * An opened picture is written over only with `replace`: else the painting is saved beside it as an OpenRaster file.
    */
-  async function saveNow(a: PaintingApp, as?: string, backup?: string): Promise<string | null> {
+  async function saveNow(a: PaintingApp, as?: string, backup?: string, replace?: boolean): Promise<string | null> {
     const p = a.painting;
     if (!p) return null;
     const pkg = await import("../painting");
@@ -960,6 +984,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       if (v) author[k] = v;
     }
     p.infoSaved(author);
+    // (never over an opened picture unless said: beside it, by the next free name of its .ora)
+    const kept = as || replace ? null : await keptPicture(a), was = a.name;
+    if (kept) {
+      const fid = await folderOf(a), names = new Set((await libraryNow()).filter((e) => e.folderIds?.[0] === fid).map((e) => e.name.toLowerCase()));
+      as = freeNameIn(names, `${splitName(a.name).stem}.ora`);
+    }
     // (in the file's own format: a picture (the layers' picture: a JPEG on white), the original's .kra, or OpenRaster; a picture of a type
     // no browser writes (GIF, BMP…) is saved beside it as a PNG, which the painting is from then on)
     if (!as && OPENS_PICTURE.test(a.name) && !pictureType(a.name)) as = `${splitName(a.name).stem}.png`;
@@ -996,6 +1026,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       d.say(`“${a.name}” saved to ${where}`);
     }
     if (!h) return null;
+    if (kept) {
+      // (a hidden picture's copy is hidden too)
+      if (meta(kept).hidden) await session.organize((c) => c.updateMeta(h!, { hidden: true }), "Save painting");
+      d.say(`“${was}” kept as it was; saved as “${as}”`);
+    }
     if (a.painting === p) {
       a.tag = h;
       a.saved(as ?? a.name);
@@ -1434,7 +1469,11 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           if (ctx.caller === "agent") return { ok: false, error: `“${ap.name}” has changes not saved: save it first, or close it with "discard".` };
           const how = await chooseDialog({ title: `Close “${ap.name}”?`, lines: ["It has changes that are not saved."], choices: [{ value: "save", label: "Save", help: "Saved into the library, then closed" }, { value: "discard", label: "Discard", help: "Closed without its changes" }], confirmLabel: "Close" });
           if (!how) return { ok: true, unseen: true };
-          if (how === "save" && !(await save(ap))) return { ok: false, error: "The painting was not saved, so it stays open." };
+          if (how === "save") {
+            const h = await savePainting(ap, ctx.caller);
+            if (h === undefined) return { ok: true, unseen: true };
+            if (!h) return { ok: false, error: "The painting was not saved, so it stays open." };
+          }
         }
         const r = ap.act("docClose", { ...(i >= 0 && o["discard"] === true ? { index: i } : {}), discard: true }, allowPaint);
         // (the last painting closed: the start page shows, nothing new is made by itself)
@@ -1744,8 +1783,9 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
         return { ok: true, what: name };
       }
       case "save": {
-        if (!(await flatOk(ap, ap.name, ctx.caller))) return { ok: true, unseen: true };
-        const h = await save(ap);
+        if (o["picture"] === "replace" && (await keptPicture(ap)) && !pictureType(ap.name)) return { ok: false, error: `“${ap.name}” cannot be written as that kind of picture: save a copy.` };
+        const h = await savePainting(ap, ctx.caller, o["picture"]);
+        if (h === undefined) return { ok: true, unseen: true };
         return h ? { ok: true, changed: [h], what: ap.name } : { ok: false, error: "The painting was not saved." };
       }
       case "saveAs":
@@ -1764,18 +1804,25 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
           const typed = splitName(name.trim()).ext.slice(1).toLowerCase(), known = SAVES_AS.includes(typed), own = splitName(ap.name).ext.slice(1).toLowerCase();
           const ext = known ? typed : SAVES_AS.includes(own) ? own : "ora";
           const stem = cleanName(known ? splitName(name.trim()).stem : name.trim(), "kept", "painting");
-          if (!(await flatOk(ap, `${stem}.${ext}`, ctx.caller))) return { ok: true, unseen: true };
-          const h = await save(ap, `${stem}.${ext}`);
+          // (the opened picture's own name typed: written over only when the person says so; an agent's goes beside it)
+          const replace = ctx.caller !== "agent" && `${stem}.${ext}`.toLowerCase() === ap.name.toLowerCase() && !!(await keptPicture(ap));
+          if (replace) {
+            if (!(await confirmDialog({ title: `Replace “${ap.name}”?`, lines: ["It is written over with the picture the layers make; as it was, it goes to the trash."], confirmLabel: "Replace file" }))) return { ok: true, unseen: true };
+          } else if (!(await flatOk(ap, `${stem}.${ext}`, ctx.caller))) return { ok: true, unseen: true };
+          const h = replace ? await save(ap, undefined, undefined, true) : await save(ap, `${stem}.${ext}`);
           return h ? { ok: true, made: [h], what: ap.name } : { ok: false, error: "The painting was not saved." };
         }
         const pkg = await import("../painting"), taken = await takenIn(ap);
         const next = a === "saveVersion" ? pkg.versionName(ap.name, taken) : pkg.backupName(ap.name, taken);
         if (!next) return { ok: false, error: "Every name of that number is taken: save it with a higher number by Save As." };
-        const h = a === "saveVersion" ? await save(ap, next) : await save(ap, undefined, next);
+        const h = a === "saveVersion" ? await save(ap, next) : await savePainting(ap, ctx.caller, undefined, next);
+        if (h === undefined) return { ok: true, unseen: true };
         return h ? { ok: true, changed: [h], what: a === "saveVersion" ? next : `${ap.name}, its backup ${next}` } : { ok: false, error: "The painting was not saved." };
       }
       case "place": {
-        const h = await save(ap);
+        // (an opened picture not painted on is placed as it is)
+        const h = !ap.unsaved && (await keptPicture(ap)) ? ap.tag : await savePainting(ap, ctx.caller);
+        if (h === undefined) return { ok: true, unseen: true };
         if (!h) return { ok: false, error: "The painting was not saved, so it was not placed." };
         d.toCanvas();
         const n = await session.placeAssets([h]);

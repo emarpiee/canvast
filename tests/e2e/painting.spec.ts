@@ -4174,7 +4174,7 @@ test.describe("the Painting view", () => {
     expect((await state(p)).open).toBe(false);
   });
 
-  test("a picture opens as one layer and saves back as itself; autosave keeps a copy beside the file, never the file; a save keeps a backup", async ({ app }) => {
+  test("a picture opens as one layer and Save asks: a copy beside it or the file replaced; autosave keeps a copy beside the file, never the file; a save keeps a backup", async ({ app }) => {
     const p = app.page;
     await openPainting(app);
     const list = async (): Promise<Array<{ name: string; hash: string }>> => (await p.evaluate(() => window.__canvastDebug.assetListing())).entries;
@@ -4209,10 +4209,23 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await state(p)).unsaved).toBe(true);
     s = await state(p);
     expect([s.name, s.hash, (await pixel(p, 5, 15, s.active))!.slice(0, 3)]).toEqual(["red dot.png", first, [0, 0, 255]]);
-    // a second layer: Save asks before the picture keeps only what the layers make; saved, the autosave copy is gone
+    // Save asks: a copy leaves the picture's bytes as they were (the library's items are named by them) and the painting is the .ora
     await command(p, "painting.layerNew");
-    const saving = command(p, "painting.save");
-    await p.getByRole("button", { name: "Save picture" }).click();
+    let saving = command(p, "painting.save");
+    await p.getByRole("button", { name: "Save a copy" }).click();
+    await saving;
+    await expect.poll(async () => (await state(p)).unsaved).toBe(false);
+    expect((await state(p)).name).toBe("red dot.ora");
+    expect(await named("red dot.ora")).toBe((await state(p)).hash);
+    expect(await named("red dot.png")).toBe(first);
+    // opened again: Replace file writes the picture; the autosave copy is gone
+    await command(p, "painting.docClose", { discard: true });
+    await command(p, "painting.open", { hash: first });
+    await expect.poll(async () => (await state(p)).name).toBe("red dot.png");
+    await command(p, "painting.layerNew");
+    await p.evaluate(() => window.__canvastDebug.paintingAutosave());
+    saving = command(p, "painting.save");
+    await p.getByRole("button", { name: "Replace file" }).click();
     await saving;
     await expect.poll(async () => (await state(p)).unsaved).toBe(false);
     expect((await state(p)).hash).not.toBe(first);
