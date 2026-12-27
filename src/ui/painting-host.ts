@@ -38,7 +38,7 @@ import { openColourPopover, pickerPrefs, windowPicture } from "./colour-popover"
 import { classWhen } from "./class-when";
 import { blendSample, copySwatches, createColourPicker, swatchHtml } from "../colour-picker";
 import { readClipboardPictures, writeSystemClipboard } from "../app/system-clipboard";
-import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor } from "../painting";
+import { PAINTING_ACTIONS, ACTION_IDS, keyList, type BundleReader, type Dock, type Layout, type ResourceIndex, type ResourceSource, type PaintingAction, type PaintingApp, type PanelId, type PaintMenuRow, type ResourceFile, type VectorEditOptions, type VectorEditor, type NewImageKept } from "../painting";
 import { keyCommand, registerKeyCommands } from "../settings/keymap";
 import { addTipBody } from "./tooltip";
 import { paintingGizmo } from "./painting-gizmo";
@@ -574,12 +574,43 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     const t = new Date(), p = (n: number): string => String(n).padStart(2, "0");
     return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}${p(t.getMinutes())}${p(t.getSeconds())}`;
   };
-  async function blank(a: PaintingApp, w?: number, h?: number): Promise<void> {
-    const pkg = await import("../painting");
+  /** What the Create New Document window shows: as Create last left it (the size and paper colour are Settings' own rows). */
+  function newKept(): NewImageKept {
     const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const W = Math.round(w ?? (settings.get("painting.width") || Math.min(4096, screen.width * dpr)));
-    const H = Math.round(h ?? (settings.get("painting.height") || Math.min(4096, screen.height * dpr)));
-    a.show(pkg.Painting.blank(W, H, settings.get("painting.paper")), `Painting ${stamp()}.ora`);
+    let k: Partial<NewImageKept> = {};
+    try {
+      const o = JSON.parse(settings.get("painting.newImage") || "{}") as unknown;
+      if (o && typeof o === "object") k = o as Partial<NewImageKept>;
+    } catch {
+      // (unreadable: the window's own first values)
+    }
+    const num = (x: unknown, lo: number, hi: number, def: number): number => (typeof x === "number" && x >= lo && x <= hi ? x : def);
+    return {
+      w: Math.round(settings.get("painting.width") || Math.min(4096, screen.width * dpr)), h: Math.round(settings.get("painting.height") || Math.min(4096, screen.height * dpr)),
+      res: num(k.res, 1, 10000, 300), unit: typeof k.unit === "string" ? k.unit : "px", background: k.background === "canvas" ? "canvas" : "layer", colour: settings.get("painting.paper"),
+      opacity: num(k.opacity, 0, 1, 1), layers: num(k.layers, 1, 64, 2), tab: typeof k.tab === "string" ? k.tab : "custom",
+    };
+  }
+  /** A new painting, as New painting's options say (what is not given: as the window was last left). */
+  async function blank(a: PaintingApp, o: Record<string, unknown> = {}): Promise<void> {
+    const pkg = await import("../painting"), k = newKept();
+    const n = (key: string, def: number): number => (typeof o[key] === "number" ? (o[key] as number) : def);
+    const colour = typeof o["colour"] === "string" && /^#[0-9a-f]{6}$/i.test(o["colour"]) ? o["colour"] : k.colour;
+    const background = o["background"] === "canvas" || o["background"] === "layer" ? o["background"] : k.background;
+    const W = Math.round(n("width", k.w)), H = Math.round(n("height", k.h)), res = n("resolution", k.res), opacity = n("opacity", k.opacity), layers = Math.round(n("layers", k.layers));
+    const p = pkg.Painting.blank(W, H, colour, { layers, opacity, asCanvas: background === "canvas", resolution: res });
+    const name = typeof o["name"] === "string" ? o["name"].trim() : "";
+    p.info.title = name;
+    if (typeof o["description"] === "string") p.info.description = o["description"];
+    if (o["keep"] === true) {
+      // (as the original's window: what Create made is what it shows next time)
+      setSetting("painting.width", W);
+      setSetting("painting.height", H);
+      setSetting("painting.paper", colour);
+      const unit = typeof o["unit"] === "string" ? o["unit"] : k.unit, tab = typeof o["tab"] === "string" ? o["tab"] : k.tab;
+      setSetting("painting.newImage", JSON.stringify({ res, unit, background, opacity, layers, tab }));
+    }
+    a.show(p, `${name ? cleanName(name, "kept", "Painting") : `Painting ${stamp()}`}.ora`);
     a.recorder.clear();
   }
   async function openFirst(a: PaintingApp): Promise<void> {
@@ -1299,7 +1330,12 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
     switch (a) {
       case "new": {
         // (a new painting opens in a tab of its own; the others stay open as they are)
-        await blank(ap, typeof o["width"] === "number" ? o["width"] : undefined, typeof o["height"] === "number" ? o["height"] : undefined);
+        // (as the original's File › New: with no size given, the Create New Document window, whose Create runs this again with what it shows)
+        if (typeof o["width"] !== "number" && typeof o["height"] !== "number" && ctx.caller !== "agent") {
+          ap.openNewImage(newKept());
+          return { ok: true, unseen: true };
+        }
+        await blank(ap, o);
         return { ok: true, what: ap.name };
       }
       case "open": {

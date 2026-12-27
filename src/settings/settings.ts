@@ -210,6 +210,8 @@ export const SETTINGS = {
   "painting.width": { scope: "workspace", default: 0, validate: (v: unknown) => (v === 0 ? 0 : range(16, 8192)(v)), effect: "immediate" } as Def<number>,
   "painting.height": { scope: "workspace", default: 0, validate: (v: unknown) => (v === 0 ? 0 : range(16, 8192)(v)), effect: "immediate" } as Def<number>,
   "painting.paper": { scope: "workspace", default: "#ffffff", validate: colour, effect: "immediate" } as Def<string>,
+  /** The Create New Document window as Create left it: resolution, unit, background, its opacity, layers, the kind of document (JSON). */
+  "painting.newImage": { scope: "workspace", default: "", validate: text(2000), effect: "immediate" } as Def<string>,
   /** Minutes between saves while a painting has changes (0: only when you save, close or leave). */
   "painting.autosave": { scope: "workspace", default: 7, validate: range(0, 60), effect: "immediate" } as Def<number>,
   "painting.backupOnSave": { scope: "workspace", default: true, validate: bool, effect: "immediate" } as Def<boolean>,

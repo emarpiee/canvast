@@ -19,6 +19,7 @@ export { psdBytes, fromPsd, PSD_MIME } from "./psd";
 export { fromClip } from "./clip";
 export { splitRects } from "./image-ops";
 export { SPLIT_TYPES } from "./image-windows";
+export type { NewImageKept } from "./image-windows";
 export type { Part } from "./file";
 export { ORA_MIME } from "./ora";
 export type { PaintMenuRow } from "./layers-panel";

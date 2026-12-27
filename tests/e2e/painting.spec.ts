@@ -4245,8 +4245,42 @@ test.describe("the Painting view", () => {
     await expect(home).toBeVisible();
     await expect(p.locator(".pt-docs")).toBeHidden();
     await home.getByRole("button", { name: "New painting" }).click();
-    await expect.poll(async () => (await state(p)).layers.length).toBeGreaterThan(0);
+    // (as the original's File › New: the Create New Document window first; a Predefined size, turned, its content, then Create)
+    const nw = p.getByTestId("painting-new-image");
+    await expect(nw).toBeVisible();
+    await expect(nw.getByRole("tab", { name: "Custom Document" })).toHaveAttribute("aria-selected", "true");
+    await nw.getByRole("combobox", { name: "Predefined" }).selectOption("a6");
+    await expect(nw.getByRole("spinbutton", { name: "Width value" })).toHaveValue("1240");
+    await expect(nw.getByRole("spinbutton", { name: "Resolution value" })).toHaveValue("300");
+    await nw.getByRole("button", { name: "Landscape" }).click();
+    await expect(nw.getByRole("spinbutton", { name: "Width value" })).toHaveValue("1748");
+    await expect(nw.getByRole("spinbutton", { name: "Height value" })).toHaveValue("1240");
+    await nw.getByRole("button", { name: "As canvas color" }).click();
+    await nw.getByRole("spinbutton", { name: "Layers value" }).fill("3");
+    await nw.getByRole("spinbutton", { name: "Layers value" }).press("Tab");
+    await nw.getByRole("textbox", { name: "Name" }).fill("Study");
+    await nw.getByRole("textbox", { name: "Name" }).press("Tab");
+    await expect(nw).toContainText("1748 × 1240 px");
+    await nw.screenshot({ path: test.info().outputPath("new-image.png") });
+    await nw.getByRole("button", { name: "Create" }).click();
+    await expect(nw).toBeHidden();
+    await expect.poll(async () => (await state(p)).width).toBe(1748);
+    const made = await state(p);
+    expect(made.height).toBe(1240);
+    expect(made.layers.map((l) => l.name)).toEqual(expect.arrayContaining(["Layer 1", "Layer 2", "Layer 3"]));
+    expect(made.layers.some((l) => l.name === "Paper")).toBe(false); // (the colour under every layer, no paper layer)
+    expect(made.name).toBe("Study.ora");
     await expect(home).toBeHidden();
+    await expect(tabs).toHaveCount(1);
+    // it shows what Create made the next time; a template kind sets its size; Cancel makes nothing
+    await command(p, "painting.new");
+    await expect(nw).toBeVisible();
+    await expect(nw.getByRole("spinbutton", { name: "Width value" })).toHaveValue("1748");
+    await expect(nw.getByRole("spinbutton", { name: "Layers value" })).toHaveValue("3");
+    await expect(nw.getByRole("button", { name: "As canvas color" })).toHaveAttribute("aria-pressed", "true");
+    await nw.getByRole("tab", { name: "Texture Templates" }).click();
+    await expect(nw).toContainText("256 × 256 px");
+    await nw.getByRole("button", { name: "Cancel" }).click();
     await expect(tabs).toHaveCount(1);
   });
 

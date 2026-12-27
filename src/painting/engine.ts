@@ -821,15 +821,28 @@ export class Painting {
     return this;
   }
 
-  /** A new painting: a paper layer of `paper`, and an empty layer to paint on. */
-  static blank(width: number, height: number, paper = "#ffffff"): Painting {
+  /**
+   * A new painting: a paper layer of `paper`, and an empty layer to paint on. As the original's new document: `layers` in all (the paper
+   * one counted), the paper's `opacity` (0: clear), and `asCanvas`: the colour under every layer in place of a paper layer.
+   */
+  static blank(width: number, height: number, paper = "#ffffff", o: { layers?: number; opacity?: number; asCanvas?: boolean; resolution?: number } = {}): Painting {
+    const opacity = Math.max(0, Math.min(1, o.opacity ?? 1));
+    let paints = Math.max(1, Math.round(o.layers ?? 2));
     return new Painting(width, height, (p) => {
-      const bg = p.addPaintNode("Paper");
-      const c = ctxOf(p.canvases.get(bg.id)!);
-      c.fillStyle = paper;
-      c.fillRect(0, 0, p.width, p.height);
-      p.touched(bg.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
-      p.active = p.addPaintNode("Layer 1").id;
+      if (o.resolution) p.resolution = o.resolution;
+      if (o.asCanvas) p.background = [...[1, 3, 5].map((i) => parseInt(paper.slice(i, i + 2), 16)), Math.round(opacity * 255)] as Rgba;
+      else {
+        const bg = p.addPaintNode("Paper");
+        const c = ctxOf(p.canvases.get(bg.id)!);
+        c.globalAlpha = opacity;
+        c.fillStyle = paper;
+        c.fillRect(0, 0, p.width, p.height);
+        c.globalAlpha = 1;
+        p.touched(bg.id, { x0: 0, y0: 0, x1: p.width, y1: p.height });
+        p.active = bg.id;
+        paints--;
+      }
+      for (let i = 1; i <= paints; i++) p.active = p.addPaintNode(`Layer ${i}`).id;
     });
   }
 

@@ -42,7 +42,19 @@ export const BRUSH_THUMB = { min: 32, max: 128, def: 52, step: 4 } as const;
 
 export const PAINTING_ACTIONS = {
   // the painting
-  new: { title: "New painting", hint: "A blank painting, ready to paint", kind: "file", icon: "squarePlus", options: [{ name: "width", type: "number", doc: "px (default: as Settings say)", min: 16, max: 8192 }, { name: "height", type: "number", doc: "px", min: 16, max: 8192 }] },
+  new: {
+    title: "New painting", hint: "A blank painting, its size chosen first", kind: "file", icon: "squarePlus", keys: "Ctrl+N",
+    options: [
+      { name: "width", type: "number", doc: "px (none: the Create New Document window opens, as last left; an agent gets the last size)", min: 16, max: 8192 }, { name: "height", type: "number", doc: "px", min: 16, max: 8192 },
+      { name: "resolution", type: "number", doc: "pixels per inch (default: as last made)", min: 1, max: 10000 },
+      { name: "background", type: "choice", doc: "layer (a first layer of the colour) or canvas (the colour under every layer)", choices: ["layer", "canvas"] },
+      { name: "colour", type: "text", doc: "the background's #rrggbb (default: as last made)" }, { name: "opacity", type: "number", doc: "the background's opacity, 0 (clear) to 1", min: 0, max: 1 },
+      { name: "layers", type: "number", doc: "how many layers, the background layer counted (2)", min: 1, max: 64 },
+      { name: "name", type: "text", doc: "its name (its file's too; none: Painting and the time)" }, { name: "description", type: "text", doc: "a note about the work, kept in its Document Information" },
+      { name: "unit", type: "choice", doc: "the unit the window shows the size in (kept with keep)", choices: ["px", "mm", "pt", "in", "cm", "dm", "pi", "cc"] }, { name: "tab", type: "text", doc: "the kind of document the window shows (kept with keep)" },
+      { name: "keep", type: "boolean", doc: "these kept as what the window shows next time (as Create does)" },
+    ],
+  },
   open: { title: "Open painting", hint: "A painting or picture from the Library", kind: "file", icon: "folderOpen", options: [{ name: "hash", type: "text", doc: "the Library item: a painting (.kra, .ora) or a picture (default: choose one)" }, { name: "show", type: "boolean", doc: "go to the painting view too (from the Library)" }] },
   docPick: { title: "Show painting", hint: "One of the paintings open, by its tab", kind: "view", icon: "panelTop", options: [{ name: "index", type: "number", doc: "0 for the first tab, left to right", min: 0, required: true }] },
   quit: { title: "Quit painting", hint: "Close every painting, back to the canvas", kind: "file", icon: "quit", keys: "Ctrl+Q", options: [] },

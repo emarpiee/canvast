@@ -43,7 +43,7 @@ import * as imageOps from "./image-ops";
 import { COLOR_RANGES, COLOR_RANGE_NAMES, type ColorRange } from "./color-range";
 import { labOf } from "./lab";
 import * as editOps from "./edit-ops";
-import { openAsk, openCumulativeUndo, openTabletSettings, openTimelapseExport, openTabletTester, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, type ImageWindowCtx } from "./image-windows";
+import { openAsk, openCumulativeUndo, openTabletSettings, openTimelapseExport, openTabletTester, openSavePreset, openDocInfo, openImageBackground, openImageProperties, openImageSplit, openSeparateImage, openWaveletDecompose, openStrokeSelection, openOffsetImage, openResizeCanvas, openRotateImage, openScaleImage, openColorRange, openSplitLayer, openClonesArray, openSaveGroups, openExportAdvanced, openShearImage, openNewImage, type ImageWindowCtx, type NewImageKept } from "./image-windows";
 import { autoFilter, exactBounds, filterById } from "./resample";
 import type { FillDrag } from "./ops";
 import { BoxDrag, addLinePoint, moveLineTo, outline as figureOutline, straightLine, type LinePoint } from "./shapes";
@@ -777,6 +777,8 @@ export interface PaintingApp {
   presetNow(): { brush: Brush; settings: PresetSettings };
   /** The Save New Brush Preset window (name and thumbnail), as the original's; its OK runs brushSave with them. */
   openSavePreset(name: string): void;
+  /** The Create New Document window, as the original's, showing what was kept; its Create runs new with what it shows. */
+  openNewImage(kept: NewImageKept): void;
   /** The brush in use as its file has it, without its changes. */
   presetClean(): { brush: Brush; settings: PresetSettings };
   /** A brush's changes carried over to it under its new name (from one id to another where its file is a new one). */
@@ -10893,6 +10895,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     brushPreview,
     presetNow: () => ({ brush: baseBrush(), settings: settingsOf(baseBrush()) }),
+    openNewImage: (kept) => openNewImage(imageCtx, kept),
     openSavePreset: (name) => {
       const b = baseBrush();
       type Pic = CanvasImageSource & { width: number; height: number };

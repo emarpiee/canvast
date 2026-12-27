@@ -59,6 +59,10 @@ interface Form {
   wide?: boolean;
   /** Nothing to keep: one Close button in place of Cancel and OK. */
   closeOnly?: boolean;
+  /** Its OK button's name (Create). */
+  okLabel?: string;
+  /** A list down its left side (the original's kinds of new document), the rows beside it; its clicks go to `clicked`. */
+  side?: string;
   /** Left open beside the work, painting going on under it (the Tablet Tester, Color Range). */
   free?: true;
   values: Values;
@@ -85,11 +89,11 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
   const v = f.values;
   const dlg = ctx.dialog({
     ...(f.free ? { free: true as const } : {}),
-    className: `confirm pt-selop-dlg pt-image-dlg${f.wide ? " is-wide" : ""}`,
+    className: `confirm pt-selop-dlg pt-image-dlg${f.wide ? " is-wide" : ""}${f.side ? " has-side" : ""}`,
     testid: f.testid,
     titleId: "pt-image-title",
-    html: `<h2 id="pt-image-title">${f.title}</h2>${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}
-      <div class="confirm-actions">${f.closeOnly ? `<button type="button" class="is-primary" value="cancel" data-i-cancel>Close</button>` : `<button type="button" value="cancel" data-i-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-i-ok>OK</button>`}</div>`,
+    html: `<h2 id="pt-image-title">${f.title}</h2>${f.side ? `<div class="pt-image-split">${f.side}<div class="pt-image-main">` : ""}${f.above ?? ""}<div data-i-rows></div>${f.below ?? ""}${f.side ? "</div></div>" : ""}
+      <div class="confirm-actions">${f.closeOnly ? `<button type="button" class="is-primary" value="cancel" data-i-cancel>Close</button>` : `<button type="button" value="cancel" data-i-cancel>Cancel</button><button type="button" class="is-primary" value="ok" data-i-ok>${f.okLabel ?? "OK"}</button>`}</div>`,
   });
   const defs = new Map<string, number | string | boolean>(Object.entries(v));
   const rows = ctx.rows(dlg.querySelector<HTMLElement>("[data-i-rows]")!, {
@@ -130,7 +134,7 @@ function openForm(ctx: ImageWindowCtx, f: Form): HTMLDialogElement {
     close();
     f.ok(v);
   };
-  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.clonesArray, painting.groupsSave, painting.docExport, painting.selectColorRange, painting.undo (OK runs one with its settings; Color Range's Select and Deselect)
+  // commands: painting.imageRotate, painting.imageShear, painting.imageOffset, painting.imageCanvasSize, painting.imageScale, painting.layerSplit, painting.clonesArray, painting.groupsSave, painting.docExport, painting.selectColorRange, painting.undo, painting.new, painting.editPasteNew (OK runs one with its settings; Color Range's Select and Deselect)
   dlg.addEventListener("click", (e) => {
     const el = e.target as HTMLElement;
     if (el.closest("[data-i-cancel]")) return cancel();
@@ -904,6 +908,9 @@ export interface Background {
   opacity: number;
 }
 
+/** The one colour space a painting has here (the original's model, depth and profile, which offer more). */
+const COLOR_SPACE = "RGB/Alpha, 8-bit integer/channel, sRGB";
+
 const backgroundRows = (): PaintSection["items"] => [
   { k: "colour", t: "colour", label: "Background Color", def: "#000000" },
   { k: "opacity", t: "range", label: "Background Opacity", min: 0, max: 1, step: 0.05, def: 0, usual: [0, 1] },
@@ -915,7 +922,7 @@ const backgroundRows = (): PaintSection["items"] => [
  */
 export function openImageProperties(ctx: ImageWindowCtx, f: ImageFacts & { layers: number; background: Background }): void {
   const res = f.res.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  const facts: Array<[string, string]> = [["Width", `${f.w}`], ["Height", `${f.h}`], ["Resolution", `${res} ppi`], ["Number of Layers", `${f.layers}`], ["Image Color Space", "RGB/Alpha, 8-bit integer/channel, sRGB"]];
+  const facts: Array<[string, string]> = [["Width", `${f.w}`], ["Height", `${f.h}`], ["Resolution", `${res} ppi`], ["Number of Layers", `${f.layers}`], ["Image Color Space", COLOR_SPACE]];
   const v: Values = { colour: f.background.hex, opacity: f.background.opacity };
   openForm(ctx, {
     title: "Image Properties",
@@ -925,6 +932,144 @@ export function openImageProperties(ctx: ImageWindowCtx, f: ImageFacts & { layer
     sections: () => [{ title: "Dimensions", items: backgroundRows() }],
     live: (values) => ctx.run("imageBackground", { colour: values["colour"], opacity: Number(values["opacity"]) }),
     ok: () => undefined,
+  });
+}
+
+// ---- Create New Document
+
+/** What the Create New Document window shows when it opens: as it was left, or as Settings say the first time. */
+export interface NewImageKept {
+  w: number;
+  h: number;
+  /** Pixels per inch. */
+  res: number;
+  /** The unit the width and height are shown in. */
+  unit: string;
+  background: "layer" | "canvas";
+  colour: string;
+  opacity: number;
+  layers: number;
+  /** The kind of document picked on the left. */
+  tab: string;
+}
+
+/** A size of the Predefined list or of a template: its id, its name, its group, width, height (px) and pixels per inch. */
+type NewSize = readonly [string, string, string, number, number, number];
+/** The Predefined list, as the original's: paper at 300 ppi, screens at 72. */
+const PREDEFINED: readonly NewSize[] = [
+  ["a3", "A3", "Paper", 3508, 4961, 300], ["a4", "A4", "Paper", 2480, 3508, 300], ["a5", "A5", "Paper", 1748, 2480, 300], ["a6", "A6", "Paper", 1240, 1748, 300],
+  ["b5", "B5", "Paper", 2079, 2953, 300], ["letter", "US Letter", "Paper", 2550, 3300, 300], ["legal", "US Legal", "Paper", 2550, 4200, 300], ["tabloid", "Tabloid", "Paper", 3300, 5100, 300],
+  ["hd", "HD 1280 × 720", "Screen", 1280, 720, 72], ["fhd", "Full HD 1920 × 1080", "Screen", 1920, 1080, 72], ["qhd", "QHD 2560 × 1440", "Screen", 2560, 1440, 72], ["uhd", "4K 3840 × 2160", "Screen", 3840, 2160, 72],
+];
+/** The kinds of document on the left: a template kind's sizes (the original's templates, their sizes only). */
+const TEMPLATES: ReadonlyArray<{ id: string; name: string; icon: string; sizes: readonly NewSize[] }> = [
+  { id: "comic", name: "Comic Templates", icon: "comicPanel", sizes: [["us", "US comic page", "", 1988, 3075, 300], ["manga", "Manga page (B5)", "", 2079, 2953, 300], ["a4", "A4 comic page", "", 2480, 3508, 300], ["strip", "Web strip", "", 800, 1280, 72]] },
+  { id: "design", name: "Design Templates", icon: "frame", sizes: [["cinema", "Cinema 16:10", "", 2480, 1550, 300], ["wide", "Cinema 2.39:1", "", 3000, 1255, 300], ["a4", "A4 portrait", "", 2480, 3508, 300], ["letter", "US letter portrait", "", 2550, 3300, 300], ["tablet", "Tablet landscape", "", 2732, 2048, 72], ["phone", "Phone portrait", "", 1080, 1920, 72]] },
+  { id: "photo", name: "DSLR Templates", icon: "camera", sizes: [["24", "24 MP, 3:2", "", 6000, 4000, 300], ["20", "20 MP, 4:3", "", 5184, 3888, 300], ["12", "12 MP, 3:2", "", 4288, 2848, 300]] },
+  { id: "texture", name: "Texture Templates", icon: "grid3x3", sizes: [256, 512, 1024, 2048, 4096].map((n) => [String(n), `Texture ${n} × ${n}`, "", n, n, 72] as const) },
+];
+const NEW_UNITS = ["px", ...LENGTH_UNITS.slice(0, 7)];
+const MOST_PX = 8192;
+
+/**
+ * Create New Document, as the original's: on the left Custom Document, Create From Clipboard and the kinds of template; beside them the
+ * Dimensions (Predefined sizes, width and height in a unit, resolution, orientation) and the Content (name, layers, the background as a
+ * first layer or the canvas colour, its colour and opacity, a description). Create runs New painting with them, kept for next time.
+ */
+export function openNewImage(ctx: ImageWindowCtx, kept: NewImageKept): void {
+  const st = { w: kept.w, h: kept.h };
+  const tab0 = kept.tab === "custom" || kept.tab === "clipboard" || TEMPLATES.some((t) => t.id === kept.tab) ? kept.tab : "custom";
+  const v: Values = { tab: tab0, preset: "", unit: NEW_UNITS.includes(kept.unit) ? kept.unit : "px", res: kept.res, name: "", layers: kept.layers, background: kept.background, colour: kept.colour, opacity: kept.opacity, description: "" };
+  for (const t of TEMPLATES) v[`t-${t.id}`] = t.sizes[0]![0];
+  const facts = (): ImageFacts => ({ w: st.w, h: st.h, res: Math.max(1, Number(v["res"])) });
+  const shown = (): void => {
+    const u = String(v["unit"]);
+    v["w"] = rounded(toUnit(st.w, u, facts()), decimals(u, 2));
+    v["h"] = rounded(toUnit(st.h, u, facts(), true), decimals(u, 2));
+    v["orient"] = st.w > st.h ? "landscape" : "portrait";
+  };
+  const template = (): NewSize | undefined => {
+    const t = TEMPLATES.find((x) => x.id === v["tab"]);
+    return t?.sizes.find((x) => x[0] === v[`t-${t.id}`]);
+  };
+  const take = (size: NewSize | undefined): void => {
+    if (!size) return;
+    st.w = size[3];
+    st.h = size[4];
+    v["res"] = size[5];
+  };
+  shown();
+  const tabs: ReadonlyArray<readonly [string, string, string]> = [["custom", "Custom Document", "squarePlus"], ["clipboard", "Create From Clipboard", "clipboardPaste"], ...TEMPLATES.map((t) => [t.id, t.name, t.icon] as const)];
+  const factsHtml = (): string => {
+    if (v["tab"] === "clipboard") return `<dt>Size</dt><dd>As the picture copied</dd><dt>Layers</dt><dd>One, holding it</dd>`;
+    const f = facts(), cm = (px: number): string => toUnit(px, "cm", f).toFixed(1), layers = Math.max(1, Number(v["layers"]));
+    const mb = Math.max(1, Math.round((st.w * st.h * 4 * layers) / 1048576));
+    return `<dt>Size</dt><dd>${st.w} × ${st.h} px, ${cm(st.w)} × ${cm(st.h)} cm</dd><dt>Memory</dt><dd>About ${mb} MB</dd><dt>Color</dt><dd>${COLOR_SPACE}</dd>`;
+  };
+  openForm(ctx, {
+    title: "Create New Document",
+    testid: "painting-new-image",
+    okLabel: "Create",
+    values: v,
+    // view-state: (the kind of document shown beside the list; Create says what is made)
+    side: `<div class="set-tabs" role="tablist" aria-label="Kind of document" aria-orientation="vertical" data-view-state>${tabs.map(([id, name, icon]) => `<button type="button" role="tab" data-n-tab="${id}" aria-selected="${id === tab0}"><span class="set-tab-icon" aria-hidden="true">${ctx.icon(icon)}</span><span class="set-tab-label">${esc(name)}</span></button>`).join("")}</div>`,
+    above: `<dl class="confirm-facts" data-n-facts></dl>`,
+    sections: (vv) => {
+      const u = String(vv["unit"]), f = facts(), custom = ["tab", "custom"] as const, made = ["tab", "custom", ...TEMPLATES.map((t) => t.id)] as const;
+      return [
+        { title: "Template", items: TEMPLATES.map((t) => ({ k: `t-${t.id}`, t: "choice" as const, label: "Template", opts: t.sizes.map((x) => [x[0], `${x[1]} (${x[3]} × ${x[4]})`] as const), def: t.sizes[0]![0], dropdown: true as const, when: ["tab", t.id] })) },
+        { title: "Dimensions", items: [
+          { k: "preset", t: "choice", label: "Predefined", opts: [["", "Custom"], ...PREDEFINED.map((x) => [x[0], x[1], x[2]] as const)], def: "", dropdown: true, when: custom },
+          { k: "w", t: "range", label: "Width", min: toUnit(16, u, f), max: toUnit(MOST_PX, u, f), step: u === "px" ? 1 : 0.01, def: Number(vv["w"]), usual: [toUnit(16, u, f), toUnit(MOST_PX, u, f)], field: true, when: custom },
+          { k: "h", t: "range", label: "Height", min: toUnit(16, u, f, true), max: toUnit(MOST_PX, u, f, true), step: u === "px" ? 1 : 0.01, def: Number(vv["h"]), usual: [toUnit(16, u, f, true), toUnit(MOST_PX, u, f, true)], field: true, when: custom },
+          { k: "unit", t: "choice", label: "Unit", opts: unitOpts(NEW_UNITS), def: "px", dropdown: true, when: custom },
+          { k: "res", t: "range", label: "Resolution", tip: "Pixels per inch", min: 1, max: 10000, step: 1, def: 300, usual: [72, 600], field: true, when: custom },
+          { k: "orient", t: "choice", label: "Orientation", opts: [["portrait", "Portrait"], ["landscape", "Landscape"]], def: "portrait", when: custom },
+        ] },
+        { title: "Content", items: [
+          { k: "name", t: "text", label: "Name", def: "", max: 200, when: made },
+          { k: "layers", t: "range", label: "Layers", tip: "How many, the background layer counted", min: 1, max: 64, step: 1, def: 2, usual: [1, 10], field: true, when: made },
+          { k: "background", t: "choice", label: "Background", opts: [["layer", "As first layer"], ["canvas", "As canvas color"]], def: "layer", when: made },
+          ...backgroundRows().map((r) => ({ ...r, when: made })),
+          { k: "description", t: "text", label: "Description", def: "", max: 2000, when: made },
+        ] },
+      ];
+    },
+    set: (k, x, vv) => {
+      const u = String(vv["unit"]);
+      if (k === "w") st.w = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(x), u, facts()))));
+      else if (k === "h") st.h = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(x), u, facts(), true))));
+      else if (k === "preset") take(PREDEFINED.find((p) => p[0] === x));
+      else if (k === "orient" && (x === "landscape") !== st.w > st.h) [st.w, st.h] = [st.h, st.w];
+      else if (k.startsWith("t-")) take(template());
+      if (k === "w" || k === "h" || k === "res") vv["preset"] = "";
+      shown();
+    },
+    shown: (dlg) => {
+      dlg.querySelector("[data-n-facts]")!.innerHTML = factsHtml();
+      for (const b of dlg.querySelectorAll<HTMLElement>("[data-n-tab]")) b.setAttribute("aria-selected", String(b.dataset["nTab"] === v["tab"]));
+    },
+    clicked: (el, vv) => {
+      const t = el.closest<HTMLElement>("[data-n-tab]");
+      if (!t) return false;
+      vv["tab"] = t.dataset["nTab"]!;
+      if (vv["tab"] !== "custom" && vv["tab"] !== "clipboard") take(template());
+      shown();
+      return true;
+    },
+    ok: (vv) => {
+      if (vv["tab"] === "clipboard") return ctx.run("editPasteNew");
+      // (the rows as they show: a row reset by a double-click is taken as it reads)
+      if (vv["tab"] === "custom") {
+        const u = String(vv["unit"]);
+        st.w = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(vv["w"]), u, facts()))));
+        st.h = Math.max(16, Math.min(MOST_PX, Math.round(fromUnit(Number(vv["h"]), u, facts(), true))));
+      }
+      ctx.run("new", {
+        width: st.w, height: st.h, resolution: Math.max(1, Number(vv["res"])), background: vv["background"], colour: vv["colour"], opacity: Number(vv["opacity"]),
+        layers: Math.max(1, Math.round(Number(vv["layers"]))), name: String(vv["name"]).trim(), description: String(vv["description"]).trim(), unit: vv["unit"], tab: vv["tab"], keep: true,
+      });
+    },
   });
 }
 

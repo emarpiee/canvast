@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.534 — Choose a new painting's size first (2026-12-27)
+
+- **Changed:** **New painting** (and `Ctrl`+`N` in the desktop app) opens **Create New Document** in place of making a painting of a set size: kinds of document down the left (Custom Document, Create From Clipboard, comic, design, DSLR and texture templates), the size from **Predefined** paper and screen sizes or typed in a unit, the resolution and orientation, and the content: name, layers, the background as a first layer or the canvas colour, its colour and opacity, and a description. **Create** makes it, and the window shows the same values the next time ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `painting.new` without a width or height (and not from an agent) opens the window (`openNewImage` in image-windows.ts, built on the shared `openForm` rows, which gained `okLabel` and `side`; the left list is the Settings page's `.set-tabs`). Create runs `painting.new` with the new options `resolution`, `background`, `colour`, `opacity`, `layers`, `name`, `description`, `unit`, `tab` and `keep`; `keep` writes `painting.width`, `painting.height`, `painting.paper` and the new workspace setting `painting.newImage` (JSON). `Painting.blank` takes the layer count, the paper's opacity, the canvas-colour background and the resolution. painting.spec.ts: the several-paintings test makes its new painting through the window (a Predefined size, turned, canvas colour, 3 layers, a name) and checks it is shown again as left.
+
 ## 1.4.533 — Choose whether the last painting reopens (2026-12-27)
 
 - **Added:** Settings › Painting › General has **Reopen last painting**: on at first, the painting tool opens the painting open last when it starts, as before; off, it starts on its start page with no painting open ([The Painting view](MANUAL.md#the-painting-view)).
