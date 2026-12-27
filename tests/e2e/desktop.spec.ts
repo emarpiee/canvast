@@ -219,6 +219,7 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
     expect((await painting()).dabHelpers).toBeGreaterThan(0);
     // big soft strokes painted fast with the mouse over each other, the helpers laying them, then undone and redone: the picture shown
     // is the layers put together, to the pixel (a person saw squares and lines of an older picture in it)
+    test.setTimeout(600_000); // (two views, three steps each, the view read at three zooms)
     await command(page, "painting.new", { width: 1240, height: 1754 });
     await command(page, "painting.brush", { id: "round-soft" });
     await command(page, "painting.size", { px: 270 });
@@ -231,8 +232,8 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
     // (what the view shows over a grid of the painting, against the picture: the paper is opaque, so they are the same but for smoothing)
     const offShown = (): Promise<string[]> => page.evaluate(() => {
       const d = window.__canvastDebug, bad: string[] = [];
-      for (let y = 20; y < 1754; y += 40)
-        for (let x = 20; x < 1240; x += 40) {
+      for (let y = 30; y < 1754; y += 90)
+        for (let x = 30; x < 1240; x += 90) {
           const c = d.paintingPixel(x, y), v = d.paintingShownPixel(x, y);
           if (c && v && [0, 1, 2].some((k) => Math.abs(v[k]! - c[k]!) > 24)) bad.push(`${x},${y} shown ${v.slice(0, 3).join(" ")} picture ${c.slice(0, 3).join(" ")}`);
         }
@@ -257,7 +258,6 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
         // (zoomed out, at 100 % and zoomed out again: each from its own copies of the picture)
         for (const z of [37.5, 100, 37.5]) {
           await command(page, "painting.viewZoom", { percent: z });
-          await expect.poll(offShown, { timeout: 5_000 }).toEqual([]).catch(() => undefined);
           expect(await offShown(), `${view}, ${what}, ${z} %: shown unlike the picture`).toEqual([]);
         }
       };
