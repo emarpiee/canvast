@@ -88,6 +88,12 @@ function zipOf(files: Array<[string, Buffer]>): Buffer {
   return Buffer.concat([...locals, cd, end]);
 }
 
+/** The Tool Options panel, hidden at first (the options bar over the painting holds its options), shown in front of its group. */
+async function showToolOptions(p: Page): Promise<void> {
+  await command(p, "painting.showPanel", { panel: "toolOptions", on: true });
+  await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+}
+
 /** The Painting view, by its tab, with a new painting of 800 × 600 in view. */
 async function openPainting(app: App): Promise<void> {
   const p = app.page;
@@ -1385,7 +1391,7 @@ test.describe("the Painting view", () => {
     // a click inside the frame fills the white inside it and nothing past the black
     await command(p, "painting.tool", { tool: "fill" });
     const opts = p.getByTestId("painting-toolOptions");
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     await expect(opts.locator(".adj-group-head h4")).toHaveText(["Fill mode", "Fill source", "Reference", "Fill extent", "Adjustments", "Drag-fill mode"]);
     const at = await screenOf(p, 200, 200);
     await p.mouse.click(at.x, at.y);
@@ -1458,7 +1464,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.fill", { colour: "#ffffff" });
     await command(p, "painting.size", { px: 4 });
     const opts = p.getByTestId("painting-toolOptions");
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     // the Line tool: its three options; a drag paints a line with the brush, one undo step
     await command(p, "painting.tool", { tool: "line" });
     await expect(opts.getByRole("checkbox", { name: "Use sensors" })).toBeChecked();
@@ -1537,7 +1543,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.resetColours");
     await command(p, "painting.tool", { tool: "gradient" });
     const opts = p.getByTestId("painting-toolOptions");
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     await expect(opts.getByRole("combobox", { name: "Shape" })).toHaveValue("linear");
     await expect(opts.getByRole("button", { name: "Alternating" })).toBeVisible();
     await expect(opts.getByRole("checkbox", { name: "Reverse" })).not.toBeChecked();
@@ -1596,7 +1602,7 @@ test.describe("the Painting view", () => {
       await p.mouse.dblclick(s.x, s.y);
     };
     await command(p, "painting.tool", { tool: "bezier" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await expect(opts.locator(".adj-group-head h4")).toHaveText(["Geometry options", "Path options"]);
     await expect(opts.getByRole("checkbox", { name: "Autosmooth curve" })).not.toBeChecked();
@@ -1696,7 +1702,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.clear");
     await command(p, "painting.selectNone");
     await command(p, "painting.tool", { tool: "colorize" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions"), bar = p.getByTestId("painting-toolOptions-bar");
     type Cz = { strokes: Array<{ colour: string; transparent: boolean }>; edit: boolean; showColoring: boolean; needsUpdate: boolean; coloring: boolean; op: string } | null;
     const cz = async (): Promise<Cz> => ((await state(p)) as unknown as { colorize: Cz }).colorize;
@@ -1790,7 +1796,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.fill", { colour: "#000000" });
     await command(p, "painting.selectNone");
     await command(p, "painting.tool", { tool: "smartPatch" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await expect(opts.getByRole("spinbutton", { name: "Accuracy value" })).toHaveValue("50");
     await expect(opts.getByRole("spinbutton", { name: "Patch Radius value" })).toHaveValue("4");
@@ -1815,7 +1821,7 @@ test.describe("the Painting view", () => {
     type A = { points: number[][]; list: Array<{ id: string; kind: string; h: number[]; side: number[]; snap: boolean; locked: boolean; density: number }>; selected: string | null; view: { assistants: boolean; previews: boolean } };
     const assists = async (): Promise<A> => ((await state(p)) as unknown as { assistants: A }).assistants;
     await command(p, "painting.tool", { tool: "assistant" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await opts.getByRole("combobox", { name: "Add" }).selectOption("ruler");
     // a ruler: a click, the pointer carries its second handle, a click places it
@@ -1902,7 +1908,7 @@ test.describe("the Painting view", () => {
     type A = { points: number[][]; list: Array<{ kind: string; h: number[] }> };
     const assists = async (): Promise<A> => ((await state(p)) as unknown as { assistants: A }).assistants;
     await command(p, "painting.tool", { tool: "assistant" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await opts.getByRole("combobox", { name: "Add" }).selectOption("ellipse");
     const clicks = async (pts: number[][]): Promise<void> => {
@@ -1939,7 +1945,7 @@ test.describe("the Painting view", () => {
     type A = { points: number[][]; list: Array<{ kind: string; h: number[]; side: number[]; subdivisions: number }> };
     const assists = async (): Promise<A> => ((await state(p)) as unknown as { assistants: A }).assistants;
     await command(p, "painting.tool", { tool: "assistant" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await opts.getByRole("combobox", { name: "Add" }).selectOption("perspective");
     for (const [x, y] of [[200, 150], [600, 150], [600, 450], [200, 450]]) {
@@ -2532,11 +2538,16 @@ test.describe("the Painting view", () => {
     await command(p, "painting.fill", { colour: "#ff0000" });
     await command(p, "painting.selectNone");
     await command(p, "painting.tool", { tool: "refImages" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    // its own options bar at the top, as every tool's: its buttons there with nothing picked, the Tool Options panel closed
+    const top = p.locator("[data-optbar]");
+    await expect(top.getByRole("button", { name: "Add Reference Image From File" })).toBeVisible();
+    await expect(top.getByRole("button", { name: "Save references" })).toBeVisible();
+    await expect(p.getByTestId("painting-panel-toolOptions")).toBeHidden();
+    await top.getByRole("button", { name: "Create Reference Image from Visible Canvas" }).click();
+    await expect.poll(async () => (await refs()).list.map((r) => [r.w, r.h])).toEqual([[800, 600]]);
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await expect(opts).toContainText("Add/Select an image to show options");
-    await p.getByTestId("painting-toolOptions-bar").getByRole("button", { name: "Create Reference Image from Visible Canvas" }).click();
-    await expect.poll(async () => (await refs()).list.map((r) => [r.w, r.h])).toEqual([[800, 600]]);
     expect((await state(p)).undo).toBe("Add reference image");
     // (not picked, as the original adds it, at the painting's top left; a click on it picks it and its options show)
     expect((await refs()).picked).toHaveLength(0);
@@ -2635,7 +2646,7 @@ test.describe("the Painting view", () => {
     await command(p, "painting.selectNone");
     await command(p, "painting.colour", { hex: "#ff0000" });
     await command(p, "painting.tool", { tool: "enclose" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await expect(opts.getByRole("combobox", { name: "Method" })).toHaveValue("lasso");
     // (All: the regions touching the area's edge are left out unless asked for)
@@ -2689,7 +2700,7 @@ test.describe("the Painting view", () => {
       const s = await screenOf(p, x, y);
       await p.mouse.click(s.x, s.y);
     };
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions"), bar = p.getByTestId("painting-toolOptions-bar");
     await expect(opts.getByRole("spinbutton", { name: "Threshold value" })).toHaveValue("100");
     await expect(bar.getByRole("button", { name: "Complete selection" })).toBeDisabled();
@@ -2750,7 +2761,7 @@ test.describe("the Painting view", () => {
       if (shift) await p.keyboard.up("Shift");
     };
     await command(p, "painting.tool", { tool: "path" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await expect(opts.locator(".adj-group-head h4")).toHaveText(["Geometry options", "Pencil"]);
     await expect(opts.getByRole("combobox", { name: "Precision" })).toHaveValue("curve");
@@ -2788,7 +2799,7 @@ test.describe("the Painting view", () => {
       await p.mouse.up();
     };
     await command(p, "painting.tool", { tool: "dyna" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await expect(opts.getByRole("spinbutton", { name: "Mass value" })).toHaveValue("0.01");
     await expect(opts.getByRole("spinbutton", { name: "Drag value" })).toHaveValue("0.98");
@@ -2841,7 +2852,7 @@ test.describe("the Painting view", () => {
     await expect.poll(() => alpha(200, 120)).toBeGreaterThan(200);
     expect(await alpha(600, 480)).toBe(0);
     // Tool Options: the rows of the type in use (the interval rows only for Copy Translate at Intervals); the origin's buttons below
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions"), bar = p.getByTestId("painting-toolOptions-bar");
     await expect(opts.getByRole("checkbox", { name: "Horizontal" })).toBeChecked();
     await expect(opts.getByRole("slider", { name: "Interval X" })).toHaveCount(0);
@@ -2880,7 +2891,7 @@ test.describe("the Painting view", () => {
     type M = { start: [number, number]; end: [number, number]; base: [number, number]; distance: number; angle: number } | null;
     const ms = async (): Promise<M> => ((await state(p)) as unknown as { measure: M }).measure;
     await command(p, "painting.tool", { tool: "measure" });
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     // from (100, 100) to (400, 500): 500 px long, 53.1° from across
     const a = await screenOf(p, 100, 100), b = await screenOf(p, 400, 500);
@@ -2948,7 +2959,7 @@ test.describe("the Painting view", () => {
     await expect.poll(zoom).toBeLessThan(z1);
     await expect(p.getByTestId("painting-pie")).toBeHidden();
     // its mode in Tool Options: out
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     await p.getByTestId("painting-toolOptions").getByRole("button", { name: "Zoom out" }).click();
     await p.mouse.click(at.x, at.y);
     await expect.poll(zoom).toBeLessThan(z0);
@@ -2965,6 +2976,13 @@ test.describe("the Painting view", () => {
     await p.keyboard.press("Escape");
     await expect(p.locator(".vchip-pop")).toHaveCount(0);
     await command(p, "painting.zoomMode", { mode: "in" });
+    // every tool with options has its bar at the top (Pan and Move have none), and the Tool Options panel never opens by itself
+    for (const t of ["brush", "line", "rectangle", "oval", "polygon", "polyline", "bezier", "path", "dyna", "multibrush", "gradient", "colorize", "smartPatch", "fill", "enclose", "assistant", "measure", "refImages", "transform", "crop", "rect", "ellipse", "polygonal", "lasso", "contiguous", "similar", "bezierSelect", "magnetic", "pan", "move"]) {
+      await command(p, "painting.tool", { tool: t });
+      await expect(p.locator("[data-optbar]"), t).toBeVisible({ visible: t !== "pan" && t !== "move" });
+    }
+    await expect(p.getByTestId("painting-panel-toolOptions")).toBeHidden();
+    await command(p, "painting.tool", { tool: "zoom" });
     // a box 100 px wide in the painting: the view zooms so that it fills the view
     const a = await screenOf(p, 300, 250), b = await screenOf(p, 400, 300);
     await p.mouse.move(a.x, a.y);
@@ -3016,7 +3034,7 @@ test.describe("the Painting view", () => {
     expect((await pixel(p, 600, 400))!.slice(0, 3)).toEqual([255, 255, 255]);
     expect(Math.round(((await tf())?.args.sy ?? 0) * 100)).toBe(200);
     // its fields show it: width and height 200 %
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await expect(opts.getByRole("spinbutton", { name: "Width value", exact: true })).toHaveValue("200");
     await expect(opts.getByRole("spinbutton", { name: "Height value", exact: true })).toHaveValue("200");
@@ -3234,7 +3252,7 @@ test.describe("the Painting view", () => {
     await expect.poll(async () => (await crop()).rect.w - r.w).toBeGreaterThan(45);
     r = (await crop()).rect;
     // Tool Options: its sizes, and a width typed in
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     const opts = p.getByTestId("painting-toolOptions");
     await expect(opts.getByRole("button", { name: "Lock the width" })).toBeVisible();
     await command(p, "painting.cropOptions", { width: 300, height: 200, x: 100, y: 100 });
@@ -3562,7 +3580,7 @@ test.describe("the Painting view", () => {
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.pickMerged", "ctrl"));
     // the Colour panel's eyedropper (the Color Sampler tool's place, as the owner asked) reads the painting itself under the pointer
     await command(p, "painting.colour", { hex: "#ff0000" });
-    await p.getByTestId("painting-tab-colour").click();
+    await expect(p.getByTestId("painting-title-colour")).toBeVisible(); // (alone in its group at first: Tool Options is hidden)
     await p.getByTestId("painting-title-colour").locator("[data-eye]").click(); // (the picker's tools are in the Colour panel's title bar)
     await p.mouse.move(on.x, on.y);
     await p.mouse.down();
@@ -5859,7 +5877,9 @@ test.describe("the Painting view", () => {
     const where = (): Promise<Record<string, string>> => p.evaluate(() => (window.__canvastDebug.painting() as unknown as { dock: Record<string, string> }).dock);
     expect(await where()).toEqual({ tools: "left 0", colour: "right 0", toolOptions: "right 0", brushes: "right 1", layers: "right 2", recorder: "right 2", history: "right 2", presetHistory: "right 2", patterns: "right 2", gridGuides: "right 2", overview: "right 2", compositions: "right 2", histogram: "right 2", channels: "right 2", palette: "right 2", snapshot: "right 2", mixer: "right 2", artistic: "right 2", gamut: "right 2", brushHud: "right 2", taskSets: "right 2", touch: "right 2" });
     const right = p.getByTestId("painting-area-right");
-    // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's)
+    // (a panel alone has its title bar and no tab; Undo History starts hidden, as the original's; Tool Options too: the options bar holds it)
+    await expect(right.getByRole("tab")).toHaveText(["Layers", "Timelapse"]);
+    await command(p, "painting.showPanel", { panel: "toolOptions", on: true });
     await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Layers", "Timelapse"]);
     // the toolbox's tools pick the tool
     await p.getByTestId("painting-area-left").getByRole("button", { name: /^Gradient/ }).click(); // (a tool of no family: its own button)
@@ -6003,7 +6023,7 @@ test.describe("the Painting view", () => {
     const others = ["brushes", "layers", "recorder"];
     for (const panel of others) await command(p, "painting.showPanel", { panel, on: false });
     await p.setViewportSize({ width: 1280, height: 1000 });
-    await p.getByTestId("painting-tab-colour").click();
+    await expect(p.getByTestId("painting-title-colour")).toBeVisible(); // (alone in its group: Tool Options is hidden at first)
     // its two squares show the paint colour and the second one
     await command(p, "painting.colour", { hex: "#ff0000" });
     await expect(p.locator('.pt-panel-colour [data-swatch="main"]')).toHaveCSS("background-color", "rgb(255, 0, 0)");
@@ -6169,7 +6189,7 @@ test.describe("the Painting view", () => {
     await p.mouse.up();
     await expect.poll(async () => (await dk()).dockOrder.find((g) => g.includes("layers"))).toEqual(["recorder", "layers", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"]); // (the hidden ones keep their place)
     expect((await dk()).dock["recorder"]).toBe("right 2");
-    await expect(right.getByRole("tab")).toHaveText(["Colour", "Tool Options", "Timelapse", "Layers"]);
+    await expect(right.getByRole("tab")).toHaveText(["Timelapse", "Layers"]); // (Colour alone at first: Tool Options is hidden)
     // its float button: a window of its own
     await right.getByTestId("painting-title-recorder").getByRole("button", { name: "Float Timelapse" }).click();
     await expect.poll(async () => (await dk()).dock["recorder"]).toMatch(/^float/);
@@ -6232,7 +6252,7 @@ test.describe("the Painting view", () => {
     type Sm = { smoothing: { type: string; distanceMin: number; distanceMax: number; linked: boolean; delay: boolean }; selectAction: string };
     const sm = (): Promise<Sm> => p.evaluate(() => window.__canvastDebug.painting() as unknown as Sm);
     const opts = p.getByTestId("painting-toolOptions");
-    await p.getByTestId("painting-area-right").getByRole("tab", { name: "Tool Options" }).click();
+    await showToolOptions(p);
     // the brush: Brush smoothing, None here (the tests' start); Stabilizer shows its own settings
     await expect(opts.getByRole("combobox", { name: "Brush smoothing" })).toHaveValue("none");
     await opts.getByRole("combobox", { name: "Brush smoothing" }).selectOption("stabilizer");

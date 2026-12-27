@@ -122,7 +122,8 @@ const PANEL_HELP: Record<PanelId, readonly [keyof typeof ICONS, string]> = {
   artistic: ["swatchBook", "Hue rings, as painters mix"], gamut: ["gamutMask", "Limit the colours you choose"], brushHud: ["sliders", "Brush settings by the cursor"],
   taskSets: ["taskSet", "Recorded steps, run again"], touch: ["hand", "Big buttons for touch"],
 };
-/** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right. */
+/** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right.
+ *  Tool Options is hidden at first: the options bar over the painting holds all of it (its rows and its buttons); Panels shows it, as the original's docker. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
@@ -132,7 +133,7 @@ const DEFAULT_LAYOUT: Layout = {
     bottom: { size: 240, groups: [] },
   },
   floats: [],
-  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"],
+  hidden: ["toolOptions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"],
   sized: true,
 };
 

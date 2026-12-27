@@ -1978,6 +1978,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       return { id: tool, name: t.name, icon: t.icon };
     },
     bar: { ...optBar, on: () => host.setting("optionsBar") !== false, chips: host.chips },
+    actions: bars.toolOptions!,
     vector: () => !!vectorEd,
     smoothing: () => prefs.smoothing,
     selectAction: () => prefs.selectAction,
@@ -8997,7 +8998,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
             use(h);
             return { ok: true, what: "Loading the picture" };
           }
-          void host.pickPicture(bars.toolOptions ?? stage).then((got) => got && use(got.hash));
+          // (by the button pressed: the panel's while it is shown, else the options bar's)
+          void host.pickPicture(bars.toolOptions?.offsetParent ? bars.toolOptions : optBar.el.hidden ? stage : optBar.el).then((got) => got && use(got.hash));
           return { ok: true, what: "Choose the picture" };
         }
         return fail('"from" is file, clipboard, layer or visible.');

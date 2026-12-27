@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.541 — Every tool's options in the top bar (2026-12-27)
+
+- **Changed:** every painting tool with options has them all in the options bar at the top of the painting: the Reference Images tool's add, delete, load and save (also with no image picked), the Crop tool's Crop, the Transform tool's Apply, Reset and Warp points, the Assistant tool's load, save and delete, the Multibrush's origin and subbrushes, the Magnetic selection's Complete and Discard and the colorize mask's Update stand there as **Actions**; the Measure tool shows its distance and angle, its Unit under it; a colorize mask's key strokes are under its chip. The Tool Options panel stays as an optional panel, as the original keeps its docker, but is hidden at first and never opens by itself (**Panels** shows it) ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `createToolOptions` takes `actions` (the Tool Options panel's action bar) and mirrors its buttons as one chip with `parts` (a part's click presses the panel's button, a `MutationObserver` follows them); `ChipPart.disabled` in `src/ui/value-chips.ts`; the Measure tool has a section (`measureUnit`); `keyStrokes` draws into the chip's popover too. `DEFAULT_LAYOUT` hides `toolOptions` (a saved layout keeps what it has). painting.spec.ts: `showToolOptions` shows the panel before its tab; the Zoom test checks every tool's bar and that the panel stays closed; the Reference Images test adds from the top bar; the panels tests expect the Colour panel alone at first.
+
 ## 1.4.540 — Quick colour pick keys, picker cursor (2026-12-27)
 
 - **Changed:** while the keys of the quick colour pick are held with a paint tool (`Ctrl`, or `Ctrl`+`Alt` for the current layer), the cursor shows the picker, and the tool's own cursor comes back when they are let go; Settings › Painting's **Pick colour** and **Pick from layer** choose those keys (`Ctrl`, `Ctrl`+`Alt`, `Alt` or Off), as the original's Canvas Input Settings ([The Painting view](MANUAL.md#the-painting-view)).
