@@ -1314,6 +1314,45 @@ export function createPainting(host: PaintingHost): PaintingApp {
   };
   /** What of the painting the graphics card does not have yet: all of it, a box, or nothing. */
   let glDirty: Box | "all" | null = "all";
+  /**
+   * The 2D view's own smaller copies of the painting's picture, each half the one before (a box of four pixels made one, as the browser
+   * makes its own for a smooth shrink), made again only where the picture changed: the view zoomed out draws the one nearest its size.
+   * The browser made its smaller copies of the whole picture again at every frame that changed it, the frame's main work on a big file.
+   */
+  let mips: { of: Canvas; w: number; h: number; levels: Canvas[] } | null = null;
+  let mipDirty: Box | "all" | null = "all";
+  /** The smaller copy `k` halvings down of `pic`, brought up to date where it changed. */
+  function mipOf(pic: Canvas, k: number): Canvas {
+    if (!mips || mips.of !== pic || mips.w !== pic.width || mips.h !== pic.height) {
+      for (const c of mips?.levels ?? []) (c.width = 0), (c.height = 0);
+      mips = { of: pic, w: pic.width, h: pic.height, levels: [] };
+      mipDirty = "all";
+    }
+    const m = mips;
+    for (let j = m.levels.length; j < k; j++) {
+      const c = makeCanvas(Math.max(1, Math.ceil(pic.width / 2 ** (j + 1))), Math.max(1, Math.ceil(pic.height / 2 ** (j + 1))));
+      m.levels.push(c);
+      halve(j === 0 ? pic : m.levels[j - 1]!, c, null);
+    }
+    if (mipDirty)
+      for (let j = 0; j < m.levels.length; j++) {
+        const f = 2 ** (j + 1), d = mipDirty === "all" ? null : { x0: Math.floor(mipDirty.x0 / f) - 1, y0: Math.floor(mipDirty.y0 / f) - 1, x1: Math.ceil(mipDirty.x1 / f) + 1, y1: Math.ceil(mipDirty.y1 / f) + 1 };
+        halve(j === 0 ? pic : m.levels[j - 1]!, m.levels[j]!, d);
+      }
+    mipDirty = null;
+    return k ? m.levels[k - 1]! : pic;
+  }
+  /** `to` made `from` halved (where `b` says, in `to`'s pixels; null: all of it), each pixel the mean of the four under it. */
+  function halve(from: Canvas, to: Canvas, b: Box | null): void {
+    const x = ctxOf(to), r = b ? { x0: Math.max(0, b.x0), y0: Math.max(0, b.y0), x1: Math.min(to.width, b.x1), y1: Math.min(to.height, b.y1) } : { x0: 0, y0: 0, x1: to.width, y1: to.height };
+    if (r.x1 <= r.x0 || r.y1 <= r.y0) return;
+    x.save();
+    x.globalCompositeOperation = "copy";
+    x.imageSmoothingEnabled = true;
+    x.imageSmoothingQuality = "low";
+    x.drawImage(from, r.x0 * 2, r.y0 * 2, (r.x1 - r.x0) * 2, (r.y1 - r.y0) * 2, r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    x.restore();
+  }
   let glOf: Painting | null = null;
   let drawnAt = "";
   glOn();
@@ -3760,7 +3799,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       }
     } else {
       drawChecks(p);
-      sx.drawImage(pic, 0, 0);
+      // (zoomed out: the smaller copy nearest the view's size, a half to a whole of it, drawn shrunk the rest of the way)
+      const k = pose.zoom < 1 ? Math.max(0, Math.floor(Math.log2(1 / pose.zoom))) : 0;
+      if (k > 0 && pic === p.comp) sx.drawImage(mipOf(pic, k), 0, 0, pic.width / 2 ** k, pic.height / 2 ** k, 0, 0, pic.width, pic.height);
+      else sx.drawImage(pic, 0, 0);
     }
     sx.restore();
     drawnAt = at;
@@ -7049,6 +7091,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function onPainting(box: Box | null): void {
     keepPreviews(box);
     glDirty = box === null || glDirty === "all" ? "all" : glDirty ? { x0: Math.min(glDirty.x0, box.x0), y0: Math.min(glDirty.y0, box.y0), x1: Math.max(glDirty.x1, box.x1), y1: Math.max(glDirty.y1, box.y1) } : box;
+    mipDirty = box === null || mipDirty === "all" ? "all" : mipDirty ? { x0: Math.min(mipDirty.x0, box.x0), y0: Math.min(mipDirty.y0, box.y0), x1: Math.max(mipDirty.x1, box.x1), y1: Math.max(mipDirty.y1, box.y1) } : box;
     if (box === null) {
       ants = null;
       redraw();

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.532 — Painting on a big file zoomed out keeps up (2026-12-27)
+
+- **Fixed:** in the painting tool, the view zoomed out keeps its own smaller copies of the picture and makes them again only where a stroke changed it; the browser shrank the whole picture again at every frame of a stroke, so painting on a big file zoomed out dropped frames and stuttered. The view looks the same ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts `mipOf`/`halve`: the 2D view's chain of halved copies of `comp` (each pixel the mean of four, a 0.5 draw), brought up to date in the boxes `onPainting` reports (`mipDirty`), the level `floor(log2(1/zoom))` drawn. Bench compare in the desktop app on the usual big file (masks, filter masks, filter layers at 6000 × 4000): during a long stroke frames over 25 ms 45 (were 234), over 50 ms 14 (36), the 95th 17 ms (50 ms); the stroke done in 22 s (26 s).
+
 ## 1.4.531 — A notice while a painting opens (2026-12-27)
 
 - **Added:** in the painting tool, opening a file shows a notice at once with its name, the step in plain words (reading the file, each layer of a `.kra` or `.ora` as "layer 3 of 12", drawing the picture), how far it is from the layers and bands counted, and the time passed after 3 seconds; it closes when the painting is ready, and on a `.kra` or `.ora` its **Cancel** stops the opening ([The Painting view](MANUAL.md#the-painting-view))
