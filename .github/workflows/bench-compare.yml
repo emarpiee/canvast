@@ -42,5 +42,11 @@ jobs:
         run: |
           for b in head base; do
             echo "=== $b"
-            CANVAST_BUILD_DIR=/tmp/$b timeout 2400 node scripts/bench-kra/run.mjs big-test.kra || echo "=== $b ended: $?"
+            mkdir -p prof-$b && (cd prof-$b && CANVAST_BUILD_DIR=/tmp/$b PROF=1 timeout 2400 node ../scripts/bench-kra/run.mjs ../big-test.kra) || echo "=== $b ended: $?"
           done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: compare-profiles
+          path: "prof-*/*.cpuprofile"
+          if-no-files-found: ignore
