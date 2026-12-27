@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.523 — Cut and copy from a mask (2026-12-27)
+
+- **Fixed:** in the painting tool, Cut and Copy work on a mask with a selection, as the original's: its greys are taken and paste as a layer, and a cut hides the mask there. They said to pick a layer to cut or copy from ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- edit-ops.ts `cutCopyPixels`: each picked mask's pixels become a paint layer of the clip (and part of its picture), as `clipLayers` leaves masks out. Extended the Edit menu test (copy, paste and cut on a transparency mask).
+
 ## 1.4.522 — Fill and filter layers can be painted on (2026-12-27)
 
 - **Fixed:** in the painting tool, a fill layer or a filter layer can be painted on, as the original's, to show it only in places: black or the eraser hides it there, white shows it, with the brushes and every tool that changes pixels; the Move tool moves where it shows. It said to convert it to a paint layer. Where it shows is saved in the original's file and in canvast's, and a file of the original whose fill or filter layer was painted on opens the same way (it opened as a transparency mask on it) ([The Painting view](MANUAL.md#the-painting-view)).
