@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.572 — Zoomed out, the painting shows all of itself again (2026-12-28)
+
+- **Fixed:** in the painting tool's view drawn by the processor, zoomed out below half size, each stroke showed only its own part of the picture: the paper and the strokes before it vanished round it, leaving squares and edges of an older picture. The view's smaller copies are now made again only inside the part that changed ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `halve` in `src/painting/app.ts` (the 2D view's halved copies, 1.4.532) drew with `copy` and no clip, which empties the whole level outside the box drawn; it clips to the box now.
+- Debug hook `paintingStaleness()`: the picture's pixels that differ from it made again from the layers (left as it was). `painting.spec.ts` (big soft strokes over each other, undo and redo) and `desktop.spec.ts` (mouse strokes with the dab helpers, 2D and graphics-card views, the view against the picture at 37.5 % and 100 %) check it.
+- `npm run bench:record`: the benchmark record in `docs/testing/bench/`, one file per benchmark kind; read it before a benchmark, record every run.
+
 ## 1.4.571 — The pictures' scripts open the command palette again (2026-12-28)
 
 - **Docs:** the manual's pictures and the animation can be taken again ([The Painting view](MANUAL.md#the-painting-view)).

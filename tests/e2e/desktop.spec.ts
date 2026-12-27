@@ -228,25 +228,46 @@ test("the desktop page is sandboxed: no Node, no path outside the workspace fold
       const s = await st(), r = (await page.locator(".pt-stage").boundingBox())!;
       return { x: r.x + r.width / 2 + (x - s.pose.cx) * s.pose.zoom, y: r.y + r.height / 2 + (y - s.pose.cy) * s.pose.zoom };
     };
-    const strokesWas = (await st()).strokes;
-    for (const [i, y] of [200, 500, 800, 1100, 1400].entries()) {
-      const a = await at(150, y), b = await at(1090, y + (i % 2 ? -250 : 250));
-      await page.mouse.move(a.x, a.y);
-      await page.mouse.down();
-      await page.mouse.move(b.x, b.y, { steps: 30 });
-      await page.mouse.up();
+    // (what the view shows over a grid of the painting, against the picture: the paper is opaque, so they are the same but for smoothing)
+    const offShown = (): Promise<string[]> => page.evaluate(() => {
+      const d = window.__canvastDebug, bad: string[] = [];
+      for (let y = 20; y < 1754; y += 40)
+        for (let x = 20; x < 1240; x += 40) {
+          const c = d.paintingPixel(x, y), v = d.paintingShownPixel(x, y);
+          if (c && v && [0, 1, 2].some((k) => Math.abs(v[k]! - c[k]!) > 24)) bad.push(`${x},${y} shown ${v.slice(0, 3).join(" ")} picture ${c.slice(0, 3).join(" ")}`);
+        }
+      return bad.length > 6 ? [...bad.slice(0, 6), `${bad.length} in all`] : bad;
+    });
+    for (const gl of [false, true]) {
+      if (gl) await page.evaluate(() => ((globalThis as { __paintingSoftGl?: boolean }).__paintingSoftGl = true, window.__canvastDebug.setSetting("painting.gpuCanvas", true)));
+      else await page.evaluate(() => window.__canvastDebug.setSetting("painting.gpuCanvas", false));
+      const view = gl ? "graphics card" : "2D";
+      const strokesWas = (await st()).strokes;
+      for (const [i, y] of [200, 500, 800, 1100, 1400].entries()) {
+        const a = await at(150, y), b = await at(1090, y + (i % 2 ? -250 : 250));
+        await page.mouse.move(a.x, a.y);
+        await page.mouse.down();
+        await page.mouse.move(b.x, b.y, { steps: 30 });
+        await page.mouse.up();
+      }
+      const stale = async (what: string, n: number): Promise<void> => {
+        await expect.poll(async () => (await st()).strokes, { timeout: 60_000 }).toBe(strokesWas + n);
+        await page.screenshot({ path: test.info().outputPath(`${view}-${what}.png`.replace(/\s+/g, "-")) });
+        expect(await page.evaluate(() => window.__canvastDebug.paintingStaleness()), `${view}, ${what}: pixels left of an older picture`).toEqual({ pixels: 0, box: null });
+        // (zoomed out, at 100 % and zoomed out again: each from its own copies of the picture)
+        for (const z of [37.5, 100, 37.5]) {
+          await command(page, "painting.viewZoom", { percent: z });
+          await expect.poll(offShown, { timeout: 5_000 }).toEqual([]).catch(() => undefined);
+          expect(await offShown(), `${view}, ${what}, ${z} %: shown unlike the picture`).toEqual([]);
+        }
+      };
+      await stale("strokes", 5);
+      await page.locator(".pt-surface").focus();
+      await page.keyboard.press("Control+z");
+      await stale("undo", 4);
+      await page.keyboard.press("Control+Shift+z");
+      await stale("redo", 5);
     }
-    const stale = async (what: string, n: number): Promise<void> => {
-      await expect.poll(async () => (await st()).strokes, { timeout: 60_000 }).toBe(strokesWas + n);
-      await page.screenshot({ path: test.info().outputPath(`${what.replace(/\W+/g, "-")}.png`) });
-      expect(await page.evaluate(() => window.__canvastDebug.paintingStaleness()), `${what}: pixels left of an older picture`).toEqual({ pixels: 0, box: null });
-    };
-    await stale("strokes", 5);
-    await page.locator(".pt-surface").focus();
-    await page.keyboard.press("Control+z");
-    await stale("undo", 4);
-    await page.keyboard.press("Control+Shift+z");
-    await stale("redo", 5);
   } finally {
     await app.close();
   }

@@ -1355,6 +1355,11 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const x = ctxOf(to), r = b ? { x0: Math.max(0, b.x0), y0: Math.max(0, b.y0), x1: Math.min(to.width, b.x1), y1: Math.min(to.height, b.y1) } : { x0: 0, y0: 0, x1: to.width, y1: to.height };
     if (r.x1 <= r.x0 || r.y1 <= r.y0) return;
     x.save();
+    // (only the box: `copy` empties the rest of the copy, so a stroke's box made again left only it shown, the paper and every
+    // stroke before it gone, zoomed out)
+    x.beginPath();
+    x.rect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0);
+    x.clip();
     x.globalCompositeOperation = "copy";
     x.imageSmoothingEnabled = true;
     x.imageSmoothingQuality = "low";

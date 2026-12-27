@@ -71,6 +71,8 @@ The website (GitHub Pages, `.github/workflows/pages.yml`, after each release) is
 
 Check free memory before any local run longer than a few minutes, and run only one at a time.
 
+**The benchmark record (`docs/testing/bench/`).** Every benchmark run on GitHub is recorded when it ends (`npm run bench:record -- add <run id>`), by kind. Before starting a benchmark, read the record (`npm run bench:record -- show <kind> …`): a version already timed by the same benchmark is taken from it, and a new run times only what the record does not have (a new version, a new case), with one version from the record beside them to show the machine's speed.
+
 Which tests when (see `docs/testing/README.md` for commands, groups and durations). The E2E specs are in **groups** (`scripts/lib/test-groups.mjs`); run only the groups a change needs:
 - While working, run the specs a change touches (`npm run test:snap -- <files or -g>`) or its groups (`npm run test:group -- <group…>`). Before committing a slice, pushing or releasing: `npm run test:affected` (or `npm test`, which runs it with typecheck, unit tests and checks); it picks the groups from what changed since `origin/main`. Start with `-- --dry` to see the groups and the estimate, and say the estimated finish time.
 - The whole quick suite (`npm run test:all`) only when `test:affected` picks every group or every few releases. `npm run test:full` **only** when a phase changed zoom, coordinates, projection, rendering, tiles or performance; record its results (suite and per-test times) in `docs/testing/` and in the commit message.
