@@ -109,12 +109,12 @@ const TEST_SETUP = (): boolean => typeof location !== "undefined" && location.ha
 const KEPT_BY_RESET = new Set(["painting.prefs", "painting.folder", "painting.resources", "painting.keys", "painting.workspaces", "painting.workspacesOff", "painting.dock", "painting.last", "painting.recent", "painting.sessions", "painting.quick"]);
 const RISK = { paint: "refused", edit: "edit", file: "edit", view: "edit", read: "read" } as const;
 // (the package's panels, named here so the commands list them before the package is read)
-const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "toolOptions", "layers", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"];
-const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", toolOptions: "Tool Options", layers: "Layers", versions: "Checkpoints", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colors Mixer", artistic: "Artistic Color Selector", gamut: "Gamut Masks", brushHud: "On-Canvas Brush Editor", taskSets: "Task Sets", touch: "Touch" };
+const PANEL_IDS: readonly PanelId[] = ["tools", "brushes", "colour", "layers", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"];
+const PANEL_TITLES: Record<PanelId, string> = { tools: "Toolbox", brushes: "Brushes", colour: "Colour", layers: "Layers", versions: "Checkpoints", recorder: "Timelapse", history: "Undo History", presetHistory: "Brush Preset History", patterns: "Patterns", gridGuides: "Grid and Guides", overview: "Overview", compositions: "Compositions", histogram: "Histogram", channels: "Channels", palette: "Palette", snapshot: "Snapshot", mixer: "Digital Colors Mixer", artistic: "Artistic Color Selector", gamut: "Gamut Masks", brushHud: "On-Canvas Brush Editor", taskSets: "Task Sets", touch: "Touch" };
 /** Each panel's icon and what it is for, in the Panels menu (the icon of the same thing elsewhere in the app). */
 const PANEL_HELP: Record<PanelId, readonly [keyof typeof ICONS, string]> = {
   tools: ["blocks", "Every tool, by its icon"], brushes: ["penBrush", "Brushes, size and pressure"], colour: ["rainbow", "The colour you paint with"],
-  toolOptions: ["toolOptions", "The tool's own settings"], layers: ["layers", "Layers, groups and masks"], versions: ["folderClock", "Saved versions to go back to"],
+  layers: ["layers", "Layers, groups and masks"], versions: ["folderClock", "Saved versions to go back to"],
   recorder: ["film", "Records the painting as it grows"], history: ["history", "Every step, to go back to"], presetHistory: ["galleryThumbnails", "Brushes used lately"],
   patterns: ["layoutGrid", "Patterns to paint and fill with"], gridGuides: ["rulerIcon", "Grid, guides and snapping"], overview: ["scanEye", "The whole painting, small"],
   compositions: ["squareStack", "Saved sets of shown layers"], histogram: ["activity", "How light and dark it is"], channels: ["blend", "Red, green and blue apart"],
@@ -123,17 +123,17 @@ const PANEL_HELP: Record<PanelId, readonly [keyof typeof ICONS, string]> = {
   taskSets: ["taskSet", "Recorded steps, run again"], touch: ["hand", "Big buttons for touch"],
 };
 /** Where the panels are the first time: the toolbox on the left; colour, brushes, and the layers with their versions and timelapse as tabs, on the right.
- *  Tool Options is hidden at first: the options bar over the painting holds all of it (its rows and its buttons); Panels shows it, as the original's docker. */
+ *  The tool's options are in the options bar over the painting, not in a panel. */
 const DEFAULT_LAYOUT: Layout = {
   v: 1,
   areas: {
     left: { size: 0, groups: [{ panels: ["tools"], active: "tools", size: 0 }] },
-    right: { size: 300, groups: [{ panels: ["colour", "toolOptions"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"], active: "layers", size: 0 }] },
+    right: { size: 300, groups: [{ panels: ["colour"], active: "colour", size: 0 }, { panels: ["brushes"], active: "brushes", size: 0 }, { panels: ["layers", "recorder", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"], active: "layers", size: 0 }] },
     top: { size: 240, groups: [] },
     bottom: { size: 240, groups: [] },
   },
   floats: [],
-  hidden: ["toolOptions", "history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"],
+  hidden: ["history", "presetHistory", "patterns", "gridGuides", "overview", "compositions", "histogram", "channels", "palette", "snapshot", "mixer", "artistic", "gamut", "brushHud", "taskSets", "touch"],
   sized: true,
 };
 
@@ -464,7 +464,6 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       await opening;
       settings.subscribe((k) => k === "painting.resources" && void readResources(made).catch(() => null));
       // commands: painting.showPanel (Tool options location, as the original's: in the toolbar, the Tool Options panel leaves its dock and opens from the bar's button)
-      settings.subscribe((k) => k === "painting.toolOptionsPlace" && void commands.press("painting.showPanel", { panel: "toolOptions", on: settings.get("painting.toolOptionsPlace") !== "toolbar" }));
       return made;
     })();
     return loading;

@@ -15,7 +15,8 @@ import { CROP_ROWS, type CropOptions, type IRect } from "./crop";
 import { ASSISTANT_KINDS, EDITOR_BUTTONS, LOCAL_KINDS, type AssistantKind, type AssistShared, type EditorButton } from "./assistants";
 
 /**
- * The Tool Options panel: the options of the tool in use, as the original shows them, in the app's own rows of settings. The freehand
+ * The tool's options, in the options bar over the painting (each group a chip opening its rows: the app's own rows of settings), as the
+ * original's tool options show them. The freehand
  * brush: its smoothing (None, Basic, Weighted, Stabilizer, Pixel) and each kind's own settings. The selection tools: what a new selection
  * does to the one there (replace, add, subtract, intersect, symmetric difference; Shift and Alt still change it for one drag), and their
  * adjustments; the colour selections and the Fill tool: the original's sections. The shape tools: what fills and outlines a shape, a rectangle's or ellipse's fixed sizes; the Line tool: its sensors, preview and guideline; the Gradient tool: its shape, repeat, anti-alias threshold, reverse and dither; the Zoom tool: in or out; the Crop tool: its rectangle (with its locks), Center, Grow, what it applies to and its decoration. The other tools have none.
@@ -78,10 +79,9 @@ export interface OptionChips {
 }
 
 export interface ToolOptionsCtx {
-  el: HTMLElement;
-  /** The options bar over the painting (as the canvas view's): each section of the tool's options a chip, shown whenever it is on. */
-  bar?: { el: HTMLElement; sync(chips: readonly OptionChip[]): void; on(): boolean; chips: OptionChips };
-  /** The tool's own buttons (the Tool Options panel's action bar: Apply, Crop, add a reference image, ...), shown in the options bar too. */
+  /** The options bar over the painting (as the canvas view's), the one place of the tool's options: each section of them a chip. */
+  bar: { el: HTMLElement; sync(chips: readonly OptionChip[]): void; chips: OptionChips };
+  /** The tool's own buttons (Apply, Crop, add a reference image, ...: the original's bottom row of its tool options), shown in the bar. */
   actions?: HTMLElement;
   /** The tool in use, its name and its icon's name. */
   tool(): { id: string; name: string; icon: string };
@@ -349,7 +349,6 @@ function smoothingRows(s: SmoothingOptions): PaintSetting[] {
 }
 
 export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
-  let showing = "";
   const sections = (): PaintSection[] => {
     const t = c.tool();
     if (t.id === "brush") return [{ title: t.name, items: [...smoothingRows(c.smoothing()), ...SNAP_ROWS] }];
@@ -552,13 +551,12 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   return { box, rows };
   };
   // (the brush's and the gradient's rows have no heads; the other tools' sections have the original's heads, each with its Reset)
-  const plain = make(false), headed = make(true);
 
   // ---- the options bar, as the canvas view's: each section a chip with its first value, opening that section's own rows under it
   /** A chip's group: its full title (the chip shows a short name), from its id (the tool's, then the group's). */
   const groupOf = (chip: HTMLElement): string => (chip.dataset["vchip"] ?? "").replace(/^[^/]*\//, "");
-  let barOpen: { title: string; rows: { build(): void; sync(): void }; pop: HTMLElement } | null = null;
-  /** The tool's own buttons now (those of the Tool Options panel's action bar, while it is the tool's). */
+  let barOpen: { title: string; rows: { build(): void; sync(): void }; pop: HTMLElement; shape: string } | null = null;
+  /** The tool's own buttons now (Apply, Crop, add a reference image, ...: made by the app in `actions`, while they are the tool's). */
   const actionButtons = (): HTMLButtonElement[] => (c.actions && !c.actions.hidden ? [...c.actions.querySelectorAll<HTMLButtonElement>("button")] : []);
   const shownValue = (s: PaintSetting | undefined): string => {
     if (!s) return "";
@@ -572,30 +570,33 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
   const escText = (t: string): string => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
   function drawBar(): void {
     const b = c.bar;
-    if (!b) return;
-    const t = c.tool(), list = !b.on() || c.vector() ? [] : sections(), acts = !b.on() || c.vector() ? [] : actionButtons();
-    // (the Measure tool's chip says what it measured, its Unit under it, as the panel's rows)
+    const t = c.tool(), list = c.vector() ? [] : sections(), acts = c.vector() ? [] : actionButtons();
+    // (the Measure tool's chip says what it measured, its Unit under it)
     const m = t.id === "measure" ? c.measure() : null, measured = m ? `${lengthIn(m.distance, m.unit, m.ppi).toFixed(1)} ${m.unit}, ${m.angle.toFixed(1)}°` : "";
     const chips: OptionChip[] = list.map((s, i) => {
       const [name, icon] = CHIP_NAMES[s.title] ?? [s.title, ""];
       return { id: `${t.id}/${s.title}`, label: name, icon: c.icon(icon || (i ? "slidersHorizontal" : t.icon)), value: escText(m ? measured : shownValue(s.items[0])), title: `${s.title}: its options` };
     });
-    // (the tool's own buttons, as the panel's bottom row: each pressed at once from the bar)
+    // (the tool's own buttons, as the original's bottom row of its tool options: each pressed at once)
     if (acts.length) chips.push({ id: `${t.id}/actions`, label: "Actions", icon: "", value: "", title: "The tool's actions", parts: acts.map((a) => ({ html: a.innerHTML, label: a.getAttribute("aria-label") ?? "", title: a.title, popup: a.hasAttribute("aria-haspopup"), pressed: a.getAttribute("aria-pressed"), disabled: a.disabled })) });
     b.el.hidden = !chips.length;
     b.sync(chips);
     const chip = barOpen ? [...b.el.querySelectorAll<HTMLElement>("[data-vchip]")].find((x) => groupOf(x) === barOpen!.title) ?? null : null;
     if (barOpen) b.chips.follow(chip);
-    barOpen?.rows.sync();
-    if (barOpen && t.id === "colorize") keyStrokes(barOpen.pop);
+    if (barOpen) {
+      const now = shape(barOpen.title);
+      if (now !== barOpen.shape) (barOpen.shape = now), barOpen.rows.build();
+      else barOpen.rows.sync();
+      if (t.id === "colorize") keyStrokes(barOpen.pop);
+    }
   }
-  // (the panel's buttons change as the tool's state does: the bar follows them)
+  // (the tool's buttons change as its state does: the bar follows them)
   if (c.actions) new MutationObserver(() => drawBar()).observe(c.actions, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "disabled", "aria-pressed"] });
   // commands: painting.<action>, painting.referenceAdd, painting.referenceRemove, painting.assistants (a button of the tool's own pressed from the bar; a chip opens its section's rows, which run the tool's commands)
-  c.bar?.el.addEventListener("click", (e) => {
+  c.bar.el.addEventListener("click", (e) => {
     const chip = (e.target as HTMLElement).closest<HTMLElement>("[data-vchip]");
-    if (!chip || !c.bar) return;
-    // (a button of the tool's own: the panel's button pressed, whose command it runs)
+    if (!chip) return;
+    // (a button of the tool's own: its button pressed, whose command it runs)
     if (chip.dataset["part"] !== undefined) return void actionButtons()[Number(chip.dataset["part"])]?.click();
     const title = groupOf(chip);
     c.bar.chips.open(chip, title, (pop) => {
@@ -605,46 +606,18 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       m.box.setAttribute("aria-label", `${title} options`);
       pop.append(m.box);
       m.rows.build();
-      // commands: painting.smoothing, painting.shapeOptions, painting.cropOptions, painting.colour (the panel's own click: its locks, links and colours)
+      // commands: painting.smoothing, painting.shapeOptions, painting.cropOptions, painting.colour (the rows' own click: their locks, links and colours)
       pop.addEventListener("click", onClick);
-      barOpen = { title, rows: m.rows, pop };
+      barOpen = { title, rows: m.rows, pop, shape: shape(title) };
       if (c.tool().id === "colorize") keyStrokes(pop);
     }, () => (barOpen = null));
   });
 
-  function draw(): void {
-    drawBar();
-    if (c.vector()) {
-      showing = "";
-      c.el.innerHTML = `<p class="op-note">A vector layer's tools show their options in the bar over the painting.</p>`;
-      return;
-    }
-    const t = c.tool(), list = sections();
-    if (t.id === "measure") {
-      // (the original's: the length and the angle, read only)
-      const m = c.measure(), dist = `${lengthIn(m.distance, m.unit, m.ppi).toFixed(1)} ${m.unit}`, ang = `${m.angle.toFixed(1)}°`;
-      const box = c.el.querySelector<HTMLElement>("[data-measure]");
-      if (box) {
-        box.querySelector("[data-distance]")!.textContent = dist;
-        box.querySelector("[data-angle]")!.textContent = ang;
-        box.querySelector<HTMLSelectElement>("[data-measure-unit]")!.value = m.unit;
-        return;
-      }
-      showing = "";
-      // (the unit list beside the distance, as the original's)
-      c.el.innerHTML = `<div class="pt-rows" role="group" aria-label="Measure options" data-measure><div class="adj-group is-names-over"><div class="adj-row pg-line"><span class="adj-label">Distance</span><output data-distance aria-label="Distance">${dist}</output></div><div class="adj-row pg-line"><span class="adj-label">Unit</span><select data-measure-unit aria-label="Unit">${MEASURE_UNITS.map(([u, n]) => `<option value="${u}"${u === m.unit ? " selected" : ""}>${n}</option>`).join("")}</select></div><div class="adj-row pg-line"><span class="adj-label">Angle</span><output data-angle aria-label="Angle">${ang}</output></div></div></div>`;
-      // commands: painting.measureUnit
-      c.el.querySelector("[data-measure-unit]")!.addEventListener("change", (e) => c.run("measureUnit", { unit: (e.target as HTMLSelectElement).value }));
-      return;
-    }
-    if (!list.length) {
-      showing = "";
-      // (the Reference Images tool with nothing picked, as the original's)
-      c.el.innerHTML = `<p class="op-note">${t.id === "refImages" ? "Add/Select an image to show options" : `${t.name} has no options.`}</p>`;
-      return;
-    }
-    // (made again when the tool, its kind of smoothing or the link changes; otherwise only the values follow, so a slider in use keeps following the pointer)
-    // (and when what goes beside a name changes: the boundary colour, the colour labels, the stop at the darkest pixels)
+  /** What the rows of the tool's options are made from: when it changes, the open chip's rows are made again (otherwise only their values follow,
+   *  so a slider in use keeps following the pointer): the tool, its kind of smoothing, the link, what goes beside a name (the boundary colour,
+   *  the colour labels, the stop at the darkest pixels, a size's locks), the rows themselves. */
+  function shape(title: string): string {
+    const t = c.tool();
     const o = t.id === "fill" ? c.fill() : isSelectTool(t.id) ? c.selectOptions(t.id) : null;
     const en = t.id === "enclose" ? c.enclose() : null;
     const sh = isShapeTool(t.id) ? c.shapeOptions(t.id) : null;
@@ -653,22 +626,13 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
     const as = t.id === "assistant" ? c.assistant() : null;
     const asKey = as ? JSON.stringify([as.type, as.picked?.kind, as.picked?.sh.custom, as.picked?.sh.fixed, as.picked?.sh.subdivisions === 0, as.picked?.sh.customColour, as.colour]) : "";
     const refKey = t.id === "refImages" ? String(c.references()?.linkable) : "";
-    const what = `${refKey}${asKey}${t.id === "line" ? String(c.shapeOptions("line").snap) : ""}${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "colorize" ? `|${!!cz}|${cz?.edgeDetection}` : ""}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}`;
     const cr = t.id === "crop" ? c.crop() : null;
-    const what2 = cr ? `${what}|${JSON.stringify(cr.locks)}|${cr.typeOff}` : what;
-    const { box, rows } = t.id === "brush" || t.id === "multibrush" || t.id === "dyna" || t.id === "gradient" || t.id === "zoom" || t.id === "crop" || t.id === "transform" ? plain : headed;
-    if (!box.isConnected || what2 !== showing) {
-      showing = what2;
-      box.className = "pt-rows";
-      box.setAttribute("role", "group");
-      box.setAttribute("aria-label", `${t.name} options`);
-      c.el.replaceChildren(box);
-      rows.build();
-    } else rows.sync();
-    if (t.id === "colorize") keyStrokes();
+    const keys = sections().filter((x) => x.title === title).flatMap((x) => x.items.map((i) => i.k)).join(",");
+    return `${keys}|${refKey}${asKey}${t.id === "line" ? String(c.shapeOptions("line").snap) : ""}${t.id}|${c.smoothing().type}|${c.smoothing().linked}|${extras}${t.id === "colorize" ? `|${!!cz}|${cz?.edgeDetection}` : ""}${t.id === "multibrush" ? `|${c.multibrush().intervalLinked}` : ""}${cr ? `|${JSON.stringify(cr.locks)}|${cr.typeOff}` : ""}`;
   }
+
   /** The Colorize mask tool's key strokes, as the original's: their colours (a click picks one), Transparent and Remove for the picked one. */
-  function keyStrokes(into: HTMLElement = c.el): void {
+  function keyStrokes(into: HTMLElement): void {
     const { meta, colour } = c.colorize(), list = meta?.strokes ?? [], at = list.findIndex((s) => s.colour === colour.toLowerCase());
     const html = `<div class="adj-group-head"><h4>Key Strokes</h4></div><div class="adj-row pg-line"><span class="pt-labels" role="group" aria-label="Key strokes">${list.map((s) => `<button type="button" class="pt-label-chip" data-cz-key="${s.colour}" aria-pressed="${s.colour === colour.toLowerCase()}"${s.transparent ? " data-transparent" : ""} aria-label="${s.colour}${s.transparent ? " (transparent)" : ""}" title="${s.colour}${s.transparent ? " (transparent)" : ""}" style="--pt-label:${s.colour}"></button>`).join("")}</span> <button type="button" class="layer-btn" data-cz-transparent aria-pressed="${at >= 0 && list[at]!.transparent}" aria-label="Transparent" title="Transparent"${at < 0 ? " disabled" : ""}>${c.icon("eyeOff")}</button><button type="button" class="layer-btn" data-cz-remove aria-label="Remove" title="Remove"${at < 0 ? " disabled" : ""}>${c.icon("trash")}</button></div>`;
     let box = into.querySelector<HTMLElement>("[data-cz-keys]");
@@ -728,8 +692,6 @@ export function createToolOptions(c: ToolOptionsCtx): { draw(): void } {
       c.chooseColour(b, "Boundary colour", String(value("boundary")), (hex) => change({ boundary: hex }));
     }
   }
-  // commands: painting.smoothing, painting.shapeOptions, painting.cropOptions, painting.colour (its locks, links and colours)
-  c.el.addEventListener("click", onClick);
-  draw();
-  return { draw };
+  drawBar();
+  return { draw: drawBar };
 }

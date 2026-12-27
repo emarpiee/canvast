@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.546 — No Tool Options panel (2026-12-27)
+
+- **Removed:** the Tool Options panel, and the **Options bar** and **Tool options location** settings: the tool's options are only in the options bar at the top of the painting, which every tool with options has; a saved layout or workspace that had the panel opens without it. Every option the panel held is in the bar: each group's rows under its chip (made again when they change, as a brush's kind of smoothing), the tool's own buttons as **Actions**, the Measure tool's distance and angle, a colorize mask's key strokes ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `toolOptions` is gone from `PanelId`, `PANELS`, the host's panel lists and `DEFAULT_LAYOUT` (the dock drops a panel it does not know from a saved layout); `painting.toolOptionsPlace`, `painting.optionsBar` and the `toolOptionsPop` action are removed. `createToolOptions` draws only the bar (`draw` is `drawBar`; `shape()` decides when an open chip's rows are made again); the tool's buttons are made in `toolActions` in `src/painting/app.ts`, not in a panel. painting.spec.ts: `opt(p, role, options, fn)` opens the chip that holds a control, runs `fn` on it and closes it; `chipNames` reads the chips' names (the panel's section heads before); every test that opened the panel uses the bar; the panels test drags the Timelapse tab.
+
 ## 1.4.545 — A stroke ends without a pause on a big file (2026-12-27)
 
 - **Fixed:** in the painting tool, a stroke on a big file ends without a pause: the picture already showed the stroke as its layer now is, and it was drawn again over the stroke's whole area when it was kept ([The Painting view](MANUAL.md#the-painting-view)).

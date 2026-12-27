@@ -7,12 +7,11 @@ import type { PaintingAction } from "./actions";
 import { FIXED, defaultPies, readPies } from "./quick";
 import { FILTERS, FILTER_IDS, asks } from "./filters";
 
-export type PanelId = "touch" | "tools" | "brushes" | "colour" | "toolOptions" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides" | "overview" | "compositions" | "histogram" | "channels" | "palette" | "snapshot" | "mixer" | "artistic" | "gamut" | "brushHud" | "taskSets";
+export type PanelId = "touch" | "tools" | "brushes" | "colour" | "layers" | "versions" | "recorder" | "history" | "presetHistory" | "patterns" | "gridGuides" | "overview" | "compositions" | "histogram" | "channels" | "palette" | "snapshot" | "mixer" | "artistic" | "gamut" | "brushHud" | "taskSets";
 export const PANELS: ReadonlyArray<{ id: PanelId; title: string; side: "left" | "right"; strip?: boolean }> = [
   { id: "tools", title: "Toolbox", side: "left", strip: true },
   { id: "brushes", title: "Brushes", side: "left" },
   { id: "colour", title: "Colour", side: "left" },
-  { id: "toolOptions", title: "Tool Options", side: "right" },
   { id: "layers", title: "Layers", side: "right" },
   { id: "recorder", title: "Timelapse", side: "right" },
   { id: "history", title: "Undo History", side: "right" },

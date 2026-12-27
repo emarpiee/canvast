@@ -1178,7 +1178,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
         <div class="pt-value pt-press-value" data-press-value="size"><button type="button" class="pt-btn" data-press="size" aria-pressed="false" aria-label="Pressure for size" title="Pressure for size: the slider splits in two, the size and the smallest size at the lightest pressure">${I("chartSpline")}</button><label class="pt-value" title="Brush size ([ and ], or Shift and drag)"><span>Size</span><input type="range" data-size min="0" max="1000" step="1" aria-label="Brush size"></label><output data-size-out></output><input type="range" data-size-min min="0" max="100" step="1" aria-label="Smallest size" hidden><output data-size-min-out hidden></output></div>
       </div>
       <span class="pt-bar-fill"></span>
-      <div class="pt-group" role="group" aria-label="Tool options" data-tool-opts-bar hidden>${actBtn("toolOptionsPop", 'aria-haspopup="dialog"')}</div>
     </div>
     <div class="pt-docs" role="tablist" aria-label="Open paintings" data-docs></div>
     <div class="pt-stage" data-stage>
@@ -1372,7 +1371,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}`;
     return el;
   };
-  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), toolOptions: panel("toolOptions"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer"), artistic: panel("artistic"), gamut: panel("gamut"), brushHud: panel("brushHud"), taskSets: panel("taskSets"), touch: panel("touch") };
+  const panels: Record<PanelId, HTMLElement> = { tools: panel("tools"), brushes: panel("brushes"), colour: panel("colour"), layers: panel("layers"), versions: panel("versions"), recorder: panel("recorder"), history: panel("history"), presetHistory: panel("presetHistory"), patterns: panel("patterns"), gridGuides: panel("gridGuides"), overview: panel("overview"), compositions: panel("compositions"), histogram: panel("histogram"), channels: panel("channels"), palette: panel("palette"), snapshot: panel("snapshot"), mixer: panel("mixer"), artistic: panel("artistic"), gamut: panel("gamut"), brushHud: panel("brushHud"), taskSets: panel("taskSets"), touch: panel("touch") };
   /** A panel's action bar: fixed under its content, the whole width of the panel, for its important buttons (the original's bottom row). */
   const actionBar = (id: PanelId, label: string): HTMLElement => {
     const el = document.createElement("footer");
@@ -1382,8 +1381,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     el.dataset["testid"] = `painting-${id}-bar`;
     return el;
   };
-  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), toolOptions: actionBar("toolOptions", "Tool actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions"), taskSets: actionBar("taskSets", "Task set actions"), artistic: actionBar("artistic", "Selector settings"), gamut: actionBar("gamut", "Mask actions"), brushHud: actionBar("brushHud", "Brush preset") };
-  bars.toolOptions!.hidden = true;
+  const bars: Partial<Record<PanelId, HTMLElement>> = { layers: actionBar("layers", "Layer actions"), brushes: actionBar("brushes", "Find brushes"), versions: actionBar("versions", "Checkpoint actions"), recorder: actionBar("recorder", "Timelapse actions"), patterns: actionBar("patterns", "Pattern actions"), gridGuides: actionBar("gridGuides", "Guide actions"), overview: actionBar("overview", "View controls"), compositions: actionBar("compositions", "Composition actions"), palette: actionBar("palette", "Palette actions"), snapshot: actionBar("snapshot", "Snapshot actions"), taskSets: actionBar("taskSets", "Task set actions"), artistic: actionBar("artistic", "Selector settings"), gamut: actionBar("gamut", "Mask actions"), brushHud: actionBar("brushHud", "Brush preset") };
+  /** The tool's own buttons (Apply, Crop, add a reference image, ...), made here as the tool's state changes and shown in the options bar. */
+  const toolActions = Object.assign(document.createElement("div"), { hidden: true });
   /** Panels' own buttons in their title bars (the Layers panel's filter and settings). */
   const tools: Partial<Record<PanelId, HTMLElement>> = {
     layers: Object.assign(document.createElement("span"), { className: "pt-title-tools" }),
@@ -1972,13 +1972,12 @@ export function createPainting(host: PaintingHost): PaintingApp {
   optBar.el.dataset["optbar"] = "";
   stage.append(optBar.el);
   const toolOptions = createToolOptions({
-    el: panels.toolOptions,
     tool: () => {
       const t = TOOLS.find((x) => x.id === tool)!;
       return { id: tool, name: t.name, icon: t.icon };
     },
-    bar: { ...optBar, on: () => host.setting("optionsBar") !== false, chips: host.chips },
-    actions: bars.toolOptions!,
+    bar: { ...optBar, chips: host.chips },
+    actions: toolActions,
     vector: () => !!vectorEd,
     smoothing: () => prefs.smoothing,
     selectAction: () => prefs.selectAction,
@@ -3004,7 +3003,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       { name: "Right-to-left", icon: "arrowLeftRight", hint: "Its rows fill from the right", does: ["toolbox", { dir: "rtl" }], checked: d === "rtl" },
     ]);
   });
-  for (const el of [...Object.values(panels), ...Object.values(bars)]) {
+  for (const el of [...Object.values(panels), ...Object.values(bars), toolActions]) {
     // commands: painting.<action>, painting.tool, painting.assistants (a panel's buttons and its action bar's that name one; the toolbox's tools)
     el.addEventListener("click", (e) => {
       // (the canvas's tools, in the toolbox on a vector layer, are the canvas's own: never the painting's tool list)
@@ -3325,7 +3324,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   let czRun: { at: number; cancel: boolean } | null = null;
   /** The Colorize mask tool's Update at the bottom of Tool Options: on while the colouring is out of date. */
   function syncColorizeBar(): void {
-    const bar = bars.toolOptions;
+    const bar = toolActions;
     if (tool !== "colorize" || !bar) return;
     const p = painting, id = p?.active ?? "", on = !!p && p.find(id)?.node.mask === "colorize" && ops.colorizeNeedsUpdate(p, id), key = `colorize|${on}|${!!czRun}`;
     // (while it updates, as the original's: how far it is, and Cancel)
@@ -3349,7 +3348,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }, 1000);
   }
   function syncMagBar(): void {
-    const bar = bars.toolOptions;
+    const bar = toolActions;
     if (tool !== "magnetic" || !bar) return;
     const on = !!mag?.anchors.length, key = `magnetic|${on}`;
     if (bar.dataset["for"] === key) return;
@@ -3560,7 +3559,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
   /** The Multibrush tool's buttons at the bottom of Tool Options: its origin's (but for intervals), and Copy Translate's points'. */
   /** The Transform tool's buttons at the bottom of Tool Options: with Warp's Draw, Clear Points and Lock Points first, as the original's. */
   function syncTransformBar(): void {
-    const bar = bars.toolOptions;
+    const bar = toolActions;
     if (tool !== "transform" || !bar) return;
     const tt = prefs.transformTool, draw = tt.mode === "warp" && tt.custom, locked = !!tf && draw && !warpOf(tf).editing, key = `transform|${draw}|${locked}`;
     if (bar.dataset["for"] === key) return;
@@ -3568,7 +3567,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     bar.innerHTML = (draw ? actBtn("transformWarpClear") + actBtn("transformWarpLock", `aria-pressed="${locked}"`) : "") + actBtn("transformApply") + actBtn("transformReset");
   }
   function syncMultiBar(): void {
-    const bar = bars.toolOptions;
+    const bar = toolActions;
     if (tool !== "multibrush" || !bar) return;
     const t = prefs.multibrush.type, key = `multi|${t}|${multi.picking}|${multi.adding}`;
     if (bar.dataset["for"] === key) return;
@@ -6915,10 +6914,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
     }
     redraw();
   });
-  const toolOptsPlace = (): void => void (root.querySelector<HTMLElement>("[data-tool-opts-bar]")!.hidden = host.setting("toolOptionsPlace") !== "toolbar");
-  toolOptsPlace();
-  host.onSetting((n) => n === "toolOptionsPlace" && toolOptsPlace());
-  host.onSetting((n) => n === "optionsBar" && toolOptions.draw());
   host.onSetting((n) => n === "showRootLayer" && layersPanel.draw());
   host.onSetting((n) => n === "maxBrushSize" && (syncValues(), toolOptions.draw()));
   host.onSetting((n) => n.startsWith("canvasOnly") && (canvasOnlyParts(), redraw()));
@@ -8110,12 +8105,6 @@ export function createPainting(host: PaintingHost): PaintingApp {
         presetHistory.draw();
         return ok;
       }
-      case "toolOptionsPop": {
-        // (Tool options location In the toolbar, as the original's: the Tool Options panel opens under the bar's button, and again goes back)
-        const b = root.querySelector<HTMLElement>("[data-tool-opts-bar] button")!.getBoundingClientRect();
-        quick.float("toolOptions", b.right, b.bottom);
-        return ok;
-      }
       case "tabletTester":
         openTabletTester(imageCtx);
         return ok;
@@ -8164,17 +8153,17 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (t !== "magnetic" && mag) magCancel();
         assistTool.setEditing(t === "assistant");
         refTool.reset();
-        bars.toolOptions!.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic" && t !== "colorize" && t !== "assistant" && t !== "refImages";
+        toolActions.hidden = t !== "crop" && t !== "transform" && t !== "multibrush" && t !== "magnetic" && t !== "colorize" && t !== "assistant" && t !== "refImages";
         const barFor = t === "crop" ? "crop" : t === "transform" ? "transform" : t === "assistant" ? "assistant" : t === "refImages" ? "refImages" : "";
         if (t === "multibrush") syncMultiBar();
         else if (t === "magnetic") syncMagBar();
         else if (t === "colorize") (syncColorizeBar(), colorizeSoon());
         else if (t === "transform") syncTransformBar();
-        else if (barFor && bars.toolOptions!.dataset["for"] !== barFor) {
+        else if (barFor && toolActions.dataset["for"] !== barFor) {
           // (the Assistant tool's: delete them all, as the original's All button)
           const refBtn = (attr: string, icon: string, tip: string): string => `<button type="button" class="pt-btn" ${attr} aria-label="${tip}" title="${tip}">${I(icon)}</button>`;
-          bars.toolOptions!.innerHTML = barFor === "refImages" ? [refBtn('data-ref-add="file"', "imagePlus", "Add Reference Image From File"), refBtn('data-ref-add="clipboard"', "clipboardPaste", "Paste Reference Image From System Clipboard"), refBtn('data-ref-add="layer"', "layers", "Create Reference Image from Active Layer"), refBtn('data-ref-add="visible"', "image", "Create Reference Image from Visible Canvas"), refBtn('data-ref-remove="selected"', "trash", "Delete Selected Reference Images"), refBtn('data-ref-remove="all"', "trash2", "Delete all Reference Images"), actBtn("referencesLoad"), actBtn("referencesSave")].join("") : barFor === "crop" ? actBtn("crop") : actBtn("assistantsLoad") + actBtn("assistantsSave") + `<button type="button" class="pt-btn" data-assist-clear aria-label="Delete all assistants" title="Delete all assistants">${I("trash")}</button>`;
-          bars.toolOptions!.dataset["for"] = barFor;
+          toolActions.innerHTML = barFor === "refImages" ? [refBtn('data-ref-add="file"', "imagePlus", "Add Reference Image From File"), refBtn('data-ref-add="clipboard"', "clipboardPaste", "Paste Reference Image From System Clipboard"), refBtn('data-ref-add="layer"', "layers", "Create Reference Image from Active Layer"), refBtn('data-ref-add="visible"', "image", "Create Reference Image from Visible Canvas"), refBtn('data-ref-remove="selected"', "trash", "Delete Selected Reference Images"), refBtn('data-ref-remove="all"', "trash2", "Delete all Reference Images"), actBtn("referencesLoad"), actBtn("referencesSave")].join("") : barFor === "crop" ? actBtn("crop") : actBtn("assistantsLoad") + actBtn("assistantsSave") + `<button type="button" class="pt-btn" data-assist-clear aria-label="Delete all assistants" title="Delete all assistants">${I("trash")}</button>`;
+          toolActions.dataset["for"] = barFor;
         }
         toolOptions.draw();
         syncValues();
@@ -8999,7 +8988,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
             return { ok: true, what: "Loading the picture" };
           }
           // (by the button pressed: the panel's while it is shown, else the options bar's)
-          void host.pickPicture(bars.toolOptions?.offsetParent ? bars.toolOptions : optBar.el.hidden ? stage : optBar.el).then((got) => got && use(got.hash));
+          void host.pickPicture(optBar.el.hidden ? stage : optBar.el).then((got) => got && use(got.hash));
           return { ok: true, what: "Choose the picture" };
         }
         return fail('"from" is file, clipboard, layer or visible.');
