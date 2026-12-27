@@ -282,17 +282,17 @@ async function partsOf(p: Painting, host: KraWrite): Promise<Part[]> {
         const mf = `mask${++count}`;
         if (m.mask === "transform") {
           pixels.push({ name: path(`${mf}.transformconfig`), data: new Blob([transformConfig(m.transform!, p.width, p.height)], { type: "text/xml" }) });
-          rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="transformmask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"/>\n`);
+          rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="transformmask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="${m.locked ? 1 : 0}" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"/>\n`);
           continue;
         }
         if (m.mask === "colorize") {
-          rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="colorizemask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}" ${colorizeMask(m, p.pictureOf(m.id)!, p.colorizing.get(m.id)?.coloring ?? null, (f, bytes, def) => device(`${mf}.colorizemask/${f}`, bytes, def), (f, text) => pixels.push({ name: path(`${mf}.colorizemask/${f}`), data: new Blob([text], { type: "text/xml" }) }))}/>\n`);
+          rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="colorizemask" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="${m.locked ? 1 : 0}" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}" ${colorizeMask(m, p.pictureOf(m.id)!, p.colorizing.get(m.id)?.coloring ?? null, (f, bytes, def) => device(`${mf}.colorizemask/${f}`, bytes, def), (f, text) => pixels.push({ name: path(`${mf}.colorizemask/${f}`), data: new Blob([text], { type: "text/xml" }) }))}/>\n`);
           continue;
         }
         device(`${mf}.pixelselection`, writeTiles(1, maskTiles(p.pictureOf(m.id)!)), new Uint8Array([0]));
         const mtype = m.mask === "selection" ? "selectionmask" : m.mask === "filter" ? "filtermask" : "transparencymask";
         if (m.mask === "filter") pixels.push({ name: path(`${mf}.filterconfig`), data: new Blob([filterConfig(m.filter!)]) });
-        rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="${mtype}" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="0" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"${m.mask === "selection" ? ' active="1"' : ""}${m.mask === "filter" ? ` filtername="${esc(m.filter!.id)}" filterversion="${esc(m.filter!.raw && !filterDef(m.filter!.id) ? m.filter!.raw.version : "1")}"` : ""}/>\n`);
+        rows.push(`${pad}  <mask name="${esc(m.name)}" nodetype="${mtype}" filename="${mf}" visible="${m.visible ? 1 : 0}" locked="${m.locked ? 1 : 0}" x="0" y="0" uuid="${uuidOf(m.id)}" colorlabel="0" intimeline="0" canvast-id="${esc(m.id)}"${m.mask === "selection" ? ' active="1"' : ""}${m.mask === "filter" ? ` filtername="${esc(m.filter!.id)}" filterversion="${esc(m.filter!.raw && !filterDef(m.filter!.id) ? m.filter!.raw.version : "1")}"` : ""}/>\n`);
       }
       masks = `${pad} <masks>\n${rows.join("")}${pad} </masks>\n`;
     }
@@ -588,7 +588,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
     const col = await device(`${dir}/colorize-coloring`, ox, oy, false);
     // (a colouring never made, all clear, is left to its Update)
     if (col && ctxOf(col).getImageData(0, 0, W, H).data.some((v, i) => i % 4 === 3 && v > 0)) colorings.set(id, col);
-    return { id, name: (a["name"] ?? "").slice(0, 120) || "Colorize Mask", kind: "mask", mask: "colorize", visible: a["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map(), colorize };
+    return { id, name: (a["name"] ?? "").slice(0, 120) || "Colorize Mask", kind: "mask", mask: "colorize", visible: a["visible"] !== "0", locked: a["locked"] === "1", alphaLock: false, opacity: 1, blend: "normal", tiles: new Map(), colorize };
   };
   const read = async (t: Tag): Promise<LayerMeta | null> => {
     if (t.name !== "layer") return null;
@@ -677,7 +677,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
         const fid = mt === "filtermask" ? (filterIdOf(m.attrs["filtername"]) ?? (m.attrs["filtername"] || null)) : null;
         if (mt === "transformmask") {
           const t = readTransformConfig((await (await get(`${name}/layers/${m.attrs["filename"] ?? ""}.transformconfig`))?.text()) ?? null, W, H);
-          if (t) masks.push({ id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Transform Mask", kind: "mask", mask: "transform", visible: m.attrs["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", transform: t });
+          if (t) masks.push({ id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Transform Mask", kind: "mask", mask: "transform", visible: m.attrs["visible"] !== "0", locked: m.attrs["locked"] === "1", alphaLock: false, opacity: 1, blend: "normal", transform: t });
           continue;
         }
         if (mt === "colorizemask") {
@@ -686,7 +686,7 @@ export async function fromKra(get: (name: string) => Promise<Blob | null>, host:
           continue;
         }
         if (mt !== "transparencymask" && mt !== "selectionmask" && !fid) continue;
-        const mk: LayerMeta = { id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Mask", kind: "mask", mask: mt === "selectionmask" ? "selection" : fid ? "filter" : "transparency", visible: m.attrs["visible"] !== "0", locked: false, alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
+        const mk: LayerMeta = { id: own(m.attrs["canvast-id"], "m"), name: (m.attrs["name"] ?? "").slice(0, 120) || "Mask", kind: "mask", mask: mt === "selectionmask" ? "selection" : fid ? "filter" : "transparency", visible: m.attrs["visible"] !== "0", locked: m.attrs["locked"] === "1", alphaLock: false, opacity: 1, blend: "normal", tiles: new Map() };
         if (fid) mk.filter = readConfig(fid, await config(m.attrs["filename"] ?? ""), m.attrs["filterversion"]);
         const c = await device(`${m.attrs["filename"] ?? ""}.pixelselection`, Math.round(num(m.attrs["x"], 0)), Math.round(num(m.attrs["y"], 0)), true);
         if (c) pixels.set(mk.id, squaresOf(c));

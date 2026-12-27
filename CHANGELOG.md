@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.527 — Locked layers are not deleted; masks can be locked (2026-12-27)
+
+- **Fixed:** in the painting tool, a locked layer or mask is not deleted, as the original's: Delete says it is locked, and with several picked, one locked among them keeps them all ([The Painting view](MANUAL.md#the-painting-view)).
+- **Added:** in the painting tool, a mask's row in the Layers panel has its lock, as the original's: a locked mask is not painted on, moved or deleted. The lock is kept in the original's file and in canvast's ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- ops.ts `deleteLayer` and `deleteLayers` refuse locked nodes (the original's `canModifyLayers`). layers-panel.ts shows the lock on mask rows (the original's `KisBaseNode::sectionModelProperties` gives every node visible and locked). kra.ts writes and reads a mask's `locked`; ora.ts keeps it in the masks' JSON. Extended the layers test (Delete of a locked layer) and the Layers panel test (a mask's lock).
+
 ## 1.4.526 — A big brush's quick preview no longer stops the stroke (2026-12-27)
 
 - **Fixed:** in the painting tool, the quick preview of a big brush falling behind the pen is made while the app is free, a part at a time, and shown once it is ready; on a big file it was made at once and stopped the stroke for many seconds. A file whose filters read round each pixel paints without that preview, as small brushes do ([The Painting view](MANUAL.md#the-painting-view)).

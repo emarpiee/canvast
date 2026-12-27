@@ -34,7 +34,7 @@ export const layerFile = (id: string): string => `data/${id}.png`;
  * other programs skip; a mask that keeps pixels has its own PNG (`layerFile` of its id).
  */
 export const extraOf = (n: LayerMeta): Record<string, unknown> | null => {
-  const masks = n.masks?.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible, opacity: m.opacity, ...(m.fill ? { fill: m.fill } : {}), ...(m.filter ? { filter: m.filter } : {}), ...(m.transform ? { transform: m.transform } : {}), ...(m.tiles ? { src: layerFile(m.id) } : {}), ...(m.colorize ? { colorize: m.colorize, coloring: layerFile(`${m.id}c`) } : {}) }));
+  const masks = n.masks?.map((m) => ({ id: m.id, name: m.name, mask: m.mask, visible: m.visible, ...(m.locked ? { locked: true } : {}), opacity: m.opacity, ...(m.fill ? { fill: m.fill } : {}), ...(m.filter ? { filter: m.filter } : {}), ...(m.transform ? { transform: m.transform } : {}), ...(m.tiles ? { src: layerFile(m.id) } : {}), ...(m.colorize ? { colorize: m.colorize, coloring: layerFile(`${m.id}c`) } : {}) }));
   const e = {
     ...(n.kind !== "paint" && n.kind !== "group" ? { kind: n.kind } : {}),
     ...(n.fill ? { fill: n.fill } : {}),
@@ -226,7 +226,7 @@ export function readExtra(node: LayerMeta, extra: Record<string, unknown>, own: 
   if (Array.isArray(extra["masks"])) {
     const kinds = ["transparency", "filter", "overlay", "transform", "selection", "colorize"];
     node.masks = (extra["masks"] as Array<Record<string, unknown>>).filter((m) => m && kinds.includes(m["mask"] as string)).slice(0, 16).map((m) => {
-      const mk: LayerMeta = { id: own("m"), name: str(m["name"], 120) ?? "Mask", kind: "mask", mask: m["mask"] as NonNullable<LayerMeta["mask"]>, visible: m["visible"] !== false, locked: false, alphaLock: false, opacity: Math.max(0, Math.min(1, num(String(m["opacity"] ?? 1), 1))), blend: "normal" };
+      const mk: LayerMeta = { id: own("m"), name: str(m["name"], 120) ?? "Mask", kind: "mask", mask: m["mask"] as NonNullable<LayerMeta["mask"]>, visible: m["visible"] !== false, locked: m["locked"] === true, alphaLock: false, opacity: Math.max(0, Math.min(1, num(String(m["opacity"] ?? 1), 1))), blend: "normal" };
       if (str(m["fill"], 40)) mk.fill = str(m["fill"], 40)!;
       const f = filt(m["filter"]);
       if (f) mk.filter = f;

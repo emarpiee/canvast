@@ -547,6 +547,10 @@ test.describe("the Painting view", () => {
     await command(p, "painting.selectNone");
     expect((await state(p)).layers.map((l) => [l.name, l.masks ?? null])).toEqual([["Paper", null], ["Layer 1", null], ["Shadows", null]]);
     await command(p, "painting.layerPick", { layer: top });
+    // a locked layer is not deleted, as the original's
+    await command(p, "painting.layerSet", { layer: top, locked: true });
+    expect(await p.evaluate(() => window.__canvastDebug.runCommand("painting.layerDelete", {}, "test"))).toMatchObject({ ok: false, error: expect.stringContaining("is locked") });
+    await command(p, "painting.layerSet", { layer: top, locked: false });
     await command(p, "painting.layerDelete");
     expect((await state(p)).layers.map((l) => l.name)).toEqual(["Paper", "Layer 1"]);
     await command(p, "painting.undo");
@@ -733,6 +737,8 @@ test.describe("the Painting view", () => {
     const other = (await state(p)).layers.find((l) => l.kind === "paint" && l.id !== src && l.name !== "Paper")!.id;
     expect((await p.evaluate(() => window.__canvastDebug.runCommand("painting.layerUp", {}, "test"))).ok).toBe(false);
     expect((await state(p)).layers.find((l) => l.id === src)!.masks!.map((m) => m.id)).toEqual([tm]);
+    // (a mask's row has its lock, as the original's)
+    await expect(panel.locator(`[data-layer="${tm}"] [data-lock]`)).toHaveCount(1);
     // (what the panel's drop sends: the list is too short here to show both rows at once)
     await command(p, "painting.layersMove", { ids: [tm], target: other, where: "into" });
     await expect.poll(async () => (await state(p)).layers.find((l) => l.id === other)!.masks?.map((m) => m.id)).toEqual([tm]);

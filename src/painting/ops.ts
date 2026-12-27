@@ -82,6 +82,8 @@ const paintIn = (n: LayerMeta): number => (n.kind === "paint" ? 1 : (n.children 
 export function deleteLayer(p: Painting, id = p.active): Done {
   const f = p.find(id);
   if (!f) return no("There is no such layer.");
+  // (as the original's: a locked layer or mask is not deleted)
+  if (f.node.locked) return no(`“${f.node.name}” is locked.`);
   const inside = paintIn(f.node);
   if (paintLayers(p) - inside < 1) return no("A painting keeps at least one layer.");
   p.change(`Delete “${f.node.name}”`, () => {
@@ -998,6 +1000,9 @@ export function deleteLayers(p: Painting, ids: readonly string[]): Done {
   const list = outermost(p, ids);
   if (!list.length) return no("There is no such layer.");
   if (list.length === 1) return deleteLayer(p, list[0]);
+  // (as the original's: one locked among them and none is deleted)
+  const locked = list.map((id) => p.find(id)!.node).find((n) => n.locked);
+  if (locked) return no(`“${locked.name}” is locked.`);
   const going = list.reduce((a, id) => a + paintIn(p.find(id)!.node), 0);
   if (paintLayers(p) - going < 1) return no("A painting keeps at least one layer.");
   p.change(`Delete ${list.length} layers`, () => {
