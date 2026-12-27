@@ -130,6 +130,9 @@ try {
     for (let rep = 1; rep <= Number(process.env.REPS ?? 3); rep++) {
       await page.reload();
       await page.waitForFunction(() => typeof window.__canvastDebug !== "undefined");
+      // (PROF=1: a CPU profile of the first start)
+      const prof = process.env.PROF && rep === 1 ? await page.context().newCDPSession(page) : null;
+      if (prof) { await prof.send("Profiler.enable"); await prof.send("Profiler.start"); }
       const t0 = Date.now(), at = {};
       await run("go.painting");
       while (!at.read || !at.open) {
@@ -141,6 +144,7 @@ try {
         if (ms > 600000) break;
         await wait(50);
       }
+      if (prof) writeFileSync(`start-${process.env.BIG ? "big" : "none"}-${(process.env.CANVAST_BUILD_DIR ?? "dist").replace(/\W+/g, "")}.cpuprofile`, JSON.stringify((await prof.send("Profiler.stop")).profile));
       say({ app: "canvast", start: rep, preset: PRESETS[0], big: !!process.env.BIG, openMs: at.open, listedMs: at.listed, readMs: at.read });
       await wait(3000);
     }
