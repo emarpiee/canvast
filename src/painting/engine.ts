@@ -1031,11 +1031,19 @@ export class Painting {
     if (strokes && this.cumulative) this.mergeOld(this.cumulative);
     this.trimHistory();
     this.strokes += strokes;
-    const changed = this.look() !== was;
-    this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
+    const changed = this.look() !== was, shown = this.shownStroke;
+    this.shownStroke = null;
+    // (a stroke kept just as its last step showed it, its layer the only one changed: the picture is already what it now is, drawn from
+    // the stroke's sheet as the layer will be; drawn again, a long stroke on a big file stopped the app as it ended)
+    if (shown && !changed && box && painted.length === 1 && painted[0] === shown.id && box.x0 >= shown.box.x0 && box.y0 >= shown.box.y0 && box.x1 <= shown.box.x1 && box.y1 <= shown.box.y1) {
+      this.onChange(this.grown(box, this.readersOf(shown.id)));
+      if (!this.stand) this.warmUnder();
+    } else this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
     this.trimPics();
     return out;
   }
+  /** A stroke just ended, all of it shown from its sheet over its layer (`StrokeSession.end`): the layer and the box shown. */
+  shownStroke: { id: string; box: Box } | null = null;
   /** What the layers look like but their pixels (and the selection's version): when it is the same, only the squares painted on change. */
   private look(): string {
     // (a layer's squares are its pixels, not its look; whether it has pixels of its own is: a fill or filter layer painted on shows less)
@@ -4705,6 +4713,8 @@ export class StrokeSession {
     this.present();
     this.writeLayer();
     if (this.buf && this.box) this.putStroke(ctxOf(this.canvas), this.box);
+    // (shown from its sheet, as its layer now is: the change that keeps it need not draw the picture again)
+    this.p.shownStroke = this.box && !this.onLayer && this.layer !== SELECTION_NODE && this.buf ? { id: this.layer.id, box: { x0: Math.floor(this.box.x0 / TILE) * TILE, y0: Math.floor(this.box.y0 / TILE) * TILE, x1: Math.ceil(this.box.x1 / TILE) * TILE, y1: Math.ceil(this.box.y1 / TILE) * TILE } } : null;
     this.p.standIn(null);
     this.wipe();
     if (this.layer === SELECTION_NODE) this.p.endSelectionStroke(true);

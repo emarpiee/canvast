@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.545 — A stroke ends without a pause on a big file (2026-12-27)
+
+- **Fixed:** in the painting tool, a stroke on a big file ends without a pause: the picture already showed the stroke as its layer now is, and it was drawn again over the stroke's whole area when it was kept ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- engine.ts: `StrokeSession.end` notes the layer and the squares it showed from its sheet (`shownStroke`, a stroke laid on a sheet, not on the layer itself nor the selection); `change` then skips the redraw when only that layer changed inside them and the look did not, and still reports the box (`onChange`) and warms what is kept under. Bench compare in the desktop app on the usual big file, run twice: the long stroke's longest stop 0.3 and 0.4 s (were 2.1 and 2.8 s); undo the same.
+
 ## 1.4.544 — Brought-in brushes paint at once (2026-12-27)
 
 - **Fixed:** in the painting tool, brushes brought in from bundles or brush files are ready as soon as the Painting view starts: they are read while the last painting opens, not after it, so with a big painting the chosen brush paints in about half a second instead of five, and it no longer paints as a plain round brush meanwhile; the default brushes are ready sooner too ([The Painting view](MANUAL.md#the-painting-view)).
