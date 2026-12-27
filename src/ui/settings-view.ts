@@ -170,7 +170,7 @@ const OUTLINE_SHAPES: [string, string][] = [["none", "No outline"], ["circle", "
 /** What a view drag can do in the painting (Settings › Painting, as the original's Canvas Input Settings). */
 const VIEW_DRAGS: ReadonlyArray<[string, string]> = [["pan", "Pan"], ["zoom", "Zoom"], ["zoomStep", "Zoom in steps"], ["turn", "Rotate"], ["turnStep", "Rotate in steps"]];
 /** The keys held with a press that pick a colour in the painting (Settings › Painting, as the original's Canvas Input Settings). */
-const PICK_KEYS: ReadonlyArray<[string, string]> = [["ctrl", "Ctrl"], ["ctrlAlt", "Ctrl+Alt"], ["alt", "Alt"], ["none", "Off"]];
+export const PICK_KEYS: ReadonlyArray<[string, string]> = [["ctrl", "Ctrl"], ["ctrlAlt", "Ctrl+Alt"], ["alt", "Alt"], ["none", "Off"]];
 const SAMPLER_NOT_CIRCLE = { key: "painting.samplerShape", is: ["none", "left", "right", "above"], why: "Only for the Circle sampler shape." } as const;
 const EFFECTIVE_SIZE = "Dynamically adjust outline to match the effective size of the brush. (For example, as brush size changes due to pen pressure.)";
 const HISTORY_OFF = { key: "painting.historyShow", is: false, why: "Show colour history is off" } as const;

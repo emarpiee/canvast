@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.542 — Quick colour pick's hint follows its keys (2026-12-27)
+
+- **Fixed before release:** the Pick colour command's keys, shown in the command list, are the ones Settings › Painting's **Pick colour** and **Pick from layer** set, not always `Ctrl`+click ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `painting-host.ts`: `pickKeys()` gives `painting.pickColour` its `keys` from `painting.pickMerged` and `painting.pickLayer`, named by `PICK_KEYS` (now exported from `settings-view.ts`). painting.spec.ts: the colour sampler test reads the command's keys before and after Off.
+
 ## 1.4.541 — Every tool's options in the top bar (2026-12-27)
 
 - **Changed:** every painting tool with options has them all in the options bar at the top of the painting: the Reference Images tool's add, delete, load and save (also with no image picked), the Crop tool's Crop, the Transform tool's Apply, Reset and Warp points, the Assistant tool's load, save and delete, the Multibrush's origin and subbrushes, the Magnetic selection's Complete and Discard and the colorize mask's Update stand there as **Actions**; the Measure tool shows its distance and angle, its Unit under it; a colorize mask's key strokes are under its chip. The Tool Options panel stays as an optional panel, as the original keeps its docker, but is hidden at first and never opens by itself (**Panels** shows it) ([The Painting view](MANUAL.md#the-painting-view)).

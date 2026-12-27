@@ -3573,7 +3573,11 @@ test.describe("the Painting view", () => {
     await expect.poll(cursorNow).toBe(brushCursor);
     expect((await state(p)).tool).toBe("brush");
     await command(p, "painting.colour", { hex: "#ff0000" });
+    // (the command's hint says the keys as set)
+    const pickKeys = (): Promise<string | undefined> => p.evaluate(() => window.__canvastDebug.commandList("painting.pickColour").find((c) => c.id === "painting.pickColour")?.keys);
+    expect(await pickKeys()).toBe("Ctrl+click; Ctrl+Alt+click: the current layer");
     await p.evaluate(() => window.__canvastDebug.setSetting("painting.pickMerged", "none"));
+    expect(await pickKeys()).toBe("Ctrl+Alt+click: the current layer");
     await p.keyboard.down("Control");
     await expect.poll(cursorNow).toBe(brushCursor);
     await p.keyboard.up("Control");

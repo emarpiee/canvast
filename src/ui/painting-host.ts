@@ -26,7 +26,7 @@ import { mountSettings } from "./setting-rows";
 import { makeModal } from "./modal";
 import { treeGuides, treeSlot } from "./tree";
 import { chooseDialog, confirmDialog, listDialog, promptDialog, promptFields } from "./confirm";
-import { errorsDialog } from "./settings-view";
+import { errorsDialog, PICK_KEYS } from "./settings-view";
 import { esc, fmtBytes } from "./format";
 import type { Progress, ProgressCancel } from "../app/progress";
 import { downloadOriginal } from "./file-actions";
@@ -1943,6 +1943,13 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       }
     }
   }
+  /** The quick colour pick's keys as Settings › Painting sets them (Pick colour, Pick from layer), for its command's hint. */
+  const pickKeys = (): { keys?: string } => {
+    const name = (k: unknown): string | undefined => (k === "none" ? undefined : PICK_KEYS.find(([v]) => v === k)?.[1]);
+    const merged = name(settings.get("painting.pickMerged")), layer = name(settings.get("painting.pickLayer"));
+    const keys = [merged && merged !== layer && `${merged}+click`, layer && `${layer}+click: the current layer`].filter(Boolean).join("; ");
+    return keys ? { keys } : {};
+  };
   commands.setProvider("painting", (): Command[] => {
     if (!on()) return [];
     return [...ACTION_IDS.map((a): Command => {
@@ -1950,7 +1957,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       const risk = s.kind === "paint" ? (TEST_SETUP() ? "edit" : "refused") : a === "recordClear" || a === "layerDelete" || a === "checkpointDelete" || a === "brushRemove" || a === "referenceRemove" || a === "paletteDelete" || a === "brushTagDelete" || a === "sessionDelete" || a === "resourceActive" || a === "pieDelete" ? "confirm" : RISK[s.kind];
       return {
         id: `painting.${a}`, title: s.title, group: "Painting", kind: "painting", hint: s.hint, icon: (ICONS as Record<string, string>)[s.icon] ?? ICONS.painting, risk,
-        ...("keys" in s && s.keys ? { keys: s.keys } : {}),
+        ...(a === "pickColour" ? pickKeys() : "keys" in s && s.keys ? { keys: s.keys } : {}),
         ...(optionsOf(a).length ? { options: optionsOf(a) } : {}),
         // (outside the Painting view they are found only with @painting: the canvas's own Undo, Fill or Ungroup come first)
         ...(d.inView() ? {} : { quiet: true }),
