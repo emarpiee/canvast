@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.559 — The favourites tag in British spelling (2026-12-28)
+
+- **Fixed before release:** the painting's brush tags read in British spelling: Krita's *★ My Favorites* shows as *★ My Favourites* in the Brushes panel, the brush editor, the resource manager and the brush pie; brush files keep the original's name, so the tag still finds its brushes ([The Painting view](MANUAL.md#the-painting-view)).
+
 ## 1.4.558 — New Document's preset cards scroll under their heading (2026-12-28)
 
 - **Fixed before release:** **New Document**'s preset cards now scroll in their own list, under a heading that stays ([The Painting view](MANUAL.md#the-painting-view)).

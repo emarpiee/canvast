@@ -6,7 +6,7 @@
  * settings. Each change is one command (painting.brushSettings), kept as the brush's settings are kept in its file.
  */
 import type { PaintingAction } from "./actions";
-import type { Brush } from "./brushes";
+import { tagLabel, type Brush } from "./brushes";
 import { type Curve, parseCurve } from "./curve";
 import { drawCurve } from "./curve-view";
 import { editCurve } from "./curve-view";
@@ -533,7 +533,7 @@ export function openBrushEditor(ctx: BrushEditorCtx): { refresh(): void; close()
       q<HTMLSelectElement>("[data-b-engine-filter]").value = pp.engine;
       const tagSel = q<HTMLSelectElement>("[data-b-tag]"), tags = ctx.tags(), tagKey = JSON.stringify([tags, ctx.tag()]);
       if (tagSel.dataset["key"] !== tagKey) {
-        tagSel.innerHTML = `<option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === ctx.tag() ? " selected" : ""}>${esc(t)}</option>`).join("")}`;
+        tagSel.innerHTML = `<option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === ctx.tag() ? " selected" : ""}>${esc(tagLabel(t))}</option>`).join("")}`;
         tagSel.dataset["key"] = tagKey;
       }
       const grid = q("[data-b-presets]"), gridKey = JSON.stringify([ctx.brush().id, pp.engine, ctx.tag(), tags.length, ctx.brush().name]);

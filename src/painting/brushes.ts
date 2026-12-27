@@ -15,6 +15,9 @@ import { type AutoTip, type Tip, autoTip } from "./tip";
 import type { PresetSettings } from "./preset";
 import { penSettings } from "./smoothing";
 
+/** A tag as a person reads it: the original's own tags (“★ My Favorites”) keep their name in its files and are shown in British spelling. */
+export const tagLabel = (t: string): string => t.replace(/\bFavorite/g, "Favourite").replace(/\bColor/g, "Colour");
+
 export type BrushKind = "paint" | "smudge" | "blur" | "sketch" | "spray" | "curve" | "grid" | "particle" | "hatching" | "deform" | "quick" | "shape" | "clone" | "tangent" | "bristle" | "mypaint";
 /** The bristle engine's own settings (the original's defaults): its hairs (made from the tip's picture) and their ink. */
 export interface BristleSettings {

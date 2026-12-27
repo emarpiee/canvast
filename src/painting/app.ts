@@ -1,6 +1,6 @@
 import { BRUSH_THUMB, PAINTING_ACTIONS, type PaintingAction } from "./actions";
 import { drawCurve as paintCurve, editCurve } from "./curve-view";
-import { FIRST_BRUSH, OLD_BRUSH_IDS, STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, withPressure, type Brush } from "./brushes";
+import { FIRST_BRUSH, OLD_BRUSH_IDS, STARTER_BRUSHES, addBrushes, allBrushes, brushById, isEngineDefault, withPressure, type Brush, tagLabel } from "./brushes";
 import { ENGINE_DEFAULTS, ENGINE_NAMES } from "./brush-pages";
 import { edgePath, flowMode, outline, rgbOf } from "./raster";
 import { DEFAULT_CURVE, cleanCurve, curveAt, type Curve } from "./curve";
@@ -1539,7 +1539,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const el = panels.brushes;
     const tags = brushTags(), top = el.querySelector<HTMLElement>("[data-brush-grid]")?.scrollTop ?? 0;
     el.innerHTML = `
-      <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" class="pt-btn" data-tag-menu aria-haspopup="menu" aria-label="Tags" title="Tags: new, rename, delete">${I("tag")}</button><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
+      <div class="pt-brush-head"><select data-brush-tag aria-label="Brush tag"><option value="">All brushes</option>${tags.map((t) => `<option value="${esc(t)}"${t === prefs.tag ? " selected" : ""}>${esc(tagLabel(t))}</option>`).join("")}</select><button type="button" class="pt-btn" data-tag-menu aria-haspopup="menu" aria-label="Tags" title="Tags: new, rename, delete">${I("tag")}</button><button type="button" class="pt-btn" data-brush-menu aria-haspopup="menu" aria-label="Brush list settings" title="Brush list settings: thumbnails or details">${I("list")}</button>${actBtn("brushesImport")}</div>
       <div class="pt-brush-grid" role="listbox" aria-label="Brushes" data-brush-grid data-view="${prefs.brushView}" style="--pt-card: ${prefs.brushThumb}px"></div>`;
     // (the action bar: the search, as the original's under its list; drawn once, so a search being typed keeps its place)
     if (!bars.brushes!.firstChild) bars.brushes!.innerHTML = `<input type="search" class="pt-brush-find" data-brush-find placeholder="Search" aria-label="Find brushes by name">`;

@@ -12,6 +12,7 @@
  * host as one JSON (the workspace's setting).
  */
 
+import { tagLabel } from "./brushes";
 import type { PaintSetting, SettingRowsOptions } from "./tool-options";
 
 export type PieKind = "brush" | "tool" | "blend" | "layerBlend" | "action" | "colour" | "opacity" | "size";
@@ -494,7 +495,7 @@ export function createQuick(h: QuickHost): Quick {
     const tabsHtml = (cyc ? ([["values", "Action values"]] as const) : ([["values", "Action values"], ["prefs", "Preferences"], ["save", "Save location"]] as const)).map(([k, l]) => `<button type="button" role="tab" data-pie-tab="${k}" aria-selected="${tab === k}">${l}</button>`).join("");
     set.innerHTML = `<div class="seg" role="tablist">${tabsHtml}</div>
       ${tab === "values"
-        ? `${pie.kind === "brush" ? `<div class="pt-pie-tagrow"><select data-pie-tag aria-label="Tag">${tags.map((t) => `<option value="${esc(t)}"${t === (pie.tag ?? lastTag) ? " selected" : ""}>${esc(t)}</option>`).join("")}</select><button type="button" data-pie-mode aria-pressed="${!!pie.tag}" title="${pie.tag ? "The pie follows the tag: switch to picking its brushes by hand" : "Brushes picked by hand: switch to following a tag"}">${pie.tag ? "Tag mode" : "Manual mode"}</button></div>` : ""}
+        ? `${pie.kind === "brush" ? `<div class="pt-pie-tagrow"><select data-pie-tag aria-label="Tag">${tags.map((t) => `<option value="${esc(t)}"${t === (pie.tag ?? lastTag) ? " selected" : ""}>${esc(tagLabel(t))}</option>`).join("")}</select><button type="button" data-pie-mode aria-pressed="${!!pie.tag}" title="${pie.tag ? "The pie follows the tag: switch to picking its brushes by hand" : "Brushes picked by hand: switch to following a tag"}">${pie.tag ? "Tag mode" : "Manual mode"}</button></div>` : ""}
            <input type="search" class="pt-pie-find" data-pie-find placeholder="Search" aria-label="Search the values" value="${esc(find)}">
            <div class="pt-pie-list">${all.map((it) => `<div class="pt-pie-tile is-small${pie.values.includes(it.value) ? " is-used" : ""}" data-pie-add="${esc(it.value)}" title="${esc(it.label)}" aria-label="${esc(it.label)}">${it.icon ? h.icon(it.icon) : it.swatch ? `<span class="pt-pie-swatch" style="--pt-swatch:${it.swatch}"></span>` : it.pic ? "" : `<span class="pt-pie-text">${esc((it.text ?? it.label).slice(0, 8))}</span>`}</div>`).join("")}</div>
            ${cyc ? `<div data-pie-rows></div>` : ""}

@@ -4,6 +4,7 @@
  * Resources when the picked one is deleted: a deleted resource keeps its file and leaves the lists), Import Resources and Open Resource
  * Folder; Close.
  */
+import { tagLabel } from "./brushes";
 import type { PaintingAction } from "./actions";
 import type { ImageWindowCtx } from "./image-windows";
 
@@ -88,8 +89,8 @@ export function openResourceManager(ctx: ImageWindowCtx, d: ResourceManagerDeps,
     tags.hidden = !edit;
     if (it && edit) {
       const more = d.tagChoices().filter((t) => !it.tags.includes(t));
-      tags.innerHTML = it.tags.map((t) => `<span class="tag-chip">${esc(t)}<button type="button" data-res-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}" title="Remove">×</button></span>`).join("") +
-        `<select class="tag-input" data-res-addtag aria-label="Add tag"><option value="">Add tag…</option>${more.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("")}<option value="\u0000new">New tag…</option></select>`;
+      tags.innerHTML = it.tags.map((t) => `<span class="tag-chip">${esc(tagLabel(t))}<button type="button" data-res-untag="${esc(t)}" aria-label="Remove tag ${esc(t)}" title="Remove">×</button></span>`).join("") +
+        `<select class="tag-input" data-res-addtag aria-label="Add tag"><option value="">Add tag…</option>${more.map((t) => `<option value="${esc(t)}">${esc(tagLabel(t))}</option>`).join("")}<option value="\u0000new">New tag…</option></select>`;
     }
     const th = $("[data-res-thumb]");
     th.innerHTML = it ? "" : `<span class="is-off">${none}</span>`;
