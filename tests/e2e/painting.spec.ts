@@ -534,11 +534,12 @@ test.describe("the Painting view", () => {
     await command(p, "painting.select", { shape: { kind: "rect", x: 400, y: 300, w: 50, h: 40 } });
     await command(p, "painting.maskNew", { mask: "transparency" });
     await command(p, "painting.selectNone");
-    // (an undo with masks in the painting finds only the layer painted changed: the masks counted as new drew all of it again)
+    // (an undo with masks in the painting finds only what was painted changed, here the new mask, which is the one picked: every mask
+    // counted as new drew all of the painting again)
     await stroke(p, [[100, 300, 1], [140, 320, 1]]);
     await command(p, "painting.undo");
     const drawn = ((await state(p)) as unknown as { under: { drawn: { changed: number; names: string[] } } }).under.drawn;
-    expect([drawn.changed, drawn.names]).toEqual([1, ["Layer 1"]]);
+    expect([drawn.changed, drawn.names]).toEqual([1, ["Transparency mask"]]);
     await command(p, "painting.layerMerge", { layer: top });
     s = await state(p);
     expect(s.layers.map((l) => l.name)).toEqual(["Paper", "Layer 1"]);
