@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.537 — The start page shows when nothing reopens (2026-12-27)
+
+- **Fixed before release:** with **Reopen last painting** off, the painting tool now shows its start page when it starts; the page was left hidden, as it was drawn only when a painting closed ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `PaintingApp.showHome()` draws the tabs and, with none open, the start page; `openFirst` calls it when the setting is off. painting.spec.ts: the restart check reads `painting.last` before the reload.
+
 ## 1.4.536 — A layer with a filter on it paints with fewer slow frames (2026-12-27)
 
 - **Fixed:** in the painting tool, while a stroke paints a layer with a filter mask, the filter is worked out only where the brush went at each step, not over the whole pieces round it, so painting such a layer on a big file drops fewer frames, with the same picture ([The Painting view](MANUAL.md#the-painting-view)).

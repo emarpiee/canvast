@@ -636,7 +636,7 @@ export function mountPaintingHost(d: PaintingDeps): PaintingHostApi {
       }
     }
     // (as the original's choice of what shows when it starts: the painting open last, or the start page with none open)
-    if (!settings.get("painting.reopenLast")) return;
+    if (!settings.get("painting.reopenLast")) return a.showHome();
     const last = settings.get("painting.last");
     const e = last ? await session.catalog?.entry(last).catch(() => undefined) : undefined;
     if (e && !e.deletedAt && !meta(e).hidden && (await load(a, last, true).catch(() => false))) return;

@@ -736,6 +736,8 @@ export interface PaintingApp {
   tag: string | null;
   /** Whether a painting is open with this tag (its tab is then shown). */
   showTag(tag: string): boolean;
+  /** The tabs drawn again, and with no painting open the start page (the view started with none). */
+  showHome(): void;
   /** The library items of the open paintings, in their tabs' order (those never saved left out). */
   openTags(): string[];
   /** What was last cut or copied here, as one picture for the system clipboard (null: nothing, or nothing in it). */
@@ -10850,6 +10852,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     },
     openTags() {
       return docs.map((d) => (d === current ? tag : d.tag)).filter((t): t is string => !!t);
+    },
+    showHome() {
+      drawDocs();
     },
     showTag(t) {
       const i = docs.findIndex((d) => (d === current ? tag : d.tag) === t);
