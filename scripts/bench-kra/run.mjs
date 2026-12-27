@@ -44,7 +44,12 @@ page.on("pageerror", (e) => say({ pageError: String(e).slice(0, 300) }));
 page.on("console", (m) => { if (m.type() === "error") say({ consoleError: m.text().slice(0, 300) }); });
 // (the longest gap between frames while a step runs: the time the app stops)
 const ticks = () => page.evaluate(() => { const w = window, f = []; w.__g = f; const tick = (t) => { if (w.__g !== f) return; f.push(t); requestAnimationFrame(tick); }; requestAnimationFrame(tick); });
-const longest = () => page.evaluate(() => { const f = window.__g ?? []; window.__g = null; let m = 0; for (let i = 1; i < f.length; i++) m = Math.max(m, f[i] - f[i - 1]); return Math.round(m); });
+const longest = () => page.evaluate(() => {
+  const f = window.__g ?? []; window.__g = null;
+  const g = []; for (let i = 1; i < f.length; i++) g.push(f[i] - f[i - 1]);
+  window.__frames = { frames: g.length, over25: g.filter((d) => d > 25).length, over50: g.filter((d) => d > 50).length, p95: Math.round([...g].sort((a, b) => a - b)[Math.floor(g.length * 0.95)] ?? 0) };
+  return Math.round(Math.max(0, ...g));
+});
 const drawn = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 // (a page that is stuck answers nothing: every question to it has a time limit, and the step says so instead of waiting for ever)
 const within = (p, ms, otherwise) => Promise.race([p, wait(ms).then(() => otherwise)]).catch(() => otherwise);
@@ -63,7 +68,7 @@ const step = async (name, fn, limit = 180000) => {
     if (prof) writeFileSync(`kra-${name.replace(/[^a-z0-9]+/gi, "-")}.cpuprofile`, JSON.stringify(prof.profile));
     else say({ step: name, profile: "the page did not answer in 30 s: no profile" });
   }
-  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await within(longest(), 10000, "no answer"), mem: memory(), split: memorySplit(), peakMem: peak, parts: await within(page.evaluate(() => window.__canvastDebug.painting()?.memory ?? null), 10000, "no answer"), under: await within(page.evaluate(() => window.__canvastDebug.painting()?.under ?? null), 10000, "no answer") });
+  say({ step: name, ms: done ? ms : `over ${ms}`, longestStop: await within(longest(), 10000, "no answer"), frames: await within(page.evaluate(() => window.__frames ?? null), 10000, null), mem: memory(), split: memorySplit(), peakMem: peak, parts: await within(page.evaluate(() => window.__canvastDebug.painting()?.memory ?? null), 10000, "no answer"), under: await within(page.evaluate(() => window.__canvastDebug.painting()?.under ?? null), 10000, "no answer") });
   if (!done) {
     await close().catch(() => undefined);
     process.exit(2);
