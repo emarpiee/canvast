@@ -4765,9 +4765,10 @@ dialog.pt-brush-dlg.has-presets .pt-brush-presets { width: calc(var(--ctl) * 5);
 dialog.pt-image-dlg.is-wide { width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); max-width: min(var(--dlg-m), calc(100vw - 2 * var(--edge))); }
 /* (Create New Document: the kinds of document down the left, as the Settings page's tabs; the rows beside them) */
 dialog.pt-image-dlg.has-side { width: min(var(--dlg-xl), calc(100vw - 2 * var(--edge))); max-width: min(var(--dlg-xl), calc(100vw - 2 * var(--edge))); }
-.pt-image-split { display: flex; flex-wrap: wrap; gap: var(--s-10); align-items: flex-start; }
-.pt-image-split > .set-tabs { width: auto; flex: 0 1 max-content; }
-.pt-image-split > .pt-image-main { flex: 1 1 var(--dlg-s); min-width: 0; }
+.pt-image-split { display: flex; gap: var(--s-10); align-items: flex-start; }
+.pt-image-split > .set-tabs { width: auto; flex: none; max-height: none; }
+.pt-image-split > .pt-image-main { flex: 1 1 0; min-width: 0; }
+@media (max-width: 720px) { .pt-image-split { flex-direction: column; align-items: stretch; } }
 .pt-image-split > .set-tabs button { justify-content: flex-start; margin-left: 0; }
 dialog.pt-brush-dlg { --b-pad: 0px; --b-presets: 0px; }
 /* (a window of the page's height at most: its title, head and buttons stay, what is between them scrolls) */

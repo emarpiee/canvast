@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.535 — The new painting window's list beside its rows (2026-12-27)
+
+- **Fixed before release:** in **Create New Document** the kinds of document stand down the left beside the size and content, whole, instead of above them and cut ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- styles.css: `.pt-image-split` no longer wraps; its `.set-tabs` keeps its whole height; under 720 px wide the list goes above the rows.
+
 ## 1.4.534 — Choose a new painting's size first (2026-12-27)
 
 - **Changed:** **New painting** (and `Ctrl`+`N` in the desktop app) opens **Create New Document** in place of making a painting of a set size: kinds of document down the left (Custom Document, Create From Clipboard, comic, design, DSLR and texture templates), the size from **Predefined** paper and screen sizes or typed in a unit, the resolution and orientation, and the content: name, layers, the background as a first layer or the canvas colour, its colour and opacity, and a description. **Create** makes it, and the window shows the same values the next time ([The Painting view](MANUAL.md#the-painting-view)).
