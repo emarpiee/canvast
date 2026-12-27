@@ -4659,7 +4659,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     const copy = made.copy, v = { p: copy, k, changed: null as Box | null, frame: 0, ready: false };
     pv = v;
     copiesMade++;
-    copy.onChange = (b) => void (v.changed = b ? (v.changed ? unite(v.changed, b) : b) : { x0: 0, y0: 0, x1: copy.width, y1: copy.height });
+    // (only what previews paint there is shown over the picture: the copy following the painting while no stroke is previewed shows
+    // nothing, as the picture already is what it was brought to)
+    copy.onChange = (b) => void (turns.some((t) => t.pre) && (v.changed = b ? (v.changed ? unite(v.changed, b) : b) : { x0: 0, y0: 0, x1: copy.width, y1: copy.height }));
     void made.ready.then(() => void (v.ready = true));
   }
   let copySoon = 0;
@@ -4667,7 +4669,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
   function copyWhenFree(): void {
     if (copySoon) return;
     const idle = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number }).requestIdleCallback;
-    const run = (): void => void ((copySoon = 0), copyBefore());
+    // (and the stroke's two sheets kept while the pen is over the painting: let go after a rest and made again as the pen went down, every
+    // stroke after a rest began late)
+    const run = (): void => void ((copySoon = 0), copyBefore(), !live && !turns.length && painting?.scratch());
     copySoon = idle ? idle(run, { timeout: 500 }) : (setTimeout(run, 50) as unknown as number);
   }
   /** Points painted on the preview, shown at the next frame. */
