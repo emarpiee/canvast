@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.530 — Saving a .kra made in the original works (2026-12-27)
+
+- **Fixed:** in the painting tool, saving a `.kra` made in the original (after painting on it) failed with "is compressed; only archives exported by canvast can be imported": the backup kept on saving (`name~`) read the file as it was with the reader of canvast's own backups, which takes only files canvast wrote. It now reads it as opening a painting does, so the save, its backup and its autosave copy work for the original's files too ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- painting-host.ts: `keepCopy` (backups, autosave copies) and `keepBeside` (a new file the same as another) put the file's name inside with `nameInside`, which reads the parts with `openArchive` (stored or deflated) in their order (mimetype first), instead of `readZip`, which refuses deflated entries. The picture/autosave/backup test opens a `.kra` repacked deflated (`deflatedZip` in `tests/e2e/zips.ts`), paints, saves, checks its backup and opens it again.
+
 ## 1.4.529 — Undo and redo draw only what changed when masks are there (2026-12-27)
 
 - **Fixed:** in the painting tool, undo and redo in a painting with masks draw again only where the step changed; every mask was counted as changed, so each undo drew the whole painting again with all its filters (about 30 s on a big file), and kept the masks' squares once more each time ([The Painting view](MANUAL.md#the-painting-view)).

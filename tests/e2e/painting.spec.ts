@@ -2,6 +2,7 @@ import type { Page } from "@playwright/test";
 import { expect, test, command } from "./harness";
 import type { App } from "./harness";
 import { makePng } from "./png";
+import { deflatedZip } from "./zips";
 
 /**
  * The painting tool (src/painting/, its host src/ui/painting-host.ts): its own view with pixel layers, brushes that follow pressure,
@@ -4150,6 +4151,28 @@ test.describe("the Painting view", () => {
     await command(p, "painting.docClose", { discard: true });
     await command(p, "painting.open", { hash: kra2 });
     await expect.poll(async () => (await state(p)).layers.find((l) => l.kind === "file")).toMatchObject({ file: png });
+    // a .kra the original made (its files deflated): changed and saved over, its backup kept, and opened again with the change
+    const there = deflatedZip(Buffer.from((await p.evaluate((h) => window.__canvastDebug.originalBytes(h), (await named("red dot.kra"))!))!));
+    await p.evaluate(() => window.__canvastDebug.setView("assets"));
+    await p.getByTestId("assets-import-input").setInputFiles({ name: "painted there.kra", mimeType: "application/x-krita", buffer: there });
+    await expect.poll(() => named("painted there.kra")).toBeTruthy();
+    await command(p, "go.painting");
+    await command(p, "painting.open", { hash: (await named("painted there.kra"))! });
+    await expect.poll(async () => (await state(p)).name).toBe("painted there.kra");
+    s = await state(p);
+    const changed = s.layers.find((l) => l.id === s.active)!.name;
+    await command(p, "painting.select", { shape: { kind: "rect", x: 30, y: 0, w: 10, h: 30 } });
+    await command(p, "painting.fill", { colour: "#00ff00" });
+    await command(p, "painting.selectNone");
+    await command(p, "painting.save");
+    await expect.poll(async () => (await state(p)).unsaved).toBe(false);
+    await expect.poll(() => named("painted there.kra~")).toBeTruthy();
+    const resaved = (await state(p)).hash!;
+    await command(p, "painting.docClose", { discard: true });
+    await command(p, "painting.open", { hash: resaved });
+    await expect.poll(async () => (await state(p)).name).toBe("painted there.kra");
+    s = await state(p);
+    expect((await pixel(p, 35, 15, s.layers.find((l) => l.name === changed)!.id))!.slice(0, 4)).toEqual([0, 255, 0, 255]);
   });
 
   test("several paintings open, each in a tab: each keeps its layers and undo; closing one with changes asks first", async ({ app }) => {
