@@ -10999,7 +10999,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         layersView: prefs.layers,
         smoothing: prefs.smoothing,
         view: !gl ? "2d" : "graphics card",
-        under: { ready: !!p?.underReady, used: p?.underUsed ?? 0, inner: p?.innerUsed ?? 0, maskedMade: p?.maskedMade ?? 0, made: p?.underMade ?? 0, sheetsOut: p?.sheetsOut ?? 0, sheetsMost: p?.sheetsMost ?? 0 },
+        under: { ready: !!p?.underReady, used: p?.underUsed ?? 0, inner: p?.innerUsed ?? 0, maskedMade: p?.maskedMade ?? 0, made: p?.underMade ?? 0, sheetsOut: p?.sheetsOut ?? 0, sheetsMost: p?.sheetsMost ?? 0, drawn: p?.drawn ?? null },
         memory: p?.memoryParts() ?? null,
         selectAction: prefs.selectAction,
         crop: { have: cropHave, rect: cropBox.rect, options: prefs.crop },
