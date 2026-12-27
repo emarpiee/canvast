@@ -2634,6 +2634,22 @@ test.describe("the Painting view", () => {
     const [r0, r1] = (await refs()).list;
     expect([r1!.w, r1!.h, r1!.m.map((v) => Math.round(v * 1000) / 1000), r1!.opacity, r1!.saturation]).toEqual([r0!.w, r0!.h, r0!.m.map((v) => Math.round(v * 1000) / 1000), r0!.opacity, r0!.saturation]);
     expect((await state(p)).undo).toBe("Add reference image");
+    // the tool takes the painting's keys, as the original's: Ctrl+A picks every image (not the painting), Escape lets them go,
+    // Delete with none picked leaves the layer alone, and with all picked removes them
+    await p.mouse.move(mid.x, mid.y);
+    await p.keyboard.press("Escape");
+    await expect.poll(async () => (await refs()).picked).toHaveLength(0);
+    await p.keyboard.press("Control+a");
+    await expect.poll(async () => (await refs()).picked).toHaveLength(2);
+    expect((await state(p)).selection, "Ctrl+A did not select the painting").toBe(false);
+    await p.keyboard.press("Escape");
+    await expect.poll(async () => (await refs()).picked).toHaveLength(0);
+    await p.keyboard.press("Delete");
+    expect((await state(p)).undo, "Delete with none picked cleared nothing").toBe("Add reference image");
+    await p.keyboard.press("Control+a");
+    await p.keyboard.press("Delete");
+    await expect.poll(async () => (await refs()).list.length).toBe(0);
+    expect((await state(p)).undo).toBe("Delete shapes");
   });
   test("the Enclose and Fill tool, as the original's: an area drawn round line art fills the regions inside it that its target picks; its methods and options", async ({ app }) => {
     const p = app.page;

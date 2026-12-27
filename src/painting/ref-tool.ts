@@ -4,7 +4,7 @@
  * left: those it touches); the picked are moved by a drag inside, sized by their handles (Ctrl from the middle, Shift keeping their shape),
  * turned by the round handle above the box or just outside a corner, as everything selected in canvast (Alt or Ctrl in 45° steps; with
  * the right button round the hot point, which Ctrl+click on a handle sets; a double-click on the round handle turns them straight again)
- * and slanted just outside a side's middle. The box, its handles and the tag naming what a handle does are canvast's one look (`RefGizmo`). Arrow keys nudge them, Delete removes them; the right button's menu transforms and orders.
+ * and slanted just outside a side's middle. The box, its handles and the tag naming what a handle does are canvast's one look (`RefGizmo`). Arrow keys nudge them; while the tool is in use it takes the painting's Select All, Deselect, Cut, Copy, Paste and Delete for the reference images, and Escape lets a drag or the picked go; the right button's menu transforms and orders.
  */
 import type { PaintingAction } from "./actions";
 import type { Painting } from "./engine";
@@ -29,6 +29,17 @@ import {
   type Pt,
   type RefImage,
 } from "./ref-images";
+
+/** The painting's actions the tool takes in their place while it is in use (see `takes`). */
+const TAKES = {
+  selectAll: ["referencePick", { which: "all" }],
+  selectNone: ["referencePick", { which: "none" }],
+  editCopy: ["referenceClipboard", { act: "copy" }],
+  editCut: ["referenceClipboard", { act: "cut" }],
+  editPaste: ["referenceAdd", { from: "clipboard" }],
+  clear: ["referenceRemove", { which: "selected" }],
+  fillBack: ["referenceRemove", { which: "selected" }],
+} as const satisfies Record<string, readonly [PaintingAction, Readonly<Record<string, unknown>>]>;
 
 /** A box on the stage: top-left, top-right, bottom-right, bottom-left. */
 export type StageQuad = readonly [Pt, Pt, Pt, Pt];
@@ -239,17 +250,35 @@ export function createRefTool(c: RefToolCtx) {
     if (picked.length === 1) selT = [...(p.refImages.find((r) => r.id === picked[0])?.m ?? selT)] as M;
     return true;
   }
-  /** Arrow keys and Delete, as the original's; true when the key was the tool's. */
+  /** The arrow keys, as the original's; true when the key was the tool's. */
   function key(e: KeyboardEvent): boolean {
     const p = c.painting();
     if (!p || drag || !picked.length) return false;
-    if (e.key === "Delete" || e.key === "Backspace") {
-      c.run("referenceRemove", { which: "selected" });
-      return true;
-    }
     const d = nudge(e.key, e.shiftKey, e.altKey);
     if (!d) return false;
     commit(p.refImages.map((r) => (picked.includes(r.id) ? { ...r, m: [r.m[0], r.m[1], r.m[2], r.m[3], r.m[4] + d[0], r.m[5] + d[1]] as M } : r)), "Move shapes");
+    return true;
+  }
+  /** The painting's own actions that this tool takes while it is in use, as the original hands them to its tool: Select All picks
+   *  every reference image, Deselect none, Cut, Copy and Paste work on reference images, Clear (Delete) and Backspace remove the
+   *  picked. Found by the action, so a key set in Settings › Shortcuts goes to the tool too. */
+  function takes(action: string): [PaintingAction, Record<string, unknown>] | null {
+    const all = (TAKES as Record<string, readonly [PaintingAction, Readonly<Record<string, unknown>>] | undefined>)[action];
+    return all ? [all[0], { ...all[1] }] : null;
+  }
+  /** Escape: a drag going on is let go, back where it began (as the original's); else the picked are let go. True when it was the tool's. */
+  function escape(): boolean {
+    const p = c.painting(), d = drag;
+    if (!p) return false;
+    if (d) {
+      drag = null;
+      if (d.kind !== "rubber") p.refImages = d.start;
+      if (picked.length === 1) selT = [...(p.refImages.find((r) => r.id === picked[0])?.m ?? selT)] as M;
+      c.redraw();
+      return true;
+    }
+    if (!picked.length) return false;
+    c.run("referencePick", { which: "none" });
     return true;
   }
   /** The right button's menu, as the original's Reference Image Actions. */
@@ -325,6 +354,8 @@ export function createRefTool(c: RefToolCtx) {
     double,
     up,
     key,
+    takes,
+    escape,
     draw,
     menuRows,
     get busy(): boolean {

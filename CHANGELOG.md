@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.547 — Reference Images tool takes its keys (2026-12-27)
+
+- **Fixed:** with the Reference Images tool, `Ctrl`+`A` picked the painting instead of the reference images. The tool now takes the painting's keys for its images, as the original's: Select All picks every reference image, Deselect none, Cut and Copy put the picked image on the clipboard, Paste adds the clipboard's picture as a reference image, and `Delete` or `Backspace` removes the picked (with none picked, they no longer clear or fill the layer); `Escape` lets a drag go back where it began, or else lets the picked go ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- `createRefTool` has `takes(action)` (the `TAKES` table: `selectAll`, `selectNone`, `editCopy`, `editCut`, `editPaste`, `clear`, `fillBack` become reference commands) and `escape()`; the painting's key handler asks `takes` before running a bound action, so a rebound key goes to the tool too. New command `painting.referencePick` (`which`: all or none). painting.spec.ts: the Reference Images test presses Ctrl+A, Escape and Delete.
+
 ## 1.4.546 — No Tool Options panel (2026-12-27)
 
 - **Removed:** the Tool Options panel, and the **Options bar** and **Tool options location** settings: the tool's options are only in the options bar at the top of the painting, which every tool with options has; a saved layout or workspace that had the panel opens without it. Every option the panel held is in the bar: each group's rows under its chip (made again when they change, as a brush's kind of smoothing), the tool's own buttons as **Actions**, the Measure tool's distance and angle, a colorize mask's key strokes ([The Painting view](MANUAL.md#the-painting-view)).

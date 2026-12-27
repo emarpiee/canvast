@@ -379,6 +379,10 @@ export const PAINTING_ACTIONS = {
     title: "Delete reference images", hint: "The picked ones, or all of them", kind: "edit", icon: "trash",
     options: [{ name: "which", type: "choice", doc: "selected or all", choices: ["selected", "all"], required: true }],
   },
+  referencePick: {
+    title: "Pick reference images", hint: "All of them, or none (Select All and Deselect with the tool)", kind: "view", icon: "selectAll",
+    options: [{ name: "which", type: "choice", doc: "all or none", choices: ["all", "none"], required: true }],
+  },
   referenceOptions: {
     title: "Reference image options", hint: "Opacity, saturation, shape, how it is saved", kind: "edit", icon: "slidersHorizontal",
     options: [{ name: "pick", type: "json", doc: "the ids to pick ([] picks none)" }, { name: "opacity", type: "number", doc: "0 to 1", min: 0, max: 1 }, { name: "saturation", type: "number", doc: "0 to 1", min: 0, max: 1 }, { name: "keepAspect", type: "boolean", doc: "Keep aspect ratio" }, { name: "link", type: "boolean", doc: "saved as a link to its library picture (only one from the library)" }],

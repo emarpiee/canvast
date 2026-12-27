@@ -6986,7 +6986,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
       e.preventDefault();
       return;
     }
-    // (the Reference Images tool's arrow keys and Delete, as the original's, while no field has the keys)
+    // (the Reference Images tool's arrow keys, as the original's, while no field has the keys)
     if (tool === "refImages" && !mod && !(e.target as HTMLElement).closest?.("input, textarea, select, [contenteditable]") && refTool.key(e)) {
       e.preventDefault();
       return;
@@ -7003,6 +7003,8 @@ export function createPainting(host: PaintingHost): PaintingApp {
       if (figure) dropFigure();
       // (the assistant being made dropped, as the original's)
       if (tool === "assistant") assistTool.escape();
+      // commands: painting.referencePick (Escape lets a drag go back where it began, as the original's, or else lets the picked go)
+      if (tool === "refImages") refTool.escape();
       // commands: painting.magneticDiscard (Escape lets the path go, as the original's)
       if (tool === "magnetic" && mag) host.runCommand("magneticDiscard");
       // commands: painting.transformReset (Escape takes the transform back, as the original's)
@@ -7053,7 +7055,10 @@ export function createPainting(host: PaintingHost): PaintingApp {
       const pk = keyTable.get(comboOf(e));
       if (!pk) return;
       if (e.repeat && !(pk.action && REPEATS.has(pk.action))) return void e.preventDefault();
-      if (pk.action) host.runCommand(pk.action, { ...(pk.options ?? {}) });
+      // (the Reference Images tool takes the painting's Select All, Deselect, Cut, Copy, Paste and Delete for its images, as the original's)
+      const took = pk.action && tool === "refImages" ? refTool.takes(pk.action) : null;
+      if (took) host.runCommand(took[0], took[1]);
+      else if (pk.action) host.runCommand(pk.action, { ...(pk.options ?? {}) });
       else {
         held.add(pk.id);
         host.runCommand("quick", { id: pk.id, down: true });
@@ -9025,6 +9030,15 @@ export function createPainting(host: PaintingHost): PaintingApp {
         if (!gone.length) return fail(all ? "There are no reference images." : "Pick a reference image first.");
         host.runCommand("references", { references: p!.refImages.filter((r) => !gone.includes(r)), title: gone.length === 1 ? "Delete shape" : "Delete shapes" });
         refTool.setPicked([]);
+        return ok;
+      }
+      case "referencePick": {
+        const n = needs();
+        if (n) return n;
+        const which = str(o["which"]);
+        if (which !== "all" && which !== "none") return fail('"which" is all or none.');
+        refTool.setPicked(which === "all" ? p!.refImages.map((r) => r.id) : []);
+        redrawOver();
         return ok;
       }
       case "referenceOptions": {
