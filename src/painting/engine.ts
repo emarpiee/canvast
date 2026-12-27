@@ -202,6 +202,9 @@ interface Step {
   /** When it began and ended (ms; a stroke begins when it is first painted): cumulative undo groups steps by them. */
   time: number;
   end: number;
+  /** The picture where the step changed it, as it was before (`before`) and after (`after`, kept when it is undone): an undo or a redo of
+   *  the newest step puts it back, as nothing else changed since, instead of putting the layers together again there. */
+  pics?: { before: Map<string, Canvas>; after: Map<string, Canvas> | null };
 }
 
 /** Cumulative undo, as the original's: older strokes merged into fewer steps (times in ms). */
@@ -1022,9 +1025,14 @@ export class Painting {
       last.after = after;
     } else {
       const now = Date.now();
-      this.undoSteps.push({ title, before: this.head, after, strokes, ...(merge ? { merge } : {}), time: strokes ? (this.strokeAt ?? now) : now, end: now });
+      const pics = strokes && this.beforePics && !this.stand && painted.length === 1 ? { before: this.beforePics, after: null } : undefined;
+      // (only the newest step keeps its pictures: an undo past it puts the layers together as before)
+      for (const st of this.undoSteps) if (st.pics) this.freePics(st);
+      this.undoSteps.push({ title, before: this.head, after, strokes, ...(merge ? { merge } : {}), time: strokes ? (this.strokeAt ?? now) : now, end: now, ...(pics ? { pics } : {}) });
+      if (pics) this.beforePics = null;
       after.refs++;
     }
+    if (this.beforePics && !this.stand) this.dropBefore();
     if (strokes) this.strokeAt = null;
     this.head = after;
     for (const s of this.redoSteps.splice(0)) this.dropStep(s);
@@ -1081,6 +1089,7 @@ export class Painting {
     }
   }
   private dropStep(s: Step): void {
+    this.freePics(s);
     this.drop(s.before);
     this.drop(s.after);
   }
@@ -1137,7 +1146,20 @@ export class Painting {
     const s = this.undoSteps.pop();
     if (!s) return null;
     if (this.undoSteps.at(-1)?.later) this.makeLater(s);
-    this.restore(s.before);
+    // (the newest step undone just after it, nothing else changed: its picture from before put back)
+    if (s.pics && this.head === s.after) {
+      const after = new Map<string, Canvas>();
+      for (const k of s.pics.before.keys()) {
+        const [x0, y0] = k.split(",").map(Number) as [number, number];
+        after.set(k, this.copyPiece({ x0, y0, x1: Math.min(this.width, x0 + BLOCK), y1: Math.min(this.height, y0 + BLOCK) }));
+      }
+      for (const c of s.pics.after?.values() ?? []) freeCanvas(c);
+      s.pics.after = after;
+      if (!this.restore(s.before, s.pics.before)) this.freePics(s);
+    } else {
+      if (s.pics) this.freePics(s);
+      this.restore(s.before);
+    }
     this.redoSteps.push(s);
     this.strokes -= s.strokes;
     return s.title;
@@ -1162,14 +1184,21 @@ export class Painting {
     this.finishTool();
     const s = this.redoSteps.pop();
     if (!s) return null;
-    this.restore(s.after);
+    if (s.pics?.after && this.head === s.before) {
+      if (!this.restore(s.after, s.pics.after)) this.freePics(s);
+    } else {
+      if (s.pics) this.freePics(s);
+      this.restore(s.after);
+    }
     this.undoSteps.push(s);
     this.strokes += s.strokes;
     return s.title;
   }
 
   /** Make the painting as `s` holds it, redrawing only the squares that differ. */
-  private restore(s: Snapshot): void {
+  /** With `pics`: the picture as it was in `s` where it differs, put back from them in place of putting the layers together, when only
+   *  pixels changed; false when they could not be used (the look changed), the picture then put together as usual. */
+  private restore(s: Snapshot, pics?: Map<string, Canvas>): boolean {
     const looked = this.look(), nodesWas = this.nodes.map(cloneMeta), bgWas = this.background.join();
     let box: Box | null = null;
     // (masks too: left out, each mask's squares counted as new at every undo, the whole painting drawn again under its filters, and
@@ -1207,8 +1236,15 @@ export class Painting {
     s.refs++;
     this.head = s;
     const changed = this.look() !== looked;
+    if (pics && !changed) {
+      this.picsUsed++;
+      this.putPieces(pics);
+      this.trimPics();
+      return true;
+    }
     this.redraw(box, changed ? this.lookBox(nodesWas, this.nodes, bgWas !== this.background.join()) : null, changed, painted);
     this.trimPics();
+    return false;
   }
   /** The picture drawn again where pixels (`box`) or the layers' look (`looks`) changed, and only there. */
   /** `from`: the layers whose pixels changed (only pixels: with the look changed too, every layer counts). */
@@ -1430,6 +1466,7 @@ export class Painting {
     if (!n?.tiles || !c || !keys) return;
     this.drawTiles(c, keys, n.tiles);
     this.dirty.delete(id);
+    this.dropBefore();
     this.recompose(null);
   }
 
@@ -1534,6 +1571,7 @@ export class Painting {
   showSmall(pic: Canvas, box: Box, k: number): Box | null {
     const g = Math.ceil(1 / k), b = clampBox({ x0: Math.floor(box.x0) - g, y0: Math.floor(box.y0) - g, x1: Math.ceil(box.x1) + g, y1: Math.ceil(box.y1) + g }, this.width, this.height);
     if (!b) return null;
+    if (this.beforePics) this.keepBefore(b);
     const x = ctxOf(this.compCanvas), w = b.x1 - b.x0, h = b.y1 - b.y0;
     x.save();
     x.globalCompositeOperation = "copy";
@@ -1690,11 +1728,57 @@ export class Painting {
     // (a change shows as far round it as the effects carry it: those that see it, when the layer it is on is known)
     const readers = box && from !== undefined ? this.readersOf(from) : null;
     const b = box && this.grown(box, readers);
+    if (this.beforePics) this.keepBefore(b && !this.wide(readers) ? b : null);
     const ids = from === undefined ? [] : typeof from === "string" ? [from] : from;
     this.drawn = { box: b && !this.wide(readers) ? { ...b } : null, readers: readers ? readers.size : -1, changed: ids.length, names: ids.slice(0, 8).map((id) => this.find(id)?.node.name ?? id) };
     this.drawComp(b, readers);
     this.onChange(b);
     if (!this.stand) this.warmUnder();
+  }
+  /** The picture's pieces as they were before the stroke being painted changed them (null: none kept, as it changed too much). */
+  beforePics: Map<string, Canvas> | null = null;
+  /** How many undos and redos put a step's picture back (for tests). */
+  picsUsed = 0;
+  /** The pieces of `b` (null: all of the picture) not kept yet copied before they are drawn again; past half of the picture, none. */
+  private keepBefore(b: Box | null): void {
+    const m = this.beforePics;
+    if (!m) return;
+    const all = this.blocksIn({ x0: 0, y0: 0, x1: this.width, y1: this.height });
+    const sqs = b ? this.blocksIn(b) : all;
+    for (const q of sqs) {
+      const k = `${q.x0},${q.y0}`;
+      if (m.has(k)) continue;
+      if (m.size >= all.length / 2) return void this.dropBefore();
+      m.set(k, this.copyPiece(q));
+    }
+  }
+  private dropBefore(): void {
+    for (const c of this.beforePics?.values() ?? []) freeCanvas(c);
+    this.beforePics = null;
+  }
+  /** A piece of the picture copied as it is. */
+  private copyPiece(q: Box): Canvas {
+    const w = q.x1 - q.x0, h = q.y1 - q.y0, c = makeCanvas(w, h);
+    ctxOf(c).drawImage(this.compCanvas, q.x0, q.y0, w, h, 0, 0, w, h);
+    return c;
+  }
+  /** The pieces `m` put back in the picture (each as it was copied), the box they cover told to the view. */
+  private putPieces(m: Map<string, Canvas>): void {
+    const x = ctxOf(this.compCanvas);
+    let box: Box | null = null;
+    x.save();
+    x.globalCompositeOperation = "copy";
+    for (const [k, c] of m) {
+      const [x0, y0] = k.split(",").map(Number) as [number, number];
+      x.drawImage(c, x0, y0);
+      box = unite(box, { x0, y0, x1: x0 + c.width, y1: y0 + c.height });
+    }
+    x.restore();
+    this.onChange(box);
+  }
+  private freePics(s: Step): void {
+    for (const m of [s.pics?.before, s.pics?.after]) for (const c of m?.values() ?? []) freeCanvas(c);
+    delete s.pics;
   }
   /**
    * Where a change of the layers' look shows (null: nowhere, "all": all of it): a layer shown, hidden, faded, blended or moved in the
@@ -3048,6 +3132,8 @@ export class StrokeSession {
       // (the sheet is the layer where anything reads it, copied a square at a time the first time it is read: a picture drawn again past
       // where the stroke went still shows the layer, and a large layer is never copied whole when the pen goes down)
       p.standIn({ id: layer.id, canvas: this.shown, ensure: (b) => this.ensure(b) });
+      // (the picture where the stroke will change it, kept as it is now, for its undo)
+      if (layer !== SELECTION_NODE) p.beforePics = new Map();
     }
   }
 
