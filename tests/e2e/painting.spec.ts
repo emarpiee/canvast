@@ -308,6 +308,28 @@ test.describe("the Painting view", () => {
     await stale("undo and redo");
     for (let i = 0; i < 4; i++) await p.keyboard.press("Control+z");
     await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+    // big strokes one after another, one undone and redone between: each previewed from the same small copy, made once and kept the
+    // same as the painting (made again for each stroke, every big brush's stroke began late)
+    {
+      const read = (): Promise<{ previews: number; previewCopies: number }> => p.evaluate(() => window.__canvastDebug.painting() as unknown as { previews: number; previewCopies: number });
+      const was = await read();
+      for (const [i, y] of [100, 300, 500].entries()) {
+        await sweep(y);
+        await expect.poll(async () => (await state(p)).strokes, { timeout: 60_000 }).toBe(strokesWas + i + 1);
+        if (i === 1) {
+          await p.keyboard.press("Control+z");
+          await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas + 1);
+          await p.keyboard.press("Control+Shift+z");
+          await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas + 2);
+        }
+      }
+      const now = await read();
+      expect(now.previews - was.previews, "each stroke previewed").toBe(3);
+      expect(now.previewCopies - was.previewCopies, "small copies made").toBeLessThanOrEqual(1);
+      expect(await p.evaluate(() => window.__canvastDebug.paintingStaleness()), "pixels left of an older picture").toEqual({ pixels: 0, box: null });
+      for (let i = 0; i < 3; i++) await p.keyboard.press("Control+z");
+      await expect.poll(async () => (await state(p)).strokes).toBe(strokesWas);
+    }
     // Delete pressed at once after a big stroke waits for it (the app going on meanwhile), then clears; Undo brings the stroke back
     await sweep(100);
     await p.keyboard.press("Delete");

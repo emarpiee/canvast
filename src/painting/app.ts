@@ -4658,6 +4658,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!made) return;
     const copy = made.copy, v = { p: copy, k, changed: null as Box | null, frame: 0, ready: false };
     pv = v;
+    copiesMade++;
     copy.onChange = (b) => void (v.changed = b ? (v.changed ? unite(v.changed, b) : b) : { x0: 0, y0: 0, x1: copy.width, y1: copy.height });
     void made.ready.then(() => void (v.ready = true));
   }
@@ -4677,8 +4678,9 @@ export function createPainting(host: PaintingHost): PaintingApp {
     if (!v.frame) v.frame = requestAnimationFrame(showPreview);
   }
   let showingPreview = false;
-  /** Previews begun since the painting opened (the tests read it). */
+  /** Previews begun since the painting opened, and small copies made for them (the tests read them). */
   let previewsMade = 0;
+  let copiesMade = 0;
   /** What the previews painted since the last frame, shown over the picture. */
   function showPreview(): void {
     const v = pv, p = painting;
@@ -11144,6 +11146,7 @@ export function createPainting(host: PaintingHost): PaintingApp {
         redo: p?.canRedo ?? null,
         strokes: p?.strokes ?? 0,
         previews: previewsMade,
+        previewCopies: copiesMade,
         dabHelpers: dabHelpers(),
         lift,
         brush: prefs.brush,
