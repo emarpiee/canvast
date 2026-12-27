@@ -3819,7 +3819,21 @@ test.describe("the Painting view", () => {
     // Reload: as last saved, the stroke after it dropped; Open as Untitled: not tied to its file (Save makes a new one)
     await stroke(p, [[100, 400, 1], [200, 400, 1]]);
     // (its tab shows the modified mark at once after a stroke; it was drawn only when a tab was opened or saved)
-    await expect(p.locator('[data-docs] [role="tab"][aria-selected="true"]')).toHaveText(/\*$/);
+    const tab = p.locator('[data-docs] [role="tab"][aria-selected="true"]');
+    await expect(tab).toHaveText(/\*$/);
+    // (the mark follows the history, as the original's: undone back to the step saved it goes, a redo brings it back; a new change after
+    // undoing past that step leaves it out of reach until the next save)
+    await command(p, "painting.undo");
+    await expect(tab).not.toHaveText(/\*$/);
+    expect((await state(p)).unsaved).toBe(false);
+    await command(p, "painting.redo");
+    await expect(tab).toHaveText(/\*$/);
+    await command(p, "painting.undo");
+    await command(p, "painting.undo");
+    await expect(tab).toHaveText(/\*$/);
+    await stroke(p, [[100, 450, 1], [200, 450, 1]]);
+    await command(p, "painting.undo");
+    await expect(tab).toHaveText(/\*$/);
     const under = async (): Promise<{ ready: boolean; made: number }> => ((await state(p)) as unknown as { under: { ready: boolean; made: number } }).under;
     await command(p, "painting.docReload", { discard: true });
     await expect(p.locator('[data-docs] [role="tab"][aria-selected="true"]')).not.toHaveText(/\*$/);

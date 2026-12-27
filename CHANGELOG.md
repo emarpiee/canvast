@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.521 — Undo back to the saved painting clears its mark (2026-12-27)
+
+- **Fixed:** in the painting tool, the * on a painting's tab follows the undo history, as the original's: undoing back to where it was saved or opened takes the * away, and a redo or a new change brings it back. A new change made after undoing past that point keeps the * until the next save. The * stayed after every undo ([The Painting view](MANUAL.md#the-painting-view)).
+
+### For developers
+
+- app.ts keeps `savedAt` (the painting and its `revision` when saved or opened) per tab; undo, redo, the Undo History step and a crop undone or redone set `unsaved` from it. Changes the history does not hold (reference image looks, assistant colours, the grid and guides' look, compositions, a painting's pies, an autosave copy opened) drop it with `outside()`, so the mark then stays. Extended the save test (undo, redo, a change after undoing past the save).
+
 ## 1.4.520 — Select opaque, Flatten layer and filter masks from layers (2026-12-27)
 
 - **Fixed:** in the painting tool, Select opaque works on every kind, as the original's: on a mask it selects where the mask shows, and on a group or a fill, filter, clone, file or vector layer what it shows; it selected nothing ([The Painting view](MANUAL.md#the-painting-view)).
